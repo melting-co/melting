@@ -1,0 +1,73 @@
+# Core Framework Dependencies
+fastapi>=0.100.0
+uvicorn[standard]>=0.23.0
+fastmcp>=2.12.0,<3.0
+
+# Authentication Dependencies
+PyJWT>=2.8.0
+bcrypt>=4.1.0
+
+# Rate Limiting
+slowapi>=0.1.9
+
+# AI/ML Dependencies
+openai>=1.0.0
+# Pin langchain packages to avoid resolver backtracking
+langchain==0.3.27
+langchain-community>=0.3.0
+langchain-core>=0.3.0
+langsmith==0.4.14
+tiktoken>=0.11.0
+
+# Database Dependencies
+psycopg2-binary>=2.9.0
+asyncpg>=0.28.0
+sqlparse>=0.4.0
+sqlglot>=27.0.0  # SQL parsing and transformation
+
+# File System Dependencies
+aiopath>=0.6.0
+
+# HTTP/Web Dependencies
+httpx>=0.27.0
+aiohttp>=3.9.0
+requests>=2.31.0
+starlette>=0.27.0
+uvicorn[standard]>=0.23.0
+asgiref>=3.7.0
+
+# Data Processing
+pydantic>=2.5.0
+email-validator>=2.0.0  # Required by pydantic for EmailStr
+ulid-py>=1.1.0
+python-slugify>=8.0.0
+
+# SSO/OAuth Dependencies  
+authlib>=1.2.0
+python3-saml>=1.15.0
+
+# Caching
+redis>=5.0.0
+
+# Logging Dependencies
+concurrent-log-handler>=0.9.0
+
+# Utility Dependencies
+python-dotenv>=1.0.0
+pyyaml>=6.0
+httpx>=0.24.0
+websockets>=11.0.0
+aiofiles>=23.0.0
+ulid-py>=1.1.0
+
+# Development Dependencies
+pytest>=7.4.3
+pytest-asyncio>=0.21.1
+pytest-xdist>=3.0.0  # For parallel test execution
+pytest-cov>=4.1.0  # Coverage reporting
+faker>=20.1.0  # Test data generation
+# semgrep>=1.135.0  # Commented out - install separately for CI due to rich version conflict
+PyMuPDF>=1.26.0  # PDF processing (fitz module)
+
+# Rich - Updated for compatibility with fastmcp 2.12.x
+rich>=13.9.4  # Required by fastmcp 2.12.x sqlglot>=27.0.0

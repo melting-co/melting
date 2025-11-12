@@ -1,0 +1,433 @@
+"""
+Melting.io FastAPI Server
+Main application entry point
+"""
+import faulthandler
+import os
+import signal
+import sys
+import threading
+import time
+import traceback
+from contextlib import asynccontextmanager
+
+from dotenv import load_dotenv
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+
+from melting.core.common.database import startup_database, shutdown_database
+from melting.core.common.logging import app_logger
+from melting.core.exceptions import (
+    AuthenticationException,
+    AuthorizationException,
+    SystemOperationException,
+    ValidationException,
+)
+
+# Load environment variables from .env file
+# Use override=True to ensure .env values take precedence over shell environment
+load_dotenv(override=True)
+
+# Enable faulthandler for debugging segfaults and hangs
+faulthandler.enable()
+
+
+def signal_handler(signum, _frame):
+    """Signal handler to dump stack traces of all threads"""
+    app_logger.info("Received signal %d, dumping stack traces to logs/thread_dump.txt", signum)
+
+    # Dump all thread stack traces to file
+    with open("logs/thread_dump.txt", "a") as f:
+        f.write(f"\n\n=== Thread Dump at {threading.current_thread()} ===\n")
+        faulthandler.dump_traceback(f, all_threads=True)
+        f.write("\n=== End Thread Dump ===\n\n")
+
+    app_logger.info("Thread dump written to logs/thread_dump.txt")
+
+
+# Register SIGUSR1 signal handler for thread dumps
+# Send signal with: kill -SIGUSR1 <pid>
+signal.signal(signal.SIGUSR1, signal_handler)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Lifespan context manager for startup/shutdown events
+    (replaces deprecated @app.on_event)
+    """
+    # Startup
+    app_logger.info("=" * 80)
+    app_logger.info("🚀 Starting Melting.io server...")
+    app_logger.info("=" * 80)
+
+    try:
+        # Initialize database pool
+        app_logger.info("Initializing database connection pool...")
+        await startup_database()
+        app_logger.info("✅ Database connection pool initialized")
+
+        # Add more startup tasks here as needed
+        # Example: Initialize caches, start background tasks, etc.
+
+        app_logger.info("=" * 80)
+        app_logger.info("✅ Server ready at http://localhost:8000")
+        app_logger.info("📚 API docs available at http://localhost:8000/docs")
+        app_logger.info("🔍 Send SIGUSR1 signal to dump thread traces: kill -SIGUSR1 %d", os.getpid())
+        app_logger.info("=" * 80)
+
+        yield
+
+    except Exception as e:
+        app_logger.error(f"Error during application startup: {e}")
+        app_logger.error(f"Exception details: {traceback.format_exc()}")
+        raise
+
+    finally:
+        # Shutdown
+        app_logger.info("=" * 80)
+        app_logger.info("👋 Shutting down Melting.io server...")
+        app_logger.info("=" * 80)
+
+        # Close database pool
+        app_logger.info("Closing database connection pool...")
+        await shutdown_database()
+        app_logger.info("✅ Database connection pool closed")
+
+        # Add more shutdown tasks here as needed
+        # Example: Stop background tasks, flush caches, etc.
+
+        app_logger.info("=" * 80)
+        app_logger.info("✅ Shutdown complete")
+        app_logger.info("=" * 80)
+
+# Determine if running in development
+is_development = os.getenv("ENVIRONMENT", "development").lower() == "development"
+
+# Create FastAPI app
+app = FastAPI(
+    title="Melting.io API",
+    description="AI-powered job search automation platform for software engineers",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url="/docs" if is_development else None,  # Swagger UI
+    redoc_url="/redoc" if is_development else None,  # ReDoc
+    openapi_url="/openapi.json" if is_development else None,
+)
+
+# CORS middleware - allows frontend to call API
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",  # React default
+        "http://localhost:5173",  # Vite default
+        "http://localhost:8000",  # Same origin
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# ============================================================================
+# REQUEST LOGGING MIDDLEWARE
+# ============================================================================
+class RequestLoggingMiddleware(BaseHTTPMiddleware):
+    """Middleware to log all HTTP requests with timing"""
+
+    async def dispatch(self, request: Request, call_next):
+        # Skip logging for health checks to reduce noise
+        if request.url.path == "/health":
+            return await call_next(request)
+
+        start_time = time.time()
+        path = request.url.path
+        method = request.method
+
+        # Track response status
+        status_code = None
+        response = None
+
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+
+            # Log successful request with timing
+            duration = (time.time() - start_time) * 1000  # Convert to milliseconds
+            app_logger.info(f"[HTTP] {method} {path} - {status_code} - {duration:.1f}ms")
+
+            return response
+
+        except Exception as e:
+            # Log failed request with timing
+            duration = (time.time() - start_time) * 1000
+            app_logger.error(f"[HTTP] {method} {path} - 500 - {duration:.1f}ms - Error: {e}")
+            raise
+
+
+app.add_middleware(RequestLoggingMiddleware)
+
+
+# ============================================================================
+# RATE LIMITING MIDDLEWARE (PREPARED BUT COMMENTED OUT)
+# ============================================================================
+# Uncomment this section when ready to enable rate limiting
+#
+# from slowapi import Limiter, _rate_limit_exceeded_handler
+# from slowapi.util import get_remote_address
+# from slowapi.errors import RateLimitExceeded
+#
+# limiter = Limiter(key_func=get_remote_address)
+# app.state.limiter = limiter
+# app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+#
+# Example usage in routes:
+# @app.get("/api/endpoint")
+# @limiter.limit("5/minute")
+# async def endpoint(request: Request):
+#     return {"message": "success"}
+
+
+# ============================================================================
+# EXCEPTION HANDLERS
+# ============================================================================
+
+@app.exception_handler(AuthenticationException)
+async def authentication_exception_handler(request: Request, exc: AuthenticationException):
+    """Handle AuthenticationException - 401 Unauthorized"""
+    app_logger.warning(f"AuthenticationException: {exc.detail} - Path: {request.url.path}")
+    return JSONResponse(
+        status_code=401,
+        content={
+            "error": "Authentication failed",
+            "message": exc.detail
+        },
+    )
+
+
+@app.exception_handler(AuthorizationException)
+async def authorization_exception_handler(request: Request, exc: AuthorizationException):
+    """Handle AuthorizationException - 403 Forbidden"""
+    app_logger.warning(f"AuthorizationException: {exc.detail} - Path: {request.url.path}")
+    return JSONResponse(
+        status_code=403,
+        content={
+            "error": "Authorization failed",
+            "message": exc.detail
+        },
+    )
+
+
+@app.exception_handler(ValidationException)
+async def validation_exception_handler(request: Request, exc: ValidationException):
+    """Handle ValidationException - 400 Bad Request"""
+    app_logger.warning(f"ValidationException: {exc.detail} - Path: {request.url.path}")
+    return JSONResponse(
+        status_code=400,
+        content={
+            "error": "Validation error",
+            "message": exc.detail
+        },
+    )
+
+
+@app.exception_handler(SystemOperationException)
+async def system_operation_exception_handler(request: Request, exc: SystemOperationException):
+    """Handle SystemOperationException - 500 Internal Server Error"""
+    # Log the full error with stack trace (exc already has it logged)
+    app_logger.error(f"SystemOperationException: {exc.detail}")
+
+    # Return generic error to client (don't expose internal details)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": "Internal server error",
+            "message": "An internal system error occurred. Please try again later."
+        },
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def pydantic_validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Handle Pydantic validation errors with user-friendly messages"""
+    errors = exc.errors()
+
+    # Extract user-friendly error messages
+    error_messages = []
+    for error in errors:
+        field = " -> ".join(str(loc) for loc in error["loc"][1:])  # Skip 'body' prefix
+        msg = error["msg"]
+        error_type = error["type"]
+
+        # Create user-friendly message based on error type
+        if error_type == "value_error.email":
+            error_messages.append(f"Invalid email format for '{field}'")
+        elif error_type == "missing":
+            error_messages.append(f"Missing required field: '{field}'")
+        elif error_type == "type_error":
+            error_messages.append(f"Invalid type for '{field}': {msg}")
+        else:
+            # Generic fallback
+            error_messages.append(f"Validation error for '{field}': {msg}")
+
+    # Return first error message as the primary message
+    primary_message = error_messages[0] if error_messages else "Validation error"
+
+    app_logger.warning(f"RequestValidationError: {primary_message} - Path: {request.url.path}")
+
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": "Request validation error",
+            "message": primary_message,
+            "validation_errors": error_messages
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """Handle any unhandled exceptions - fallback handler"""
+    app_logger.error(
+        f"Unhandled exception on {request.method} {request.url.path}: {str(exc)}",
+        exc_info=exc
+    )
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": "Unexpected error",
+            "message": "An unexpected error occurred. Please contact support."
+        },
+    )
+
+
+# ============================================================================
+# ENDPOINTS
+# ============================================================================
+
+@app.get("/")
+async def root():
+    """Root endpoint - welcome message"""
+    return {
+        "message": "Welcome to Melting.io API",
+        "version": "0.1.0",
+        "docs": "/docs",
+        "health": "/health"
+    }
+
+
+@app.get("/health")
+async def health():
+    """Health check endpoint with database connectivity test"""
+    from melting.core.common.database import get_db_pool
+
+    # Check database connectivity
+    try:
+        pool = await get_db_pool()
+        async with pool.acquire() as conn:
+            await conn.fetchval("SELECT 1")
+        db_status = "healthy"
+    except Exception as e:
+        app_logger.error(f"Database health check failed: {e}")
+        db_status = "unhealthy"
+
+    return {
+        "status": "healthy" if db_status == "healthy" else "degraded",
+        "version": "0.1.0",
+        "service": "melting-io",
+        "database": db_status,
+        "environment": os.getenv("ENVIRONMENT", "development")
+    }
+
+
+@app.get("/api/admin/thread-dump")
+async def get_thread_dump():
+    """
+    Get stack traces of all threads for debugging hung processes.
+    Returns JSON with thread information and stack traces.
+
+    Usage:
+    - Call this endpoint when the server appears hung
+    - Or send SIGUSR1 signal: kill -SIGUSR1 <pid>
+    """
+    threads = {thread.ident: thread.name for thread in threading.enumerate()}
+    dump = []
+
+    for thread_id, frame in sys._current_frames().items():
+        thread_name = threads.get(thread_id, "Unknown")
+        stack = traceback.format_stack(frame)
+        dump.append({
+            "thread_id": thread_id,
+            "thread_name": thread_name,
+            "stack": stack
+        })
+
+    return {
+        "threads": dump,
+        "thread_count": len(dump),
+        "timestamp": time.time()
+    }
+
+
+# ============================================================================
+# ROUTER INCLUDES
+# ============================================================================
+
+from melting.api.routes import auth
+app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
+
+# from melting.api.routes import jobs
+# app.include_router(jobs.router, prefix="/api/jobs", tags=["Jobs"])
+
+# from melting.api.routes import contacts
+# app.include_router(contacts.router, prefix="/api/contacts", tags=["Contacts"])
+
+# from melting.api.routes import messages
+# app.include_router(messages.router, prefix="/api/messages", tags=["Messages"])
+
+
+# ============================================================================
+# MAIN ENTRY POINT
+# ============================================================================
+
+if __name__ == "__main__":
+    import uvicorn
+
+    app_logger.info("Starting server initialization...")
+
+    # Get configuration from environment
+    host = os.environ.get("SERVER_HOST", "0.0.0.0")
+    port = int(os.environ.get("SERVER_PORT", "8000"))
+    reload = os.environ.get("RELOAD", "true").lower() == "true"
+    log_level = os.environ.get("LOG_LEVEL", "info").lower()
+
+    app_logger.info(f"Server configuration:")
+    app_logger.info(f"  Host: {host}")
+    app_logger.info(f"  Port: {port}")
+    app_logger.info(f"  Reload: {reload}")
+    app_logger.info(f"  Log Level: {log_level}")
+    app_logger.info(f"  PID: {os.getpid()}")
+
+    try:
+        # Run server directly with: python src/melting/api/servers/main.py
+        # Configure Uvicorn to use default logging (stdout) - no custom log_config
+        uvicorn.run(
+            "melting.api.servers.main:app",
+            host=host,
+            port=port,
+            reload=reload,
+            reload_dirs=["src"] if reload else None,
+            log_level=log_level,
+            access_log=True  # Enable access logs
+        )
+        app_logger.info("Server completed successfully")
+    except Exception as e:
+        app_logger.error(f"Server failed with exception: {e}")
+        app_logger.error(f"Exception details: {traceback.format_exc()}")
+        raise
+    finally:
+        app_logger.info("🏁 Main execution block completed")

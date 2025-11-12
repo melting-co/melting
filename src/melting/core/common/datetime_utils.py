@@ -1,0 +1,111 @@
+"""
+DateTime utilities with format fallback support.
+
+This module provides datetime parsing utilities that can handle multiple
+common datetime formats, particularly useful when dealing with data from
+different sources (APIs, databases, etc.).
+"""
+# noqa: SCANNER_IGNORE - Date parsing requires trying multiple formats
+
+from datetime import date, datetime, timedelta, timezone
+
+
+def strptime_with_fallback(date_string: str, primary_format: str) -> datetime:
+    """
+    Parse a datetime string with automatic fallback to common formats.
+
+    This is useful when dealing with datetime data from various sources
+    that might use different formats (e.g., APIs returning ISO format,
+    databases returning different formats).
+
+    Args:
+        date_string: The datetime string to parse
+        primary_format: The primary format to try first
+
+    Returns:
+        A datetime object
+
+    Raises:
+        ValueError: If none of the formats match
+    """
+    # Try the primary format first
+    try:
+        return datetime.strptime(date_string, primary_format)
+    except ValueError:
+        pass
+
+    # Common fallback formats to try
+    fallback_formats = [
+        # ISO formats with timezone
+        "%Y-%m-%dT%H:%M:%SZ",  # 2023-01-01T00:00:00Z
+        "%Y-%m-%dT%H:%M:%S%z",  # 2023-01-01T00:00:00+00:00
+        "%Y-%m-%dT%H:%M:%S.%fZ",  # 2023-01-01T00:00:00.000Z
+        "%Y-%m-%dT%H:%M:%S.%f%z",  # 2023-01-01T00:00:00.000+00:00
+        # ISO formats without timezone
+        "%Y-%m-%dT%H:%M:%S",  # 2023-01-01T00:00:00
+        "%Y-%m-%dT%H:%M:%S.%f",  # 2023-01-01T00:00:00.000
+        # Common database formats
+        "%Y-%m-%d %H:%M:%S",  # 2023-01-01 00:00:00
+        "%Y-%m-%d %H:%M:%S.%f",  # 2023-01-01 00:00:00.000
+        # Date only formats
+        "%Y-%m-%d",  # 2023-01-01
+        "%Y/%m/%d",  # 2023/01/01
+        "%m/%d/%Y",  # 01/01/2023
+        "%d/%m/%Y",  # 01/01/2023 (European)
+        # US format with time
+        "%m/%d/%Y %H:%M:%S",  # 01/01/2023 00:00:00
+        "%m-%d-%Y %H:%M:%S",  # 01-01-2023 00:00:00
+    ]
+
+    # Skip the primary format if it's already in our fallback list
+    for fmt in fallback_formats:
+        if fmt == primary_format:
+            continue
+        try:
+            return datetime.strptime(date_string, fmt)
+        except ValueError:
+            continue
+
+    # If nothing worked, try fromisoformat as a last resort
+    # This handles many ISO variations that strptime might miss
+    try:
+        # Handle 'Z' timezone suffix by replacing with '+00:00'
+        if date_string.endswith("Z"):
+            date_string = date_string[:-1] + "+00:00"
+        return datetime.fromisoformat(date_string)
+    except (ValueError, AttributeError):
+        pass
+
+    # If all else fails, raise an error with helpful information
+    raise ValueError(
+        f"Unable to parse datetime string '{date_string}' with primary format '{primary_format}'. "
+        f"Tried {len(fallback_formats) + 1} common formats."
+    )
+
+
+# Create a wrapped datetime module that includes our enhanced strptime
+class DateTimeModule:
+    """
+    A wrapper around the datetime module that provides enhanced functionality.
+
+    This class mimics the datetime module but adds fallback support for strptime.
+    """
+
+    def __init__(self):
+        # Expose the standard datetime module components
+        self.datetime = datetime
+        self.date = date
+        self.timezone = timezone
+        self.timedelta = timedelta
+
+    def strptime(self, date_string: str, format: str) -> datetime:
+        """
+        Parse a datetime string with automatic fallback to common formats.
+
+        This method wraps the standard datetime.strptime with fallback logic.
+        """
+        return strptime_with_fallback(date_string, format)
+
+
+# Create a singleton instance
+datetime_with_fallback = DateTimeModule()
