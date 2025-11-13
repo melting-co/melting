@@ -201,11 +201,10 @@ fi
 PYTEST_CMD="pytest"
 PYTEST_ARGS=""
 
-# Add verbosity
+# Add verbosity for tracebacks, but keep dots format
+# (Don't use -v flag which shows one test per line)
 if [ "$VERBOSE" = true ]; then
-    PYTEST_ARGS="$PYTEST_ARGS -vv"
-else
-    PYTEST_ARGS="$PYTEST_ARGS -v"
+    PYTEST_ARGS="$PYTEST_ARGS --tb=long"
 fi
 
 # Add coverage

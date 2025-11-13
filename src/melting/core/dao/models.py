@@ -3,9 +3,10 @@ Pydantic models for Melting.io
 These models provide type safety and automatic type conversion (e.g., UUID → str)
 """
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from typing import Optional
+from typing import Optional, Dict, Any
 from datetime import datetime
 from uuid import UUID
+from melting.core.common.jsonb_utils import jsonb_to_dict
 
 
 class User(BaseModel):
@@ -44,3 +45,92 @@ class User(BaseModel):
 
     class Config:
         from_attributes = True  # Allows User(**dict(row))
+
+
+class Company(BaseModel):
+    """
+    Company model - matches companies table schema
+    """
+    id: str  # Auto-converts UUID from database to string
+
+    @field_validator('id', mode='before')
+    @classmethod
+    def convert_uuid_to_str(cls, v):
+        """Convert UUID to string if needed"""
+        if isinstance(v, UUID):
+            return str(v)
+        return v
+
+    name: str
+    website: Optional[str] = None
+    career_page_url: Optional[str] = None
+    logo_s3_key: Optional[str] = None
+    description: Optional[str] = None
+    industry: Optional[str] = None
+    company_size: Optional[str] = None
+    location: Optional[str] = None
+    scraper_config: Dict[str, Any] = {}
+
+    @field_validator('scraper_config', mode='before')
+    @classmethod
+    def parse_scraper_config(cls, v):
+        """Convert JSON string from DB to dict if needed"""
+        return jsonb_to_dict(v)
+    last_scraped_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class Job(BaseModel):
+    """
+    Job model - matches jobs table schema
+    """
+    id: str  # Auto-converts UUID from database to string
+    company_id: str  # Auto-converts UUID from database to string
+
+    @field_validator('id', 'company_id', mode='before')
+    @classmethod
+    def convert_uuid_to_str(cls, v):
+        """Convert UUID to string if needed"""
+        if isinstance(v, UUID):
+            return str(v)
+        return v
+
+    title: str
+    location: Optional[str] = None
+    role_type: Optional[str] = None
+    seniority_level: Optional[str] = None
+    employment_type: Optional[str] = None
+    remote_policy: Optional[str] = None
+    salary_min: Optional[int] = None
+    salary_max: Optional[int] = None
+    salary_currency: str = "USD"
+    description: Optional[str] = None
+    requirements: Optional[str] = None
+    benefits: Optional[str] = None
+    raw_html_temp: Optional[str] = None
+    markdown_temp: Optional[str] = None
+    raw_html_s3_key: Optional[str] = None
+    markdown_s3_key: Optional[str] = None
+    application_url: str
+    posted_date: Optional[datetime] = None
+    scraper_source: Optional[str] = None
+    scraper_metadata: Dict[str, Any] = {}
+
+    @field_validator('scraper_metadata', mode='before')
+    @classmethod
+    def parse_scraper_metadata(cls, v):
+        """Convert JSON string from DB to dict if needed"""
+        return jsonb_to_dict(v)
+
+    scraped_at: Optional[datetime] = None
+    is_active: bool = True
+    deactivated_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True

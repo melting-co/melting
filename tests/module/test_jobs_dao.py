@@ -1,0 +1,185 @@
+"""Module tests for JobsDAO"""
+import pytest
+from melting.core.jobs.jobs_dao import jobs_dao
+from melting.core.companies.companies_dao import companies_dao
+from melting.core.exceptions import SystemOperationException
+
+
+@pytest.fixture
+async def test_company(clean_database):
+    """Create a test company"""
+    company = await companies_dao.create({
+        "name": "Test Company",
+        "website": "https://test.com"
+    })
+    return company
+
+
+@pytest.mark.asyncio
+async def test_create_job(test_company):
+    """Test creating a job"""
+    data = {
+        "company_id": test_company.id,
+        "title": "Backend Engineer",
+        "application_url": "https://test.com/jobs/backend",
+        "location": "San Francisco",
+        "role_type": "Backend",
+        "description": "Build awesome stuff"
+    }
+
+    job = await jobs_dao.create(data)
+
+    assert job.title == "Backend Engineer"
+    assert job.company_id == test_company.id
+    assert job.is_active is True
+
+
+@pytest.mark.asyncio
+async def test_unique_constraint(test_company):
+    """Test that duplicate jobs are prevented by unique constraint"""
+    data = {
+        "company_id": test_company.id,
+        "title": "Engineer",
+        "application_url": "https://test.com/jobs/123"
+    }
+
+    # First insert succeeds
+    await jobs_dao.create(data)
+
+    # Second insert with same company_id + application_url should fail
+    with pytest.raises(SystemOperationException):
+        await jobs_dao.create(data)
+
+
+@pytest.mark.asyncio
+async def test_bulk_upsert(test_company):
+    """Test bulk upsert with updates"""
+    jobs_data = [
+        {
+            "company_id": test_company.id,
+            "title": "Engineer 1",
+            "application_url": "https://test.com/jobs/1",
+            "description": "Original description"
+        },
+        {
+            "company_id": test_company.id,
+            "title": "Engineer 2",
+            "application_url": "https://test.com/jobs/2"
+        }
+    ]
+
+    # First upsert
+    result1 = await jobs_dao.bulk_upsert(jobs_data)
+    assert len(result1) == 2
+
+    # Update first job
+    jobs_data[0]["description"] = "Updated description"
+
+    # Second upsert (should update job 1)
+    result2 = await jobs_dao.bulk_upsert(jobs_data)
+    assert len(result2) == 2
+    assert result2[0].description == "Updated description"
+
+
+@pytest.mark.asyncio
+async def test_search_jobs(test_company):
+    """Test searching jobs"""
+    # Create multiple jobs
+    await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Backend Engineer",
+        "application_url": "https://test.com/jobs/1",
+        "location": "SF",
+        "role_type": "Backend"
+    })
+    await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Frontend Engineer",
+        "application_url": "https://test.com/jobs/2",
+        "location": "NY",
+        "role_type": "Frontend"
+    })
+
+    # Search by role type
+    backend_jobs = await jobs_dao.search(role_type="Backend")
+    assert len(backend_jobs) == 1
+    assert backend_jobs[0].title == "Backend Engineer"
+
+    # Search by location
+    sf_jobs = await jobs_dao.search(location="SF")
+    assert len(sf_jobs) == 1
+
+
+@pytest.mark.asyncio
+async def test_deactivate_job(test_company):
+    """Test deactivating a job"""
+    job = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Test Job",
+        "application_url": "https://test.com/jobs/1"
+    })
+
+    assert job.is_active is True
+
+    # Deactivate
+    updated = await jobs_dao.deactivate(job.id)
+
+    assert updated.is_active is False
+    assert updated.deactivated_at is not None
+
+
+@pytest.mark.asyncio
+async def test_get_active_by_company(test_company):
+    """Test getting active jobs for a company"""
+    # Create some jobs
+    job1 = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Active Job",
+        "application_url": "https://test.com/jobs/1"
+    })
+    job2 = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Inactive Job",
+        "application_url": "https://test.com/jobs/2"
+    })
+
+    # Deactivate one
+    await jobs_dao.deactivate(job2.id)
+
+    # Get active jobs
+    active_jobs = await jobs_dao.get_active_by_company(test_company.id)
+
+    assert len(active_jobs) == 1
+    assert active_jobs[0].title == "Active Job"
+
+
+@pytest.mark.asyncio
+async def test_deactivate_missing_jobs(test_company):
+    """Test deactivating jobs not in the provided URL list"""
+    # Create jobs
+    await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Job 1",
+        "application_url": "https://test.com/jobs/1"
+    })
+    await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Job 2",
+        "application_url": "https://test.com/jobs/2"
+    })
+    await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Job 3",
+        "application_url": "https://test.com/jobs/3"
+    })
+
+    # Keep only job 1 and 2 active
+    active_urls = ["https://test.com/jobs/1", "https://test.com/jobs/2"]
+    count = await jobs_dao.deactivate_missing_jobs(test_company.id, active_urls)
+
+    # Should deactivate 1 job (job 3)
+    assert count == 1
+
+    # Verify
+    active_jobs = await jobs_dao.get_active_by_company(test_company.id)
+    assert len(active_jobs) == 2

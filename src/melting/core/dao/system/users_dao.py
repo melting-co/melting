@@ -127,7 +127,7 @@ class UsersDAO:
                 await conn.execute(
                     """UPDATE users
                        SET failed_login_attempts = 0,
-                           last_failed_login = NULL
+                           locked_until = NULL
                        WHERE id = $1""",
                     user_id
                 )

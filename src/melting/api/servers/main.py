@@ -24,6 +24,7 @@ from melting.core.common.logging import app_logger
 from melting.core.exceptions import (
     AuthenticationException,
     AuthorizationException,
+    ResourceNotFoundException,
     SystemOperationException,
     ValidationException,
 )
@@ -251,8 +252,23 @@ async def validation_exception_handler(request: Request, exc: ValidationExceptio
     return JSONResponse(
         status_code=400,
         content={
+            "status": "failed",
             "error": "Validation error",
             "message": exc.detail
+        },
+    )
+
+
+@app.exception_handler(ResourceNotFoundException)
+async def resource_not_found_exception_handler(request: Request, exc: ResourceNotFoundException):
+    """Handle ResourceNotFoundException - 404 Not Found"""
+    app_logger.warning(f"ResourceNotFoundException: {str(exc)} - Path: {request.url.path}")
+    return JSONResponse(
+        status_code=404,
+        content={
+            "status": "failed",
+            "error": "Resource not found",
+            "message": str(exc)
         },
     )
 
@@ -402,11 +418,10 @@ async def get_thread_dump():
 # ROUTER INCLUDES
 # ============================================================================
 
-from melting.api.routes import auth
+from melting.api.routes import auth, companies, jobs
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
-
-# from melting.api.routes import jobs
-# app.include_router(jobs.router, prefix="/api/jobs", tags=["Jobs"])
+app.include_router(companies.router)  # Prefix already in router definition
+app.include_router(jobs.router)  # Prefix already in router definition
 
 # from melting.api.routes import contacts
 # app.include_router(contacts.router, prefix="/api/contacts", tags=["Contacts"])

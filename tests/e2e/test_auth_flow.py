@@ -1,4 +1,5 @@
 """E2E tests for authentication - NO decorators needed"""
+from .test_helpers import unique_name, unique_email
 
 
 async def test_health_endpoint(http_client):
@@ -10,20 +11,22 @@ async def test_health_endpoint(http_client):
     assert data["service"] == "melting-io"
 
 
-async def test_registration_flow(http_client, clean_database):
+async def test_registration_flow(http_client):
     """Test user registration"""
+    username = unique_name("newuser")
+    email = unique_email("new")
     response = await http_client.post(
         "/api/auth/register",
         json={
-            "username": "newuser",
-            "email": "new@example.com",
+            "username": username,
+            "email": email,
             "password": "testpass123"
         }
     )
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "success"
-    assert data["data"]["username"] == "newuser"
+    assert data["data"]["username"] == username
 
 
 async def test_login_flow(http_client, test_user):
