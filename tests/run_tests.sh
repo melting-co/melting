@@ -65,6 +65,9 @@ COVERAGE=false
 VERBOSE=false
 SPECIFIC_TEST=""
 E2E_SERVER_REQUIRED=false
+TEST_SERVER_PORT=8001
+TEST_SERVER_PID=""
+START_TEST_SERVER=false
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -127,21 +130,71 @@ if ! psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d melting_test -c "SE
 fi
 print_success "Test database ready"
 
-# Check if server is running for E2E tests
-if [ "$E2E_SERVER_REQUIRED" = true ] || [ "$TEST_TYPE" = "all" ] || [ "$TEST_TYPE" = "e2e" ]; then
-    if ! curl -s http://localhost:8000/health > /dev/null 2>&1; then
-        print_warning "Server not running at http://localhost:8000"
-        print_warning "E2E tests require a running server. Start with:"
-        print_warning "  python src/melting/api/servers/main.py"
-        if [ "$TEST_TYPE" = "e2e" ]; then
-            exit 1
-        else
-            print_warning "Skipping E2E tests..."
-            TEST_TYPE="module"
+# Function to start test server
+start_test_server() {
+    print_info "Starting test server on port $TEST_SERVER_PORT..."
+
+    # Start test server in background, redirect output to log file
+    mkdir -p "$PROJECT_ROOT/logs"
+    "$PROJECT_ROOT/scripts/run_test_server.sh" --port "$TEST_SERVER_PORT" > "$PROJECT_ROOT/logs/test_server.log" 2>&1 &
+    TEST_SERVER_PID=$!
+
+    # Wait for server to be ready
+    print_info "Waiting for test server to be ready..."
+    MAX_WAIT=30
+    WAITED=0
+    while [ $WAITED -lt $MAX_WAIT ]; do
+        if curl -s "http://localhost:$TEST_SERVER_PORT/health" > /dev/null 2>&1; then
+            print_success "Test server is running (PID: $TEST_SERVER_PID)"
+            START_TEST_SERVER=true
+            return 0
         fi
-    else
-        print_success "Server is running"
+        sleep 1
+        WAITED=$((WAITED + 1))
+    done
+
+    print_error "Test server failed to start after ${MAX_WAIT}s"
+    print_warning "Check logs/test_server.log for errors"
+    kill -9 $TEST_SERVER_PID 2>/dev/null || true
+    return 1
+}
+
+# Function to stop test server
+stop_test_server() {
+    if [ -n "$TEST_SERVER_PID" ] && [ "$START_TEST_SERVER" = true ]; then
+        print_info "Stopping test server (PID: $TEST_SERVER_PID)..."
+        kill $TEST_SERVER_PID 2>/dev/null || true
+        wait $TEST_SERVER_PID 2>/dev/null || true
+        print_success "Test server stopped"
     fi
+}
+
+# Trap to ensure test server is stopped on exit
+trap stop_test_server EXIT INT TERM
+
+# Check if server is running for E2E tests
+if [ "$TEST_TYPE" = "e2e" ] || [ "$TEST_TYPE" = "all" ]; then
+    print_info "E2E tests enabled - checking for test server..."
+
+    # Check if a server is already running on test port
+    if curl -s "http://localhost:$TEST_SERVER_PORT/health" > /dev/null 2>&1; then
+        print_warning "Server already running on port $TEST_SERVER_PORT"
+        print_warning "Using existing server for tests"
+    else
+        # Start our own test server
+        if ! start_test_server; then
+            if [ "$TEST_TYPE" = "e2e" ]; then
+                print_error "Cannot run E2E tests without a server"
+                exit 1
+            else
+                print_warning "Skipping E2E tests - server not available"
+                TEST_TYPE="module"
+            fi
+        fi
+    fi
+
+    # Update base URL for E2E tests
+    export TEST_BASE_URL="http://localhost:$TEST_SERVER_PORT"
 fi
 
 # Build pytest command

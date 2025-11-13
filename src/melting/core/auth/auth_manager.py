@@ -180,11 +180,10 @@ class AuthManager:
                 "user_id": user.id,
                 "username": user.username,
                 "email": user.email,
+                "must_change_password": user.must_change_password,
             }
 
-            # Add flag if password must be changed
             if user.must_change_password:
-                result["must_change_password"] = True
                 app_logger.info(
                     f"User '{username}' must change password on first login"
                 )

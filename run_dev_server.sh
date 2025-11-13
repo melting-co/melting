@@ -74,6 +74,16 @@ mkdir -p logs
 # Set environment variables
 export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$(pwd)/src"
 
+# Set environment variables for better connection management
+export MELTING_THREAD_POOL_SIZE=8      # Reduce from default (2*CPU+1)
+export DB_POOL_MIN_SIZE=2              # Minimum connections per pool
+export DB_POOL_MAX_SIZE=2              # Maximum connections per pool
+
+print_color $BLUE "Connection limits configured:"
+print_color $BLUE "  Thread pool size: 8"
+print_color $BLUE "  DB pool min size: 2"
+print_color $BLUE "  DB pool max size: 2"
+
 if [ -n "$DEBUG_LOGS" ]; then
     export LOG_LEVEL="DEBUG"
     print_color $YELLOW "🔍 Debug logging enabled"

@@ -23,15 +23,20 @@ def get_db_config_from_env() -> DatabaseConfig:
     if not all([db_host, db_port, db_name, db_user, db_password]):
         raise Exception("Database environment variables not set (DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD)")
 
+    # Read pool size from environment or use defaults
+    min_size = int(os.getenv("DB_POOL_MIN_SIZE", "5"))
+    max_size = int(os.getenv("DB_POOL_MAX_SIZE", "20"))
+    command_timeout = int(os.getenv("DB_POOL_COMMAND_TIMEOUT", "60"))
+
     return DatabaseConfig(
         host=db_host,
         port=int(db_port),
         database=db_name,
         user=db_user,
         password=db_password,
-        min_size=5,
-        max_size=20,
-        command_timeout=60
+        min_size=min_size,
+        max_size=max_size,
+        command_timeout=command_timeout
     )
 
 

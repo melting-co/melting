@@ -119,19 +119,19 @@ app = FastAPI(
     openapi_url="/openapi.json" if is_development else None,
 )
 
-# CORS middleware - allows frontend to call API
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",  # React default
-        "http://localhost:5173",  # Vite default
-        "http://localhost:8000",  # Same origin
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
+# ============================================================================
+# MIDDLEWARE STACK
+# ============================================================================
+# CRITICAL: Middleware execution order is REVERSE of add_middleware order
+# Last added = First executed (outermost layer)
+# First added = Last executed (innermost layer, closest to routes)
+#
+# Execution flow (request → response):
+# 1. CORS (outermost) - handles preflight, adds CORS headers
+# 2. JWT Auth - authenticates user, sets user context
+# 3. Request Logging (innermost) - logs authenticated requests with user info
+# 4. Routes - actual endpoint handlers
+# ============================================================================
 
 # ============================================================================
 # REQUEST LOGGING MIDDLEWARE
@@ -169,7 +169,29 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             raise
 
 
+# Add middleware in REVERSE order of desired execution
+# (Last added = First executed)
+
+# 3. Request Logging - innermost, runs first, logs authenticated requests
 app.add_middleware(RequestLoggingMiddleware)
+
+# 2. JWT Authentication - runs second, authenticates before logging
+from melting.core.auth.auth_middleware import JWTAuthMiddleware
+
+app.add_middleware(JWTAuthMiddleware)
+
+# 1. CORS - outermost, runs last, handles preflight requests
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",  # React default
+        "http://localhost:5173",  # Vite default
+        "http://localhost:8000",  # Same origin
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 # ============================================================================
@@ -323,14 +345,17 @@ async def root():
 @app.get("/health")
 async def health():
     """Health check endpoint with database connectivity test"""
-    from melting.core.common.database import get_db_pool
+    from melting.core.common.database import acquire_connection, release_connection
 
     # Check database connectivity
     try:
-        pool = await get_db_pool()
-        async with pool.acquire() as conn:
-            await conn.fetchval("SELECT 1")
-        db_status = "healthy"
+        managed_conn = await acquire_connection()
+        try:
+            async with managed_conn as conn:
+                await conn.fetchval("SELECT 1")
+            db_status = "healthy"
+        finally:
+            await release_connection(managed_conn)
     except Exception as e:
         app_logger.error(f"Database health check failed: {e}")
         db_status = "unhealthy"

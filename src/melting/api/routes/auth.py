@@ -99,19 +99,21 @@ async def login(login_request: LoginRequest) -> LoginResponse:
             message="Invalid username or password"
         )
 
-    # Create response with JWT token
-    response = LoginResponse(
-        status="success",
-        token=login_result["token"],
-        user_id=login_result["user_id"],
-        username=login_result["username"],
-        email=login_result.get("email"),
-        message="Login successful",
-        must_change_password=login_result.get("must_change_password", False),
-    )
+    # Create response with JWT token following standard API format
+    response_data = {
+        "status": "success",
+        "message": "Login successful",
+        "data": {
+            "token": login_result["token"],
+            "user_id": login_result["user_id"],
+            "username": login_result["username"],
+            "email": login_result["email"],
+            "must_change_password": login_result["must_change_password"]
+        }
+    }
 
     # Set session cookie
-    json_response = JSONResponse(content=response.model_dump())
+    json_response = JSONResponse(content=response_data)
     json_response.set_cookie(
         key="session_id",
         value=login_result["token"],

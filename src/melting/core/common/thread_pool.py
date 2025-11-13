@@ -16,16 +16,16 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
-from datalinx_demo.core.common.logging import app_logger
+from melting.core.common.logging import app_logger
 
 # Determine thread pool size based on environment or CPU count
-from datalinx_demo.core.exceptions import SystemOperationException
+from melting.core.exceptions import SystemOperationException
 
 
 def _get_thread_pool_size() -> int:
     """Get the appropriate thread pool size based on environment and system."""
     # Allow override via environment variable
-    env_size = os.environ.get("DATALINX_THREAD_POOL_SIZE")
+    env_size = os.environ.get("MELTING_THREAD_POOL_SIZE")
     if env_size:
         try:
             size = int(env_size)
@@ -64,7 +64,7 @@ def get_thread_pool() -> ThreadPoolExecutor:
 
     if _thread_pool is None:
         _thread_pool = LoggingThreadPoolExecutor(
-            max_workers=_thread_pool_size, thread_name_prefix="datalinx-worker"
+            max_workers=_thread_pool_size, thread_name_prefix="melting-worker"
         )
         app_logger.info(f"Created global thread pool with {_thread_pool_size} workers")
 

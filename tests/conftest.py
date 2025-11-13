@@ -65,18 +65,21 @@ async def test_user(clean_database) -> User:
 
 
 @pytest.fixture
-async def auth_token(test_user: User) -> str:
+async def auth_token(test_user: User, http_client: httpx.AsyncClient) -> str:
     """
-    Get authentication token for test user.
+    Get authentication token for test user via HTTP API.
     Use this for testing protected endpoints.
     """
-    from melting.core.auth.auth_manager import auth_manager
-
-    result = await auth_manager.login_user(
-        username="testuser",
-        password="testpass123"
+    response = await http_client.post(
+        "/api/auth/login",
+        json={
+            "username": "testuser",
+            "password": "testpass123"
+        }
     )
-    return result["token"]
+    assert response.status_code == 200
+    data = response.json()
+    return data["data"]["token"]
 
 
 @pytest.fixture
@@ -84,8 +87,10 @@ async def http_client() -> AsyncGenerator[httpx.AsyncClient, None]:
     """
     HTTP client for E2E tests.
     Automatically closes after test.
+    Uses TEST_BASE_URL environment variable (defaults to http://localhost:8001 for test server).
     """
-    async with httpx.AsyncClient(base_url="http://localhost:8000") as client:
+    base_url = os.getenv("TEST_BASE_URL", "http://localhost:8001")
+    async with httpx.AsyncClient(base_url=base_url) as client:
         yield client
 
 
@@ -93,9 +98,11 @@ async def http_client() -> AsyncGenerator[httpx.AsyncClient, None]:
 async def authenticated_client(auth_token: str) -> AsyncGenerator[httpx.AsyncClient, None]:
     """
     Authenticated HTTP client for testing protected endpoints.
+    Uses TEST_BASE_URL environment variable (defaults to http://localhost:8001 for test server).
     """
+    base_url = os.getenv("TEST_BASE_URL", "http://localhost:8001")
     async with httpx.AsyncClient(
-        base_url="http://localhost:8000",
+        base_url=base_url,
         headers={"Authorization": f"Bearer {auth_token}"}
     ) as client:
         yield client

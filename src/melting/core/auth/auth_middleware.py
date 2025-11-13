@@ -63,10 +63,10 @@ class JWTAuthMiddleware:
 
     async def _validate_user_exists(
         self, user_id: str, username: str = None
-    ) -> dict:
+    ):
         """
         Validate that a user exists in the database.
-        Returns user dict if valid.
+        Returns User model if valid.
         Raises AuthenticationException if invalid.
         """
         # Check if user exists
@@ -78,7 +78,7 @@ class JWTAuthMiddleware:
             raise AuthenticationException("Invalid authentication: user not found")
 
         # If username provided, verify it matches
-        if username and user["username"] != username:
+        if username and user.username != username:
             app_logger.warning(
                 f"Authentication failed: Username mismatch for user {user_id}"
             )
@@ -170,12 +170,11 @@ class JWTAuthMiddleware:
                 user = await self._validate_user_exists(user_session.user_id)
                 # Cache the validated user and fill in missing details
                 user_session.user = user
-                user_session.username = user["username"]
-                user_session.email = user.get("email")
+                user_session.username = user.username
+                user_session.email = user.email
 
-                username = user.get("username", "unknown")
                 app_logger.info(
-                    f"✓ Database validation successful for user '{username}'"
+                    f"✓ Database validation successful for user '{user.username}'"
                 )
 
                 # Cache the user data for future requests
@@ -229,9 +228,11 @@ class JWTAuthMiddleware:
         # Public endpoints that don't require authentication
         public_endpoints = [
             "/api/auth/login",
+            "/api/auth/register",
             "/api/auth/admin/login",
             "/api/auth/mfa/verify-login",  # MFA verification during login
             "/api/health",
+            "/health",
             "/assets/",
             "/logo.png",
             "/favicon.ico",

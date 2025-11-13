@@ -11,13 +11,8 @@ from datalinx_demo.core.exceptions import SystemConfigurationException
 
 # Attribute names that should NEVER be cached as instance variables in singletons
 FORBIDDEN_CACHED_ATTRIBUTES: Set[str] = {
-    "workspace_name",
     "user_id",
-    "tenant_id",
-    "organization_id",
-    "selected_workspace",
     "current_user",
-    "workspace_id",
 }
 
 
