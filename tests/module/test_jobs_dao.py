@@ -183,3 +183,83 @@ async def test_deactivate_missing_jobs(test_company):
     # Verify
     active_jobs = await jobs_dao.get_active_by_company(test_company.id)
     assert len(active_jobs) == 2
+
+
+@pytest.mark.asyncio
+async def test_get_by_external_id(test_company):
+    """Test getting a job by external_id and scraper_source"""
+    # Create job with Greenhouse external ID
+    greenhouse_job = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Backend Engineer",
+        "application_url": "https://test.com/jobs/1",
+        "scraper_source": "greenhouse",
+        "external_id": "12345",
+        "raw_data": {"id": 12345, "title": "Backend Engineer"}
+    })
+
+    # Create job with Lever external ID
+    lever_job = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Frontend Engineer",
+        "application_url": "https://test.com/jobs/2",
+        "scraper_source": "lever",
+        "external_id": "67890",
+        "raw_data": {"id": 67890, "title": "Frontend Engineer"}
+    })
+
+    # Test: Find Greenhouse job by external_id
+    found_greenhouse = await jobs_dao.get_by_external_id("12345", "greenhouse")
+    assert found_greenhouse is not None
+    assert found_greenhouse.id == greenhouse_job.id
+    assert found_greenhouse.title == "Backend Engineer"
+    assert found_greenhouse.external_id == "12345"
+
+    # Test: Find Lever job by external_id
+    found_lever = await jobs_dao.get_by_external_id("67890", "lever")
+    assert found_lever is not None
+    assert found_lever.id == lever_job.id
+    assert found_lever.title == "Frontend Engineer"
+
+    # Test: Same external_id but different source should return None
+    not_found = await jobs_dao.get_by_external_id("12345", "lever")
+    assert not_found is None
+
+    # Test: Non-existent external_id
+    not_found = await jobs_dao.get_by_external_id("99999", "greenhouse")
+    assert not_found is None
+
+
+@pytest.mark.asyncio
+async def test_external_id_deduplication(test_company):
+    """Test that external_id + scraper_source unique constraint prevents duplicates"""
+    # Create job with external_id
+    await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Engineer",
+        "application_url": "https://test.com/jobs/1",
+        "scraper_source": "greenhouse",
+        "external_id": "12345"
+    })
+
+    # Try to create another job with same external_id + scraper_source
+    # This should fail due to unique constraint
+    with pytest.raises(SystemOperationException):
+        await jobs_dao.create({
+            "company_id": test_company.id,
+            "title": "Different Title",
+            "application_url": "https://test.com/jobs/different",
+            "scraper_source": "greenhouse",
+            "external_id": "12345"  # Same external_id + source
+        })
+
+    # But same external_id with DIFFERENT source should succeed
+    job2 = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Another Job",
+        "application_url": "https://test.com/jobs/2",
+        "scraper_source": "lever",  # Different source
+        "external_id": "12345"  # Same external_id
+    })
+    assert job2.external_id == "12345"
+    assert job2.scraper_source == "lever"

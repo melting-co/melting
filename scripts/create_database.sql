@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.3.0
--- Last Updated: 2025-01-13
+-- Schema Version: v0.4.0
+-- Last Updated: 2025-01-14
 --
 -- Version History:
+-- v0.4.0 - Add Greenhouse scraping: job board URLs, external IDs, deduplication
 -- v0.3.0 - Add scraping infrastructure: queue, notifications, domain tracking
 -- v0.2.0 - Add companies and jobs tables for job search infrastructure
 -- v0.1.0 - Initial schema with users table and authentication
@@ -114,6 +115,7 @@ CREATE TABLE companies (
 
     -- Domain and scraping metadata
     domain VARCHAR(255),
+    job_board_urls JSONB DEFAULT '{}'::JSONB,  -- Greenhouse, Lever, Ashby URLs
     scraper_config JSONB DEFAULT '{}'::JSONB,
     scraper_last_error TEXT,
     last_scraped_at TIMESTAMP,
@@ -159,8 +161,10 @@ CREATE TABLE jobs (
     posted_date TIMESTAMP,
 
     -- Scraper metadata
-    scraper_source VARCHAR(50),
+    scraper_source VARCHAR(50),  -- greenhouse, lever, ashby, generic
+    external_id VARCHAR(255),  -- External job ID from source platform
     scraper_metadata JSONB DEFAULT '{}'::JSONB,
+    raw_data JSONB,  -- Full scraper response for debugging
     scraped_at TIMESTAMP DEFAULT NOW(),
 
     -- Job lifecycle status
@@ -180,6 +184,7 @@ CREATE INDEX idx_companies_name ON companies(name);
 CREATE INDEX idx_companies_website ON companies(website);
 CREATE INDEX idx_companies_domain ON companies(domain);
 CREATE INDEX idx_companies_last_scraped ON companies(last_scraped_at);
+CREATE INDEX idx_companies_job_board_urls_gin ON companies USING GIN (job_board_urls);
 
 -- Indexes for jobs
 CREATE INDEX idx_jobs_company_id ON jobs(company_id);
@@ -189,6 +194,8 @@ CREATE INDEX idx_jobs_location ON jobs(location);
 CREATE INDEX idx_jobs_role_type ON jobs(role_type);
 CREATE INDEX idx_jobs_posted_date ON jobs(posted_date DESC);
 CREATE INDEX idx_jobs_scraped_at ON jobs(scraped_at DESC);
+CREATE UNIQUE INDEX idx_jobs_external_id_scraper_source ON jobs(external_id, scraper_source) WHERE external_id IS NOT NULL;
+CREATE INDEX idx_jobs_company_scraper_source ON jobs(company_id, scraper_source);
 
 -- Full-text search indexes
 CREATE INDEX idx_jobs_title_fts ON jobs USING gin(to_tsvector('english', title));
@@ -317,7 +324,7 @@ CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id)
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.3.0', 'Add scraping infrastructure: queue, notifications, domain tracking')
+VALUES ('v0.4.0', 'Add Greenhouse scraping: job board URLs, external IDs, deduplication')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

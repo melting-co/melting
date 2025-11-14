@@ -1,6 +1,7 @@
 """Business logic for managing companies"""
 from typing import Optional, List, Dict, Any
 from melting.core.exceptions import ValidationException, ResourceNotFoundException
+from melting.core.common.logging import app_logger
 
 
 class CompanyManager:
@@ -24,9 +25,24 @@ class CompanyManager:
         name: str,
         website: Optional[str] = None,
         career_page_url: Optional[str] = None,
+        auto_discover_job_boards: bool = True,
         **kwargs
     ) -> Dict[str, Any]:
-        """Create new company"""
+        """
+        Create new company with optional job board URL discovery.
+
+        Args:
+            name: Company name
+            website: Company website (helps with discovery)
+            career_page_url: Career page URL
+            auto_discover_job_boards: If True, use OpenAI to find job board URLs
+            **kwargs: Additional company fields
+
+        Returns:
+            Dict with:
+                - company: Company data
+                - discovered_urls: Job board URLs found by OpenAI (if auto_discover_job_boards=True)
+        """
         from melting.core.dao import companies_dao
 
         # Validation
@@ -47,7 +63,45 @@ class CompanyManager:
         }
 
         company = await companies_dao.create(data)
-        return company.model_dump()
+
+        # Auto-discover job board URLs using OpenAI
+        discovered_urls = None
+        if auto_discover_job_boards:
+            try:
+                from melting.connectors.openai_client import openai_client
+
+                discovered_urls = await openai_client.discover_job_boards(
+                    company_name=name,
+                    company_website=website
+                )
+
+                # Build JSONB object for storage
+                job_board_urls = {}
+                if discovered_urls.get('greenhouse_url'):
+                    job_board_urls['greenhouse'] = discovered_urls['greenhouse_url']
+                if discovered_urls.get('lever_url'):
+                    job_board_urls['lever'] = discovered_urls['lever_url']
+                if discovered_urls.get('ashby_url'):
+                    job_board_urls['ashby'] = discovered_urls['ashby_url']
+                if discovered_urls.get('careers_page_url'):
+                    job_board_urls['careers_page'] = discovered_urls['careers_page_url']
+
+                # Update company with discovered URLs
+                if job_board_urls:
+                    await companies_dao.update_job_board_urls(
+                        company.id,
+                        job_board_urls
+                    )
+                    app_logger.info(f"Discovered job boards for {name}: {list(job_board_urls.keys())}")
+
+            except Exception as e:
+                # Don't fail company creation if job board discovery fails
+                app_logger.warning(f"Job board discovery failed for {name}: {e}")
+
+        return {
+            'company': company.model_dump(),
+            'discovered_urls': discovered_urls
+        }
 
     async def search_companies(self, query: str, limit: int = 100) -> List[Dict[str, Any]]:
         """Search companies by name"""

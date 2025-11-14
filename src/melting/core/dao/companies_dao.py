@@ -203,6 +203,48 @@ class CompaniesDAO:
         finally:
             await release_connection(managed_conn)
 
+    async def update_job_board_urls(
+        self,
+        company_id: str,
+        job_board_urls: Dict[str, str]
+    ) -> None:
+        """
+        Update job board URLs for a company.
+
+        Stores URLs for various job board platforms (Greenhouse, Lever, Ashby, etc.)
+        in a JSONB column for flexible querying.
+
+        Args:
+            company_id: Company ID
+            job_board_urls: Dict with job board URLs, e.g.:
+                {
+                    "greenhouse": "https://job-boards.greenhouse.io/company",
+                    "lever": "https://jobs.lever.co/company",
+                    "ashby": "https://jobs.ashbyhq.com/company",
+                    "careers_page": "https://company.com/careers"
+                }
+
+        Raises:
+            SystemOperationException: If database operation fails
+        """
+        managed_conn = await acquire_connection()
+        try:
+            async with managed_conn as conn:
+                await conn.execute(
+                    """
+                    UPDATE companies
+                    SET job_board_urls = $2,
+                        updated_at = NOW()
+                    WHERE id = $1
+                    """,
+                    company_id,
+                    dict_to_jsonb(job_board_urls)
+                )
+        except Exception as e:
+            raise SystemOperationException("Failed to update job board URLs", e)
+        finally:
+            await release_connection(managed_conn)
+
 
 # Global singleton instance
 companies_dao = CompaniesDAO()

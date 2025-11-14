@@ -70,12 +70,13 @@ class Company(BaseModel):
     company_size: Optional[str] = None
     location: Optional[str] = None
     domain: Optional[str] = None
+    job_board_urls: Dict[str, Any] = {}
     scraper_config: Dict[str, Any] = {}
     scraper_last_error: Optional[str] = None
 
-    @field_validator('scraper_config', mode='before')
+    @field_validator('job_board_urls', 'scraper_config', mode='before')
     @classmethod
-    def parse_scraper_config(cls, v):
+    def parse_jsonb_fields(cls, v):
         """Convert JSON string from DB to dict if needed"""
         return jsonb_to_dict(v)
     last_scraped_at: Optional[datetime] = None
@@ -120,11 +121,13 @@ class Job(BaseModel):
     application_url: str
     posted_date: Optional[datetime] = None
     scraper_source: Optional[str] = None
+    external_id: Optional[str] = None
     scraper_metadata: Dict[str, Any] = {}
+    raw_data: Optional[Dict[str, Any]] = None
 
-    @field_validator('scraper_metadata', mode='before')
+    @field_validator('scraper_metadata', 'raw_data', mode='before')
     @classmethod
-    def parse_scraper_metadata(cls, v):
+    def parse_jsonb_fields(cls, v):
         """Convert JSON string from DB to dict if needed"""
         return jsonb_to_dict(v)
 

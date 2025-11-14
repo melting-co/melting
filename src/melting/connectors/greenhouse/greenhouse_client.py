@@ -1,0 +1,129 @@
+"""
+Greenhouse job board HTTP client.
+Handles fetching job listings from Greenhouse job boards.
+"""
+import re
+import json
+import httpx
+import asyncio
+from typing import Dict
+from datetime import datetime
+
+from melting.core.common.logging import app_logger
+from melting.core.exceptions import SystemOperationException
+
+
+class GreenhouseClient:
+    """HTTP client for scraping Greenhouse job boards"""
+
+    def __init__(self):
+        self.timeout = 30.0
+        self.user_agent = "Melting Job Aggregator (contact: support@melting.io)"
+        self._last_request_time = None
+        self._min_delay_between_requests = 1.0  # 1 second - be respectful
+
+    async def _rate_limit(self):
+        """Ensure minimum 1 second delay between requests"""
+        if self._last_request_time:
+            now = datetime.now()
+            elapsed = (now - self._last_request_time).total_seconds()
+            if elapsed < self._min_delay_between_requests:
+                await asyncio.sleep(self._min_delay_between_requests - elapsed)
+        self._last_request_time = datetime.now()
+
+    async def fetch_jobs(self, greenhouse_url: str, page: int = 1) -> Dict:
+        """
+        Fetch jobs from a Greenhouse job board page.
+
+        Args:
+            greenhouse_url: Full Greenhouse URL (e.g., 'https://job-boards.greenhouse.io/company')
+            page: Page number (default 1)
+
+        Returns:
+            Dict with:
+                - total_jobs: Total number of jobs
+                - total_pages: Number of pages
+                - current_page: Current page number
+                - jobs: List of job dictionaries
+
+        Raises:
+            SystemOperationException: On HTTP errors or parsing failures
+        """
+        await self._rate_limit()
+
+        try:
+            # Add page parameter if not first page
+            url = greenhouse_url
+            if page > 1:
+                separator = '&' if '?' in greenhouse_url else '?'
+                url = f"{greenhouse_url}{separator}page={page}"
+
+            # Fetch HTML
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.get(
+                    url,
+                    headers={'User-Agent': self.user_agent},
+                    follow_redirects=True
+                )
+                response.raise_for_status()
+                html = response.text
+
+            # Extract JSON from window.__remixContext
+            match = re.search(
+                r'window\.__remixContext = ({.*?});</script>',
+                html,
+                re.DOTALL
+            )
+
+            if not match:
+                raise SystemOperationException(
+                    "Could not extract job data from Greenhouse page",
+                    None
+                )
+
+            # Parse JSON
+            data = json.loads(match.group(1))
+
+            # Navigate to job posts
+            job_posts = data['state']['loaderData']['routes/$url_token']['jobPosts']
+
+            app_logger.info(f"Fetched page {page} from {greenhouse_url}: {len(job_posts['data'])} jobs")
+
+            return {
+                'total_jobs': job_posts['total'],
+                'total_pages': job_posts['total_pages'],
+                'current_page': job_posts['page'],
+                'jobs': job_posts['data']
+            }
+
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                raise SystemOperationException(
+                    "Greenhouse job board not found (404)",
+                    e
+                )
+            raise SystemOperationException(
+                "HTTP error while fetching Greenhouse jobs",
+                e
+            )
+        except json.JSONDecodeError as e:
+            raise SystemOperationException(
+                "Failed to parse Greenhouse job data",
+                e
+            )
+        except KeyError as e:
+            raise SystemOperationException(
+                "Unexpected JSON structure in Greenhouse response",
+                e
+            )
+        except SystemOperationException:
+            raise  # Re-raise our own exceptions
+        except Exception as e:
+            raise SystemOperationException(
+                "Unexpected error fetching Greenhouse jobs",
+                e
+            )
+
+
+# Singleton instance
+greenhouse_client = GreenhouseClient()

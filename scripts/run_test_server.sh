@@ -88,8 +88,10 @@ else
 fi
 
 # Set test environment variables
+# Using same database as dev (DataLinx pattern: data isolation via user/company IDs)
 export ENVIRONMENT="test"
-export DATABASE_URL="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/melting_test"
+export DATABASE_URL="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/melting_db"
+export DB_NAME="melting_db"  # Same database as dev, isolated via test user
 export SERVER_PORT="$PORT"
 export RELOAD="false"  # Disable hot reload for tests
 
@@ -99,7 +101,7 @@ export DB_POOL_MIN_SIZE=2
 export DB_POOL_MAX_SIZE=2
 
 print_color $BLUE "   Test server will run on http://localhost:$PORT"
-print_color $BLUE "   Using database: melting_test"
+print_color $BLUE "   Using database: melting_db (shared with dev, isolated via test user)"
 print_color $BLUE "   Press Ctrl+C to stop the server"
 
 # Create logs directory if it doesn't exist

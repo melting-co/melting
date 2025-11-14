@@ -71,10 +71,11 @@ async def list_companies(
 async def create_company(request: CreateCompanyRequest) -> Dict[str, Any]:
     """Create new company"""
     company_manager = get_company_manager()
-    company = await company_manager.create_company(**request.model_dump())
+    result = await company_manager.create_company(**request.model_dump())
 
+    # Extract company from result (manager returns {'company': {...}, 'discovered_urls': ...})
     return {
         "status": "success",
         "message": "Company created successfully",
-        "data": company
+        "data": result["company"]
     }

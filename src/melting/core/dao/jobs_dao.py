@@ -24,6 +24,35 @@ class JobsDAO:
         finally:
             await release_connection(managed_conn)
 
+    async def get_by_external_id(self, external_id: str, scraper_source: str) -> Optional[Job]:
+        """
+        Get job by external_id and scraper_source.
+        Used for deduplication when scraping from external job boards.
+
+        Args:
+            external_id: External job ID (e.g., Greenhouse job ID "12345")
+            scraper_source: Job source ('greenhouse', 'lever', 'ashby', etc.)
+
+        Returns:
+            Job model or None if not found
+        """
+        managed_conn = await acquire_connection()
+        try:
+            async with managed_conn as conn:
+                row = await conn.fetchrow(
+                    """
+                    SELECT * FROM jobs
+                    WHERE external_id = $1 AND scraper_source = $2
+                    """,
+                    external_id,
+                    scraper_source
+                )
+                return Job(**dict(row)) if row else None
+        except Exception as e:
+            raise SystemOperationException("Failed to fetch job by external ID", e)
+        finally:
+            await release_connection(managed_conn)
+
     async def create(self, data: Dict[str, Any]) -> Job:
         """Create new job"""
         managed_conn = await acquire_connection()
@@ -36,9 +65,9 @@ class JobsDAO:
                         employment_type, remote_policy, salary_min, salary_max,
                         salary_currency, description, requirements, benefits,
                         raw_html_temp, markdown_temp, application_url, posted_date,
-                        scraper_source, scraper_metadata
+                        scraper_source, external_id, scraper_metadata, raw_data
                     )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
                     RETURNING *
                     """,
                     data["company_id"],
@@ -59,11 +88,53 @@ class JobsDAO:
                     data["application_url"],
                     data.get("posted_date"),
                     data.get("scraper_source"),
-                    dict_to_jsonb(data.get("scraper_metadata"))
+                    data.get("external_id"),
+                    dict_to_jsonb(data.get("scraper_metadata")),
+                    dict_to_jsonb(data.get("raw_data"))
                 )
                 return Job(**dict(row))
         except Exception as e:
             raise SystemOperationException("Failed to create job", e)
+        finally:
+            await release_connection(managed_conn)
+
+    async def update(self, job_id: str, data: Dict[str, Any]) -> Optional[Job]:
+        """Update an existing job"""
+        managed_conn = await acquire_connection()
+        try:
+            async with managed_conn as conn:
+                # Build dynamic UPDATE query based on provided fields
+                update_fields = []
+                values = [job_id]
+                param_num = 2
+
+                for field, value in data.items():
+                    if field in ['id', 'created_at']:  # Skip immutable fields
+                        continue
+
+                    # Handle JSONB fields
+                    if field in ['scraper_metadata', 'raw_data']:
+                        value = dict_to_jsonb(value)
+
+                    update_fields.append(f"{field} = ${param_num}")
+                    values.append(value)
+                    param_num += 1
+
+                if not update_fields:
+                    # No fields to update
+                    return await self.get_by_id(job_id)
+
+                query = f"""
+                    UPDATE jobs
+                    SET {', '.join(update_fields)}, updated_at = NOW()
+                    WHERE id = $1
+                    RETURNING *
+                """
+
+                row = await conn.fetchrow(query, *values)
+                return Job(**dict(row)) if row else None
+        except Exception as e:
+            raise SystemOperationException("Failed to update job", e)
         finally:
             await release_connection(managed_conn)
 
@@ -82,9 +153,9 @@ class JobsDAO:
                             employment_type, remote_policy, salary_min, salary_max,
                             salary_currency, description, requirements, benefits,
                             raw_html_temp, markdown_temp, application_url, posted_date,
-                            scraper_source, scraper_metadata
+                            scraper_source, external_id, scraper_metadata, raw_data
                         )
-                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
                         ON CONFLICT (company_id, application_url)
                         DO UPDATE SET
                             title = EXCLUDED.title,
@@ -101,7 +172,9 @@ class JobsDAO:
                             raw_html_temp = EXCLUDED.raw_html_temp,
                             markdown_temp = EXCLUDED.markdown_temp,
                             scraper_source = EXCLUDED.scraper_source,
+                            external_id = EXCLUDED.external_id,
                             scraper_metadata = EXCLUDED.scraper_metadata,
+                            raw_data = EXCLUDED.raw_data,
                             is_active = TRUE,
                             scraped_at = NOW()
                         RETURNING *
@@ -124,7 +197,9 @@ class JobsDAO:
                         data["application_url"],
                         data.get("posted_date"),
                         data.get("scraper_source"),
-                        dict_to_jsonb(data.get("scraper_metadata"))
+                        data.get("external_id"),
+                        dict_to_jsonb(data.get("scraper_metadata")),
+                        dict_to_jsonb(data.get("raw_data"))
                     )
                     rows.append(row)
 
