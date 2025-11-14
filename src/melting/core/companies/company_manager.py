@@ -8,7 +8,7 @@ class CompanyManager:
 
     async def get_company(self, company_id: str) -> Dict[str, Any]:
         """Get company by ID"""
-        from melting.core.companies.companies_dao import companies_dao
+        from melting.core.dao import companies_dao
 
         if not company_id or not company_id.strip():
             raise ValidationException("Company ID is required")
@@ -27,7 +27,7 @@ class CompanyManager:
         **kwargs
     ) -> Dict[str, Any]:
         """Create new company"""
-        from melting.core.companies.companies_dao import companies_dao
+        from melting.core.dao import companies_dao
 
         # Validation
         if not name or not name.strip():
@@ -51,7 +51,7 @@ class CompanyManager:
 
     async def search_companies(self, query: str, limit: int = 100) -> List[Dict[str, Any]]:
         """Search companies by name"""
-        from melting.core.companies.companies_dao import companies_dao
+        from melting.core.dao import companies_dao
 
         if not query or not query.strip():
             raise ValidationException("Search query is required")
@@ -61,7 +61,7 @@ class CompanyManager:
 
     async def list_companies(self, limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
         """List all companies with pagination"""
-        from melting.core.companies.companies_dao import companies_dao
+        from melting.core.dao import companies_dao
 
         companies = await companies_dao.list_all(limit=limit, offset=offset)
         return [c.model_dump() for c in companies]

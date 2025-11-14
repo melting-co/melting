@@ -25,6 +25,10 @@ asyncpg>=0.28.0
 sqlparse>=0.4.0
 sqlglot>=27.0.0  # SQL parsing and transformation
 
+# Celery Dependencies (Background Task Queue)
+celery[sqlalchemy]>=5.3.0  # Celery with SQLAlchemy support for PostgreSQL broker
+kombu>=5.3.0  # Required by Celery
+
 # File System Dependencies
 aiopath>=0.6.0
 
@@ -35,6 +39,12 @@ requests>=2.31.0
 starlette>=0.27.0
 uvicorn[standard]>=0.23.0
 asgiref>=3.7.0
+
+# Web Scraping Dependencies
+playwright>=1.40.0  # Browser automation for scraping
+beautifulsoup4>=4.12.0  # HTML parsing
+lxml>=4.9.0  # XML/HTML parser (faster than html.parser)
+html2text>=2020.1.16  # Convert HTML to markdown
 
 # Data Processing
 pydantic>=2.5.0

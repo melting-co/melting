@@ -20,7 +20,7 @@ from melting.core.auth.request_context import RequestContext
 from melting.core.auth.request_context_cache import get_request_context_cache
 from melting.core.auth.user_context import clear_current_user, set_current_user
 from melting.core.common.logging import app_logger
-from melting.core.dao.system.users_dao import UsersDAO
+from melting.core.dao import users_dao
 from melting.core.exceptions import (
     AuthenticationException,
     SystemOperationException,
@@ -70,7 +70,7 @@ class JWTAuthMiddleware:
         Raises AuthenticationException if invalid.
         """
         # Check if user exists
-        user = await UsersDAO().get_by_id(user_id)
+        user = await users_dao.get_by_id(user_id)
         if not user:
             app_logger.warning(
                 f"Authentication failed: User {user_id} not found in database"

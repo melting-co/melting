@@ -51,7 +51,7 @@ class AuthManager:
             User model (not dict) with UUID already converted to string
         """
         from melting.core.auth.auth_utils import generate_password_hash
-        from melting.core.dao.system.users_dao import UsersDAO
+        from melting.core.dao import users_dao
 
         # Validate input
         if not username or not username.strip():
@@ -63,7 +63,7 @@ class AuthManager:
         if not password or len(password) < 8:
             raise ValidationException("Password must be at least 8 characters")
 
-        users_dao = UsersDAO()
+        
 
         # Check if username already exists
         existing_user = await users_dao.get_by_username(username.strip())
@@ -110,9 +110,9 @@ class AuthManager:
             )
 
             # Get user with password info via DAO (returns User model)
-            from melting.core.dao.system.users_dao import UsersDAO
+            from melting.core.dao import users_dao
 
-            users_dao = UsersDAO()
+            
             user = await users_dao.get_by_username(username)
 
             if not user:
@@ -321,10 +321,10 @@ class AuthManager:
             generate_password_hash,
             verify_password,
         )
-        from melting.core.dao.system.users_dao import UsersDAO
+        from melting.core.dao import users_dao
 
         # Get current user (returns User model)
-        users_dao = UsersDAO()
+        
         user = await users_dao.get_by_id(user_id)
 
         if not user:

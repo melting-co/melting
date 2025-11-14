@@ -69,7 +69,9 @@ class Company(BaseModel):
     industry: Optional[str] = None
     company_size: Optional[str] = None
     location: Optional[str] = None
+    domain: Optional[str] = None
     scraper_config: Dict[str, Any] = {}
+    scraper_last_error: Optional[str] = None
 
     @field_validator('scraper_config', mode='before')
     @classmethod

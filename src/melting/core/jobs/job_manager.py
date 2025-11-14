@@ -8,7 +8,7 @@ class JobManager:
 
     async def get_job(self, job_id: str) -> Dict[str, Any]:
         """Get job by ID"""
-        from melting.core.jobs.jobs_dao import jobs_dao
+        from melting.core.dao import jobs_dao
 
         if not job_id or not job_id.strip():
             raise ValidationException("Job ID is required")
@@ -27,8 +27,7 @@ class JobManager:
         **kwargs
     ) -> Dict[str, Any]:
         """Create new job"""
-        from melting.core.jobs.jobs_dao import jobs_dao
-        from melting.core.companies.companies_dao import companies_dao
+        from melting.core.dao import jobs_dao, companies_dao
 
         # Validation
         if not company_id or not company_id.strip():
@@ -67,7 +66,7 @@ class JobManager:
         offset: int = 0
     ) -> Dict[str, Any]:
         """Search jobs with filters"""
-        from melting.core.jobs.jobs_dao import jobs_dao
+        from melting.core.dao import jobs_dao
 
         jobs = await jobs_dao.search(
             company_id=company_id,
@@ -88,7 +87,7 @@ class JobManager:
 
     async def deactivate_job(self, job_id: str) -> Dict[str, Any]:
         """Mark job as inactive"""
-        from melting.core.jobs.jobs_dao import jobs_dao
+        from melting.core.dao import jobs_dao
 
         if not job_id or not job_id.strip():
             raise ValidationException("Job ID is required")
@@ -101,7 +100,7 @@ class JobManager:
 
     async def bulk_upsert_jobs(self, jobs_data: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Bulk upsert jobs (for scraper use)"""
-        from melting.core.jobs.jobs_dao import jobs_dao
+        from melting.core.dao import jobs_dao
 
         if not jobs_data:
             raise ValidationException("Jobs data is required")

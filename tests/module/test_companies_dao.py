@@ -1,6 +1,6 @@
 """Module tests for CompaniesDAO"""
 import pytest
-from melting.core.companies.companies_dao import companies_dao
+from melting.core.dao import companies_dao
 
 
 @pytest.mark.asyncio

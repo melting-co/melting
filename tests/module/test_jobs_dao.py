@@ -1,7 +1,7 @@
 """Module tests for JobsDAO"""
 import pytest
-from melting.core.jobs.jobs_dao import jobs_dao
-from melting.core.companies.companies_dao import companies_dao
+from melting.core.dao import jobs_dao
+from melting.core.dao import companies_dao
 from melting.core.exceptions import SystemOperationException
 
 

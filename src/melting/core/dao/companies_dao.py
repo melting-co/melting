@@ -25,12 +25,12 @@ class CompaniesDAO:
             await release_connection(managed_conn)
 
     async def get_by_name(self, name: str) -> Optional[Company]:
-        """Get company by exact name"""
+        """Get company by name (case-insensitive match)"""
         managed_conn = await acquire_connection()
         try:
             async with managed_conn as conn:
                 row = await conn.fetchrow(
-                    "SELECT * FROM companies WHERE name = $1",
+                    "SELECT * FROM companies WHERE LOWER(name) = LOWER($1) LIMIT 1",
                     name
                 )
                 return Company(**dict(row)) if row else None
@@ -141,6 +141,65 @@ class CompaniesDAO:
                 return [Company(**dict(row)) for row in rows]
         except Exception as e:
             raise SystemOperationException("Failed to list companies", e)
+        finally:
+            await release_connection(managed_conn)
+
+    async def upsert_domain(
+        self,
+        company_name: str,
+        domain: str,
+        source: str = "manual"
+    ) -> None:
+        """
+        Insert or update company domain (caching strategy for domain finder).
+
+        Creates a new company record if one doesn't exist, or updates the domain
+        if the company already exists. Used to cache domain lookups from Apollo/OpenAI.
+
+        Args:
+            company_name: Company name
+            domain: Domain found (e.g., "stripe.com")
+            source: Where domain came from ("apollo", "openai", "manual")
+
+        Raises:
+            SystemOperationException: If database operation fails
+        """
+        managed_conn = await acquire_connection()
+        try:
+            async with managed_conn as conn:
+                # Check if company exists (case-insensitive)
+                existing = await conn.fetchrow(
+                    "SELECT id FROM companies WHERE LOWER(name) = LOWER($1) LIMIT 1",
+                    company_name
+                )
+
+                if existing:
+                    # Update existing company
+                    await conn.execute(
+                        """
+                        UPDATE companies
+                        SET domain = $2,
+                            website = $3,
+                            updated_at = NOW()
+                        WHERE id = $1
+                        """,
+                        existing["id"],
+                        domain,
+                        f"https://{domain}"
+                    )
+                else:
+                    # Insert new company
+                    await conn.execute(
+                        """
+                        INSERT INTO companies (name, domain, website, updated_at)
+                        VALUES ($1, $2, $3, NOW())
+                        """,
+                        company_name,
+                        domain,
+                        f"https://{domain}"
+                    )
+        except Exception as e:
+            raise SystemOperationException("Failed to upsert company domain", e)
         finally:
             await release_connection(managed_conn)
 

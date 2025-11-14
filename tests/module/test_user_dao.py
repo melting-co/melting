@@ -1,6 +1,6 @@
 """Module tests for UsersDAO"""
 import pytest
-from melting.core.dao.system.users_dao import users_dao
+from melting.core.dao import users_dao
 from melting.core.dao.models import User
 
 

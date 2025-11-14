@@ -19,9 +19,13 @@ os.environ["DB_NAME"] = "melting_test"
 os.environ["DB_USER"] = "melting"
 os.environ["DB_PASSWORD"] = "melting"
 
+# Set API keys for tests (dummy values - will be mocked in tests)
+os.environ["APOLLO_API_KEY"] = "test-apollo-key"
+os.environ["OPENAI_API_KEY"] = "test-openai-key"
+
 from melting.core.common.database import acquire_connection, release_connection
 from melting.core.common.pool_manager import ThreadAwarePoolManager
-from melting.core.dao.system.users_dao import users_dao
+from melting.core.dao import users_dao
 from melting.core.dao.models import User
 
 
@@ -148,7 +152,7 @@ async def test_user() -> User:
         )
     except ValidationException:
         # User already exists, just retrieve it
-        from melting.core.dao.system.users_dao import users_dao
+        from melting.core.dao import users_dao
         user = await users_dao.get_by_username("testuser")
 
     return user

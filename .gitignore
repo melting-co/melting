@@ -6,3 +6,4 @@ logs/*.log
 data/
 .pytest_cache/
 *.db
+job_pages/
