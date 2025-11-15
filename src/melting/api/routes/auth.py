@@ -14,6 +14,7 @@ from melting.core.exceptions import (
     AuthenticationException,
     ValidationException,
 )
+from melting.core.response_handler import handle_exceptions
 
 router = APIRouter()
 
@@ -48,6 +49,7 @@ class ChangePasswordRequest(BaseModel):
     new_password: str
 
 
+@handle_exceptions()
 @router.post("/register")
 async def register(request: RegisterRequest) -> Dict[str, Any]:
     """Register new user"""
@@ -72,6 +74,7 @@ async def register(request: RegisterRequest) -> Dict[str, Any]:
     }
 
 
+@handle_exceptions()
 @router.post("/login")
 async def login(login_request: LoginRequest) -> LoginResponse:
     """Login with username and password"""
@@ -126,6 +129,7 @@ async def login(login_request: LoginRequest) -> LoginResponse:
     return json_response
 
 
+@handle_exceptions()
 @router.post("/logout")
 async def logout(request: Request) -> Dict[str, Any]:
     """Logout current user"""
@@ -153,6 +157,7 @@ async def logout(request: Request) -> Dict[str, Any]:
         raise AuthenticationException("Session not found")
 
 
+@handle_exceptions()
 @router.get("/me")
 async def get_current_user_info() -> Dict[str, Any]:
     """Get current authenticated user information"""
@@ -170,6 +175,7 @@ async def get_current_user_info() -> Dict[str, Any]:
     }
 
 
+@handle_exceptions()
 @router.post("/change-password")
 async def change_password(password_request: ChangePasswordRequest) -> Dict[str, Any]:
     """Change user password"""

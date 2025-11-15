@@ -3,6 +3,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from typing import Optional, Dict, Any
 from melting.core.companies import get_company_manager
+from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/companies", tags=["companies"])
 
@@ -15,8 +16,14 @@ class CreateCompanyRequest(BaseModel):
     industry: Optional[str] = None
     company_size: Optional[str] = None
     location: Optional[str] = None
+    auto_discover_job_boards: bool = True  # Enable job board discovery by default
 
 
+class UpdateJobBoardUrlsRequest(BaseModel):
+    job_board_urls: Dict[str, str]  # {"greenhouse": "https://...", "lever": "https://..."}
+
+
+@handle_exceptions()
 @router.get("/{company_id}")
 async def get_company(company_id: str) -> Dict[str, Any]:
     """Get company by ID"""
@@ -29,6 +36,7 @@ async def get_company(company_id: str) -> Dict[str, Any]:
     }
 
 
+@handle_exceptions()
 @router.post("/search")
 async def search_companies(
     query: str = Query(..., min_length=1),
@@ -47,6 +55,7 @@ async def search_companies(
     }
 
 
+@handle_exceptions()
 @router.get("")
 async def list_companies(
     limit: int = Query(100, ge=1, le=1000),
@@ -67,15 +76,189 @@ async def list_companies(
     }
 
 
+@handle_exceptions()
 @router.post("")
 async def create_company(request: CreateCompanyRequest) -> Dict[str, Any]:
-    """Create new company"""
+    """Create new company with optional job board discovery"""
     company_manager = get_company_manager()
     result = await company_manager.create_company(**request.model_dump())
 
-    # Extract company from result (manager returns {'company': {...}, 'discovered_urls': ...})
+    # Return company data directly (keep consistent with other endpoints)
+    # discovered_urls info is logged but not returned to keep response clean
     return {
         "status": "success",
         "message": "Company created successfully",
         "data": result["company"]
+    }
+
+
+@handle_exceptions()
+@router.put("/{company_id}/job-board-urls")
+async def update_job_board_urls(
+    company_id: str,
+    request: UpdateJobBoardUrlsRequest
+) -> Dict[str, Any]:
+    """
+    Manually set job board URLs for a company.
+
+    Useful when OpenAI discovery fails or returns wrong URLs.
+
+    Example:
+        PUT /api/companies/{id}/job-board-urls
+        {
+            "job_board_urls": {
+                "greenhouse": "https://job-boards.greenhouse.io/circleso",
+                "lever": "https://jobs.lever.co/gensyn"
+            }
+        }
+    """
+    company_manager = get_company_manager()
+
+    # Get company to verify it exists
+    await company_manager.get_company(company_id)
+
+    # Update URLs
+    from melting.core.dao import companies_dao
+    await companies_dao.update_job_board_urls(
+        company_id=company_id,
+        job_board_urls=request.job_board_urls
+    )
+
+    return {
+        "status": "success",
+        "message": "Job board URLs updated",
+        "data": {
+            "company_id": company_id,
+            "job_board_urls": request.job_board_urls
+        }
+    }
+
+
+@handle_exceptions()
+@router.post("/{company_id}/scrape/greenhouse")
+async def scrape_company_greenhouse(
+    company_id: str,
+    force_rescrape: bool = Query(False, description="If True, re-scrape all jobs even if unchanged")
+) -> Dict[str, Any]:
+    """
+    Scrape Greenhouse jobs for a company (synchronous).
+
+    This is a direct async call that blocks until scraping completes.
+    Typically takes 5-30 seconds depending on job count.
+
+    Args:
+        company_id: Company ID to scrape
+        force_rescrape: If True, re-scrape all jobs even if unchanged
+
+    Returns:
+        {
+            "status": "success",
+            "message": "Successfully scraped 45 jobs",
+            "data": {
+                "company_name": "CircleSo",
+                "total_jobs_found": 45,
+                "new_jobs": 12,
+                "updated_jobs": 3,
+                "unchanged_jobs": 30,
+                "errors": []
+            }
+        }
+    """
+    from melting.core.scraping.scraping_manager import scraping_manager
+
+    result = await scraping_manager.scrape_company_greenhouse_jobs(
+        company_id=company_id,
+        force_rescrape=force_rescrape
+    )
+
+    return {
+        "status": "success",
+        "message": f"Successfully scraped {result['total_jobs_found']} jobs from Greenhouse",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@router.post("/{company_id}/scrape/ashby")
+async def scrape_company_ashby(
+    company_id: str,
+    force_rescrape: bool = Query(False, description="If True, re-scrape all jobs even if unchanged")
+) -> Dict[str, Any]:
+    """
+    Scrape Ashby jobs for a company (synchronous).
+
+    Note: Ashby returns all jobs in a single request (no pagination).
+
+    Args:
+        company_id: Company ID to scrape
+        force_rescrape: If True, re-scrape all jobs even if unchanged
+
+    Returns:
+        {
+            "status": "success",
+            "message": "Successfully scraped 15 jobs from Ashby",
+            "data": {
+                "company_name": "Example Co",
+                "total_jobs_found": 15,
+                "new_jobs": 5,
+                "updated_jobs": 2,
+                "unchanged_jobs": 8,
+                "errors": []
+            }
+        }
+    """
+    from melting.core.scraping.scraping_manager import scraping_manager
+
+    result = await scraping_manager.scrape_company_ashby_jobs(
+        company_id=company_id,
+        force_rescrape=force_rescrape
+    )
+
+    return {
+        "status": "success",
+        "message": f"Successfully scraped {result['total_jobs_found']} jobs from Ashby",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@router.post("/{company_id}/scrape/lever")
+async def scrape_company_lever(
+    company_id: str,
+    force_rescrape: bool = Query(False, description="If True, re-scrape all jobs even if unchanged")
+) -> Dict[str, Any]:
+    """
+    Scrape Lever jobs for a company (synchronous).
+
+    Note: Lever returns all jobs in a single request (no pagination).
+
+    Args:
+        company_id: Company ID to scrape
+        force_rescrape: If True, re-scrape all jobs even if unchanged
+
+    Returns:
+        {
+            "status": "success",
+            "message": "Successfully scraped 8 jobs from Lever",
+            "data": {
+                "company_name": "Example Co",
+                "total_jobs_found": 8,
+                "new_jobs": 3,
+                "updated_jobs": 1,
+                "unchanged_jobs": 4,
+                "errors": []
+            }
+        }
+    """
+    from melting.core.scraping.scraping_manager import scraping_manager
+
+    result = await scraping_manager.scrape_company_lever_jobs(
+        company_id=company_id,
+        force_rescrape=force_rescrape
+    )
+
+    return {
+        "status": "success",
+        "message": f"Successfully scraped {result['total_jobs_found']} jobs from Lever",
+        "data": result
     }

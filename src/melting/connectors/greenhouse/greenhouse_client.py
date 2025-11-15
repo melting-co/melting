@@ -10,7 +10,7 @@ from typing import Dict
 from datetime import datetime
 
 from melting.core.common.logging import app_logger
-from melting.core.exceptions import SystemOperationException
+from melting.core.exceptions import SystemOperationException, ValidationException
 
 
 class GreenhouseClient:
@@ -98,9 +98,8 @@ class GreenhouseClient:
 
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
-                raise SystemOperationException(
-                    "Greenhouse job board not found (404)",
-                    e
+                raise ValidationException(
+                    f"Greenhouse job board not found at {greenhouse_url}. Please verify the URL is correct."
                 )
             raise SystemOperationException(
                 "HTTP error while fetching Greenhouse jobs",
@@ -116,6 +115,8 @@ class GreenhouseClient:
                 "Unexpected JSON structure in Greenhouse response",
                 e
             )
+        except ValidationException:
+            raise  # Re-raise validation exceptions (like 404)
         except SystemOperationException:
             raise  # Re-raise our own exceptions
         except Exception as e:

@@ -37,9 +37,7 @@ class OpenAIClient:
         try:
             response = await self.client.chat.completions.create(
                 model="gpt-4o-search-preview",
-                web_search_options={
-                    "enabled": True
-                },
+                web_search_options={},
                 messages=[
                     {
                         "role": "system",
@@ -56,7 +54,6 @@ class OpenAIClient:
                         "content": f"Company name: {company_name}"
                     }
                 ],
-                temperature=0,  # Deterministic
                 max_tokens=20   # Domain names are short
             )
 
@@ -103,25 +100,34 @@ class OpenAIClient:
 
             response = await self.client.chat.completions.create(
                 model="gpt-4o-search-preview",
-                web_search_options={
-                    "enabled": True
-                },
+                web_search_options={},
                 messages=[
                     {
                         "role": "system",
                         "content": (
-                            "You are a job board URL finder. Search the web to find where a company posts their jobs. "
-                            "Look for these platforms: Greenhouse, Lever, Ashby, and their company careers page. "
+                            "You are a job board URL finder. Search the web to find where a company posts their jobs.\n\n"
+                            "PRIORITY: Look for third-party job board platforms FIRST (Greenhouse, Lever, Ashby). "
+                            "These are preferred because they provide structured job data.\n\n"
+                            "Job board patterns:\n"
+                            "- Greenhouse: https://job-boards.greenhouse.io/COMPANY or https://boards.greenhouse.io/COMPANY\n"
+                            "- Lever: https://jobs.lever.co/COMPANY\n"
+                            "- Ashby: https://jobs.ashbyhq.com/COMPANY\n"
+                            "- Careers page: https://COMPANY.com/careers (only if no third-party board found)\n\n"
                             "Return ONLY the URLs in this exact format (one per line):\n"
                             "greenhouse: <url or none>\n"
                             "lever: <url or none>\n"
                             "ashby: <url or none>\n"
                             "careers: <url or none>\n\n"
-                            "Example:\n"
-                            "greenhouse: https://job-boards.greenhouse.io/stripe\n"
+                            "Example 1 (has Greenhouse):\n"
+                            "greenhouse: https://job-boards.greenhouse.io/gensyn\n"
                             "lever: none\n"
                             "ashby: none\n"
-                            "careers: https://stripe.com/jobs"
+                            "careers: none\n\n"
+                            "Example 2 (no third-party board):\n"
+                            "greenhouse: none\n"
+                            "lever: none\n"
+                            "ashby: none\n"
+                            "careers: https://company.com/careers"
                         )
                     },
                     {
@@ -129,7 +135,6 @@ class OpenAIClient:
                         "content": context
                     }
                 ],
-                temperature=0,  # Deterministic
                 max_tokens=200
             )
 

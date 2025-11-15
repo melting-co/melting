@@ -64,16 +64,21 @@ class CompanyManager:
 
         company = await companies_dao.create(data)
 
-        # Auto-discover job board URLs using OpenAI
+        # Auto-discover job board URLs using pattern matching + OpenAI fallback
         discovered_urls = None
         if auto_discover_job_boards:
             try:
-                from melting.connectors.openai_client import openai_client
+                from melting.core.common.job_board_discovery import discover_job_boards
 
-                discovered_urls = await openai_client.discover_job_boards(
+                discovery_result = await discover_job_boards(
                     company_name=name,
-                    company_website=website
+                    company_website=website,
+                    use_openai_fallback=True
                 )
+
+                discovered_urls = discovery_result['urls']
+                source = discovery_result['source']
+                openai_used = discovery_result['api_calls_made']['openai']
 
                 # Build JSONB object for storage
                 job_board_urls = {}
@@ -92,7 +97,13 @@ class CompanyManager:
                         company.id,
                         job_board_urls
                     )
-                    app_logger.info(f"Discovered job boards for {name}: {list(job_board_urls.keys())}")
+                    app_logger.info(
+                        f"Discovered job boards for {name} via {source}: {list(job_board_urls.keys())} "
+                        f"(OpenAI used: {openai_used})"
+                    )
+
+                    # Refresh company object to include updated job_board_urls
+                    company = await companies_dao.get_by_id(company.id)
 
             except Exception as e:
                 # Don't fail company creation if job board discovery fails

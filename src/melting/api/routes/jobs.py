@@ -3,6 +3,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 from melting.core.jobs import get_job_manager
+from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
@@ -27,6 +28,7 @@ class BulkUpsertJobsRequest(BaseModel):
     jobs: List[Dict[str, Any]]
 
 
+@handle_exceptions()
 @router.get("/{job_id}")
 async def get_job(job_id: str) -> Dict[str, Any]:
     """Get job by ID"""
@@ -39,6 +41,7 @@ async def get_job(job_id: str) -> Dict[str, Any]:
     }
 
 
+@handle_exceptions()
 @router.post("/search")
 async def search_jobs(
     company_id: Optional[str] = None,
@@ -67,6 +70,7 @@ async def search_jobs(
     }
 
 
+@handle_exceptions()
 @router.post("")
 async def create_job(request: CreateJobRequest) -> Dict[str, Any]:
     """Create new job"""
@@ -80,6 +84,7 @@ async def create_job(request: CreateJobRequest) -> Dict[str, Any]:
     }
 
 
+@handle_exceptions()
 @router.post("/bulk")
 async def bulk_upsert_jobs(request: BulkUpsertJobsRequest) -> Dict[str, Any]:
     """Bulk upsert jobs (insert or update if exists)"""
@@ -93,6 +98,7 @@ async def bulk_upsert_jobs(request: BulkUpsertJobsRequest) -> Dict[str, Any]:
     }
 
 
+@handle_exceptions()
 @router.post("/{job_id}/deactivate")
 async def deactivate_job(job_id: str) -> Dict[str, Any]:
     """Mark job as inactive"""

@@ -98,13 +98,17 @@ async def test_create_company_with_job_board_discovery(clean_database):
     """Test creating company with OpenAI job board discovery"""
     # Mock OpenAI client
     mock_discovery_result = {
-        "greenhouse_url": "https://job-boards.greenhouse.io/stripe",
-        "lever_url": None,
-        "ashby_url": None,
-        "careers_page_url": "https://stripe.com/jobs"
+        "urls": {
+            "greenhouse_url": "https://job-boards.greenhouse.io/stripe",
+            "lever_url": None,
+            "ashby_url": None,
+            "careers_page_url": "https://stripe.com/jobs"
+        },
+        "source": "pattern_matching",
+        "api_calls_made": {"openai": False}
     }
 
-    with patch('melting.connectors.openai_client.openai_client.discover_job_boards', new_callable=AsyncMock) as mock_discover:
+    with patch('melting.core.common.job_board_discovery.discover_job_boards', new_callable=AsyncMock) as mock_discover:
         mock_discover.return_value = mock_discovery_result
 
         # Create company with auto-discovery enabled
@@ -114,10 +118,11 @@ async def test_create_company_with_job_board_discovery(clean_database):
             auto_discover_job_boards=True
         )
 
-        # Verify OpenAI was called
+        # Verify discovery was called
         mock_discover.assert_called_once_with(
             company_name="Stripe",
-            company_website="https://stripe.com"
+            company_website="https://stripe.com",
+            use_openai_fallback=True
         )
 
         # Verify response structure
@@ -146,12 +151,12 @@ async def test_create_company_with_job_board_discovery(clean_database):
 
 @pytest.mark.asyncio
 async def test_create_company_discovery_failure_doesnt_fail_creation(clean_database):
-    """Test that OpenAI discovery failure doesn't prevent company creation"""
-    # Mock OpenAI client to fail
-    with patch('melting.connectors.openai_client.openai_client.discover_job_boards', new_callable=AsyncMock) as mock_discover:
-        mock_discover.side_effect = Exception("OpenAI API error")
+    """Test that discovery failure doesn't prevent company creation"""
+    # Mock discovery to fail
+    with patch('melting.core.common.job_board_discovery.discover_job_boards', new_callable=AsyncMock) as mock_discover:
+        mock_discover.side_effect = Exception("Discovery error")
 
-        # Create company - should succeed despite OpenAI failure
+        # Create company - should succeed despite discovery failure
         result = await company_manager.create_company(
             name="TestCorp",
             website="https://testcorp.com",

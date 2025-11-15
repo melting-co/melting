@@ -134,6 +134,6 @@ async def test_infer_domain_uses_correct_model():
         # Verify the model parameter
         call_kwargs = mock_create.call_args.kwargs
         assert call_kwargs["model"] == "gpt-4o-search-preview"
-        assert call_kwargs["web_search_options"]["enabled"] is True
-        assert call_kwargs["temperature"] == 0
+        assert "web_search_options" in call_kwargs
+        assert call_kwargs["web_search_options"] == {}  # Empty dict (not {enabled: true})
         assert call_kwargs["max_tokens"] == 20
