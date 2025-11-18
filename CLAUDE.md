@@ -271,11 +271,30 @@ Melting.io follows a strict layered architecture. **NEVER violate these boundari
 
 #### DAO Layer (within each domain)
 - **MUST**: Handle all database operations
+- **MUST**: Inherit from `BaseDAO` for connection management
 - **MUST**: Manage connections and transactions
 - **MUST**: Return domain objects or dicts
 - **NEVER**: Contain business logic
 - **NEVER**: Make business decisions
 - **NEVER**: Import from api/ or higher layers
+
+**BaseDAO Pattern**: All DAOs inherit from `BaseDAO` which provides:
+- `_execute_query(query_func, error_message)` - Single query with auto connection management
+- `_execute_in_transaction(transaction_func, error_message)` - Atomic transactions
+
+Example DAO:
+```python
+from melting.core.dao.base_dao import BaseDAO
+
+class JobsDAO(BaseDAO):
+    async def get_by_id(self, job_id: str):
+        async def query(conn):
+            row = await conn.fetchrow("SELECT * FROM jobs WHERE id = $1", job_id)
+            return Job(**dict(row)) if row else None
+        return await self._execute_query(query, "Failed to fetch job")
+```
+
+See `src/melting/core/dao/base_dao.py` for full documentation.
 
 ### Common Architecture Violations to AVOID
 

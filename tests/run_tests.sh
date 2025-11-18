@@ -47,12 +47,14 @@ show_usage() {
     echo "  --test TEST_NAME     Run specific test (e.g., test_auth_manager:test_login)"
     echo "  --coverage           Generate coverage report"
     echo "  --verbose            Show detailed output"
+    echo "  --rerecord           Re-record VCR cassettes (for E2E tests)"
     echo "  --help               Show this help message"
     echo ""
     echo "Examples:"
     echo "  $0                                    Run all tests"
     echo "  $0 --module                           Run module tests only"
     echo "  $0 --e2e                              Run E2E tests only"
+    echo "  $0 --e2e --rerecord                   Re-record E2E cassettes"
     echo "  $0 --test test_auth_manager           Run specific test file"
     echo "  $0 --test test_auth_manager:test_login  Run specific test"
     echo "  $0 --coverage                         Run with coverage report"
@@ -63,6 +65,7 @@ show_usage() {
 TEST_TYPE="all"
 COVERAGE=false
 VERBOSE=false
+RERECORD=false
 SPECIFIC_TEST=""
 E2E_SERVER_REQUIRED=false
 TEST_SERVER_PORT=8001
@@ -93,6 +96,10 @@ while [[ $# -gt 0 ]]; do
             VERBOSE=true
             shift
             ;;
+        --rerecord)
+            RERECORD=true
+            shift
+            ;;
         --help|-h)
             show_usage
             exit 0
@@ -117,6 +124,14 @@ fi
 export DATABASE_URL="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/melting_db"
 export ENVIRONMENT="test"
 export LOG_LEVEL="ERROR"  # Quiet logs during tests
+
+# Set VCR record mode
+if [ "$RERECORD" = true ]; then
+    export VCR_RECORD_MODE="all"  # Re-record all cassettes
+    print_warning "VCR re-record mode enabled - will overwrite existing cassettes"
+else
+    export VCR_RECORD_MODE="once"  # Default: record once, replay forever
+fi
 
 # Export password for psql
 export PGPASSWORD="${DB_PASSWORD}"

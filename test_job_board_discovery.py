@@ -4,7 +4,7 @@ Test script for job board discovery utility.
 Tests pattern matching with known companies.
 """
 import asyncio
-from melting.core.common.job_board_discovery import discover_job_boards, _generate_company_slugs
+from melting.core.utils.job_board_discovery import discover_job_boards, _generate_company_slugs
 
 
 async def test_slug_generation():

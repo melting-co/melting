@@ -20,28 +20,132 @@ class CompanyManager:
 
         return company.model_dump()
 
+    async def get_or_create_company(
+        self,
+        company_name: Optional[str] = None,
+        company_website: Optional[str] = None,
+        **kwargs
+    ) -> Dict[str, Any]:
+        """
+        Get existing company or create new one with domain discovery.
+
+        This is the recommended method for agents and APIs to use.
+
+        Flow:
+        1. Check DB by name (if provided)
+        2. Check DB by domain/website (if provided)
+        3. If not found, discover domain (only if company_name provided)
+        4. Create company
+
+        Note: Job board URL discovery happens later when finding jobs,
+        not during company creation (for performance).
+
+        Args:
+            company_name: Company name (e.g., "Modular")
+            company_website: Company website or domain (e.g., "modular.com" or "https://modular.com")
+            **kwargs: Additional company fields
+
+        Returns:
+            Dict with:
+                - company: Company data (existing or newly created)
+                - created: True if newly created, False if existing
+
+        Raises:
+            ValidationException: If neither company_name nor company_website provided
+        """
+        from melting.core.dao import companies_dao
+        from urllib.parse import urlparse
+
+        if not company_name and not company_website:
+            raise ValidationException("Either company_name or company_website must be provided")
+
+        # Step 1: Try to find by name
+        if company_name:
+            existing = await companies_dao.get_by_name(company_name)
+            if existing:
+                app_logger.info(f"Found existing company by name: {company_name} (ID: {existing.id})")
+                return {
+                    'company': existing.model_dump(),
+                    'created': False
+                }
+
+        # Step 2: Try to find by domain (extracted from website)
+        domain = None
+        if company_website:
+            # Extract domain from website URL
+            url = company_website if '://' in company_website else f'https://{company_website}'
+            parsed = urlparse(url)
+            domain = parsed.netloc or parsed.path.split('/')[0]
+            # Remove www. prefix
+            if domain.startswith('www.'):
+                domain = domain[4:]
+
+            if domain:
+                existing = await companies_dao.get_by_domain(domain)
+                if existing:
+                    app_logger.info(f"Found existing company by domain: {domain} (ID: {existing.id})")
+                    return {
+                        'company': existing.model_dump(),
+                        'created': False
+                    }
+
+        # Step 3: Company doesn't exist - need to create it
+        name_to_use = company_name or domain  # Use domain as name if no name provided
+        domain_to_use = kwargs.get('domain')  # Allow explicit override
+
+        # Step 4: Discover domain (only if company_name provided and no domain yet)
+        if company_name and not domain_to_use:
+            # Call domain_finder to discover domain from company name
+            try:
+                from melting.core.utils.domain_finder import find_domain
+                domain_result = await find_domain(company_name=company_name, force_refresh=False)
+                domain_to_use = domain_result.get('domain')
+                app_logger.info(
+                    f"Discovered domain for {company_name}: {domain_to_use} "
+                    f"(source: {domain_result.get('source')})"
+                )
+            except Exception as e:
+                app_logger.warning(f"Domain discovery failed for {company_name}: {e}")
+                domain_to_use = None
+        elif not domain_to_use and domain:
+            # We already have domain from company_website, use it
+            domain_to_use = domain
+            app_logger.info(f"Using domain from provided website: {domain_to_use}")
+
+        # Step 5: Create company
+        company = await self.create_company(
+            name=name_to_use,
+            website=company_website,
+            domain=domain_to_use,
+            **kwargs
+        )
+
+        return {
+            'company': company,
+            'created': True
+        }
+
     async def create_company(
         self,
         name: str,
         website: Optional[str] = None,
         career_page_url: Optional[str] = None,
-        auto_discover_job_boards: bool = True,
         **kwargs
     ) -> Dict[str, Any]:
         """
-        Create new company with optional job board URL discovery.
+        Create new company.
+
+        Note: Job board URL discovery happens later when finding jobs,
+        not during company creation (for performance).
 
         Args:
             name: Company name
-            website: Company website (helps with discovery)
+            website: Company website
             career_page_url: Career page URL
-            auto_discover_job_boards: If True, use OpenAI to find job board URLs
-            **kwargs: Additional company fields
+            **kwargs: Additional company fields (e.g., domain, description, etc.)
 
         Returns:
-            Dict with:
-                - company: Company data
-                - discovered_urls: Job board URLs found by OpenAI (if auto_discover_job_boards=True)
+            Company data dict
         """
         from melting.core.dao import companies_dao
 
@@ -64,55 +168,9 @@ class CompanyManager:
 
         company = await companies_dao.create(data)
 
-        # Auto-discover job board URLs using pattern matching + OpenAI fallback
-        discovered_urls = None
-        if auto_discover_job_boards:
-            try:
-                from melting.core.common.job_board_discovery import discover_job_boards
+        app_logger.info(f"Created company: {name} (ID: {company.id})")
 
-                discovery_result = await discover_job_boards(
-                    company_name=name,
-                    company_website=website,
-                    use_openai_fallback=True
-                )
-
-                discovered_urls = discovery_result['urls']
-                source = discovery_result['source']
-                openai_used = discovery_result['api_calls_made']['openai']
-
-                # Build JSONB object for storage
-                job_board_urls = {}
-                if discovered_urls.get('greenhouse_url'):
-                    job_board_urls['greenhouse'] = discovered_urls['greenhouse_url']
-                if discovered_urls.get('lever_url'):
-                    job_board_urls['lever'] = discovered_urls['lever_url']
-                if discovered_urls.get('ashby_url'):
-                    job_board_urls['ashby'] = discovered_urls['ashby_url']
-                if discovered_urls.get('careers_page_url'):
-                    job_board_urls['careers_page'] = discovered_urls['careers_page_url']
-
-                # Update company with discovered URLs
-                if job_board_urls:
-                    await companies_dao.update_job_board_urls(
-                        company.id,
-                        job_board_urls
-                    )
-                    app_logger.info(
-                        f"Discovered job boards for {name} via {source}: {list(job_board_urls.keys())} "
-                        f"(OpenAI used: {openai_used})"
-                    )
-
-                    # Refresh company object to include updated job_board_urls
-                    company = await companies_dao.get_by_id(company.id)
-
-            except Exception as e:
-                # Don't fail company creation if job board discovery fails
-                app_logger.warning(f"Job board discovery failed for {name}: {e}")
-
-        return {
-            'company': company.model_dump(),
-            'discovered_urls': discovered_urls
-        }
+        return company.model_dump()
 
     async def search_companies(self, query: str, limit: int = 100) -> List[Dict[str, Any]]:
         """Search companies by name"""

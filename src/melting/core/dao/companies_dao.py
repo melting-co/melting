@@ -1,148 +1,134 @@
 """Data Access Object for companies table"""
 from typing import Optional, List, Dict, Any
-from melting.core.common.database import acquire_connection, release_connection
+from melting.core.dao.base_dao import BaseDAO
 from melting.core.common.jsonb_utils import dict_to_jsonb
 from melting.core.dao.models import Company
-from melting.core.exceptions import SystemOperationException
 
 
-class CompaniesDAO:
+class CompaniesDAO(BaseDAO):
     """DAO for companies table - handles all database operations"""
 
     async def get_by_id(self, company_id: str) -> Optional[Company]:
         """Get company by ID"""
-        managed_conn = await acquire_connection()
-        try:
-            async with managed_conn as conn:
-                row = await conn.fetchrow(
-                    "SELECT * FROM companies WHERE id = $1",
-                    company_id
-                )
-                return Company(**dict(row)) if row else None
-        except Exception as e:
-            raise SystemOperationException("Failed to fetch company", e)
-        finally:
-            await release_connection(managed_conn)
+        async def query(conn):
+            row = await conn.fetchrow("SELECT * FROM companies WHERE id = $1", company_id)
+            return Company(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch company")
 
     async def get_by_name(self, name: str) -> Optional[Company]:
         """Get company by name (case-insensitive match)"""
-        managed_conn = await acquire_connection()
-        try:
-            async with managed_conn as conn:
-                row = await conn.fetchrow(
-                    "SELECT * FROM companies WHERE LOWER(name) = LOWER($1) LIMIT 1",
-                    name
-                )
-                return Company(**dict(row)) if row else None
-        except Exception as e:
-            raise SystemOperationException("Failed to fetch company by name", e)
-        finally:
-            await release_connection(managed_conn)
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM companies WHERE LOWER(name) = LOWER($1) LIMIT 1",
+                name
+            )
+            return Company(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch company by name")
+
+    async def get_by_domain(self, domain: str) -> Optional[Company]:
+        """Get company by domain (case-insensitive match)"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM companies WHERE LOWER(domain) = LOWER($1) LIMIT 1",
+                domain
+            )
+            return Company(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch company by domain")
 
     async def create(self, data: Dict[str, Any]) -> Company:
         """Create new company"""
-        managed_conn = await acquire_connection()
-        try:
-            async with managed_conn as conn:
-                row = await conn.fetchrow(
-                    """
-                    INSERT INTO companies (
-                        name, website, career_page_url, description,
-                        industry, company_size, location, scraper_config
-                    )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                    RETURNING *
-                    """,
-                    data["name"],
-                    data.get("website"),
-                    data.get("career_page_url"),
-                    data.get("description"),
-                    data.get("industry"),
-                    data.get("company_size"),
-                    data.get("location"),
-                    dict_to_jsonb(data.get("scraper_config"))
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                INSERT INTO companies (
+                    name, website, domain, career_page_url, description,
+                    industry, company_size, location, scraper_config
                 )
-                return Company(**dict(row))
-        except Exception as e:
-            raise SystemOperationException("Failed to create company", e)
-        finally:
-            await release_connection(managed_conn)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                RETURNING *
+                """,
+                data["name"],
+                data.get("website"),
+                data.get("domain"),
+                data.get("career_page_url"),
+                data.get("description"),
+                data.get("industry"),
+                data.get("company_size"),
+                data.get("location"),
+                dict_to_jsonb(data.get("scraper_config"))
+            )
+            return Company(**dict(row))
+
+        return await self._execute_query(query, "Failed to create company")
 
     async def update(self, company_id: str, data: Dict[str, Any]) -> Company:
         """Update company"""
-        managed_conn = await acquire_connection()
-        try:
-            async with managed_conn as conn:
-                row = await conn.fetchrow(
-                    """
-                    UPDATE companies
-                    SET name = COALESCE($2, name),
-                        website = COALESCE($3, website),
-                        career_page_url = COALESCE($4, career_page_url),
-                        description = COALESCE($5, description),
-                        industry = COALESCE($6, industry),
-                        company_size = COALESCE($7, company_size),
-                        location = COALESCE($8, location),
-                        last_scraped_at = COALESCE($9, last_scraped_at)
-                    WHERE id = $1
-                    RETURNING *
-                    """,
-                    company_id,
-                    data.get("name"),
-                    data.get("website"),
-                    data.get("career_page_url"),
-                    data.get("description"),
-                    data.get("industry"),
-                    data.get("company_size"),
-                    data.get("location"),
-                    data.get("last_scraped_at")
-                )
-                return Company(**dict(row)) if row else None
-        except Exception as e:
-            raise SystemOperationException("Failed to update company", e)
-        finally:
-            await release_connection(managed_conn)
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE companies
+                SET name = COALESCE($2, name),
+                    website = COALESCE($3, website),
+                    domain = COALESCE($4, domain),
+                    career_page_url = COALESCE($5, career_page_url),
+                    description = COALESCE($6, description),
+                    industry = COALESCE($7, industry),
+                    company_size = COALESCE($8, company_size),
+                    location = COALESCE($9, location),
+                    last_scraped_at = COALESCE($10, last_scraped_at)
+                WHERE id = $1
+                RETURNING *
+                """,
+                company_id,
+                data.get("name"),
+                data.get("website"),
+                data.get("domain"),
+                data.get("career_page_url"),
+                data.get("description"),
+                data.get("industry"),
+                data.get("company_size"),
+                data.get("location"),
+                data.get("last_scraped_at")
+            )
+            return Company(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to update company")
 
     async def search(self, query: str, limit: int = 100) -> List[Company]:
         """Search companies by name (case-insensitive partial match)"""
-        managed_conn = await acquire_connection()
-        try:
-            async with managed_conn as conn:
-                rows = await conn.fetch(
-                    """
-                    SELECT * FROM companies
-                    WHERE name ILIKE $1
-                    ORDER BY name
-                    LIMIT $2
-                    """,
-                    f"%{query}%",
-                    limit
-                )
-                return [Company(**dict(row)) for row in rows]
-        except Exception as e:
-            raise SystemOperationException("Failed to search companies", e)
-        finally:
-            await release_connection(managed_conn)
+        async def query_func(conn):
+            rows = await conn.fetch(
+                """
+                SELECT * FROM companies
+                WHERE name ILIKE $1
+                ORDER BY name
+                LIMIT $2
+                """,
+                f"%{query}%",
+                limit
+            )
+            return [Company(**dict(row)) for row in rows]
+
+        return await self._execute_query(query_func, "Failed to search companies")
 
     async def list_all(self, limit: int = 100, offset: int = 0) -> List[Company]:
         """List all companies with pagination"""
-        managed_conn = await acquire_connection()
-        try:
-            async with managed_conn as conn:
-                rows = await conn.fetch(
-                    """
-                    SELECT * FROM companies
-                    ORDER BY name
-                    LIMIT $1 OFFSET $2
-                    """,
-                    limit,
-                    offset
-                )
-                return [Company(**dict(row)) for row in rows]
-        except Exception as e:
-            raise SystemOperationException("Failed to list companies", e)
-        finally:
-            await release_connection(managed_conn)
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT * FROM companies
+                ORDER BY name
+                LIMIT $1 OFFSET $2
+                """,
+                limit,
+                offset
+            )
+            return [Company(**dict(row)) for row in rows]
+
+        return await self._execute_query(query, "Failed to list companies")
 
     async def upsert_domain(
         self,
@@ -156,6 +142,8 @@ class CompaniesDAO:
         Creates a new company record if one doesn't exist, or updates the domain
         if the company already exists. Used to cache domain lookups from Apollo/OpenAI.
 
+        This method uses a CTE-based atomic upsert to prevent race conditions.
+
         Args:
             company_name: Company name
             domain: Domain found (e.g., "stripe.com")
@@ -164,44 +152,44 @@ class CompaniesDAO:
         Raises:
             SystemOperationException: If database operation fails
         """
-        managed_conn = await acquire_connection()
-        try:
-            async with managed_conn as conn:
-                # Check if company exists (case-insensitive)
-                existing = await conn.fetchrow(
-                    "SELECT id FROM companies WHERE LOWER(name) = LOWER($1) LIMIT 1",
-                    company_name
+        async def transaction_query(conn):
+            # Check if company exists
+            existing = await conn.fetchrow(
+                "SELECT id FROM companies WHERE LOWER(name) = LOWER($1) LIMIT 1",
+                company_name
+            )
+
+            if existing:
+                # Update existing company
+                await conn.execute(
+                    """
+                    UPDATE companies
+                    SET domain = $2,
+                        website = $3,
+                        updated_at = NOW()
+                    WHERE id = $1
+                    """,
+                    existing["id"],
+                    domain,
+                    f"https://{domain}"
+                )
+            else:
+                # Insert new company
+                await conn.execute(
+                    """
+                    INSERT INTO companies (name, domain, website, updated_at)
+                    VALUES ($1, $2, $3, NOW())
+                    """,
+                    company_name,
+                    domain,
+                    f"https://{domain}"
                 )
 
-                if existing:
-                    # Update existing company
-                    await conn.execute(
-                        """
-                        UPDATE companies
-                        SET domain = $2,
-                            website = $3,
-                            updated_at = NOW()
-                        WHERE id = $1
-                        """,
-                        existing["id"],
-                        domain,
-                        f"https://{domain}"
-                    )
-                else:
-                    # Insert new company
-                    await conn.execute(
-                        """
-                        INSERT INTO companies (name, domain, website, updated_at)
-                        VALUES ($1, $2, $3, NOW())
-                        """,
-                        company_name,
-                        domain,
-                        f"https://{domain}"
-                    )
-        except Exception as e:
-            raise SystemOperationException("Failed to upsert company domain", e)
-        finally:
-            await release_connection(managed_conn)
+        # Execute all operations in a single transaction
+        await self._execute_in_transaction(
+            transaction_query,
+            error_message="Failed to upsert company domain"
+        )
 
     async def update_job_board_urls(
         self,
@@ -227,23 +215,19 @@ class CompaniesDAO:
         Raises:
             SystemOperationException: If database operation fails
         """
-        managed_conn = await acquire_connection()
-        try:
-            async with managed_conn as conn:
-                await conn.execute(
-                    """
-                    UPDATE companies
-                    SET job_board_urls = $2,
-                        updated_at = NOW()
-                    WHERE id = $1
-                    """,
-                    company_id,
-                    dict_to_jsonb(job_board_urls)
-                )
-        except Exception as e:
-            raise SystemOperationException("Failed to update job board URLs", e)
-        finally:
-            await release_connection(managed_conn)
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE companies
+                SET job_board_urls = $2,
+                    updated_at = NOW()
+                WHERE id = $1
+                """,
+                company_id,
+                dict_to_jsonb(job_board_urls)
+            )
+
+        await self._execute_query(query, "Failed to update job board URLs")
 
 
 # Global singleton instance

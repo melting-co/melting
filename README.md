@@ -1,83 +1,83 @@
 # Melting.io
 
-Job search automation platform with AI agents.
+AI-powered job search automation platform. Scrapes jobs from company career pages, finds hiring managers via Apollo.io, and generates personalized outreach.
 
 ## Quick Start
 
 ```bash
-# Setup
-cp .env.example .env  # Configure DB credentials
+# 1. Install dependencies
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 
-# Database
+# 2. Configure environment
+cp .env.example .env
+# Edit .env: Add DB credentials, OpenAI API key, Apollo API key
+
+# 3. Setup database
 ./scripts/setup_test_database.sh
 
-# Run
+# 4. Run server
 ./run_dev_server.sh  # http://localhost:8000
 
-# Test
-./tests/run_tests.sh --module
+# 5. Run tests
+./tests/run_tests.sh
 ```
 
-## Architecture
+## Core Features
 
-**Domain-Driven Structure:**
-- `core/` - Business logic (jobs, contacts, companies, messages, tracking, auth)
-- `api/routes/` - FastAPI endpoints
-- `core/dao/` - Database access layer
-
-**Key Principles:**
-- Async I/O everywhere (asyncpg, aiofiles, httpx)
-- Strict layering: API � Manager � DAO � Storage
-- Domain isolation: Each feature in own package
-
-## Database Schema
-
-**Dual-System Approach:**
-1. `scripts/create_database.sql` - Current schema (for tests)
-2. `scripts/migrations/` - Incremental upgrades (for production)
-
-**When adding schema changes:**
-1. Create migration: `v0.1.0_to_v0.2.0_description.sql`
-2. Update `create_database.sql` with same changes
-3. Update version number and history
-
-## API Structure
-
-```
-POST /api/auth/register     - Create account
-POST /api/auth/login        - Get session token
-POST /api/auth/logout       - End session
-GET  /api/auth/me          - Current user info
-```
-
-**Response Format:**
-```json
-{
-  "status": "success|failed",
-  "message": "...",
-  "data": {...}
-}
-```
-
-## Development
-
-**Run server:** `./run_dev_server.sh`
-**Run tests:** `./tests/run_tests.sh --module`
-**Check logs:** `tail -f logs/server.log`
-
-**Before coding:**
-- Check actual method names/signatures
-- Read error messages carefully
-- Test incrementally
-
-See `CLAUDE.md` for detailed architecture guidelines.
+- **Job Scraping**: Greenhouse, Ashby, Lever integrations
+- **Contact Discovery**: Apollo.io API with aggressive caching (80-90% cost savings)
+- **AI Agents**: LangChain-powered agents for job search, lead generation, research
+- **Rate Limiting**: Built-in Apollo & OpenAI usage tracking
+- **Application Tracking**: Kanban-style pipeline management
 
 ## Tech Stack
 
-- FastAPI (async web framework)
-- PostgreSQL (asyncpg)
-- pytest (testing)
-- bcrypt (password hashing)
+- **Backend**: FastAPI (async), PostgreSQL (asyncpg), Celery
+- **AI/ML**: LangChain, OpenAI GPT-4, Claude (Anthropic)
+- **Integrations**: Apollo.io (contacts), Greenhouse/Ashby/Lever (jobs)
+- **Testing**: pytest (module + E2E tests)
+
+## Development Commands
+
+```bash
+./run_dev_server.sh              # Start dev server
+./tests/run_tests.sh             # Run all tests
+./tests/run_tests.sh --module    # Module tests only
+tail -f logs/server.log          # View logs
+python scripts/run_migrations.py # Run database migrations
+./scripts/backup_database.sh     # Backup database
+```
+
+## Project Structure
+
+```
+src/melting/
+├── core/               # Business logic (domain-driven)
+│   ├── jobs/          # Job search & scraping
+│   ├── companies/     # Company management
+│   ├── contacts/      # Contact discovery (Apollo)
+│   ├── messages/      # Email drafting & tracking
+│   └── auth/          # Authentication
+├── api/routes/        # FastAPI endpoints
+├── connectors/        # External APIs (Apollo, OpenAI)
+└── agents/            # LangChain agents
+```
+
+## Key Documentation
+
+- **`CLAUDE.md`** - Architecture guidelines & coding principles
+- **`DATABASE_BACKUP.md`** - Backup & restore procedures
+- **`scripts/create_database.sql`** - Current database schema
+- **`scripts/migrations/`** - Incremental schema upgrades
+
+## Architecture Principles
+
+- **Async everywhere**: All I/O uses async/await (asyncpg, httpx)
+- **Strict layering**: API → Manager → DAO → Storage
+- **Domain-driven**: Features organized by domain, not layer
+- **Fail fast**: No fallbacks or silent errors
+- **DB-first caching**: Check database before external APIs
+
+See `CLAUDE.md` for detailed guidelines.

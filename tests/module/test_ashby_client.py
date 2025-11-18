@@ -6,7 +6,7 @@ Tests error classification without making real HTTP calls.
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
-from melting.connectors.ashby.ashby_client import ashby_client
+from melting.connectors.ashby_client import ashby_client
 from melting.core.exceptions import ValidationException, SystemOperationException
 
 

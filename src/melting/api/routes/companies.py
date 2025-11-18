@@ -16,7 +16,6 @@ class CreateCompanyRequest(BaseModel):
     industry: Optional[str] = None
     company_size: Optional[str] = None
     location: Optional[str] = None
-    auto_discover_job_boards: bool = True  # Enable job board discovery by default
 
 
 class UpdateJobBoardUrlsRequest(BaseModel):
@@ -79,16 +78,14 @@ async def list_companies(
 @handle_exceptions()
 @router.post("")
 async def create_company(request: CreateCompanyRequest) -> Dict[str, Any]:
-    """Create new company with optional job board discovery"""
+    """Create new company"""
     company_manager = get_company_manager()
-    result = await company_manager.create_company(**request.model_dump())
+    company = await company_manager.create_company(**request.model_dump())
 
-    # Return company data directly (keep consistent with other endpoints)
-    # discovered_urls info is logged but not returned to keep response clean
     return {
         "status": "success",
         "message": "Company created successfully",
-        "data": result["company"]
+        "data": company
     }
 
 
@@ -260,5 +257,54 @@ async def scrape_company_lever(
     return {
         "status": "success",
         "message": f"Successfully scraped {result['total_jobs_found']} jobs from Lever",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@router.post("/{company_id}/scrape/in-house")
+async def scrape_company_in_house(
+    company_id: str,
+    force_rescrape: bool = Query(False, description="If True, re-scrape all jobs even if unchanged")
+) -> Dict[str, Any]:
+    """
+    Scrape jobs from company's in-house career page using OpenAI.
+
+    This endpoint:
+    1. Finds the company's career page (tries common patterns like /careers, /jobs)
+    2. Uses OpenAI to visit the URL and extract all job listings
+    3. Handles pagination automatically
+    4. Stores jobs in database with deduplication
+
+    NOTE: This uses OpenAI's web search feature and may take 30-60 seconds.
+
+    Args:
+        company_id: Company ID to scrape
+        force_rescrape: If True, re-scrape all jobs even if unchanged
+
+    Returns:
+        {
+            "status": "success",
+            "message": "Successfully scraped 23 jobs from in-house career page",
+            "data": {
+                "company_name": "Example Co",
+                "total_jobs_found": 23,
+                "new_jobs": 10,
+                "updated_jobs": 5,
+                "unchanged_jobs": 8,
+                "errors": []
+            }
+        }
+    """
+    from melting.core.scraping.scraping_manager import scraping_manager
+
+    result = await scraping_manager.scrape_in_house_jobs(
+        company_id=company_id,
+        force_rescrape=force_rescrape
+    )
+
+    return {
+        "status": "success",
+        "message": f"Successfully scraped {result['total_jobs_found']} jobs from in-house career page",
         "data": result
     }

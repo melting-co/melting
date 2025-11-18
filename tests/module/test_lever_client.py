@@ -6,7 +6,7 @@ Tests error handling and HTML parsing without making real HTTP calls.
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
-from melting.connectors.lever.lever_client import lever_client
+from melting.connectors.lever_client import lever_client
 from melting.core.exceptions import ValidationException, SystemOperationException
 
 

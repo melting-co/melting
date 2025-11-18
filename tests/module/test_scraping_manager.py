@@ -93,7 +93,7 @@ async def test_scrape_new_jobs(test_company_with_greenhouse):
         ]
     }
 
-    with patch('melting.connectors.greenhouse.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
+    with patch('melting.connectors.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = mock_greenhouse_response
 
         # Run scraping
@@ -153,7 +153,7 @@ async def test_scrape_unchanged_jobs(test_company_with_greenhouse):
         ]
     }
 
-    with patch('melting.connectors.greenhouse.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
+    with patch('melting.connectors.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = mock_greenhouse_response
 
         # Run scraping
@@ -199,7 +199,7 @@ async def test_scrape_updated_jobs(test_company_with_greenhouse):
         ]
     }
 
-    with patch('melting.connectors.greenhouse.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
+    with patch('melting.connectors.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = mock_greenhouse_response
 
         # Run scraping
@@ -265,7 +265,7 @@ async def test_scrape_multiple_pages(test_company_with_greenhouse):
         ]
     }
 
-    with patch('melting.connectors.greenhouse.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
+    with patch('melting.connectors.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
         # Return different responses based on page number
         mock_fetch.side_effect = [page1_response, page2_response]
 
@@ -323,7 +323,7 @@ async def test_scrape_with_force_rescrape(test_company_with_greenhouse):
         ]
     }
 
-    with patch('melting.connectors.greenhouse.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
+    with patch('melting.connectors.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = mock_greenhouse_response
 
         # Run scraping with force_rescrape=True
@@ -491,7 +491,7 @@ async def test_scrape_ashby_new_jobs(test_company_with_ashby):
         ]
     }
 
-    with patch('melting.connectors.ashby.ashby_client.ashby_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
+    with patch('melting.connectors.ashby_client.ashby_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = mock_ashby_response
 
         # Run scraping
@@ -562,7 +562,7 @@ async def test_scrape_ashby_unchanged_jobs(test_company_with_ashby):
         ]
     }
 
-    with patch('melting.connectors.ashby.ashby_client.ashby_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
+    with patch('melting.connectors.ashby_client.ashby_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = mock_ashby_response
 
         # Run scraping
@@ -609,7 +609,7 @@ async def test_scrape_ashby_updated_jobs(test_company_with_ashby):
         ]
     }
 
-    with patch('melting.connectors.ashby.ashby_client.ashby_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
+    with patch('melting.connectors.ashby_client.ashby_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = mock_ashby_response
 
         # Run scraping
@@ -768,7 +768,7 @@ async def test_scrape_lever_new_jobs(test_company_with_lever):
         ]
     }
 
-    with patch('melting.connectors.lever.lever_client.lever_client.fetch_jobs',
+    with patch('melting.connectors.lever_client.lever_client.fetch_jobs',
                new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = mock_lever_response
 
@@ -821,7 +821,7 @@ async def test_scrape_lever_unchanged_jobs(test_company_with_lever):
         ]
     }
 
-    with patch('melting.connectors.lever.lever_client.lever_client.fetch_jobs',
+    with patch('melting.connectors.lever_client.lever_client.fetch_jobs',
                new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = mock_lever_response
 
@@ -862,7 +862,7 @@ async def test_scrape_lever_updated_jobs(test_company_with_lever):
         'workplace_type': 'Hybrid'  # Changed
     }
 
-    with patch('melting.connectors.lever.lever_client.lever_client.fetch_jobs',
+    with patch('melting.connectors.lever_client.lever_client.fetch_jobs',
                new_callable=AsyncMock) as mock_fetch:
         # First scrape - create job
         mock_fetch.return_value = {
@@ -917,7 +917,7 @@ async def test_scrape_lever_field_mapping(test_company_with_lever):
         ]
     }
 
-    with patch('melting.connectors.lever.lever_client.lever_client.fetch_jobs',
+    with patch('melting.connectors.lever_client.lever_client.fetch_jobs',
                new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = mock_lever_response
 

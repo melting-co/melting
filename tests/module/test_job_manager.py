@@ -8,12 +8,11 @@ from melting.core.exceptions import ValidationException
 @pytest.fixture
 async def test_company(clean_database):
     """Create a test company"""
-    result = await company_manager.create_company(
+    company = await company_manager.create_company(
         name="Test Company",
-        website="https://test.com",
-        auto_discover_job_boards=False
+        website="https://test.com"
     )
-    return result["company"]
+    return company
 
 
 @pytest.mark.asyncio

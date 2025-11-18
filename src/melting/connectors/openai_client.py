@@ -4,7 +4,8 @@ OpenAI API Client
 Handles LLM-based operations including domain inference and job board discovery.
 """
 import os
-from typing import Optional, Dict
+import json
+from typing import Optional, Dict, List
 from openai import AsyncOpenAI
 
 from melting.core.common.logging import app_logger
@@ -172,6 +173,110 @@ class OpenAIClient:
 
         except Exception as e:
             raise SystemOperationException("OpenAI job board discovery failed", e)
+
+
+    # we are removing this and replacing with extract jobs from markdown file!
+    async def extract_jobs_from_career_page(
+        self,
+        career_url: str,
+        company_name: str
+    ) -> List[Dict]:
+        """
+        Extract job listings from a company's career page using GPT-4o with web search.
+
+        Uses gpt-4o-search-preview to visit the career page URL, handle pagination,
+        and extract all job listings as structured JSON.
+
+        Args:
+            career_url: URL of company's career/jobs page
+            company_name: Company name for context
+
+        Returns:
+            List of job dictionaries with fields:
+            - title: Job title
+            - location: Job location (city, state, remote, etc.)
+            - description: Brief job description
+            - posting_date: When job was posted (if available, else None)
+            - job_url: Direct link to job detail page (if available, else None)
+
+        Raises:
+            SystemOperationException: If API call fails
+        """
+        try:
+            response = await self.client.chat.completions.create(
+                model="gpt-4o-search-preview",
+                web_search_options={},
+                messages=[
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are a job listing extraction expert. You will visit career pages "
+                            "and extract ALL job listings from them.\n\n"
+                            "IMPORTANT INSTRUCTIONS:\n"
+                            "1. Visit the provided URL\n"
+                            "2. If there is pagination (Load More, Next Page, etc.), click through ALL pages\n"
+                            "3. Extract every job listing you find\n"
+                            "4. For each job, extract: title, location, description (brief), posting_date (if shown), job_url (direct link)\n\n"
+                            "Return ONLY a valid JSON object in this exact format:\n"
+                            "{\n"
+                            '  "jobs": [\n'
+                            "    {\n"
+                            '      "title": "Senior Backend Engineer",\n'
+                            '      "location": "San Francisco, CA (Remote)",\n'
+                            '      "description": "Build scalable APIs and microservices",\n'
+                            '      "posting_date": "2025-11-01",\n'
+                            '      "job_url": "https://company.com/jobs/12345"\n'
+                            "    }\n"
+                            "  ]\n"
+                            "}\n\n"
+                            "Notes:\n"
+                            "- If posting_date is not shown, use null\n"
+                            "- If job_url is not available, use null\n"
+                            "- Keep descriptions brief (1-2 sentences)\n"
+                            "- If NO jobs are found, return {\"jobs\": []}\n"
+                            "- Return ONLY the JSON, no explanations"
+                        )
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Company: {company_name}\nCareer Page URL: {career_url}\n\nPlease visit this URL and extract all job listings."
+                    }
+                ],
+                max_tokens=4000  # Allow for many jobs
+            )
+
+            content = response.choices[0].message.content.strip()
+
+            app_logger.info(f"OpenAI response content (first 500 chars): {content[:500]}")
+
+            # Strip markdown code fences if present
+            if content.startswith("```json"):
+                content = content[7:]  # Remove ```json
+            elif content.startswith("```"):
+                content = content[3:]  # Remove ```
+
+            if content.endswith("```"):
+                content = content[:-3]  # Remove closing ```
+
+            content = content.strip()
+
+            # Parse JSON response
+            try:
+                data = json.loads(content)
+                jobs = data.get("jobs", [])
+
+                app_logger.info(f"OpenAI extracted {len(jobs)} jobs from {career_url}")
+                return jobs
+
+            except json.JSONDecodeError as e:
+                # Log content for debugging (not an error log, just info for troubleshooting)
+                app_logger.info(f"Full OpenAI response that failed to parse: {content[:1000]}")
+                raise SystemOperationException("OpenAI returned invalid JSON", e)
+
+        except SystemOperationException:
+            raise
+        except Exception as e:
+            raise SystemOperationException("OpenAI job extraction failed", e)
 
 
 # Singleton instance
