@@ -29,6 +29,11 @@ Common mistakes to avoid:
 - **Do NOT add default values to mask errors**
 - **If a required configuration value is missing, throw a ValidationException - do NOT provide a default**
 
+- **If a required configuration value is missing, throw a ValidationException - do NOT provide a default**
+- Example: If expecting a full URL, do NOT also handle owner/repo format as a fallback
+- Example: If a config field is missing, do NOT provide a default - let it error
+- Example: If a company domain is missing, throw ValidationException - do NOT default to "fake_domain"
+
 ### DANGEROUS PATTERNS TO AVOID - THESE MASK ERRORS
 
 #### ❌ NEVER: isinstance/hasattr with else fallbacks
@@ -53,26 +58,60 @@ value = config['key']  # Raises KeyError if missing
 ```
 
 #### ❌ NEVER: Swallowed exceptions
+**This is the most dangerous pattern - it hides real problems and makes debugging impossible.**
+
 ```python
-# WRONG - silently ignores errors
+# WRONG - silently ignores errors (exception swallowing)
 try:
     result = risky_operation()
 except Exception:
-    pass  # Swallows the error!
+    pass  # Swallows the error - you'll never know what went wrong!
+
+# WRONG - returns default values that mask failures
+try:
+    data = fetch_critical_data()
+    return data
+except Exception:
+    return {}  # Caller thinks operation succeeded with empty data
+
+# WRONG - logs but continues as if nothing happened
+try:
+    configure_database()
+except Exception as e:
+    logger.error(f"Database config failed: {e}")
+    # Code continues but database is broken!
 
 # CORRECT - convert to SystemOperationException and fail fast
 try:
     result = risky_operation()
 except Exception as e:
     raise SystemOperationException(f"Operation failed", e)
+
+# CORRECT - let specific exceptions bubble up if caller should handle them
+try:
+    data = fetch_user_data(user_id)
+except ValidationException:
+    # Let this bubble up - caller expects this exception
+    raise
+except Exception as e:
+    # Convert unexpected errors
+    raise SystemOperationException(f"Failed to fetch user data", e)
 ```
+
 
 **Key principle: If an operation fails, the code should fail fast and clearly - not pretend it succeeded.**
 
----
+#### ❌ NEVER: Multiple key attempts
+```python
+# WRONG - trying different keys masks schema problems
+value = data.get('id') or data.get('_id') or data.get('ID')
+
+# CORRECT - use the ONE correct key
+value = data['id']  # Clear error if schema is wrong
+```
 
 ## Development Process
-
+The basic process you will follow for all changes is:
 Plan → implement → test:
 1. Provide a refactoring plan before refactoring
 2. When approved, write the code
@@ -81,11 +120,9 @@ Plan → implement → test:
 
 ---
 
-## Database Migration Guidelines - DUAL SYSTEM
+## Database Migration Guidelines 
 
-Melting.io uses the DataLinx dual-system approach for database schema management:
-
-### Two Separate Systems
+### Two Separate Systems for Migrations
 
 1. **`scripts/create_database.sql`** - The "current state" schema
    - Contains the LATEST complete schema
@@ -138,10 +175,17 @@ When you add a new feature requiring schema changes, you MUST update BOTH files:
 
 ## CRITICAL: Debugging and Logging
 
-**ALWAYS CHECK `logs/server.log` FOR ERRORS!**
+**ALWAYS CHECK `logs/server.log` FOR ERRORS with the dev server!!**
 - This file contains ALL logs: application errors, debug information, AND HTTP requests
 - When tests fail or issues occur, ALWAYS check logs/server.log FIRST
 - Contains detailed error traces, initialization logs, and HTTP access logs
+
+**ALWAYS CHECK `logs/test_server.log` FOR ERRORS with the test server!!**
+- This file contains ALL logs: application errors, debug information, AND HTTP requests
+- When tests fail or issues occur, ALWAYS check logs/test_server.log FIRST
+- The logs/test_server.log contains detailed error traces, initialization logs, debug information, and HTTP access logs
+- When looking at issues found during UI testing, check logs/server.log for frontend-related issues
+- When running tests, logs/test_server.log is written to the logs directory
 
 ---
 
@@ -175,7 +219,18 @@ except Exception as e:
 
 ## API Response Convention - REQUIRED FOR ALL APIs
 
-### All API endpoints MUST return consistent response format:
+1. **Always check the router prefix in `src/melting/api/servers/main.py`**
+2. Routers are mounted with specific prefixes. There are two patterns:
+   - **Prefix in main.py**: `auth.router` is mounted at `/api/auth`
+   - **Prefix in router file**: `jobs.router` and `companies.router` define their own prefixes (`/api/jobs`, `/api/companies`)
+3. The full path is: `main.py prefix` + `router prefix` + `route_path`
+4. Example: If `auth.py` has `@router.post("/login")` + main.py mounts at `/api/auth` = `/api/auth/login`
+   - `jobs.py` has `router = APIRouter(prefix="/api/jobs")` + `@router.get("/{job_id}")` , the full path is `/api/mapper/mappings/{table}`
+5. **Never assume** - always verify both the router definition AND the mount point in main.py
+
+## Tool Response Convention - REQUIRED FOR ALL TOOLS
+
+### All Agent tools  MUST return consistent response format:
 ```python
 # SUCCESS response format
 {
@@ -196,15 +251,18 @@ except Exception as e:
 - MUST be exactly `"success"` or `"failed"` - no other values allowed
 - Never use `"error"` as a status value - use `"failed"` instead
 
-This convention ensures consistent error handling across all APIs and proper frontend updates.
+**NEVER use:**
+- `"success": true/false` - Use `"status": "success"/"failed"` instead
+- `"valid": true/false` as the primary indicator - Can be additional field
+- Any other status values like "error", "ok", etc.
 
----
+This convention ensures consistent error handling across all agent tools and proper UI updates.
 
 ## STRICT ARCHITECTURE LAYERS - MUST FOLLOW
 
 ### 🔴 CRITICAL: All I/O is Async
 **This application uses async/await for ALL I/O operations. NO synchronous database calls, file operations, or network requests.**
-- All database operations MUST use async methods (asyncpg)
+- All database operations MUST use async methods (asyncpg, async SQLAlchemy)
 - All file operations MUST use aiofiles or async wrappers
 - All HTTP requests MUST use httpx (never requests)
 - All API routes MUST be async functions
@@ -262,7 +320,7 @@ Melting.io follows a strict layered architecture. **NEVER violate these boundari
 
 #### Core Layer (core/)
 - **MUST**: Contain all business logic
-- **MUST**: Use managers pattern
+- **MUST**: Use managers/services pattern
 - **MUST**: Validate business rules
 - **MUST**: Use DAOs for all data access
 - **NEVER**: Import from api/routes
@@ -373,121 +431,95 @@ async def get_job(id: str):
 
 ## Melting.io Architecture Overview
 
-### Domain-Driven Organization
+### File System Layout
 
-**CRITICAL**: Melting.io uses domain-driven file organization, NOT layer-driven organization.
-
+### Root Directory Structure
 ```
 src/melting/
 ├── core/
 │   ├── jobs/                # 🎯 Jobs domain
 │   │   ├── __init__.py
-│   │   ├── job_manager.py
-│   │   ├── jobs_dao.py
-│   │   └── models.py
-│   │
-│   ├── contacts/            # 👥 Contacts domain
-│   │   ├── __init__.py
-│   │   ├── contact_manager.py
-│   │   ├── contacts_dao.py
-│   │   └── models.py
+│   │   └── job_manager.py
 │   │
 │   ├── companies/           # 🏢 Companies domain
 │   │   ├── __init__.py
-│   │   ├── company_manager.py
-│   │   ├── companies_dao.py
-│   │   └── models.py
+│   │   └── company_manager.py
 │   │
-│   ├── messages/            # ✉️ Messages domain
+│   ├── scraping/            # 🔍 Job board scraping
 │   │   ├── __init__.py
-│   │   ├── message_manager.py
-│   │   ├── emails_dao.py
+│   │   └── scraping_manager.py
+│   │
+│   ├── auth/                # 🔐 Authentication & authorization
+│   │   ├── __init__.py
+│   │   ├── auth_manager.py
+│   │   ├── auth_middleware.py
+│   │   ├── auth_config.py
+│   │   ├── auth_utils.py
+│   │   ├── user_context.py
+│   │   ├── request_context.py
+│   │   ├── request_context_cache.py
+│   │   └── session_utils.py
+│   │
+│   ├── dao/                 # 💾 Centralized data access layer
+│   │   ├── __init__.py
+│   │   ├── base_dao.py
+│   │   ├── jobs_dao.py
+│   │   ├── companies_dao.py
+│   │   ├── users_dao.py
+│   │   ├── notifications_dao.py
+│   │   ├── scraping_queue_dao.py
 │   │   └── models.py
 │   │
-│   └── rate_limiting/       # ⏱️ Rate limiting (cross-domain)
-│       ├── __init__.py
-│       ├── rate_limit_manager.py
-│       ├── rate_limits_dao.py
-│       └── api_usage_dao.py
+│   ├── common/              # 🔧 Shared utilities
+│   │   ├── __init__.py
+│   │   ├── database.py
+│   │   ├── logging.py
+│   │   ├── pool_manager.py
+│   │   ├── thread_pool.py
+│   │   ├── datetime_utils.py
+│   │   ├── jsonb_utils.py
+│   │   └── singleton_validator.py
+│   │
+│   ├── utils/               # 🛠️ Domain utilities
+│   │   ├── domain_finder.py
+│   │   └── job_board_discovery.py
+│   │
+│   ├── contacts/            # 👥 (Planned - not yet implemented)
+│   ├── messages/            # ✉️ (Planned - not yet implemented)
+│   ├── tracking/            # 📊 (Planned - not yet implemented)
+│   ├── rate_limiting/       # ⏱️ (Planned - not yet implemented)
+│   ├── users/               # 👤 (Planned - not yet implemented)
+│   │
+│   ├── exceptions.py        # ❌ Custom exception classes
+│   ├── response_handler.py  # 📤 API response formatting
+│   └── service_factory.py   # 🏭 Dependency injection
+│
+├── connectors/              # 🌐 External API clients
+│   ├── __init__.py
+│   ├── apollo_client.py
+│   ├── greenhouse_client.py
+│   ├── lever_client.py
+│   ├── ashby_client.py
+│   └── openai_client.py
+│
+├── api/
+│   ├── routes/              # 🛣️ API endpoints
+│   │   ├── __init__.py
+│   │   ├── auth.py
+│   │   ├── jobs.py
+│   │   └── companies.py
+│   │
+│   └── servers/
+│       └── main.py          # 🚀 FastAPI application
+│
+└── __init__.py
 ```
 
-### Key Domains
-
-1. **Jobs Domain** (`core/jobs/`)
-   - Job search and matching
-   - Job listings management
-   - Search parameter handling
-
-2. **Contacts Domain** (`core/contacts/`)
-   - Contact discovery via Apollo.io
-   - Contact caching (DB-first strategy)
-   - Hiring manager search
-
-3. **Companies Domain** (`core/companies/`)
-   - Company information management
-   - Job scraping coordination
-   - Company research
-
-4. **Messages Domain** (`core/messages/`)
-   - Email drafting with GPT-4
-   - Email tracking
-   - Resume advice
-
-5. **Tracking Domain** (`core/tracking/`)
-   - Application pipeline management
-   - Kanban-style tracking
-   - Status updates
-
-6. **Rate Limiting Domain** (`core/rate_limiting/`)
-   - Apollo API rate limiting
-   - OpenAI usage tracking
-   - Cost management
-
----
-
-## Cost Management - CRITICAL
-
-### Apollo.io Caching Strategy
-
-**ALWAYS check database FIRST before calling Apollo API!**
-
-Apollo credits are expensive ($0.50-$1.00 per contact). We use aggressive caching:
-
-```python
-# ✅ CORRECT: Check DB first
-async def search_contacts(user_id, company_id, positions):
-    # Step 1: Check database cache
-    cached = await contacts_dao.find_by_company_and_positions(
-        company_id, positions
-    )
-
-    if cached:
-        return {"contacts": cached, "source": "cache", "api_call_made": False}
-
-    # Step 2: Check rate limit
-    if not await rate_limit_manager.check_limit(user_id, 'apollo'):
-        raise ValidationException("Daily Apollo API limit reached")
-
-    # Step 3: Call Apollo API (only if not cached)
-    results = await apollo_client.search_contacts(...)
-
-    # Step 4: Cache results permanently
-    await contacts_dao.bulk_create(results)
-
-    return {"contacts": results, "source": "apollo_api", "api_call_made": True}
-```
-
-**Expected savings: 80-90% reduction in API calls**
-
-### Rate Limiting
-
-Default limits (MVP):
-- **Apollo API**: 10 contact searches per day per user
-- **OpenAI**: 100 chat messages per day per user
-
-All API calls are tracked in `api_usage` table for cost monitoring.
-
----
+**Key Architecture Notes:**
+- **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
+- **Domain Managers**: Each domain has its own manager in its directory
+- **External Clients**: Job board and API clients are in `connectors/`
+- **Planned Domains**: Several domains exist as placeholders for future development
 
 ## Testing Strategy
 
@@ -553,120 +585,6 @@ async def test_job_search_workflow(test_runner):
 
 ---
 
-## Agent Architecture
-
-Melting.io uses specialized agents for different tabs:
-
-1. **Job Finder Agent** (`agents/job_finder_agent.py`)
-   - Parses user input to extract job search criteria
-   - Fills Jobs Tab form fields
-   - Executes job searches
-
-2. **Lead Generator Agent** (`agents/lead_generator_agent.py`)
-   - Finds hiring managers at target companies
-   - Uses Apollo.io with caching
-   - Respects rate limits
-
-3. **Company Research Agent** (`agents/company_research_agent.py`)
-   - Researches companies with web scraping + LLM
-   - Aggregates all data for a company
-
-4. **Message Drafter Agent** (`agents/message_drafter_agent.py`)
-   - Drafts personalized emails with GPT-4
-   - Provides resume optimization advice
-
-5. **Tracking Agent** (`agents/tracking_agent.py`)
-   - Manages application pipeline
-   - Provides analytics
-
-### Agent Tool Pattern
-
-Agent tools MUST go through managers, NEVER directly to DAOs:
-
-```python
-# ✅ CORRECT: Tool calls manager
-from langchain.tools import tool
-from melting.core.jobs import job_manager
-
-@tool
-async def search_jobs_tool(title: str, location: str) -> str:
-    """Search for jobs matching criteria"""
-    jobs = await job_manager.search_jobs(title=title, location=location)
-    return format_jobs(jobs)
-
-# ❌ WRONG: Tool calls DAO directly
-@tool
-async def search_jobs_tool(title: str, location: str) -> str:
-    # WRONG - bypasses business logic!
-    jobs = await jobs_dao.search(title=title, location=location)
-    return format_jobs(jobs)
-```
-
----
-
-## File Storage Strategy
-
-### PostgreSQL vs S3 Decision
-
-**Store in PostgreSQL:**
-- All structured data (users, jobs, companies, contacts, etc.)
-- Resume **text** (extracted from PDF for search)
-- Email bodies, job descriptions
-- Conversation history
-
-**Store in S3:**
-- Resume **files** (PDF/DOCX originals)
-- Company logos (future)
-- Email attachments (future)
-
-### Why S3 for Files?
-
-- **99% cheaper** than database storage ($0.023/GB vs ~$7/GB)
-- **Unlimited scale** (no database bloat)
-- **Fast delivery** with signed URLs
-- **FREE for MVP** (AWS free tier: 5GB + 20K requests/month)
-
-### Resume Upload Flow
-
-```
-1. User uploads resume.pdf
-2. Backend validates (< 5MB, PDF/DOCX only)
-3. Extract text using PyPDF2 for searching
-4. Upload file to S3: s3://melting-resumes/users/{user_id}/resume.pdf
-5. Store in database:
-   - resume_text (for full-text search)
-   - resume_file_url (S3 URL)
-   - resume_file_name
-6. Return success
-```
-
----
-
-## Import Patterns
-
-### Always Use Absolute Imports
-
-```python
-# ✅ GOOD - Absolute imports
-from melting.core.jobs import job_manager
-from melting.core.contacts import contact_manager
-from melting.core.exceptions import ValidationException
-
-# ❌ BAD - Relative imports (except in __init__.py)
-from ..jobs import job_manager
-from ...core.exceptions import ValidationException
-```
-
-### Import from Package When Possible
-
-```python
-# ✅ GOOD - Import from package
-from melting.core.jobs import JobManager, job_manager
-
-# ❌ VERBOSE - Import from module (but still works)
-from melting.core.jobs.job_manager import JobManager, job_manager
-```
-
 ### Circular Dependency Prevention
 
 Use TYPE_CHECKING for type hints:
@@ -687,36 +605,3 @@ class JobManager:
 ```
 
 ---
-
-## Summary of Key Principles
-
-### Architecture
-✅ Domain-driven organization (jobs/, contacts/, etc.)
-✅ Strict layering: API → Manager → DAO → Storage
-✅ All I/O is async
-✅ Routes/Tools NEVER access DAO directly
-
-### Cost Management
-✅ Check database BEFORE calling Apollo API
-✅ Rate limit all external API calls
-✅ Track all API usage for cost monitoring
-✅ Use S3 for files, PostgreSQL for structured data
-
-### Error Handling
-✅ Fail fast with clear errors
-✅ No fallbacks or default values
-✅ Generic user messages, detailed logs
-✅ Pass exception to SystemOperationException
-
-### Testing
-✅ Module tests with pytest
-✅ E2E tests for workflows
-✅ Mock external APIs to save costs
-
-### Code Quality
-✅ Verify before coding (check method names!)
-✅ Use async/await for all I/O
-✅ Follow consistent response format
-✅ One migration file per version
-
-**Build quality, cost-effective, maintainable code!** 🚀

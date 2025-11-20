@@ -107,8 +107,8 @@ async def test_search_companies(authenticated_client):
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "success"
-    assert data["data"]["count"] >= 2  # At least our 2 companies
-    company_names = [c["name"] for c in data["data"]["companies"]]
+    assert len(data["data"]) >= 2  # At least our 2 companies
+    company_names = [c["name"] for c in data["data"]]
     assert stripe_name in company_names
     assert shopify_name in company_names
 
@@ -126,9 +126,9 @@ async def test_search_companies_case_insensitive(authenticated_client):
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "success"
-    assert data["data"]["count"] >= 1
+    assert len(data["data"]) >= 1
     # Verify our company is in results
-    company_names = [c["name"] for c in data["data"]["companies"]]
+    company_names = [c["name"] for c in data["data"]]
     assert company_name in company_names
 
 

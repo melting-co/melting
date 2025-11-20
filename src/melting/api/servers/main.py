@@ -418,13 +418,11 @@ async def get_thread_dump():
 # ROUTER INCLUDES
 # ============================================================================
 
-from melting.api.routes import auth, companies, jobs
+from melting.api.routes import auth, companies, jobs, contacts
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(companies.router)  # Prefix already in router definition
 app.include_router(jobs.router)  # Prefix already in router definition
-
-# from melting.api.routes import contacts
-# app.include_router(contacts.router, prefix="/api/contacts", tags=["Contacts"])
+app.include_router(contacts.router)  # Prefix already in router definition
 
 # from melting.api.routes import messages
 # app.include_router(messages.router, prefix="/api/messages", tags=["Messages"])

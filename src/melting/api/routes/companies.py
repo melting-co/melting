@@ -1,9 +1,11 @@
 """API routes for companies"""
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Depends
 from pydantic import BaseModel
 from typing import Optional, Dict, Any
 from melting.core.companies import get_company_manager
 from melting.core.response_handler import handle_exceptions
+from melting.core.auth.user_context import get_current_user
+from melting.core.auth.request_context import RequestContext
 
 router = APIRouter(prefix="/api/companies", tags=["companies"])
 
@@ -47,10 +49,7 @@ async def search_companies(
 
     return {
         "status": "success",
-        "data": {
-            "companies": companies,
-            "count": len(companies)
-        }
+        "data": companies
     }
 
 
@@ -307,4 +306,126 @@ async def scrape_company_in_house(
         "status": "success",
         "message": f"Successfully scraped {result['total_jobs_found']} jobs from in-house career page",
         "data": result
+    }
+
+
+# ============================================
+# COMPANY TRACKING ENDPOINTS
+# ============================================
+
+class TrackCompanyRequest(BaseModel):
+    status: Optional[str] = "interested"
+    notes: Optional[str] = None
+
+
+class UpdateCompanyTrackingRequest(BaseModel):
+    status: Optional[str] = None
+    notes: Optional[str] = None
+
+
+@handle_exceptions()
+@router.post("/{company_id}/track")
+async def track_company(
+    company_id: str,
+    request: TrackCompanyRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Track a company for the current user"""
+    company_manager = get_company_manager()
+    tracking = await company_manager.track_company(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        status=request.status,
+        notes=request.notes
+    )
+
+    return {
+        "status": "success",
+        "message": "Company tracked successfully",
+        "data": tracking
+    }
+
+
+@handle_exceptions()
+@router.delete("/{company_id}/track")
+async def untrack_company(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Stop tracking a company"""
+    company_manager = get_company_manager()
+    await company_manager.untrack_company(
+        user_id=current_user.user_id,
+        company_id=company_id
+    )
+
+    return {
+        "status": "success",
+        "message": "Company untracked successfully"
+    }
+
+
+@handle_exceptions()
+@router.put("/{company_id}/track")
+async def update_company_tracking(
+    company_id: str,
+    request: UpdateCompanyTrackingRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Update company tracking status or notes"""
+    company_manager = get_company_manager()
+    tracking = await company_manager.update_company_tracking(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        status=request.status,
+        notes=request.notes
+    )
+
+    return {
+        "status": "success",
+        "message": "Company tracking updated successfully",
+        "data": tracking
+    }
+
+
+@handle_exceptions()
+@router.get("/tracked/list")
+async def get_tracked_companies(
+    status: Optional[str] = None,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Get all companies user is tracking"""
+    company_manager = get_company_manager()
+    companies = await company_manager.get_tracked_companies(
+        user_id=current_user.user_id,
+        status=status
+    )
+
+    return {
+        "status": "success",
+        "data": companies
+    }
+
+
+@handle_exceptions()
+@router.get("/{company_id}/tracking")
+async def get_company_tracking_status(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Get tracking status for a specific company"""
+    from melting.core.exceptions import ResourceNotFoundException
+
+    company_manager = get_company_manager()
+    tracking = await company_manager.get_company_tracking_status(
+        user_id=current_user.user_id,
+        company_id=company_id
+    )
+
+    if not tracking:
+        raise ResourceNotFoundException("Company is not being tracked")
+
+    return {
+        "status": "success",
+        "data": tracking
     }

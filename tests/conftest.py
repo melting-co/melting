@@ -129,6 +129,7 @@ async def clean_database():
         # testuser will be recreated by test_user fixture if needed
         await conn.execute("TRUNCATE TABLE jobs CASCADE")
         await conn.execute("TRUNCATE TABLE companies CASCADE")
+        await conn.execute("TRUNCATE TABLE contacts CASCADE")
         await conn.execute("TRUNCATE TABLE users CASCADE")
         yield
     finally:

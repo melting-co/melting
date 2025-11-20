@@ -6,6 +6,7 @@ These utilities handle the conversion in both directions.
 """
 import json
 from typing import Any, Dict, Optional
+from uuid import UUID
 
 
 def dict_to_jsonb(value: Optional[Dict[str, Any]]) -> str:
@@ -40,3 +41,32 @@ def jsonb_to_dict(value: Any) -> Dict[str, Any]:
     if isinstance(value, str):
         return json.loads(value) if value else {}
     return {}
+
+
+def row_to_dict(row: Any) -> Dict[str, Any]:
+    """
+    Convert asyncpg Row to dict with UUID objects converted to strings
+    and JSONB strings parsed to dicts.
+
+    Args:
+        row: asyncpg Row object
+
+    Returns:
+        Dict with all UUID objects converted to strings and JSONB parsed
+    """
+    if row is None:
+        return None
+
+    result = dict(row)
+    # Convert UUID objects to strings and parse JSONB strings
+    for key, value in result.items():
+        if isinstance(value, UUID):
+            result[key] = str(value)
+        elif isinstance(value, str) and value.startswith('{') and value.endswith('}'):
+            # Try to parse as JSON (for JSONB fields)
+            try:
+                result[key] = json.loads(value)
+            except (json.JSONDecodeError, ValueError):
+                # Not valid JSON, keep as string
+                pass
+    return result

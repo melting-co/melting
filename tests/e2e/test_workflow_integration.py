@@ -156,7 +156,7 @@ async def test_multi_company_job_management(authenticated_client):
     company_search = await authenticated_client.post(
         f"/api/companies/search?query={shopify_name}"
     )
-    companies = company_search.json()["data"]["companies"]
+    companies = company_search.json()["data"]
     assert len(companies) >= 1  # At least our Shopify company
     company_names = [c["name"] for c in companies]
     assert shopify_name in company_names

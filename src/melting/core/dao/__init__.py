@@ -10,6 +10,8 @@ from .jobs_dao import jobs_dao
 from .companies_dao import companies_dao
 from .scraping_queue_dao import scraping_queue_dao
 from .notifications_dao import notifications_dao
+from .contacts_dao import contacts_dao
+from .user_relations_dao import user_relations_dao
 
 __all__ = [
     "users_dao",
@@ -17,4 +19,6 @@ __all__ = [
     "companies_dao",
     "scraping_queue_dao",
     "notifications_dao",
+    "contacts_dao",
+    "user_relations_dao",
 ]

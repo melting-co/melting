@@ -1,9 +1,12 @@
 """API routes for jobs"""
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Depends
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
+from datetime import datetime
 from melting.core.jobs import get_job_manager
 from melting.core.response_handler import handle_exceptions
+from melting.core.auth.user_context import get_current_user
+from melting.core.auth.request_context import RequestContext
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
@@ -109,4 +112,158 @@ async def deactivate_job(job_id: str) -> Dict[str, Any]:
         "status": "success",
         "message": "Job deactivated successfully",
         "data": job
+    }
+
+
+# ============================================
+# JOB TRACKING ENDPOINTS
+# ============================================
+
+class TrackJobRequest(BaseModel):
+    status: Optional[str] = "interested"
+    notes: Optional[str] = None
+    applied_at: Optional[datetime] = None
+
+
+class UpdateJobTrackingRequest(BaseModel):
+    status: Optional[str] = None
+    notes: Optional[str] = None
+    applied_at: Optional[datetime] = None
+
+
+class MarkJobAppliedRequest(BaseModel):
+    applied_at: Optional[datetime] = None
+    notes: Optional[str] = None
+
+
+@handle_exceptions()
+@router.post("/{job_id}/track")
+async def track_job(
+    job_id: str,
+    request: TrackJobRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Track a job for the current user"""
+    job_manager = get_job_manager()
+    tracking = await job_manager.track_job(
+        user_id=current_user.user_id,
+        job_id=job_id,
+        status=request.status,
+        notes=request.notes,
+        applied_at=request.applied_at
+    )
+
+    return {
+        "status": "success",
+        "message": "Job tracked successfully",
+        "data": tracking
+    }
+
+
+@handle_exceptions()
+@router.delete("/{job_id}/track")
+async def untrack_job(
+    job_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Stop tracking a job"""
+    job_manager = get_job_manager()
+    await job_manager.untrack_job(
+        user_id=current_user.user_id,
+        job_id=job_id
+    )
+
+    return {
+        "status": "success",
+        "message": "Job untracked successfully"
+    }
+
+
+@handle_exceptions()
+@router.put("/{job_id}/track")
+async def update_job_tracking(
+    job_id: str,
+    request: UpdateJobTrackingRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Update job tracking status, notes, or applied_at"""
+    job_manager = get_job_manager()
+    tracking = await job_manager.update_job_tracking(
+        user_id=current_user.user_id,
+        job_id=job_id,
+        status=request.status,
+        notes=request.notes,
+        applied_at=request.applied_at
+    )
+
+    return {
+        "status": "success",
+        "message": "Job tracking updated successfully",
+        "data": tracking
+    }
+
+
+@handle_exceptions()
+@router.post("/{job_id}/apply")
+async def mark_job_applied(
+    job_id: str,
+    request: MarkJobAppliedRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Mark a job as applied"""
+    job_manager = get_job_manager()
+    tracking = await job_manager.mark_job_applied(
+        user_id=current_user.user_id,
+        job_id=job_id,
+        applied_at=request.applied_at,
+        notes=request.notes
+    )
+
+    return {
+        "status": "success",
+        "message": "Job marked as applied",
+        "data": tracking
+    }
+
+
+@handle_exceptions()
+@router.get("/tracked/list")
+async def get_tracked_jobs(
+    status: Optional[str] = None,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Get all jobs user is tracking"""
+    job_manager = get_job_manager()
+    jobs = await job_manager.get_tracked_jobs(
+        user_id=current_user.user_id,
+        status=status
+    )
+
+    return {
+        "status": "success",
+        "data": jobs
+    }
+
+
+@handle_exceptions()
+@router.get("/{job_id}/tracking")
+async def get_job_tracking_status(
+    job_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Get tracking status for a specific job"""
+    from melting.core.exceptions import ResourceNotFoundException
+
+    job_manager = get_job_manager()
+    tracking = await job_manager.get_job_tracking_status(
+        user_id=current_user.user_id,
+        job_id=job_id
+    )
+
+    if not tracking:
+        raise ResourceNotFoundException("Job is not being tracked")
+
+    return {
+        "status": "success",
+        "data": tracking
     }

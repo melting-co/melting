@@ -1,0 +1,195 @@
+"""Data Access Object for contacts table"""
+from typing import Optional, List, Dict, Any
+from melting.core.dao.base_dao import BaseDAO
+from melting.core.common.jsonb_utils import dict_to_jsonb, row_to_dict
+
+
+class ContactsDAO(BaseDAO):
+    """DAO for contacts table - handles all database operations"""
+
+    async def create_contact(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Create a new contact.
+
+        Args:
+            data: Contact data (first_name, last_name, email, phone, title, company_id, etc.)
+
+        Returns:
+            Contact dict with all fields including generated id
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                INSERT INTO contacts (
+                    first_name, last_name, email, phone, title, company_id,
+                    linkedin_url, source, source_metadata, location, bio, notes
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                RETURNING *
+                """,
+                data["first_name"],
+                data["last_name"],
+                data.get("email"),
+                data.get("phone"),
+                data.get("title"),
+                data.get("company_id"),
+                data.get("linkedin_url"),
+                data.get("source"),
+                dict_to_jsonb(data.get("source_metadata")),
+                data.get("location"),
+                data.get("bio"),
+                data.get("notes")
+            )
+            return row_to_dict(row)
+
+        return await self._execute_query(query, "Failed to create contact")
+
+    async def get_by_id(self, contact_id: str) -> Optional[Dict[str, Any]]:
+        """Get contact by ID"""
+        async def query(conn):
+            row = await conn.fetchrow("SELECT * FROM contacts WHERE id = $1", contact_id)
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to fetch contact")
+
+    async def get_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        """Get contact by email (for duplicate detection)"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM contacts WHERE LOWER(email) = LOWER($1) LIMIT 1",
+                email
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to fetch contact by email")
+
+    async def get_by_linkedin_url(self, linkedin_url: str) -> Optional[Dict[str, Any]]:
+        """Get contact by LinkedIn URL (for duplicate detection)"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM contacts WHERE linkedin_url = $1 LIMIT 1",
+                linkedin_url
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to fetch contact by LinkedIn URL")
+
+    async def search_contacts(
+        self,
+        name: Optional[str] = None,
+        company_id: Optional[str] = None,
+        source: Optional[str] = None,
+        limit: int = 100,
+        offset: int = 0
+    ) -> List[Dict[str, Any]]:
+        """
+        Search contacts with filters.
+
+        Args:
+            name: Search by first or last name (case-insensitive)
+            company_id: Filter by company
+            source: Filter by source (apollo, linkedin, manual, referral)
+            limit: Maximum number of results
+            offset: Pagination offset
+
+        Returns:
+            List of contact dicts
+        """
+        async def query(conn):
+            conditions = []
+            params = []
+            param_num = 1
+
+            if name:
+                conditions.append(f"(LOWER(first_name) LIKE LOWER(${param_num}) OR LOWER(last_name) LIKE LOWER(${param_num}))")
+                params.append(f"%{name}%")
+                param_num += 1
+
+            if company_id:
+                conditions.append(f"company_id = ${param_num}")
+                params.append(company_id)
+                param_num += 1
+
+            if source:
+                conditions.append(f"source = ${param_num}")
+                params.append(source)
+                param_num += 1
+
+            where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+
+            params.append(limit)
+            params.append(offset)
+
+            rows = await conn.fetch(
+                f"""
+                SELECT * FROM contacts
+                {where_clause}
+                ORDER BY created_at DESC
+                LIMIT ${param_num} OFFSET ${param_num + 1}
+                """,
+                *params
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to search contacts")
+
+    async def get_contacts_by_company(self, company_id: str) -> List[Dict[str, Any]]:
+        """Get all contacts at a specific company"""
+        async def query(conn):
+            rows = await conn.fetch(
+                "SELECT * FROM contacts WHERE company_id = $1 ORDER BY created_at DESC",
+                company_id
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch contacts by company")
+
+    async def update_contact(self, contact_id: str, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Update an existing contact"""
+        async def query(conn):
+            # Build dynamic UPDATE query based on provided fields
+            update_fields = []
+            values = [contact_id]
+            param_num = 2
+
+            for field, value in data.items():
+                if field in ['id', 'created_at']:  # Skip immutable fields
+                    continue
+
+                # Handle JSONB fields
+                if field == 'source_metadata':
+                    value = dict_to_jsonb(value)
+
+                update_fields.append(f"{field} = ${param_num}")
+                values.append(value)
+                param_num += 1
+
+            if not update_fields:
+                # No fields to update
+                row = await conn.fetchrow("SELECT * FROM contacts WHERE id = $1", contact_id)
+                return row_to_dict(row) if row else None
+
+            query_str = f"""
+                UPDATE contacts
+                SET {', '.join(update_fields)}, updated_at = NOW()
+                WHERE id = $1
+                RETURNING *
+            """
+
+            row = await conn.fetchrow(query_str, *values)
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update contact")
+
+    async def delete_contact(self, contact_id: str) -> bool:
+        """Delete a contact"""
+        async def query(conn):
+            result = await conn.execute("DELETE FROM contacts WHERE id = $1", contact_id)
+            # result will be "DELETE 1" if successful, "DELETE 0" if not found
+            return result == "DELETE 1"
+
+        return await self._execute_query(query, "Failed to delete contact")
+
+
+# Singleton instance
+contacts_dao = ContactsDAO()
