@@ -2,21 +2,22 @@
 import pytest
 from melting.core.dao import users_dao
 from melting.core.dao.models import User
+from melting.core.auth.auth_utils import generate_password_hash
 
 
 @pytest.mark.asyncio
 async def test_create_user(clean_database):
     """Test creating a new user"""
     user = await users_dao.create({
-        "username": "newuser",
-        "email": "new@example.com",
-        "password_hash": "hashed_password",
+        "username": "moduleuser",
+        "email": "module@example.com",
+        "password_hash": generate_password_hash("testpass123"),
         "is_active": True
     })
 
     assert isinstance(user, User)
-    assert user.username == "newuser"
-    assert user.email == "new@example.com"
+    assert user.username == "moduleuser"
+    assert user.email == "module@example.com"
     assert isinstance(user.id, str)  # UUID converted to string
 
 

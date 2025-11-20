@@ -2,15 +2,16 @@
 import pytest
 import json
 from melting.core.dao import notifications_dao, users_dao, companies_dao
+from melting.core.auth.auth_utils import generate_password_hash
 
 
 @pytest.fixture
 async def test_user(clean_database):
     """Create a test user"""
     user = await users_dao.create({
-        "username": "testuser",
-        "email": "test@example.com",
-        "password_hash": "hashed_password"
+        "username": "moduleuser",
+        "email": "module@example.com",
+        "password_hash": generate_password_hash("testpass123")
     })
     return user
 
