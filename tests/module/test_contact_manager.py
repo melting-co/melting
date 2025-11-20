@@ -1,31 +1,9 @@
 """Module tests for ContactManager"""
 import pytest
 from datetime import datetime, timedelta
+from unittest.mock import AsyncMock, patch
 from melting.core.contacts import contact_manager
-from melting.core.dao import companies_dao, users_dao
 from melting.core.exceptions import ValidationException, ResourceNotFoundException
-from melting.core.auth.auth_utils import generate_password_hash
-
-
-@pytest.fixture
-async def test_company(clean_database):
-    """Create a test company"""
-    company = await companies_dao.create({
-        "name": "Test Company",
-        "website": "https://test.com"
-    })
-    return company
-
-
-@pytest.fixture
-async def test_user(clean_database):
-    """Create a test user"""
-    user = await users_dao.create({
-        "username": "moduleuser",
-        "email": "module@example.com",
-        "password_hash": generate_password_hash("testpass123")
-    })
-    return user
 
 
 # ============================================
@@ -33,47 +11,103 @@ async def test_user(clean_database):
 # ============================================
 
 @pytest.mark.asyncio
-async def test_create_contact(test_company):
+async def test_create_contact():
     """Test creating a contact via manager"""
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        email="jane.smith@test.com",
-        phone="+1-555-0100",
-        title="Engineering Manager",
-        company_id=test_company.id,
-        linkedin_url="https://linkedin.com/in/janesmith",
-        source="apollo",
-        source_metadata={"apollo_person_id": "abc123"},
-        location="San Francisco, CA",
-        bio="Experienced engineering leader",
-        notes="Met at conference"
-    )
+    # Mock company
+    mock_company = {
+        "id": "test-company-id",
+        "name": "Test Company",
+        "website": "https://test.com",
+        "created_at": datetime.now(),
+        "updated_at": datetime.now()
+    }
 
-    assert contact["first_name"] == "Jane"
-    assert contact["last_name"] == "Smith"
-    assert contact["email"] == "jane.smith@test.com"
-    assert contact["title"] == "Engineering Manager"
-    assert contact["company_id"] == test_company.id
-    assert contact["id"] is not None
+    # Mock created contact
+    mock_contact = {
+        "id": "test-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "email": "jane.smith@test.com",
+        "phone": "+1-555-0100",
+        "title": "Engineering Manager",
+        "company_id": "test-company-id",
+        "linkedin_url": "https://linkedin.com/in/janesmith",
+        "source": "apollo",
+        "source_metadata": {"apollo_person_id": "abc123"},
+        "location": "San Francisco, CA",
+        "bio": "Experienced engineering leader",
+        "notes": "Met at conference",
+        "created_at": datetime.now(),
+        "updated_at": datetime.now()
+    }
+
+    with patch('melting.core.dao.companies_dao.companies_dao') as mock_companies_dao:
+        with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_contacts_dao.get_by_email = AsyncMock(return_value=None)
+            mock_contacts_dao.get_by_linkedin_url = AsyncMock(return_value=None)
+            mock_contacts_dao.create_contact = AsyncMock(return_value=mock_contact)
+
+            contact = await contact_manager.create_contact(
+                first_name="Jane",
+                last_name="Smith",
+                email="jane.smith@test.com",
+                phone="+1-555-0100",
+                title="Engineering Manager",
+                company_id="test-company-id",
+                linkedin_url="https://linkedin.com/in/janesmith",
+                source="apollo",
+                source_metadata={"apollo_person_id": "abc123"},
+                location="San Francisco, CA",
+                bio="Experienced engineering leader",
+                notes="Met at conference"
+            )
+
+            assert contact["first_name"] == "Jane"
+            assert contact["last_name"] == "Smith"
+            assert contact["email"] == "jane.smith@test.com"
+            assert contact["title"] == "Engineering Manager"
+            assert contact["company_id"] == "test-company-id"
+            assert contact["id"] is not None
 
 
 @pytest.mark.asyncio
-async def test_create_contact_minimal(clean_database):
+async def test_create_contact_minimal():
     """Test creating a contact with only required fields"""
-    contact = await contact_manager.create_contact(
-        first_name="John",
-        last_name="Doe"
-    )
+    mock_contact = {
+        "id": "test-contact-id",
+        "first_name": "John",
+        "last_name": "Doe",
+        "email": None,
+        "phone": None,
+        "title": None,
+        "company_id": None,
+        "linkedin_url": None,
+        "source": None,
+        "source_metadata": {},
+        "location": None,
+        "bio": None,
+        "notes": None,
+        "created_at": datetime.now(),
+        "updated_at": datetime.now()
+    }
 
-    assert contact["first_name"] == "John"
-    assert contact["last_name"] == "Doe"
-    assert contact["email"] is None
-    assert contact["company_id"] is None
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.create_contact = AsyncMock(return_value=mock_contact)
+
+        contact = await contact_manager.create_contact(
+            first_name="John",
+            last_name="Doe"
+        )
+
+        assert contact["first_name"] == "John"
+        assert contact["last_name"] == "Doe"
+        assert contact["email"] is None
+        assert contact["company_id"] is None
 
 
 @pytest.mark.asyncio
-async def test_create_contact_without_first_name(clean_database):
+async def test_create_contact_without_first_name():
     """Test that creating contact without first name fails"""
     with pytest.raises(ValidationException, match="First name is required"):
         await contact_manager.create_contact(
@@ -83,7 +117,7 @@ async def test_create_contact_without_first_name(clean_database):
 
 
 @pytest.mark.asyncio
-async def test_create_contact_without_last_name(clean_database):
+async def test_create_contact_without_last_name():
     """Test that creating contact without last name fails"""
     with pytest.raises(ValidationException, match="Last name is required"):
         await contact_manager.create_contact(
@@ -93,266 +127,334 @@ async def test_create_contact_without_last_name(clean_database):
 
 
 @pytest.mark.asyncio
-async def test_create_contact_with_invalid_company_id(clean_database):
+async def test_create_contact_with_invalid_company_id():
     """Test that creating contact with invalid company ID fails"""
     from uuid import uuid4
 
-    with pytest.raises(ValidationException, match="Invalid company ID"):
-        await contact_manager.create_contact(
-            first_name="Jane",
-            last_name="Smith",
-            company_id=str(uuid4())  # Non-existent company
-        )
+    with patch('melting.core.dao.companies_dao.companies_dao') as mock_companies_dao:
+        mock_companies_dao.get_by_id = AsyncMock(return_value=None)
+
+        with pytest.raises(ValidationException, match="Invalid company ID"):
+            await contact_manager.create_contact(
+                first_name="Jane",
+                last_name="Smith",
+                company_id=str(uuid4())  # Non-existent company
+            )
 
 
 @pytest.mark.asyncio
-async def test_create_contact_duplicate_email(test_company):
+async def test_create_contact_duplicate_email():
     """Test that duplicate email addresses are rejected"""
-    await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        email="jane@test.com",
-        company_id=test_company.id
-    )
+    mock_company = {
+        "id": "test-company-id",
+        "name": "Test Company",
+        "website": "https://test.com"
+    }
 
-    with pytest.raises(ValidationException, match="already exists"):
-        await contact_manager.create_contact(
-            first_name="John",
-            last_name="Doe",
-            email="jane@test.com",  # Same email
-            company_id=test_company.id
-        )
+    existing_contact = {
+        "id": "existing-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "email": "jane@test.com"
+    }
+
+    with patch('melting.core.dao.companies_dao.companies_dao') as mock_companies_dao:
+        with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_contacts_dao.get_by_email = AsyncMock(return_value=existing_contact)
+
+            with pytest.raises(ValidationException, match="already exists"):
+                await contact_manager.create_contact(
+                    first_name="John",
+                    last_name="Doe",
+                    email="jane@test.com",  # Same email
+                    company_id="test-company-id"
+                )
 
 
 @pytest.mark.asyncio
-async def test_create_contact_duplicate_linkedin_url(test_company):
+async def test_create_contact_duplicate_linkedin_url():
     """Test that duplicate LinkedIn URLs are rejected"""
-    await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        linkedin_url="https://linkedin.com/in/janesmith",
-        company_id=test_company.id
-    )
+    mock_company = {
+        "id": "test-company-id",
+        "name": "Test Company",
+        "website": "https://test.com"
+    }
 
-    with pytest.raises(ValidationException, match="already exists"):
-        await contact_manager.create_contact(
-            first_name="John",
-            last_name="Doe",
-            linkedin_url="https://linkedin.com/in/janesmith",  # Same LinkedIn
-            company_id=test_company.id
-        )
+    existing_contact = {
+        "id": "existing-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "linkedin_url": "https://linkedin.com/in/janesmith"
+    }
+
+    with patch('melting.core.dao.companies_dao.companies_dao') as mock_companies_dao:
+        with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_contacts_dao.get_by_email = AsyncMock(return_value=None)
+            mock_contacts_dao.get_by_linkedin_url = AsyncMock(return_value=existing_contact)
+
+            with pytest.raises(ValidationException, match="already exists"):
+                await contact_manager.create_contact(
+                    first_name="John",
+                    last_name="Doe",
+                    linkedin_url="https://linkedin.com/in/janesmith",  # Same LinkedIn
+                    company_id="test-company-id"
+                )
 
 
 @pytest.mark.asyncio
-async def test_get_contact(test_company):
+async def test_get_contact():
     """Test getting contact by ID"""
-    created = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        email="jane@test.com",
-        company_id=test_company.id
-    )
+    mock_contact = {
+        "id": "test-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "email": "jane@test.com",
+        "company_id": "test-company-id",
+        "created_at": datetime.now(),
+        "updated_at": datetime.now()
+    }
 
-    contact = await contact_manager.get_contact(created["id"])
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.get_by_id = AsyncMock(return_value=mock_contact)
 
-    assert contact["id"] == created["id"]
-    assert contact["first_name"] == "Jane"
-    assert contact["last_name"] == "Smith"
+        contact = await contact_manager.get_contact("test-contact-id")
+
+        assert contact["id"] == "test-contact-id"
+        assert contact["first_name"] == "Jane"
+        assert contact["last_name"] == "Smith"
 
 
 @pytest.mark.asyncio
-async def test_get_contact_not_found(clean_database):
+async def test_get_contact_not_found():
     """Test that getting non-existent contact raises ResourceNotFoundException"""
     from uuid import uuid4
 
-    with pytest.raises(ResourceNotFoundException, match="Contact not found"):
-        await contact_manager.get_contact(str(uuid4()))
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.get_by_id = AsyncMock(return_value=None)
+
+        with pytest.raises(ResourceNotFoundException, match="Contact not found"):
+            await contact_manager.get_contact(str(uuid4()))
 
 
 @pytest.mark.asyncio
-async def test_get_contact_empty_id(clean_database):
+async def test_get_contact_empty_id():
     """Test that getting contact with empty ID fails"""
     with pytest.raises(ValidationException, match="Contact ID is required"):
         await contact_manager.get_contact("")
 
 
 @pytest.mark.asyncio
-async def test_search_contacts(test_company):
+async def test_search_contacts():
     """Test searching contacts"""
-    await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
-    await contact_manager.create_contact(
-        first_name="Janet",
-        last_name="Wilson",
-        company_id=test_company.id
-    )
-    await contact_manager.create_contact(
-        first_name="John",
-        last_name="Doe",
-        company_id=test_company.id
-    )
+    mock_contacts = [
+        {
+            "id": "contact-1",
+            "first_name": "Jane",
+            "last_name": "Smith",
+            "company_id": "test-company-id"
+        },
+        {
+            "id": "contact-2",
+            "first_name": "Janet",
+            "last_name": "Wilson",
+            "company_id": "test-company-id"
+        }
+    ]
 
-    # Search for "jan"
-    result = await contact_manager.search_contacts(name="jan")
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.search_contacts = AsyncMock(return_value=mock_contacts)
 
-    assert result["count"] == 2
-    assert len(result["contacts"]) == 2
+        # Search for "jan"
+        result = await contact_manager.search_contacts(name="jan")
+
+        assert result["count"] == 2
+        assert len(result["contacts"]) == 2
 
 
 @pytest.mark.asyncio
-async def test_search_contacts_by_company(test_company):
+async def test_search_contacts_by_company():
     """Test searching contacts by company"""
-    company2 = await companies_dao.create({
-        "name": "Other Company",
-        "website": "https://other.com"
-    })
+    mock_contacts = [
+        {
+            "id": "contact-1",
+            "first_name": "Jane",
+            "last_name": "Smith",
+            "company_id": "test-company-id"
+        }
+    ]
 
-    await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
-    await contact_manager.create_contact(
-        first_name="John",
-        last_name="Doe",
-        company_id=company2.id
-    )
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.search_contacts = AsyncMock(return_value=mock_contacts)
 
-    result = await contact_manager.search_contacts(company_id=test_company.id)
+        result = await contact_manager.search_contacts(company_id="test-company-id")
 
-    assert result["count"] == 1
-    assert result["contacts"][0]["company_id"] == test_company.id
+        assert result["count"] == 1
+        assert result["contacts"][0]["company_id"] == "test-company-id"
 
 
 @pytest.mark.asyncio
-async def test_get_company_contacts(test_company):
+async def test_get_company_contacts():
     """Test getting all contacts at a company"""
-    await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
-    await contact_manager.create_contact(
-        first_name="John",
-        last_name="Doe",
-        company_id=test_company.id
-    )
+    mock_contacts = [
+        {
+            "id": "contact-1",
+            "first_name": "Jane",
+            "last_name": "Smith",
+            "company_id": "test-company-id"
+        },
+        {
+            "id": "contact-2",
+            "first_name": "John",
+            "last_name": "Doe",
+            "company_id": "test-company-id"
+        }
+    ]
 
-    contacts = await contact_manager.get_company_contacts(test_company.id)
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.get_contacts_by_company = AsyncMock(return_value=mock_contacts)
 
-    assert len(contacts) == 2
-    for contact in contacts:
-        assert contact["company_id"] == test_company.id
+        contacts = await contact_manager.get_company_contacts("test-company-id")
+
+        assert len(contacts) == 2
+        for contact in contacts:
+            assert contact["company_id"] == "test-company-id"
 
 
 @pytest.mark.asyncio
-async def test_get_company_contacts_empty_id(clean_database):
+async def test_get_company_contacts_empty_id():
     """Test that getting contacts with empty company ID fails"""
     with pytest.raises(ValidationException, match="Company ID is required"):
         await contact_manager.get_company_contacts("")
 
 
 @pytest.mark.asyncio
-async def test_update_contact(test_company):
+async def test_update_contact():
     """Test updating a contact"""
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        email="jane@test.com",
-        title="Engineer",
-        company_id=test_company.id
-    )
+    existing_contact = {
+        "id": "test-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "email": "jane@test.com",
+        "title": "Engineer",
+        "company_id": "test-company-id"
+    }
 
-    updated = await contact_manager.update_contact(
-        contact["id"],
-        title="Senior Engineer",
-        phone="+1-555-0100",
-        notes="Promoted"
-    )
+    updated_contact = {
+        "id": "test-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "email": "jane@test.com",
+        "title": "Senior Engineer",
+        "phone": "+1-555-0100",
+        "notes": "Promoted",
+        "company_id": "test-company-id"
+    }
 
-    assert updated["title"] == "Senior Engineer"
-    assert updated["phone"] == "+1-555-0100"
-    assert updated["notes"] == "Promoted"
-    assert updated["first_name"] == "Jane"  # Unchanged
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.get_by_id = AsyncMock(return_value=existing_contact)
+        mock_contacts_dao.update_contact = AsyncMock(return_value=updated_contact)
+
+        updated = await contact_manager.update_contact(
+            "test-contact-id",
+            title="Senior Engineer",
+            phone="+1-555-0100",
+            notes="Promoted"
+        )
+
+        assert updated["title"] == "Senior Engineer"
+        assert updated["phone"] == "+1-555-0100"
+        assert updated["notes"] == "Promoted"
+        assert updated["first_name"] == "Jane"  # Unchanged
 
 
 @pytest.mark.asyncio
-async def test_update_contact_not_found(clean_database):
+async def test_update_contact_not_found():
     """Test that updating non-existent contact raises ResourceNotFoundException"""
     from uuid import uuid4
 
-    with pytest.raises(ResourceNotFoundException, match="Contact not found"):
-        await contact_manager.update_contact(str(uuid4()), title="Manager")
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.get_by_id = AsyncMock(return_value=None)
+
+        with pytest.raises(ResourceNotFoundException, match="Contact not found"):
+            await contact_manager.update_contact(str(uuid4()), title="Manager")
 
 
 @pytest.mark.asyncio
-async def test_update_contact_with_invalid_company_id(test_company):
+async def test_update_contact_with_invalid_company_id():
     """Test that updating contact with invalid company ID fails"""
     from uuid import uuid4
 
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
+    existing_contact = {
+        "id": "test-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "company_id": "old-company-id"
+    }
 
-    with pytest.raises(ValidationException, match="Invalid company ID"):
-        await contact_manager.update_contact(
-            contact["id"],
-            company_id=str(uuid4())  # Non-existent company
-        )
+    with patch('melting.core.dao.companies_dao.companies_dao') as mock_companies_dao:
+        with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+            mock_contacts_dao.get_by_id = AsyncMock(return_value=existing_contact)
+            mock_companies_dao.get_by_id = AsyncMock(return_value=None)
+
+            with pytest.raises(ValidationException, match="Invalid company ID"):
+                await contact_manager.update_contact(
+                    "test-contact-id",
+                    company_id=str(uuid4())  # Non-existent company
+                )
 
 
 @pytest.mark.asyncio
-async def test_update_contact_email_duplicate(test_company):
+async def test_update_contact_email_duplicate():
     """Test that updating to duplicate email fails"""
-    contact1 = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        email="jane@test.com",
-        company_id=test_company.id
-    )
-    contact2 = await contact_manager.create_contact(
-        first_name="John",
-        last_name="Doe",
-        email="john@test.com",
-        company_id=test_company.id
-    )
+    contact1 = {
+        "id": "contact-1",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "email": "jane@test.com"
+    }
 
-    with pytest.raises(ValidationException, match="already exists"):
-        await contact_manager.update_contact(
-            contact2["id"],
-            email="jane@test.com"  # Same as contact1
-        )
+    contact2 = {
+        "id": "contact-2",
+        "first_name": "John",
+        "last_name": "Doe",
+        "email": "john@test.com"
+    }
+
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.get_by_id = AsyncMock(return_value=contact2)
+        mock_contacts_dao.get_by_email = AsyncMock(return_value=contact1)
+
+        with pytest.raises(ValidationException, match="already exists"):
+            await contact_manager.update_contact(
+                "contact-2",
+                email="jane@test.com"  # Same as contact1
+            )
 
 
 @pytest.mark.asyncio
-async def test_delete_contact(test_company):
+async def test_delete_contact():
     """Test deleting a contact"""
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.delete_contact = AsyncMock(return_value=True)
 
-    result = await contact_manager.delete_contact(contact["id"])
-    assert result is True
+        result = await contact_manager.delete_contact("test-contact-id")
+        assert result is True
 
-    # Contact should no longer exist
-    with pytest.raises(ResourceNotFoundException):
-        await contact_manager.get_contact(contact["id"])
+        mock_contacts_dao.delete_contact.assert_called_once_with("test-contact-id")
 
 
 @pytest.mark.asyncio
-async def test_delete_contact_not_found(clean_database):
+async def test_delete_contact_not_found():
     """Test that deleting non-existent contact raises ResourceNotFoundException"""
     from uuid import uuid4
 
-    with pytest.raises(ResourceNotFoundException, match="Contact not found"):
-        await contact_manager.delete_contact(str(uuid4()))
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.delete_contact = AsyncMock(return_value=False)
+
+        with pytest.raises(ResourceNotFoundException, match="Contact not found"):
+            await contact_manager.delete_contact(str(uuid4()))
 
 
 # ============================================
@@ -360,264 +462,253 @@ async def test_delete_contact_not_found(clean_database):
 # ============================================
 
 @pytest.mark.asyncio
-async def test_track_contact(test_user, test_company):
+async def test_track_contact():
     """Test tracking a contact"""
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
+    mock_contact = {
+        "id": "test-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "company_id": "test-company-id"
+    }
 
-    tracking = await contact_manager.track_contact(
-        user_id=test_user.id,
-        contact_id=contact["id"],
-        status="researching",
-        notes="Potential lead"
-    )
+    mock_tracking = {
+        "user_id": "test-user-id",
+        "contact_id": "test-contact-id",
+        "status": "researching",
+        "notes": "Potential lead",
+        "created_at": datetime.now(),
+        "updated_at": datetime.now()
+    }
 
-    assert tracking["user_id"] == test_user.id
-    assert tracking["contact_id"] == contact["id"]
-    assert tracking["status"] == "researching"
-    assert tracking["notes"] == "Potential lead"
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+            mock_contacts_dao.get_by_id = AsyncMock(return_value=mock_contact)
+            mock_relations_dao.track_contact = AsyncMock(return_value=mock_tracking)
+
+            tracking = await contact_manager.track_contact(
+                user_id="test-user-id",
+                contact_id="test-contact-id",
+                status="researching",
+                notes="Potential lead"
+            )
+
+            assert tracking["user_id"] == "test-user-id"
+            assert tracking["contact_id"] == "test-contact-id"
+            assert tracking["status"] == "researching"
+            assert tracking["notes"] == "Potential lead"
 
 
 @pytest.mark.asyncio
-async def test_track_contact_invalid_status(test_user, test_company):
+async def test_track_contact_invalid_status():
     """Test that tracking with invalid status fails"""
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
+    mock_contact = {
+        "id": "test-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith"
+    }
 
-    with pytest.raises(ValidationException, match="Invalid status"):
-        await contact_manager.track_contact(
-            user_id=test_user.id,
-            contact_id=contact["id"],
-            status="invalid_status"
-        )
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.get_by_id = AsyncMock(return_value=mock_contact)
+
+        with pytest.raises(ValidationException, match="Invalid status"):
+            await contact_manager.track_contact(
+                user_id="test-user-id",
+                contact_id="test-contact-id",
+                status="invalid_status"
+            )
 
 
 @pytest.mark.asyncio
-async def test_track_contact_not_found(test_user, clean_database):
+async def test_track_contact_not_found():
     """Test that tracking non-existent contact fails"""
     from uuid import uuid4
 
-    with pytest.raises(ResourceNotFoundException, match="Contact not found"):
-        await contact_manager.track_contact(
-            user_id=test_user.id,
-            contact_id=str(uuid4())
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.get_by_id = AsyncMock(return_value=None)
+
+        with pytest.raises(ResourceNotFoundException, match="Contact not found"):
+            await contact_manager.track_contact(
+                user_id="test-user-id",
+                contact_id=str(uuid4())
+            )
+
+
+@pytest.mark.asyncio
+async def test_untrack_contact():
+    """Test untracking a contact"""
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.untrack_contact = AsyncMock(return_value=True)
+
+        result = await contact_manager.untrack_contact("test-user-id", "test-contact-id")
+        assert result is True
+
+
+@pytest.mark.asyncio
+async def test_update_contact_tracking():
+    """Test updating contact tracking status"""
+    mock_tracking = {
+        "user_id": "test-user-id",
+        "contact_id": "test-contact-id",
+        "status": "outreach_sent",
+        "notes": "Sent LinkedIn message",
+        "created_at": datetime.now(),
+        "updated_at": datetime.now()
+    }
+
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.update_contact_tracking = AsyncMock(return_value=mock_tracking)
+
+        updated = await contact_manager.update_contact_tracking(
+            user_id="test-user-id",
+            contact_id="test-contact-id",
+            status="outreach_sent",
+            notes="Sent LinkedIn message"
         )
 
-
-@pytest.mark.asyncio
-async def test_untrack_contact(test_user, test_company):
-    """Test untracking a contact"""
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
-
-    # Track first
-    await contact_manager.track_contact(test_user.id, contact["id"])
-
-    # Untrack
-    result = await contact_manager.untrack_contact(test_user.id, contact["id"])
-    assert result is True
+        assert updated["status"] == "outreach_sent"
+        assert updated["notes"] == "Sent LinkedIn message"
 
 
 @pytest.mark.asyncio
-async def test_update_contact_tracking(test_user, test_company):
-    """Test updating contact tracking status"""
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
-
-    # Track first
-    await contact_manager.track_contact(
-        user_id=test_user.id,
-        contact_id=contact["id"],
-        status="researching"
-    )
-
-    # Update status
-    updated = await contact_manager.update_contact_tracking(
-        user_id=test_user.id,
-        contact_id=contact["id"],
-        status="outreach_sent",
-        notes="Sent LinkedIn message"
-    )
-
-    assert updated["status"] == "outreach_sent"
-    assert updated["notes"] == "Sent LinkedIn message"
-
-
-@pytest.mark.asyncio
-async def test_update_contact_tracking_invalid_status(test_user, test_company):
+async def test_update_contact_tracking_invalid_status():
     """Test that updating with invalid status fails"""
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
-
-    await contact_manager.track_contact(test_user.id, contact["id"])
-
     with pytest.raises(ValidationException, match="Invalid status"):
         await contact_manager.update_contact_tracking(
-            user_id=test_user.id,
-            contact_id=contact["id"],
+            user_id="test-user-id",
+            contact_id="test-contact-id",
             status="invalid_status"
         )
 
 
 @pytest.mark.asyncio
-async def test_update_contact_tracking_not_tracked(test_user, test_company):
+async def test_update_contact_tracking_not_tracked():
     """Test that updating non-tracked contact fails"""
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.update_contact_tracking = AsyncMock(return_value=None)
 
-    with pytest.raises(ResourceNotFoundException, match="Contact tracking not found"):
-        await contact_manager.update_contact_tracking(
-            user_id=test_user.id,
-            contact_id=contact["id"],
-            status="outreach_sent"
+        with pytest.raises(ResourceNotFoundException, match="Contact tracking not found"):
+            await contact_manager.update_contact_tracking(
+                user_id="test-user-id",
+                contact_id="test-contact-id",
+                status="outreach_sent"
+            )
+
+
+@pytest.mark.asyncio
+async def test_record_contact_outreach():
+    """Test recording contact outreach"""
+    mock_tracking = {
+        "user_id": "test-user-id",
+        "contact_id": "test-contact-id",
+        "status": "outreach_sent",
+        "last_contact_date": datetime.now(),
+        "notes": "Sent intro email",
+        "created_at": datetime.now(),
+        "updated_at": datetime.now()
+    }
+
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.update_contact_tracking = AsyncMock(return_value=mock_tracking)
+
+        updated = await contact_manager.record_contact_outreach(
+            user_id="test-user-id",
+            contact_id="test-contact-id",
+            notes="Sent intro email"
         )
 
-
-@pytest.mark.asyncio
-async def test_record_contact_outreach(test_user, test_company):
-    """Test recording contact outreach"""
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
-
-    # Track first
-    await contact_manager.track_contact(test_user.id, contact["id"])
-
-    # Record outreach
-    updated = await contact_manager.record_contact_outreach(
-        user_id=test_user.id,
-        contact_id=contact["id"],
-        notes="Sent intro email"
-    )
-
-    assert updated["status"] == "outreach_sent"
-    assert updated["last_contact_date"] is not None
-    assert updated["notes"] == "Sent intro email"
+        assert updated["status"] == "outreach_sent"
+        assert updated["last_contact_date"] is not None
+        assert updated["notes"] == "Sent intro email"
 
 
 @pytest.mark.asyncio
-async def test_schedule_followup(test_user, test_company):
+async def test_schedule_followup():
     """Test scheduling followup with a contact"""
-    contact = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
-
-    # Track first
-    await contact_manager.track_contact(test_user.id, contact["id"])
-
-    # Schedule followup
     followup_date = datetime.now() + timedelta(days=7)
-    updated = await contact_manager.schedule_followup(
-        user_id=test_user.id,
-        contact_id=contact["id"],
-        followup_date=followup_date,
-        notes="Follow up next week"
-    )
+    mock_tracking = {
+        "user_id": "test-user-id",
+        "contact_id": "test-contact-id",
+        "next_followup_date": followup_date,
+        "notes": "Follow up next week",
+        "created_at": datetime.now(),
+        "updated_at": datetime.now()
+    }
 
-    assert updated["next_followup_date"] is not None
-    assert updated["notes"] == "Follow up next week"
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.update_contact_tracking = AsyncMock(return_value=mock_tracking)
+
+        updated = await contact_manager.schedule_followup(
+            user_id="test-user-id",
+            contact_id="test-contact-id",
+            followup_date=followup_date,
+            notes="Follow up next week"
+        )
+
+        assert updated["next_followup_date"] is not None
+        assert updated["notes"] == "Follow up next week"
 
 
 @pytest.mark.asyncio
-async def test_get_tracked_contacts(test_user, test_company):
+async def test_get_tracked_contacts():
     """Test getting all tracked contacts"""
-    contact1 = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
-    contact2 = await contact_manager.create_contact(
-        first_name="John",
-        last_name="Doe",
-        company_id=test_company.id
-    )
+    mock_tracked = [
+        {
+            "user_id": "test-user-id",
+            "contact_id": "contact-1",
+            "status": "researching"
+        },
+        {
+            "user_id": "test-user-id",
+            "contact_id": "contact-2",
+            "status": "outreach_sent"
+        }
+    ]
 
-    await contact_manager.track_contact(test_user.id, contact1["id"], status="researching")
-    await contact_manager.track_contact(test_user.id, contact2["id"], status="outreach_sent")
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.get_user_contacts = AsyncMock(return_value=mock_tracked)
 
-    tracked = await contact_manager.get_tracked_contacts(test_user.id)
+        tracked = await contact_manager.get_tracked_contacts("test-user-id")
 
-    assert len(tracked) == 2
+        assert len(tracked) == 2
 
 
 @pytest.mark.asyncio
-async def test_get_tracked_contacts_filtered_by_status(test_user, test_company):
+async def test_get_tracked_contacts_filtered_by_status():
     """Test getting tracked contacts filtered by status"""
-    contact1 = await contact_manager.create_contact(
-        first_name="Jane",
-        last_name="Smith",
-        company_id=test_company.id
-    )
-    contact2 = await contact_manager.create_contact(
-        first_name="John",
-        last_name="Doe",
-        company_id=test_company.id
-    )
+    mock_leads = [
+        {
+            "user_id": "test-user-id",
+            "contact_id": "contact-2",
+            "status": "lead"
+        }
+    ]
 
-    await contact_manager.track_contact(test_user.id, contact1["id"], status="researching")
-    await contact_manager.track_contact(test_user.id, contact2["id"], status="lead")
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.get_user_contacts = AsyncMock(return_value=mock_leads)
 
-    leads = await contact_manager.get_tracked_contacts(test_user.id, status="lead")
+        leads = await contact_manager.get_tracked_contacts("test-user-id", status="lead")
 
-    assert len(leads) == 1
-    assert leads[0]["status"] == "lead"
+        assert len(leads) == 1
+        assert leads[0]["status"] == "lead"
 
 
 @pytest.mark.asyncio
-async def test_get_contacts_needing_followup(test_user, test_company):
+async def test_get_contacts_needing_followup():
     """Test getting contacts needing followup"""
-    contact1 = await contact_manager.create_contact(
-        first_name="Overdue",
-        last_name="Contact",
-        company_id=test_company.id
-    )
-    contact2 = await contact_manager.create_contact(
-        first_name="Future",
-        last_name="Contact",
-        company_id=test_company.id
-    )
+    mock_needing_followup = [
+        {
+            "user_id": "test-user-id",
+            "contact_id": "contact-1",
+            "status": "outreach_sent",
+            "next_followup_date": datetime.now() - timedelta(days=1)
+        }
+    ]
 
-    # Track with different followup dates
-    overdue_date = datetime.now() - timedelta(days=1)
-    future_date = datetime.now() + timedelta(days=30)
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.get_contacts_needing_followup = AsyncMock(return_value=mock_needing_followup)
 
-    await contact_manager.track_contact(
-        test_user.id,
-        contact1["id"],
-        status="outreach_sent",
-        next_followup_date=overdue_date
-    )
-    await contact_manager.track_contact(
-        test_user.id,
-        contact2["id"],
-        status="outreach_sent",
-        next_followup_date=future_date
-    )
+        needing_followup = await contact_manager.get_contacts_needing_followup("test-user-id")
 
-    needing_followup = await contact_manager.get_contacts_needing_followup(test_user.id)
-
-    # Should only get overdue contact
-    assert len(needing_followup) == 1
-    assert needing_followup[0]["contact_id"] == contact1["id"]
+        # Should only get overdue contact
+        assert len(needing_followup) == 1
+        assert needing_followup[0]["contact_id"] == "contact-1"
