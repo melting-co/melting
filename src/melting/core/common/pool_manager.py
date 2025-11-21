@@ -168,24 +168,21 @@ class ThreadAwarePoolManager:
             await pool.close()
 
     @classmethod
-    def close_all_pools(cls):
+    async def close_all_pools(cls):
         """
-        Close all pools synchronously.
+        Close all pools asynchronously.
 
-        Use this in test teardown or application shutdown.
+        Use this in async test teardown or application shutdown.
+        Properly awaits all pool closures to ensure connections are released.
         """
         with cls._lock:
             pools = list(cls._pools.values())
             cls._pools.clear()
 
-        # Close pools if there's a running loop
-        try:
-            loop = asyncio.get_running_loop()
-            for pool in pools:
-                try:
-                    loop.create_task(pool.close())
-                except Exception:
-                    pass
-        except RuntimeError:
-            # No running loop, can't close async
-            pass
+        # Close all pools and wait for completion
+        for pool in pools:
+            try:
+                await pool.close()
+            except Exception:
+                # Ignore errors during cleanup
+                pass

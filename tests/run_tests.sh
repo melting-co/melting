@@ -116,7 +116,9 @@ print_info "🧪 Melting.io Test Runner\n"
 
 # Load environment variables from .env
 if [ -f "$PROJECT_ROOT/.env" ]; then
-    export $(grep -v '^#' "$PROJECT_ROOT/.env" | xargs)
+    set -a  # Automatically export all variables
+    source "$PROJECT_ROOT/.env"
+    set +a
 fi
 
 # Set test environment variables
@@ -230,14 +232,35 @@ fi
 
 # Determine what to test
 if [ -n "$SPECIFIC_TEST" ]; then
-    # Specific test
+    # Specific test - respect TEST_TYPE if set
     print_info "Running specific test: $SPECIFIC_TEST\n"
-    if [[ "$SPECIFIC_TEST" == *":"* ]]; then
-        # Full test path with function (e.g., test_auth_manager:test_login)
-        PYTEST_ARGS="$PYTEST_ARGS tests/module/$SPECIFIC_TEST.py"
+
+    # Determine test directory based on TEST_TYPE
+    if [ "$TEST_TYPE" = "module" ]; then
+        TEST_DIR="tests/module"
+    elif [ "$TEST_TYPE" = "e2e" ]; then
+        TEST_DIR="tests/e2e"
     else
-        # Just file name
-        PYTEST_ARGS="$PYTEST_ARGS tests/module/$SPECIFIC_TEST.py tests/e2e/$SPECIFIC_TEST.py"
+        # If no type specified, try both
+        if [[ "$SPECIFIC_TEST" == *":"* ]]; then
+            # With function name, can't try both - default to module
+            TEST_DIR="tests/module"
+        else
+            # Without function, try both
+            PYTEST_ARGS="$PYTEST_ARGS tests/module/$SPECIFIC_TEST.py tests/e2e/$SPECIFIC_TEST.py"
+            TEST_DIR=""
+        fi
+    fi
+
+    # Add test path if TEST_DIR was determined
+    if [ -n "$TEST_DIR" ]; then
+        if [[ "$SPECIFIC_TEST" == *":"* ]]; then
+            # Full test path with function (e.g., test_auth_manager:test_login)
+            PYTEST_ARGS="$PYTEST_ARGS $TEST_DIR/$SPECIFIC_TEST.py"
+        else
+            # Just file name
+            PYTEST_ARGS="$PYTEST_ARGS $TEST_DIR/$SPECIFIC_TEST.py"
+        fi
     fi
 elif [ "$TEST_TYPE" = "module" ]; then
     print_info "Running module tests...\n"

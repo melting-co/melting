@@ -66,6 +66,8 @@ class CompaniesDAO(BaseDAO):
 
     async def update(self, company_id: str, data: Dict[str, Any]) -> Company:
         """Update company"""
+        from melting.core.common.jsonb_utils import to_jsonb
+
         async def query(conn):
             row = await conn.fetchrow(
                 """
@@ -78,7 +80,14 @@ class CompaniesDAO(BaseDAO):
                     industry = COALESCE($7, industry),
                     company_size = COALESCE($8, company_size),
                     location = COALESCE($9, location),
-                    last_scraped_at = COALESCE($10, last_scraped_at)
+                    last_scraped_at = COALESCE($10, last_scraped_at),
+                    apollo_organization_id = COALESCE($11, apollo_organization_id),
+                    revenue = COALESCE($12, revenue),
+                    funding_stage = COALESCE($13, funding_stage),
+                    funding_total = COALESCE($14, funding_total),
+                    phone = COALESCE($15, phone),
+                    technologies = COALESCE($16::jsonb, technologies),
+                    enriched_at = COALESCE($17, enriched_at)
                 WHERE id = $1
                 RETURNING *
                 """,
@@ -91,7 +100,14 @@ class CompaniesDAO(BaseDAO):
                 data.get("industry"),
                 data.get("company_size"),
                 data.get("location"),
-                data.get("last_scraped_at")
+                data.get("last_scraped_at"),
+                data.get("apollo_organization_id"),
+                data.get("revenue"),
+                data.get("funding_stage"),
+                data.get("funding_total"),
+                data.get("phone"),
+                to_jsonb(data.get("technologies")),
+                data.get("enriched_at")
             )
             return Company(**dict(row)) if row else None
 

@@ -103,11 +103,11 @@ def pytest_addoption(parser):
 
 
 @pytest.fixture(autouse=True)
-def clear_db_pools():
+async def clear_db_pools():
     """Clear database pools between tests to handle event loop changes"""
     yield
     # Clean up pools after each test
-    ThreadAwarePoolManager.close_all_pools()
+    await ThreadAwarePoolManager.close_all_pools()
 
 
 @pytest.fixture

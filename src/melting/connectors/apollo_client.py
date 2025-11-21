@@ -4,7 +4,9 @@ Apollo.io API Client
 Handles company search and enrichment via Apollo.io API.
 """
 import os
-from typing import Optional, Dict, Any
+import asyncio
+from typing import Optional, Dict, Any, List
+from datetime import datetime, timedelta
 import httpx
 
 from melting.core.common.logging import app_logger
@@ -17,6 +19,97 @@ class ApolloClient:
     def __init__(self):
         self.api_key = os.getenv("APOLLO_API_KEY")
         self.base_url = "https://api.apollo.io/api/v1"
+
+        # Rate limiting (prevent API bans)
+        self._request_times: List[datetime] = []
+        self._rate_limit_per_minute = 50  # Adjust based on your Apollo plan
+
+    async def _enforce_rate_limit(self):
+        """
+        Enforce rate limiting by tracking requests per minute.
+        Sleeps if needed to stay under the limit.
+        """
+        now = datetime.now()
+        one_minute_ago = now - timedelta(minutes=1)
+
+        # Remove timestamps older than 1 minute
+        self._request_times = [t for t in self._request_times if t > one_minute_ago]
+
+        # If at limit, sleep until oldest request is 1 minute old
+        if len(self._request_times) >= self._rate_limit_per_minute:
+            oldest = self._request_times[0]
+            sleep_seconds = (oldest + timedelta(minutes=1) - now).total_seconds()
+            if sleep_seconds > 0:
+                app_logger.warning(f"Apollo rate limit reached. Sleeping for {sleep_seconds:.1f}s")
+                await asyncio.sleep(sleep_seconds)
+
+        # Add current timestamp
+        self._request_times.append(now)
+
+    async def _rate_limited_request(
+        self,
+        method: str,
+        endpoint: str,
+        **kwargs
+    ) -> Dict[str, Any]:
+        """
+        Make rate-limited HTTP request to Apollo API.
+
+        Args:
+            method: HTTP method (GET, POST)
+            endpoint: API endpoint (e.g., '/organizations/enrich')
+            **kwargs: Additional arguments for httpx (params, json, etc.)
+
+        Returns:
+            Response JSON data
+
+        Raises:
+            SystemOperationException: If request fails
+        """
+        await self._enforce_rate_limit()
+
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                # Log request for debugging
+                app_logger.info(f"Apollo API request: {method} {endpoint}")
+                if 'json' in kwargs:
+                    app_logger.info(f"Apollo API request body: {kwargs['json']}")
+
+                response = await client.request(
+                    method,
+                    f"{self.base_url}{endpoint}",
+                    headers={
+                        "X-Api-Key": self.api_key,
+                        "Content-Type": "application/json"
+                    },
+                    **kwargs
+                )
+
+                if response.status_code == 200:
+                    return response.json()
+
+                elif response.status_code == 429:
+                    raise SystemOperationException("Apollo API rate limit exceeded")
+
+                elif response.status_code == 401:
+                    raise SystemOperationException("Apollo API key invalid or expired")
+
+                else:
+                    # Log error details for debugging
+                    error_body = response.text
+                    app_logger.error(f"Apollo API error {response.status_code}: {error_body}")
+                    raise SystemOperationException(
+                        f"Apollo API returned error status {response.status_code}"
+                    )
+
+        except httpx.TimeoutException as e:
+            raise SystemOperationException("Apollo API request timed out", e)
+        except httpx.HTTPError as e:
+            raise SystemOperationException("Apollo API request failed", e)
+        except SystemOperationException:
+            raise
+        except Exception as e:
+            raise SystemOperationException("Apollo API request failed", e)
 
     async def search_company(self, company_name: str) -> Optional[Dict[str, Any]]:
         """
@@ -47,7 +140,7 @@ class ApolloClient:
                 response = await client.post(
                     f"{self.base_url}/mixed_companies/search",
                     headers={
-                        "Api-Key": self.api_key,
+                        "X-Api-Key": self.api_key,
                         "Content-Type": "application/json"
                     },
                     json={
@@ -113,6 +206,347 @@ class ApolloClient:
             raise
         except Exception as e:
             raise SystemOperationException("Apollo company search failed", e)
+
+    # ============================================
+    # ORGANIZATION ENDPOINTS (Credit-consuming)
+    # ============================================
+
+    async def enrich_organization(self, domain: str, user_id: str) -> Dict[str, Any]:
+        """
+        Enrich single organization (uses 1 credit).
+
+        Args:
+            domain: Company domain (e.g., 'stripe.com')
+            user_id: User making the request
+
+        Returns:
+            Enriched organization data from Apollo
+
+        Raises:
+            ValidationException: If insufficient credits
+            SystemOperationException: If API request fails
+        """
+        from melting.core.apollo_credit_tracker import apollo_usage_tracker
+
+        # CHECK credits before making request
+        await apollo_usage_tracker.check_credits_available(
+            credits_needed=1,
+            user_id=user_id
+        )
+
+        # Make request
+        result = await self._rate_limited_request(
+            "GET",
+            "/organizations/enrich",
+            params={"domain": domain}
+        )
+
+        # TRACK usage after success
+        await apollo_usage_tracker.track_usage(
+            operation_type="enrich_organization",
+            credits_used=1,
+            user_id=user_id,
+            resource_type="company",
+            metadata={"domain": domain}
+        )
+
+        return result
+
+    async def bulk_enrich_organizations(
+        self,
+        domains: List[str],
+        user_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Enrich up to 10 organizations (uses N credits).
+
+        Args:
+            domains: List of company domains (max 10)
+            user_id: User making the request
+
+        Returns:
+            List of enriched organization data
+
+        Raises:
+            ValidationException: If insufficient credits or too many domains
+            SystemOperationException: If API request fails
+        """
+        from melting.core.apollo_credit_tracker import apollo_usage_tracker
+        from melting.core.exceptions import ValidationException
+
+        if len(domains) > 10:
+            raise ValidationException("Bulk enrich supports maximum 10 organizations")
+
+        credits_needed = len(domains)
+
+        # CHECK credits before making request
+        await apollo_usage_tracker.check_credits_available(
+            credits_needed=credits_needed,
+            user_id=user_id
+        )
+
+        # Make request
+        result = await self._rate_limited_request(
+            "POST",
+            "/organizations/bulk_enrich",
+            json={"domains": domains}
+        )
+
+        # TRACK usage after success
+        await apollo_usage_tracker.track_usage(
+            operation_type="bulk_enrich_organizations",
+            credits_used=credits_needed,
+            user_id=user_id,
+            resource_type="company",
+            metadata={"domains": domains, "count": len(domains)}
+        )
+
+        return result.get("organizations", [])
+
+    async def get_organization_job_postings(
+        self,
+        organization_id: str,
+        user_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get job postings for an organization (uses 1 credit).
+
+        Args:
+            organization_id: Apollo organization ID
+            user_id: User making the request
+
+        Returns:
+            List of job postings
+
+        Raises:
+            ValidationException: If insufficient credits
+            SystemOperationException: If API request fails
+        """
+        from melting.core.apollo_credit_tracker import apollo_usage_tracker
+
+        # CHECK credits before making request
+        await apollo_usage_tracker.check_credits_available(
+            credits_needed=1,
+            user_id=user_id
+        )
+
+        # Make request
+        result = await self._rate_limited_request(
+            "GET",
+            f"/organizations/{organization_id}/job_postings"
+        )
+
+        # TRACK usage after success
+        await apollo_usage_tracker.track_usage(
+            operation_type="get_job_postings",
+            credits_used=1,
+            user_id=user_id,
+            resource_type="job",
+            metadata={"organization_id": organization_id}
+        )
+
+        return result.get("job_postings", [])
+
+    # ============================================
+    # PEOPLE ENDPOINTS
+    # ============================================
+
+    async def search_people(
+        self,
+        organization_ids: Optional[List[str]] = None,
+        person_titles: Optional[List[str]] = None,
+        person_locations: Optional[List[str]] = None,
+        page: int = 1,
+        per_page: int = 25
+    ) -> Dict[str, Any]:
+        """
+        Search people in Apollo database (FREE - no credits).
+
+        Returns basic info only (no emails/phones).
+        Use enrich_person() to get contact details.
+
+        Args:
+            organization_ids: Filter by Apollo organization IDs
+            person_titles: Filter by job titles
+            person_locations: Filter by locations
+            page: Page number
+            per_page: Results per page (max 100)
+
+        Returns:
+            {
+                "people": [...],
+                "pagination": {...}
+            }
+
+        Raises:
+            SystemOperationException: If API request fails
+        """
+        # Build filters
+        filters = {
+            "page": page,
+            "per_page": per_page
+        }
+
+        if organization_ids:
+            filters["organization_ids"] = organization_ids
+
+        if person_titles:
+            filters["person_titles"] = person_titles
+
+        if person_locations:
+            filters["person_locations"] = person_locations
+
+        # Make request (NO credit checking - search is free)
+        result = await self._rate_limited_request(
+            "POST",
+            "/mixed_people/search",
+            json=filters
+        )
+
+        return result
+
+    async def enrich_person(
+        self,
+        user_id: str,
+        email: Optional[str] = None,
+        first_name: Optional[str] = None,
+        last_name: Optional[str] = None,
+        domain: Optional[str] = None,
+        person_id: Optional[str] = None,
+        reveal_personal_emails: bool = False,
+        reveal_phone_number: bool = False
+    ) -> Dict[str, Any]:
+        """
+        Enrich single person (uses 1 credit).
+
+        Args:
+            user_id: User making the request
+            email: Person's email address
+            first_name: Person's first name
+            last_name: Person's last name
+            domain: Company domain
+            person_id: Apollo person ID (from search results)
+            reveal_personal_emails: Include personal emails
+            reveal_phone_number: Include phone numbers
+
+        Returns:
+            Enriched person data with contact details
+
+        Raises:
+            ValidationException: If insufficient credits
+            SystemOperationException: If API request fails
+        """
+        from melting.core.apollo_credit_tracker import apollo_usage_tracker
+
+        # CHECK credits before making request
+        await apollo_usage_tracker.check_credits_available(
+            credits_needed=1,
+            user_id=user_id
+        )
+
+        # Build request params
+        params = {
+            "reveal_personal_emails": reveal_personal_emails,
+            "reveal_phone_number": reveal_phone_number
+        }
+
+        if person_id:
+            params["id"] = person_id
+        if email:
+            params["email"] = email
+        if first_name:
+            params["first_name"] = first_name
+        if last_name:
+            params["last_name"] = last_name
+        if domain:
+            params["domain"] = domain
+
+        # Make request
+        result = await self._rate_limited_request(
+            "POST",
+            "/people/match",
+            json=params
+        )
+
+        # TRACK usage after success
+        await apollo_usage_tracker.track_usage(
+            operation_type="enrich_person",
+            credits_used=1,
+            user_id=user_id,
+            resource_type="contact",
+            metadata={
+                "person_id": person_id,
+                "email": email,
+                "reveal_personal_emails": reveal_personal_emails,
+                "reveal_phone_number": reveal_phone_number
+            }
+        )
+
+        return result.get("person", {})
+
+    async def bulk_enrich_people(
+        self,
+        user_id: str,
+        people: List[Dict[str, str]],
+        reveal_personal_emails: bool = False,
+        reveal_phone_number: bool = False
+    ) -> List[Dict[str, Any]]:
+        """
+        Enrich up to 10 people (uses N credits).
+
+        Args:
+            user_id: User making the request
+            people: List of person identifiers (max 10)
+                    Each dict should have: email, first_name, last_name, domain, or person_id
+            reveal_personal_emails: Include personal emails
+            reveal_phone_number: Include phone numbers
+
+        Returns:
+            List of enriched person data
+
+        Raises:
+            ValidationException: If insufficient credits or too many people
+            SystemOperationException: If API request fails
+        """
+        from melting.core.apollo_credit_tracker import apollo_usage_tracker
+        from melting.core.exceptions import ValidationException
+
+        if len(people) > 10:
+            raise ValidationException("Bulk enrich supports maximum 10 people")
+
+        credits_needed = len(people)
+
+        # CHECK credits before making request
+        await apollo_usage_tracker.check_credits_available(
+            credits_needed=credits_needed,
+            user_id=user_id
+        )
+
+        # Make request
+        result = await self._rate_limited_request(
+            "POST",
+            "/people/bulk_match",
+            json={
+                "people": people,
+                "reveal_personal_emails": reveal_personal_emails,
+                "reveal_phone_number": reveal_phone_number
+            }
+        )
+
+        # TRACK usage after success
+        await apollo_usage_tracker.track_usage(
+            operation_type="bulk_enrich_people",
+            credits_used=credits_needed,
+            user_id=user_id,
+            resource_type="contact",
+            metadata={
+                "count": len(people),
+                "reveal_personal_emails": reveal_personal_emails,
+                "reveal_phone_number": reveal_phone_number
+            }
+        )
+
+        return result.get("matches", [])
 
 
 # Singleton instance

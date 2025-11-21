@@ -294,6 +294,158 @@ class CompanyManager:
 
         return await user_relations_dao.get_company_tracking(user_id, company_id)
 
+    # ============================================
+    # APOLLO.IO INTEGRATION METHODS
+    # ============================================
+
+    async def enrich_from_apollo(self, company_id: str, user_id: str) -> Dict[str, Any]:
+        """
+        Enrich company with Apollo data (uses 1 credit).
+
+        Args:
+            company_id: Company ID
+            user_id: User making the request
+
+        Returns:
+            Enriched company data
+
+        Raises:
+            ValidationException: If company not found or no domain, or insufficient credits
+            SystemOperationException: If Apollo API fails
+        """
+        from melting.core.dao import companies_dao
+        from melting.connectors.apollo_client import apollo_client
+        from datetime import datetime
+
+        # Validate inputs
+        if not company_id or not company_id.strip():
+            raise ValidationException("Company ID is required")
+
+        if not user_id or not user_id.strip():
+            raise ValidationException("User ID is required")
+
+        # Get company
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        if not company.domain:
+            raise ValidationException("Company must have domain for Apollo enrichment")
+
+        # Get Apollo data (client handles credit checking)
+        apollo_data = await apollo_client.enrich_organization(
+            domain=company.domain,
+            user_id=user_id
+        )
+
+        # Transform Apollo data to our model
+        organization = apollo_data.get("organization", {})
+
+        update_data = {
+            "apollo_organization_id": organization.get("id"),
+            "revenue": organization.get("estimated_annual_revenue"),
+            "funding_stage": organization.get("funding_stage"),
+            "funding_total": organization.get("total_funding"),
+            "phone": organization.get("phone"),
+            "technologies": organization.get("technologies", []),
+            "enriched_at": datetime.now()
+        }
+
+        # Also update basic fields if they're better
+        if organization.get("industry") and not company.industry:
+            update_data["industry"] = organization.get("industry")
+
+        if organization.get("estimated_num_employees"):
+            update_data["company_size"] = str(organization.get("estimated_num_employees"))
+
+        # Format location from Apollo data
+        location_parts = []
+        if organization.get("city"):
+            location_parts.append(organization["city"])
+        if organization.get("state"):
+            location_parts.append(organization["state"])
+        if organization.get("country"):
+            location_parts.append(organization["country"])
+
+        if location_parts and not company.location:
+            update_data["location"] = ", ".join(location_parts)
+
+        # Update company
+        updated = await companies_dao.update(company_id, update_data)
+
+        app_logger.info(f"Enriched company {company.name} with Apollo data (user={user_id})")
+
+        return updated.model_dump()
+
+    async def fetch_apollo_jobs(self, company_id: str, user_id: str) -> List[Dict[str, Any]]:
+        """
+        Fetch job postings from Apollo for a company (uses 1 credit).
+
+        Args:
+            company_id: Company ID
+            user_id: User making the request
+
+        Returns:
+            List of created/updated job records
+
+        Raises:
+            ValidationException: If company not enriched with Apollo or insufficient credits
+            SystemOperationException: If Apollo API fails
+        """
+        from melting.core.dao import companies_dao
+        from melting.connectors.apollo_client import apollo_client
+        from melting.core.jobs import job_manager
+
+        # Validate inputs
+        if not company_id or not company_id.strip():
+            raise ValidationException("Company ID is required")
+
+        if not user_id or not user_id.strip():
+            raise ValidationException("User ID is required")
+
+        # Get company
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        apollo_org_id = company.apollo_organization_id
+        if not apollo_org_id:
+            raise ValidationException("Company must be enriched with Apollo first")
+
+        # Fetch jobs from Apollo
+        postings = await apollo_client.get_organization_job_postings(
+            organization_id=apollo_org_id,
+            user_id=user_id
+        )
+
+        # Create jobs via job_manager (handles deduplication)
+        created_jobs = []
+        for posting in postings:
+            job_data = self._transform_apollo_job(posting, company_id)
+
+            # Use job_manager to create or update (handles deduplication)
+            from melting.core.jobs.job_manager import job_manager as jm
+            job = await jm.create_or_update_job(job_data)
+            created_jobs.append(job)
+
+        app_logger.info(f"Fetched {len(created_jobs)} jobs from Apollo for company {company.name} (user={user_id})")
+
+        return created_jobs
+
+    def _transform_apollo_job(self, posting: Dict[str, Any], company_id: str) -> Dict[str, Any]:
+        """Transform Apollo job posting to our job model"""
+        return {
+            "company_id": company_id,
+            "title": posting.get("title"),
+            "location": posting.get("location"),
+            "description": posting.get("description"),
+            "application_url": posting.get("url"),
+            "posted_date": posting.get("posted_at"),
+            "scraper_source": "apollo",
+            "external_id": posting.get("id"),
+            "scraper_metadata": posting
+        }
+
 
 # Global singleton instance
 company_manager = CompanyManager()

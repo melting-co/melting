@@ -77,6 +77,7 @@ pytest-asyncio>=0.21.1
 pytest-xdist>=3.0.0  # For parallel test execution
 pytest-cov>=4.1.0  # Coverage reporting
 faker>=20.1.0  # Test data generation
+vcrpy>=6.0.0  # HTTP request recording for E2E tests
 # semgrep>=1.135.0  # Commented out - install separately for CI due to rich version conflict
 PyMuPDF>=1.26.0  # PDF processing (fitz module)
 

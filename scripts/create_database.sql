@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.5.0
--- Last Updated: 2025-01-19
+-- Schema Version: v0.6.0
+-- Last Updated: 2025-01-20
 --
 -- Version History:
+-- v0.6.0 - Add Apollo.io API integration support with credit tracking
 -- v0.5.0 - Add contacts table and user-entity relationship junction tables
 -- v0.4.0 - Add Greenhouse scraping: job board URLs, external IDs, deduplication
 -- v0.3.0 - Add scraping infrastructure: queue, notifications, domain tracking
@@ -120,6 +121,15 @@ CREATE TABLE companies (
     scraper_config JSONB DEFAULT '{}'::JSONB,
     scraper_last_error TEXT,
     last_scraped_at TIMESTAMP,
+
+    -- Apollo.io enrichment data
+    apollo_organization_id VARCHAR(255),
+    revenue BIGINT,  -- Annual revenue in USD
+    funding_stage VARCHAR(100),  -- Series A, B, C, etc.
+    funding_total BIGINT,  -- Total funding raised in USD
+    phone VARCHAR(50),
+    technologies JSONB DEFAULT '[]'::JSONB,
+    enriched_at TIMESTAMP,
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -266,6 +276,8 @@ CREATE INDEX idx_companies_website ON companies(website);
 CREATE INDEX idx_companies_domain ON companies(domain);
 CREATE INDEX idx_companies_last_scraped ON companies(last_scraped_at);
 CREATE INDEX idx_companies_job_board_urls_gin ON companies USING GIN (job_board_urls);
+CREATE INDEX idx_companies_apollo_org_id ON companies(apollo_organization_id);
+CREATE INDEX idx_companies_enriched_at ON companies(enriched_at);
 
 -- Indexes for jobs
 CREATE INDEX idx_jobs_company_id ON jobs(company_id);
@@ -394,6 +406,39 @@ CREATE TRIGGER update_scraping_queue_updated_at
     EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================
+-- APOLLO.IO API INTEGRATION
+-- ============================================
+
+-- Track Apollo API credit consumption for monitoring and quota enforcement
+CREATE TABLE apollo_usage (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    -- What operation consumed credits
+    operation_type VARCHAR(50) NOT NULL,  -- 'enrich_organization', 'enrich_person', 'get_job_postings', etc.
+    credits_used INTEGER NOT NULL,  -- Number of credits consumed (usually 1, up to 10 for bulk)
+
+    -- Who performed the operation (for per-user quota tracking)
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,  -- Nullable - keep history even if user deleted
+
+    -- What resource was affected (for observability)
+    resource_type VARCHAR(50),  -- 'company', 'contact', 'job'
+    resource_id UUID,  -- ID of the company/contact/job
+
+    -- Additional context for debugging and analysis
+    request_metadata JSONB DEFAULT '{}'::JSONB,  -- Domain, person name, filters used, etc.
+
+    -- Timestamp for monthly quota calculations
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Indexes for apollo_usage
+CREATE INDEX idx_apollo_usage_created_at ON apollo_usage(created_at);
+CREATE INDEX idx_apollo_usage_user_id ON apollo_usage(user_id);
+CREATE INDEX idx_apollo_usage_operation ON apollo_usage(operation_type);
+CREATE INDEX idx_apollo_usage_user_month ON apollo_usage(user_id, created_at);
+CREATE INDEX idx_apollo_usage_resource ON apollo_usage(resource_type, resource_id);
+
+-- ============================================
 -- NOTIFICATIONS
 -- ============================================
 
@@ -459,7 +504,7 @@ CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id)
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.5.0', 'Add contacts table and user-entity relationship junction tables')
+VALUES ('v0.6.0', 'Add Apollo.io API integration support with credit tracking')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -479,5 +524,5 @@ SELECT
     schemaname
 FROM pg_tables
 WHERE schemaname = 'public'
-    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'notifications', 'schema_version')
+    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'notifications', 'schema_version')
 ORDER BY tablename;

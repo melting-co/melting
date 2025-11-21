@@ -288,7 +288,7 @@ async def test_close_all_pools():
         assert len(ThreadAwarePoolManager._pools) == 1
 
         # Close all pools
-        ThreadAwarePoolManager.close_all_pools()
+        await ThreadAwarePoolManager.close_all_pools()
         assert len(ThreadAwarePoolManager._pools) == 0
 
 

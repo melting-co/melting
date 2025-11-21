@@ -297,3 +297,154 @@ async def get_contacts_needing_followup(
         "status": "success",
         "data": contacts
     }
+
+
+# ============================================
+# APOLLO.IO INTEGRATION ENDPOINTS
+# ============================================
+
+class SearchApolloPeopleRequest(BaseModel):
+    organization_ids: Optional[List[str]] = None
+    person_titles: Optional[List[str]] = None
+    person_locations: Optional[List[str]] = None
+    page: int = 1
+    per_page: int = 25
+
+
+@handle_exceptions()
+@router.post("/search-apollo")
+async def search_apollo_people(
+    request: SearchApolloPeopleRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Search people in Apollo database (FREE - no credits).
+
+    Returns basic info only (no emails/phones).
+    Use enrich or create-from-apollo endpoints to get contact details.
+
+    Args:
+        organization_ids: Filter by Apollo organization IDs
+        person_titles: Filter by job titles (e.g., ["Engineering Manager", "CTO"])
+        person_locations: Filter by locations (e.g., ["San Francisco, CA"])
+        page: Page number
+        per_page: Results per page (max 100)
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "people": [...],
+                "pagination": {...}
+            }
+        }
+    """
+    results = await contact_manager.search_apollo_people(
+        user_id=current_user.user_id,
+        **request.model_dump()
+    )
+
+    return {
+        "status": "success",
+        "data": results
+    }
+
+
+class EnrichContactFromApolloRequest(BaseModel):
+    reveal_personal_emails: bool = False
+    reveal_phone_number: bool = False
+
+
+@handle_exceptions()
+@router.post("/{contact_id}/enrich-apollo")
+async def enrich_contact_from_apollo(
+    contact_id: str,
+    request: EnrichContactFromApolloRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Enrich existing contact with Apollo data (uses 1 credit).
+
+    Args:
+        contact_id: Contact ID to enrich
+        reveal_personal_emails: Include personal email addresses
+        reveal_phone_number: Include phone numbers
+
+    Returns:
+        {
+            "status": "success",
+            "message": "Contact enriched with Apollo data",
+            "data": {...enriched contact...}
+        }
+
+    Raises:
+        ValidationException: If contact not found or insufficient credits
+        SystemOperationException: If Apollo API fails
+    """
+    contact = await contact_manager.enrich_contact_from_apollo(
+        contact_id=contact_id,
+        user_id=current_user.user_id,
+        **request.model_dump()
+    )
+
+    return {
+        "status": "success",
+        "message": "Contact enriched with Apollo data",
+        "data": contact
+    }
+
+
+class CreateContactFromApolloRequest(BaseModel):
+    apollo_person_id: str
+    company_id: Optional[str] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    domain: Optional[str] = None
+    reveal_personal_emails: bool = False
+    reveal_phone_number: bool = False
+
+
+@handle_exceptions()
+@router.post("/create-from-apollo")
+async def create_contact_from_apollo(
+    request: CreateContactFromApolloRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Create contact from Apollo person ID (uses 1 credit).
+
+    Workflow: User searches people → selects one → creates contact with this endpoint.
+
+    Args:
+        apollo_person_id: Apollo person ID (from search results)
+        company_id: Associate with this company (optional)
+        reveal_personal_emails: Include personal email addresses
+        reveal_phone_number: Include phone numbers
+
+    Returns:
+        {
+            "status": "success",
+            "message": "Contact created from Apollo",
+            "data": {...new contact...}
+        }
+
+    Raises:
+        ValidationException: If insufficient credits or validation fails
+        SystemOperationException: If Apollo API fails
+    """
+    contact = await contact_manager.create_contact_from_apollo(
+        apollo_person_id=request.apollo_person_id,
+        user_id=current_user.user_id,
+        company_id=request.company_id,
+        first_name=request.first_name,
+        last_name=request.last_name,
+        domain=request.domain,
+        reveal_personal_emails=request.reveal_personal_emails,
+        reveal_phone_number=request.reveal_phone_number
+    )
+
+    return {
+        "status": "success",
+        "message": "Contact created from Apollo",
+        "data": contact
+    }

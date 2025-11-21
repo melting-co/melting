@@ -712,3 +712,266 @@ async def test_get_contacts_needing_followup():
         # Should only get overdue contact
         assert len(needing_followup) == 1
         assert needing_followup[0]["contact_id"] == "contact-1"
+
+
+# ============================================
+# APOLLO INTEGRATION TESTS
+# ============================================
+
+@pytest.mark.asyncio
+async def test_search_apollo_people():
+    """Test searching people in Apollo (free search)"""
+    mock_apollo_results = {
+        "people": [
+            {
+                "id": "apollo-person-1",
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "title": "Engineering Manager",
+                "organization_name": "Stripe",
+                "city": "San Francisco",
+                "state": "CA"
+            },
+            {
+                "id": "apollo-person-2",
+                "first_name": "John",
+                "last_name": "Doe",
+                "title": "Senior Engineer",
+                "organization_name": "Stripe",
+                "city": "Seattle",
+                "state": "WA"
+            }
+        ],
+        "pagination": {
+            "page": 1,
+            "per_page": 25,
+            "total": 2
+        }
+    }
+
+    with patch('melting.connectors.apollo_client.apollo_client') as mock_apollo:
+        mock_apollo.search_people = AsyncMock(return_value=mock_apollo_results)
+
+        # Call manager
+        result = await contact_manager.search_apollo_people(
+            user_id="test-user-id",
+            person_titles=["Engineering Manager"],
+            page=1,
+            per_page=25
+        )
+
+        # Assertions
+        assert len(result["people"]) == 2
+        assert result["people"][0]["first_name"] == "Jane"
+        assert result["people"][1]["first_name"] == "John"
+        assert result["pagination"]["total"] == 2
+
+        # Verify Apollo was called (free search - no credit check)
+        mock_apollo.search_people.assert_called_once_with(
+            organization_ids=None,
+            person_titles=["Engineering Manager"],
+            person_locations=None,
+            page=1,
+            per_page=25
+        )
+
+
+@pytest.mark.asyncio
+async def test_search_apollo_people_empty_user_id():
+    """Test searching with empty user ID fails"""
+    with pytest.raises(ValidationException, match="User ID is required"):
+        await contact_manager.search_apollo_people(user_id="")
+
+
+@pytest.mark.asyncio
+async def test_enrich_contact_from_apollo():
+    """Test enriching contact with Apollo data"""
+    # Mock existing contact
+    mock_contact = {
+        "id": "test-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "email": "jane@stripe.com",
+        "company_id": "test-company-id",
+        "source_metadata": {}
+    }
+
+    # Mock company with domain (as object with domain attribute)
+    from unittest.mock import MagicMock
+    mock_company = MagicMock()
+    mock_company.id = "test-company-id"
+    mock_company.name = "Stripe"
+    mock_company.domain = "stripe.com"
+
+    # Mock Apollo enrichment response
+    mock_apollo_data = {
+        "id": "apollo-person-123",
+        "email": "jane.smith@stripe.com",
+        "phone_numbers": ["+1-555-0100"],
+        "title": "Engineering Manager",
+        "linkedin_url": "https://linkedin.com/in/janesmith",
+        "city": "San Francisco",
+        "state": "CA",
+        "country": "USA"
+    }
+
+    # Mock updated contact
+    mock_updated = {
+        "id": "test-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "email": "jane.smith@stripe.com",
+        "phone": "+1-555-0100",
+        "title": "Engineering Manager",
+        "linkedin_url": "https://linkedin.com/in/janesmith",
+        "location": "San Francisco, CA, USA",
+        "company_id": "test-company-id",
+        "source_metadata": {
+            "apollo_person_id": "apollo-person-123",
+            "enriched_at": datetime.now().isoformat()
+        }
+    }
+
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        with patch('melting.core.dao.companies_dao.companies_dao') as mock_companies_dao:
+            with patch('melting.connectors.apollo_client.apollo_client') as mock_apollo:
+                mock_contacts_dao.get_by_id = AsyncMock(return_value=mock_contact)
+                mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+                mock_apollo.enrich_person = AsyncMock(return_value=mock_apollo_data)
+                mock_contacts_dao.update_contact = AsyncMock(return_value=mock_updated)
+
+                # Call manager
+                result = await contact_manager.enrich_contact_from_apollo(
+                    contact_id="test-contact-id",
+                    user_id="test-user-id",
+                    reveal_phone_number=True
+                )
+
+                # Assertions
+                assert result["email"] == "jane.smith@stripe.com"
+                assert result["phone"] == "+1-555-0100"
+                assert result["title"] == "Engineering Manager"
+                assert result["location"] == "San Francisco, CA, USA"
+                assert result["source_metadata"]["apollo_person_id"] == "apollo-person-123"
+
+                # Verify calls
+                mock_contacts_dao.get_by_id.assert_called_once_with("test-contact-id")
+                mock_apollo.enrich_person.assert_called_once()
+                mock_contacts_dao.update_contact.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_enrich_contact_from_apollo_contact_not_found():
+    """Test enriching non-existent contact fails"""
+    with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+        mock_contacts_dao.get_by_id = AsyncMock(return_value=None)
+
+        with pytest.raises(ResourceNotFoundException, match="Contact not found"):
+            await contact_manager.enrich_contact_from_apollo(
+                contact_id="nonexistent-id",
+                user_id="test-user-id"
+            )
+
+
+@pytest.mark.asyncio
+async def test_enrich_contact_from_apollo_empty_user_id():
+    """Test enriching with empty user ID fails"""
+    with pytest.raises(ValidationException, match="User ID is required"):
+        await contact_manager.enrich_contact_from_apollo(
+            contact_id="test-contact-id",
+            user_id=""
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_contact_from_apollo():
+    """Test creating contact from Apollo person ID"""
+    # Mock Apollo enrichment response
+    mock_apollo_data = {
+        "id": "apollo-person-123",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "email": "jane@stripe.com",
+        "phone_numbers": ["+1-555-0100", "+1-555-0101"],
+        "title": "Engineering Manager",
+        "linkedin_url": "https://linkedin.com/in/janesmith",
+        "city": "San Francisco",
+        "state": "CA",
+        "country": "USA"
+    }
+
+    # Mock created contact
+    mock_created_contact = {
+        "id": "new-contact-id",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "email": "jane@stripe.com",
+        "phone": "+1-555-0100",
+        "title": "Engineering Manager",
+        "linkedin_url": "https://linkedin.com/in/janesmith",
+        "location": "San Francisco, CA, USA",
+        "company_id": "test-company-id",
+        "source": "apollo",
+        "source_metadata": {
+            "apollo_person_id": "apollo-person-123",
+            "enriched_at": datetime.now().isoformat()
+        }
+    }
+
+    with patch('melting.connectors.apollo_client.apollo_client') as mock_apollo:
+        with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
+            with patch('melting.core.dao.companies_dao.companies_dao') as mock_companies_dao:
+                mock_apollo.enrich_person = AsyncMock(return_value=mock_apollo_data)
+                mock_contacts_dao.get_by_email = AsyncMock(return_value=None)
+                mock_contacts_dao.get_by_linkedin_url = AsyncMock(return_value=None)
+                mock_contacts_dao.create_contact = AsyncMock(return_value=mock_created_contact)
+
+                # Mock company validation in create_contact
+                from unittest.mock import MagicMock
+                mock_company_obj = MagicMock()
+                mock_company_obj.id = "test-company-id"
+                mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company_obj)
+
+                # Call manager
+                result = await contact_manager.create_contact_from_apollo(
+                    apollo_person_id="apollo-person-123",
+                    user_id="test-user-id",
+                    company_id="test-company-id",
+                    reveal_phone_number=True
+                )
+
+                # Assertions
+                assert result["first_name"] == "Jane"
+                assert result["last_name"] == "Smith"
+                assert result["email"] == "jane@stripe.com"
+                assert result["phone"] == "+1-555-0100"
+                assert result["title"] == "Engineering Manager"
+                assert result["location"] == "San Francisco, CA, USA"
+                assert result["source"] == "apollo"
+                assert result["source_metadata"]["apollo_person_id"] == "apollo-person-123"
+
+                # Verify Apollo was called with person_id
+                mock_apollo.enrich_person.assert_called_once()
+                call_kwargs = mock_apollo.enrich_person.call_args[1]
+                assert call_kwargs["user_id"] == "test-user-id"
+                assert call_kwargs["person_id"] == "apollo-person-123"
+
+
+@pytest.mark.asyncio
+async def test_create_contact_from_apollo_empty_apollo_id():
+    """Test creating contact with empty Apollo person ID fails"""
+    with pytest.raises(ValidationException, match="Apollo person ID is required"):
+        await contact_manager.create_contact_from_apollo(
+            apollo_person_id="",
+            user_id="test-user-id"
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_contact_from_apollo_empty_user_id():
+    """Test creating contact with empty user ID fails"""
+    with pytest.raises(ValidationException, match="User ID is required"):
+        await contact_manager.create_contact_from_apollo(
+            apollo_person_id="apollo-person-123",
+            user_id=""
+        )

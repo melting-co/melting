@@ -1,11 +1,11 @@
 """
 Utility functions for handling PostgreSQL JSONB fields with asyncpg.
 
-asyncpg requires JSONB fields to be passed as JSON strings, not Python dicts.
+asyncpg requires JSONB fields to be passed as JSON strings, not Python dicts/lists.
 These utilities handle the conversion in both directions.
 """
 import json
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Union
 from uuid import UUID
 
 
@@ -21,6 +21,23 @@ def dict_to_jsonb(value: Optional[Dict[str, Any]]) -> str:
     """
     if value is None:
         return '{}'
+    return json.dumps(value)
+
+
+def to_jsonb(value: Optional[Union[Dict[str, Any], List[Any]]]) -> Optional[str]:
+    """
+    Convert a Python dict or list to a JSON string for PostgreSQL JSONB field.
+
+    Use this for JSONB fields that can accept either objects or arrays.
+
+    Args:
+        value: Python dict, list, or None
+
+    Returns:
+        JSON string representation, or None if input is None
+    """
+    if value is None:
+        return None
     return json.dumps(value)
 
 

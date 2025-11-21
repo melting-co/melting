@@ -334,6 +334,248 @@ class ContactManager:
 
         return await user_relations_dao.get_contacts_needing_followup(user_id)
 
+    # ============================================
+    # APOLLO.IO INTEGRATION METHODS
+    # ============================================
+
+    async def search_apollo_people(
+        self,
+        user_id: str,
+        organization_ids: Optional[List[str]] = None,
+        person_titles: Optional[List[str]] = None,
+        person_locations: Optional[List[str]] = None,
+        page: int = 1,
+        per_page: int = 25
+    ) -> Dict[str, Any]:
+        """
+        Search people in Apollo database (FREE - no credits).
+
+        Returns basic info only (no emails/phones).
+        Use enrich_contact_from_apollo() or create_contact_from_apollo() to get contact details.
+
+        Args:
+            user_id: User making the request
+            organization_ids: Filter by Apollo organization IDs
+            person_titles: Filter by job titles
+            person_locations: Filter by locations
+            page: Page number
+            per_page: Results per page (max 100)
+
+        Returns:
+            {
+                "people": [...],
+                "pagination": {...}
+            }
+
+        Raises:
+            ValidationException: If user_id missing
+            SystemOperationException: If Apollo API fails
+        """
+        from melting.connectors.apollo_client import apollo_client
+
+        if not user_id or not user_id.strip():
+            raise ValidationException("User ID is required")
+
+        results = await apollo_client.search_people(
+            organization_ids=organization_ids,
+            person_titles=person_titles,
+            person_locations=person_locations,
+            page=page,
+            per_page=per_page
+        )
+
+        return results
+
+    async def enrich_contact_from_apollo(
+        self,
+        contact_id: str,
+        user_id: str,
+        reveal_personal_emails: bool = False,
+        reveal_phone_number: bool = False
+    ) -> Dict[str, Any]:
+        """
+        Enrich existing contact with Apollo data (uses 1 credit).
+
+        Args:
+            contact_id: Contact ID
+            user_id: User making the request
+            reveal_personal_emails: Include personal email addresses
+            reveal_phone_number: Include phone numbers
+
+        Returns:
+            Enriched contact data
+
+        Raises:
+            ValidationException: If contact not found or insufficient credits
+            SystemOperationException: If Apollo API fails
+        """
+        from melting.connectors.apollo_client import apollo_client
+        from melting.core.dao.contacts_dao import contacts_dao
+        from melting.core.dao.companies_dao import companies_dao
+
+        if not contact_id or not contact_id.strip():
+            raise ValidationException("Contact ID is required")
+
+        if not user_id or not user_id.strip():
+            raise ValidationException("User ID is required")
+
+        # Get contact
+        contact = await contacts_dao.get_by_id(contact_id)
+        if not contact:
+            raise ResourceNotFoundException("Contact not found")
+
+        # Prepare identifiers for Apollo
+        identifiers = {}
+        if contact.get('email'):
+            identifiers['email'] = contact['email']
+        if contact.get('first_name'):
+            identifiers['first_name'] = contact['first_name']
+        if contact.get('last_name'):
+            identifiers['last_name'] = contact['last_name']
+
+        # Get company domain if available
+        if contact.get('company_id'):
+            company = await companies_dao.get_by_id(contact['company_id'])
+            if company and company.domain:
+                identifiers['domain'] = company.domain
+
+        # Enrich from Apollo (uses 1 credit)
+        apollo_data = await apollo_client.enrich_person(
+            user_id=user_id,
+            reveal_personal_emails=reveal_personal_emails,
+            reveal_phone_number=reveal_phone_number,
+            **identifiers
+        )
+
+        # Transform and update contact
+        update_data = {}
+
+        # Update email if we got one and don't have one
+        if apollo_data.get('email'):
+            update_data['email'] = apollo_data['email']
+
+        # Update phone if we got one
+        if apollo_data.get('phone_numbers'):
+            update_data['phone'] = apollo_data['phone_numbers'][0]
+
+        # Update other fields if not already set
+        if apollo_data.get('title'):
+            update_data['title'] = apollo_data['title']
+
+        if apollo_data.get('linkedin_url'):
+            update_data['linkedin_url'] = apollo_data['linkedin_url']
+
+        # Format location
+        location_parts = []
+        if apollo_data.get('city'):
+            location_parts.append(apollo_data['city'])
+        if apollo_data.get('state'):
+            location_parts.append(apollo_data['state'])
+        if apollo_data.get('country'):
+            location_parts.append(apollo_data['country'])
+
+        if location_parts:
+            update_data['location'] = ", ".join(location_parts)
+
+        # Update source metadata
+        source_metadata = contact.get('source_metadata', {})
+        source_metadata['apollo_person_id'] = apollo_data.get('id')
+        source_metadata['enriched_at'] = datetime.now().isoformat()
+        update_data['source_metadata'] = source_metadata
+
+        # Update contact
+        updated = await contacts_dao.update_contact(contact_id, update_data)
+
+        return updated
+
+    async def create_contact_from_apollo(
+        self,
+        apollo_person_id: str,
+        user_id: str,
+        company_id: Optional[str] = None,
+        first_name: Optional[str] = None,
+        last_name: Optional[str] = None,
+        domain: Optional[str] = None,
+        reveal_personal_emails: bool = False,
+        reveal_phone_number: bool = False
+    ) -> Dict[str, Any]:
+        """
+        Create contact from Apollo person ID (uses 1 credit).
+
+        Use case: User searches people, selects one, creates contact.
+
+        Args:
+            apollo_person_id: Apollo person ID (from search results)
+            user_id: User making the request
+            company_id: Associate with this company
+            first_name: Person's first name (from search results, helps Apollo match)
+            last_name: Person's last name (from search results, helps Apollo match)
+            domain: Company domain (from search results, helps Apollo match)
+            reveal_personal_emails: Include personal email addresses
+            reveal_phone_number: Include phone numbers (requires webhook support)
+
+        Returns:
+            Created contact data
+
+        Raises:
+            ValidationException: If insufficient credits or validation fails
+            SystemOperationException: If Apollo API fails
+        """
+        from melting.connectors.apollo_client import apollo_client
+
+        if not apollo_person_id or not apollo_person_id.strip():
+            raise ValidationException("Apollo person ID is required")
+
+        if not user_id or not user_id.strip():
+            raise ValidationException("User ID is required")
+
+        # Enrich person from Apollo (uses 1 credit)
+        # Pass identifying fields to help Apollo match the person
+        apollo_data = await apollo_client.enrich_person(
+            user_id=user_id,
+            person_id=apollo_person_id,
+            first_name=first_name,
+            last_name=last_name,
+            domain=domain,
+            reveal_personal_emails=reveal_personal_emails,
+            reveal_phone_number=reveal_phone_number
+        )
+
+        # Extract phone number
+        phone = None
+        if apollo_data.get('phone_numbers'):
+            phone = apollo_data['phone_numbers'][0]
+
+        # Format location
+        location_parts = []
+        if apollo_data.get('city'):
+            location_parts.append(apollo_data['city'])
+        if apollo_data.get('state'):
+            location_parts.append(apollo_data['state'])
+        if apollo_data.get('country'):
+            location_parts.append(apollo_data['country'])
+
+        location = ", ".join(location_parts) if location_parts else None
+
+        # Create contact via normal flow
+        contact = await self.create_contact(
+            first_name=apollo_data.get('first_name'),
+            last_name=apollo_data.get('last_name'),
+            email=apollo_data.get('email'),
+            phone=phone,
+            title=apollo_data.get('title'),
+            company_id=company_id,
+            linkedin_url=apollo_data.get('linkedin_url'),
+            location=location,
+            source="apollo",
+            source_metadata={
+                "apollo_person_id": apollo_person_id,
+                "enriched_at": datetime.now().isoformat()
+            }
+        )
+
+        return contact
+
 
 # Singleton instance
 contact_manager = ContactManager()

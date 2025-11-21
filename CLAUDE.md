@@ -577,10 +577,17 @@ async def test_job_search_workflow(test_runner):
 ./tests/run_tests.sh
 
 # Run module tests only
-./tests/run_tests.sh --type module
+./tests/run_tests.sh --module
 
-# Run specific test
-./tests/run_tests.sh --test test_job_manager:test_search_jobs
+# Run e2e tests only
+./tests/run_tests.sh --e2e
+
+# Run specific test file
+./tests/run_tests.sh --module --test test_job_manager
+
+# Run specific test function
+./tests/run_tests.sh --module --test test_job_manager:test_search_jobs
+./tests/run_tests.sh --e2e --test test_apollo_integration:test_search_contacts
 ```
 
 ---

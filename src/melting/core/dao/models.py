@@ -3,7 +3,7 @@ Pydantic models for Melting.io
 These models provide type safety and automatic type conversion (e.g., UUID → str)
 """
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from datetime import datetime
 from uuid import UUID
 from melting.core.common.jsonb_utils import jsonb_to_dict
@@ -74,12 +74,22 @@ class Company(BaseModel):
     scraper_config: Dict[str, Any] = {}
     scraper_last_error: Optional[str] = None
 
-    @field_validator('job_board_urls', 'scraper_config', mode='before')
+    @field_validator('job_board_urls', 'scraper_config', 'technologies', mode='before')
     @classmethod
     def parse_jsonb_fields(cls, v):
-        """Convert JSON string from DB to dict if needed"""
+        """Convert JSON string from DB to dict/list if needed"""
         return jsonb_to_dict(v)
     last_scraped_at: Optional[datetime] = None
+
+    # Apollo.io enrichment fields
+    apollo_organization_id: Optional[str] = None
+    revenue: Optional[int] = None  # Annual revenue in USD
+    funding_stage: Optional[str] = None  # Series A, B, C, etc.
+    funding_total: Optional[int] = None  # Total funding raised in USD
+    phone: Optional[str] = None
+    technologies: List[str] = []  # Tech stack (JSONB array)
+    enriched_at: Optional[datetime] = None
+
     created_at: datetime
     updated_at: datetime
 

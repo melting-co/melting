@@ -13,6 +13,7 @@ router = APIRouter(prefix="/api/companies", tags=["companies"])
 class CreateCompanyRequest(BaseModel):
     name: str
     website: Optional[str] = None
+    domain: Optional[str] = None
     career_page_url: Optional[str] = None
     description: Optional[str] = None
     industry: Optional[str] = None
@@ -428,4 +429,85 @@ async def get_company_tracking_status(
     return {
         "status": "success",
         "data": tracking
+    }
+
+
+# ============================================
+# APOLLO.IO INTEGRATION ENDPOINTS
+# ============================================
+
+@handle_exceptions()
+@router.post("/{company_id}/enrich-apollo")
+async def enrich_company_from_apollo(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Enrich company with Apollo data (uses 1 credit).
+
+    Fetches revenue, funding, tech stack, and other data from Apollo.
+    Company must have a domain.
+
+    Args:
+        company_id: Company ID to enrich
+
+    Returns:
+        {
+            "status": "success",
+            "message": "Company enriched with Apollo data",
+            "data": {...enriched company...}
+        }
+
+    Raises:
+        ValidationException: If company has no domain or insufficient credits
+        SystemOperationException: If Apollo API fails
+    """
+    company_manager = get_company_manager()
+    company = await company_manager.enrich_from_apollo(
+        company_id=company_id,
+        user_id=current_user.user_id
+    )
+
+    return {
+        "status": "success",
+        "message": "Company enriched with Apollo data",
+        "data": company
+    }
+
+
+@handle_exceptions()
+@router.post("/{company_id}/fetch-apollo-jobs")
+async def fetch_apollo_jobs(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Fetch job postings from Apollo (uses 1 credit).
+
+    Company must be enriched with Apollo first.
+
+    Args:
+        company_id: Company ID
+
+    Returns:
+        {
+            "status": "success",
+            "message": "Fetched 12 jobs from Apollo",
+            "data": [...jobs...]
+        }
+
+    Raises:
+        ValidationException: If company not enriched or insufficient credits
+        SystemOperationException: If Apollo API fails
+    """
+    company_manager = get_company_manager()
+    jobs = await company_manager.fetch_apollo_jobs(
+        company_id=company_id,
+        user_id=current_user.user_id
+    )
+
+    return {
+        "status": "success",
+        "message": f"Fetched {len(jobs)} jobs from Apollo",
+        "data": jobs
     }
