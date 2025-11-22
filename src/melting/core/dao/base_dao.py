@@ -1,6 +1,7 @@
 """Base Data Access Object - Provides common database operation patterns"""
 
-from typing import Callable, Any, List, Optional
+from typing import Any, Callable
+
 from melting.core.common.database import acquire_connection, release_connection
 from melting.core.exceptions import SystemOperationException
 

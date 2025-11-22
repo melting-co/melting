@@ -1,6 +1,7 @@
 """Scraping Queue Data Access Object"""
 
-from typing import Optional, List, Dict, Any
+from typing import Any, Dict, Optional
+
 from melting.core.dao.base_dao import BaseDAO
 
 

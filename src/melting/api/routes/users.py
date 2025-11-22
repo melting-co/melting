@@ -1,9 +1,11 @@
 """API routes for user information"""
+from typing import Any, Dict
+
 from fastapi import APIRouter, Depends
-from typing import Dict, Any
-from melting.core.response_handler import handle_exceptions
-from melting.core.auth.user_context import get_current_user
+
 from melting.core.auth.request_context import RequestContext
+from melting.core.auth.user_context import get_current_user
+from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 

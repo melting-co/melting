@@ -1,8 +1,9 @@
 """Notifications Data Access Object"""
 
-from typing import Optional, List, Dict, Any
-from melting.core.dao.base_dao import BaseDAO
+from typing import Any, Dict, List, Optional
+
 from melting.core.common.jsonb_utils import dict_to_jsonb
+from melting.core.dao.base_dao import BaseDAO
 
 
 class NotificationsDAO(BaseDAO):

@@ -2,12 +2,13 @@
 Ashby job board HTTP client.
 Handles fetching job listings from Ashby job boards.
 """
-import re
-import json
-import httpx
 import asyncio
-from typing import Dict
+import json
+import re
 from datetime import datetime
+from typing import Dict
+
+import httpx
 
 from melting.core.common.logging import app_logger
 from melting.core.exceptions import SystemOperationException, ValidationException

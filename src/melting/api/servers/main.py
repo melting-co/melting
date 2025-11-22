@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
-from melting.core.common.database import startup_database, shutdown_database
+from melting.core.common.database import shutdown_database, startup_database
 from melting.core.common.logging import app_logger
 from melting.core.exceptions import (
     AuthenticationException,
@@ -418,7 +418,8 @@ async def get_thread_dump():
 # ROUTER INCLUDES
 # ============================================================================
 
-from melting.api.routes import auth, companies, jobs, contacts, users
+from melting.api.routes import auth, companies, contacts, jobs, users
+
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(companies.router)  # Prefix already in router definition
 app.include_router(jobs.router)  # Prefix already in router definition
@@ -444,7 +445,7 @@ if __name__ == "__main__":
     reload = os.environ.get("RELOAD", "true").lower() == "true"
     log_level = os.environ.get("LOG_LEVEL", "info").lower()
 
-    app_logger.info(f"Server configuration:")
+    app_logger.info("Server configuration:")
     app_logger.info(f"  Host: {host}")
     app_logger.info(f"  Port: {port}")
     app_logger.info(f"  Reload: {reload}")

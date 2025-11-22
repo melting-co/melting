@@ -10,12 +10,12 @@ Finds company domains using multi-tier strategy:
 This is a UTILITY (not a manager) because it's a helper function
 used by company_manager, not a business logic orchestrator itself.
 """
-from typing import Dict, Any
+from typing import Any, Dict
 
 from melting.connectors.apollo_client import apollo_client
 from melting.connectors.openai_client import openai_client
-from melting.core.dao.companies_dao import companies_dao
 from melting.core.common.logging import app_logger
+from melting.core.dao.companies_dao import companies_dao
 from melting.core.exceptions import ValidationException
 
 

@@ -1,6 +1,7 @@
 """Users Data Access Object"""
 
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
+
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.dao.models import User
 
@@ -67,7 +68,7 @@ class UsersDAO(BaseDAO):
                 return await self.get_by_id(user_id)
 
             # Add updated_at timestamp
-            update_fields.append(f"updated_at = NOW()")
+            update_fields.append("updated_at = NOW()")
 
             # Add user_id as final parameter
             params.append(user_id)

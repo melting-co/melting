@@ -8,18 +8,19 @@ This manager coordinates scraping operations across different job board platform
 - Error recovery
 - Data transformation
 """
-from typing import Dict, List, Optional
 from datetime import datetime, timezone
-from dateutil import parser as date_parser
-import httpx
+from typing import Dict, Optional
 
-from melting.core.common.logging import app_logger
-from melting.core.exceptions import ValidationException, SystemOperationException
-from melting.core.dao import companies_dao, jobs_dao
-from melting.connectors.greenhouse_client import greenhouse_client
+import httpx
+from dateutil import parser as date_parser
+
 from melting.connectors.ashby_client import ashby_client
+from melting.connectors.greenhouse_client import greenhouse_client
 from melting.connectors.lever_client import lever_client
 from melting.connectors.openai_client import openai_client
+from melting.core.common.logging import app_logger
+from melting.core.dao import companies_dao, jobs_dao
+from melting.core.exceptions import SystemOperationException, ValidationException
 
 
 class ScrapingManager:
@@ -74,7 +75,7 @@ class ScrapingManager:
             raise
         except Exception as e:
             raise SystemOperationException(
-                f"Failed to fetch jobs from Greenhouse",
+                "Failed to fetch jobs from Greenhouse",
                 e
             )
 
@@ -207,7 +208,7 @@ class ScrapingManager:
             raise
         except Exception as e:
             raise SystemOperationException(
-                f"Failed to fetch jobs from Ashby",
+                "Failed to fetch jobs from Ashby",
                 e
             )
 
@@ -311,7 +312,7 @@ class ScrapingManager:
             raise
         except Exception as e:
             raise SystemOperationException(
-                f"Failed to fetch jobs from Lever",
+                "Failed to fetch jobs from Lever",
                 e
             )
 
@@ -422,7 +423,7 @@ class ScrapingManager:
             )
         except Exception as e:
             raise SystemOperationException(
-                f"Failed to extract jobs from career page",
+                "Failed to extract jobs from career page",
                 e
             )
 

@@ -6,8 +6,8 @@ user-specific context that should be read dynamically.
 """
 
 from typing import Any, Set
-from datalinx_demo.core.exceptions import SystemConfigurationException
 
+from datalinx_demo.core.exceptions import SystemConfigurationException
 
 # Attribute names that should NEVER be cached as instance variables in singletons
 FORBIDDEN_CACHED_ATTRIBUTES: Set[str] = {

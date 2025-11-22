@@ -1,7 +1,8 @@
 """Business logic for managing contacts"""
-from typing import Optional, List, Dict, Any
 from datetime import datetime
-from melting.core.exceptions import ValidationException, ResourceNotFoundException
+from typing import Any, Dict, List, Optional
+
+from melting.core.exceptions import ResourceNotFoundException, ValidationException
 
 
 class ContactManager:
@@ -45,8 +46,8 @@ class ContactManager:
         Raises:
             ValidationException: If validation fails or duplicates found
         """
-        from melting.core.dao.contacts_dao import contacts_dao
         from melting.core.dao.companies_dao import companies_dao
+        from melting.core.dao.contacts_dao import contacts_dao
 
         # Validation
         if not first_name or not first_name.strip():
@@ -143,8 +144,8 @@ class ContactManager:
 
     async def update_contact(self, contact_id: str, **updates) -> Dict[str, Any]:
         """Update contact with validation"""
-        from melting.core.dao.contacts_dao import contacts_dao
         from melting.core.dao.companies_dao import companies_dao
+        from melting.core.dao.contacts_dao import contacts_dao
 
         if not contact_id or not contact_id.strip():
             raise ValidationException("Contact ID is required")
@@ -219,8 +220,8 @@ class ContactManager:
         Returns:
             User-contact relationship dict
         """
-        from melting.core.dao.user_relations_dao import user_relations_dao
         from melting.core.dao.contacts_dao import contacts_dao
+        from melting.core.dao.user_relations_dao import user_relations_dao
 
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
@@ -410,8 +411,8 @@ class ContactManager:
             SystemOperationException: If Apollo API fails
         """
         from melting.connectors.apollo_client import apollo_client
-        from melting.core.dao.contacts_dao import contacts_dao
         from melting.core.dao.companies_dao import companies_dao
+        from melting.core.dao.contacts_dao import contacts_dao
 
         if not contact_id or not contact_id.strip():
             raise ValidationException("Contact ID is required")

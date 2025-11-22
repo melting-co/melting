@@ -5,10 +5,11 @@ PostgreSQL only - no multi-database abstraction needed.
 Uses ThreadAwarePoolManager to handle multiple event loops gracefully.
 """
 import os
+
 from melting.core.common.pool_manager import (
-    ThreadAwarePoolManager,
     DatabaseConfig,
-    ManagedConnection
+    ManagedConnection,
+    ThreadAwarePoolManager,
 )
 
 

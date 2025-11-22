@@ -3,10 +3,11 @@ Apollo.io API Client
 
 Handles company search and enrichment via Apollo.io API.
 """
-import os
 import asyncio
-from typing import Optional, Dict, Any, List
+import os
 from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional
+
 import httpx
 
 from melting.core.common.logging import app_logger

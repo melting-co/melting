@@ -2,11 +2,12 @@
 Lever job board HTTP client.
 Handles fetching job listings from Lever job boards (jobs.lever.co).
 """
-import re
-import httpx
 import asyncio
-from typing import Dict
+import re
 from datetime import datetime
+from typing import Dict
+
+import httpx
 
 from melting.core.common.logging import app_logger
 from melting.core.exceptions import SystemOperationException, ValidationException

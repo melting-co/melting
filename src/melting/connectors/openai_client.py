@@ -3,9 +3,10 @@ OpenAI API Client
 
 Handles LLM-based operations including domain inference and job board discovery.
 """
-import os
 import json
-from typing import Optional, Dict, List
+import os
+from typing import Dict, List, Optional
+
 from openai import AsyncOpenAI
 
 from melting.core.common.logging import app_logger

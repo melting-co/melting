@@ -1,7 +1,8 @@
 """Business logic for managing companies"""
-from typing import Optional, List, Dict, Any
-from melting.core.exceptions import ValidationException, ResourceNotFoundException
+from typing import Any, Dict, List, Optional
+
 from melting.core.common.logging import app_logger
+from melting.core.exceptions import ResourceNotFoundException, ValidationException
 
 
 class CompanyManager:
@@ -53,8 +54,9 @@ class CompanyManager:
         Raises:
             ValidationException: If neither company_name nor company_website provided
         """
-        from melting.core.dao import companies_dao
         from urllib.parse import urlparse
+
+        from melting.core.dao import companies_dao
 
         if not company_name and not company_website:
             raise ValidationException("Either company_name or company_website must be provided")
@@ -212,8 +214,8 @@ class CompanyManager:
         Returns:
             User-company relationship dict
         """
-        from melting.core.dao.user_relations_dao import user_relations_dao
         from melting.core.dao import companies_dao
+        from melting.core.dao.user_relations_dao import user_relations_dao
 
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
@@ -313,9 +315,10 @@ class CompanyManager:
             ValidationException: If company not found or no domain, or insufficient credits
             SystemOperationException: If Apollo API fails
         """
-        from melting.core.dao import companies_dao
-        from melting.connectors.apollo_client import apollo_client
         from datetime import datetime
+
+        from melting.connectors.apollo_client import apollo_client
+        from melting.core.dao import companies_dao
 
         # Validate inputs
         if not company_id or not company_id.strip():
@@ -392,9 +395,8 @@ class CompanyManager:
             ValidationException: If company not enriched with Apollo or insufficient credits
             SystemOperationException: If Apollo API fails
         """
-        from melting.core.dao import companies_dao
         from melting.connectors.apollo_client import apollo_client
-        from melting.core.jobs import job_manager
+        from melting.core.dao import companies_dao
 
         # Validate inputs
         if not company_id or not company_id.strip():

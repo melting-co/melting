@@ -1,6 +1,7 @@
 """Business logic for managing jobs"""
-from typing import Optional, List, Dict, Any
-from melting.core.exceptions import ValidationException, ResourceNotFoundException
+from typing import Any, Dict, List, Optional
+
+from melting.core.exceptions import ResourceNotFoundException, ValidationException
 
 
 class JobManager:
@@ -27,7 +28,7 @@ class JobManager:
         **kwargs
     ) -> Dict[str, Any]:
         """Create new job"""
-        from melting.core.dao import jobs_dao, companies_dao
+        from melting.core.dao import companies_dao, jobs_dao
 
         # Validation
         if not company_id or not company_id.strip():
@@ -146,8 +147,8 @@ class JobManager:
         Returns:
             User-job relationship dict
         """
-        from melting.core.dao.user_relations_dao import user_relations_dao
         from melting.core.dao import jobs_dao
+        from melting.core.dao.user_relations_dao import user_relations_dao
 
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")

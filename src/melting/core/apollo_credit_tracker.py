@@ -4,9 +4,10 @@ Manages credit usage tracking and quota enforcement for Apollo.io API
 """
 import os
 from datetime import datetime
-from typing import Dict, Any, Optional
-from melting.core.exceptions import ValidationException
+from typing import Any, Dict, Optional
+
 from melting.core.common.logging import app_logger
+from melting.core.exceptions import ValidationException
 
 
 class ApolloUsageTracker:

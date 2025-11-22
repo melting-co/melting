@@ -8,13 +8,11 @@ This module handles authentication including:
 """
 
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 import jwt
-import ulid
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel
 
 from melting.core.auth.auth_config import get_jwt_secret
 from melting.core.auth.request_context import RequestContext

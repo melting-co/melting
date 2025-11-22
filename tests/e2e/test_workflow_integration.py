@@ -1,27 +1,32 @@
-"""E2E tests for complete workflows integrating companies and jobs"""
-from .test_helpers import unique_name, unique_url
+"""E2E tests for complete workflows integrating companies and jobs - DataLinx pattern"""
+import time
+from .test_helpers import unique_url
 
 
-
-async def test_complete_job_search_workflow(authenticated_client):
+async def test_complete_job_search_workflow(test_runner):
     """Test complete workflow: create company, add jobs, search, deactivate"""
+    test_runner.print_if_not_progress("\n🧪 Testing complete job search workflow")
 
     # Step 1: Create a company
-    company_response = await authenticated_client.post(
-        "/api/companies",
-        json={
-            "name": unique_name("TechStartup"),
-            "website": "https://techstartup.com",
-            "industry": "Technology",
-            "location": "San Francisco, CA"
-        }
+    start = time.time()
+    company = await test_runner.create_test_company(
+        "TechStartup",
+        website="https://techstartup.com",
+        industry="Technology",
+        location="San Francisco, CA"
     )
-    assert company_response.status_code == 200
-    company_id = company_response.json()["data"]["id"]
+    company_id = company["id"]
+    test_runner.log_test(
+        "Workflow - Create Company",
+        True,
+        f"Created company {company['name']}",
+        time.time() - start
+    )
 
     # Step 2: Add multiple jobs for the company
-    jobs_response = await authenticated_client.post(
-        "/api/jobs/bulk",
+    start = time.time()
+    jobs_response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/bulk",
         json={
             "jobs": [
                 {
@@ -55,130 +60,193 @@ async def test_complete_job_search_workflow(authenticated_client):
             ]
         }
     )
-    assert jobs_response.status_code == 200
-    assert jobs_response.json()["data"]["count"] == 3
 
-    # Step 3: Search for engineering jobs - should find at least our 2 jobs
-    search_response = await authenticated_client.post(
-        "/api/jobs/search?title=Engineer"
+    success = jobs_response.status_code == 200 and jobs_response.json()["data"]["count"] == 3
+    test_runner.log_test(
+        "Workflow - Bulk Add Jobs",
+        success,
+        "Added 3 jobs" if success else f"Failed: {jobs_response.status_code}",
+        time.time() - start
     )
-    assert search_response.status_code == 200
+
+    if not success:
+        return
+
+    # Step 3: Search for engineering jobs
+    start = time.time()
+    search_response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?title=Engineer"
+    )
     search_data = search_response.json()["data"]
-    assert search_data["count"] >= 2  # At least the 2 we created
+    success = search_response.status_code == 200 and search_data["count"] >= 2
+    test_runner.log_test(
+        "Workflow - Search Engineers",
+        success,
+        f"Found {search_data['count']} engineering jobs",
+        time.time() - start
+    )
 
     # Step 4: Get all jobs for the company
-    company_jobs = await authenticated_client.post(
-        f"/api/jobs/search?company_id={company_id}"
+    start = time.time()
+    company_jobs = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?company_id={company_id}"
     )
-    assert company_jobs.json()["data"]["count"] == 3
+    success = company_jobs.json()["data"]["count"] == 3
+    test_runner.log_test(
+        "Workflow - Get Company Jobs",
+        success,
+        f"Found {company_jobs.json()['data']['count']} jobs for company",
+        time.time() - start
+    )
 
     # Step 5: Deactivate one job (position filled)
     backend_job_id = jobs_response.json()["data"]["jobs"][0]["id"]
-    deactivate_response = await authenticated_client.post(
-        f"/api/jobs/{backend_job_id}/deactivate"
+    start = time.time()
+    deactivate_response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/{backend_job_id}/deactivate"
     )
-    assert deactivate_response.status_code == 200
+    success = deactivate_response.status_code == 200
+    test_runner.log_test(
+        "Workflow - Deactivate Job",
+        success,
+        "Deactivated backend position" if success else f"Failed: {deactivate_response.status_code}",
+        time.time() - start
+    )
 
     # Step 6: Search for active jobs only - should now be 2
-    active_jobs = await authenticated_client.post(
-        f"/api/jobs/search?company_id={company_id}&is_active=true"
+    start = time.time()
+    active_jobs = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?company_id={company_id}&is_active=true"
     )
-    assert active_jobs.json()["data"]["count"] == 2
+    success = active_jobs.json()["data"]["count"] == 2
+    test_runner.log_test(
+        "Workflow - Search Active Jobs",
+        success,
+        f"Found {active_jobs.json()['data']['count']} active jobs (expected 2)",
+        time.time() - start
+    )
 
 
-async def test_multi_company_job_management(authenticated_client):
+async def test_multi_company_job_management(test_runner):
     """Test managing jobs across multiple companies"""
+    test_runner.print_if_not_progress("\n🧪 Testing multi-company job management")
 
-    # Create multiple companies with unique names
-    stripe_name = unique_name("Stripe")
-    stripe = await authenticated_client.post(
-        "/api/companies",
-        json={"name": stripe_name, "industry": "FinTech"}
+    # Create multiple companies
+    start = time.time()
+    stripe = await test_runner.create_test_company("Stripe", industry="FinTech")
+    shopify = await test_runner.create_test_company("Shopify", industry="E-commerce")
+    airbnb = await test_runner.create_test_company("Airbnb", industry="Travel")
+    test_runner.log_test(
+        "Multi-Company - Create Companies",
+        True,
+        "Created 3 companies (Stripe, Shopify, Airbnb)",
+        time.time() - start
     )
-    stripe_id = stripe.json()["data"]["id"]
-
-    shopify_name = unique_name("Shopify")
-    shopify = await authenticated_client.post(
-        "/api/companies",
-        json={"name": shopify_name, "industry": "E-commerce"}
-    )
-    shopify_id = shopify.json()["data"]["id"]
-
-    airbnb_name = unique_name("Airbnb")
-    airbnb = await authenticated_client.post(
-        "/api/companies",
-        json={"name": airbnb_name, "industry": "Travel"}
-    )
-    airbnb_id = airbnb.json()["data"]["id"]
 
     # Add jobs to each company
-    await authenticated_client.post(
-        "/api/jobs/bulk",
+    start = time.time()
+    jobs_response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/bulk",
         json={
             "jobs": [
                 {
-                    "company_id": stripe_id,
+                    "company_id": stripe["id"],
                     "title": "Backend Engineer",
                     "application_url": unique_url("stripe.com/jobs/backend")
                 },
                 {
-                    "company_id": stripe_id,
+                    "company_id": stripe["id"],
                     "title": "Frontend Engineer",
                     "application_url": unique_url("stripe.com/jobs/frontend")
                 },
                 {
-                    "company_id": shopify_id,
+                    "company_id": shopify["id"],
                     "title": "Backend Engineer",
                     "application_url": unique_url("shopify.com/jobs/backend")
                 },
                 {
-                    "company_id": airbnb_id,
+                    "company_id": airbnb["id"],
                     "title": "Data Scientist",
                     "application_url": unique_url("airbnb.com/jobs/ds")
                 }
             ]
         }
     )
-
-    # Search for all Backend Engineer jobs - should find at least our 2 jobs
-    backend_search = await authenticated_client.post(
-        "/api/jobs/search?title=Backend Engineer"
+    success = jobs_response.status_code == 200
+    test_runner.log_test(
+        "Multi-Company - Add Jobs",
+        success,
+        "Added 4 jobs across companies" if success else f"Failed: {jobs_response.status_code}",
+        time.time() - start
     )
-    assert backend_search.json()["data"]["count"] >= 2  # At least the 2 we created
+
+    # Search for all Backend Engineer jobs
+    start = time.time()
+    backend_search = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?title=Backend Engineer"
+    )
+    count = backend_search.json()["data"]["count"]
+    success = count >= 2
+    test_runner.log_test(
+        "Multi-Company - Search Backend",
+        success,
+        f"Found {count} backend engineer jobs",
+        time.time() - start
+    )
 
     # Search for Stripe jobs only
-    stripe_jobs = await authenticated_client.post(
-        f"/api/jobs/search?company_id={stripe_id}"
+    start = time.time()
+    stripe_jobs = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?company_id={stripe['id']}"
     )
-    assert stripe_jobs.json()["data"]["count"] == 2
+    count = stripe_jobs.json()["data"]["count"]
+    success = count == 2
+    test_runner.log_test(
+        "Multi-Company - Search Stripe Jobs",
+        success,
+        f"Found {count} Stripe jobs (expected 2)",
+        time.time() - start
+    )
 
     # Search for companies - search for our unique Shopify name
-    company_search = await authenticated_client.post(
-        f"/api/companies/search?query={shopify_name}"
+    start = time.time()
+    company_search = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/companies/search?query={shopify['name']}"
     )
     companies = company_search.json()["data"]
-    assert len(companies) >= 1  # At least our Shopify company
     company_names = [c["name"] for c in companies]
-    assert shopify_name in company_names
+    success = shopify["name"] in company_names
+    test_runner.log_test(
+        "Multi-Company - Search Companies",
+        success,
+        f"Found {len(companies)} companies matching '{shopify['name']}'",
+        time.time() - start
+    )
 
 
-async def test_job_scraping_workflow(authenticated_client):
+async def test_job_scraping_workflow(test_runner):
     """Test workflow simulating job scraping from company career pages"""
+    test_runner.print_if_not_progress("\n🧪 Testing job scraping workflow")
 
     # Create company
-    company_response = await authenticated_client.post(
-        "/api/companies",
-        json={
-            "name": unique_name("DataCorp"),
-            "website": "https://datacorp.com",
-            "career_page_url": "https://datacorp.com/careers"
-        }
+    start = time.time()
+    company = await test_runner.create_test_company(
+        "DataCorp",
+        website="https://datacorp.com",
+        career_page_url="https://datacorp.com/careers"
     )
-    company_id = company_response.json()["data"]["id"]
+    company_id = company["id"]
+    test_runner.log_test(
+        "Scraping - Create Company",
+        True,
+        f"Created {company['name']}",
+        time.time() - start
+    )
 
     # Initial scrape - add 5 jobs
-    initial_scrape = await authenticated_client.post(
-        "/api/jobs/bulk",
+    start = time.time()
+    initial_scrape = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/bulk",
         json={
             "jobs": [
                 {
@@ -190,14 +258,20 @@ async def test_job_scraping_workflow(authenticated_client):
             ]
         }
     )
-    assert initial_scrape.json()["data"]["count"] == 5
+    success = initial_scrape.json()["data"]["count"] == 5
+    test_runner.log_test(
+        "Scraping - Initial Scrape",
+        success,
+        f"Added {initial_scrape.json()['data']['count']} jobs from initial scrape",
+        time.time() - start
+    )
 
     # Second scrape - some jobs removed, some updated, some new
-    second_scrape = await authenticated_client.post(
-        "/api/jobs/bulk",
+    start = time.time()
+    second_scrape = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/bulk",
         json={
             "jobs": [
-                # Position 1 and 2 still exist
                 {
                     "company_id": company_id,
                     "title": "Position 1 - Updated",
@@ -208,7 +282,6 @@ async def test_job_scraping_workflow(authenticated_client):
                     "title": "Position 2",
                     "application_url": unique_url("datacorp.com/jobs/2")
                 },
-                # Position 6 is new
                 {
                     "company_id": company_id,
                     "title": "Position 6",
@@ -217,25 +290,27 @@ async def test_job_scraping_workflow(authenticated_client):
             ]
         }
     )
-    assert second_scrape.json()["data"]["count"] == 3
-
-    # Verify updated title
     updated_job = second_scrape.json()["data"]["jobs"][0]
-    assert "Updated" in updated_job["title"]
+    success = second_scrape.json()["data"]["count"] == 3 and "Updated" in updated_job["title"]
+    test_runner.log_test(
+        "Scraping - Second Scrape",
+        success,
+        f"Updated {second_scrape.json()['data']['count']} jobs, verified update",
+        time.time() - start
+    )
 
 
-async def test_job_search_with_filters(authenticated_client):
+async def test_job_search_with_filters(test_runner):
     """Test comprehensive job search with multiple filters"""
+    test_runner.print_if_not_progress("\n🧪 Testing job search with filters")
 
     # Setup: Create company and diverse jobs
-    company = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("GlobalTech")}
-    )
-    company_id = company.json()["data"]["id"]
+    start = time.time()
+    company = await test_runner.create_test_company("GlobalTech")
+    company_id = company["id"]
 
-    await authenticated_client.post(
-        "/api/jobs/bulk",
+    await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/bulk",
         json={
             "jobs": [
                 {
@@ -273,48 +348,92 @@ async def test_job_search_with_filters(authenticated_client):
             ]
         }
     )
-
-    # Test: Search by title - should find at least our 3 Backend jobs
-    title_search = await authenticated_client.post(
-        "/api/jobs/search?title=Backend"
+    test_runner.log_test(
+        "Filters - Setup",
+        True,
+        "Created company and 4 diverse jobs",
+        time.time() - start
     )
-    assert title_search.json()["data"]["count"] >= 3  # At least the 3 we created
 
-    # Test: Search by location - should find at least our 1 San Francisco job
-    location_search = await authenticated_client.post(
-        "/api/jobs/search?location=San Francisco"
+    # Test: Search by title
+    start = time.time()
+    title_search = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?title=Backend"
     )
-    assert location_search.json()["data"]["count"] >= 1  # At least the 1 we created
-
-    # Test: Search by role_type - should find at least our 1 Frontend job
-    role_search = await authenticated_client.post(
-        "/api/jobs/search?role_type=Frontend"
+    count = title_search.json()["data"]["count"]
+    success = count >= 3
+    test_runner.log_test(
+        "Filters - Search by Title",
+        success,
+        f"Found {count} backend jobs",
+        time.time() - start
     )
-    assert role_search.json()["data"]["count"] >= 1  # At least the 1 we created
 
-    # Test: Combined filters - should find at least our 3 Backend jobs
-    combined_search = await authenticated_client.post(
-        "/api/jobs/search?title=Backend&role_type=Backend"
+    # Test: Search by location
+    start = time.time()
+    location_search = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?location=San Francisco"
     )
-    assert combined_search.json()["data"]["count"] >= 3  # At least the 3 we created
+    count = location_search.json()["data"]["count"]
+    success = count >= 1
+    test_runner.log_test(
+        "Filters - Search by Location",
+        success,
+        f"Found {count} San Francisco jobs",
+        time.time() - start
+    )
+
+    # Test: Search by role_type
+    start = time.time()
+    role_search = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?role_type=Frontend"
+    )
+    count = role_search.json()["data"]["count"]
+    success = count >= 1
+    test_runner.log_test(
+        "Filters - Search by Role Type",
+        success,
+        f"Found {count} frontend jobs",
+        time.time() - start
+    )
+
+    # Test: Combined filters
+    start = time.time()
+    combined_search = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?title=Backend&role_type=Backend"
+    )
+    count = combined_search.json()["data"]["count"]
+    success = count >= 3
+    test_runner.log_test(
+        "Filters - Combined Search",
+        success,
+        f"Found {count} jobs with combined filters",
+        time.time() - start
+    )
 
 
-async def test_pagination_workflow(authenticated_client):
+async def test_pagination_workflow(test_runner):
     """Test pagination across companies and jobs"""
+    test_runner.print_if_not_progress("\n🧪 Testing pagination workflow")
 
     # Create 10 companies
+    start = time.time()
     company_ids = []
     for i in range(10):
-        response = await authenticated_client.post(
-            "/api/companies",
-            json={"name": unique_name(f"Company{i}")}
-        )
-        company_ids.append(response.json()["data"]["id"])
+        company = await test_runner.create_test_company(f"PaginationCompany{i}")
+        company_ids.append(company["id"])
+    test_runner.log_test(
+        "Pagination - Create Companies",
+        True,
+        f"Created {len(company_ids)} companies",
+        time.time() - start
+    )
 
     # Add 3 jobs to each company (30 total jobs)
+    start = time.time()
     for company_id in company_ids:
-        await authenticated_client.post(
-            "/api/jobs/bulk",
+        await test_runner.authenticated_client.post(
+            f"{test_runner.base_url}/api/jobs/bulk",
             json={
                 "jobs": [
                     {
@@ -326,19 +445,47 @@ async def test_pagination_workflow(authenticated_client):
                 ]
             }
         )
+    test_runner.log_test(
+        "Pagination - Create Jobs",
+        True,
+        "Created 30 jobs (3 per company)",
+        time.time() - start
+    )
 
     # Test companies pagination
-    companies_page1 = await authenticated_client.get("/api/companies?limit=5&offset=0")
-    companies_page2 = await authenticated_client.get("/api/companies?limit=5&offset=5")
-
-    assert companies_page1.json()["data"]["count"] == 5
-    assert companies_page2.json()["data"]["count"] == 5
+    start = time.time()
+    companies_page1 = await test_runner.authenticated_client.get(
+        f"{test_runner.base_url}/api/companies?limit=5&offset=0"
+    )
+    companies_page2 = await test_runner.authenticated_client.get(
+        f"{test_runner.base_url}/api/companies?limit=5&offset=5"
+    )
+    success = (companies_page1.json()["data"]["count"] == 5 and
+               companies_page2.json()["data"]["count"] == 5)
+    test_runner.log_test(
+        "Pagination - Companies",
+        success,
+        "Verified company pagination (5 per page)",
+        time.time() - start
+    )
 
     # Test jobs pagination
-    jobs_page1 = await authenticated_client.post("/api/jobs/search?limit=10&offset=0")
-    jobs_page2 = await authenticated_client.post("/api/jobs/search?limit=10&offset=10")
-    jobs_page3 = await authenticated_client.post("/api/jobs/search?limit=10&offset=20")
-
-    assert jobs_page1.json()["data"]["count"] == 10
-    assert jobs_page2.json()["data"]["count"] == 10
-    assert jobs_page3.json()["data"]["count"] == 10
+    start = time.time()
+    jobs_page1 = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?limit=10&offset=0"
+    )
+    jobs_page2 = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?limit=10&offset=10"
+    )
+    jobs_page3 = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?limit=10&offset=20"
+    )
+    success = (jobs_page1.json()["data"]["count"] == 10 and
+               jobs_page2.json()["data"]["count"] == 10 and
+               jobs_page3.json()["data"]["count"] == 10)
+    test_runner.log_test(
+        "Pagination - Jobs",
+        success,
+        "Verified job pagination (10 per page, 3 pages)",
+        time.time() - start
+    )

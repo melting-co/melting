@@ -30,76 +30,13 @@ from melting.core.dao import users_dao
 from melting.core.dao.models import User
 
 
-class ProgressBarPlugin:
-    """
-    Pytest plugin for DataLinx-style progress bar display.
-    Works with pytest -q mode to show grouped dots.
-    """
-
-    def __init__(self):
-        self.total_tests = 0
-        self.passed = 0
-        self.failed = 0
-        self.skipped = 0
-        self.module_count = 0
-        self.e2e_count = 0
-
-    def pytest_collection_modifyitems(self, items):
-        """Called after test collection - reorder to run module tests first"""
-        self.total_tests = len(items)
-
-        # Separate module and e2e tests
-        module_tests = [item for item in items if '/module/' in str(item.fspath)]
-        e2e_tests = [item for item in items if '/e2e/' in str(item.fspath)]
-
-        self.module_count = len(module_tests)
-        self.e2e_count = len(e2e_tests)
-
-        # Reorder: module tests first, then e2e tests
-        items[:] = module_tests + e2e_tests
-
-    def pytest_runtest_logreport(self, report):
-        """Track test results"""
-        if report.when == 'call':
-            if report.passed:
-                self.passed += 1
-            elif report.failed:
-                self.failed += 1
-            elif report.skipped:
-                self.skipped += 1
-
-    def pytest_sessionfinish(self, session, exitstatus):
-        """Print progress bar after pytest's summary"""
-        if self.total_tests > 0:
-            progress = 100.0
-            bar_length = 40
-            bar = '█' * bar_length
-
-            # Build status string
-            status_parts = [f"✓{self.passed}"]
-            if self.failed > 0:
-                status_parts.append(f"✗{self.failed}")
-            if self.skipped > 0:
-                status_parts.append(f"S{self.skipped}")
-            status_str = " ".join(status_parts)
-
-            # Print progress bar before pytest's summary
-            print(f"\n[{bar}] {progress:5.1f}% | {status_str}")
-
-
 def pytest_configure(config):
-    """Register the progress bar plugin"""
-    config.pluginmanager.register(ProgressBarPlugin(), "progress_bar")
-
-
-def pytest_addoption(parser):
-    """Add custom command line options"""
-    parser.addoption(
-        "--no-progress",
-        action="store_true",
-        default=False,
-        help="Disable progress bar (show full test output)"
-    )
+    """Configure test environment"""
+    # Detect if pytest capture is disabled (-s flag)
+    # When -s is used (via --test-output in run_tests.sh), test_runner will show detailed output
+    # Otherwise, output is suppressed to keep test output clean
+    capture_disabled = config.getoption("capture", "fd") == "no"
+    os.environ["TEST_OUTPUT_MODE"] = "1" if capture_disabled else "0"
 
 
 @pytest.fixture(autouse=True)
@@ -202,3 +139,93 @@ async def authenticated_client(auth_token: str) -> AsyncGenerator[httpx.AsyncCli
         headers={"Authorization": f"Bearer {auth_token}"}
     ) as client:
         yield client
+
+
+@pytest.fixture(scope="session")
+async def test_runner_session():
+    """
+    Session-scoped test runner with pre-configured environment (DataLinx pattern).
+
+    Setup runs ONCE at start of test session, then reused by all tests.
+    Much faster than per-test setup.
+
+    Creates:
+    - 1 base company (TestCo Base)
+    - 4 base jobs (Backend, Frontend, Full Stack, DevOps)
+    - 3 base contacts (Alice, Bob, Carol)
+
+    These resources are reused across tests via the restore pattern.
+
+    Note: This fixture ensures testuser exists before attempting login.
+    """
+    from tests.e2e.test_runner import E2ETestRunner
+    from melting.core.auth.auth_manager import auth_manager
+    from melting.core.exceptions import ValidationException
+
+    # Ensure test user exists (session-level, not dependent on function-scoped fixture)
+    try:
+        await auth_manager.register_user(
+            username="testuser",
+            email="test@example.com",
+            password="testpass123"
+        )
+    except ValidationException:
+        # User already exists, that's fine
+        pass
+
+    base_url = os.getenv("TEST_BASE_URL", "http://localhost:8001")
+
+    # Create authenticated client for setup
+    # Get auth token via HTTP API
+    async with httpx.AsyncClient(base_url=base_url) as client:
+        response = await client.post(
+            "/api/auth/login",
+            json={
+                "username": "testuser",
+                "password": "testpass123"
+            }
+        )
+        assert response.status_code == 200
+        auth_token = response.json()["data"]["token"]
+
+    # Create session-level authenticated client
+    async with httpx.AsyncClient(
+        base_url=base_url,
+        headers={"Authorization": f"Bearer {auth_token}"}
+    ) as session_client:
+        runner = E2ETestRunner(session_client, base_url)
+        await runner.setup_base_environment()
+        yield runner
+
+
+@pytest.fixture
+async def test_runner(test_runner_session, authenticated_client):
+    """
+    Function-scoped test runner (one per test) - DataLinx pattern.
+
+    Reuses session environment but provides isolation via restore pattern.
+    Each test gets a fresh test runner with:
+    - Access to pre-configured resources (company, jobs, contacts)
+    - Restored job state (all jobs active)
+    - Fresh timer
+
+    Usage:
+        async def test_feature(test_runner):
+            # Use pre-configured resources
+            company_id = test_runner.base_company_id
+            job_id = test_runner.base_jobs[0]
+
+            # Test the feature...
+            response = await test_runner.authenticated_client.post(...)
+    """
+    # Copy session data to function-scoped runner
+    # This allows each test to use its own authenticated_client
+    test_runner_session.authenticated_client = authenticated_client
+
+    # Restore to known state before each test
+    await test_runner_session.restore_base_jobs()
+
+    # Reset timer
+    test_runner_session.start_test_timer()
+
+    return test_runner_session

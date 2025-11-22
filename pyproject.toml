@@ -1,0 +1,138 @@
+# Melting.io Python Project Configuration
+# Following DataLinx's minimal, pragmatic approach
+
+[build-system]
+requires = ["setuptools", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "melting"
+version = "0.1.0"
+description = "AI-powered job search automation platform"
+requires-python = ">=3.12"
+
+dependencies = [
+    # Core Framework
+    "fastapi>=0.100.0",
+    "uvicorn[standard]>=0.23.0",
+    "fastmcp>=2.12.0,<3.0",
+
+    # Authentication
+    "PyJWT>=2.8.0",
+    "bcrypt>=4.1.0",
+
+    # Rate Limiting
+    "slowapi>=0.1.9",
+
+    # AI/ML
+    "openai>=1.0.0",
+    "langchain==0.3.27",
+    "langchain-community>=0.3.0",
+    "langchain-core>=0.3.0",
+    "langsmith==0.4.14",
+    "tiktoken>=0.11.0",
+
+    # Database
+    "psycopg2-binary>=2.9.0",
+    "asyncpg>=0.28.0",
+    "sqlparse>=0.4.0",
+    "sqlglot>=27.0.0",
+
+    # Celery
+    "celery[sqlalchemy]>=5.3.0",
+    "kombu>=5.3.0",
+
+    # File System
+    "aiopath>=0.6.0",
+
+    # HTTP/Web
+    "httpx>=0.27.0",
+    "aiohttp>=3.9.0",
+    "requests>=2.31.0",
+    "starlette>=0.27.0",
+    "asgiref>=3.7.0",
+
+    # Web Scraping
+    "playwright>=1.40.0",
+    "beautifulsoup4>=4.12.0",
+    "lxml>=4.9.0",
+    "html2text>=2020.1.16",
+
+    # Data Processing
+    "pydantic>=2.5.0",
+    "email-validator>=2.0.0",
+    "ulid-py>=1.1.0",
+    "python-slugify>=8.0.0",
+    "python-dateutil>=2.8.0",
+
+    # SSO/OAuth
+    "authlib>=1.2.0",
+    "python3-saml>=1.15.0",
+
+    # Caching
+    "redis>=5.0.0",
+
+    # Logging
+    "concurrent-log-handler>=0.9.0",
+
+    # Utilities
+    "python-dotenv>=1.0.0",
+    "pyyaml>=6.0",
+    "websockets>=11.0.0",
+    "aiofiles>=23.0.0",
+    "PyMuPDF>=1.26.0",
+    "rich>=13.9.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.3",
+    "pytest-asyncio>=0.21.1",
+    "pytest-xdist>=3.0.0",
+    "pytest-cov>=4.1.0",
+    "faker>=20.1.0",
+    "vcrpy>=6.0.0",
+    "ruff>=0.1.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+markers = [
+    "unit: Unit tests (fast, isolated)",
+    "integration: Integration tests (database, multiple components)",
+    "e2e: End-to-end tests (full API, requires running server)",
+    "slow: Slow running tests",
+]
+
+# Silence noisy third-party warnings as needed
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+# Keep it simple like DataLinx
+exclude = [
+    "tests",
+    "tests/**",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    "htmlcov",
+    "dist",
+    "build",
+    "*.egg-info",
+]
+src = ["src"]
+target-version = "py312"
+
+# Optional: Basic linting - keep minimal, add rules when needed
+[tool.ruff.lint]
+select = ["E", "F", "I"]  # Errors, pyflakes, import sorting
+ignore = ["E501"]  # Line too long
+
+# Per-file ignores (only add when necessary)
+[tool.ruff.lint.per-file-ignores]
+"src/melting/api/servers/main.py" = ["E402"]  # Late imports for initialization order

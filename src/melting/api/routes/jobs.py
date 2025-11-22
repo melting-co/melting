@@ -1,12 +1,14 @@
 """API routes for jobs"""
-from fastapi import APIRouter, Query, Depends
-from pydantic import BaseModel
-from typing import Optional, List, Dict, Any
 from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
+
+from melting.core.auth.request_context import RequestContext
+from melting.core.auth.user_context import get_current_user
 from melting.core.jobs import get_job_manager
 from melting.core.response_handler import handle_exceptions
-from melting.core.auth.user_context import get_current_user
-from melting.core.auth.request_context import RequestContext
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 

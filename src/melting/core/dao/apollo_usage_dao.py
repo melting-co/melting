@@ -1,12 +1,11 @@
 """
 Apollo Usage DAO - Data access for Apollo API credit tracking
 """
-from typing import Dict, Any, List, Optional
-from datetime import datetime
-from melting.core.dao.base_dao import BaseDAO
-from melting.core.exceptions import SystemOperationException
-from melting.core.common.jsonb_utils import dict_to_jsonb, jsonb_to_dict
+from typing import Any, Dict, List
+
 from melting.core.common.datetime_utils import strptime_with_fallback
+from melting.core.common.jsonb_utils import dict_to_jsonb, jsonb_to_dict
+from melting.core.dao.base_dao import BaseDAO
 
 
 class ApolloUsageDAO(BaseDAO):

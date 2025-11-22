@@ -47,16 +47,22 @@ show_usage() {
     echo "  --test TEST_NAME     Run specific test (e.g., test_auth_manager:test_login)"
     echo "  --coverage           Generate coverage report"
     echo "  --verbose            Show detailed output"
+    echo "  --info-logs          Show INFO level logs (API calls, DB queries)"
+    echo "  --test-output        Show test print output (disable capture)"
     echo "  --rerecord           Re-record VCR cassettes (for E2E tests)"
     echo "  --help               Show this help message"
+    echo ""
+    echo "Debugging:"
+    echo "  For debugging failures, ALWAYS use both flags:"
+    echo "  $0 --test test_name:function --info-logs --test-output"
     echo ""
     echo "Examples:"
     echo "  $0                                    Run all tests"
     echo "  $0 --module                           Run module tests only"
     echo "  $0 --e2e                              Run E2E tests only"
-    echo "  $0 --e2e --rerecord                   Re-record E2E cassettes"
     echo "  $0 --test test_auth_manager           Run specific test file"
     echo "  $0 --test test_auth_manager:test_login  Run specific test"
+    echo "  $0 --info-logs --test-output          Run with full debug output"
     echo "  $0 --coverage                         Run with coverage report"
     echo ""
 }
@@ -71,6 +77,8 @@ E2E_SERVER_REQUIRED=false
 TEST_SERVER_PORT=8001
 TEST_SERVER_PID=""
 START_TEST_SERVER=false
+INFO_LOGS=false
+TEST_OUTPUT=false
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -94,6 +102,14 @@ while [[ $# -gt 0 ]]; do
             ;;
         --verbose|-v)
             VERBOSE=true
+            shift
+            ;;
+        --info-logs)
+            INFO_LOGS=true
+            shift
+            ;;
+        --test-output)
+            TEST_OUTPUT=true
             shift
             ;;
         --rerecord)
@@ -125,7 +141,14 @@ fi
 # Using same database as dev (DataLinx pattern: data isolation via user/company IDs)
 export DATABASE_URL="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/melting_db"
 export ENVIRONMENT="test"
-export LOG_LEVEL="ERROR"  # Quiet logs during tests
+
+# Set log level based on --info-logs flag
+if [ "$INFO_LOGS" = true ]; then
+    export LOG_LEVEL="INFO"
+    print_info "INFO level logging enabled"
+else
+    export LOG_LEVEL="ERROR"  # Quiet logs during tests
+fi
 
 # Set VCR record mode
 if [ "$RERECORD" = true ]; then
@@ -225,6 +248,12 @@ if [ "$VERBOSE" = true ]; then
     PYTEST_ARGS="$PYTEST_ARGS --tb=long"
 fi
 
+# Add test output flag (disable capture)
+if [ "$TEST_OUTPUT" = true ]; then
+    PYTEST_ARGS="$PYTEST_ARGS -s"
+    print_info "Test output mode enabled (capture disabled)"
+fi
+
 # Add coverage
 if [ "$COVERAGE" = true ]; then
     PYTEST_ARGS="$PYTEST_ARGS --cov=melting --cov-report=term-missing --cov-report=html"
@@ -256,7 +285,10 @@ if [ -n "$SPECIFIC_TEST" ]; then
     if [ -n "$TEST_DIR" ]; then
         if [[ "$SPECIFIC_TEST" == *":"* ]]; then
             # Full test path with function (e.g., test_auth_manager:test_login)
-            PYTEST_ARGS="$PYTEST_ARGS $TEST_DIR/$SPECIFIC_TEST.py"
+            # Split on colon: file_part:function_part -> file_part.py::function_part
+            TEST_FILE="${SPECIFIC_TEST%%:*}"
+            TEST_FUNCTION="${SPECIFIC_TEST#*:}"
+            PYTEST_ARGS="$PYTEST_ARGS $TEST_DIR/$TEST_FILE.py::$TEST_FUNCTION"
         else
             # Just file name
             PYTEST_ARGS="$PYTEST_ARGS $TEST_DIR/$SPECIFIC_TEST.py"

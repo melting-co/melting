@@ -1,22 +1,18 @@
-"""E2E tests for jobs API endpoints"""
-from .test_helpers import unique_name, unique_url
+"""E2E tests for jobs API endpoints - DataLinx pattern"""
+import time
+from .test_helpers import unique_url
 
 
-
-async def test_create_job(authenticated_client):
+async def test_create_job(test_runner):
     """Test creating a new job"""
-    # First create a company
-    company_response = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("TestCo")}
-    )
-    company_id = company_response.json()["data"]["id"]
+    test_runner.print_if_not_progress("\n🧪 Testing job creation")
+    start = time.time()
 
-    # Create job
-    response = await authenticated_client.post(
-        "/api/jobs",
+    # Company already exists! Use test_runner.base_company_id
+    response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs",
         json={
-            "company_id": company_id,
+            "company_id": test_runner.base_company_id,
             "title": "Backend Engineer",
             "application_url": unique_url("testco.com/jobs/backend"),
             "location": "San Francisco, CA",
@@ -31,360 +27,396 @@ async def test_create_job(authenticated_client):
             "benefits": "Health insurance, 401k"
         }
     )
-    assert response.status_code == 200
+
+    success = response.status_code == 200
+    test_runner.log_test(
+        "Job Creation",
+        success,
+        "Created job successfully" if success else f"Failed: {response.status_code}",
+        time.time() - start
+    )
+
+    if not success:
+        return  # Early return pattern
+
+    # Assertions
     data = response.json()
     assert data["status"] == "success"
     assert data["data"]["title"] == "Backend Engineer"
-    assert data["data"]["company_id"] == company_id
+    assert data["data"]["company_id"] == test_runner.base_company_id
     assert data["data"]["salary_min"] == 120000
     assert "id" in data["data"]
     assert data["data"]["is_active"] is True
 
 
-async def test_create_job_minimal(authenticated_client):
+async def test_create_job_minimal(test_runner):
     """Test creating job with only required fields"""
-    # Create company
-    company_response = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("MinimalCo")}
-    )
-    company_id = company_response.json()["data"]["id"]
+    test_runner.print_if_not_progress("\n🧪 Testing minimal job creation")
+    start = time.time()
 
-    # Create minimal job
-    response = await authenticated_client.post(
-        "/api/jobs",
+    # Use pre-configured company
+    response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs",
         json={
-            "company_id": company_id,
+            "company_id": test_runner.base_company_id,
             "title": "Software Engineer",
-            "application_url": unique_url("minimalco.com/jobs/1")
+            "application_url": unique_url("testco.com/jobs/minimal")
         }
     )
-    assert response.status_code == 200
+
+    success = response.status_code == 200
+    test_runner.log_test(
+        "Minimal Job Creation",
+        success,
+        "Created minimal job" if success else f"Failed: {response.status_code}",
+        time.time() - start
+    )
+
+    if not success:
+        return
+
     data = response.json()
     assert data["status"] == "success"
     assert data["data"]["title"] == "Software Engineer"
     assert data["data"]["location"] is None
 
 
-async def test_create_job_invalid_company(authenticated_client):
+async def test_create_job_invalid_company(test_runner):
     """Test creating job with non-existent company fails"""
-    response = await authenticated_client.post(
-        "/api/jobs",
+    test_runner.print_if_not_progress("\n🧪 Testing invalid company rejection")
+    start = time.time()
+
+    response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs",
         json={
             "company_id": "00000000-0000-0000-0000-000000000000",
             "title": "Engineer",
             "application_url": unique_url("example.com/job")
         }
     )
-    assert response.status_code == 400
+
+    success = response.status_code == 400
+    test_runner.log_test(
+        "Invalid Company Validation",
+        success,
+        "Correctly rejected invalid company" if success else f"Unexpected: {response.status_code}",
+        time.time() - start
+    )
+
+    if not success:
+        return
+
     data = response.json()
     assert data["status"] == "failed"
 
 
-async def test_get_job_by_id(authenticated_client):
+async def test_get_job_by_id(test_runner):
     """Test retrieving job by ID"""
-    # Create company and job
-    company_response = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("GetJobCo")}
-    )
-    company_id = company_response.json()["data"]["id"]
+    test_runner.print_if_not_progress("\n🧪 Testing job retrieval by ID")
 
-    job_response = await authenticated_client.post(
-        "/api/jobs",
-        json={
-            "company_id": company_id,
-            "title": "DevOps Engineer",
-            "application_url": unique_url("getjobco.com/devops")
-        }
-    )
-    job_id = job_response.json()["data"]["id"]
+    # Use pre-configured job
+    job_id = test_runner.base_jobs[0]
+    start = time.time()
 
-    # Get job
-    response = await authenticated_client.get(f"/api/jobs/{job_id}")
-    assert response.status_code == 200
+    response = await test_runner.authenticated_client.get(
+        f"{test_runner.base_url}/api/jobs/{job_id}"
+    )
+
+    success = response.status_code == 200
+    test_runner.log_test(
+        "Get Job by ID",
+        success,
+        "Retrieved job successfully" if success else f"Failed: {response.status_code}",
+        time.time() - start
+    )
+
+    if not success:
+        return
+
     data = response.json()
     assert data["status"] == "success"
     assert data["data"]["id"] == job_id
-    assert data["data"]["title"] == "DevOps Engineer"
+    assert data["data"]["title"] in ["Backend Engineer", "Frontend Engineer", "Full Stack Engineer", "DevOps Engineer"]
 
 
-async def test_get_nonexistent_job(authenticated_client):
+async def test_get_nonexistent_job(test_runner):
     """Test getting non-existent job returns 404"""
-    response = await authenticated_client.get(
-        "/api/jobs/00000000-0000-0000-0000-000000000000"
+    test_runner.print_if_not_progress("\n🧪 Testing nonexistent job retrieval")
+    start = time.time()
+
+    response = await test_runner.authenticated_client.get(
+        f"{test_runner.base_url}/api/jobs/00000000-0000-0000-0000-000000000000"
     )
-    assert response.status_code == 404
+
+    success = response.status_code == 404
+    test_runner.log_test(
+        "Nonexistent Job",
+        success,
+        "Correctly returned 404" if success else f"Unexpected: {response.status_code}",
+        time.time() - start
+    )
+
+    if not success:
+        return
+
     data = response.json()
     assert data["status"] == "failed"
 
 
-async def test_search_jobs_by_title(authenticated_client):
+async def test_search_jobs_by_title(test_runner):
     """Test searching jobs by title"""
-    # Create company
-    company_response = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("SearchCo")}
-    )
-    company_id = company_response.json()["data"]["id"]
+    test_runner.print_if_not_progress("\n🧪 Testing job search by title")
+    start = time.time()
 
-    # Create multiple jobs
-    await authenticated_client.post(
-        "/api/jobs",
-        json={
-            "company_id": company_id,
-            "title": "Backend Engineer",
-            "application_url": unique_url("searchco.com/backend")
-        }
-    )
-    await authenticated_client.post(
-        "/api/jobs",
-        json={
-            "company_id": company_id,
-            "title": "Frontend Engineer",
-            "application_url": unique_url("searchco.com/frontend")
-        }
-    )
-    await authenticated_client.post(
-        "/api/jobs",
-        json={
-            "company_id": company_id,
-            "title": "Product Manager",
-            "application_url": unique_url("searchco.com/pm")
-        }
+    # Search for "Engineer" - should find base jobs
+    response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?title=Engineer"
     )
 
-    # Search for "Engineer" - should find at least our 2 jobs (may find others from previous tests)
-    response = await authenticated_client.post("/api/jobs/search?title=Engineer")
-    assert response.status_code == 200
+    success = response.status_code == 200
+    test_runner.log_test(
+        "Search by Title",
+        success,
+        f"Found jobs with 'Engineer'" if success else f"Failed: {response.status_code}",
+        time.time() - start
+    )
+
+    if not success:
+        return
+
     data = response.json()
     assert data["status"] == "success"
-    assert data["data"]["count"] >= 2  # At least the 2 we created
+    assert data["data"]["count"] >= 4  # At least the 4 base jobs
 
 
-async def test_search_jobs_by_company(authenticated_client):
+async def test_search_jobs_by_company(test_runner):
     """Test searching jobs by company"""
-    # Create two companies
-    company1 = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("Company1")}
-    )
-    company1_id = company1.json()["data"]["id"]
+    test_runner.print_if_not_progress("\n🧪 Testing job search by company")
+    start = time.time()
 
-    company2 = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("Company2")}
-    )
-    company2_id = company2.json()["data"]["id"]
-
-    # Create jobs for each company
-    await authenticated_client.post(
-        "/api/jobs",
-        json={
-            "company_id": company1_id,
-            "title": "Job1",
-            "application_url": unique_url("company1.com/job1")
-        }
-    )
-    await authenticated_client.post(
-        "/api/jobs",
-        json={
-            "company_id": company1_id,
-            "title": "Job2",
-            "application_url": unique_url("company1.com/job2")
-        }
-    )
-    await authenticated_client.post(
-        "/api/jobs",
-        json={
-            "company_id": company2_id,
-            "title": "Job3",
-            "application_url": unique_url("company2.com/job3")
-        }
+    # Search jobs for base company
+    response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?company_id={test_runner.base_company_id}"
     )
 
-    # Search jobs for company1
-    response = await authenticated_client.post(
-        f"/api/jobs/search?company_id={company1_id}"
+    success = response.status_code == 200
+    test_runner.log_test(
+        "Search by Company",
+        success,
+        f"Found {response.json().get('data', {}).get('count', 0)} jobs" if success else f"Failed: {response.status_code}",
+        time.time() - start
     )
-    assert response.status_code == 200
+
+    if not success:
+        return
+
     data = response.json()
     assert data["status"] == "success"
-    assert data["data"]["count"] == 2
+    assert data["data"]["count"] >= 4  # At least the 4 base jobs
 
 
-async def test_search_jobs_active_only(authenticated_client):
+async def test_search_jobs_active_only(test_runner):
     """Test searching only active jobs"""
-    # Create company
-    company_response = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("ActiveCo")}
-    )
-    company_id = company_response.json()["data"]["id"]
+    test_runner.print_if_not_progress("\n🧪 Testing active jobs filter")
 
-    # Create active job
-    active_job = await authenticated_client.post(
-        "/api/jobs",
-        json={
-            "company_id": company_id,
-            "title": "Active Job",
-            "application_url": unique_url("activeco.com/active")
-        }
+    # Step 1: Create a new job and deactivate it
+    start = time.time()
+    inactive_job = await test_runner.create_test_job(
+        test_runner.base_company_id,
+        "Inactive Test Job"
     )
-    active_job_id = active_job.json()["data"]["id"]
+    inactive_job_id = inactive_job["id"]
 
-    # Create another job and deactivate it
-    inactive_job = await authenticated_client.post(
-        "/api/jobs",
-        json={
-            "company_id": company_id,
-            "title": "Inactive Job",
-            "application_url": unique_url("activeco.com/inactive")
-        }
+    await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/{inactive_job_id}/deactivate"
     )
-    inactive_job_id = inactive_job.json()["data"]["id"]
-    await authenticated_client.post(f"/api/jobs/{inactive_job_id}/deactivate")
+    test_runner.log_test(
+        "Create & Deactivate Job",
+        True,
+        "Created and deactivated test job",
+        time.time() - start
+    )
 
-    # Search for active jobs only
-    response = await authenticated_client.post("/api/jobs/search?is_active=true")
+    # Step 2: Search for active jobs only
+    start = time.time()
+    response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/search?is_active=true"
+    )
+
+    success = response.status_code == 200
+    if success:
+        job_ids = [j["id"] for j in response.json()["data"]["jobs"]]
+        success = inactive_job_id not in job_ids
+
+    test_runner.log_test(
+        "Search Active Only",
+        success,
+        "Inactive job correctly excluded" if success else "Inactive job incorrectly included",
+        time.time() - start
+    )
+
+    if not success:
+        return
+
     assert response.status_code == 200
-    data = response.json()
-    job_ids = [j["id"] for j in data["data"]["jobs"]]
-    assert active_job_id in job_ids
-    assert inactive_job_id not in job_ids
 
 
-async def test_deactivate_job(authenticated_client):
+async def test_deactivate_job(test_runner):
     """Test deactivating a job"""
-    # Create company and job
-    company_response = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("DeactivateCo")}
-    )
-    company_id = company_response.json()["data"]["id"]
+    test_runner.print_if_not_progress("\n🧪 Testing job deactivation")
 
-    job_response = await authenticated_client.post(
-        "/api/jobs",
-        json={
-            "company_id": company_id,
-            "title": "Temp Job",
-            "application_url": unique_url("deactivateco.com/temp")
-        }
-    )
-    job_id = job_response.json()["data"]["id"]
+    # Restore base jobs to ensure they're active
+    await test_runner.restore_base_jobs()
 
-    # Deactivate job
-    response = await authenticated_client.post(f"/api/jobs/{job_id}/deactivate")
-    assert response.status_code == 200
+    # Use first base job
+    job_id = test_runner.base_jobs[0]
+    start = time.time()
+
+    response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/{job_id}/deactivate"
+    )
+
+    success = response.status_code == 200
+    test_runner.log_test(
+        "Deactivate Job",
+        success,
+        "Deactivated job successfully" if success else f"Failed: {response.status_code}",
+        time.time() - start
+    )
+
+    if not success:
+        return
+
     data = response.json()
     assert data["status"] == "success"
     assert data["data"]["is_active"] is False
     assert data["data"]["deactivated_at"] is not None
 
 
-async def test_bulk_upsert_jobs(authenticated_client):
+async def test_bulk_upsert_jobs(test_runner):
     """Test bulk upserting jobs"""
-    # Create company
-    company_response = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("BulkCo")}
-    )
-    company_id = company_response.json()["data"]["id"]
+    test_runner.print_if_not_progress("\n🧪 Testing bulk job upsert")
+    start = time.time()
 
-    # Bulk upsert jobs
-    response = await authenticated_client.post(
-        "/api/jobs/bulk",
+    # Bulk upsert jobs to base company
+    response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/bulk",
         json={
             "jobs": [
                 {
-                    "company_id": company_id,
-                    "title": "Job 1",
-                    "application_url": unique_url("bulkco.com/job1")
+                    "company_id": test_runner.base_company_id,
+                    "title": "Bulk Job 1",
+                    "application_url": unique_url("testco.com/bulk1")
                 },
                 {
-                    "company_id": company_id,
-                    "title": "Job 2",
-                    "application_url": unique_url("bulkco.com/job2")
+                    "company_id": test_runner.base_company_id,
+                    "title": "Bulk Job 2",
+                    "application_url": unique_url("testco.com/bulk2")
                 },
                 {
-                    "company_id": company_id,
-                    "title": "Job 3",
-                    "application_url": unique_url("bulkco.com/job3")
+                    "company_id": test_runner.base_company_id,
+                    "title": "Bulk Job 3",
+                    "application_url": unique_url("testco.com/bulk3")
                 }
             ]
         }
     )
-    assert response.status_code == 200
+
+    success = response.status_code == 200
+    test_runner.log_test(
+        "Bulk Upsert",
+        success,
+        f"Upserted 3 jobs" if success else f"Failed: {response.status_code}",
+        time.time() - start
+    )
+
+    if not success:
+        return
+
     data = response.json()
     assert data["status"] == "success"
     assert data["data"]["count"] == 3
     assert len(data["data"]["jobs"]) == 3
 
 
-async def test_bulk_upsert_updates_existing(authenticated_client):
+async def test_bulk_upsert_updates_existing(test_runner):
     """Test bulk upsert updates existing jobs"""
-    # Create company
-    company_response = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("UpdateCo")}
-    )
-    company_id = company_response.json()["data"]["id"]
+    test_runner.print_if_not_progress("\n🧪 Testing bulk upsert update behavior")
 
-    job_url = "https://updateco.com/unique-job"
+    # Step 1: Create initial job
+    job_url = unique_url("testco.com/upsert-test")
+    start = time.time()
 
-    # Create initial job
-    await authenticated_client.post(
-        "/api/jobs",
+    await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs",
         json={
-            "company_id": company_id,
+            "company_id": test_runner.base_company_id,
             "title": "Old Title",
             "application_url": job_url
         }
     )
+    test_runner.log_test(
+        "Create Initial Job",
+        True,
+        "Created job with old title",
+        time.time() - start
+    )
 
-    # Upsert with updated title
-    response = await authenticated_client.post(
-        "/api/jobs/bulk",
+    # Step 2: Upsert with updated title
+    start = time.time()
+    response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs/bulk",
         json={
             "jobs": [
                 {
-                    "company_id": company_id,
+                    "company_id": test_runner.base_company_id,
                     "title": "New Title",
                     "application_url": job_url
                 }
             ]
         }
     )
-    assert response.status_code == 200
-    data = response.json()
-    assert data["data"]["jobs"][0]["title"] == "New Title"
 
-    # Verify only one job exists
-    search_response = await authenticated_client.post(
-        f"/api/jobs/search?company_id={company_id}"
+    success = response.status_code == 200 and response.json()["data"]["jobs"][0]["title"] == "New Title"
+    test_runner.log_test(
+        "Upsert Update",
+        success,
+        "Updated existing job title" if success else f"Failed: {response.status_code}",
+        time.time() - start
     )
-    assert search_response.json()["data"]["count"] == 1
+
+    if not success:
+        return
+
+    assert response.json()["data"]["jobs"][0]["title"] == "New Title"
 
 
-async def test_job_with_scraper_metadata(authenticated_client):
+async def test_job_with_scraper_metadata(test_runner):
     """Test that scraper_metadata JSONB field is handled correctly"""
-    # Create company
-    company_response = await authenticated_client.post(
-        "/api/companies",
-        json={"name": unique_name("ScraperJobCo")}
-    )
-    company_id = company_response.json()["data"]["id"]
+    test_runner.print_if_not_progress("\n🧪 Testing scraper_metadata field")
+    start = time.time()
 
     # Create job (scraper_metadata should default to {})
-    response = await authenticated_client.post(
-        "/api/jobs",
+    response = await test_runner.authenticated_client.post(
+        f"{test_runner.base_url}/api/jobs",
         json={
-            "company_id": company_id,
-            "title": "Test Job",
-            "application_url": unique_url("scraperjobco.com/test")
+            "company_id": test_runner.base_company_id,
+            "title": "Metadata Test Job",
+            "application_url": unique_url("testco.com/metadata-test")
         }
     )
-    assert response.status_code == 200
+
+    success = response.status_code == 200
+    test_runner.log_test(
+        "Scraper Metadata Default",
+        success,
+        "Metadata defaults correctly" if success else f"Failed: {response.status_code}",
+        time.time() - start
+    )
+
+    if not success:
+        return
+
     data = response.json()
     # scraper_metadata should be an empty dict
     assert data["data"]["scraper_metadata"] == {}

@@ -6,9 +6,8 @@ It handles token extraction from Authorization headers and sets up the user cont
 """
 # noqa: SCANNER_IGNORE - Authentication requires careful exception handling for security
 
-import uuid
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional
+from typing import Optional
 
 import jwt
 from fastapi import status
@@ -23,7 +22,6 @@ from melting.core.common.logging import app_logger
 from melting.core.dao import users_dao
 from melting.core.exceptions import (
     AuthenticationException,
-    SystemOperationException,
 )
 
 # JWT Configuration

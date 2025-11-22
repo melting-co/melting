@@ -2,10 +2,12 @@
 Pydantic models for Melting.io
 These models provide type safety and automatic type conversion (e.g., UUID → str)
 """
-from pydantic import BaseModel, EmailStr, Field, field_validator
-from typing import Optional, Dict, Any, List
 from datetime import datetime
+from typing import Any, Dict, List, Optional
 from uuid import UUID
+
+from pydantic import BaseModel, Field, field_validator
+
 from melting.core.common.jsonb_utils import jsonb_to_dict
 
 

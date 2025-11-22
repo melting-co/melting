@@ -9,9 +9,9 @@ This is a UTILITY (not a manager) because it's a helper function
 used by company_manager, not a business logic orchestrator itself.
 """
 import re
+from typing import Dict, List, Optional
+
 import httpx
-import asyncio
-from typing import Dict, Optional, List
 
 from melting.core.common.logging import app_logger
 

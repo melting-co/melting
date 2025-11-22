@@ -1,11 +1,13 @@
 """API routes for companies"""
-from fastapi import APIRouter, Query, Depends
+from typing import Any, Dict, Optional
+
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from typing import Optional, Dict, Any
+
+from melting.core.auth.request_context import RequestContext
+from melting.core.auth.user_context import get_current_user
 from melting.core.companies import get_company_manager
 from melting.core.response_handler import handle_exceptions
-from melting.core.auth.user_context import get_current_user
-from melting.core.auth.request_context import RequestContext
 
 router = APIRouter(prefix="/api/companies", tags=["companies"])
 

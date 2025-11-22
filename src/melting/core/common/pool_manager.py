@@ -2,13 +2,14 @@
 Thread-aware database connection pool manager for Melting.io
 Based on DataLinx pattern - handles multiple event loops gracefully
 """
-import asyncpg
 import asyncio
-import threading
-from typing import Dict, Optional, Tuple
-from dataclasses import dataclass
 import os
 import ssl
+import threading
+from dataclasses import dataclass
+from typing import Dict, Optional, Tuple
+
+import asyncpg
 
 
 @dataclass
