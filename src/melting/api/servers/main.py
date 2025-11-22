@@ -129,9 +129,10 @@ app = FastAPI(
 #
 # Execution flow (request → response):
 # 1. CORS (outermost) - handles preflight, adds CORS headers
-# 2. JWT Auth - authenticates user, sets user context
-# 3. Request Logging (innermost) - logs authenticated requests with user info
-# 4. Routes - actual endpoint handlers
+# 2. JWT Auth - validates token (cheap!), sets request.state.user_id
+# 3. Global Rate Limiting - checks limits, uses user_id for 2x multiplier
+# 4. Request Logging (innermost) - logs authenticated requests with user info
+# 5. Routes - actual endpoint handlers
 # ============================================================================
 
 # ============================================================================
@@ -173,15 +174,20 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 # Add middleware in REVERSE order of desired execution
 # (Last added = First executed)
 
-# 3. Request Logging - innermost, runs first, logs authenticated requests
+# 4. Request Logging - innermost, runs fourth, logs authenticated requests
 app.add_middleware(RequestLoggingMiddleware)
 
-# 2. JWT Authentication - runs second, authenticates before logging
+# 3. Global Rate Limiting - runs third, uses user_id set by auth for 2x multiplier
+from melting.core.global_rate_limiter import GlobalRateLimitMiddleware
+
+app.add_middleware(GlobalRateLimitMiddleware)
+
+# 2. JWT Authentication - runs second, validates token and sets request.state.user_id
 from melting.core.auth.auth_middleware import JWTAuthMiddleware
 
 app.add_middleware(JWTAuthMiddleware)
 
-# 1. CORS - outermost, runs last, handles preflight requests
+# 1. CORS - outermost, runs first, handles preflight requests
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -193,26 +199,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-# ============================================================================
-# RATE LIMITING MIDDLEWARE (PREPARED BUT COMMENTED OUT)
-# ============================================================================
-# Uncomment this section when ready to enable rate limiting
-#
-# from slowapi import Limiter, _rate_limit_exceeded_handler
-# from slowapi.util import get_remote_address
-# from slowapi.errors import RateLimitExceeded
-#
-# limiter = Limiter(key_func=get_remote_address)
-# app.state.limiter = limiter
-# app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
-#
-# Example usage in routes:
-# @app.get("/api/endpoint")
-# @limiter.limit("5/minute")
-# async def endpoint(request: Request):
-#     return {"message": "success"}
 
 
 # ============================================================================
@@ -382,6 +368,29 @@ async def health():
         "service": "melting-io",
         "database": db_status,
         "environment": os.getenv("ENVIRONMENT", "development")
+    }
+
+
+@app.get("/api/test-rate-limit")
+async def test_rate_limit(request: Request):
+    """
+    Test endpoint for rate limiting verification.
+
+    Default limit: 100/min unauthenticated, 200/min authenticated
+
+    Test with:
+    for i in {1..150}; do curl http://localhost:8000/api/test-rate-limit; echo ""; done
+
+    Expected: First 100 succeed, then 429 responses
+    """
+    # Get user info if authenticated
+    user_id = getattr(request.state, 'user_id', None)
+
+    return {
+        "message": "Request allowed",
+        "authenticated": user_id is not None,
+        "user_id": str(user_id) if user_id else None,
+        "timestamp": time.time()
     }
 
 
