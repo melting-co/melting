@@ -48,8 +48,18 @@ async def find_domain(
         }
 
     Raises:
-        ValidationException: If all methods fail to find domain
+        ValidationException: If company_name is invalid or all methods fail to find domain
     """
+    # Validate input
+    if not company_name or not company_name.strip():
+        raise ValidationException("Company name cannot be empty")
+
+    if len(company_name) > 500:
+        raise ValidationException("Company name too long (max 500 characters)")
+
+    # Normalize company name
+    company_name = company_name.strip()
+
     result = {
         "domain": None,
         "source": None,
@@ -114,7 +124,17 @@ async def find_domain(
 
     # Step 4: All methods failed
     app_logger.warning(f"Could not find domain for {company_name} using any method")
+
+    # Build helpful error message based on which APIs were tried
+    attempted_methods = []
+    if result["api_calls_made"]["apollo"]:
+        attempted_methods.append("Apollo.io")
+    if result["api_calls_made"]["openai"]:
+        attempted_methods.append("OpenAI")
+
+    methods_str = " and ".join(attempted_methods) if attempted_methods else "available methods"
+
     raise ValidationException(
-        f"Could not find domain for {company_name}. "
-        "Please provide the company website manually."
+        f"Could not find domain for company '{company_name}' using {methods_str}. "
+        f"Please provide the company website URL manually or verify the company name is correct."
     )

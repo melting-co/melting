@@ -55,14 +55,18 @@ class ScrapingManager:
         company = await companies_dao.get_by_id(company_id)
 
         if not company:
-            raise ValidationException(f"Company not found: {company_id}")
+            raise ValidationException(
+                f"Company not found with ID '{company_id}'. "
+                f"Please verify the company exists in the database."
+            )
 
         job_board_urls = company.job_board_urls or {}
         greenhouse_url = job_board_urls.get('greenhouse')
 
         if not greenhouse_url:
             raise ValidationException(
-                f"Company '{company.name}' does not have a Greenhouse URL configured"
+                f"Company '{company.name}' (ID: {company_id}) does not have a Greenhouse URL configured. "
+                f"Please add a Greenhouse URL to the company record or use a different scraping method."
             )
 
         app_logger.info(f"Starting Greenhouse scrape for {company.name}: {greenhouse_url}")
@@ -75,7 +79,8 @@ class ScrapingManager:
             raise
         except Exception as e:
             raise SystemOperationException(
-                "Failed to fetch jobs from Greenhouse",
+                f"Failed to fetch jobs from Greenhouse for company '{company.name}' "
+                f"at {greenhouse_url} (page 1)",
                 e
             )
 
@@ -104,10 +109,24 @@ class ScrapingManager:
                 elif result == 'unchanged':
                     unchanged_jobs += 1
 
-            except Exception as e:
-                error_msg = f"Failed to process job {job_data.get('title', 'Unknown')}: {str(e)}"
-                app_logger.error(error_msg)
+            except ValidationException as e:
+                # Expected: Malformed job data - log and skip this specific job
+                error_msg = f"Skipping invalid job {job_data.get('title', 'Unknown')}: {str(e)}"
+                app_logger.warning(error_msg)
                 errors.append(error_msg)
+                continue  # OK to continue for this specific job
+
+            except SystemOperationException as e:
+                # Critical: Database/network failure - fail fast
+                app_logger.error(f"Critical error processing job: {e}")
+                raise  # Re-raise to fail the entire scrape
+
+            except Exception as e:
+                # Unknown error - treat as critical
+                raise SystemOperationException(
+                    f"Unexpected error processing job {job_data.get('title', 'Unknown')}",
+                    e
+                )
 
         # 4. Fetch and process remaining pages
         for page_num in range(2, total_pages + 1):
@@ -130,16 +149,40 @@ class ScrapingManager:
                         elif result == 'unchanged':
                             unchanged_jobs += 1
 
-                    except Exception as e:
-                        error_msg = f"Failed to process job {job_data.get('title', 'Unknown')}: {str(e)}"
-                        app_logger.error(error_msg)
+                    except ValidationException as e:
+                        # Expected: Malformed job data - log and skip this specific job
+                        error_msg = f"Skipping invalid job {job_data.get('title', 'Unknown')}: {str(e)}"
+                        app_logger.warning(error_msg)
                         errors.append(error_msg)
+                        continue  # OK to continue for this specific job
+
+                    except SystemOperationException as e:
+                        # Critical: Database/network failure - fail fast
+                        app_logger.error(f"Critical error processing job: {e}")
+                        raise  # Re-raise to fail the entire scrape
+
+                    except Exception as e:
+                        # Unknown error - treat as critical
+                        raise SystemOperationException(
+                            f"Unexpected error processing job {job_data.get('title', 'Unknown')}",
+                            e
+                        )
+
+            except ValidationException:
+                # Page fetch validation error (e.g., 404) - re-raise
+                raise
+
+            except SystemOperationException:
+                # Page fetch system error - re-raise
+                raise
 
             except Exception as e:
-                error_msg = f"Failed to fetch page {page_num}: {str(e)}"
-                app_logger.error(error_msg)
-                errors.append(error_msg)
-                # Continue to next page instead of failing completely
+                # Unexpected error fetching page - convert and re-raise
+                raise SystemOperationException(
+                    f"Failed to fetch page {page_num} from Greenhouse for company '{company.name}' "
+                    f"at {greenhouse_url}",
+                    e
+                )
 
         # 5. Log summary
         app_logger.info(
@@ -188,14 +231,18 @@ class ScrapingManager:
         company = await companies_dao.get_by_id(company_id)
 
         if not company:
-            raise ValidationException(f"Company not found: {company_id}")
+            raise ValidationException(
+                f"Company not found with ID '{company_id}'. "
+                f"Please verify the company exists in the database."
+            )
 
         job_board_urls = company.job_board_urls or {}
         ashby_url = job_board_urls.get('ashby')
 
         if not ashby_url:
             raise ValidationException(
-                f"Company '{company.name}' does not have an Ashby URL configured"
+                f"Company '{company.name}' (ID: {company_id}) does not have an Ashby URL configured. "
+                f"Please add an Ashby URL to the company record or use a different scraping method."
             )
 
         app_logger.info(f"Starting Ashby scrape for {company.name}: {ashby_url}")
@@ -208,7 +255,8 @@ class ScrapingManager:
             raise
         except Exception as e:
             raise SystemOperationException(
-                "Failed to fetch jobs from Ashby",
+                f"Failed to fetch jobs from Ashby for company '{company.name}' "
+                f"at {ashby_url}",
                 e
             )
 
@@ -240,10 +288,24 @@ class ScrapingManager:
                 elif result_status == 'unchanged':
                     unchanged_jobs += 1
 
-            except Exception as e:
-                error_msg = f"Failed to process job {job_data.get('title', 'Unknown')}: {str(e)}"
-                app_logger.error(error_msg)
+            except ValidationException as e:
+                # Expected: Malformed job data - log and skip this specific job
+                error_msg = f"Skipping invalid job {job_data.get('title', 'Unknown')}: {str(e)}"
+                app_logger.warning(error_msg)
                 errors.append(error_msg)
+                continue  # OK to continue for this specific job
+
+            except SystemOperationException as e:
+                # Critical: Database/network failure - fail fast
+                app_logger.error(f"Critical error processing job: {e}")
+                raise  # Re-raise to fail the entire scrape
+
+            except Exception as e:
+                # Unknown error - treat as critical
+                raise SystemOperationException(
+                    f"Unexpected error processing job {job_data.get('title', 'Unknown')}",
+                    e
+                )
 
         # 4. Log summary
         app_logger.info(
@@ -292,14 +354,18 @@ class ScrapingManager:
         company = await companies_dao.get_by_id(company_id)
 
         if not company:
-            raise ValidationException(f"Company not found: {company_id}")
+            raise ValidationException(
+                f"Company not found with ID '{company_id}'. "
+                f"Please verify the company exists in the database."
+            )
 
         job_board_urls = company.job_board_urls or {}
         lever_url = job_board_urls.get('lever')
 
         if not lever_url:
             raise ValidationException(
-                f"Company '{company.name}' does not have a Lever URL configured"
+                f"Company '{company.name}' (ID: {company_id}) does not have a Lever URL configured. "
+                f"Please add a Lever URL to the company record or use a different scraping method."
             )
 
         app_logger.info(f"Starting Lever scrape for {company.name}: {lever_url}")
@@ -312,7 +378,8 @@ class ScrapingManager:
             raise
         except Exception as e:
             raise SystemOperationException(
-                "Failed to fetch jobs from Lever",
+                f"Failed to fetch jobs from Lever for company '{company.name}' "
+                f"at {lever_url}",
                 e
             )
 
@@ -340,10 +407,24 @@ class ScrapingManager:
                 elif result_status == 'unchanged':
                     unchanged_jobs += 1
 
-            except Exception as e:
-                error_msg = f"Failed to process job {job_data.get('title', 'Unknown')}: {str(e)}"
-                app_logger.error(error_msg)
+            except ValidationException as e:
+                # Expected: Malformed job data - log and skip this specific job
+                error_msg = f"Skipping invalid job {job_data.get('title', 'Unknown')}: {str(e)}"
+                app_logger.warning(error_msg)
                 errors.append(error_msg)
+                continue  # OK to continue for this specific job
+
+            except SystemOperationException as e:
+                # Critical: Database/network failure - fail fast
+                app_logger.error(f"Critical error processing job: {e}")
+                raise  # Re-raise to fail the entire scrape
+
+            except Exception as e:
+                # Unknown error - treat as critical
+                raise SystemOperationException(
+                    f"Unexpected error processing job {job_data.get('title', 'Unknown')}",
+                    e
+                )
 
         # 4. Log summary
         app_logger.info(
@@ -395,11 +476,15 @@ class ScrapingManager:
         company = await companies_dao.get_by_id(company_id)
 
         if not company:
-            raise ValidationException(f"Company not found: {company_id}")
+            raise ValidationException(
+                f"Company not found with ID '{company_id}'. "
+                f"Please verify the company exists in the database."
+            )
 
         if not company.domain:
             raise ValidationException(
-                f"Company '{company.name}' does not have a domain configured"
+                f"Company '{company.name}' (ID: {company_id}) does not have a domain configured. "
+                f"Please add a domain to the company record or use a different scraping method."
             )
 
         app_logger.info(f"Starting in-house scrape for {company.name} ({company.domain})")
@@ -409,8 +494,9 @@ class ScrapingManager:
 
         if not career_url:
             raise ValidationException(
-                f"Could not find career page for {company.name}. "
-                f"Tried common patterns like /careers, /jobs, etc."
+                f"Could not find career page for {company.name} at domain '{company.domain}'. "
+                f"Tried common patterns like /careers, /jobs, etc. "
+                f"The company may not have a public career page, or it may be at a non-standard URL."
             )
 
         app_logger.info(f"Found career page for {company.name}: {career_url}")
@@ -423,7 +509,8 @@ class ScrapingManager:
             )
         except Exception as e:
             raise SystemOperationException(
-                "Failed to extract jobs from career page",
+                f"Failed to extract jobs from career page for company '{company.name}' "
+                f"at {career_url} using OpenAI",
                 e
             )
 
@@ -462,10 +549,24 @@ class ScrapingManager:
                 elif result == 'unchanged':
                     unchanged_jobs += 1
 
-            except Exception as e:
-                error_msg = f"Failed to process job {job_data.get('title', 'Unknown')}: {str(e)}"
-                app_logger.error(error_msg)
+            except ValidationException as e:
+                # Expected: Malformed job data - log and skip this specific job
+                error_msg = f"Skipping invalid job {job_data.get('title', 'Unknown')}: {str(e)}"
+                app_logger.warning(error_msg)
                 errors.append(error_msg)
+                continue  # OK to continue for this specific job
+
+            except SystemOperationException as e:
+                # Critical: Database/network failure - fail fast
+                app_logger.error(f"Critical error processing job: {e}")
+                raise  # Re-raise to fail the entire scrape
+
+            except Exception as e:
+                # Unknown error - treat as critical
+                raise SystemOperationException(
+                    f"Unexpected error processing job {job_data.get('title', 'Unknown')}",
+                    e
+                )
 
         # 5. Log summary
         app_logger.info(
@@ -491,7 +592,10 @@ class ScrapingManager:
             domain: Company domain (e.g., "stripe.com")
 
         Returns:
-            Career page URL if found, None otherwise
+            Career page URL if found, None if not found (but network is working)
+
+        Raises:
+            SystemOperationException: On unexpected errors
         """
         # Common career page URL patterns
         patterns = [
@@ -512,11 +616,30 @@ class ScrapingManager:
                     if response.status_code == 200:
                         app_logger.info(f"Found career page via pattern: {url}")
                         return url
-                except Exception:
-                    # URL doesn't exist or failed - try next pattern
-                    continue
 
-        # No career page found
+                except httpx.HTTPStatusError as e:
+                    # Expected: 404, 403, etc. - URL doesn't exist
+                    app_logger.debug(f"Career page not at {url}: HTTP {e.response.status_code}")
+                    continue  # Try next pattern
+
+                except httpx.ConnectError as e:
+                    # Connection failed - could be DNS failure or connection refused
+                    app_logger.warning(f"Connection failed for {url}: {e}")
+                    continue  # Try next pattern
+
+                except httpx.TimeoutException as e:
+                    # Timeout could indicate network issues
+                    app_logger.warning(f"Timeout fetching {url}: {e}")
+                    continue  # Try next pattern
+
+                except Exception as e:
+                    # Unexpected error - fail fast
+                    raise SystemOperationException(
+                        f"Unexpected error checking career page URL {url}",
+                        e
+                    )
+
+        # All patterns tried, none found - this is OK
         return None
 
     async def _upsert_job(
@@ -537,7 +660,21 @@ class ScrapingManager:
 
         Returns:
             'new', 'updated', or 'unchanged'
+
+        Raises:
+            ValidationException: If required fields are missing or invalid
         """
+        # Validate required inputs
+        if not company_id or not isinstance(company_id, str) or not company_id.strip():
+            raise ValidationException("company_id is required and must be a non-empty string")
+
+        # Validate job_data has required fields
+        if 'title' not in job_data or not job_data['title']:
+            raise ValidationException(f"Job data missing required field 'title': {job_data}")
+
+        if not isinstance(job_data['title'], str) or not job_data['title'].strip():
+            raise ValidationException(f"Job title must be a non-empty string: {job_data.get('title')}")
+
         # Extract external ID (in_house jobs may not have one)
         external_id = str(job_data.get('id', '')) if 'id' in job_data else None
 

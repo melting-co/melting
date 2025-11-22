@@ -163,10 +163,20 @@ class LeverClient:
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 raise ValidationException(
-                    f"Lever job board not found at {lever_url}. Please verify the URL is correct."
+                    f"Lever job board not found at {lever_url}. "
+                    f"Please verify the URL is correct and the job board still exists."
+                )
+            elif e.response.status_code == 429:
+                # Rate limited - provide clear message with retry-after if available
+                retry_after = e.response.headers.get('Retry-After', 'unknown')
+                raise SystemOperationException(
+                    f"Rate limited by Lever job board at {lever_url}. "
+                    f"Retry after {retry_after} seconds. "
+                    f"Consider reducing scraping frequency or adding delays between requests.",
+                    e
                 )
             raise SystemOperationException(
-                "HTTP error while fetching Lever jobs",
+                f"HTTP {e.response.status_code} error while fetching Lever jobs from {lever_url}",
                 e
             )
         except ValidationException:
@@ -175,7 +185,8 @@ class LeverClient:
             raise  # Re-raise system exceptions
         except Exception as e:
             raise SystemOperationException(
-                "Failed to fetch jobs from Lever",
+                f"Failed to fetch jobs from Lever at {lever_url}. "
+                f"The page structure may have changed or there was a parsing error.",
                 e
             )
 

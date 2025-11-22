@@ -78,7 +78,8 @@ class GreenhouseClient:
 
             if not match:
                 raise SystemOperationException(
-                    "Could not extract job data from Greenhouse page",
+                    f"Could not extract job data from Greenhouse page at {url}. "
+                    f"The page structure may have changed.",
                     None
                 )
 
@@ -100,20 +101,31 @@ class GreenhouseClient:
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 raise ValidationException(
-                    f"Greenhouse job board not found at {greenhouse_url}. Please verify the URL is correct."
+                    f"Greenhouse job board not found at {greenhouse_url}. "
+                    f"Please verify the URL is correct and the job board still exists."
+                )
+            elif e.response.status_code == 429:
+                # Rate limited - provide clear message with retry-after if available
+                retry_after = e.response.headers.get('Retry-After', 'unknown')
+                raise SystemOperationException(
+                    f"Rate limited by Greenhouse job board at {url}. "
+                    f"Retry after {retry_after} seconds. "
+                    f"Consider reducing scraping frequency or adding delays between requests.",
+                    e
                 )
             raise SystemOperationException(
-                "HTTP error while fetching Greenhouse jobs",
+                f"HTTP {e.response.status_code} error while fetching Greenhouse jobs from {url}",
                 e
             )
         except json.JSONDecodeError as e:
             raise SystemOperationException(
-                "Failed to parse Greenhouse job data",
+                f"Failed to parse Greenhouse job data from {url}. The page structure may have changed.",
                 e
             )
         except KeyError as e:
             raise SystemOperationException(
-                "Unexpected JSON structure in Greenhouse response",
+                f"Unexpected JSON structure in Greenhouse response from {url}. "
+                f"Missing expected key: {e}. The API structure may have changed.",
                 e
             )
         except ValidationException:
@@ -122,7 +134,7 @@ class GreenhouseClient:
             raise  # Re-raise our own exceptions
         except Exception as e:
             raise SystemOperationException(
-                "Unexpected error fetching Greenhouse jobs",
+                f"Unexpected error fetching Greenhouse jobs from {url} (page {page})",
                 e
             )
 

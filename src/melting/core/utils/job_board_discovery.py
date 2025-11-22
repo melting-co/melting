@@ -14,6 +14,7 @@ from typing import Dict, List, Optional
 import httpx
 
 from melting.core.common.logging import app_logger
+from melting.core.exceptions import ValidationException
 
 
 def _generate_company_slugs(company_name: str) -> List[str]:
@@ -78,7 +79,10 @@ async def _validate_url(url: str, timeout: float = 5.0) -> bool:
         timeout: Request timeout in seconds
 
     Returns:
-        True if URL returns 200/301/302, False otherwise
+        True if URL returns 200/301/302/403, False if 404 or doesn't exist
+
+    Note: Returns False for expected HTTP errors (404, 410, etc.) and network issues.
+          This is a best-effort check for pattern matching - failures are expected.
     """
     try:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
@@ -86,7 +90,28 @@ async def _validate_url(url: str, timeout: float = 5.0) -> bool:
             # Accept 200 OK, 301/302 redirects, 403 Forbidden (some sites block HEAD)
             # Greenhouse sometimes returns 403 for HEAD but works for GET
             return response.status_code in (200, 301, 302, 403)
-    except Exception:
+
+    except httpx.HTTPStatusError as e:
+        # Expected: 404, 410, etc. - URL doesn't exist
+        if e.response.status_code in (404, 410, 451):
+            app_logger.debug(f"URL validation failed for {url}: HTTP {e.response.status_code}")
+            return False
+        else:
+            # Unexpected HTTP error (500, 503, etc.) - might be temporary
+            # For job board discovery, treat as "URL might exist, can't confirm"
+            app_logger.warning(f"Unexpected HTTP status for {url}: {e.response.status_code}")
+            return False
+
+    except (httpx.ConnectError, httpx.TimeoutException) as e:
+        # Network issues - these are expected for pattern matching
+        # Log at debug level since we're trying multiple patterns
+        app_logger.debug(f"Network error validating {url}: {type(e).__name__}")
+        return False
+
+    except Exception as e:
+        # Truly unexpected error - shouldn't happen but log it
+        # For URL validation in pattern matching, we'll return False but log error
+        app_logger.error(f"Unexpected error validating URL {url}: {e}")
         return False
 
 
@@ -192,7 +217,30 @@ async def discover_job_boards(
                 "openai": True/False
             }
         }
+
+    Raises:
+        ValidationException: If company_name is invalid
     """
+    # Validate input
+    if not company_name or not company_name.strip():
+        raise ValidationException("Company name cannot be empty")
+
+    if len(company_name) > 500:
+        raise ValidationException("Company name too long (max 500 characters)")
+
+    # Normalize company name
+    company_name = company_name.strip()
+
+    # Validate company_website if provided
+    if company_website:
+        company_website = company_website.strip()
+        # Basic URL validation - should start with http:// or https://
+        if not company_website.startswith(('http://', 'https://')):
+            raise ValidationException(
+                f"Invalid company website URL format: {company_website}. "
+                "URL must start with http:// or https://"
+            )
+
     result = {
         "urls": {
             "greenhouse_url": None,
