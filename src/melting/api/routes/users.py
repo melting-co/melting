@@ -1,11 +1,12 @@
 """API routes for user information"""
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.response_handler import handle_exceptions
+from melting.core.user_manager import user_manager
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -45,3 +46,138 @@ async def get_apollo_credits_info(
         "status": "success",
         "data": credit_info
     }
+
+
+# ============================================
+# RESUME MANAGEMENT
+# ============================================
+
+
+@handle_exceptions()
+@router.post("/resume")
+async def upload_resume(
+    file: UploadFile = File(...),
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Upload resume file (PDF or DOCX).
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "filename": "resume.pdf",
+                "file_size_bytes": 12345,
+                "extracted_chars": 1234,
+                "download_url": "https://...",
+                "uploaded_at": "2025-11-24T..."
+            }
+        }
+    """
+    file_content = await file.read()
+
+    result = await user_manager.upload_resume(
+        user_id=current_user.user_id,
+        file_content=file_content,
+        filename=file.filename,
+        content_type=file.content_type,
+    )
+
+    return {"status": "success", "data": result}
+
+
+@handle_exceptions()
+@router.get("/resume/download")
+async def get_resume_download_url(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Get download URL for resume.
+
+    Returns:
+        {
+            "status": "success",
+            "data": {"download_url": "https://..."}
+        }
+    """
+    url = await user_manager.get_resume_download_url(current_user.user_id)
+
+    if not url:
+        return {"status": "failed", "message": "No resume found"}
+
+    return {"status": "success", "data": {"download_url": url}}
+
+
+@handle_exceptions()
+@router.delete("/resume")
+async def delete_resume(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Delete user's resume.
+
+    Returns:
+        {"status": "success", "message": "Resume deleted successfully"}
+    """
+    await user_manager.delete_resume(current_user.user_id)
+    return {"status": "success", "message": "Resume deleted successfully"}
+
+
+# ============================================
+# PREFERENCES MANAGEMENT
+# ============================================
+
+
+@handle_exceptions()
+@router.put("/preferences")
+async def update_preferences(
+    data: Dict[str, Any],
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Update user preferences (merges with existing).
+
+    Request body example:
+        {
+            "job_preferences": {
+                "titles": ["Backend Engineer"],
+                "salary_min": 150000
+            },
+            "email_preferences": {
+                "tone": "professional"
+            }
+        }
+
+    Returns:
+        {
+            "status": "success",
+            "data": {"preferences": {...}}  // Full merged preferences
+        }
+    """
+    updated_prefs = await user_manager.update_preferences(
+        user_id=current_user.user_id,
+        preferences=data,
+    )
+
+    return {"status": "success", "data": {"preferences": updated_prefs}}
+
+
+@handle_exceptions()
+@router.get("/context")
+async def get_user_context(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Get full user context (for AI features).
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "resume_text": "...",
+                "preferences": {...}
+            }
+        }
+    """
+    context = await user_manager.get_user_context(current_user.user_id)
+    return {"status": "success", "data": context}

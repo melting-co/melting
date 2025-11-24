@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.6.0
--- Last Updated: 2025-01-20
+-- Schema Version: v0.7.0
+-- Last Updated: 2025-11-24
 --
 -- Version History:
+-- v0.7.0 - Add GCS storage columns for user resume and preferences GIN index
 -- v0.6.0 - Add Apollo.io API integration support with credit tracking
 -- v0.5.0 - Add contacts table and user-entity relationship junction tables
 -- v0.4.0 - Add Greenhouse scraping: job board URLs, external IDs, deduplication
@@ -51,10 +52,13 @@ CREATE TABLE users (
     failed_login_attempts INTEGER DEFAULT 0,
     locked_until TIMESTAMP,
 
-    -- Resume data (S3 URLs stored here, text for search)
-    resume_text TEXT,
-    resume_file_url TEXT,  -- S3 URL: s3://melting-resumes/users/{user_id}/resume.pdf
-    resume_file_name VARCHAR(255),
+    -- Resume data (GCS storage for alignment with Gmail API)
+    resume_text TEXT,                      -- Extracted text for AI features
+    resume_gcs_key TEXT,                   -- GCS object name (e.g., users/{user_id}/resume_{uuid}.pdf)
+    resume_gcs_bucket TEXT DEFAULT 'melting-io-user-data',  -- GCS bucket name
+    resume_size_bytes INTEGER,             -- File size in bytes
+    resume_file_url TEXT,                  -- Legacy S3 URL (deprecated, kept for migration)
+    resume_file_name VARCHAR(255),         -- Original filename
     resume_uploaded_at TIMESTAMP,
 
     -- Preferences (JSONB for flexibility)
@@ -75,6 +79,7 @@ CREATE TABLE users (
 CREATE INDEX idx_users_username ON users(username);
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_active ON users(is_active) WHERE is_active = TRUE;
+CREATE INDEX idx_users_preferences ON users USING gin(preferences);
 
 -- ============================================
 -- FUNCTIONS AND TRIGGERS
@@ -504,7 +509,7 @@ CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id)
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.6.0', 'Add Apollo.io API integration support with credit tracking')
+VALUES ('v0.7.0', 'Add GCS storage columns for user resume and preferences GIN index')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

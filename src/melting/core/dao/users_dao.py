@@ -1,9 +1,11 @@
 """Users Data Access Object"""
 
+import json
 from typing import Any, Dict, Optional
 
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.dao.models import User
+from melting.core.exceptions import ValidationException
 
 
 class UsersDAO(BaseDAO):
@@ -150,6 +152,207 @@ class UsersDAO(BaseDAO):
             )
 
         await self._execute_query(query, "Failed to update user password")
+
+    # ============================================
+    # RESUME METHODS
+    # ============================================
+
+    async def update_resume(
+        self,
+        user_id: str,
+        resume_gcs_key: str,
+        resume_gcs_bucket: str,
+        resume_filename: str,
+        resume_size_bytes: int,
+        resume_text: str,
+    ) -> None:
+        """
+        Update user's resume information.
+
+        Args:
+            user_id: User UUID
+            resume_gcs_key: GCS object name
+            resume_gcs_bucket: GCS bucket name
+            resume_filename: Original filename
+            resume_size_bytes: File size in bytes
+            resume_text: Extracted text content
+        """
+
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE users
+                SET resume_gcs_key = $1,
+                    resume_gcs_bucket = $2,
+                    resume_file_name = $3,
+                    resume_size_bytes = $4,
+                    resume_text = $5,
+                    resume_uploaded_at = NOW(),
+                    updated_at = NOW()
+                WHERE id = $6
+                """,
+                resume_gcs_key,
+                resume_gcs_bucket,
+                resume_filename,
+                resume_size_bytes,
+                resume_text,
+                user_id,
+            )
+
+        await self._execute_query(query, "Failed to update resume")
+
+    async def get_resume_metadata(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Get user's resume metadata.
+
+        Returns:
+            Dict with resume info or None if no resume
+        """
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT resume_gcs_key, resume_gcs_bucket, resume_file_name,
+                       resume_size_bytes, resume_uploaded_at
+                FROM users
+                WHERE id = $1
+                """,
+                user_id,
+            )
+            if not row or not row["resume_gcs_key"]:
+                return None
+            return {
+                "resume_gcs_key": row["resume_gcs_key"],
+                "resume_gcs_bucket": row["resume_gcs_bucket"],
+                "resume_filename": row["resume_file_name"],
+                "resume_size_bytes": row["resume_size_bytes"],
+                "resume_uploaded_at": row["resume_uploaded_at"],
+            }
+
+        return await self._execute_query(query, "Failed to get resume metadata")
+
+    async def delete_resume(self, user_id: str) -> None:
+        """Delete user's resume (set all resume columns to NULL)."""
+
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE users
+                SET resume_gcs_key = NULL,
+                    resume_gcs_bucket = NULL,
+                    resume_file_name = NULL,
+                    resume_size_bytes = NULL,
+                    resume_text = NULL,
+                    resume_uploaded_at = NULL,
+                    updated_at = NOW()
+                WHERE id = $1
+                """,
+                user_id,
+            )
+
+        await self._execute_query(query, "Failed to delete resume")
+
+    # ============================================
+    # PREFERENCES METHODS
+    # ============================================
+
+    async def update_preferences(
+        self,
+        user_id: str,
+        preferences: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """
+        Update user preferences (deep merge with existing).
+
+        Args:
+            user_id: User UUID
+            preferences: Preferences dict (will be merged)
+
+        Returns:
+            Updated preferences dict
+        """
+
+        async def query(conn):
+            # Get current preferences
+            current_json = await conn.fetchval(
+                "SELECT preferences FROM users WHERE id = $1",
+                user_id,
+            )
+            current = json.loads(current_json) if current_json else {}
+
+            # Deep merge (for nested dicts like job_preferences, email_preferences)
+            merged = self._deep_merge(current, preferences)
+
+            # Update
+            await conn.execute(
+                """
+                UPDATE users
+                SET preferences = $1, updated_at = NOW()
+                WHERE id = $2
+                """,
+                json.dumps(merged),
+                user_id,
+            )
+
+            return merged
+
+        return await self._execute_query(query, "Failed to update preferences")
+
+    async def get_preferences(self, user_id: str) -> Dict[str, Any]:
+        """Get user preferences."""
+
+        async def query(conn):
+            prefs_json = await conn.fetchval(
+                "SELECT preferences FROM users WHERE id = $1",
+                user_id,
+            )
+            return json.loads(prefs_json) if prefs_json else {}
+
+        return await self._execute_query(query, "Failed to get preferences")
+
+    async def get_user_context(self, user_id: str) -> Dict[str, Any]:
+        """
+        Get full user context for AI features.
+
+        Returns:
+            {"resume_text": "...", "preferences": {...}}
+        """
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT resume_text, preferences
+                FROM users
+                WHERE id = $1
+                """,
+                user_id,
+            )
+            if not row:
+                raise ValidationException("User not found")
+
+            prefs = json.loads(row["preferences"]) if row["preferences"] else {}
+            return {
+                "resume_text": row["resume_text"],
+                "preferences": prefs,
+            }
+
+        return await self._execute_query(query, "Failed to get user context")
+
+    def _deep_merge(
+        self, base: Dict[str, Any], update: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """Deep merge two dicts (update takes precedence)."""
+        result = base.copy()
+        for key, value in update.items():
+            if (
+                key in result
+                and isinstance(result[key], dict)
+                and isinstance(value, dict)
+            ):
+                result[key] = self._deep_merge(result[key], value)
+            else:
+                result[key] = value
+        return result
 
 
 # Global singleton instance

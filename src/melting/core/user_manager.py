@@ -1,0 +1,215 @@
+"""
+User context management.
+
+Handles resume upload, preferences updates.
+"""
+
+from typing import Optional
+
+from melting.core.common.logging import setup_logger
+from melting.core.dao.users_dao import users_dao
+from melting.core.document_manager import document_manager
+from melting.core.exceptions import ValidationException
+from melting.core.utils.resume_parser import resume_parser
+
+logger = setup_logger(__name__)
+
+
+class UserManager:
+    """
+    Business logic for user context features.
+
+    Handles:
+    - Resume upload/download/deletion
+    - Preferences management
+    """
+
+    def __init__(
+        self,
+        doc_manager=None,
+        parser=None,
+    ):
+        self.document_manager = doc_manager or document_manager
+        self.resume_parser = parser or resume_parser
+
+    async def upload_resume(
+        self,
+        user_id: str,
+        file_content: bytes,
+        filename: str,
+        content_type: str,
+    ) -> dict:
+        """
+        Upload and process user resume.
+
+        Steps:
+        1. Validate file (type, size)
+        2. Delete old resume from GCS (if exists)
+        3. Upload new resume to GCS
+        4. Extract text from resume
+        5. Update database with all resume info
+
+        Returns:
+            {
+                "filename": "resume.pdf",
+                "file_size_bytes": 12345,
+                "extracted_chars": 1234,
+                "download_url": "https://...",
+                "uploaded_at": "..."
+            }
+        """
+        # Validate file
+        self._validate_resume_file(filename, content_type, len(file_content))
+
+        # Delete old resume from GCS if exists
+        old_resume = await users_dao.get_resume_metadata(user_id)
+        if old_resume and old_resume["resume_gcs_key"]:
+            try:
+                await self.document_manager.delete_resume(old_resume["resume_gcs_key"])
+            except Exception as e:
+                logger.warning(f"Failed to delete old resume from GCS: {e}")
+                # Continue anyway - we'll overwrite in DB
+
+        # Upload to GCS
+        gcs_result = await self.document_manager.upload_resume(
+            user_id=user_id,
+            file_content=file_content,
+            filename=filename,
+            content_type=content_type,
+        )
+
+        # Extract text
+        try:
+            resume_text = await self.resume_parser.extract_text_from_bytes(
+                file_content=file_content,
+                content_type=content_type,
+            )
+        except Exception as e:
+            # If text extraction fails, still save the file but log error
+            logger.error(f"Resume text extraction failed: {e}")
+            resume_text = ""
+
+        # Update database
+        await users_dao.update_resume(
+            user_id=user_id,
+            resume_gcs_key=gcs_result["gcs_key"],
+            resume_gcs_bucket=gcs_result["gcs_bucket"],
+            resume_filename=filename,
+            resume_size_bytes=gcs_result["file_size_bytes"],
+            resume_text=resume_text,
+        )
+
+        # Generate download URL
+        download_url = await self.document_manager.get_download_url(
+            gcs_key=gcs_result["gcs_key"]
+        )
+
+        # Get uploaded_at from database
+        resume_metadata = await users_dao.get_resume_metadata(user_id)
+
+        logger.info(f"Resume uploaded for user {user_id}")
+
+        return {
+            "filename": filename,
+            "file_size_bytes": gcs_result["file_size_bytes"],
+            "extracted_chars": len(resume_text),
+            "download_url": download_url,
+            "uploaded_at": resume_metadata["resume_uploaded_at"],
+        }
+
+    async def get_resume_download_url(self, user_id: str) -> Optional[str]:
+        """
+        Get download URL for user's resume.
+
+        Returns:
+            Signed URL or None if no resume
+        """
+        resume = await users_dao.get_resume_metadata(user_id)
+        if not resume:
+            return None
+
+        url = await self.document_manager.get_download_url(resume["resume_gcs_key"])
+        return url
+
+    async def delete_resume(self, user_id: str) -> None:
+        """
+        Delete user's resume.
+
+        Steps:
+        1. Get resume metadata from DB
+        2. Delete file from GCS
+        3. Clear resume fields in DB
+        """
+        resume = await users_dao.get_resume_metadata(user_id)
+        if not resume:
+            # No resume to delete
+            return
+
+        # Delete from GCS
+        await self.document_manager.delete_resume(resume["resume_gcs_key"])
+
+        # Clear database fields
+        await users_dao.delete_resume(user_id)
+
+        logger.info(f"Resume deleted for user {user_id}")
+
+    async def update_preferences(
+        self,
+        user_id: str,
+        preferences: dict,
+    ) -> dict:
+        """
+        Update user preferences (merges with existing).
+
+        Args:
+            user_id: User UUID
+            preferences: Partial or full preferences dict
+
+        Returns:
+            Updated preferences (merged)
+        """
+        # Basic validation - just ensure it's a dict
+        if not isinstance(preferences, dict):
+            raise ValidationException("Preferences must be a dictionary")
+
+        # Update in database (merges with existing)
+        updated_prefs = await users_dao.update_preferences(user_id, preferences)
+
+        logger.info(f"Preferences updated for user {user_id}")
+        return updated_prefs
+
+    async def get_user_context(self, user_id: str) -> dict:
+        """
+        Get full user context for AI features.
+
+        Returns:
+            {"resume_text": "...", "preferences": {...}}
+        """
+        return await users_dao.get_user_context(user_id)
+
+    def _validate_resume_file(
+        self,
+        filename: str,
+        content_type: str,
+        size_bytes: int,
+    ) -> None:
+        """Validate resume file."""
+        # Check file type
+        allowed_types = [
+            "application/pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/msword",
+        ]
+        if content_type not in allowed_types:
+            raise ValidationException("Only PDF and DOCX files are allowed")
+
+        # Check file extension matches content type
+        ext = filename.lower().split(".")[-1]
+        if content_type == "application/pdf" and ext != "pdf":
+            raise ValidationException("File extension does not match content type")
+        if "wordprocessingml" in content_type and ext not in ["docx", "doc"]:
+            raise ValidationException("File extension does not match content type")
+
+
+# Singleton instance
+user_manager = UserManager()
