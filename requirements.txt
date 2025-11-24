@@ -6,6 +6,7 @@ fastmcp>=2.12.0,<3.0
 # Authentication Dependencies
 PyJWT>=2.8.0
 bcrypt>=4.1.0
+cryptography>=42.0.0  # Fernet encryption for OAuth tokens
 
 # Rate Limiting
 slowapi>=0.1.9

@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.7.0
+-- Schema Version: v0.8.0
 -- Last Updated: 2025-11-24
 --
 -- Version History:
+-- v0.8.0 - Add messaging infrastructure with Gmail OAuth integration
 -- v0.7.0 - Add GCS storage columns for user resume and preferences GIN index
 -- v0.6.0 - Add Apollo.io API integration support with credit tracking
 -- v0.5.0 - Add contacts table and user-entity relationship junction tables
@@ -64,6 +65,13 @@ CREATE TABLE users (
     -- Preferences (JSONB for flexibility)
     skills JSONB DEFAULT '[]'::JSONB,
     preferences JSONB DEFAULT '{}'::JSONB,
+
+    -- Gmail OAuth (encrypted tokens)
+    gmail_access_token_encrypted BYTEA,
+    gmail_refresh_token_encrypted BYTEA,
+    gmail_token_expires_at TIMESTAMP,
+    gmail_email VARCHAR(255),
+    gmail_connected_at TIMESTAMP,
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -479,6 +487,138 @@ CREATE INDEX idx_notifications_type ON notifications(type);
 CREATE INDEX idx_notifications_created ON notifications(created_at DESC);
 
 -- ============================================
+-- MESSAGING INFRASTRUCTURE
+-- ============================================
+
+-- Email messages table
+CREATE TABLE email_messages (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    contact_id UUID REFERENCES contacts(id) ON DELETE SET NULL,
+    company_id UUID REFERENCES companies(id) ON DELETE SET NULL,
+
+    -- Email content
+    from_email VARCHAR(255) NOT NULL,
+    to_email VARCHAR(255) NOT NULL,
+    subject TEXT NOT NULL,
+    body_text TEXT NOT NULL,
+
+    -- Gmail tracking
+    gmail_message_id VARCHAR(255),
+    gmail_thread_id VARCHAR(255),
+
+    -- Status
+    direction VARCHAR(10) NOT NULL,  -- 'sent' or 'received'
+    status VARCHAR(20) DEFAULT 'sent',
+
+    -- Template tracking
+    template_id VARCHAR(50),
+
+    -- Timestamps
+    sent_at TIMESTAMP,
+    received_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Email templates table
+CREATE TABLE email_templates (
+    id VARCHAR(50) PRIMARY KEY,  -- 'cold_outreach', 'follow_up_1', etc.
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    subject_template TEXT NOT NULL,
+    body_template TEXT NOT NULL,
+    category VARCHAR(50),  -- 'outreach', 'followup', 'thank_you'
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Indexes for email_messages
+CREATE INDEX idx_email_messages_user_id ON email_messages(user_id);
+CREATE INDEX idx_email_messages_contact_id ON email_messages(contact_id);
+CREATE INDEX idx_email_messages_company_id ON email_messages(company_id);
+CREATE INDEX idx_email_messages_gmail_thread ON email_messages(gmail_thread_id);
+CREATE INDEX idx_email_messages_gmail_message ON email_messages(gmail_message_id);
+CREATE INDEX idx_email_messages_direction ON email_messages(user_id, direction);
+CREATE INDEX idx_email_messages_created ON email_messages(created_at DESC);
+
+-- Indexes for email_templates
+CREATE INDEX idx_email_templates_category ON email_templates(category);
+CREATE INDEX idx_email_templates_active ON email_templates(is_active) WHERE is_active = TRUE;
+
+-- Update trigger for email_messages
+CREATE TRIGGER update_email_messages_updated_at
+    BEFORE UPDATE ON email_messages
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- Insert default email templates
+INSERT INTO email_templates (id, name, description, subject_template, body_template, category)
+VALUES
+    (
+        'cold_outreach',
+        'Cold Outreach',
+        'Initial outreach email to a new contact',
+        'Connecting with you from {{company.name}}',
+        'Hi {{contact.first_name}},
+
+I came across your profile and was impressed by your work at {{company.name}}.
+
+I''m {{user.name}}, and I''m currently exploring opportunities in the industry. I''d love to connect and learn more about your experience.
+
+Would you be open to a brief conversation?
+
+Best regards,
+{{user.name}}',
+        'outreach'
+    ),
+    (
+        'follow_up_1',
+        'First Follow-up',
+        'First follow-up after initial outreach (7 days)',
+        'Following up - {{user.name}}',
+        'Hi {{contact.first_name}},
+
+I wanted to follow up on my previous email. I understand you''re busy, but I''d really appreciate the chance to connect.
+
+Would you have 15 minutes for a quick call this week?
+
+Thanks,
+{{user.name}}',
+        'followup'
+    ),
+    (
+        'follow_up_2',
+        'Second Follow-up',
+        'Second follow-up after first follow-up (14 days)',
+        'Quick follow-up',
+        'Hi {{contact.first_name}},
+
+Just wanted to reach out one more time. If now isn''t a good time, I completely understand.
+
+Feel free to reach out whenever works for you.
+
+Best,
+{{user.name}}',
+        'followup'
+    ),
+    (
+        'thank_you',
+        'Thank You',
+        'Thank you email after a conversation',
+        'Thank you for your time',
+        'Hi {{contact.first_name}},
+
+Thank you so much for taking the time to speak with me today. I really enjoyed our conversation and learning more about {{company.name}}.
+
+I''m very excited about the opportunity and look forward to staying in touch.
+
+Best regards,
+{{user.name}}',
+        'thank_you'
+    );
+
+-- ============================================
 -- CELERY TABLES (PostgreSQL as broker)
 -- ============================================
 
@@ -509,7 +649,7 @@ CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id)
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.7.0', 'Add GCS storage columns for user resume and preferences GIN index')
+VALUES ('v0.8.0', 'Add messaging infrastructure with Gmail OAuth integration')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -529,5 +669,5 @@ SELECT
     schemaname
 FROM pg_tables
 WHERE schemaname = 'public'
-    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'notifications', 'schema_version')
+    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'notifications', 'email_messages', 'email_templates', 'schema_version')
 ORDER BY tablename;

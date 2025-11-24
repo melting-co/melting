@@ -354,6 +354,131 @@ class UsersDAO(BaseDAO):
                 result[key] = value
         return result
 
+    # ============================================
+    # GMAIL OAUTH METHODS
+    # ============================================
+
+    async def update_gmail_credentials(
+        self,
+        user_id: str,
+        access_token_encrypted: bytes,
+        refresh_token_encrypted: bytes,
+        expires_at,
+        gmail_email: str,
+    ) -> None:
+        """
+        Store Gmail OAuth credentials after initial OAuth flow.
+
+        Args:
+            user_id: User UUID
+            access_token_encrypted: Fernet-encrypted access token
+            refresh_token_encrypted: Fernet-encrypted refresh token
+            expires_at: Token expiration timestamp
+            gmail_email: Gmail email address
+        """
+
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE users
+                SET gmail_access_token_encrypted = $1,
+                    gmail_refresh_token_encrypted = $2,
+                    gmail_token_expires_at = $3,
+                    gmail_email = $4,
+                    gmail_connected_at = NOW(),
+                    updated_at = NOW()
+                WHERE id = $5
+                """,
+                access_token_encrypted,
+                refresh_token_encrypted,
+                expires_at,
+                gmail_email,
+                user_id,
+            )
+
+        await self._execute_query(query, "Failed to store Gmail credentials")
+
+    async def update_gmail_access_token(
+        self,
+        user_id: str,
+        access_token_encrypted: bytes,
+        expires_at,
+    ) -> None:
+        """
+        Update Gmail access token after refresh.
+
+        Args:
+            user_id: User UUID
+            access_token_encrypted: Fernet-encrypted new access token
+            expires_at: New expiration timestamp
+        """
+
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE users
+                SET gmail_access_token_encrypted = $1,
+                    gmail_token_expires_at = $2,
+                    updated_at = NOW()
+                WHERE id = $3
+                """,
+                access_token_encrypted,
+                expires_at,
+                user_id,
+            )
+
+        await self._execute_query(query, "Failed to update Gmail access token")
+
+    async def clear_gmail_credentials(self, user_id: str) -> None:
+        """Clear Gmail credentials (disconnect Gmail)."""
+
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE users
+                SET gmail_access_token_encrypted = NULL,
+                    gmail_refresh_token_encrypted = NULL,
+                    gmail_token_expires_at = NULL,
+                    gmail_email = NULL,
+                    gmail_connected_at = NULL,
+                    updated_at = NOW()
+                WHERE id = $1
+                """,
+                user_id,
+            )
+
+        await self._execute_query(query, "Failed to clear Gmail credentials")
+
+    async def get_gmail_credentials(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Get Gmail credentials for API calls.
+
+        Returns:
+            Dict with encrypted tokens and metadata, or None if not connected
+        """
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT gmail_access_token_encrypted, gmail_refresh_token_encrypted,
+                       gmail_token_expires_at, gmail_email, gmail_connected_at
+                FROM users
+                WHERE id = $1
+                """,
+                user_id,
+            )
+            if not row or not row["gmail_access_token_encrypted"]:
+                return None
+            return {
+                "access_token_encrypted": row["gmail_access_token_encrypted"],
+                "refresh_token_encrypted": row["gmail_refresh_token_encrypted"],
+                "expires_at": row["gmail_token_expires_at"],
+                "gmail_email": row["gmail_email"],
+                "connected_at": row["gmail_connected_at"],
+            }
+
+        return await self._execute_query(query, "Failed to get Gmail credentials")
+
 
 # Global singleton instance
 users_dao = UsersDAO()
