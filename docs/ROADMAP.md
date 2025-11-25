@@ -2,7 +2,7 @@
 ## From Current State to Production-Ready MVP
 
 > **Last Updated**: November 2025
-> **Current Phase**: Phase 2 - Foundation Solidification
+> **Current Phase**: Phase 7 - Background Jobs
 > **Target MVP Launch**: Q2 2026
 
 ---
@@ -12,12 +12,16 @@
 **Vision**: Build the "Clay.ai for Job Searchers" - an AI-powered job search automation platform.
 
 **Current Status**:
-- ✅ Core infrastructure (Jobs, Companies domains)
+- ✅ Core infrastructure (Jobs, Companies, Contacts domains)
 - ✅ Scraping system (Greenhouse, Lever, Ashby, generic)
 - ✅ Apollo.io integration for contact enrichment
-- ✅ 97 tests passing (32 E2E + 65 module)
+- ✅ Global rate limiting infrastructure
+- ✅ User context (resume upload, preferences, GCS storage)
+- ✅ Messaging system (Gmail OAuth, templates, send/receive)
+- ✅ Company-level tracking with pipeline stages
+- ✅ 110+ tests passing (module + E2E)
 
-**Next Milestone**: Complete foundation → Build messaging → Ship MVP
+**Next Milestone**: Background jobs (Celery + Redis) → Agent system → Frontend → Ship MVP
 
 ---
 
@@ -44,13 +48,41 @@
 - Database-first caching strategy
 - Contact search functionality
 
-**🎯 Current Position**: Ready to solidify foundation and build user-facing features.
+### Phase 3: Rate Limiting & Cost Control (DONE)
+- Global rate limiter infrastructure
+- Per-user API usage tracking (Apollo credits)
+- Daily limit enforcement
+- Usage statistics endpoints
+
+### Phase 4: User Context Features (DONE)
+- Resume upload/download (GCS storage)
+- Resume text extraction (PDF/DOCX parsing)
+- User preferences system (JSONB)
+- User context endpoint (resume + preferences combined)
+- Apollo credit tracking per user
+
+### Phase 5: Messaging Feature (DONE)
+- Gmail OAuth integration (authorization, callback, token refresh)
+- Email templates system (CRUD, categories, variable rendering)
+- Messages domain (send, receive, conversation threading)
+- Reply detection (automatic contact status updates)
+- Encrypted credential storage
+
+### Phase 6: Company-Level Tracking (DONE)
+- Pipeline stages: researching → outreach_started → in_conversation → interviewing → offer/rejected/paused
+- Auto-advance: email sent → outreach_started, reply received → in_conversation
+- Priority levels (low, medium, high)
+- Interested jobs tracking per company
+- Stage transition timestamps for analytics
+- Pipeline statistics and response rate calculations
+
+**🎯 Current Position**: Core features complete. Ready for background jobs and agent system.
 
 ---
 
-## Phase 2: Foundation Solidification 🔄
+## Phase 2: Foundation Solidification ✅
 **Timeline**: Weeks 1-2
-**Status**: IN PROGRESS
+**Status**: DONE (Test infrastructure complete, ongoing improvements)
 
 ### Goals
 Ensure current systems are production-ready before adding complexity.
@@ -200,9 +232,9 @@ Ensure current systems are production-ready before adding complexity.
 
 ---
 
-## Phase 3: Rate Limiting & Cost Control
+## Phase 3: Rate Limiting & Cost Control ✅
 **Timeline**: Week 3
-**Status**: NOT STARTED
+**Status**: DONE
 
 ### Goals
 Prevent API cost overruns and enable usage tracking.
@@ -287,9 +319,9 @@ CREATE INDEX idx_api_usage_user_created ON api_usage(user_id, created_at);
 
 ---
 
-## Phase 4: User Context Features
+## Phase 4: User Context Features ✅
 **Timeline**: Week 4
-**Status**: NOT STARTED
+**Status**: DONE
 
 ### Goals
 Enable users to upload and store personal context (resume, profiles).
@@ -394,9 +426,9 @@ ALTER TABLE users ADD COLUMN preferences JSONB;
 
 ---
 
-## Phase 5: Messaging Feature ⭐
+## Phase 5: Messaging Feature ✅
 **Timeline**: Weeks 5-6
-**Status**: NOT STARTED
+**Status**: DONE
 
 ### Goals
 Enable AI-powered email drafting and sending.
@@ -690,143 +722,100 @@ Return JSON: {{"subject": "...", "body": "..."}}
 
 ---
 
-## Phase 6: Tracking Domain
+## Phase 6: Company-Level Tracking ✅
 **Timeline**: Week 7
-**Status**: NOT STARTED
+**Status**: DONE
 
 ### Goals
-Enable users to track applications through pipeline stages.
+Track job search progress at the **company level** (not individual applications), with automatic status advancement based on contact activity.
 
-### Deliverables
+### What Was Built
 
-#### 1. Applications & Tracking Infrastructure
+#### 1. Company-Level Tracking (Implemented)
 
-**Database Schema**:
+**Design Decision**: Track at company level rather than per-application because:
+- Users typically target companies, not individual job postings
+- Reduces complexity and data management
+- Better matches real job search workflow (research company → reach out → interview)
+
+**Database Changes** (v0.8.0 → v0.9.0):
 ```sql
-CREATE TABLE applications (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES users(id),
-    job_id UUID REFERENCES jobs(id),
-    company_id UUID REFERENCES companies(id),
-    contact_id UUID REFERENCES contacts(id),
-
-    -- Pipeline stage
-    stage VARCHAR(50) DEFAULT 'researching',
-    -- "researching", "contacted", "responded", "interviewing", "offered", "rejected", "accepted"
-
-    -- Timeline
-    researched_at TIMESTAMP,
-    contacted_at TIMESTAMP,
-    responded_at TIMESTAMP,
-    interviewing_at TIMESTAMP,
-    offered_at TIMESTAMP,
-    rejected_at TIMESTAMP,
-    accepted_at TIMESTAMP,
-
-    -- Notes
-    notes TEXT,
-
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP DEFAULT NOW()
-);
-
-CREATE TABLE application_notes (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    application_id UUID REFERENCES applications(id),
-    user_id UUID REFERENCES users(id),
-
-    -- Note content
-    note_type VARCHAR(50),  -- "interview", "follow_up", "general"
-    content TEXT,
-
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT NOW()
-);
-
-CREATE INDEX idx_applications_user_id ON applications(user_id);
-CREATE INDEX idx_applications_stage ON applications(stage);
-CREATE INDEX idx_applications_company_id ON applications(company_id);
-CREATE INDEX idx_application_notes_application_id ON application_notes(application_id);
+-- Enhanced user_companies junction table
+ALTER TABLE user_companies ADD COLUMN interested_job_ids JSONB DEFAULT '[]';
+ALTER TABLE user_companies ADD COLUMN priority VARCHAR(20) DEFAULT 'medium';
+ALTER TABLE user_companies ADD COLUMN outreach_started_at TIMESTAMP;
+ALTER TABLE user_companies ADD COLUMN in_conversation_at TIMESTAMP;
+ALTER TABLE user_companies ADD COLUMN interviewing_at TIMESTAMP;
+ALTER TABLE user_companies ADD COLUMN closed_at TIMESTAMP;
 ```
 
-**Tasks**:
-- [ ] Create migration file
-- [ ] Update create_database.sql
-- [ ] Create ApplicationsDAO
-  - CRUD operations
-  - Search by user, stage, company
-  - Update stage transitions
-  - Get pipeline stats
+**Pipeline Stages**:
+- `researching` → Initial stage when tracking a company
+- `outreach_started` → Auto-set when first email sent to any contact
+- `in_conversation` → Auto-set when reply received from any contact
+- `interviewing` → Manual (user sets when interviewing)
+- `offer` / `rejected` / `paused` → Terminal/manual states
 
-- [ ] Create ApplicationNotesDAO
-  - CRUD operations
-  - Get notes for application
+**Auto-Advancement Logic**:
+- Email sent to contact at company → Company moves to `outreach_started`
+- Reply received from contact → Company moves to `in_conversation`
+- Manual stages don't auto-advance (interviewing, offer, rejected)
 
-- [ ] Create TrackingManager
-  - `create_application(user_id, job_id, company_id, contact_id)` → Application
-  - `update_stage(application_id, new_stage)` → Application
-  - `add_note(application_id, note_type, content)` → Note
-  - `get_pipeline_stats(user_id)` → Stats
-  - `get_applications_by_stage(user_id, stage)` → List[Application]
+**Implemented Components**:
+- [x] Migration file: `v0.8.0_to_v0.9.0_company_tracking.sql`
+- [x] UserRelationsDAO enhancements:
+  - `update_company_status()` with timestamp tracking
+  - `update_company_priority()`
+  - `update_interested_jobs()`
+  - `get_user_contacts_at_company()`
+  - `get_pipeline_summary()`
+  - `get_pipeline_companies()` with filtering/pagination
+- [x] TrackingManager (`core/tracking_manager.py`):
+  - `get_pipeline_companies()` - List with filters
+  - `get_company_details()` - Full details with contacts/jobs
+  - `update_company_status()` - Validates transitions
+  - `update_company_priority()`
+  - `update_interested_jobs()` - Validates job IDs
+  - `maybe_advance_company_status()` - Auto-update logic
+  - `get_pipeline_stats()` - Analytics
+- [x] MessageManager integration:
+  - `send_email()` triggers status auto-advance
+  - `check_for_replies()` triggers status auto-advance
+- [x] API Routes (`/api/tracking/`):
+  - `GET /companies` - Pipeline list with filters
+  - `GET /companies/{id}` - Company details
+  - `PUT /companies/{id}/status` - Update status
+  - `PUT /companies/{id}/priority` - Update priority
+  - `PUT /companies/{id}/jobs` - Update interested jobs
+  - `GET /stats` - Pipeline analytics
+- [x] Module tests: `test_tracking_manager.py` (15 tests)
 
-- [ ] API routes for tracking
-  - POST `/api/tracking/applications` - Create application
-  - GET `/api/tracking/applications` - List user's applications
-  - GET `/api/tracking/applications/:id` - Get application details
-  - PUT `/api/tracking/applications/:id/stage` - Update stage
-  - POST `/api/tracking/applications/:id/notes` - Add note
-  - GET `/api/tracking/stats` - Get pipeline statistics
+#### 2. Analytics (Implemented)
 
-- [ ] Module + E2E tests
+**Pipeline Stats Endpoint** (`GET /api/tracking/stats`):
+```json
+{
+  "pipeline_summary": {"researching": 5, "outreach_started": 3, ...},
+  "total_companies": 15,
+  "response_rate": 0.42,
+  "by_priority": {"high": 4, "medium": 8, "low": 3}
+}
+```
 
-**Acceptance Criteria**:
-- Database schema created
-- DAOs implemented
-- Manager handles business logic
-- API routes functional
-- Tests pass
-
----
-
-#### 2. Analytics & Insights
-
-**Tasks**:
-- [ ] Pipeline statistics calculation
-  - Total applications by stage
-  - Conversion rates (contacted → responded, etc.)
-  - Average time between stages
-  - Response rate percentage
-
-- [ ] Performance metrics
-  - Best performing companies
-  - Best performing email templates
-  - Best contact days/times
-
-- [ ] Cost metrics
-  - Total API costs
-  - Cost per response
-  - Cost per interview
-
-- [ ] API routes for analytics
-  - GET `/api/tracking/analytics` - Full analytics
-  - GET `/api/tracking/analytics/funnel` - Funnel stats
-  - GET `/api/tracking/analytics/performance` - Performance metrics
-
-- [ ] Module + E2E tests
-
-**Acceptance Criteria**:
-- Statistics calculated correctly
-- Performance insights generated
-- Cost metrics tracked
-- API routes functional
-- Tests pass
+**Acceptance Criteria**: ✅ All met
+- [x] Database schema created
+- [x] DAO methods implemented
+- [x] Manager handles business logic with validation
+- [x] Status transitions validated
+- [x] Auto-advance integrated with messaging
+- [x] API routes functional
+- [x] Module tests pass
 
 ---
 
-## Phase 7: Background Jobs (Celery + Redis)
+## Phase 7: Background Jobs (Celery + Redis) 🔄
 **Timeline**: Week 8
-**Status**: NOT STARTED
+**Status**: UP NEXT
 
 ### Goals
 Enable async processing for scrapers, email sending, and scheduled tasks.
@@ -1400,23 +1389,29 @@ Final polish and preparation for beta launch.
 
 ---
 
-## Current Focus (Next 2 Weeks)
+## Current Focus (Next Steps)
 
-**Week 1-2: Foundation Solidification**
-1. Speed up test suite
-2. Add clear test documentation
-3. Validate error handling edge cases
-4. Update docs (CLAUDE.md, new docs)
-5. Code cleanup and refactoring
+**Immediate: E2E Test Coverage**
+- Add E2E tests for User Context endpoints
+- Add E2E tests for Messaging endpoints
+- Add E2E tests for Tracking endpoints
+- See `features/test_suite_improvements/needed_e2e_coverage.md` for details
 
-**Goal**: Rock-solid foundation before building on top.
+**Next Phase: Background Jobs (Celery + Redis)**
+1. Set up Redis for session/rate-limit storage
+2. Configure Celery for async tasks
+3. Background scraping tasks
+4. Scheduled email follow-ups
+5. Daily analytics calculations
+
+**Goal**: Enable async processing before building agent system.
 
 ---
 
-## Questions to Answer
+## Decisions Made
 
-- [ ] S3 vs GCS for file storage?
-- [ ] Gmail API vs SendGrid for email sending?
+- [x] **GCS** for file storage (resume upload)
+- [x] **Gmail API** for email sending (user's own account)
 - [ ] Deployment platform (AWS vs GCP vs Vercel)?
 - [ ] Monitoring solution (Sentry vs Datadog)?
 - [ ] Analytics tool (Mixpanel vs Amplitude)?
@@ -1424,4 +1419,4 @@ Final polish and preparation for beta launch.
 ---
 
 **Last Updated**: November 2025
-**Next Review**: After Phase 2 completion
+**Next Review**: After Phase 7 completion

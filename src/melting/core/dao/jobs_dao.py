@@ -42,6 +42,31 @@ class JobsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch job by external ID")
 
+    async def get_by_ids(self, job_ids: List[str]) -> List[Dict[str, Any]]:
+        """
+        Get multiple jobs by their IDs.
+
+        Args:
+            job_ids: List of job UUIDs
+
+        Returns:
+            List of job dicts (not Job models for flexibility)
+        """
+        if not job_ids:
+            return []
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT * FROM jobs
+                WHERE id = ANY($1::uuid[])
+                """,
+                job_ids
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch jobs by IDs")
+
     async def create(self, data: Dict[str, Any]) -> Job:
         """Create new job"""
         async def query(conn):

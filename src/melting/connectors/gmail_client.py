@@ -5,9 +5,11 @@ Handles Gmail OAuth and email operations via Gmail API.
 Uses raw OAuth with httpx (no google-auth libraries).
 """
 
+import base64
 import os
 from datetime import datetime, timedelta
-from typing import Any, Dict
+from email.mime.text import MIMEText
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
 
 import httpx
@@ -205,6 +207,241 @@ class GmailClient:
             raise
         except Exception as e:
             raise SystemOperationException("Failed to get Gmail profile", e)
+
+    # ============================================
+    # EMAIL METHODS
+    # ============================================
+
+    async def send_email(
+        self,
+        access_token: str,
+        to_email: str,
+        subject: str,
+        body: str,
+        from_email: str
+    ) -> Dict[str, Any]:
+        """
+        Send an email via Gmail API.
+
+        Args:
+            access_token: Valid Gmail access token
+            to_email: Recipient email address
+            subject: Email subject
+            body: Email body (plain text)
+            from_email: Sender email (Gmail address)
+
+        Returns:
+            {
+                "gmail_message_id": "...",
+                "gmail_thread_id": "...",
+                "labels": [...]
+            }
+
+        Raises:
+            SystemOperationException: If sending fails
+        """
+        try:
+            # Build MIME message
+            message = MIMEText(body, "plain")
+            message["To"] = to_email
+            message["From"] = from_email
+            message["Subject"] = subject
+
+            # Encode as base64url (Gmail API requirement)
+            raw_message = base64.urlsafe_b64encode(
+                message.as_bytes()
+            ).decode("utf-8")
+
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.post(
+                    f"{self.GMAIL_API_URL}/users/me/messages/send",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                    json={"raw": raw_message}
+                )
+
+                if response.status_code == 200:
+                    data = response.json()
+                    app_logger.info(f"Email sent successfully, message_id: {data.get('id')}")
+                    return {
+                        "gmail_message_id": data.get("id"),
+                        "gmail_thread_id": data.get("threadId"),
+                        "labels": data.get("labelIds", [])
+                    }
+
+                elif response.status_code == 401:
+                    raise SystemOperationException("Gmail access token expired or invalid")
+
+                elif response.status_code == 403:
+                    app_logger.error(f"Gmail permission denied: {response.text}")
+                    raise SystemOperationException("Gmail permission denied")
+
+                else:
+                    app_logger.error(f"Gmail send failed {response.status_code}: {response.text}")
+                    raise SystemOperationException("Failed to send email")
+
+        except httpx.TimeoutException as e:
+            raise SystemOperationException("Gmail send request timed out", e)
+        except httpx.HTTPError as e:
+            raise SystemOperationException("Gmail send request failed", e)
+        except SystemOperationException:
+            raise
+        except Exception as e:
+            raise SystemOperationException("Failed to send email", e)
+
+    async def list_messages(
+        self,
+        access_token: str,
+        query: str,
+        max_results: int = 100
+    ) -> List[Dict[str, Any]]:
+        """
+        List messages matching a query.
+
+        Args:
+            access_token: Valid Gmail access token
+            query: Gmail search query (e.g., "from:user@example.com after:2024/01/01")
+            max_results: Maximum messages to return
+
+        Returns:
+            List of message metadata: [{"id": "...", "threadId": "..."}, ...]
+
+        Raises:
+            SystemOperationException: If listing fails
+        """
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.get(
+                    f"{self.GMAIL_API_URL}/users/me/messages",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                    params={
+                        "q": query,
+                        "maxResults": max_results
+                    }
+                )
+
+                if response.status_code == 200:
+                    data = response.json()
+                    return data.get("messages", [])
+
+                elif response.status_code == 401:
+                    raise SystemOperationException("Gmail access token expired or invalid")
+
+                else:
+                    app_logger.error(f"Gmail list failed {response.status_code}: {response.text}")
+                    raise SystemOperationException("Failed to list Gmail messages")
+
+        except httpx.TimeoutException as e:
+            raise SystemOperationException("Gmail list request timed out", e)
+        except httpx.HTTPError as e:
+            raise SystemOperationException("Gmail list request failed", e)
+        except SystemOperationException:
+            raise
+        except Exception as e:
+            raise SystemOperationException("Failed to list Gmail messages", e)
+
+    async def get_message(
+        self,
+        access_token: str,
+        message_id: str,
+        format: str = "full"
+    ) -> Dict[str, Any]:
+        """
+        Get a single message by ID.
+
+        Args:
+            access_token: Valid Gmail access token
+            message_id: Gmail message ID
+            format: Response format ("full", "metadata", "minimal")
+
+        Returns:
+            Message data including headers and body
+
+        Raises:
+            SystemOperationException: If retrieval fails
+        """
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.get(
+                    f"{self.GMAIL_API_URL}/users/me/messages/{message_id}",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                    params={"format": format}
+                )
+
+                if response.status_code == 200:
+                    return response.json()
+
+                elif response.status_code == 401:
+                    raise SystemOperationException("Gmail access token expired or invalid")
+
+                elif response.status_code == 404:
+                    raise SystemOperationException("Gmail message not found")
+
+                else:
+                    app_logger.error(f"Gmail get failed {response.status_code}: {response.text}")
+                    raise SystemOperationException("Failed to get Gmail message")
+
+        except httpx.TimeoutException as e:
+            raise SystemOperationException("Gmail get request timed out", e)
+        except httpx.HTTPError as e:
+            raise SystemOperationException("Gmail get request failed", e)
+        except SystemOperationException:
+            raise
+        except Exception as e:
+            raise SystemOperationException("Failed to get Gmail message", e)
+
+    def parse_message_headers(self, message: Dict[str, Any]) -> Dict[str, str]:
+        """
+        Extract common headers from a Gmail message.
+
+        Args:
+            message: Gmail message response
+
+        Returns:
+            Dict with from, to, subject, date headers
+        """
+        headers = {}
+        payload = message.get("payload", {})
+
+        for header in payload.get("headers", []):
+            name = header.get("name", "").lower()
+            if name in ["from", "to", "subject", "date"]:
+                headers[name] = header.get("value", "")
+
+        return headers
+
+    def parse_message_body(self, message: Dict[str, Any]) -> str:
+        """
+        Extract plain text body from a Gmail message.
+
+        Args:
+            message: Gmail message response
+
+        Returns:
+            Plain text body (decoded from base64)
+        """
+        payload = message.get("payload", {})
+
+        # Simple message with body directly in payload
+        if "body" in payload and payload["body"].get("data"):
+            return base64.urlsafe_b64decode(payload["body"]["data"]).decode("utf-8")
+
+        # Multipart message - find text/plain part
+        parts = payload.get("parts", [])
+        for part in parts:
+            if part.get("mimeType") == "text/plain":
+                body_data = part.get("body", {}).get("data", "")
+                if body_data:
+                    return base64.urlsafe_b64decode(body_data).decode("utf-8")
+
+            # Check nested parts
+            nested_parts = part.get("parts", [])
+            for nested in nested_parts:
+                if nested.get("mimeType") == "text/plain":
+                    body_data = nested.get("body", {}).get("data", "")
+                    if body_data:
+                        return base64.urlsafe_b64decode(body_data).decode("utf-8")
+
+        return ""
 
 
 # Singleton instance

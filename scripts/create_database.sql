@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.8.0
+-- Schema Version: v0.9.0
 -- Last Updated: 2025-11-24
 --
 -- Version History:
+-- v0.9.0 - Add company-level tracking with pipeline stages
 -- v0.8.0 - Add messaging infrastructure with Gmail OAuth integration
 -- v0.7.0 - Add GCS storage columns for user resume and preferences GIN index
 -- v0.6.0 - Add Apollo.io API integration support with credit tracking
@@ -232,14 +233,26 @@ CREATE TABLE jobs (
     CONSTRAINT unique_job_per_company UNIQUE (company_id, application_url)
 );
 
--- User-Company relationships (junction table)
+-- User-Company relationships (junction table) - Company-level tracking
 CREATE TABLE user_companies (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
 
-    -- Relationship metadata
-    status VARCHAR(50) DEFAULT 'interested',  -- "interested", "researching", "not_interested"
+    -- Pipeline status: researching → outreach_started → in_conversation → interviewing → offer/rejected/paused
+    status VARCHAR(50) DEFAULT 'researching',
     notes TEXT,
+
+    -- Jobs the user is interested in at this company
+    interested_job_ids JSONB DEFAULT '[]'::JSONB,
+
+    -- Priority for sorting/filtering (low, medium, high)
+    priority VARCHAR(20) DEFAULT 'medium',
+
+    -- Stage transition timestamps (for analytics)
+    outreach_started_at TIMESTAMP,
+    in_conversation_at TIMESTAMP,
+    interviewing_at TIMESTAMP,
+    closed_at TIMESTAMP,
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -323,6 +336,8 @@ CREATE INDEX idx_contacts_name_fts ON contacts USING gin(
 CREATE INDEX idx_user_companies_user_id ON user_companies(user_id);
 CREATE INDEX idx_user_companies_status ON user_companies(status);
 CREATE INDEX idx_user_companies_created ON user_companies(created_at DESC);
+CREATE INDEX idx_user_companies_user_status ON user_companies(user_id, status);
+CREATE INDEX idx_user_companies_user_priority ON user_companies(user_id, priority);
 
 -- Indexes for user_jobs
 CREATE INDEX idx_user_jobs_user_id ON user_jobs(user_id);
@@ -649,7 +664,7 @@ CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id)
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.8.0', 'Add messaging infrastructure with Gmail OAuth integration')
+VALUES ('v0.9.0', 'Add company-level tracking with pipeline stages')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

@@ -142,6 +142,9 @@ fi
 export DATABASE_URL="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/melting_db"
 export ENVIRONMENT="test"
 
+# Disable rate limiting for tests (prevents 429 errors during rapid login attempts)
+export DISABLE_RATE_LIMIT="true"
+
 # Set log level based on --info-logs flag
 if [ "$INFO_LOGS" = true ]; then
     export LOG_LEVEL="INFO"

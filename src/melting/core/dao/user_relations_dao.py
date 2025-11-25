@@ -1,9 +1,34 @@
 """Data Access Object for user relationship junction tables"""
+import json
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.core.common.jsonb_utils import row_to_dict
 from melting.core.dao.base_dao import BaseDAO
+
+
+# Valid pipeline statuses for company tracking
+VALID_COMPANY_STATUSES = {
+    "researching",
+    "outreach_started",
+    "in_conversation",
+    "interviewing",
+    "offer",
+    "rejected",
+    "paused",
+}
+
+# Valid priority values
+VALID_PRIORITIES = {"low", "medium", "high"}
+
+# Map status to timestamp column
+STATUS_TIMESTAMP_MAP = {
+    "outreach_started": "outreach_started_at",
+    "in_conversation": "in_conversation_at",
+    "interviewing": "interviewing_at",
+    "offer": "closed_at",
+    "rejected": "closed_at",
+}
 
 
 class UserRelationsDAO(BaseDAO):
@@ -13,7 +38,7 @@ class UserRelationsDAO(BaseDAO):
     # USER-COMPANY RELATIONSHIPS
     # ============================================
 
-    async def track_company(self, user_id: str, company_id: str, status: str = "interested", notes: Optional[str] = None) -> Dict[str, Any]:
+    async def track_company(self, user_id: str, company_id: str, status: str = "researching", notes: Optional[str] = None) -> Dict[str, Any]:
         """Add or update user-company tracking relationship"""
         async def query(conn):
             row = await conn.fetchrow(
@@ -123,6 +148,257 @@ class UserRelationsDAO(BaseDAO):
             return row is not None
 
         return await self._execute_query(query, "Failed to check company tracking")
+
+    # ============================================
+    # COMPANY TRACKING - PIPELINE METHODS
+    # ============================================
+
+    async def update_company_status(
+        self,
+        user_id: str,
+        company_id: str,
+        status: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Update company pipeline status with automatic timestamp tracking.
+
+        Sets the appropriate timestamp column when status changes:
+        - outreach_started -> outreach_started_at
+        - in_conversation -> in_conversation_at
+        - interviewing -> interviewing_at
+        - offer/rejected -> closed_at
+        """
+        async def query(conn):
+            # Build the update query with timestamp if applicable
+            timestamp_col = STATUS_TIMESTAMP_MAP.get(status)
+
+            if timestamp_col:
+                row = await conn.fetchrow(
+                    f"""
+                    UPDATE user_companies
+                    SET status = $3,
+                        {timestamp_col} = COALESCE({timestamp_col}, NOW()),
+                        updated_at = NOW()
+                    WHERE user_id = $1 AND company_id = $2
+                    RETURNING *
+                    """,
+                    user_id, company_id, status
+                )
+            else:
+                row = await conn.fetchrow(
+                    """
+                    UPDATE user_companies
+                    SET status = $3, updated_at = NOW()
+                    WHERE user_id = $1 AND company_id = $2
+                    RETURNING *
+                    """,
+                    user_id, company_id, status
+                )
+
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update company status")
+
+    async def update_company_priority(
+        self,
+        user_id: str,
+        company_id: str,
+        priority: str
+    ) -> Optional[Dict[str, Any]]:
+        """Update company priority (low, medium, high)"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_companies
+                SET priority = $3, updated_at = NOW()
+                WHERE user_id = $1 AND company_id = $2
+                RETURNING *
+                """,
+                user_id, company_id, priority
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update company priority")
+
+    async def update_interested_jobs(
+        self,
+        user_id: str,
+        company_id: str,
+        job_ids: List[str]
+    ) -> Optional[Dict[str, Any]]:
+        """Update the list of jobs the user is interested in at this company"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_companies
+                SET interested_job_ids = $3::JSONB, updated_at = NOW()
+                WHERE user_id = $1 AND company_id = $2
+                RETURNING *
+                """,
+                user_id, company_id, json.dumps(job_ids)
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update interested jobs")
+
+    async def get_user_contacts_at_company(
+        self,
+        user_id: str,
+        company_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all contacts at a company that the user is tracking.
+        Used for auto-update logic to determine company status.
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT uc.*, c.first_name, c.last_name, c.email, c.title
+                FROM user_contacts uc
+                JOIN contacts c ON c.id = uc.contact_id
+                WHERE uc.user_id = $1 AND c.company_id = $2
+                ORDER BY uc.created_at DESC
+                """,
+                user_id, company_id
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch contacts at company")
+
+    async def get_pipeline_summary(self, user_id: str) -> Dict[str, int]:
+        """
+        Get count of companies by status for pipeline summary.
+
+        Returns:
+            Dict mapping status to count, e.g.:
+            {"researching": 5, "outreach_started": 3, "in_conversation": 2, ...}
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT status, COUNT(*) as count
+                FROM user_companies
+                WHERE user_id = $1
+                GROUP BY status
+                """,
+                user_id
+            )
+            return {row["status"]: row["count"] for row in rows}
+
+        return await self._execute_query(query, "Failed to get pipeline summary")
+
+    async def get_pipeline_companies(
+        self,
+        user_id: str,
+        status: Optional[str] = None,
+        priority: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0
+    ) -> List[Dict[str, Any]]:
+        """
+        Get companies in user's pipeline with company details.
+
+        Args:
+            user_id: User ID
+            status: Filter by pipeline status
+            priority: Filter by priority (low, medium, high)
+            limit: Max results
+            offset: Pagination offset
+
+        Returns:
+            List of user_company records joined with company details
+        """
+        async def query(conn):
+            conditions = ["uc.user_id = $1"]
+            params = [user_id]
+            param_num = 2
+
+            if status:
+                conditions.append(f"uc.status = ${param_num}")
+                params.append(status)
+                param_num += 1
+
+            if priority:
+                conditions.append(f"uc.priority = ${param_num}")
+                params.append(priority)
+                param_num += 1
+
+            where_clause = " AND ".join(conditions)
+
+            # Add limit and offset
+            params.append(limit)
+            params.append(offset)
+
+            rows = await conn.fetch(
+                f"""
+                SELECT
+                    uc.*,
+                    c.name as company_name,
+                    c.website as company_website,
+                    c.domain as company_domain,
+                    c.logo_s3_key,
+                    (
+                        SELECT COUNT(*)
+                        FROM user_contacts ucont
+                        JOIN contacts cont ON cont.id = ucont.contact_id
+                        WHERE ucont.user_id = uc.user_id AND cont.company_id = uc.company_id
+                    ) as contacts_count,
+                    (
+                        SELECT COUNT(*)
+                        FROM user_contacts ucont
+                        JOIN contacts cont ON cont.id = ucont.contact_id
+                        WHERE ucont.user_id = uc.user_id
+                          AND cont.company_id = uc.company_id
+                          AND ucont.status = 'responded'
+                    ) as contacts_responded
+                FROM user_companies uc
+                JOIN companies c ON c.id = uc.company_id
+                WHERE {where_clause}
+                ORDER BY
+                    CASE uc.priority
+                        WHEN 'high' THEN 1
+                        WHEN 'medium' THEN 2
+                        WHEN 'low' THEN 3
+                    END,
+                    uc.updated_at DESC
+                LIMIT ${param_num} OFFSET ${param_num + 1}
+                """,
+                *params
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch pipeline companies")
+
+    async def get_pipeline_companies_count(
+        self,
+        user_id: str,
+        status: Optional[str] = None,
+        priority: Optional[str] = None
+    ) -> int:
+        """Get total count of companies in pipeline (for pagination)"""
+        async def query(conn):
+            conditions = ["user_id = $1"]
+            params = [user_id]
+            param_num = 2
+
+            if status:
+                conditions.append(f"status = ${param_num}")
+                params.append(status)
+                param_num += 1
+
+            if priority:
+                conditions.append(f"priority = ${param_num}")
+                params.append(priority)
+
+            where_clause = " AND ".join(conditions)
+
+            row = await conn.fetchrow(
+                f"SELECT COUNT(*) as count FROM user_companies WHERE {where_clause}",
+                *params
+            )
+            return row["count"]
+
+        return await self._execute_query(query, "Failed to count pipeline companies")
 
     # ============================================
     # USER-JOB RELATIONSHIPS
