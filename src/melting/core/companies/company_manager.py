@@ -191,6 +191,58 @@ class CompanyManager:
         companies = await companies_dao.list_all(limit=limit, offset=offset)
         return [c.model_dump() for c in companies]
 
+    async def update_job_board_urls(
+        self,
+        company_id: str,
+        greenhouse_url: Optional[str] = None,
+        lever_url: Optional[str] = None,
+        ashby_url: Optional[str] = None,
+        careers_page_url: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Update company's job board URLs.
+
+        Args:
+            company_id: Company ID
+            greenhouse_url: Greenhouse job board URL
+            lever_url: Lever job board URL
+            ashby_url: Ashby job board URL
+            careers_page_url: Generic careers page URL
+
+        Returns:
+            Updated company data
+
+        Raises:
+            ValidationException: If company_id invalid
+            ResourceNotFoundException: If company not found
+        """
+        from melting.core.dao import companies_dao
+
+        if not company_id or not company_id.strip():
+            raise ValidationException("Company ID is required")
+
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        # Build job_board_urls dict, only including non-None values
+        job_board_urls = {}
+        if greenhouse_url:
+            job_board_urls["greenhouse"] = greenhouse_url
+        if lever_url:
+            job_board_urls["lever"] = lever_url
+        if ashby_url:
+            job_board_urls["ashby"] = ashby_url
+        if careers_page_url:
+            job_board_urls["careers_page"] = careers_page_url
+
+        if job_board_urls:
+            await companies_dao.update_job_board_urls(company_id, job_board_urls)
+            app_logger.info(f"Updated job board URLs for company {company_id}: {list(job_board_urls.keys())}")
+
+        updated = await companies_dao.get_by_id(company_id)
+        return updated.model_dump()
+
     # ============================================
     # COMPANY TRACKING METHODS
     # ============================================

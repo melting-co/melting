@@ -70,26 +70,61 @@ def _generate_company_slugs(company_name: str) -> List[str]:
     return slugs
 
 
-async def _validate_url(url: str, timeout: float = 5.0) -> bool:
+async def _validate_url_and_content(
+    url: str,
+    board_type: str,
+    timeout: float = 5.0
+) -> bool:
     """
-    Validate if a URL exists by sending HEAD request.
+    Validate URL exists AND has job listings (single request).
+
+    Uses GET request to check both HTTP status and page content.
+    For Ashby, also validates that the page has actual job data (not empty page).
 
     Args:
         url: URL to validate
+        board_type: Type of job board ('greenhouse', 'lever', 'ashby')
         timeout: Request timeout in seconds
 
     Returns:
-        True if URL returns 200/301/302/403, False if 404 or doesn't exist
+        True if URL is valid and has content, False otherwise
 
     Note: Returns False for expected HTTP errors (404, 410, etc.) and network issues.
           This is a best-effort check for pattern matching - failures are expected.
     """
     try:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
-            response = await client.head(url)
+            # Use GET to fetch content (needed for Ashby validation)
+            response = await client.get(url)
+
+            # Check status code first
             # Accept 200 OK, 301/302 redirects, 403 Forbidden (some sites block HEAD)
-            # Greenhouse sometimes returns 403 for HEAD but works for GET
-            return response.status_code in (200, 301, 302, 403)
+            if response.status_code not in (200, 301, 302, 403):
+                app_logger.debug(f"URL validation failed for {url}: HTTP {response.status_code}")
+                return False
+
+            # For Greenhouse/Lever, HTTP status is sufficient
+            # (they return 404 for invalid pages)
+            if board_type != "ashby":
+                return True
+
+            # For Ashby: Check if page has actual job data
+            # Invalid Ashby pages return 200 but have null jobBoard
+            html = response.text
+
+            # Invalid page pattern: both jobBoard and posting are null
+            if '"jobBoard":null' in html:
+                app_logger.debug(f"Ashby page exists but has no job data: {url}")
+                return False
+
+            # Valid page should have jobPostings array
+            # Additional check: look for jobPostings array
+            if '"jobPostings":[]' in html or '"jobPostings":null' in html:
+                app_logger.debug(f"Ashby page exists but jobPostings is empty: {url}")
+                return False
+
+            # Valid Ashby page with job data
+            return True
 
     except httpx.HTTPStatusError as e:
         # Expected: 404, 410, etc. - URL doesn't exist
@@ -115,15 +150,15 @@ async def _validate_url(url: str, timeout: float = 5.0) -> bool:
         return False
 
 
-async def _try_pattern_matching(company_name: str) -> Dict[str, Optional[str]]:
+async def _discover_job_boards_by_pattern(company_name: str) -> Dict[str, Optional[str]]:
     """
-    Try to discover job board URLs using pattern matching.
+    Discover job board URLs using pattern matching.
 
     Strategy:
     1. Generate possible company slugs
     2. Try each slug with common job board patterns
-    3. Validate URLs with HEAD requests (parallel)
-    4. Return first valid URL for each board
+    3. Validate URLs exist and have job listings (single GET request)
+    4. Return first valid URL for each board type
 
     Args:
         company_name: Company name
@@ -172,8 +207,8 @@ async def _try_pattern_matching(company_name: str) -> Dict[str, Optional[str]]:
             for pattern in url_patterns:
                 url = pattern.format(slug)
 
-                # Validate URL
-                is_valid = await _validate_url(url)
+                # Validate URL and content
+                is_valid = await _validate_url_and_content(url, board_type)
 
                 if is_valid:
                     app_logger.info(f"Pattern match found for {company_name}: {url}")
@@ -187,20 +222,49 @@ async def _try_pattern_matching(company_name: str) -> Dict[str, Optional[str]]:
     return result
 
 
+async def _persist_job_board_urls(company_id: str, urls: Dict[str, Optional[str]]) -> None:
+    """
+    Persist discovered job board URLs to the company record.
+
+    Args:
+        company_id: Company ID
+        urls: Dict with URL keys (greenhouse_url, lever_url, etc.)
+    """
+    from melting.core.dao.companies_dao import companies_dao
+
+    # Map from discovery result keys to database keys
+    job_board_urls = {}
+    if urls.get("greenhouse_url"):
+        job_board_urls["greenhouse"] = urls["greenhouse_url"]
+    if urls.get("lever_url"):
+        job_board_urls["lever"] = urls["lever_url"]
+    if urls.get("ashby_url"):
+        job_board_urls["ashby"] = urls["ashby_url"]
+    if urls.get("careers_page_url"):
+        job_board_urls["careers_page"] = urls["careers_page_url"]
+
+    if job_board_urls:
+        await companies_dao.update_job_board_urls(company_id, job_board_urls)
+        app_logger.info(f"Persisted job board URLs for company {company_id}: {list(job_board_urls.keys())}")
+
+
 async def discover_job_boards(
     company_name: str,
+    company_id: str,
     company_website: Optional[str] = None,
     use_openai_fallback: bool = True
 ) -> Dict[str, any]:
     """
-    Discover job board URLs using pattern matching + OpenAI fallback.
+    Discover job board URLs and persist to database.
 
     Strategy:
     1. Try pattern-based matching with HTTP validation (fast, free)
     2. If no results, fallback to OpenAI web search (slow, expensive)
+    3. Persist discovered URLs to company record
 
     Args:
         company_name: Company name
+        company_id: Company ID - discovered URLs will be persisted to this company
         company_website: Optional company website (helps OpenAI search)
         use_openai_fallback: If True, use OpenAI if pattern matching fails
 
@@ -212,14 +276,14 @@ async def discover_job_boards(
                 "ashby_url": str or None,
                 "careers_page_url": str or None
             },
-            "source": "pattern_matching|openai",
+            "source": "pattern_matching|openai|none",
             "api_calls_made": {
                 "openai": True/False
             }
         }
 
     Raises:
-        ValidationException: If company_name is invalid
+        ValidationException: If company_name or company_id is invalid
     """
     # Validate input
     if not company_name or not company_name.strip():
@@ -227,6 +291,9 @@ async def discover_job_boards(
 
     if len(company_name) > 500:
         raise ValidationException("Company name too long (max 500 characters)")
+
+    if not company_id or not company_id.strip():
+        raise ValidationException("Company ID is required")
 
     # Normalize company name
     company_name = company_name.strip()
@@ -255,7 +322,7 @@ async def discover_job_boards(
     }
 
     # Step 1: Try pattern matching (fast, free)
-    pattern_results = await _try_pattern_matching(company_name)
+    pattern_results = await _discover_job_boards_by_pattern(company_name)
 
     # Check if we found at least one job board
     found_any = any(pattern_results.values())
@@ -264,6 +331,10 @@ async def discover_job_boards(
         app_logger.info(f"Pattern matching succeeded for {company_name}")
         result["urls"].update(pattern_results)
         result["source"] = "pattern_matching"
+
+        # Persist discovered URLs
+        await _persist_job_board_urls(company_id, result["urls"])
+
         return result
 
     # Step 2: Fallback to OpenAI (slow, expensive)
@@ -285,6 +356,9 @@ async def discover_job_boards(
             result["urls"]["ashby_url"] = openai_results.get("ashby_url")
             result["urls"]["careers_page_url"] = openai_results.get("careers_page_url")
             result["source"] = "openai"
+
+            # Persist discovered URLs
+            await _persist_job_board_urls(company_id, result["urls"])
 
             app_logger.info(f"OpenAI discovery succeeded for {company_name}")
             return result

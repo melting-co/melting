@@ -2,10 +2,12 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.9.0
--- Last Updated: 2025-11-24
+-- Schema Version: v0.11.0
+-- Last Updated: 2025-11-25
 --
 -- Version History:
+-- v0.11.0 - Add scrape_started_at for concurrency control during job scraping
+-- v0.10.0 - Add agent conversations and messages tables for AI agents
 -- v0.9.0 - Add company-level tracking with pipeline stages
 -- v0.8.0 - Add messaging infrastructure with Gmail OAuth integration
 -- v0.7.0 - Add GCS storage columns for user resume and preferences GIN index
@@ -135,6 +137,7 @@ CREATE TABLE companies (
     scraper_config JSONB DEFAULT '{}'::JSONB,
     scraper_last_error TEXT,
     last_scraped_at TIMESTAMP,
+    scrape_started_at TIMESTAMP,  -- For concurrency control during scraping
 
     -- Apollo.io enrichment data
     apollo_organization_id VARCHAR(255),
@@ -634,6 +637,49 @@ Best regards,
     );
 
 -- ============================================
+-- AGENT CONVERSATIONS
+-- ============================================
+
+-- Agent Conversations table
+CREATE TABLE agent_conversations (
+    id TEXT PRIMARY KEY,                    -- ULID format: cnv_01HXY...
+    company_id UUID REFERENCES companies(id) ON DELETE CASCADE,  -- Context entity (nullable)
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    agent_type TEXT NOT NULL,               -- 'company_expert', 'lead_gen', etc.
+    title TEXT,                             -- Auto-generated or user-set
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    metadata JSONB DEFAULT '{}'
+);
+
+-- Agent Messages table
+CREATE TABLE agent_messages (
+    id SERIAL PRIMARY KEY,
+    conversation_id TEXT NOT NULL REFERENCES agent_conversations(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,                     -- 'user', 'assistant', 'tool', 'system'
+    content TEXT NOT NULL,
+    sequence_number INTEGER NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    metadata JSONB DEFAULT '{}'             -- Stores tool_calls, tool_call_id, name
+);
+
+-- Indexes for agent_conversations
+CREATE INDEX idx_agent_conversations_user_id ON agent_conversations(user_id);
+CREATE INDEX idx_agent_conversations_company_id ON agent_conversations(company_id);
+CREATE INDEX idx_agent_conversations_agent_type ON agent_conversations(agent_type);
+CREATE INDEX idx_agent_conversations_updated ON agent_conversations(updated_at DESC);
+
+-- Indexes for agent_messages
+CREATE INDEX idx_agent_messages_conversation_id ON agent_messages(conversation_id);
+CREATE INDEX idx_agent_messages_sequence ON agent_messages(conversation_id, sequence_number DESC);
+
+-- Update trigger for agent_conversations
+CREATE TRIGGER update_agent_conversations_updated_at
+    BEFORE UPDATE ON agent_conversations
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- ============================================
 -- CELERY TABLES (PostgreSQL as broker)
 -- ============================================
 
@@ -664,7 +710,7 @@ CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id)
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.9.0', 'Add company-level tracking with pipeline stages')
+VALUES ('v0.10.0', 'Add agent conversations and messages tables for AI agents')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -684,5 +730,5 @@ SELECT
     schemaname
 FROM pg_tables
 WHERE schemaname = 'public'
-    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'notifications', 'email_messages', 'email_templates', 'schema_version')
+    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'notifications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'schema_version')
 ORDER BY tablename;

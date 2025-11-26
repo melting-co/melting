@@ -1,4 +1,5 @@
 """Data Access Object for jobs table"""
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.core.common.jsonb_utils import dict_to_jsonb
@@ -217,6 +218,7 @@ class JobsDAO(BaseDAO):
         location: Optional[str] = None,
         role_type: Optional[str] = None,
         is_active: bool = True,
+        scraped_after: Optional[datetime] = None,
         limit: int = 100,
         offset: int = 0
     ) -> List[Job]:
@@ -245,6 +247,11 @@ class JobsDAO(BaseDAO):
             if role_type:
                 conditions.append(f"role_type = ${param_count}")
                 params.append(role_type)
+                param_count += 1
+
+            if scraped_after:
+                conditions.append(f"scraped_at >= ${param_count}")
+                params.append(scraped_after)
                 param_count += 1
 
             conditions.append(f"is_active = ${param_count}")
