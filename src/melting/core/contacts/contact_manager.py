@@ -1,7 +1,9 @@
 """Business logic for managing contacts"""
-from datetime import datetime
+import asyncio
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
+from melting.core.common.logging import app_logger
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 
 
@@ -111,6 +113,7 @@ class ContactManager:
         name: Optional[str] = None,
         company_id: Optional[str] = None,
         source: Optional[str] = None,
+        created_after: Optional[datetime] = None,
         limit: int = 100,
         offset: int = 0
     ) -> Dict[str, Any]:
@@ -121,6 +124,7 @@ class ContactManager:
             name=name,
             company_id=company_id,
             source=source,
+            created_after=created_after,
             limit=limit,
             offset=offset
         )
@@ -576,6 +580,290 @@ class ContactManager:
         )
 
         return contact
+
+    # ============================================
+    # CONTACT DISCOVERY METHODS
+    # ============================================
+
+    CONTACTS_FRESHNESS_DAYS = 7
+    CONTACTS_SEARCH_TIMEOUT = 60  # seconds
+    MAX_ENRICH_BATCH = 10
+
+    async def find_contacts_for_company(
+        self,
+        company_id: str,
+        title_filter: Optional[str] = None,
+        limit: int = 50
+    ) -> Dict[str, Any]:
+        """
+        Find contacts at a company, discovering via Apollo if needed.
+
+        Args:
+            company_id: Company ID
+            title_filter: Optional filter for job title (e.g., 'engineer', 'recruiter')
+            limit: Max contacts to return
+
+        Returns:
+            Dict with contacts list, count, and metadata
+
+        Raises:
+            ValidationException: If company_id invalid
+            ResourceNotFoundException: If company not found
+        """
+        from melting.connectors.apollo_client import apollo_client
+        from melting.core.companies.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        # 1. Validate company exists
+        company = await company_manager.get_company(company_id)
+
+        # 2. Check for fresh contacts (fast path)
+        cutoff = datetime.utcnow() - timedelta(days=self.CONTACTS_FRESHNESS_DAYS)
+        existing = await self.search_contacts(
+            company_id=company_id,
+            name=title_filter,
+            created_after=cutoff,
+            limit=limit
+        )
+
+        if existing["contacts"]:
+            return {
+                "contacts": existing["contacts"],
+                "count": len(existing["contacts"]),
+                "source": "cache",
+                "message": f"Found {len(existing['contacts'])} cached contacts"
+            }
+
+        # 3. Check if search already in progress (concurrency control)
+        search_started = company.get("contacts_search_started_at")
+        if search_started:
+            elapsed = (datetime.utcnow() - search_started).total_seconds()
+            if elapsed < self.CONTACTS_SEARCH_TIMEOUT:
+                app_logger.info(f"Contact search in progress for {company_id}, waiting...")
+                await asyncio.sleep(10)
+                result = await self.search_contacts(
+                    company_id=company_id,
+                    name=title_filter,
+                    limit=limit
+                )
+                return {
+                    "contacts": result["contacts"],
+                    "count": len(result["contacts"]),
+                    "source": "in_progress",
+                    "message": "Another search was in progress. Returning available contacts."
+                }
+
+        # 4. Mark search started
+        await companies_dao.update(company_id, {"contacts_search_started_at": datetime.utcnow()})
+
+        try:
+            # 5. Search Apollo for people (FREE)
+            apollo_org_id = company["apollo_organization_id"]
+            all_people = []
+            page = 1
+            per_page = 100
+
+            while True:
+                result = await apollo_client.search_people(
+                    organization_ids=[apollo_org_id],
+                    page=page,
+                    per_page=per_page
+                )
+
+                people = result.get("people", [])
+                all_people.extend(people)
+
+                pagination = result.get("pagination", {})
+                total_pages = pagination.get("total_pages", 1)
+
+                if page >= total_pages or page >= 10:  # Max 10 pages = 1000 contacts
+                    break
+
+                page += 1
+
+            if not all_people:
+                return {
+                    "contacts": [],
+                    "count": 0,
+                    "source": "apollo",
+                    "message": "No contacts found at this company in Apollo."
+                }
+
+            # 6. Bulk create contacts
+            contacts_to_create = []
+            for person in all_people:
+                contacts_to_create.append({
+                    "first_name": person.get("first_name", "Unknown"),
+                    "last_name": person.get("last_name", "Unknown"),
+                    "title": person.get("title"),
+                    "company_id": company_id,
+                    "linkedin_url": person.get("linkedin_url"),
+                    "location": _format_apollo_location(person),
+                    "source": "apollo",
+                    "apollo_person_id": person.get("id"),
+                    "source_metadata": {
+                        "searched_at": datetime.utcnow().isoformat()
+                    }
+                })
+
+            created_contacts = await contacts_dao.bulk_create_contacts(contacts_to_create)
+
+            # 7. Apply title filter in-memory if provided, then limit
+            if title_filter:
+                filter_lower = title_filter.lower()
+                created_contacts = [
+                    c for c in created_contacts
+                    if c.get("title") and filter_lower in c["title"].lower()
+                ]
+
+            contacts_to_return = created_contacts[:limit]
+
+            return {
+                "contacts": contacts_to_return,
+                "count": len(contacts_to_return),
+                "source": "apollo",
+                "total_discovered": len(all_people),
+                "message": f"Discovered {len(all_people)} contacts from Apollo"
+            }
+
+        finally:
+            # 8. Clear search in progress (always runs)
+            await companies_dao.update(company_id, {"contacts_search_started_at": None})
+
+    async def enrich_contacts_for_company(
+        self,
+        user_id: str,
+        contact_ids: Optional[List[str]] = None,
+        contact_names: Optional[List[str]] = None,
+        company_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Enrich contacts with email/phone from Apollo (1 credit per contact).
+
+        Args:
+            user_id: User making the request (for credit check)
+            contact_ids: List of contact IDs to enrich (max 10)
+            contact_names: List of contact names to look up and enrich (e.g., 'John Smith')
+            company_id: Company ID to narrow down name search (recommended when using contact_names)
+
+        Returns:
+            Dict with enriched contacts and any failures
+
+        Raises:
+            ValidationException: If too many contacts, no contacts specified, or contact not found
+            SystemOperationException: If Apollo API fails
+        """
+        from melting.connectors.apollo_client import apollo_client
+        from melting.core.dao.companies_dao import companies_dao
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        # 1. Resolve contact_names to contact_ids if provided
+        resolved_ids = list(contact_ids) if contact_ids else []
+
+        if contact_names:
+            for name in contact_names:
+                results = await contacts_dao.search_contacts(
+                    name=name,
+                    company_id=company_id,
+                    limit=1
+                )
+                if results:
+                    resolved_ids.append(results[0]["id"])
+                else:
+                    raise ValidationException(f"Contact not found: {name}")
+
+        # 2. Validate inputs
+        if not resolved_ids:
+            raise ValidationException("Either contact_ids or contact_names must be provided")
+
+        if len(resolved_ids) > self.MAX_ENRICH_BATCH:
+            raise ValidationException(f"Maximum {self.MAX_ENRICH_BATCH} contacts can be enriched at once")
+
+        # 3. Load contacts and filter out already-enriched
+        contacts_to_enrich = []
+        already_enriched = []
+        not_found = []
+
+        for contact_id in resolved_ids:
+            contact = await contacts_dao.get_by_id(contact_id)
+            if not contact:
+                not_found.append(contact_id)
+            elif contact.get("enriched_at"):
+                already_enriched.append(contact)
+            else:
+                contacts_to_enrich.append(contact)
+
+        if not contacts_to_enrich:
+            return {
+                "status": "success",
+                "enriched": [],
+                "already_enriched": already_enriched,
+                "not_found": not_found,
+                "message": "No contacts needed enrichment"
+            }
+
+        # 4. Enrich each contact (credits checked per-call by apollo_client)
+        enriched = []
+
+        for contact in contacts_to_enrich:
+            # Get company domain for better match
+            company_domain = None
+            if contact.get("company_id"):
+                company = await companies_dao.get_by_id(contact["company_id"])
+                if company:
+                    company_domain = company.domain
+
+            # Enrich from Apollo (uses 1 credit) - let exceptions propagate
+            # Note: reveal_phone_number requires webhook_url, so disabled for now
+            apollo_data = await apollo_client.enrich_person(
+                user_id=user_id,
+                person_id=contact["apollo_person_id"],
+                first_name=contact["first_name"],
+                last_name=contact["last_name"],
+                domain=company_domain,
+                reveal_personal_emails=True,
+                reveal_phone_number=False
+            )
+
+            # Update contact
+            update_data = {
+                "enriched_at": datetime.utcnow()
+            }
+
+            if apollo_data.get("email"):
+                update_data["email"] = apollo_data["email"]
+
+            if apollo_data.get("phone_numbers"):
+                update_data["phone"] = apollo_data["phone_numbers"][0]
+
+            if apollo_data.get("linkedin_url") and not contact.get("linkedin_url"):
+                update_data["linkedin_url"] = apollo_data["linkedin_url"]
+
+            updated = await contacts_dao.update_contact(contact["id"], update_data)
+            enriched.append(updated)
+
+        # 3. Return results
+        return {
+            "status": "success",
+            "enriched": enriched,
+            "already_enriched": already_enriched,
+            "not_found": not_found,
+            "credits_used": len(enriched),
+            "message": f"Enriched {len(enriched)} contacts"
+        }
+
+
+def _format_apollo_location(person: Dict) -> Optional[str]:
+    """Format location from Apollo person data"""
+    parts = []
+    if person.get("city"):
+        parts.append(person["city"])
+    if person.get("state"):
+        parts.append(person["state"])
+    if person.get("country"):
+        parts.append(person["country"])
+    return ", ".join(parts) if parts else None
 
 
 # Singleton instance

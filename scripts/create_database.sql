@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.11.0
+-- Schema Version: v0.12.0
 -- Last Updated: 2025-11-25
 --
 -- Version History:
+-- v0.12.0 - Add contacts_search_started_at, enriched_at, apollo_person_id for contact discovery
 -- v0.11.0 - Add scrape_started_at for concurrency control during job scraping
 -- v0.10.0 - Add agent conversations and messages tables for AI agents
 -- v0.9.0 - Add company-level tracking with pipeline stages
@@ -138,6 +139,7 @@ CREATE TABLE companies (
     scraper_last_error TEXT,
     last_scraped_at TIMESTAMP,
     scrape_started_at TIMESTAMP,  -- For concurrency control during scraping
+    contacts_search_started_at TIMESTAMP,  -- For concurrency control during contact search
 
     -- Apollo.io enrichment data
     apollo_organization_id VARCHAR(255),
@@ -170,7 +172,9 @@ CREATE TABLE contacts (
 
     -- Contact source and metadata
     source VARCHAR(50),  -- "apollo", "linkedin", "manual", "referral"
-    source_metadata JSONB DEFAULT '{}'::JSONB,  -- Apollo person ID, LinkedIn profile data, etc.
+    source_metadata JSONB DEFAULT '{}'::JSONB,  -- LinkedIn profile data, etc.
+    apollo_person_id VARCHAR(255),  -- Apollo's person ID for enrichment lookup
+    enriched_at TIMESTAMP,  -- NULL = basic info only, set = has email/phone from enrichment
 
     -- Additional info
     location VARCHAR(255),
@@ -329,6 +333,8 @@ CREATE INDEX idx_contacts_company_id ON contacts(company_id);
 CREATE INDEX idx_contacts_name ON contacts(first_name, last_name);
 CREATE INDEX idx_contacts_source ON contacts(source);
 CREATE INDEX idx_contacts_linkedin ON contacts(linkedin_url);
+CREATE INDEX idx_contacts_apollo_person_id ON contacts(apollo_person_id);
+CREATE INDEX idx_contacts_enriched_at ON contacts(enriched_at);
 
 -- Full-text search on contact name
 CREATE INDEX idx_contacts_name_fts ON contacts USING gin(
@@ -710,7 +716,7 @@ CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id)
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.10.0', 'Add agent conversations and messages tables for AI agents')
+VALUES ('v0.12.0', 'Add contacts_search_started_at, enriched_at, apollo_person_id for contact discovery')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

@@ -4,7 +4,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
@@ -30,6 +30,14 @@ class ConversationCreateRequest(BaseModel):
     """Request model for creating a conversation"""
     company_id: Optional[str] = None
     title: Optional[str] = None
+
+
+class ApprovalResponseRequest(BaseModel):
+    """Request model for approval responses (human-in-the-loop)"""
+    conversation_id: str = Field(..., description="The conversation ID that was interrupted")
+    interrupt_id: str = Field(..., description="The interrupt ID from the approval request")
+    approved: bool = Field(..., description="Whether the user approved the tool execution")
+    user_comment: Optional[str] = Field(None, description="Optional comment from the user")
 
 
 # =============================================================================
@@ -244,6 +252,122 @@ async def delete_conversation(
         "status": "success",
         "message": "Conversation deleted"
     }
+
+
+@handle_exceptions()
+@router.post("/conversations/{conversation_id}/cancel")
+async def cancel_conversation(
+    conversation_id: str,
+    user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Cancel an ongoing agent execution"""
+    from melting.agents.agent_prompt import get_session_cache
+
+    session_cache = get_session_cache()
+    await session_cache.cancel("company_expert", conversation_id)
+
+    app_logger.info(f"Cancellation requested for company_expert conversation {conversation_id}")
+
+    return {
+        "status": "success",
+        "message": f"Cancellation requested for conversation {conversation_id}"
+    }
+
+
+@router.post("/approval-response")
+async def approval_response(
+    request: ApprovalResponseRequest,
+    user: RequestContext = Depends(get_current_user)
+) -> StreamingResponse:
+    """
+    Handle user approval/rejection of a tool execution and resume the agent.
+
+    This endpoint is called when the user responds to an approval request
+    (e.g., for enrich_contacts which costs Apollo credits).
+
+    Returns SSE stream as the agent continues execution.
+    """
+    from langgraph.types import Command
+
+    from melting.agents.agent_prompt import execute_agent_prompt
+    from melting.agents.company_expert_agent import create_company_expert_graph
+    from melting.agents.company_expert_tools import get_company_expert_tools
+    from melting.agents.conversation_manager import company_expert_conversation_manager
+    from melting.agents.tool_approval import get_tool_approval_guard
+
+    app_logger.info(
+        f"[Approval Response] Received for conversation {request.conversation_id}: "
+        f"interrupt_id={request.interrupt_id}, approved={request.approved}"
+    )
+
+    # Resolve the approval using the approval guard
+    approval_guard = get_tool_approval_guard()
+
+    approval_result = approval_guard.resolve_approval(
+        interrupt_id=request.interrupt_id,
+        approved=request.approved,
+        user_comment=request.user_comment
+    )
+
+    app_logger.info(f"[Approval Response] Resolved: {approval_result}")
+
+    user_id = user.user_id
+
+    # Create SSE generator that resumes the graph
+    async def resume_sse_generator():
+        # First emit the approval decision event
+        approval_event = {
+            "event": "approval_decision",
+            "data": {
+                "approved": request.approved,
+                "tool_name": approval_result.get("tool_name"),
+                "interrupt_id": request.interrupt_id,
+            }
+        }
+        yield f"event: {approval_event['event']}\n"
+        yield f"data: {json.dumps(approval_event['data'])}\n\n"
+
+        try:
+            # Get tools
+            tools = get_company_expert_tools()
+
+            # Create graph factory
+            def create_graph(tools_param):
+                return create_company_expert_graph(tools_param)
+
+            # Resume execution by passing Command(resume=approval_result)
+            app_logger.info("[Approval Response] Resuming graph with Command(resume=approval_result)")
+
+            async for event in execute_agent_prompt(
+                prompt=Command(resume=approval_result),
+                tools=tools,
+                conversation_manager=company_expert_conversation_manager,
+                create_graph_func=create_graph,
+                agent_type="company_expert",
+                conversation_id=request.conversation_id,
+                user_id=user_id,
+            ):
+                event_type = event.get("event", "message")
+                event_data = event.get("data", {})
+                yield f"event: {event_type}\n"
+                yield f"data: {json.dumps(event_data)}\n\n"
+
+        except Exception as e:
+            app_logger.error(f"Error resuming after approval: {e}", exc_info=True)
+            yield f"event: error\n"
+            yield f"data: {json.dumps({'error': 'Failed to resume after approval'})}\n\n"
+
+    app_logger.info("[Approval Response] Starting SSE stream to resume execution")
+
+    return StreamingResponse(
+        resume_sse_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
 
 
 @handle_exceptions()

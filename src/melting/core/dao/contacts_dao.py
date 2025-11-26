@@ -1,4 +1,5 @@
 """Data Access Object for contacts table"""
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.core.common.jsonb_utils import dict_to_jsonb, row_to_dict
@@ -23,9 +24,10 @@ class ContactsDAO(BaseDAO):
                 """
                 INSERT INTO contacts (
                     first_name, last_name, email, phone, title, company_id,
-                    linkedin_url, source, source_metadata, location, bio, notes
+                    linkedin_url, source, source_metadata, location, bio, notes,
+                    apollo_person_id, enriched_at
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                 RETURNING *
                 """,
                 data["first_name"],
@@ -39,7 +41,9 @@ class ContactsDAO(BaseDAO):
                 dict_to_jsonb(data.get("source_metadata")),
                 data.get("location"),
                 data.get("bio"),
-                data.get("notes")
+                data.get("notes"),
+                data.get("apollo_person_id"),
+                data.get("enriched_at")
             )
             return row_to_dict(row)
 
@@ -80,6 +84,7 @@ class ContactsDAO(BaseDAO):
         name: Optional[str] = None,
         company_id: Optional[str] = None,
         source: Optional[str] = None,
+        created_after: Optional[datetime] = None,
         limit: int = 100,
         offset: int = 0
     ) -> List[Dict[str, Any]]:
@@ -90,6 +95,7 @@ class ContactsDAO(BaseDAO):
             name: Search by first or last name (case-insensitive)
             company_id: Filter by company
             source: Filter by source (apollo, linkedin, manual, referral)
+            created_after: Filter to contacts created after this datetime
             limit: Maximum number of results
             offset: Pagination offset
 
@@ -102,7 +108,8 @@ class ContactsDAO(BaseDAO):
             param_num = 1
 
             if name:
-                conditions.append(f"(LOWER(first_name) LIKE LOWER(${param_num}) OR LOWER(last_name) LIKE LOWER(${param_num}))")
+                # Search in first_name, last_name, OR full name (first + last)
+                conditions.append(f"(LOWER(first_name) LIKE LOWER(${param_num}) OR LOWER(last_name) LIKE LOWER(${param_num}) OR LOWER(first_name || ' ' || last_name) LIKE LOWER(${param_num}))")
                 params.append(f"%{name}%")
                 param_num += 1
 
@@ -114,6 +121,11 @@ class ContactsDAO(BaseDAO):
             if source:
                 conditions.append(f"source = ${param_num}")
                 params.append(source)
+                param_num += 1
+
+            if created_after:
+                conditions.append(f"created_at >= ${param_num}")
+                params.append(created_after)
                 param_num += 1
 
             where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
@@ -190,6 +202,71 @@ class ContactsDAO(BaseDAO):
             return result == "DELETE 1"
 
         return await self._execute_query(query, "Failed to delete contact")
+
+    async def bulk_create_contacts(self, contacts_data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Bulk create contacts, skipping duplicates by apollo_person_id.
+
+        Args:
+            contacts_data: List of contact data dicts
+
+        Returns:
+            List of created contact dicts (excludes duplicates that were skipped)
+        """
+        async def transaction(conn):
+            created = []
+            for data in contacts_data:
+                # Skip if apollo_person_id already exists
+                apollo_person_id = data.get("apollo_person_id")
+                if apollo_person_id:
+                    existing = await conn.fetchrow(
+                        "SELECT id FROM contacts WHERE apollo_person_id = $1",
+                        apollo_person_id
+                    )
+                    if existing:
+                        continue
+
+                row = await conn.fetchrow(
+                    """
+                    INSERT INTO contacts (
+                        first_name, last_name, email, phone, title, company_id,
+                        linkedin_url, source, source_metadata, location, bio, notes,
+                        apollo_person_id, enriched_at
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                    RETURNING *
+                    """,
+                    data["first_name"],
+                    data["last_name"],
+                    data.get("email"),
+                    data.get("phone"),
+                    data.get("title"),
+                    data.get("company_id"),
+                    data.get("linkedin_url"),
+                    data.get("source"),
+                    dict_to_jsonb(data.get("source_metadata")),
+                    data.get("location"),
+                    data.get("bio"),
+                    data.get("notes"),
+                    data.get("apollo_person_id"),
+                    data.get("enriched_at")
+                )
+                created.append(row_to_dict(row))
+
+            return created
+
+        return await self._execute_in_transaction(transaction, "Failed to bulk create contacts")
+
+    async def get_by_apollo_person_id(self, apollo_person_id: str) -> Optional[Dict[str, Any]]:
+        """Get contact by Apollo person ID (for duplicate detection)"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM contacts WHERE apollo_person_id = $1 LIMIT 1",
+                apollo_person_id
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to fetch contact by Apollo person ID")
 
 
 # Singleton instance
