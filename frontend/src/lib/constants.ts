@@ -1,0 +1,28 @@
+export const API_ENDPOINTS = {
+  AUTH: {
+    LOGIN: '/api/auth/login',
+    LOGOUT: '/api/auth/logout',
+    ME: '/api/auth/me',
+  },
+  COMPANIES: {
+    SEARCH: '/api/companies/search',
+    APOLLO_SELECT: '/api/companies/apollo/select',
+    TRACKED: '/api/companies/tracked/list',
+    TRACK: (id: string) => `/api/companies/${id}/track`,
+    GET: (id: string) => `/api/companies/${id}`,
+    FIND_JOBS: (id: string) => `/api/companies/${id}/find-jobs`,
+    FIND_CONTACTS: (id: string) => `/api/companies/${id}/find-contacts`,
+  },
+  AGENTS: {
+    PROMPT: '/api/agents/company/prompt',
+    CONVERSATIONS: '/api/agents/company/conversations',
+    CONVERSATION: (id: string) => `/api/agents/company/conversations/${id}`,
+    CREATE_CONVERSATION: '/api/agents/company/conversations/create',
+    UPDATE_CONVERSATION: (id: string) => `/api/agents/company/conversations/${id}`,
+    DELETE_CONVERSATION: (id: string) => `/api/agents/company/conversations/${id}`,
+    APPROVAL: '/api/agents/company/approval-response',
+  },
+  CONTACTS: {
+    ENRICH: (id: string) => `/api/contacts/${id}/enrich-apollo`,
+  },
+} as const;

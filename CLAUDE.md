@@ -612,3 +612,5 @@ class JobManager:
 ```
 
 ---
+
+@AGENTS.md

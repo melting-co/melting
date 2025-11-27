@@ -8,3 +8,4 @@ data/
 *.db
 job_pages/
 credentials/
+features/

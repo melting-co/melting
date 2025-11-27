@@ -107,20 +107,34 @@ class UserRelationsDAO(BaseDAO):
         return await self._execute_query(query, "Failed to update company tracking")
 
     async def get_user_companies(self, user_id: str, status: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Get all companies user is tracking, optionally filtered by status"""
+        """Get all companies user is tracking with full company details"""
         async def query(conn):
+            base_query = """
+                SELECT
+                    c.id,
+                    c.name,
+                    c.domain,
+                    c.website,
+                    c.industry,
+                    c.company_size,
+                    c.location,
+                    c.description,
+                    c.logo_url,
+                    uc.status,
+                    uc.notes,
+                    uc.created_at as tracked_at
+                FROM user_companies uc
+                JOIN companies c ON c.id = uc.company_id
+                WHERE uc.user_id = $1
+            """
             if status:
                 rows = await conn.fetch(
-                    """
-                    SELECT * FROM user_companies
-                    WHERE user_id = $1 AND status = $2
-                    ORDER BY created_at DESC
-                    """,
+                    base_query + " AND uc.status = $2 ORDER BY uc.created_at DESC",
                     user_id, status
                 )
             else:
                 rows = await conn.fetch(
-                    "SELECT * FROM user_companies WHERE user_id = $1 ORDER BY created_at DESC",
+                    base_query + " ORDER BY uc.created_at DESC",
                     user_id
                 )
             return [row_to_dict(row) for row in rows]

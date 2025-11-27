@@ -208,47 +208,94 @@ class ApolloClient:
         except Exception as e:
             raise SystemOperationException("Apollo company search failed", e)
 
+    async def search_organizations(
+        self,
+        query: str,
+        limit: int = 10
+    ) -> List[Dict[str, Any]]:
+        """
+        Search for organizations by name using Apollo.io.
+        Returns multiple results. FREE - no credit tracking.
+
+        Args:
+            query: Company name to search
+            limit: Maximum number of results to return (default 10)
+
+        Returns:
+            List of company data with apollo_id, name, domain, etc.
+
+        Raises:
+            SystemOperationException: If API call fails
+        """
+        try:
+            result = await self._rate_limited_request(
+                "POST",
+                "/mixed_companies/search",
+                json={
+                    "q_organization_name": query,
+                    "page": 1,
+                    "per_page": limit
+                }
+            )
+
+            organizations = result.get("organizations", [])
+            results = []
+
+            for org in organizations:
+                # Extract domain - try primary_domain first, fallback to website_url
+                domain = org.get("primary_domain")
+                if not domain:
+                    website_url = org.get("website_url", "")
+                    if website_url:
+                        domain = website_url.replace("https://", "").replace("http://", "")
+                        domain = domain.replace("www.", "").split("/")[0]
+
+                # Skip companies without domain
+                if not domain:
+                    continue
+
+                results.append({
+                    "apollo_id": org.get("id"),
+                    "name": org.get("name"),
+                    "domain": domain,
+                    "industry": org.get("industry"),
+                    "employee_count": org.get("estimated_num_employees"),
+                    "city": org.get("city"),
+                    "state": org.get("state"),
+                    "country": org.get("country"),
+                    "logo_url": org.get("logo_url"),
+                })
+
+            app_logger.info(f"Apollo search for '{query}' returned {len(results)} results")
+            return results
+
+        except SystemOperationException:
+            raise
+        except Exception as e:
+            raise SystemOperationException("Apollo organization search failed", e)
+
     # ============================================
     # ORGANIZATION ENDPOINTS (Credit-consuming)
     # ============================================
 
-    async def enrich_organization(self, domain: str, user_id: str) -> Dict[str, Any]:
+    async def enrich_organization(self, domain: str) -> Dict[str, Any]:
         """
-        Enrich single organization (uses 1 credit).
+        Enrich single organization by domain.
+        FREE - no credit tracking for company search flow.
 
         Args:
             domain: Company domain (e.g., 'stripe.com')
-            user_id: User making the request
 
         Returns:
             Enriched organization data from Apollo
 
         Raises:
-            ValidationException: If insufficient credits
             SystemOperationException: If API request fails
         """
-        from melting.core.apollo_credit_tracker import apollo_usage_tracker
-
-        # CHECK credits before making request
-        await apollo_usage_tracker.check_credits_available(
-            credits_needed=1,
-            user_id=user_id
-        )
-
-        # Make request
         result = await self._rate_limited_request(
             "GET",
             "/organizations/enrich",
             params={"domain": domain}
-        )
-
-        # TRACK usage after success
-        await apollo_usage_tracker.track_usage(
-            operation_type="enrich_organization",
-            credits_used=1,
-            user_id=user_id,
-            resource_type="company",
-            metadata={"domain": domain}
         )
 
         return result

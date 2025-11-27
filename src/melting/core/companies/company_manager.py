@@ -174,15 +174,156 @@ class CompanyManager:
 
         return company.model_dump()
 
-    async def search_companies(self, query: str, limit: int = 100) -> List[Dict[str, Any]]:
-        """Search companies by name"""
+    async def search_companies(self, query: str, limit: int = 20) -> List[Dict[str, Any]]:
+        """
+        Search companies by name with Apollo fallback.
+
+        1. Search local DB first
+        2. If no results, search Apollo
+        3. Return results with 'source' field ('local' or 'apollo')
+
+        Args:
+            query: Company name to search
+            limit: Maximum number of results
+
+        Returns:
+            List of companies with source field
+        """
         from melting.core.dao import companies_dao
 
         if not query or not query.strip():
             raise ValidationException("Search query is required")
 
-        companies = await companies_dao.search(query.strip(), limit=limit)
-        return [c.model_dump() for c in companies]
+        query = query.strip()
+
+        # Step 1: Search local DB
+        companies = await companies_dao.search(query, limit=limit)
+
+        if companies:
+            # Found in local DB
+            results = []
+            for c in companies:
+                company_dict = c.model_dump()
+                company_dict["source"] = "local"
+                results.append(company_dict)
+            app_logger.info(f"Search '{query}' found {len(results)} results in local DB")
+            return results
+
+        # Step 2: No local results - search Apollo
+        app_logger.info(f"No local results for '{query}', searching Apollo")
+        try:
+            from melting.connectors.apollo_client import apollo_client
+
+            apollo_results = await apollo_client.search_organizations(query, limit=limit)
+
+            results = []
+            for org in apollo_results:
+                results.append({
+                    "apollo_id": org.get("apollo_id"),
+                    "name": org.get("name"),
+                    "domain": org.get("domain"),
+                    "industry": org.get("industry"),
+                    "employee_count": org.get("employee_count"),
+                    "city": org.get("city"),
+                    "state": org.get("state"),
+                    "country": org.get("country"),
+                    "logo_url": org.get("logo_url"),
+                    "source": "apollo",
+                })
+
+            app_logger.info(f"Apollo search for '{query}' returned {len(results)} results")
+            return results
+
+        except Exception as e:
+            app_logger.warning(f"Apollo search failed for '{query}': {e}")
+            return []
+
+    async def select_apollo_company(self, apollo_id: str, domain: str) -> Dict[str, Any]:
+        """
+        Select an Apollo search result, enrich it, and save to local DB.
+
+        Args:
+            apollo_id: Apollo organization ID from search results
+            domain: Company domain (e.g., 'stripe.com')
+
+        Returns:
+            Saved company data with 'source': 'local'
+
+        Raises:
+            ValidationException: If apollo_id or domain missing
+            SystemOperationException: If Apollo API fails
+        """
+        from datetime import datetime
+
+        from melting.connectors.apollo_client import apollo_client
+        from melting.core.dao import companies_dao
+
+        if not apollo_id or not apollo_id.strip():
+            raise ValidationException("Apollo ID is required")
+        if not domain or not domain.strip():
+            raise ValidationException("Domain is required")
+
+        domain = domain.strip().lower()
+
+        # Check if company already exists by domain
+        existing = await companies_dao.get_by_domain(domain)
+        if existing:
+            app_logger.info(f"Company already exists for domain {domain}: {existing.id}")
+            result = existing.model_dump()
+            result["source"] = "local"
+            return result
+
+        # Enrich from Apollo (free - no credit tracking)
+        app_logger.info(f"Enriching company from Apollo: {domain}")
+        apollo_data = await apollo_client.enrich_organization(domain)
+        organization = apollo_data.get("organization", {})
+
+        # Build location from Apollo data
+        location_parts = []
+        if organization.get("city"):
+            location_parts.append(organization["city"])
+        if organization.get("state"):
+            location_parts.append(organization["state"])
+        if organization.get("country"):
+            location_parts.append(organization["country"])
+
+        # Build basic company data for create (matching DAO's create method fields)
+        company_data = {
+            "name": organization.get("name", domain),
+            "domain": domain,
+            "website": organization.get("website_url"),
+            "industry": organization.get("industry"),
+            "description": organization.get("short_description"),
+            "company_size": str(organization.get("estimated_num_employees")) if organization.get("estimated_num_employees") else None,
+            "location": ", ".join(location_parts) if location_parts else None,
+            "logo_url": organization.get("logo_url"),
+        }
+
+        # Remove None values
+        company_data = {k: v for k, v in company_data.items() if v is not None}
+
+        # Create company in DB (passing dict, not kwargs)
+        company = await companies_dao.create(company_data)
+        app_logger.info(f"Created company from Apollo: {company.name} (ID: {company.id})")
+
+        # Update with Apollo-specific fields that aren't in create method
+        apollo_fields = {
+            "apollo_organization_id": organization.get("id") or apollo_id,
+            "revenue": organization.get("estimated_annual_revenue"),
+            "funding_stage": organization.get("funding_stage"),
+            "funding_total": organization.get("total_funding"),
+            "technologies": organization.get("technologies", []),
+            "enriched_at": datetime.now(),
+        }
+        # Remove None values
+        apollo_fields = {k: v for k, v in apollo_fields.items() if v is not None}
+
+        if apollo_fields:
+            company = await companies_dao.update(company.id, apollo_fields)
+
+        result = company.model_dump()
+        result["source"] = "local"
+        return result
 
     async def list_companies(self, limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
         """List all companies with pagination"""
@@ -387,10 +528,9 @@ class CompanyManager:
         if not company.domain:
             raise ValidationException("Company must have domain for Apollo enrichment")
 
-        # Get Apollo data (client handles credit checking)
+        # Get Apollo data (free - no credit tracking)
         apollo_data = await apollo_client.enrich_organization(
-            domain=company.domain,
-            user_id=user_id
+            domain=company.domain
         )
 
         # Transform Apollo data to our model

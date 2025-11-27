@@ -1,0 +1,28 @@
+export type CompanySource = 'local' | 'apollo';
+
+export interface Company {
+  id?: string;           // Local DB ID (present if source='local')
+  apollo_id?: string;    // Apollo org ID (present if source='apollo')
+  name: string;
+  domain?: string;
+  industry?: string;
+  employee_count?: number;
+  company_size?: string; // Backend field
+  description?: string;
+  logo_url?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  location?: string;     // Backend field (combined location)
+  source: CompanySource;
+}
+
+export interface TrackedCompany extends Omit<Company, 'source'> {
+  id: string;            // Always present for tracked companies
+  tracked_at?: string;   // May not be present from basic company endpoint
+  status?: CompanyStatus; // May not be present from basic company endpoint
+  notes?: string;
+  source: 'local';       // Always local for tracked companies
+}
+
+export type CompanyStatus = 'interested' | 'applied' | 'interviewing' | 'rejected' | 'offer';

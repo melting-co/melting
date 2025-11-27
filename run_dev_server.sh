@@ -55,6 +55,18 @@ if [ $? -ne 0 ]; then
 fi
 print_color $GREEN "   ✅ Dependencies installed"
 
+# Build the frontend
+if [ -d "frontend" ]; then
+    print_color $BLUE "📦 Building frontend..."
+    cd frontend && npm run build
+    if [ $? -ne 0 ]; then
+        print_color $RED "   ❌ Frontend build failed"
+        exit 1
+    fi
+    cd ..
+    print_color $GREEN "   ✅ Frontend built successfully"
+fi
+
 # Kill any existing processes on port 8000
 if command -v lsof &> /dev/null; then
     if port_pids=$(lsof -ti:8000 2>/dev/null); then

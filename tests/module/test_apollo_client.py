@@ -223,62 +223,31 @@ async def test_search_company_invalid_api_key():
 
 @pytest.mark.asyncio
 async def test_enrich_organization_success():
-    """Test successful organization enrichment"""
-    with patch.dict(os.environ, {
-        "APOLLO_API_KEY": "test-key",
-        "APOLLO_MONTHLY_CREDITS": "1000",
-        "APOLLO_PER_USER_CREDITS": "200"
-    }):
+    """Test successful organization enrichment (free - no credit tracking)"""
+    with patch.dict(os.environ, {"APOLLO_API_KEY": "test-key"}):
         client = ApolloClient()
 
-        # Mock credit tracker
-        with patch('melting.core.apollo_credit_tracker.apollo_usage_tracker') as mock_tracker:
-            mock_tracker.check_credits_available = AsyncMock()
-            mock_tracker.track_usage = AsyncMock()
-
-            # Mock API response
-            with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
-                mock_request.return_value = {
-                    "organization": {
-                        "id": "apollo-org-123",
-                        "name": "Stripe",
-                        "revenue": 1000000000
-                    }
+        # Mock API response
+        with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
+            mock_request.return_value = {
+                "organization": {
+                    "id": "apollo-org-123",
+                    "name": "Stripe",
+                    "revenue": 1000000000
                 }
+            }
 
-                result = await client.enrich_organization("stripe.com", "user-id")
+            result = await client.enrich_organization("stripe.com")
 
-                # Verify credit check was called
-                mock_tracker.check_credits_available.assert_called_once_with(
-                    credits_needed=1,
-                    user_id="user-id"
-                )
-
-                # Verify usage was tracked
-                mock_tracker.track_usage.assert_called_once()
-
-
-@pytest.mark.asyncio
-async def test_enrich_organization_insufficient_credits():
-    """Test organization enrichment with insufficient credits"""
-    with patch.dict(os.environ, {
-        "APOLLO_API_KEY": "test-key",
-        "APOLLO_MONTHLY_CREDITS": "1000",
-        "APOLLO_PER_USER_CREDITS": "200"
-    }):
-        client = ApolloClient()
-
-        # Mock credit tracker to raise ValidationException
-        with patch('melting.core.apollo_credit_tracker.apollo_usage_tracker') as mock_tracker:
-            mock_tracker.check_credits_available = AsyncMock(
-                side_effect=ValidationException("Apollo credits exhausted")
+            # Verify API was called correctly
+            mock_request.assert_called_once_with(
+                "GET",
+                "/organizations/enrich",
+                params={"domain": "stripe.com"}
             )
 
-            with pytest.raises(ValidationException, match="Apollo credits exhausted"):
-                await client.enrich_organization("stripe.com", "user-id")
-
-            # Track usage should NOT be called
-            mock_tracker.track_usage.assert_not_called()
+            # Verify result
+            assert result["organization"]["name"] == "Stripe"
 
 
 @pytest.mark.asyncio

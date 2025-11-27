@@ -5,6 +5,7 @@ asyncpg requires JSONB fields to be passed as JSON strings, not Python dicts/lis
 These utilities handle the conversion in both directions.
 """
 import json
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Union
 from uuid import UUID
 
@@ -62,23 +63,28 @@ def jsonb_to_dict(value: Any) -> Dict[str, Any]:
 
 def row_to_dict(row: Any) -> Dict[str, Any]:
     """
-    Convert asyncpg Row to dict with UUID objects converted to strings
-    and JSONB strings parsed to dicts.
+    Convert asyncpg Row to dict with UUID objects converted to strings,
+    datetime objects converted to ISO strings, and JSONB strings parsed to dicts.
 
     Args:
         row: asyncpg Row object
 
     Returns:
-        Dict with all UUID objects converted to strings and JSONB parsed
+        Dict with all UUID objects converted to strings, datetimes to ISO format,
+        and JSONB parsed
     """
     if row is None:
         return None
 
     result = dict(row)
-    # Convert UUID objects to strings and parse JSONB strings
+    # Convert UUID objects to strings, datetimes to ISO, and parse JSONB strings
     for key, value in result.items():
         if isinstance(value, UUID):
             result[key] = str(value)
+        elif isinstance(value, datetime):
+            result[key] = value.isoformat()
+        elif isinstance(value, date):
+            result[key] = value.isoformat()
         elif isinstance(value, str) and value.startswith('{') and value.endswith('}'):
             # Try to parse as JSON (for JSONB fields)
             try:

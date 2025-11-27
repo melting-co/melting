@@ -30,13 +30,56 @@ class UpdateJobBoardUrlsRequest(BaseModel):
 @handle_exceptions()
 @router.get("/{company_id}")
 async def get_company(company_id: str) -> Dict[str, Any]:
-    """Get company by ID"""
+    """Get company by ID with jobs and contacts"""
+    from melting.core.dao.jobs_dao import jobs_dao
+    from melting.core.contacts.contact_manager import contact_manager
+
     company_manager = get_company_manager()
     company = await company_manager.get_company(company_id)
 
+    # Fetch jobs for this company
+    jobs_list = await jobs_dao.get_active_by_company(company_id)
+    jobs = [
+        {
+            "id": job.id,
+            "title": job.title,
+            "location": job.location,
+            "department": job.department,
+            "employment_type": job.employment_type,
+            "experience_level": job.experience_level,
+            "salary_range": job.salary_range,
+            "url": job.url,
+            "posted_at": job.posted_at.isoformat() if job.posted_at else None,
+            "is_active": job.is_active,
+        }
+        for job in jobs_list
+    ]
+
+    # Fetch contacts for this company
+    contacts_list = await contact_manager.get_company_contacts(company_id)
+    contacts = [
+        {
+            "id": c.get("id"),
+            "name": f"{c.get('first_name', '')} {c.get('last_name', '')}".strip(),
+            "first_name": c.get("first_name"),
+            "last_name": c.get("last_name"),
+            "title": c.get("title"),
+            "email": c.get("email"),
+            "phone": c.get("phone"),
+            "linkedin_url": c.get("linkedin_url"),
+            "location": c.get("location"),
+            "enriched_at": c.get("enriched_at"),
+        }
+        for c in contacts_list
+    ]
+
     return {
         "status": "success",
-        "data": company
+        "data": {
+            **company,
+            "jobs": jobs,
+            "contacts": contacts,
+        }
     }
 
 
@@ -44,15 +87,54 @@ async def get_company(company_id: str) -> Dict[str, Any]:
 @router.post("/search")
 async def search_companies(
     query: str = Query(..., min_length=1),
-    limit: int = Query(100, ge=1, le=1000)
+    limit: int = Query(20, ge=1, le=100)
 ) -> Dict[str, Any]:
-    """Search companies by name"""
+    """
+    Search companies by name with Apollo fallback.
+
+    1. Searches local DB first
+    2. If no results, searches Apollo API
+    3. Returns results with 'source' field ('local' or 'apollo')
+    """
     company_manager = get_company_manager()
     companies = await company_manager.search_companies(query, limit=limit)
 
     return {
         "status": "success",
         "data": companies
+    }
+
+
+class SelectApolloCompanyRequest(BaseModel):
+    apollo_id: str
+    domain: str
+
+
+@handle_exceptions()
+@router.post("/apollo/select")
+async def select_apollo_company(
+    request: SelectApolloCompanyRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Select an Apollo search result, enrich it, and save to local DB.
+
+    Args:
+        apollo_id: Apollo organization ID from search results
+        domain: Company domain (e.g., 'stripe.com')
+
+    Returns:
+        Enriched company saved to local DB
+    """
+    company_manager = get_company_manager()
+    company = await company_manager.select_apollo_company(
+        apollo_id=request.apollo_id,
+        domain=request.domain
+    )
+
+    return {
+        "status": "success",
+        "data": company
     }
 
 
@@ -404,6 +486,10 @@ async def get_tracked_companies(
         status=status
     )
 
+    # Add source field for frontend compatibility
+    for company in companies:
+        company["source"] = "local"
+
     return {
         "status": "success",
         "data": companies
@@ -512,4 +598,69 @@ async def fetch_apollo_jobs(
         "status": "success",
         "message": f"Fetched {len(jobs)} jobs from Apollo",
         "data": jobs
+    }
+
+
+@handle_exceptions()
+@router.post("/{company_id}/find-jobs")
+async def find_jobs_for_company(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Find jobs for a company (auto-discovers job boards and scrapes them).
+
+    This is the "smart" endpoint that:
+    1. Checks if jobs already exist in the database
+    2. If not, discovers job board URLs using AI
+    3. Scrapes the discovered job boards
+    4. Returns all jobs
+
+    Args:
+        company_id: Company ID
+
+    Returns:
+        {"status": "success", "data": {"jobs": [...]}}
+    """
+    from melting.core.jobs import get_job_manager
+
+    job_manager = get_job_manager()
+    jobs = await job_manager.find_jobs_for_company(company_id)
+
+    return {
+        "status": "success",
+        "message": f"Found {len(jobs)} jobs",
+        "data": {"jobs": jobs}
+    }
+
+
+@handle_exceptions()
+@router.post("/{company_id}/find-contacts")
+async def find_contacts_for_company(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Find contacts for a company via Apollo.
+
+    This is the "smart" endpoint that:
+    1. Checks if contacts already exist in the database
+    2. If not, searches Apollo for people at the company
+    3. Creates contacts in the database
+    4. Returns all contacts
+
+    Args:
+        company_id: Company ID
+
+    Returns:
+        {"status": "success", "data": {"contacts": [...]}}
+    """
+    from melting.core.contacts.contact_manager import contact_manager
+
+    contacts = await contact_manager.find_contacts_for_company(company_id)
+
+    return {
+        "status": "success",
+        "message": f"Found {len(contacts)} contacts",
+        "data": {"contacts": contacts}
     }

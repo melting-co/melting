@@ -560,14 +560,11 @@ async def execute_agent_prompt(
                                     },
                                 }
 
-                            # Emit SSE event
+                            # Emit SSE event (include id for frontend matching)
                             yield {
                                 "event": "tool_calls",
                                 "data": {
-                                    "tool_calls": [
-                                        {"name": tc["name"], "args": tc["args"]}
-                                        for tc in saved_tool_calls
-                                    ]
+                                    "tool_calls": saved_tool_calls
                                 },
                             }
 

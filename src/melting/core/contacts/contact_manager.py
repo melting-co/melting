@@ -485,8 +485,10 @@ class ContactManager:
         # Update source metadata
         source_metadata = contact.get('source_metadata', {})
         source_metadata['apollo_person_id'] = apollo_data.get('id')
-        source_metadata['enriched_at'] = datetime.now().isoformat()
         update_data['source_metadata'] = source_metadata
+
+        # Set enriched_at timestamp (top-level field)
+        update_data['enriched_at'] = datetime.utcnow()
 
         # Update contact
         updated = await contacts_dao.update_contact(contact_id, update_data)
@@ -694,8 +696,8 @@ class ContactManager:
             contacts_to_create = []
             for person in all_people:
                 contacts_to_create.append({
-                    "first_name": person.get("first_name", "Unknown"),
-                    "last_name": person.get("last_name", "Unknown"),
+                    "first_name": person.get("first_name") or "Unknown",
+                    "last_name": person.get("last_name") or "Unknown",
                     "title": person.get("title"),
                     "company_id": company_id,
                     "linkedin_url": person.get("linkedin_url"),

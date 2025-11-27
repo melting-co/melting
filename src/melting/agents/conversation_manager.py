@@ -185,8 +185,9 @@ class ConversationManager:
         user_id: str,
         conversation_id: Optional[str] = None,
         company_id: Optional[str] = None,
-        title: Optional[str] = None
-    ) -> str:
+        title: Optional[str] = None,
+        force_new: bool = False
+    ) -> tuple[str, bool]:
         """
         Get existing conversation or create new one.
 
@@ -195,10 +196,23 @@ class ConversationManager:
             conversation_id: Optional existing conversation ID
             company_id: Optional company context
             title: Optional conversation title
+            force_new: If True, always create a new conversation
 
         Returns:
-            Conversation ID
+            Tuple of (conversation_id, is_new) where is_new indicates if conversation was created
         """
+        # If force_new, skip all checks and create new
+        if force_new:
+            new_id = self._generate_conversation_id()
+            await agent_conversations_dao.create_conversation(
+                conversation_id=new_id,
+                user_id=user_id,
+                agent_type=self.agent_type,
+                company_id=company_id,
+                title=title
+            )
+            return new_id, True
+
         # If conversation_id provided, verify it exists and user owns it
         if conversation_id:
             existing = await agent_conversations_dao.get_conversation(
@@ -206,7 +220,7 @@ class ConversationManager:
                 user_id=user_id
             )
             if existing:
-                return conversation_id
+                return conversation_id, False
             # If not found, create new
 
         # Check for recent conversation to resume
@@ -216,7 +230,7 @@ class ConversationManager:
             company_id=company_id
         )
         if recent:
-            return recent
+            return recent, False
 
         # Create new conversation
         new_id = self._generate_conversation_id()
@@ -227,7 +241,7 @@ class ConversationManager:
             company_id=company_id,
             title=title
         )
-        return new_id
+        return new_id, True
 
     async def load_conversation(
         self,
@@ -542,6 +556,54 @@ class ConversationManager:
         return await agent_conversations_dao.delete_conversation(
             conversation_id=conversation_id,
             user_id=user_id
+        )
+
+    async def list_conversations(
+        self,
+        user_id: str,
+        company_id: Optional[str] = None,
+        limit: int = 20
+    ) -> List[Dict[str, Any]]:
+        """
+        List conversations for user, optionally filtered by company.
+
+        Args:
+            user_id: User ID
+            company_id: Optional company ID to filter by
+            limit: Max conversations to return
+
+        Returns:
+            List of conversation dicts with metadata
+        """
+        return await agent_conversations_dao.list_conversations(
+            user_id=user_id,
+            agent_type=self.agent_type,
+            company_id=company_id,
+            limit=limit
+        )
+
+    async def update_title(
+        self,
+        conversation_id: str,
+        user_id: str,
+        title: str
+    ) -> bool:
+        """
+        Update conversation title.
+
+        Args:
+            conversation_id: Conversation ID
+            user_id: User ID (for security validation)
+            title: New title
+
+        Returns:
+            True if updated, False if not found
+        """
+        self._cache.invalidate(conversation_id)
+        return await agent_conversations_dao.update_title(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            title=title
         )
 
 

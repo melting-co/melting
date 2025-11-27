@@ -89,6 +89,48 @@ class AgentConversationsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch recent conversation")
 
+    async def list_conversations(
+        self,
+        user_id: str,
+        agent_type: str,
+        company_id: Optional[str] = None,
+        limit: int = 20
+    ) -> List[Dict[str, Any]]:
+        """List conversations for user, optionally filtered by company"""
+        async def query(conn):
+            if company_id:
+                rows = await conn.fetch(
+                    """
+                    SELECT c.*,
+                           (SELECT COUNT(*) FROM agent_messages m WHERE m.conversation_id = c.id) as message_count
+                    FROM agent_conversations c
+                    WHERE c.user_id = $1 AND c.agent_type = $2 AND c.company_id = $3
+                    ORDER BY c.updated_at DESC
+                    LIMIT $4
+                    """,
+                    user_id,
+                    agent_type,
+                    company_id,
+                    limit
+                )
+            else:
+                rows = await conn.fetch(
+                    """
+                    SELECT c.*,
+                           (SELECT COUNT(*) FROM agent_messages m WHERE m.conversation_id = c.id) as message_count
+                    FROM agent_conversations c
+                    WHERE c.user_id = $1 AND c.agent_type = $2
+                    ORDER BY c.updated_at DESC
+                    LIMIT $3
+                    """,
+                    user_id,
+                    agent_type,
+                    limit
+                )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to list conversations")
+
     async def get_messages_for_conversation(
         self,
         conversation_id: str,
@@ -216,6 +258,28 @@ class AgentConversationsDAO(BaseDAO):
             return result == "DELETE 1"
 
         return await self._execute_query(query, "Failed to delete conversation")
+
+    async def update_title(
+        self,
+        conversation_id: str,
+        user_id: str,
+        title: str
+    ) -> bool:
+        """Update conversation title (validates ownership)"""
+        async def query(conn):
+            result = await conn.execute(
+                """
+                UPDATE agent_conversations
+                SET title = $1, updated_at = NOW()
+                WHERE id = $2 AND user_id = $3
+                """,
+                title,
+                conversation_id,
+                user_id
+            )
+            return result == "UPDATE 1"
+
+        return await self._execute_query(query, "Failed to update title")
 
 
 # Global singleton instance

@@ -66,7 +66,7 @@ class Company(BaseModel):
     name: str
     website: Optional[str] = None
     career_page_url: Optional[str] = None
-    logo_s3_key: Optional[str] = None
+    logo_url: Optional[str] = None
     description: Optional[str] = None
     industry: Optional[str] = None
     company_size: Optional[str] = None

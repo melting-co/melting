@@ -2,7 +2,7 @@
 import json
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -30,6 +30,7 @@ class ConversationCreateRequest(BaseModel):
     """Request model for creating a conversation"""
     company_id: Optional[str] = None
     title: Optional[str] = None
+    force_new: bool = False  # If True, always create new (don't resume existing)
 
 
 class ApprovalResponseRequest(BaseModel):
@@ -132,23 +133,71 @@ async def company_expert_prompt(
 
 
 @handle_exceptions()
+@router.get("/conversations")
+async def list_conversations(
+    company_id: Optional[str] = Query(None, description="Filter by company ID"),
+    limit: int = Query(20, ge=1, le=100, description="Max conversations to return"),
+    user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """List conversations for current user, optionally filtered by company"""
+    from melting.agents.conversation_manager import company_expert_conversation_manager
+
+    conversations = await company_expert_conversation_manager.list_conversations(
+        user_id=user.user_id,
+        company_id=company_id,
+        limit=limit
+    )
+
+    return {
+        "status": "success",
+        "conversations": [
+            {
+                "id": conv["id"],
+                "title": conv.get("title"),
+                "company_id": str(conv["company_id"]) if conv.get("company_id") else None,
+                "message_count": conv.get("message_count", 0),
+                "created_at": conv["created_at"].isoformat() if conv.get("created_at") else None,
+                "updated_at": conv["updated_at"].isoformat() if conv.get("updated_at") else None
+            }
+            for conv in conversations
+        ]
+    }
+
+
+@handle_exceptions()
 @router.post("/conversations/create")
 async def create_conversation(
     request: ConversationCreateRequest,
     user: RequestContext = Depends(get_current_user)
-) -> StreamingResponse:
-    """Create conversation and stream welcome message"""
+):
+    """Create conversation and optionally stream welcome message.
+
+    Returns:
+        - If new conversation: StreamingResponse with welcome message
+        - If existing conversation resumed: JSON with conversation_id
+    """
     from melting.agents.company_expert_agent import generate_welcome_message_sse
     from melting.agents.conversation_manager import company_expert_conversation_manager
 
     user_id = user.user_id
 
     # Create conversation first (errors here caught by @handle_exceptions)
-    conversation_id = await company_expert_conversation_manager.get_or_create_conversation(
+    conversation_id, is_new = await company_expert_conversation_manager.get_or_create_conversation(
         user_id=user_id,
         company_id=request.company_id,
-        title=request.title
+        title=request.title,
+        force_new=request.force_new
     )
+
+    # If resuming existing conversation, just return the ID (no welcome)
+    if not is_new:
+        return {
+            "status": "success",
+            "data": {
+                "conversation_id": conversation_id,
+                "is_new": False
+            }
+        }
 
     # Load company context if provided
     company_context = None
@@ -251,6 +300,38 @@ async def delete_conversation(
     return {
         "status": "success",
         "message": "Conversation deleted"
+    }
+
+
+class UpdateTitleRequest(BaseModel):
+    """Request model for updating conversation title"""
+    title: str = Field(..., min_length=1, max_length=200)
+
+
+@handle_exceptions()
+@router.patch("/conversations/{conversation_id}")
+async def update_conversation(
+    conversation_id: str,
+    request: UpdateTitleRequest,
+    user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Update conversation title"""
+    from melting.agents.conversation_manager import company_expert_conversation_manager
+
+    user_id = user.user_id
+
+    updated = await company_expert_conversation_manager.update_title(
+        conversation_id=conversation_id,
+        user_id=user_id,
+        title=request.title
+    )
+
+    if not updated:
+        raise ValidationException("Conversation not found")
+
+    return {
+        "status": "success",
+        "message": "Conversation updated"
     }
 
 

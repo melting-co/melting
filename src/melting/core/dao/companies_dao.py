@@ -46,9 +46,9 @@ class CompaniesDAO(BaseDAO):
                 """
                 INSERT INTO companies (
                     name, website, domain, career_page_url, description,
-                    industry, company_size, location, scraper_config
+                    industry, company_size, location, logo_url, scraper_config
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
                 RETURNING *
                 """,
                 data["name"],
@@ -59,6 +59,7 @@ class CompaniesDAO(BaseDAO):
                 data.get("industry"),
                 data.get("company_size"),
                 data.get("location"),
+                data.get("logo_url"),
                 dict_to_jsonb(data.get("scraper_config"))
             )
             return Company(**dict(row))
@@ -88,7 +89,8 @@ class CompaniesDAO(BaseDAO):
                     funding_total = COALESCE($14, funding_total),
                     phone = COALESCE($15, phone),
                     technologies = COALESCE($16::jsonb, technologies),
-                    enriched_at = COALESCE($17, enriched_at)
+                    enriched_at = COALESCE($17, enriched_at),
+                    logo_url = COALESCE($18, logo_url)
                 WHERE id = $1
                 RETURNING *
                 """,
@@ -108,7 +110,8 @@ class CompaniesDAO(BaseDAO):
                 data.get("funding_total"),
                 data.get("phone"),
                 to_jsonb(data.get("technologies")),
-                data.get("enriched_at")
+                data.get("enriched_at"),
+                data.get("logo_url")
             )
             return Company(**dict(row)) if row else None
 

@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.12.0
--- Last Updated: 2025-11-25
+-- Schema Version: v0.13.0
+-- Last Updated: 2025-11-26
 --
 -- Version History:
+-- v0.13.0 - Add logo_url column to companies for external logo URLs
 -- v0.12.0 - Add contacts_search_started_at, enriched_at, apollo_person_id for contact discovery
 -- v0.11.0 - Add scrape_started_at for concurrency control during job scraping
 -- v0.10.0 - Add agent conversations and messages tables for AI agents
@@ -123,8 +124,8 @@ CREATE TABLE companies (
     website TEXT,
     career_page_url TEXT,
 
-    -- S3 storage (for future use)
-    logo_s3_key TEXT,
+    -- Logo
+    logo_url TEXT,
 
     -- Company details
     description TEXT,
