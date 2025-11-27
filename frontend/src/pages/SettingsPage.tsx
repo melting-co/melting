@@ -1,0 +1,139 @@
+import { useState, useEffect } from 'react';
+import { Header } from '@/components/layout/Header';
+import { useSettings } from '@/hooks/useSettings';
+import { ResumeSection } from '@/components/settings/ResumeSection';
+import { ConnectedAccountsSection } from '@/components/settings/ConnectedAccountsSection';
+import { JobPreferencesSection } from '@/components/settings/JobPreferencesSection';
+import { SkillsSection } from '@/components/settings/SkillsSection';
+import { EmailPreferencesSection } from '@/components/settings/EmailPreferencesSection';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import type { JobPreferences, EmailPreferences } from '@/types/settings';
+
+interface SettingsPageProps {
+  onNavigate: (tab: 'dashboard' | 'settings') => void;
+  activeTab: 'dashboard' | 'settings';
+}
+
+export function SettingsPage({ onNavigate, activeTab }: SettingsPageProps) {
+  const {
+    preferences,
+    resumeInfo,
+    gmailStatus,
+    isLoading,
+    isSaving,
+    error,
+    updatePreferences,
+    uploadResume,
+    downloadResume,
+    deleteResume,
+    connectGmail,
+    disconnectGmail,
+  } = useSettings();
+
+  // Local state for form editing
+  const [localJobPrefs, setLocalJobPrefs] = useState<JobPreferences>({
+    titles: [],
+    locations: [],
+  });
+  const [localSkills, setLocalSkills] = useState<string[]>([]);
+  const [localEmailPrefs, setLocalEmailPrefs] = useState<EmailPreferences>({
+    tone: 'professional',
+  });
+  const [hasChanges, setHasChanges] = useState(false);
+
+  // Initialize local state from preferences
+  useEffect(() => {
+    if (preferences) {
+      setLocalJobPrefs(preferences.job_preferences);
+      setLocalSkills(preferences.skills);
+      setLocalEmailPrefs(preferences.email_preferences);
+      setHasChanges(false);
+    }
+  }, [preferences]);
+
+  const handleJobPrefsChange = (jobPrefs: JobPreferences) => {
+    setLocalJobPrefs(jobPrefs);
+    setHasChanges(true);
+  };
+
+  const handleSkillsChange = (skills: string[]) => {
+    setLocalSkills(skills);
+    setHasChanges(true);
+  };
+
+  const handleEmailPrefsChange = (emailPrefs: EmailPreferences) => {
+    setLocalEmailPrefs(emailPrefs);
+    setHasChanges(true);
+  };
+
+  const handleSave = async () => {
+    const success = await updatePreferences({
+      job_preferences: localJobPrefs,
+      skills: localSkills,
+      email_preferences: localEmailPrefs,
+    });
+    if (success) {
+      setHasChanges(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Header onNavigate={onNavigate} activeTab={activeTab} />
+        <main className="max-w-3xl mx-auto p-6 flex items-center justify-center min-h-[400px]">
+          <Spinner size="lg" />
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      <Header onNavigate={onNavigate} activeTab={activeTab} />
+      <main className="max-w-3xl mx-auto p-6 space-y-6">
+        <h2 className="text-2xl font-semibold text-primary">Settings</h2>
+
+        {error && (
+          <div className="rounded-md bg-error/10 border border-error/20 p-4 text-sm text-error">
+            {error}
+          </div>
+        )}
+
+        <ResumeSection
+          resumeInfo={resumeInfo}
+          onUpload={uploadResume}
+          onDownload={downloadResume}
+          onDelete={deleteResume}
+          isSaving={isSaving}
+        />
+
+        <ConnectedAccountsSection
+          gmailStatus={gmailStatus}
+          onConnect={connectGmail}
+          onDisconnect={disconnectGmail}
+          isSaving={isSaving}
+        />
+
+        <JobPreferencesSection
+          preferences={localJobPrefs}
+          onChange={handleJobPrefsChange}
+        />
+
+        <SkillsSection skills={localSkills} onChange={handleSkillsChange} />
+
+        <EmailPreferencesSection
+          preferences={localEmailPrefs}
+          onChange={handleEmailPrefsChange}
+        />
+
+        <div className="flex justify-end pt-4">
+          <Button onClick={handleSave} disabled={!hasChanges || isSaving}>
+            {isSaving ? 'Saving...' : 'Save Preferences'}
+          </Button>
+        </div>
+      </main>
+    </div>
+  );
+}

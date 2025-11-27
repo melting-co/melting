@@ -117,6 +117,28 @@ class UserManager:
             "uploaded_at": resume_metadata["resume_uploaded_at"],
         }
 
+    async def get_resume_info(self, user_id: str) -> Optional[dict]:
+        """
+        Get resume metadata for display.
+
+        Returns:
+            {
+                "fileName": "resume.pdf",
+                "uploadedAt": "2025-11-24T...",
+                "sizeBytes": 12345
+            }
+            or None if no resume
+        """
+        resume = await users_dao.get_resume_metadata(user_id)
+        if not resume:
+            return None
+
+        return {
+            "fileName": resume["resume_filename"],
+            "uploadedAt": resume["resume_uploaded_at"].isoformat() if resume["resume_uploaded_at"] else None,
+            "sizeBytes": resume["resume_size_bytes"],
+        }
+
     async def get_resume_download_url(self, user_id: str) -> Optional[str]:
         """
         Get download URL for user's resume.

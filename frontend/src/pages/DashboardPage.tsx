@@ -8,9 +8,11 @@ import type { Company } from '@/types/company';
 
 interface DashboardPageProps {
   onCompanyClick: (companyId: string) => void;
+  onNavigate: (tab: 'dashboard' | 'settings') => void;
+  activeTab: 'dashboard' | 'settings';
 }
 
-export function DashboardPage({ onCompanyClick }: DashboardPageProps) {
+export function DashboardPage({ onCompanyClick, onNavigate, activeTab }: DashboardPageProps) {
   const {
     trackedCompanies,
     isLoading,
@@ -52,7 +54,7 @@ export function DashboardPage({ onCompanyClick }: DashboardPageProps) {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header />
+      <Header onNavigate={onNavigate} activeTab={activeTab} />
       <main className="max-w-7xl mx-auto p-6 space-y-8">
         {/* Company Search */}
         <section>

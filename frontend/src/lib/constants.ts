@@ -25,4 +25,15 @@ export const API_ENDPOINTS = {
   CONTACTS: {
     ENRICH: (id: string) => `/api/contacts/${id}/enrich-apollo`,
   },
+  USERS: {
+    RESUME: '/api/users/resume',
+    RESUME_DOWNLOAD: '/api/users/resume/download',
+    PREFERENCES: '/api/users/preferences',
+    CONTEXT: '/api/users/context',
+  },
+  GMAIL: {
+    AUTHORIZE: '/api/gmail/authorize',
+    STATUS: '/api/gmail/status',
+    DISCONNECT: '/api/gmail/disconnect',
+  },
 } as const;

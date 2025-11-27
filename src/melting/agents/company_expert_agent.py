@@ -252,7 +252,7 @@ async def execute_company_expert_prompt(
         manager = company_expert_conversation_manager
 
     # Get or create conversation
-    conv_id = await manager.get_or_create_conversation(
+    conv_id, _ = await manager.get_or_create_conversation(
         user_id=user_id,
         conversation_id=conversation_id,
         company_id=company_context.get("id") if company_context else None

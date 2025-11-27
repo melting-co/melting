@@ -4,9 +4,10 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import { LoginPage } from '@/pages/LoginPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { CompanyExpertPage } from '@/pages/CompanyExpertPage';
+import { SettingsPage } from '@/pages/SettingsPage';
 import { Spinner } from '@/components/ui/spinner';
 
-type ActiveTab = 'dashboard' | 'company-expert';
+type ActiveTab = 'dashboard' | 'company-expert' | 'settings';
 
 const STORAGE_KEY = 'melting_nav_state';
 
@@ -35,6 +36,18 @@ function AppContent() {
   const { isAuthenticated, isLoading } = useAuth();
   const [navState, setNavState] = useState<NavState>(loadNavState);
 
+  // Handle URL parameters (e.g., from OAuth redirects)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab');
+
+    if (tab === 'settings') {
+      setNavState({ activeTab: 'settings', selectedCompanyId: null });
+      // Clean up URL parameters
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
   // Persist nav state to localStorage
   useEffect(() => {
     if (isAuthenticated) {
@@ -55,6 +68,10 @@ function AppContent() {
 
   const goToDashboard = useCallback(() => {
     setNavState({ activeTab: 'dashboard', selectedCompanyId: null });
+  }, []);
+
+  const handleNavigate = useCallback((tab: 'dashboard' | 'settings') => {
+    setNavState({ activeTab: tab, selectedCompanyId: null });
   }, []);
 
   // Show loading spinner while checking session
@@ -81,7 +98,17 @@ function AppContent() {
     );
   }
 
-  return <DashboardPage onCompanyClick={openCompanyExpert} />;
+  if (navState.activeTab === 'settings') {
+    return <SettingsPage onNavigate={handleNavigate} activeTab="settings" />;
+  }
+
+  return (
+    <DashboardPage
+      onCompanyClick={openCompanyExpert}
+      onNavigate={handleNavigate}
+      activeTab="dashboard"
+    />
+  );
 }
 
 export default function App() {

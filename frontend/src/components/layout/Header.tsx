@@ -1,14 +1,51 @@
-import { LogOut } from 'lucide-react';
+import { LogOut, Settings } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
-export function Header() {
+type NavigationTab = 'dashboard' | 'settings';
+
+interface HeaderProps {
+  onNavigate?: (tab: NavigationTab) => void;
+  activeTab?: NavigationTab;
+}
+
+export function Header({ onNavigate, activeTab = 'dashboard' }: HeaderProps) {
   const { user, logout } = useAuth();
 
   return (
     <header className="border-b border-border bg-surface px-6 py-4">
       <div className="flex items-center justify-between max-w-7xl mx-auto">
-        <h1 className="text-xl font-semibold text-primary">melting</h1>
+        <div className="flex items-center gap-8">
+          <h1 className="text-xl font-semibold text-primary">melting</h1>
+          {onNavigate && (
+            <nav className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onNavigate('dashboard')}
+                className={cn(
+                  'text-secondary hover:text-primary',
+                  activeTab === 'dashboard' && 'bg-elevated text-primary'
+                )}
+              >
+                Dashboard
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onNavigate('settings')}
+                className={cn(
+                  'text-secondary hover:text-primary',
+                  activeTab === 'settings' && 'bg-elevated text-primary'
+                )}
+              >
+                <Settings className="h-4 w-4 mr-1" />
+                Settings
+              </Button>
+            </nav>
+          )}
+        </div>
         <div className="flex items-center gap-4">
           <span className="text-sm text-secondary">{user?.username}</span>
           <Button variant="ghost" size="sm" onClick={logout} className="gap-2">

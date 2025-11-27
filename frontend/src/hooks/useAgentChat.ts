@@ -51,6 +51,7 @@ export function useAgentChat({
 
   const currentAssistantContent = useRef('');
   const abortControllerRef = useRef<AbortController | null>(null);
+  const pendingDataChanges = useRef<Set<'jobs' | 'contacts'>>(new Set());
 
   const authenticatedFetch = useAuthenticatedFetch();
 
@@ -165,11 +166,11 @@ export function useAgentChat({
           return newMessages;
         });
 
-        // Trigger data refresh if this tool writes data and completed successfully
+        // Track data changes to refresh after streaming completes
         if (toolName && newStatus === 'complete') {
           const dataType = DATA_WRITE_TOOLS[toolName];
           if (dataType) {
-            onDataChanged?.(dataType);
+            pendingDataChanges.current.add(dataType);
           }
         }
         break;
@@ -221,6 +222,14 @@ export function useAgentChat({
         currentAssistantContent.current = '';
         setCurrentToolCalls([]);
         setIsStreaming(false);
+
+        // Flush pending data changes now that streaming is complete
+        if (pendingDataChanges.current.size > 0) {
+          pendingDataChanges.current.forEach((dataType) => {
+            onDataChanged?.(dataType);
+          });
+          pendingDataChanges.current.clear();
+        }
         break;
       }
 

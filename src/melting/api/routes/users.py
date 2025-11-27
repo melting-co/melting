@@ -54,6 +54,33 @@ async def get_apollo_credits_info(
 
 
 @handle_exceptions()
+@router.get("/resume")
+async def get_resume_info(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Get resume metadata (filename, size, upload date).
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "fileName": "resume.pdf",
+                "uploadedAt": "2025-11-24T...",
+                "sizeBytes": 12345
+            }
+        }
+        or {"status": "failed", "message": "No resume found"} if no resume
+    """
+    resume_info = await user_manager.get_resume_info(current_user.user_id)
+
+    if not resume_info:
+        return {"status": "failed", "message": "No resume found"}
+
+    return {"status": "success", "data": resume_info}
+
+
+@handle_exceptions()
 @router.post("/resume")
 async def upload_resume(
     file: UploadFile = File(...),
