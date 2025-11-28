@@ -6,6 +6,7 @@ import type { TrackedCompany } from '@/types/company';
 
 interface CompanyCenterProps {
   company: TrackedCompany;
+  companyId: string;
   jobs: Job[];
   contacts: Contact[];
   isLoadingJobs: boolean;
@@ -16,6 +17,7 @@ interface CompanyCenterProps {
 
 export function CompanyCenter({
   company,
+  companyId,
   jobs,
   contacts,
   isLoadingJobs,
@@ -43,6 +45,7 @@ export function CompanyCenter({
         <TabsContent value="jobs" className="flex-1 overflow-y-auto">
           <JobsList
             jobs={jobs}
+            companyId={companyId}
             isLoading={isLoadingJobs}
             onFindJobs={onFindJobs}
           />
@@ -51,6 +54,7 @@ export function CompanyCenter({
         <TabsContent value="contacts" className="flex-1 overflow-y-auto">
           <ContactsList
             contacts={contacts}
+            companyId={companyId}
             isLoading={isLoadingContacts}
             onFindContacts={onFindContacts}
           />

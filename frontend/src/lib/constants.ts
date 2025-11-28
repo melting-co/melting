@@ -13,6 +13,11 @@ export const API_ENDPOINTS = {
     FIND_JOBS: (id: string) => `/api/companies/${id}/find-jobs`,
     FIND_CONTACTS: (id: string) => `/api/companies/${id}/find-contacts`,
   },
+  JOBS: {
+    TRACKED: '/api/jobs/tracked/list',
+    TRACK: (id: string) => `/api/jobs/${id}/track`,
+    TRACKING: (id: string) => `/api/jobs/${id}/tracking`,
+  },
   AGENTS: {
     PROMPT: '/api/agents/company/prompt',
     CONVERSATIONS: '/api/agents/company/conversations',
@@ -24,6 +29,9 @@ export const API_ENDPOINTS = {
   },
   CONTACTS: {
     ENRICH: (id: string) => `/api/contacts/${id}/enrich-apollo`,
+    TRACKED: '/api/contacts/tracked/list',
+    TRACK: (id: string) => `/api/contacts/${id}/track`,
+    TRACKING: (id: string) => `/api/contacts/${id}/tracking`,
   },
   USERS: {
     RESUME: '/api/users/resume',

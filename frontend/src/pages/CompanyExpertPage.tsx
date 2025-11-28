@@ -193,6 +193,7 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
           centerPanel={
             <CompanyCenter
               company={company}
+              companyId={companyId}
               jobs={jobs}
               contacts={contacts}
               isLoadingJobs={isLoadingJobs}

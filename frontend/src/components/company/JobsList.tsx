@@ -1,6 +1,11 @@
+import { useState } from 'react';
 import { Briefcase, MapPin, Calendar, ExternalLink } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { StatusBadge, type JobStatus } from '@/components/shared/StatusBadge';
+import { TrackButton } from '@/components/shared/TrackButton';
+import { useJobTracking } from '@/hooks/useJobTracking';
+import { cn } from '@/lib/utils';
 
 export interface Job {
   id: string;
@@ -17,11 +22,26 @@ export interface Job {
 
 interface JobsListProps {
   jobs: Job[];
+  companyId: string;
   isLoading: boolean;
   onFindJobs: () => void;
 }
 
-export function JobsList({ jobs, isLoading, onFindJobs }: JobsListProps) {
+type ViewTab = 'all' | 'my';
+
+export function JobsList({ jobs, companyId, isLoading, onFindJobs }: JobsListProps) {
+  const [activeTab, setActiveTab] = useState<ViewTab>('all');
+  const {
+    trackJob,
+    untrackJob,
+    updateJobStatus,
+    getJobStatus,
+    isTracked,
+  } = useJobTracking(companyId);
+
+  const myJobs = jobs.filter((job) => isTracked(job.id));
+  const displayJobs = activeTab === 'all' ? jobs : myJobs;
+
   if (isLoading) {
     return (
       <div className="space-y-3">
@@ -37,63 +57,122 @@ export function JobsList({ jobs, isLoading, onFindJobs }: JobsListProps) {
     );
   }
 
-  if (jobs.length === 0) {
-    return (
-      <EmptyState
-        icon={Briefcase}
-        title="No jobs found"
-        description="Ask the Company Expert to find open positions at this company."
-        action={{
-          label: 'Find Jobs',
-          onClick: onFindJobs,
-        }}
-      />
-    );
-  }
-
   return (
-    <div className="space-y-3">
-      {jobs.map((job) => (
-        <Card key={job.id} className="hover:bg-elevated/50 transition-colors">
-          <CardContent className="p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex-1 min-w-0">
-                <h3 className="font-medium text-primary">{job.title}</h3>
-                <div className="flex flex-wrap items-center gap-3 mt-1.5 text-sm text-secondary">
-                  {job.department && (
-                    <span className="flex items-center gap-1">
-                      <Briefcase className="h-3.5 w-3.5" />
-                      {job.department}
-                    </span>
-                  )}
-                  {job.location && (
-                    <span className="flex items-center gap-1">
-                      <MapPin className="h-3.5 w-3.5" />
-                      {job.location}
-                    </span>
-                  )}
-                  {job.posted_at && (
-                    <span className="flex items-center gap-1">
-                      <Calendar className="h-3.5 w-3.5" />
-                      {formatDate(job.posted_at)}
-                    </span>
-                  )}
-                </div>
-              </div>
-              {job.url && (
-                <a
-                  href={job.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-accent hover:text-accent-hover transition-colors p-1"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                </a>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      ))}
+    <div className="space-y-4">
+      {/* Sub-tabs */}
+      <div className="flex gap-1 border-b border-border">
+        <button
+          onClick={() => setActiveTab('all')}
+          className={cn(
+            'px-3 py-2 text-sm font-medium transition-colors relative',
+            activeTab === 'all'
+              ? 'text-accent'
+              : 'text-secondary hover:text-primary'
+          )}
+        >
+          All Jobs {jobs.length > 0 && `(${jobs.length})`}
+          {activeTab === 'all' && (
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent" />
+          )}
+        </button>
+        <button
+          onClick={() => setActiveTab('my')}
+          className={cn(
+            'px-3 py-2 text-sm font-medium transition-colors relative',
+            activeTab === 'my'
+              ? 'text-accent'
+              : 'text-secondary hover:text-primary'
+          )}
+        >
+          My Jobs {myJobs.length > 0 && `(${myJobs.length})`}
+          {activeTab === 'my' && (
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent" />
+          )}
+        </button>
+      </div>
+
+      {/* Job list */}
+      {displayJobs.length === 0 ? (
+        activeTab === 'all' ? (
+          <EmptyState
+            icon={Briefcase}
+            title="No jobs found"
+            description="Ask the Company Expert to find open positions at this company."
+            action={{
+              label: 'Find Jobs',
+              onClick: onFindJobs,
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={Briefcase}
+            title="No tracked jobs"
+            description="Track jobs you're interested in to see them here."
+          />
+        )
+      ) : (
+        <div className="space-y-3">
+          {displayJobs.map((job) => {
+            const status = getJobStatus(job.id);
+            return (
+              <Card key={job.id} className="hover:bg-elevated/50 transition-colors">
+                <CardContent className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-medium text-primary">{job.title}</h3>
+                        {status && (
+                          <StatusBadge status={status} type="job" />
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 mt-1.5 text-sm text-secondary">
+                        {job.department && (
+                          <span className="flex items-center gap-1">
+                            <Briefcase className="h-3.5 w-3.5" />
+                            {job.department}
+                          </span>
+                        )}
+                        {job.location && (
+                          <span className="flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5" />
+                            {job.location}
+                          </span>
+                        )}
+                        {job.posted_at && (
+                          <span className="flex items-center gap-1">
+                            <Calendar className="h-3.5 w-3.5" />
+                            {formatDate(job.posted_at)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <TrackButton
+                        currentStatus={status}
+                        type="job"
+                        onTrack={(s) => trackJob(job.id, s as JobStatus)}
+                        onUpdateStatus={(s) => updateJobStatus(job.id, s as JobStatus)}
+                        onUntrack={() => untrackJob(job.id)}
+                      />
+                      {job.url && (
+                        <a
+                          href={job.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-accent hover:text-accent-hover transition-colors p-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

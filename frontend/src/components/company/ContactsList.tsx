@@ -1,10 +1,14 @@
 import { useState } from 'react';
-import { Users, Mail, Linkedin, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2 } from 'lucide-react';
+import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { StatusBadge, type ContactStatus } from '@/components/shared/StatusBadge';
+import { TrackButton } from '@/components/shared/TrackButton';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
+import { useContactTracking } from '@/hooks/useContactTracking';
 import { API_ENDPOINTS } from '@/lib/constants';
+import { cn } from '@/lib/utils';
 
 export interface Contact {
   id: string;
@@ -21,12 +25,27 @@ export interface Contact {
 
 interface ContactsListProps {
   contacts: Contact[];
+  companyId: string;
   isLoading: boolean;
   onFindContacts: () => void;
   onContactEnriched?: (contact: Contact) => void;
 }
 
-export function ContactsList({ contacts, isLoading, onFindContacts, onContactEnriched }: ContactsListProps) {
+type ViewTab = 'all' | 'my';
+
+export function ContactsList({ contacts, companyId, isLoading, onFindContacts, onContactEnriched }: ContactsListProps) {
+  const [activeTab, setActiveTab] = useState<ViewTab>('all');
+  const {
+    trackContact,
+    untrackContact,
+    updateContactStatus,
+    getContactStatus,
+    isTracked,
+  } = useContactTracking(companyId);
+
+  const myContacts = contacts.filter((contact) => isTracked(contact.id));
+  const displayContacts = activeTab === 'all' ? contacts : myContacts;
+
   if (isLoading) {
     return (
       <div className="space-y-3">
@@ -47,39 +66,88 @@ export function ContactsList({ contacts, isLoading, onFindContacts, onContactEnr
     );
   }
 
-  if (contacts.length === 0) {
-    return (
-      <EmptyState
-        icon={Users}
-        title="No contacts found"
-        description="Ask the Company Expert to find relevant contacts at this company."
-        action={{
-          label: 'Find Contacts',
-          onClick: onFindContacts,
-        }}
-      />
-    );
-  }
-
   return (
-    <div className="space-y-3">
-      {contacts.map((contact) => (
-        <ContactCard
-          key={contact.id}
-          contact={contact}
-          onEnriched={onContactEnriched}
-        />
-      ))}
+    <div className="space-y-4">
+      {/* Sub-tabs */}
+      <div className="flex gap-1 border-b border-border">
+        <button
+          onClick={() => setActiveTab('all')}
+          className={cn(
+            'px-3 py-2 text-sm font-medium transition-colors relative',
+            activeTab === 'all'
+              ? 'text-accent'
+              : 'text-secondary hover:text-primary'
+          )}
+        >
+          All Contacts {contacts.length > 0 && `(${contacts.length})`}
+          {activeTab === 'all' && (
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent" />
+          )}
+        </button>
+        <button
+          onClick={() => setActiveTab('my')}
+          className={cn(
+            'px-3 py-2 text-sm font-medium transition-colors relative',
+            activeTab === 'my'
+              ? 'text-accent'
+              : 'text-secondary hover:text-primary'
+          )}
+        >
+          My Contacts {myContacts.length > 0 && `(${myContacts.length})`}
+          {activeTab === 'my' && (
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent" />
+          )}
+        </button>
+      </div>
+
+      {/* Contacts list */}
+      {displayContacts.length === 0 ? (
+        activeTab === 'all' ? (
+          <EmptyState
+            icon={Users}
+            title="No contacts found"
+            description="Ask the Company Expert to find relevant contacts at this company."
+            action={{
+              label: 'Find Contacts',
+              onClick: onFindContacts,
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={Users}
+            title="No tracked contacts"
+            description="Track contacts you're interested in to see them here."
+          />
+        )
+      ) : (
+        <div className="space-y-3">
+          {displayContacts.map((contact) => (
+            <ContactCard
+              key={contact.id}
+              contact={contact}
+              trackingStatus={getContactStatus(contact.id)}
+              onTrack={(status) => trackContact(contact.id, status as ContactStatus)}
+              onUpdateStatus={(status) => updateContactStatus(contact.id, status as ContactStatus)}
+              onUntrack={() => untrackContact(contact.id)}
+              onEnriched={onContactEnriched}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 interface ContactCardProps {
   contact: Contact;
+  trackingStatus: ContactStatus | null;
+  onTrack: (status: string) => Promise<void>;
+  onUpdateStatus: (status: string) => Promise<void>;
+  onUntrack: () => Promise<void>;
   onEnriched?: (contact: Contact) => void;
 }
 
-function ContactCard({ contact, onEnriched }: ContactCardProps) {
+function ContactCard({ contact, trackingStatus, onTrack, onUpdateStatus, onUntrack, onEnriched }: ContactCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isEnriching, setIsEnriching] = useState(false);
   const [localContact, setLocalContact] = useState(contact);
@@ -143,13 +211,16 @@ function ContactCard({ contact, onEnriched }: ContactCardProps) {
 
           {/* Info */}
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h3 className="font-medium text-primary">{localContact.name}</h3>
               {isEnriched && (
                 <span className="text-xs bg-success/20 text-success px-1.5 py-0.5 rounded flex items-center gap-1">
                   <Check className="h-3 w-3" />
                   Enriched
                 </span>
+              )}
+              {trackingStatus && (
+                <StatusBadge status={trackingStatus} type="contact" />
               )}
             </div>
             {localContact.title && (
@@ -165,6 +236,13 @@ function ContactCard({ contact, onEnriched }: ContactCardProps) {
 
           {/* Actions */}
           <div className="flex items-center gap-1">
+            <TrackButton
+              currentStatus={trackingStatus}
+              type="contact"
+              onTrack={onTrack}
+              onUpdateStatus={onUpdateStatus}
+              onUntrack={onUntrack}
+            />
             {!isEnriched && (
               <Button
                 variant="ghost"
@@ -203,7 +281,7 @@ function ContactCard({ contact, onEnriched }: ContactCardProps) {
                 title="LinkedIn Profile"
                 onClick={(e) => e.stopPropagation()}
               >
-                <Linkedin className="h-4 w-4" />
+                <LinkedinIcon className="h-4 w-4" />
               </a>
             )}
             <button
@@ -262,7 +340,7 @@ function ContactCard({ contact, onEnriched }: ContactCardProps) {
                     className="text-primary hover:text-accent flex items-center gap-1"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <Linkedin className="h-3.5 w-3.5" />
+                    <LinkedinIcon className="h-3.5 w-3.5" />
                     View Profile
                   </a>
                 </div>
