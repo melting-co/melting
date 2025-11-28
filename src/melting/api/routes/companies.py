@@ -44,13 +44,12 @@ async def get_company(company_id: str) -> Dict[str, Any]:
             "id": job.id,
             "title": job.title,
             "location": job.location,
-            "department": job.department,
             "employment_type": job.employment_type,
-            "experience_level": job.experience_level,
-            "salary_range": job.salary_range,
-            "url": job.url,
-            "posted_at": job.posted_at.isoformat() if job.posted_at else None,
-            "is_active": job.is_active,
+            "seniority_level": job.seniority_level,
+            "salary_min": job.salary_min,
+            "salary_max": job.salary_max,
+            "url": job.application_url,
+            "posted_at": job.posted_date.isoformat() if job.posted_date else None,
         }
         for job in jobs_list
     ]

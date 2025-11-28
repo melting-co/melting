@@ -156,6 +156,33 @@ async def delete_resume(
 
 
 @handle_exceptions()
+@router.get("/preferences")
+async def get_preferences(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Get user preferences.
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "job_preferences": {...},
+                "email_preferences": {...},
+                "skills": [...]
+            }
+        }
+    """
+    context = await user_manager.get_user_context(current_user.user_id)
+    preferences = context.get("preferences") or {
+        "job_preferences": {"titles": [], "locations": []},
+        "email_preferences": {"tone": "professional"},
+        "skills": []
+    }
+    return {"status": "success", "data": preferences}
+
+
+@handle_exceptions()
 @router.put("/preferences")
 async def update_preferences(
     data: Dict[str, Any],

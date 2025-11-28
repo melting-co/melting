@@ -65,35 +65,90 @@ def build_prompt_with_context(
 
     Args:
         base_prompt: The base system prompt content
-        context: Optional context dict to inject (e.g., company info)
-            Expected keys for company context:
-            - name: Company name
-            - id: Company ID
-            - industry: Company industry
-            - company_size: Company size
-            - location: Company location
+        context: Optional context dict with structure:
+            {
+                "company": {name, industry, company_size, location} or None,
+                "user": {resume_text, preferences} or None
+            }
 
     Returns:
-        System prompt with context section appended (if context provided)
+        System prompt with context sections appended
     """
     if not context:
         return base_prompt
 
-    # Build context section for company info
-    context_section = f"""
+    sections = []
 
+    # Build company context section
+    company = context.get("company")
+    if company:
+        company_section = f"""
 ## Current Company Context
-You are currently helping the user research **{context.get('name', 'this company')}**.
+You are currently helping the user research **{company.get('name', 'this company')}**.
 
 **Company Details:**
-- Industry: {context.get('industry', 'Unknown')}
-- Size: {context.get('company_size', 'Unknown')}
-- Location: {context.get('location', 'Unknown')}
-- Company ID: {context.get('id')}
+- Industry: {company.get('industry', 'Unknown')}
+- Size: {company.get('company_size', 'Unknown')}
+- Location: {company.get('location', 'Unknown')}
 
-When using tools, use company_id="{context.get('id')}" for this company.
-"""
-    return base_prompt + context_section
+When calling tools for this company, use company_id: {company.get('id')}"""
+        sections.append(company_section)
+
+    # Build user context section
+    user = context.get("user")
+    if user:
+        user_section = _build_user_context_section(user)
+        if user_section:
+            sections.append(user_section)
+
+    if sections:
+        return base_prompt + "\n" + "\n".join(sections)
+    return base_prompt
+
+
+def _build_user_context_section(user_context: Dict[str, Any]) -> Optional[str]:
+    """
+    Build the user preferences section for the system prompt.
+
+    Args:
+        user_context: Dict with resume_text and preferences
+
+    Returns:
+        Formatted user context section or None if no meaningful data
+    """
+    preferences = user_context.get("preferences") or {}
+    job_prefs = preferences.get("job_preferences") or {}
+    skills = preferences.get("skills") or []
+
+    # Check if there's any meaningful user data
+    has_titles = bool(job_prefs.get("titles"))
+    has_locations = bool(job_prefs.get("locations"))
+    has_salary = job_prefs.get("salaryMin") is not None
+    has_skills = bool(skills)
+
+    if not any([has_titles, has_locations, has_salary, has_skills]):
+        return None
+
+    lines = ["", "## User Profile & Preferences"]
+    lines.append("Use these preferences to personalize your responses and prioritize relevant results.")
+    lines.append("")
+
+    if has_titles:
+        titles_str = ", ".join(job_prefs["titles"])
+        lines.append(f"**Target Job Titles:** {titles_str}")
+
+    if has_salary:
+        lines.append(f"**Minimum Salary:** ${job_prefs['salaryMin']:,}")
+
+    if has_locations:
+        locations_str = ", ".join(job_prefs["locations"])
+        lines.append(f"**Preferred Locations:** {locations_str}")
+
+    if has_skills:
+        skills_str = ", ".join(skills)
+        lines.append(f"**Skills:** {skills_str}")
+
+    return "\n".join(lines)
 
 
 async def execute_agent_node(

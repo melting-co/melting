@@ -47,7 +47,7 @@ export function ConnectedAccountsSection({
               </svg>
             </div>
             <div>
-              <p className="font-medium text-primary">Google (Gmail)</p>
+              <p className="font-medium text-primary">Google</p>
               {isConnected ? (
                 <p className="text-sm text-success flex items-center gap-1">
                   <Check className="h-3 w-3" />

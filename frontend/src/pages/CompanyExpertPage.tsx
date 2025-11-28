@@ -100,9 +100,6 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
     }
   };
 
-  const handleResearch = () => {
-    // This will be handled by the AgentChat via onQuickAction
-  };
 
   const handleUntrack = async () => {
     try {
@@ -144,8 +141,9 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
     refetch();
   };
 
-  // Loading state
-  if (isLoading) {
+  // Only show full-page loading on initial load (when we have no company data yet)
+  // During refetch, keep the layout mounted so AgentChat doesn't reset
+  if (isLoading && !company) {
     return (
       <div className="min-h-screen bg-background">
         <Header onBack={onBack} companyName="" onUntrack={() => {}} />
@@ -156,8 +154,8 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
     );
   }
 
-  // Error state
-  if (error || !company) {
+  // Error state (only if we have no company data)
+  if (!company) {
     return (
       <div className="min-h-screen bg-background">
         <Header onBack={onBack} companyName="" onUntrack={() => {}} />
@@ -188,7 +186,6 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
               contactsCount={contacts.length}
               onFindJobs={handleFindJobs}
               onFindContacts={handleFindContacts}
-              onResearch={handleResearch}
               jobsStatus={jobsStatus}
               contactsStatus={contactsStatus}
             />

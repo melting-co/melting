@@ -225,19 +225,20 @@ async def execute_company_expert_prompt(
     prompt: str,
     user_id: str,
     conversation_id: Optional[str] = None,
-    company_context: Optional[Dict[str, Any]] = None,
+    company_id: Optional[str] = None,
     manager: Optional[ConversationManager] = None
 ) -> AsyncGenerator[Dict[str, Any], None]:
     """
     Execute a prompt with the company expert agent with SSE streaming.
 
     Uses the shared execute_agent_prompt for checkpointing and session management.
+    Fetches company and user context internally.
 
     Args:
         prompt: User's prompt
         user_id: User ID
         conversation_id: Optional existing conversation ID
-        company_context: Optional company context for the agent
+        company_id: Optional company ID to load context for
         manager: Optional conversation manager (defaults to singleton)
 
     Yields:
@@ -248,22 +249,39 @@ async def execute_company_expert_prompt(
         - {"event": "complete", "data": {"conversation_id": "...", "content": "..."}}
         - {"event": "error", "data": {"error": "..."}}
     """
+    from melting.core.companies.company_manager import company_manager
+    from melting.core.user_manager import user_manager
+
     if manager is None:
         manager = company_expert_conversation_manager
+
+    # Fetch company context if company_id provided
+    company_context = None
+    if company_id:
+        company_context = await company_manager.get_company(company_id)
+
+    # Fetch user context (resume, preferences)
+    user_context = await user_manager.get_user_context(user_id)
 
     # Get or create conversation
     conv_id, _ = await manager.get_or_create_conversation(
         user_id=user_id,
         conversation_id=conversation_id,
-        company_id=company_context.get("id") if company_context else None
+        company_id=company_id
     )
 
     # Get tools
     tools = get_company_expert_tools()
 
-    # Create graph factory that captures company_context
+    # Build combined context for prompt injection
+    combined_context = {
+        "company": company_context,
+        "user": user_context
+    }
+
+    # Create graph factory that captures context
     def create_graph(tools_param: List[BaseTool]) -> StateGraph:
-        return create_company_expert_graph(tools_param, company_context)
+        return create_company_expert_graph(tools_param, combined_context)
 
     # Use shared execute_agent_prompt with checkpointing
     async for event in execute_agent_prompt(
@@ -274,7 +292,7 @@ async def execute_company_expert_prompt(
         agent_type="company_expert",
         conversation_id=conv_id,
         user_id=user_id,
-        context=company_context,
+        context=combined_context,
     ):
         yield event
 

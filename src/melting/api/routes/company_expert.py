@@ -49,7 +49,7 @@ async def sse_generator(
     prompt: str,
     user_id: str,
     conversation_id: Optional[str] = None,
-    company_context: Optional[Dict[str, Any]] = None
+    company_id: Optional[str] = None
 ):
     """
     Generate SSE events from agent execution.
@@ -65,7 +65,7 @@ async def sse_generator(
             prompt=prompt,
             user_id=user_id,
             conversation_id=conversation_id,
-            company_context=company_context
+            company_id=company_id
         ):
             event_type = event.get("event", "message")
             event_data = event.get("data", {})
@@ -103,25 +103,22 @@ async def company_expert_prompt(
 
     user_id = user.user_id
 
-    # Load company context if company_id provided
-    company_context = None
+    # Validate company and auto-track if provided
     if request.company_id:
-        # Verify company exists
-        company = await company_manager.get_company(request.company_id)
+        # Verify company exists (raises if not found)
+        await company_manager.get_company(request.company_id)
 
         # Check if user has this company tracked, auto-add if not
         user_company = await user_relations_dao.get_company_tracking(user_id, request.company_id)
         if not user_company:
             await user_relations_dao.track_company(user_id, request.company_id, status="researching")
 
-        company_context = company
-
     return StreamingResponse(
         sse_generator(
             prompt=request.prompt,
             user_id=user_id,
             conversation_id=request.conversation_id,
-            company_context=company_context
+            company_id=request.company_id
         ),
         media_type="text/event-stream",
         headers={

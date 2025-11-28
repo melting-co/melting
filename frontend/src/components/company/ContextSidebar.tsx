@@ -10,7 +10,6 @@ interface ContextSidebarProps {
   contactsCount: number;
   onFindJobs: () => void;
   onFindContacts: () => void;
-  onResearch: () => void;
   jobsStatus?: MeltingStatus;
   contactsStatus?: MeltingStatus;
 }
@@ -21,7 +20,6 @@ export function ContextSidebar({
   contactsCount,
   onFindJobs,
   onFindContacts,
-  onResearch,
   jobsStatus = 'idle',
   contactsStatus = 'idle',
 }: ContextSidebarProps) {
@@ -151,40 +149,6 @@ export function ContextSidebar({
         </CardContent>
       </Card>
 
-      {/* Quick Actions */}
-      <Card className="flex-1">
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
-            🎯 Quick Actions
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start"
-            onClick={onFindJobs}
-          >
-            Find open positions
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start"
-            onClick={onFindContacts}
-          >
-            Find contacts to reach out to
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start"
-            onClick={onResearch}
-          >
-            Research this company
-          </Button>
-        </CardContent>
-      </Card>
     </div>
   );
 }
