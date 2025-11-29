@@ -855,6 +855,47 @@ class ContactManager:
             "message": f"Enriched {len(enriched)} contacts"
         }
 
+    async def search_contacts_with_criteria(
+        self,
+        user_id: str,
+        company_id: str,
+        criteria: List[Dict[str, Any]],
+        limit: int = 10
+    ) -> List[Dict[str, Any]]:
+        """
+        Search contacts with structured criteria for agent tool use.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID to search within
+            criteria: List of search criteria dicts with:
+                - field: 'name', 'title', 'location', or 'email'
+                - value: search string
+                - exclude: bool (optional, default False) for NOT conditions
+            limit: Maximum results to return
+
+        Returns:
+            List of contact dicts with relevance scores
+
+        Raises:
+            ValidationException: If invalid field in criteria (from DAO)
+        """
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        contacts = await contacts_dao.search_with_criteria(
+            user_id=user_id,
+            company_id=company_id,
+            criteria=criteria,
+            limit=limit
+        )
+
+        app_logger.info(
+            f"Contact search - user: {user_id}, company: {company_id}, "
+            f"criteria: {len(criteria)}, results: {len(contacts)}"
+        )
+
+        return contacts
+
 
 def _format_apollo_location(person: Dict) -> Optional[str]:
     """Format location from Apollo person data"""

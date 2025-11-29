@@ -1,9 +1,14 @@
+import { useRef } from 'react';
 import { Header } from '@/components/layout/Header';
 import { CompanySearch } from '@/components/company/CompanySearch';
 import { CompanyList } from '@/components/company/CompanyList';
 import { SelectedCompanyCard } from '@/components/company/SelectedCompanyCard';
+import { ApplicationStats } from '@/components/dashboard/ApplicationStats';
+import { ActivityFeed } from '@/components/dashboard/ActivityFeed';
+import { QuickActions } from '@/components/dashboard/QuickActions';
 import { useTrackedCompanies } from '@/hooks/useTrackedCompanies';
 import { useSelectCompany } from '@/hooks/useSelectCompany';
+import { useDashboardStats } from '@/hooks/useDashboardStats';
 import type { Company } from '@/types/company';
 
 interface DashboardPageProps {
@@ -13,6 +18,8 @@ interface DashboardPageProps {
 }
 
 export function DashboardPage({ onCompanyClick, onNavigate, activeTab }: DashboardPageProps) {
+  const searchRef = useRef<HTMLElement>(null);
+
   const {
     trackedCompanies,
     isLoading,
@@ -29,6 +36,8 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab }: Dashboa
     selectLocalCompany,
     clearSelection,
   } = useSelectCompany();
+
+  const { stats, isLoading: statsLoading } = useDashboardStats();
 
   // Handle selecting a company from search results
   const handleSelectCompany = async (company: Company) => {
@@ -52,12 +61,20 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab }: Dashboa
     }
   };
 
+  // Scroll to search section
+  const handleTrackCompanyClick = () => {
+    searchRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  // Get draft message count from stats
+  const draftMessagesCount = stats?.messages.by_status['draft'] ?? 0;
+
   return (
     <div className="min-h-screen bg-background">
       <Header onNavigate={onNavigate} activeTab={activeTab} />
-      <main className="max-w-7xl mx-auto p-6 space-y-8">
-        {/* Company Search */}
-        <section>
+      <main className="max-w-7xl mx-auto p-6 space-y-6">
+        {/* Company Search - Top of page */}
+        <section ref={searchRef}>
           <CompanySearch
             onTrackCompany={trackCompany}
             isTracked={isTracked}
@@ -68,26 +85,20 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab }: Dashboa
 
         {/* Selected Company */}
         {selectedCompany && (
-          <>
-            <div className="border-t border-border" />
-            <section>
-              <h3 className="text-sm font-medium text-secondary mb-3">
-                Selected Company
-              </h3>
-              <SelectedCompanyCard
-                company={selectedCompany}
-                isTracked={selectedCompany.id ? isTracked(selectedCompany.id) : false}
-                onTrack={handleTrackSelected}
-                onClose={clearSelection}
-              />
-            </section>
-          </>
+          <section>
+            <h3 className="text-sm font-medium text-secondary mb-3">
+              Selected Company
+            </h3>
+            <SelectedCompanyCard
+              company={selectedCompany}
+              isTracked={selectedCompany.id ? isTracked(selectedCompany.id) : false}
+              onTrack={handleTrackSelected}
+              onClose={clearSelection}
+            />
+          </section>
         )}
 
-        {/* Divider */}
-        <div className="border-t border-border" />
-
-        {/* Tracked Companies */}
+        {/* Tracked Companies - Expandable */}
         <section>
           <CompanyList
             companies={trackedCompanies}
@@ -96,6 +107,33 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab }: Dashboa
             onCompanyClick={onCompanyClick}
           />
         </section>
+
+        {/* Activity and Quick Actions - Expandable */}
+        {!statsLoading && stats && (
+          <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2">
+              <ActivityFeed activities={stats.recent_activity} />
+            </div>
+            <div>
+              <QuickActions
+                onTrackCompany={handleTrackCompanyClick}
+                draftMessagesCount={draftMessagesCount}
+              />
+            </div>
+          </section>
+        )}
+
+        {/* Stats Overview - Bottom of page */}
+        {!statsLoading && stats && (
+          <section>
+            <ApplicationStats
+              companies={stats.companies}
+              jobs={stats.jobs}
+              contacts={stats.contacts}
+              messages={stats.messages}
+            />
+          </section>
+        )}
       </main>
     </div>
   );

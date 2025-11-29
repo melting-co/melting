@@ -253,41 +253,41 @@ class UsersDAO(BaseDAO):
         await self._execute_query(query, "Failed to delete resume")
 
     # ============================================
-    # PREFERENCES METHODS
+    # DETAILS METHODS
     # ============================================
 
-    async def update_preferences(
+    async def update_details(
         self,
         user_id: str,
-        preferences: Dict[str, Any],
+        details: Dict[str, Any],
     ) -> Dict[str, Any]:
         """
-        Update user preferences (deep merge with existing).
+        Update user details (deep merge with existing).
 
         Args:
             user_id: User UUID
-            preferences: Preferences dict (will be merged)
+            details: Details dict (will be merged)
 
         Returns:
-            Updated preferences dict
+            Updated details dict
         """
 
         async def query(conn):
-            # Get current preferences
+            # Get current details
             current_json = await conn.fetchval(
-                "SELECT preferences FROM users WHERE id = $1",
+                "SELECT details FROM users WHERE id = $1",
                 user_id,
             )
             current = json.loads(current_json) if current_json else {}
 
-            # Deep merge (for nested dicts like job_preferences, email_preferences)
-            merged = self._deep_merge(current, preferences)
+            # Deep merge (for nested dicts like job_preferences, email_preferences, profile)
+            merged = self._deep_merge(current, details)
 
             # Update
             await conn.execute(
                 """
                 UPDATE users
-                SET preferences = $1, updated_at = NOW()
+                SET details = $1, updated_at = NOW()
                 WHERE id = $2
                 """,
                 json.dumps(merged),
@@ -296,32 +296,32 @@ class UsersDAO(BaseDAO):
 
             return merged
 
-        return await self._execute_query(query, "Failed to update preferences")
+        return await self._execute_query(query, "Failed to update details")
 
-    async def get_preferences(self, user_id: str) -> Dict[str, Any]:
-        """Get user preferences."""
+    async def get_details(self, user_id: str) -> Dict[str, Any]:
+        """Get user details."""
 
         async def query(conn):
-            prefs_json = await conn.fetchval(
-                "SELECT preferences FROM users WHERE id = $1",
+            details_json = await conn.fetchval(
+                "SELECT details FROM users WHERE id = $1",
                 user_id,
             )
-            return json.loads(prefs_json) if prefs_json else {}
+            return json.loads(details_json) if details_json else {}
 
-        return await self._execute_query(query, "Failed to get preferences")
+        return await self._execute_query(query, "Failed to get details")
 
     async def get_user_context(self, user_id: str) -> Dict[str, Any]:
         """
         Get full user context for AI features.
 
         Returns:
-            {"resume_text": "...", "preferences": {...}}
+            {"resume_text": "...", "details": {...}, "gmail_email": "..."}
         """
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
-                SELECT resume_text, preferences
+                SELECT resume_text, details, gmail_email
                 FROM users
                 WHERE id = $1
                 """,
@@ -330,10 +330,11 @@ class UsersDAO(BaseDAO):
             if not row:
                 raise ValidationException("User not found")
 
-            prefs = json.loads(row["preferences"]) if row["preferences"] else {}
+            details = json.loads(row["details"]) if row["details"] else {}
             return {
                 "resume_text": row["resume_text"],
-                "preferences": prefs,
+                "details": details,
+                "gmail_email": row["gmail_email"],
             }
 
         return await self._execute_query(query, "Failed to get user context")

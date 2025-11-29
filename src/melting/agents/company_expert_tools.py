@@ -8,6 +8,7 @@ Error handling:
 - ValidationException: Let bubble up (becomes HTTP 400)
 - Other exceptions: Return structured response for agent to reason about
 """
+from enum import Enum
 from typing import Any, Dict, List, Optional
 
 from langchain_core.tools import tool
@@ -15,6 +16,18 @@ from pydantic import BaseModel, Field
 
 from melting.core.common.logging import app_logger
 from melting.core.exceptions import ValidationException
+
+
+# =============================================================================
+# Enums for Structured Tool Inputs
+# =============================================================================
+
+class ContactSearchField(str, Enum):
+    """Searchable fields for contact lookup"""
+    NAME = "name"           # Searches first_name OR last_name
+    TITLE = "title"         # Job title
+    LOCATION = "location"   # City, state, country
+    EMAIL = "email"
 
 
 # =============================================================================
@@ -60,6 +73,71 @@ class EnrichContactsInput(BaseModel):
 class GetCompanyProfileInput(BaseModel):
     """Input schema for get_company_profile tool"""
     company_id: str = Field(description="UUID of the company to get profile for")
+
+
+class ContactSearchCriteria(BaseModel):
+    """Single search criterion for contact lookup"""
+    field: ContactSearchField = Field(
+        description="The field to search. Use 'name' for searching by first or last name."
+    )
+    value: str = Field(
+        description="The search value. Will be matched case-insensitively with partial matching."
+    )
+    exclude: bool = Field(
+        default=False,
+        description="Set to true for NOT conditions. Example: to find 'engineers but not managers', "
+                    "use [{field: 'title', value: 'engineer'}, {field: 'title', value: 'manager', exclude: true}]"
+    )
+
+
+class SearchContactsInput(BaseModel):
+    """Input schema for search_contacts tool"""
+    company_id: str = Field(description="UUID of the company")
+    criteria: List[ContactSearchCriteria] = Field(
+        description="Search criteria list. All criteria are AND'd together. "
+                    "Examples: "
+                    "[{field: 'name', value: 'Ben'}] for 'Ben', "
+                    "[{field: 'title', value: 'software engineer'}, {field: 'location', value: 'new york'}] "
+                    "for 'software engineers in New York', "
+                    "[{field: 'title', value: 'engineer'}, {field: 'title', value: 'manager', exclude: true}] "
+                    "for 'engineers who aren't managers'"
+    )
+    limit: int = Field(default=10, ge=1, le=50, description="Maximum results to return (1-50)")
+
+
+class DraftEmailInput(BaseModel):
+    """Input schema for draft_email tool"""
+    contact_id: str = Field(
+        description="UUID of contact to email. Use search_contacts first to look up contact ID."
+    )
+    company_id: str = Field(
+        description="UUID of the company"
+    )
+    subject: str = Field(
+        description="Email subject line"
+    )
+    body: str = Field(
+        description="Email body text. Write a complete, personalized email based on the context you have about "
+                    "the user (from their profile/resume), the contact (from search results), and the company."
+    )
+    message_type: str = Field(
+        description="Type of email: 'cold_outreach' (first contact), 'followup' (after applying/interview), "
+                    "or 'thank_you' (post-interview)"
+    )
+    create_new: bool = Field(
+        default=False,
+        description="Controls draft creation vs revision behavior. "
+                    "Set to TRUE when user asks to draft a NEW email (e.g., 'draft an email to Sarah', 'write a follow-up to Mike'). "
+                    "Set to FALSE (default) when user asks to REVISE/EDIT an existing draft (e.g., 'make it shorter', 'add a line about X', 'change the tone'). "
+                    "When FALSE, updates the most recent draft for this contact if one exists."
+    )
+
+
+class SendEmailInput(BaseModel):
+    """Input schema for send_email tool"""
+    draft_id: str = Field(
+        description="UUID of the draft message to send. Get this from draft_email tool response."
+    )
 
 
 # =============================================================================
@@ -279,6 +357,220 @@ async def get_company_profile_tool(company_id: str) -> Dict[str, Any]:
         return {"status": "failed", "message": "Failed to get company profile"}
 
 
+@tool("search_contacts", args_schema=SearchContactsInput)
+async def search_contacts_tool(
+    company_id: str,
+    criteria: List[ContactSearchCriteria],
+    limit: int = 10
+) -> Dict[str, Any]:
+    """
+    Search for contacts using structured criteria. Use this before drafting emails.
+
+    ALWAYS use this tool first when the user mentions a contact by name, title,
+    or any identifying characteristic. Do NOT assume you know the contact_id.
+
+    Examples of translating user intent to criteria:
+    - "Ben" → criteria=[{field: "name", value: "Ben"}]
+    - "recruiters" → criteria=[{field: "title", value: "recruiter"}]
+    - "engineers in SF" → criteria=[{field: "title", value: "engineer"}, {field: "location", value: "SF"}]
+    - "hiring managers, not directors" → criteria=[{field: "title", value: "hiring manager"}, {field: "title", value: "director", exclude: true}]
+
+    HANDLING RESULTS:
+    - 0 results: Try broader search (e.g., just first name) or ask user to clarify
+    - 1 result: Proceed with that contact
+    - 2-5 results: Present options to user and ask which one(s) they mean
+    - 6+ results: Ask user to narrow down (by location, seniority, team, etc.)
+    """
+    from melting.core.auth.user_context import get_current_user_id
+    from melting.core.contacts.contact_manager import contact_manager
+
+    try:
+        user_id = get_current_user_id()
+
+        # Convert Pydantic models to dicts for the manager
+        criteria_dicts = [
+            {"field": c.field.value, "value": c.value, "exclude": c.exclude}
+            for c in criteria
+        ]
+
+        results = await contact_manager.search_contacts_with_criteria(
+            user_id=user_id,
+            company_id=company_id,
+            criteria=criteria_dicts,
+            limit=limit
+        )
+
+        # Simplify contact data for agent
+        simplified_contacts = [
+            {
+                "id": c["id"],
+                "name": f"{c['first_name']} {c['last_name']}",
+                "first_name": c["first_name"],
+                "last_name": c["last_name"],
+                "title": c.get("title"),
+                "email": c.get("email"),
+                "location": c.get("location"),
+                "linkedin_url": c.get("linkedin_url"),
+                "relevance": c.get("relevance", 0)
+            }
+            for c in results
+        ]
+
+        return {
+            "status": "success",
+            "contacts": simplified_contacts,
+            "count": len(simplified_contacts),
+            "has_more": len(simplified_contacts) == limit,
+            "message": f"Found {len(simplified_contacts)} contact(s)"
+        }
+
+    except ValidationException as e:
+        return {"status": "failed", "message": str(e)}
+    except Exception as e:
+        app_logger.error(f"search_contacts_tool failed: {e}", exc_info=True)
+        return {"status": "failed", "message": "Failed to search contacts"}
+
+
+@tool("draft_email", args_schema=DraftEmailInput)
+async def draft_email_tool(
+    contact_id: str,
+    company_id: str,
+    subject: str,
+    body: str,
+    message_type: str,
+    create_new: bool = False
+) -> Dict[str, Any]:
+    """
+    Save an email draft to the Messages tab. You write the email content.
+
+    PREREQUISITE: Use search_contacts to get contact_id first.
+
+    WHEN TO USE:
+    - User asks to draft/write/compose an email to someone
+    - User asks to revise/edit/update an existing draft
+
+    CREATE vs REVISE BEHAVIOR (controlled by create_new parameter):
+    - create_new=True: Always creates a NEW draft (use for "draft an email to X")
+    - create_new=False: Updates existing draft for this contact if one exists (use for "make it shorter", "add X")
+
+    IMPORTANT: You must write the email content (subject and body) yourself based on:
+    - User context (resume, skills, experience from their profile)
+    - Contact info (name, title, from search results)
+    - Company context (name, industry, what they do)
+    - User's instructions (tone, what to emphasize, etc.)
+
+    The draft is saved to the database and visible in the Messages tab.
+    User can view, edit, copy, or delete drafts from there.
+    """
+    from melting.core.auth.user_context import get_current_user_id
+    from melting.core.message_manager import message_manager
+
+    try:
+        user_id = get_current_user_id()
+
+        # Validate message_type
+        valid_types = ["cold_outreach", "followup", "thank_you"]
+        if message_type not in valid_types:
+            return {
+                "status": "failed",
+                "message": f"Invalid message_type. Must be one of: {', '.join(valid_types)}"
+            }
+
+        result = await message_manager.create_or_update_draft(
+            user_id=user_id,
+            company_id=company_id,
+            contact_id=contact_id,
+            subject=subject,
+            body=body,
+            message_type=message_type,
+            create_new=create_new
+        )
+
+        draft = result["draft"]
+        action = result["action"]
+
+        return {
+            "status": "success",
+            "draft_id": draft["id"],
+            "action": action,
+            "to_email": draft["to_email"],
+            "to_name": draft.get("to_name"),
+            "message": f"Draft {action}. View it in the Messages tab."
+        }
+
+    except ValidationException as e:
+        return {"status": "failed", "message": str(e)}
+    except Exception as e:
+        app_logger.error(f"draft_email_tool failed: {e}", exc_info=True)
+        return {"status": "failed", "message": "Failed to save draft"}
+
+
+@tool("send_email", args_schema=SendEmailInput)
+async def send_email_tool(draft_id: str) -> Dict[str, Any]:
+    """
+    Send an email via the user's connected Gmail account.
+
+    REQUIRES HUMAN APPROVAL before execution.
+
+    PREREQUISITE: Use draft_email first to create a draft. The user should
+    review the draft in the Messages tab before asking to send it.
+
+    WHEN TO USE:
+    - User explicitly asks to send a draft email
+    - User confirms they want to send after reviewing
+
+    IMPORTANT:
+    - This action cannot be undone - emails are sent immediately
+    - The draft must exist and be in 'draft' status
+    - Gmail must be connected
+    """
+    from melting.core.auth.user_context import get_current_user_id
+    from melting.core.dao.messages_dao import messages_dao
+    from melting.core.message_manager import message_manager
+
+    try:
+        user_id = get_current_user_id()
+
+        # Get draft to retrieve email details for sending
+        draft = await messages_dao.get_by_id_and_user(draft_id, user_id)
+        if not draft:
+            return {"status": "failed", "message": "Draft not found"}
+
+        if draft["status"] != "draft":
+            return {"status": "failed", "message": "Message is not a draft"}
+
+        # Send via message_manager (handles Gmail API + updates draft to sent)
+        result = await message_manager.send_email(
+            user_id=user_id,
+            to_email=draft["to_email"],
+            subject=draft["subject"],
+            body=draft["body_text"],
+            contact_id=draft.get("contact_id"),
+            company_id=draft.get("company_id"),
+            draft_id=draft_id
+        )
+
+        # Handle sent_at - may be datetime or already a string
+        sent_at = result.get("sent_at")
+        if sent_at and hasattr(sent_at, "isoformat"):
+            sent_at = sent_at.isoformat()
+
+        return {
+            "status": "success",
+            "message_id": result["id"],
+            "to_email": result["to_email"],
+            "to_name": result.get("to_name"),
+            "sent_at": sent_at,
+            "message": f"Email sent successfully to {result['to_email']}"
+        }
+
+    except ValidationException as e:
+        return {"status": "failed", "message": str(e)}
+    except Exception as e:
+        app_logger.error(f"send_email_tool failed: {e}", exc_info=True)
+        return {"status": "failed", "message": "Failed to send email"}
+
+
 # =============================================================================
 # Tool Registry
 # =============================================================================
@@ -290,4 +582,7 @@ def get_company_expert_tools() -> List:
         find_contacts_tool,
         enrich_contacts_tool,
         get_company_profile_tool,
+        search_contacts_tool,
+        draft_email_tool,
+        send_email_tool,
     ]

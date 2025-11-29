@@ -23,6 +23,9 @@ class MessagesDAO(BaseDAO):
                 - direction (required): 'sent' or 'received'
                 - contact_id (optional)
                 - company_id (optional)
+                - to_name (optional): Recipient display name
+                - message_type (optional): 'cold_outreach', 'followup', 'thank_you'
+                - status (optional): 'draft', 'sent', 'failed' (default: 'sent')
                 - gmail_message_id (optional)
                 - gmail_thread_id (optional)
                 - template_id (optional)
@@ -37,12 +40,12 @@ class MessagesDAO(BaseDAO):
                 """
                 INSERT INTO email_messages (
                     user_id, contact_id, company_id,
-                    from_email, to_email, subject, body_text,
+                    from_email, to_email, to_name, subject, body_text,
                     gmail_message_id, gmail_thread_id,
-                    direction, status, template_id,
+                    direction, status, message_type, template_id,
                     sent_at, received_at
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
                 RETURNING *
                 """,
                 data["user_id"],
@@ -50,12 +53,14 @@ class MessagesDAO(BaseDAO):
                 data.get("company_id"),
                 data["from_email"],
                 data["to_email"],
+                data.get("to_name"),
                 data["subject"],
                 data["body_text"],
                 data.get("gmail_message_id"),
                 data.get("gmail_thread_id"),
                 data["direction"],
                 data.get("status", "sent"),
+                data.get("message_type"),
                 data.get("template_id"),
                 data.get("sent_at"),
                 data.get("received_at")
@@ -241,8 +246,9 @@ class MessagesDAO(BaseDAO):
             param_num = 2
 
             allowed_fields = [
+                "subject", "body_text", "to_name", "to_email",
                 "gmail_message_id", "gmail_thread_id",
-                "status", "sent_at", "received_at"
+                "status", "message_type", "sent_at", "received_at"
             ]
 
             for field in allowed_fields:
@@ -270,6 +276,214 @@ class MessagesDAO(BaseDAO):
             return row_to_dict(row) if row else None
 
         return await self._execute_query(query, "Failed to update message")
+
+    # ============================================
+    # DRAFT-SPECIFIC METHODS
+    # ============================================
+
+    async def get_by_id_and_user(
+        self,
+        message_id: str,
+        user_id: str
+    ) -> Optional[Dict[str, Any]]:
+        """Get message by ID, ensuring it belongs to user (security check)"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM email_messages WHERE id = $1 AND user_id = $2",
+                message_id,
+                user_id
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to fetch message")
+
+    async def list_messages_for_company(
+        self,
+        user_id: str,
+        company_id: str,
+        status: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0
+    ) -> List[Dict[str, Any]]:
+        """
+        List messages for a user and company (for Messages tab).
+
+        Args:
+            user_id: User ID
+            company_id: Company ID
+            status: Optional status filter (draft, sent, failed)
+            limit: Maximum results
+            offset: Pagination offset
+
+        Returns:
+            List of message dicts ordered by updated_at
+        """
+        async def query(conn):
+            if status:
+                rows = await conn.fetch(
+                    """
+                    SELECT * FROM email_messages
+                    WHERE user_id = $1 AND company_id = $2 AND status = $3
+                    ORDER BY updated_at DESC
+                    LIMIT $4 OFFSET $5
+                    """,
+                    user_id, company_id, status, limit, offset
+                )
+            else:
+                rows = await conn.fetch(
+                    """
+                    SELECT * FROM email_messages
+                    WHERE user_id = $1 AND company_id = $2
+                    ORDER BY updated_at DESC
+                    LIMIT $3 OFFSET $4
+                    """,
+                    user_id, company_id, limit, offset
+                )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to list messages")
+
+    async def get_draft_for_contact(
+        self,
+        user_id: str,
+        company_id: str,
+        contact_id: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Get existing draft for a specific contact (for upsert logic).
+
+        Returns the most recent draft for this user/company/contact combination.
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT * FROM email_messages
+                WHERE user_id = $1
+                  AND company_id = $2
+                  AND contact_id = $3
+                  AND status = 'draft'
+                ORDER BY updated_at DESC
+                LIMIT 1
+                """,
+                user_id, company_id, contact_id
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to fetch draft")
+
+    async def update_message_with_user_check(
+        self,
+        message_id: str,
+        user_id: str,
+        data: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Update a message (validates user ownership).
+
+        Args:
+            message_id: Message ID
+            user_id: User ID (for ownership validation)
+            data: Fields to update
+
+        Returns:
+            Updated message dict, or None if not found/not owned
+        """
+        async def query(conn):
+            update_fields = []
+            values = [message_id, user_id]
+            param_num = 3
+
+            allowed_fields = [
+                "subject", "body_text", "to_name", "to_email",
+                "status", "message_type", "sent_at",
+                "gmail_message_id", "gmail_thread_id"
+            ]
+
+            for field in allowed_fields:
+                if field in data:
+                    update_fields.append(f"{field} = ${param_num}")
+                    values.append(data[field])
+                    param_num += 1
+
+            if not update_fields:
+                row = await conn.fetchrow(
+                    "SELECT * FROM email_messages WHERE id = $1 AND user_id = $2",
+                    message_id, user_id
+                )
+                return row_to_dict(row) if row else None
+
+            query_str = f"""
+                UPDATE email_messages
+                SET {', '.join(update_fields)}, updated_at = NOW()
+                WHERE id = $1 AND user_id = $2
+                RETURNING *
+            """
+
+            row = await conn.fetchrow(query_str, *values)
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update message")
+
+    async def delete_message_with_user_check(
+        self,
+        message_id: str,
+        user_id: str
+    ) -> bool:
+        """
+        Delete a message (validates user ownership).
+
+        Args:
+            message_id: Message ID
+            user_id: User ID (for ownership validation)
+
+        Returns:
+            True if deleted, False if not found/not owned
+        """
+        async def query(conn):
+            result = await conn.execute(
+                "DELETE FROM email_messages WHERE id = $1 AND user_id = $2",
+                message_id, user_id
+            )
+            return result == "DELETE 1"
+
+        return await self._execute_query(query, "Failed to delete message")
+
+    async def mark_as_sent(
+        self,
+        message_id: str,
+        user_id: str,
+        gmail_message_id: Optional[str] = None,
+        gmail_thread_id: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Mark a message as sent with Gmail tracking info.
+
+        Args:
+            message_id: Message ID
+            user_id: User ID (for ownership validation)
+            gmail_message_id: Gmail message ID from send response
+            gmail_thread_id: Gmail thread ID from send response
+
+        Returns:
+            Updated message dict, or None if not found/not owned
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE email_messages
+                SET status = 'sent',
+                    sent_at = NOW(),
+                    gmail_message_id = COALESCE($3, gmail_message_id),
+                    gmail_thread_id = COALESCE($4, gmail_thread_id),
+                    updated_at = NOW()
+                WHERE id = $1 AND user_id = $2
+                RETURNING *
+                """,
+                message_id, user_id, gmail_message_id, gmail_thread_id
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to mark message as sent")
 
 
 # Singleton instance

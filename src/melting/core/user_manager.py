@@ -175,30 +175,30 @@ class UserManager:
 
         logger.info(f"Resume deleted for user {user_id}")
 
-    async def update_preferences(
+    async def update_details(
         self,
         user_id: str,
-        preferences: dict,
+        details: dict,
     ) -> dict:
         """
-        Update user preferences (merges with existing).
+        Update user details (merges with existing).
 
         Args:
             user_id: User UUID
-            preferences: Partial or full preferences dict
+            details: Partial or full details dict
 
         Returns:
-            Updated preferences (merged)
+            Updated details (merged)
         """
         # Basic validation - just ensure it's a dict
-        if not isinstance(preferences, dict):
-            raise ValidationException("Preferences must be a dictionary")
+        if not isinstance(details, dict):
+            raise ValidationException("Details must be a dictionary")
 
         # Update in database (merges with existing)
-        updated_prefs = await users_dao.update_preferences(user_id, preferences)
+        updated_details = await users_dao.update_details(user_id, details)
 
-        logger.info(f"Preferences updated for user {user_id}")
-        return updated_prefs
+        logger.info(f"Details updated for user {user_id}")
+        return updated_details
 
     async def get_user_context(self, user_id: str) -> dict:
         """

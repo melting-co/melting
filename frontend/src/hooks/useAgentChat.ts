@@ -15,7 +15,7 @@ import type {
 interface UseAgentChatOptions {
   companyId: string;
   onError?: (error: string) => void;
-  onDataChanged?: (dataType: 'jobs' | 'contacts') => void;
+  onDataChanged?: (dataType: 'jobs' | 'contacts' | 'messages') => void;
 }
 
 interface UseAgentChatReturn {
@@ -32,10 +32,12 @@ interface UseAgentChatReturn {
 }
 
 // Tools that write data and should trigger a refetch
-const DATA_WRITE_TOOLS: Record<string, 'jobs' | 'contacts'> = {
+const DATA_WRITE_TOOLS: Record<string, 'jobs' | 'contacts' | 'messages'> = {
   find_jobs: 'jobs',
   find_contacts: 'contacts',
   enrich_contacts: 'contacts',
+  draft_email: 'messages',
+  send_email: 'messages',
 };
 
 export function useAgentChat({
@@ -51,7 +53,7 @@ export function useAgentChat({
 
   const currentAssistantContent = useRef('');
   const abortControllerRef = useRef<AbortController | null>(null);
-  const pendingDataChanges = useRef<Set<'jobs' | 'contacts'>>(new Set());
+  const pendingDataChanges = useRef<Set<'jobs' | 'contacts' | 'messages'>>(new Set());
 
   const authenticatedFetch = useAuthenticatedFetch();
 

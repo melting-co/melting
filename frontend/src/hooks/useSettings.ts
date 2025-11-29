@@ -1,26 +1,26 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
-import type { Preferences, ResumeInfo, GmailStatus } from '@/types/settings';
+import type { Details, ResumeInfo, GmailStatus } from '@/types/settings';
 
 export function useSettings() {
   const authenticatedFetch = useAuthenticatedFetch();
-  const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [details, setDetails] = useState<Details | null>(null);
   const [resumeInfo, setResumeInfo] = useState<ResumeInfo | null>(null);
   const [gmailStatus, setGmailStatus] = useState<GmailStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadPreferences = useCallback(async () => {
+  const loadDetails = useCallback(async () => {
     try {
-      const response = await authenticatedFetch(API_ENDPOINTS.USERS.PREFERENCES);
+      const response = await authenticatedFetch(API_ENDPOINTS.USERS.DETAILS);
       const data = await response.json();
       if (data.status === 'success') {
-        setPreferences(data.data);
+        setDetails(data.data);
       }
     } catch (err) {
-      setError('Failed to load preferences');
+      setError('Failed to load details');
     }
   }, [authenticatedFetch]);
 
@@ -54,33 +54,33 @@ export function useSettings() {
   const loadSettings = useCallback(async () => {
     setIsLoading(true);
     setError(null);
-    await Promise.all([loadPreferences(), loadResumeInfo(), loadGmailStatus()]);
+    await Promise.all([loadDetails(), loadResumeInfo(), loadGmailStatus()]);
     setIsLoading(false);
-  }, [loadPreferences, loadResumeInfo, loadGmailStatus]);
+  }, [loadDetails, loadResumeInfo, loadGmailStatus]);
 
   // Load all settings on mount
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
 
-  const updatePreferences = useCallback(
-    async (updatedPrefs: Partial<Preferences>) => {
+  const updateDetails = useCallback(
+    async (updatedDetails: Partial<Details>) => {
       setIsSaving(true);
       setError(null);
       try {
-        const response = await authenticatedFetch(API_ENDPOINTS.USERS.PREFERENCES, {
+        const response = await authenticatedFetch(API_ENDPOINTS.USERS.DETAILS, {
           method: 'PUT',
-          body: JSON.stringify(updatedPrefs),
+          body: JSON.stringify(updatedDetails),
         });
         const data = await response.json();
         if (data.status === 'success') {
-          setPreferences((prev) => (prev ? { ...prev, ...updatedPrefs } : null));
+          setDetails((prev) => (prev ? { ...prev, ...updatedDetails } : null));
           return true;
         }
-        setError(data.message || 'Failed to update preferences');
+        setError(data.message || 'Failed to update details');
         return false;
       } catch (err) {
-        setError('Failed to update preferences');
+        setError('Failed to update details');
         return false;
       } finally {
         setIsSaving(false);
@@ -197,13 +197,13 @@ export function useSettings() {
   }, [authenticatedFetch]);
 
   return {
-    preferences,
+    details,
     resumeInfo,
     gmailStatus,
     isLoading,
     isSaving,
     error,
-    updatePreferences,
+    updateDetails,
     uploadResume,
     downloadResume,
     deleteResume,

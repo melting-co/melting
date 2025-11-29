@@ -10,6 +10,12 @@ export interface GmailStatus {
   connectedAt?: string;
 }
 
+export interface Profile {
+  full_name?: string;
+  linkedin_url?: string;
+  github_username?: string;
+}
+
 export interface JobPreferences {
   titles: string[];
   salaryMin?: number;
@@ -21,8 +27,12 @@ export interface EmailPreferences {
   signature?: string;
 }
 
-export interface Preferences {
+export interface Details {
+  profile?: Profile;
   job_preferences: JobPreferences;
   email_preferences: EmailPreferences;
   skills: string[];
 }
+
+// Backward compatibility alias
+export type Preferences = Details;

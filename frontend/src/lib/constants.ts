@@ -36,12 +36,21 @@ export const API_ENDPOINTS = {
   USERS: {
     RESUME: '/api/users/resume',
     RESUME_DOWNLOAD: '/api/users/resume/download',
-    PREFERENCES: '/api/users/preferences',
+    DETAILS: '/api/users/details',
     CONTEXT: '/api/users/context',
   },
   GMAIL: {
     AUTHORIZE: '/api/gmail/authorize',
     STATUS: '/api/gmail/status',
     DISCONNECT: '/api/gmail/disconnect',
+  },
+  MESSAGES: {
+    LIST_FOR_COMPANY: (companyId: string) => `/api/messages/company/${companyId}`,
+    GET: (messageId: string) => `/api/messages/${messageId}`,
+    UPDATE: (messageId: string) => `/api/messages/${messageId}`,
+    DELETE: (messageId: string) => `/api/messages/${messageId}`,
+  },
+  DASHBOARD: {
+    STATS: '/api/dashboard/stats',
   },
 } as const;

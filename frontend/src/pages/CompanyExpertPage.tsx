@@ -22,9 +22,11 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
     company,
     jobs,
     contacts,
+    messages,
     isLoading,
     isLoadingJobs,
     isLoadingContacts,
+    isLoadingMessages,
     error,
     refetch,
   } = useCompanyDetails(companyId);
@@ -136,7 +138,7 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
   };
 
   // Refetch data when agent writes to DB
-  const handleDataChanged = (_dataType: 'jobs' | 'contacts') => {
+  const handleDataChanged = (_dataType: 'jobs' | 'contacts' | 'messages') => {
     // Refetch to sync UI with DB
     refetch();
   };
@@ -196,8 +198,10 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
               companyId={companyId}
               jobs={jobs}
               contacts={contacts}
+              messagesCount={messages.length}
               isLoadingJobs={isLoadingJobs}
               isLoadingContacts={isLoadingContacts}
+              isLoadingMessages={isLoadingMessages}
               onFindJobs={handleFindJobs}
               onFindContacts={handleFindContacts}
             />

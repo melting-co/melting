@@ -3,12 +3,13 @@ import { Header } from '@/components/layout/Header';
 import { useSettings } from '@/hooks/useSettings';
 import { ResumeSection } from '@/components/settings/ResumeSection';
 import { ConnectedAccountsSection } from '@/components/settings/ConnectedAccountsSection';
+import { ProfileSection } from '@/components/settings/ProfileSection';
 import { JobPreferencesSection } from '@/components/settings/JobPreferencesSection';
 import { SkillsSection } from '@/components/settings/SkillsSection';
 import { EmailPreferencesSection } from '@/components/settings/EmailPreferencesSection';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import type { JobPreferences, EmailPreferences } from '@/types/settings';
+import type { Profile, JobPreferences, EmailPreferences } from '@/types/settings';
 
 interface SettingsPageProps {
   onNavigate: (tab: 'dashboard' | 'settings') => void;
@@ -17,13 +18,13 @@ interface SettingsPageProps {
 
 export function SettingsPage({ onNavigate, activeTab }: SettingsPageProps) {
   const {
-    preferences,
+    details,
     resumeInfo,
     gmailStatus,
     isLoading,
     isSaving,
     error,
-    updatePreferences,
+    updateDetails,
     uploadResume,
     downloadResume,
     deleteResume,
@@ -32,6 +33,7 @@ export function SettingsPage({ onNavigate, activeTab }: SettingsPageProps) {
   } = useSettings();
 
   // Local state for form editing
+  const [localProfile, setLocalProfile] = useState<Profile>({});
   const [localJobPrefs, setLocalJobPrefs] = useState<JobPreferences>({
     titles: [],
     locations: [],
@@ -42,15 +44,21 @@ export function SettingsPage({ onNavigate, activeTab }: SettingsPageProps) {
   });
   const [hasChanges, setHasChanges] = useState(false);
 
-  // Initialize local state from preferences
+  // Initialize local state from details
   useEffect(() => {
-    if (preferences) {
-      setLocalJobPrefs(preferences.job_preferences);
-      setLocalSkills(preferences.skills);
-      setLocalEmailPrefs(preferences.email_preferences);
+    if (details) {
+      setLocalProfile(details.profile || {});
+      setLocalJobPrefs(details.job_preferences);
+      setLocalSkills(details.skills);
+      setLocalEmailPrefs(details.email_preferences);
       setHasChanges(false);
     }
-  }, [preferences]);
+  }, [details]);
+
+  const handleProfileChange = (profile: Profile) => {
+    setLocalProfile(profile);
+    setHasChanges(true);
+  };
 
   const handleJobPrefsChange = (jobPrefs: JobPreferences) => {
     setLocalJobPrefs(jobPrefs);
@@ -68,7 +76,8 @@ export function SettingsPage({ onNavigate, activeTab }: SettingsPageProps) {
   };
 
   const handleSave = async () => {
-    const success = await updatePreferences({
+    const success = await updateDetails({
+      profile: localProfile,
       job_preferences: localJobPrefs,
       skills: localSkills,
       email_preferences: localEmailPrefs,
@@ -116,6 +125,11 @@ export function SettingsPage({ onNavigate, activeTab }: SettingsPageProps) {
           isSaving={isSaving}
         />
 
+        <ProfileSection
+          profile={localProfile}
+          onChange={handleProfileChange}
+        />
+
         <JobPreferencesSection
           preferences={localJobPrefs}
           onChange={handleJobPrefsChange}
@@ -130,7 +144,7 @@ export function SettingsPage({ onNavigate, activeTab }: SettingsPageProps) {
 
         <div className="flex justify-end pt-4">
           <Button onClick={handleSave} disabled={!hasChanges || isSaving}>
-            {isSaving ? 'Saving...' : 'Save Preferences'}
+            {isSaving ? 'Saving...' : 'Save Changes'}
           </Button>
         </div>
       </main>

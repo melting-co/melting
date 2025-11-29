@@ -108,45 +108,83 @@ When calling tools for this company, use company_id: {company.get('id')}"""
 
 def _build_user_context_section(user_context: Dict[str, Any]) -> Optional[str]:
     """
-    Build the user preferences section for the system prompt.
+    Build the user profile and details section for the system prompt.
 
     Args:
-        user_context: Dict with resume_text and preferences
+        user_context: Dict with resume_text, details, and gmail_email
 
     Returns:
         Formatted user context section or None if no meaningful data
     """
-    preferences = user_context.get("preferences") or {}
-    job_prefs = preferences.get("job_preferences") or {}
-    skills = preferences.get("skills") or []
+    details = user_context.get("details") or {}
+    profile = details.get("profile") or {}
+    job_prefs = details.get("job_preferences") or {}
+    email_prefs = details.get("email_preferences") or {}
+    skills = details.get("skills") or []
+
+    # Extract profile fields
+    full_name = profile.get("full_name")
+    linkedin_url = profile.get("linkedin_url")
+    github_username = profile.get("github_username")
+    user_email = user_context.get("gmail_email")
+
+    # Extract email preferences
+    email_tone = email_prefs.get("tone")
+    email_signature = email_prefs.get("signature")
 
     # Check if there's any meaningful user data
+    has_profile = bool(full_name or linkedin_url or github_username or user_email)
     has_titles = bool(job_prefs.get("titles"))
     has_locations = bool(job_prefs.get("locations"))
     has_salary = job_prefs.get("salaryMin") is not None
     has_skills = bool(skills)
+    has_email_prefs = bool(email_tone or email_signature)
 
-    if not any([has_titles, has_locations, has_salary, has_skills]):
+    if not any([has_profile, has_titles, has_locations, has_salary, has_skills, has_email_prefs]):
         return None
 
-    lines = ["", "## User Profile & Preferences"]
-    lines.append("Use these preferences to personalize your responses and prioritize relevant results.")
+    lines = ["", "## User Profile & Details"]
+    lines.append("Use this information to personalize your responses and emails.")
     lines.append("")
 
-    if has_titles:
-        titles_str = ", ".join(job_prefs["titles"])
-        lines.append(f"**Target Job Titles:** {titles_str}")
+    # Profile section - for email drafting
+    if has_profile:
+        lines.append("### Your Information (for emails)")
+        if full_name:
+            lines.append(f"**Your Name:** {full_name}")
+        if user_email:
+            lines.append(f"**Your Email:** {user_email}")
+        if linkedin_url:
+            lines.append(f"**Your LinkedIn:** {linkedin_url}")
+        if github_username:
+            lines.append(f"**Your GitHub:** {github_username}")
+        lines.append("")
 
-    if has_salary:
-        lines.append(f"**Minimum Salary:** ${job_prefs['salaryMin']:,}")
-
-    if has_locations:
-        locations_str = ", ".join(job_prefs["locations"])
-        lines.append(f"**Preferred Locations:** {locations_str}")
+    # Job preferences section
+    if has_titles or has_locations or has_salary:
+        lines.append("### Job Preferences")
+        if has_titles:
+            titles_str = ", ".join(job_prefs["titles"])
+            lines.append(f"**Target Job Titles:** {titles_str}")
+        if has_salary:
+            lines.append(f"**Minimum Salary:** ${job_prefs['salaryMin']:,}")
+        if has_locations:
+            locations_str = ", ".join(job_prefs["locations"])
+            lines.append(f"**Preferred Locations:** {locations_str}")
+        lines.append("")
 
     if has_skills:
         skills_str = ", ".join(skills)
         lines.append(f"**Skills:** {skills_str}")
+        lines.append("")
+
+    # Email preferences section
+    if has_email_prefs:
+        lines.append("### Email Preferences")
+        if email_tone:
+            lines.append(f"**Preferred Tone:** {email_tone}")
+        if email_signature:
+            lines.append(f"**Email Signature:**\n{email_signature}")
 
     return "\n".join(lines)
 

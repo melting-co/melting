@@ -2,6 +2,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CompanyOverview } from './CompanyOverview';
 import { JobsList, type Job } from './JobsList';
 import { ContactsList, type Contact } from './ContactsList';
+import { MessagesList } from './MessagesList';
 import type { TrackedCompany } from '@/types/company';
 
 interface CompanyCenterProps {
@@ -9,8 +10,10 @@ interface CompanyCenterProps {
   companyId: string;
   jobs: Job[];
   contacts: Contact[];
+  messagesCount: number;
   isLoadingJobs: boolean;
   isLoadingContacts: boolean;
+  isLoadingMessages: boolean;
   onFindJobs: () => void;
   onFindContacts: () => void;
 }
@@ -20,8 +23,10 @@ export function CompanyCenter({
   companyId,
   jobs,
   contacts,
+  messagesCount,
   isLoadingJobs,
   isLoadingContacts,
+  isLoadingMessages,
   onFindJobs,
   onFindContacts,
 }: CompanyCenterProps) {
@@ -35,6 +40,9 @@ export function CompanyCenter({
           </TabsTrigger>
           <TabsTrigger value="contacts">
             Contacts {contacts.length > 0 && `(${contacts.length})`}
+          </TabsTrigger>
+          <TabsTrigger value="messages">
+            Messages {messagesCount > 0 && `(${messagesCount})`}
           </TabsTrigger>
         </TabsList>
 
@@ -58,6 +66,10 @@ export function CompanyCenter({
             isLoading={isLoadingContacts}
             onFindContacts={onFindContacts}
           />
+        </TabsContent>
+
+        <TabsContent value="messages" className="flex-1 overflow-y-auto">
+          <MessagesList companyId={companyId} isLoading={isLoadingMessages} />
         </TabsContent>
       </Tabs>
     </div>

@@ -1,0 +1,131 @@
+"""API routes for email messages (drafts and sent)"""
+from typing import Any, Dict, Optional
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
+
+from melting.core.auth.request_context import RequestContext
+from melting.core.auth.user_context import get_current_user
+from melting.core.message_manager import message_manager
+from melting.core.response_handler import handle_exceptions
+
+router = APIRouter(prefix="/api/messages", tags=["messages"])
+
+
+class UpdateMessageRequest(BaseModel):
+    subject: Optional[str] = None
+    body_text: Optional[str] = None
+    to_name: Optional[str] = None
+
+
+@handle_exceptions()
+@router.get("/company/{company_id}")
+async def list_messages_for_company(
+    company_id: str,
+    status: Optional[str] = None,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    List messages for a company (for Messages tab).
+
+    Args:
+        company_id: Company UUID
+        status: Optional filter ('draft', 'sent', 'failed')
+        limit: Maximum results
+        offset: Pagination offset
+
+    Returns:
+        {"status": "success", "data": {"messages": [...], "count": N}}
+    """
+    result = await message_manager.list_messages_for_company(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        status=status,
+        limit=limit,
+        offset=offset
+    )
+
+    return {
+        "status": "success",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@router.get("/{message_id}")
+async def get_message(
+    message_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get a specific message by ID.
+
+    Returns:
+        {"status": "success", "data": {...}}
+    """
+    message = await message_manager.get_message(
+        user_id=current_user.user_id,
+        message_id=message_id
+    )
+
+    return {
+        "status": "success",
+        "data": message
+    }
+
+
+@handle_exceptions()
+@router.put("/{message_id}")
+async def update_message(
+    message_id: str,
+    request: UpdateMessageRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Update a draft message.
+
+    Only draft messages can be edited.
+
+    Returns:
+        {"status": "success", "data": {...}}
+    """
+    # Build update data from non-None fields
+    update_data = {k: v for k, v in request.model_dump().items() if v is not None}
+
+    updated = await message_manager.update_draft(
+        user_id=current_user.user_id,
+        message_id=message_id,
+        data=update_data
+    )
+
+    return {
+        "status": "success",
+        "data": updated
+    }
+
+
+@handle_exceptions()
+@router.delete("/{message_id}")
+async def delete_message(
+    message_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Delete a draft message.
+
+    Only draft messages can be deleted.
+
+    Returns:
+        {"status": "success", "message": "Draft deleted"}
+    """
+    await message_manager.delete_draft(
+        user_id=current_user.user_id,
+        message_id=message_id
+    )
+
+    return {
+        "status": "success",
+        "message": "Draft deleted"
+    }

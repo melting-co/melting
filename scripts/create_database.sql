@@ -2,10 +2,12 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.13.0
--- Last Updated: 2025-11-26
+-- Schema Version: v0.15.0
+-- Last Updated: 2025-11-29
 --
 -- Version History:
+-- v0.15.0 - Rename preferences to details, add profile fields support
+-- v0.14.0 - Add email drafting support and contact fuzzy search (pg_trgm)
 -- v0.13.0 - Add logo_url column to companies for external logo URLs
 -- v0.12.0 - Add contacts_search_started_at, enriched_at, apollo_person_id for contact discovery
 -- v0.11.0 - Add scrape_started_at for concurrency control during job scraping
@@ -29,6 +31,7 @@
 -- ============================================
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+CREATE EXTENSION IF NOT EXISTS "pg_trgm";  -- Fuzzy text matching for contact search
 
 -- ============================================
 -- SCHEMA VERSION TRACKING
@@ -67,9 +70,9 @@ CREATE TABLE users (
     resume_file_name VARCHAR(255),         -- Original filename
     resume_uploaded_at TIMESTAMP,
 
-    -- Preferences (JSONB for flexibility)
+    -- User details (JSONB for flexibility)
     skills JSONB DEFAULT '[]'::JSONB,
-    preferences JSONB DEFAULT '{}'::JSONB,
+    details JSONB DEFAULT '{}'::JSONB,
 
     -- Gmail OAuth (encrypted tokens)
     gmail_access_token_encrypted BYTEA,
@@ -92,7 +95,7 @@ CREATE TABLE users (
 CREATE INDEX idx_users_username ON users(username);
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_active ON users(is_active) WHERE is_active = TRUE;
-CREATE INDEX idx_users_preferences ON users USING gin(preferences);
+CREATE INDEX idx_users_details ON users USING gin(details);
 
 -- ============================================
 -- FUNCTIONS AND TRIGGERS
@@ -342,6 +345,14 @@ CREATE INDEX idx_contacts_name_fts ON contacts USING gin(
     to_tsvector('english', first_name || ' ' || last_name)
 );
 
+-- Trigram indexes for fuzzy contact search (typo tolerance)
+CREATE INDEX idx_contacts_name_trgm ON contacts
+    USING gin ((first_name || ' ' || last_name) gin_trgm_ops);
+CREATE INDEX idx_contacts_title_trgm ON contacts
+    USING gin (title gin_trgm_ops);
+CREATE INDEX idx_contacts_location_trgm ON contacts
+    USING gin (location gin_trgm_ops);
+
 -- Indexes for user_companies
 CREATE INDEX idx_user_companies_user_id ON user_companies(user_id);
 CREATE INDEX idx_user_companies_status ON user_companies(status);
@@ -525,6 +536,7 @@ CREATE TABLE email_messages (
     -- Email content
     from_email VARCHAR(255) NOT NULL,
     to_email VARCHAR(255) NOT NULL,
+    to_name VARCHAR(255),  -- Recipient display name
     subject TEXT NOT NULL,
     body_text TEXT NOT NULL,
 
@@ -532,9 +544,10 @@ CREATE TABLE email_messages (
     gmail_message_id VARCHAR(255),
     gmail_thread_id VARCHAR(255),
 
-    -- Status
+    -- Status and type
     direction VARCHAR(10) NOT NULL,  -- 'sent' or 'received'
-    status VARCHAR(20) DEFAULT 'sent',
+    status VARCHAR(20) DEFAULT 'sent',  -- 'draft', 'sent', 'failed'
+    message_type VARCHAR(50),  -- 'cold_outreach', 'followup', 'thank_you'
 
     -- Template tracking
     template_id VARCHAR(50),
@@ -566,6 +579,9 @@ CREATE INDEX idx_email_messages_gmail_thread ON email_messages(gmail_thread_id);
 CREATE INDEX idx_email_messages_gmail_message ON email_messages(gmail_message_id);
 CREATE INDEX idx_email_messages_direction ON email_messages(user_id, direction);
 CREATE INDEX idx_email_messages_created ON email_messages(created_at DESC);
+CREATE INDEX idx_email_messages_type ON email_messages(message_type);
+CREATE INDEX idx_email_messages_draft_lookup ON email_messages(user_id, company_id, contact_id, status)
+    WHERE status = 'draft';
 
 -- Indexes for email_templates
 CREATE INDEX idx_email_templates_category ON email_templates(category);
@@ -717,7 +733,7 @@ CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id)
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.12.0', 'Add contacts_search_started_at, enriched_at, apollo_person_id for contact discovery')
+VALUES ('v0.15.0', 'Rename preferences to details, add profile fields support')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

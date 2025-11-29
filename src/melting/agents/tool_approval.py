@@ -17,6 +17,7 @@ from melting.core.common.logging import app_logger
 # These tools have costs (credits) or irreversible effects
 TOOLS_REQUIRING_APPROVAL: Set[str] = {
     "enrich_contacts",  # Costs 1 Apollo credit per contact
+    "send_email",  # Sends email via Gmail - irreversible
 }
 
 
@@ -118,6 +119,13 @@ class ToolApprovalGuard:
                 return f"The agent wants to enrich 1 contact. This will use 1 Apollo credit. Do you approve?"
             else:
                 return f"The agent wants to enrich {count} contacts. This will use {count} Apollo credits. Do you approve?"
+
+        if tool_name == "send_email":
+            draft_id = tool_args.get("draft_id", "unknown")
+            return (
+                f"The agent wants to send an email (draft ID: {draft_id[:8]}...). "
+                "This action cannot be undone. Do you approve?"
+            )
 
         # Fallback for unknown tools
         return f"The agent wants to execute tool '{tool_name}'. Do you approve?"

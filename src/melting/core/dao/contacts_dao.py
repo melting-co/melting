@@ -268,6 +268,151 @@ class ContactsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch contact by Apollo person ID")
 
+    # ============================================
+    # STRUCTURED SEARCH WITH CRITERIA
+    # ============================================
+
+    # Whitelist of searchable fields and their database columns
+    SEARCHABLE_FIELDS = {
+        "name": ["first_name", "last_name"],  # OR across these columns
+        "title": ["title"],
+        "location": ["location"],
+        "email": ["email"],
+    }
+
+    async def search_with_criteria(
+        self,
+        user_id: str,
+        company_id: str,
+        criteria: List[Dict[str, Any]],
+        limit: int = 10
+    ) -> List[Dict[str, Any]]:
+        """
+        Search contacts with structured criteria and fuzzy matching.
+
+        Uses PostgreSQL ILIKE for case-insensitive partial matching.
+        Results are ranked by trigram similarity for better typo handling.
+
+        For "name" field searches:
+        - Single word (e.g., "Ross"): searches first_name OR last_name
+        - Two+ words (e.g., "Ross Holt"): searches (first_name matches first part AND
+          last_name matches last part) OR (full name concatenated matches)
+
+        Security: All values are parameterized - no SQL injection possible.
+
+        Args:
+            user_id: User ID (from user_contacts relationship)
+            company_id: Company ID to search within
+            criteria: List of search criteria dicts with:
+                - field: 'name', 'title', 'location', or 'email'
+                - value: search string
+                - exclude: bool (optional, default False) for NOT conditions
+
+        Returns:
+            List of contact dicts with relevance scores, ordered by relevance
+        """
+        async def query(conn):
+            conditions = []
+            params = [company_id]
+            param_idx = 2
+
+            # Build the search text for relevance scoring (combine all non-exclude values)
+            search_text_parts = [c["value"] for c in criteria if not c.get("exclude")]
+            search_text = " ".join(search_text_parts) if search_text_parts else ""
+            params.append(search_text)
+            search_text_param = param_idx
+            param_idx += 1
+
+            for criterion in criteria:
+                field = criterion["field"]
+                value = criterion["value"]
+                exclude = criterion.get("exclude", False)
+
+                # Validate field against whitelist
+                if field not in self.SEARCHABLE_FIELDS:
+                    raise ValueError(
+                        f"Invalid search field: '{field}'. "
+                        f"Allowed: {', '.join(sorted(self.SEARCHABLE_FIELDS.keys()))}"
+                    )
+
+                # Special handling for "name" field with multi-word values (e.g., "Ross Holt")
+                if field == "name" and " " in value.strip():
+                    # Split into potential first/last name parts
+                    name_parts = value.strip().split()
+                    first_part = name_parts[0]
+                    last_part = name_parts[-1]  # Use last word as last name
+
+                    # Option 1: first_name matches first part AND last_name matches last part
+                    params.append(f"%{first_part}%")
+                    first_param = param_idx
+                    param_idx += 1
+                    params.append(f"%{last_part}%")
+                    last_param = param_idx
+                    param_idx += 1
+
+                    # Option 2: full concatenated name matches
+                    params.append(f"%{value}%")
+                    full_param = param_idx
+                    param_idx += 1
+
+                    field_condition = (
+                        f"((first_name ILIKE ${first_param} AND last_name ILIKE ${last_param}) "
+                        f"OR (first_name || ' ' || last_name) ILIKE ${full_param})"
+                    )
+                else:
+                    # Standard handling for single-word names and other fields
+                    columns = self.SEARCHABLE_FIELDS[field]
+
+                    # Build column conditions (OR within same field for multi-column fields like "name")
+                    col_conditions = []
+                    for col in columns:
+                        # Use ILIKE for case-insensitive partial matching
+                        col_conditions.append(f"{col} ILIKE ${param_idx}")
+                        params.append(f"%{value}%")
+                        param_idx += 1
+
+                    field_condition = f"({' OR '.join(col_conditions)})"
+
+                if exclude:
+                    field_condition = f"NOT {field_condition}"
+
+                conditions.append(field_condition)
+
+            # All criteria are AND'd together
+            criteria_clause = " AND ".join(conditions) if conditions else "TRUE"
+
+            params.append(limit)
+            limit_param = param_idx
+
+            sql = f"""
+                SELECT
+                    c.id,
+                    c.first_name,
+                    c.last_name,
+                    c.title,
+                    c.email,
+                    c.phone,
+                    c.location,
+                    c.linkedin_url,
+                    c.apollo_person_id,
+                    c.enriched_at,
+                    -- Similarity score for ranking (handles typos)
+                    similarity(
+                        LOWER(COALESCE(c.first_name, '') || ' ' || COALESCE(c.last_name, '') || ' ' || COALESCE(c.title, '')),
+                        LOWER(${search_text_param})
+                    ) as relevance
+                FROM contacts c
+                WHERE c.company_id = $1
+                AND ({criteria_clause})
+                ORDER BY relevance DESC, c.last_name, c.first_name
+                LIMIT ${limit_param}
+            """
+
+            rows = await conn.fetch(sql, *params)
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to search contacts")
+
 
 # Singleton instance
 contacts_dao = ContactsDAO()

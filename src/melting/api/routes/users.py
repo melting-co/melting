@@ -151,22 +151,23 @@ async def delete_resume(
 
 
 # ============================================
-# PREFERENCES MANAGEMENT
+# DETAILS MANAGEMENT
 # ============================================
 
 
 @handle_exceptions()
-@router.get("/preferences")
-async def get_preferences(
+@router.get("/details")
+async def get_details(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """
-    Get user preferences.
+    Get user details.
 
     Returns:
         {
             "status": "success",
             "data": {
+                "profile": {...},
                 "job_preferences": {...},
                 "email_preferences": {...},
                 "skills": [...]
@@ -174,25 +175,31 @@ async def get_preferences(
         }
     """
     context = await user_manager.get_user_context(current_user.user_id)
-    preferences = context.get("preferences") or {
+    details = context.get("details") or {
+        "profile": {},
         "job_preferences": {"titles": [], "locations": []},
         "email_preferences": {"tone": "professional"},
         "skills": []
     }
-    return {"status": "success", "data": preferences}
+    return {"status": "success", "data": details}
 
 
 @handle_exceptions()
-@router.put("/preferences")
-async def update_preferences(
+@router.put("/details")
+async def update_details(
     data: Dict[str, Any],
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """
-    Update user preferences (merges with existing).
+    Update user details (merges with existing).
 
     Request body example:
         {
+            "profile": {
+                "full_name": "Davis Cohen",
+                "linkedin_url": "linkedin.com/in/Davis-Cohen",
+                "github_username": "daviscohen"
+            },
             "job_preferences": {
                 "titles": ["Backend Engineer"],
                 "salary_min": 150000
@@ -205,15 +212,15 @@ async def update_preferences(
     Returns:
         {
             "status": "success",
-            "data": {"preferences": {...}}  // Full merged preferences
+            "data": {"details": {...}}  // Full merged details
         }
     """
-    updated_prefs = await user_manager.update_preferences(
+    updated_details = await user_manager.update_details(
         user_id=current_user.user_id,
-        preferences=data,
+        details=data,
     )
 
-    return {"status": "success", "data": {"preferences": updated_prefs}}
+    return {"status": "success", "data": {"details": updated_details}}
 
 
 @handle_exceptions()

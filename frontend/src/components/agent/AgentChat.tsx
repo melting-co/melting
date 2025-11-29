@@ -15,7 +15,7 @@ interface AgentChatProps {
   companyName: string;
   onError?: (error: string) => void;
   onQuickAction?: (action: string) => void;
-  onDataChanged?: (dataType: 'jobs' | 'contacts') => void;
+  onDataChanged?: (dataType: 'jobs' | 'contacts' | 'messages') => void;
 }
 
 export function AgentChat({

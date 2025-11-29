@@ -1,7 +1,9 @@
-import { Building2 } from 'lucide-react';
+import { useState } from 'react';
+import { Building2, ChevronDown, ChevronUp } from 'lucide-react';
 import { CompanyCard } from './CompanyCard';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Card } from '@/components/ui/card';
 import type { TrackedCompany } from '@/types/company';
 
 interface CompanyListProps {
@@ -9,6 +11,7 @@ interface CompanyListProps {
   isLoading: boolean;
   onUntrackCompany: (companyId: string) => Promise<boolean>;
   onCompanyClick: (companyId: string) => void;
+  defaultExpanded?: boolean;
 }
 
 function CompanyCardSkeleton() {
@@ -38,49 +41,87 @@ export function CompanyList({
   isLoading,
   onUntrackCompany,
   onCompanyClick,
+  defaultExpanded = true,
 }: CompanyListProps) {
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
+      <Card className="p-6">
+        <div className="flex items-center justify-between mb-4">
           <Skeleton className="h-6 w-32" />
+          <Skeleton className="h-4 w-4" />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (
             <CompanyCardSkeleton key={i} />
           ))}
         </div>
-      </div>
+      </Card>
     );
   }
 
   if (companies.length === 0) {
     return (
-      <EmptyState
-        icon={Building2}
-        title="No companies tracked"
-        description="Search for companies above and track them to see them here."
-      />
+      <Card className="p-6">
+        <button
+          className="w-full flex items-center justify-between text-left"
+          onClick={() => setIsExpanded(!isExpanded)}
+        >
+          <h3 className="text-sm font-medium text-secondary">My Companies (0)</h3>
+          <div className="text-secondary">
+            {isExpanded ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <ChevronDown className="w-4 h-4" />
+            )}
+          </div>
+        </button>
+        {isExpanded && (
+          <div className="mt-4">
+            <EmptyState
+              icon={Building2}
+              title="No companies tracked"
+              description="Search for companies above and track them to see them here."
+            />
+          </div>
+        )}
+      </Card>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <h3 className="text-sm font-medium text-secondary">
-        My Companies ({companies.length})
-      </h3>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {companies.map((company) => (
-          <CompanyCard
-            key={company.id}
-            company={company}
-            isTracked={true}
-            onUntrack={() => onUntrackCompany(company.id)}
-            onClick={() => onCompanyClick(company.id)}
-            showViewButton
-          />
-        ))}
-      </div>
-    </div>
+    <Card className="p-6">
+      <button
+        className="w-full flex items-center justify-between text-left"
+        onClick={() => setIsExpanded(!isExpanded)}
+      >
+        <h3 className="text-sm font-medium text-secondary">
+          My Companies ({companies.length})
+        </h3>
+        <div className="text-secondary">
+          {isExpanded ? (
+            <ChevronUp className="w-4 h-4" />
+          ) : (
+            <ChevronDown className="w-4 h-4" />
+          )}
+        </div>
+      </button>
+
+      {isExpanded && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
+          {companies.map((company) => (
+            <CompanyCard
+              key={company.id}
+              company={company}
+              isTracked={true}
+              onUntrack={() => onUntrackCompany(company.id)}
+              onClick={() => onCompanyClick(company.id)}
+              showViewButton
+            />
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
