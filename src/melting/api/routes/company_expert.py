@@ -11,6 +11,7 @@ from melting.core.auth.user_context import get_current_user
 from melting.core.common.logging import app_logger
 from melting.core.exceptions import ValidationException
 from melting.core.response_handler import handle_exceptions
+from melting.core.security.llm_sanitizer import sanitize_agent_message
 
 router = APIRouter(prefix="/api/agents/company", tags=["company-expert"])
 
@@ -103,6 +104,9 @@ async def company_expert_prompt(
 
     user_id = user.user_id
 
+    # Sanitize user input before it reaches the agent
+    sanitized_prompt = sanitize_agent_message(request.prompt)
+
     # Validate company and auto-track if provided
     if request.company_id:
         # Verify company exists (raises if not found)
@@ -115,7 +119,7 @@ async def company_expert_prompt(
 
     return StreamingResponse(
         sse_generator(
-            prompt=request.prompt,
+            prompt=sanitized_prompt,
             user_id=user_id,
             conversation_id=request.conversation_id,
             company_id=request.company_id
@@ -378,13 +382,18 @@ async def approval_response(
         f"interrupt_id={request.interrupt_id}, approved={request.approved}"
     )
 
+    # Sanitize optional user comment before it reaches the agent
+    sanitized_comment = None
+    if request.user_comment:
+        sanitized_comment = sanitize_agent_message(request.user_comment)
+
     # Resolve the approval using the approval guard
     approval_guard = get_tool_approval_guard()
 
     approval_result = approval_guard.resolve_approval(
         interrupt_id=request.interrupt_id,
         approved=request.approved,
-        user_comment=request.user_comment
+        user_comment=sanitized_comment
     )
 
     app_logger.info(f"[Approval Response] Resolved: {approval_result}")
