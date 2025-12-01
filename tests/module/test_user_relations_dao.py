@@ -181,7 +181,7 @@ async def test_get_user_companies(test_user):
     companies = await user_relations_dao.get_user_companies(test_user.id)
 
     assert len(companies) == 3
-    company_ids = [c["company_id"] for c in companies]
+    company_ids = [c["id"] for c in companies]
     assert company1.id in company_ids
     assert company2.id in company_ids
     assert company3.id in company_ids

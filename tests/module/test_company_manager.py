@@ -97,8 +97,8 @@ async def test_search_companies():
         assert results[0]["name"] == "Tech Startup"
         assert results[1]["name"] == "Tech Giant"
 
-        # Verify DAO was called
-        mock_dao.search.assert_called_once_with("tech", limit=100)
+        # Verify DAO was called (default limit is 20)
+        mock_dao.search.assert_called_once_with("tech", limit=20)
 
 
 @pytest.mark.asyncio
@@ -227,8 +227,7 @@ async def test_enrich_from_apollo():
             # Verify calls
             mock_dao.get_by_id.assert_called_once_with("test-company-id")
             mock_apollo.enrich_organization.assert_called_once_with(
-                domain="stripe.com",
-                user_id="test-user-id"
+                domain="stripe.com"
             )
             mock_dao.update.assert_called_once()
 

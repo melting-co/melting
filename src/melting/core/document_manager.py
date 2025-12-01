@@ -166,14 +166,6 @@ class DocumentManager:
         except Exception as e:
             raise SystemOperationException("Failed to delete resume from GCS", e)
 
-    async def check_resume_exists(self, gcs_key: str) -> bool:
-        """Check if resume exists in GCS."""
-        try:
-            blob = self._get_bucket().blob(gcs_key)
-            return blob.exists()
-        except Exception:
-            return False
-
     # Private helper methods
     def _build_gcs_key(
         self,

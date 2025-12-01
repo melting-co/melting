@@ -229,45 +229,6 @@ class TestUserManagerDeleteResume:
             await manager.delete_resume("user-123")
 
 
-class TestUserManagerPreferences:
-    """Test preferences management"""
-
-    @pytest.mark.asyncio
-    async def test_update_preferences_success(self):
-        """Test updating preferences"""
-        manager = UserManager()
-
-        with patch('melting.core.user_manager.users_dao') as mock_dao:
-            mock_dao.update_preferences = AsyncMock(return_value={
-                "job_preferences": {"remote_only": True}
-            })
-
-            result = await manager.update_preferences(
-                user_id="user-123",
-                preferences={"job_preferences": {"remote_only": True}}
-            )
-
-            assert result["job_preferences"]["remote_only"] is True
-            mock_dao.update_preferences.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_update_preferences_invalid_type(self):
-        """Test that non-dict preferences raises ValidationException"""
-        manager = UserManager()
-
-        with pytest.raises(ValidationException, match="must be a dictionary"):
-            await manager.update_preferences(
-                user_id="user-123",
-                preferences="not a dict"
-            )
-
-        with pytest.raises(ValidationException, match="must be a dictionary"):
-            await manager.update_preferences(
-                user_id="user-123",
-                preferences=["list", "not", "dict"]
-            )
-
-
 class TestUserManagerGetContext:
     """Test getting user context"""
 

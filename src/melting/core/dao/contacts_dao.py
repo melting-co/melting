@@ -257,17 +257,6 @@ class ContactsDAO(BaseDAO):
 
         return await self._execute_in_transaction(transaction, "Failed to bulk create contacts")
 
-    async def get_by_apollo_person_id(self, apollo_person_id: str) -> Optional[Dict[str, Any]]:
-        """Get contact by Apollo person ID (for duplicate detection)"""
-        async def query(conn):
-            row = await conn.fetchrow(
-                "SELECT * FROM contacts WHERE apollo_person_id = $1 LIMIT 1",
-                apollo_person_id
-            )
-            return row_to_dict(row) if row else None
-
-        return await self._execute_query(query, "Failed to fetch contact by Apollo person ID")
-
     # ============================================
     # STRUCTURED SEARCH WITH CRITERIA
     # ============================================

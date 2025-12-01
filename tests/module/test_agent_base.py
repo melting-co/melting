@@ -52,11 +52,13 @@ def test_build_prompt_with_context():
     """Test context injection into prompt"""
     base_prompt = "You are a helpful assistant."
     context = {
-        "name": "Acme Corp",
-        "id": "company-123",
-        "industry": "Technology",
-        "company_size": "500-1000",
-        "location": "San Francisco, CA"
+        "company": {
+            "name": "Acme Corp",
+            "id": "company-123",
+            "industry": "Technology",
+            "company_size": "500-1000",
+            "location": "San Francisco, CA"
+        }
     }
 
     result = build_prompt_with_context(base_prompt, context)
@@ -92,9 +94,11 @@ def test_build_prompt_with_partial_context():
     """Test context injection with missing optional fields"""
     base_prompt = "You are a helpful assistant."
     context = {
-        "name": "Acme Corp",
-        "id": "company-123"
-        # Missing: industry, company_size, location
+        "company": {
+            "name": "Acme Corp",
+            "id": "company-123"
+            # Missing: industry, company_size, location
+        }
     }
 
     result = build_prompt_with_context(base_prompt, context)

@@ -371,63 +371,11 @@ async def health():
     }
 
 
-@app.get("/api/test-rate-limit")
-async def test_rate_limit(request: Request):
-    """
-    Test endpoint for rate limiting verification.
-
-    Default limit: 100/min unauthenticated, 200/min authenticated
-
-    Test with:
-    for i in {1..150}; do curl http://localhost:8000/api/test-rate-limit; echo ""; done
-
-    Expected: First 100 succeed, then 429 responses
-    """
-    # Get user info if authenticated
-    user_id = getattr(request.state, 'user_id', None)
-
-    return {
-        "message": "Request allowed",
-        "authenticated": user_id is not None,
-        "user_id": str(user_id) if user_id else None,
-        "timestamp": time.time()
-    }
-
-
-@app.get("/api/admin/thread-dump")
-async def get_thread_dump():
-    """
-    Get stack traces of all threads for debugging hung processes.
-    Returns JSON with thread information and stack traces.
-
-    Usage:
-    - Call this endpoint when the server appears hung
-    - Or send SIGUSR1 signal: kill -SIGUSR1 <pid>
-    """
-    threads = {thread.ident: thread.name for thread in threading.enumerate()}
-    dump = []
-
-    for thread_id, frame in sys._current_frames().items():
-        thread_name = threads.get(thread_id, "Unknown")
-        stack = traceback.format_stack(frame)
-        dump.append({
-            "thread_id": thread_id,
-            "thread_name": thread_name,
-            "stack": stack
-        })
-
-    return {
-        "threads": dump,
-        "thread_count": len(dump),
-        "timestamp": time.time()
-    }
-
-
 # ============================================================================
 # ROUTER INCLUDES
 # ============================================================================
 
-from melting.api.routes import auth, companies, company_expert, contacts, dashboard, frontend, gmail, jobs, messages, tracking, users
+from melting.api.routes import auth, companies, company_expert, contacts, dashboard, frontend, gmail, jobs, messages, users
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(companies.router)  # Prefix already in router definition
@@ -435,7 +383,6 @@ app.include_router(jobs.router)  # Prefix already in router definition
 app.include_router(contacts.router)  # Prefix already in router definition
 app.include_router(users.router)  # Prefix already in router definition
 app.include_router(gmail.router)  # Prefix already in router definition
-app.include_router(tracking.router)  # Prefix already in router definition
 app.include_router(company_expert.router)  # Prefix already in router definition
 app.include_router(messages.router)  # Prefix already in router definition
 app.include_router(dashboard.router)  # Prefix already in router definition

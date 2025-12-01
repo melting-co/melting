@@ -87,18 +87,6 @@ class UsersDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to update user")
 
-    async def increment_failed_login(self, user_id: str) -> None:
-        """Increment failed login attempts"""
-        async def query(conn):
-            await conn.execute(
-                """UPDATE users
-                   SET failed_login_attempts = failed_login_attempts + 1,
-                       last_failed_login = NOW()
-                   WHERE id = $1""",
-                user_id
-            )
-
-        await self._execute_query(query, "Failed to increment failed login attempts")
 
     async def reset_failed_login(self, user_id: str) -> None:
         """Reset failed login attempts"""
@@ -297,18 +285,6 @@ class UsersDAO(BaseDAO):
             return merged
 
         return await self._execute_query(query, "Failed to update details")
-
-    async def get_details(self, user_id: str) -> Dict[str, Any]:
-        """Get user details."""
-
-        async def query(conn):
-            details_json = await conn.fetchval(
-                "SELECT details FROM users WHERE id = $1",
-                user_id,
-            )
-            return json.loads(details_json) if details_json else {}
-
-        return await self._execute_query(query, "Failed to get details")
 
     async def get_user_context(self, user_id: str) -> Dict[str, Any]:
         """

@@ -209,6 +209,59 @@ class UserManager:
         """
         return await users_dao.get_user_context(user_id)
 
+    # ============================================
+    # GMAIL CREDENTIAL MANAGEMENT
+    # ============================================
+
+    async def update_gmail_credentials(
+        self,
+        user_id: str,
+        access_token_encrypted: bytes,
+        refresh_token_encrypted: bytes,
+        expires_at,
+        gmail_email: str,
+    ) -> None:
+        """
+        Store Gmail OAuth credentials after OAuth flow.
+
+        Args:
+            user_id: User UUID
+            access_token_encrypted: Fernet-encrypted access token
+            refresh_token_encrypted: Fernet-encrypted refresh token
+            expires_at: Token expiration timestamp
+            gmail_email: User's Gmail address
+        """
+        await users_dao.update_gmail_credentials(
+            user_id=user_id,
+            access_token_encrypted=access_token_encrypted,
+            refresh_token_encrypted=refresh_token_encrypted,
+            expires_at=expires_at,
+            gmail_email=gmail_email,
+        )
+        logger.info(f"Gmail credentials updated for user {user_id}")
+
+    async def clear_gmail_credentials(self, user_id: str) -> None:
+        """
+        Clear Gmail credentials (disconnect Gmail account).
+
+        Args:
+            user_id: User UUID
+        """
+        await users_dao.clear_gmail_credentials(user_id)
+        logger.info(f"Gmail credentials cleared for user {user_id}")
+
+    async def get_gmail_credentials(self, user_id: str) -> Optional[dict]:
+        """
+        Get Gmail credentials for checking connection status.
+
+        Args:
+            user_id: User UUID
+
+        Returns:
+            Dict with gmail_email, connected_at, etc. or None if not connected
+        """
+        return await users_dao.get_gmail_credentials(user_id)
+
     def _validate_resume_file(
         self,
         filename: str,
