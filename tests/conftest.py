@@ -132,11 +132,17 @@ async def authenticated_client(auth_token: str) -> AsyncGenerator[httpx.AsyncCli
     """
     Authenticated HTTP client for testing protected endpoints.
     Uses TEST_BASE_URL environment variable (defaults to http://localhost:8001 for test server).
+
+    Timeout is set to 120 seconds to accommodate slow operations like:
+    - Job board scraping
+    - Apollo API calls for contact discovery
+    - VCR cassette recording of external APIs
     """
     base_url = os.getenv("TEST_BASE_URL", "http://localhost:8001")
     async with httpx.AsyncClient(
         base_url=base_url,
-        headers={"Authorization": f"Bearer {auth_token}"}
+        headers={"Authorization": f"Bearer {auth_token}"},
+        timeout=httpx.Timeout(120.0)  # 120 second timeout for slow operations
     ) as client:
         yield client
 

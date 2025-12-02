@@ -170,12 +170,19 @@ async def find_jobs_for_company(
     from melting.core.jobs import get_job_manager
 
     job_manager = get_job_manager()
-    jobs = await job_manager.find_jobs_for_company(company_id)
+    result = await job_manager.find_jobs_for_company(company_id)
+
+    # result is a dict with keys: jobs, count, source, message, scrape_info (optional)
+    jobs_list = result["jobs"]
 
     return {
         "status": "success",
-        "message": f"Found {len(jobs)} jobs",
-        "data": {"jobs": jobs}
+        "message": result.get("message", f"Found {len(jobs_list)} jobs"),
+        "data": {
+            "jobs": jobs_list,
+            "count": result["count"],
+            "source": result.get("source"),
+        }
     }
 
 
@@ -202,10 +209,17 @@ async def find_contacts_for_company(
     """
     from melting.core.contacts.contact_manager import contact_manager
 
-    contacts = await contact_manager.find_contacts_for_company(company_id)
+    result = await contact_manager.find_contacts_for_company(company_id)
+
+    # result is a dict with keys: contacts, count, source, message
+    contacts_list = result["contacts"]
 
     return {
         "status": "success",
-        "message": f"Found {len(contacts)} contacts",
-        "data": {"contacts": contacts}
+        "message": result.get("message", f"Found {len(contacts_list)} contacts"),
+        "data": {
+            "contacts": contacts_list,
+            "count": result["count"],
+            "source": result.get("source"),
+        }
     }
