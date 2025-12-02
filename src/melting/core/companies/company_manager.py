@@ -513,7 +513,7 @@ class CompanyManager:
 
             # Use job_manager to create or update (handles deduplication)
             from melting.core.jobs.job_manager import job_manager as jm
-            job = await jm.create_or_update_job(job_data)
+            job = await jm.create_job(**job_data)
             created_jobs.append(job)
 
         app_logger.info(f"Fetched {len(created_jobs)} jobs from Apollo for company {company.name} (user={user_id})")

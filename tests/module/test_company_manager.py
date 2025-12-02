@@ -332,7 +332,7 @@ async def test_fetch_apollo_jobs():
             with patch('melting.core.jobs.job_manager.job_manager') as mock_job_manager:
                 mock_dao.get_by_id = AsyncMock(return_value=mock_company)
                 mock_apollo.get_organization_job_postings = AsyncMock(return_value=mock_postings)
-                mock_job_manager.create_or_update_job = AsyncMock(
+                mock_job_manager.create_job = AsyncMock(
                     side_effect=mock_created_jobs
                 )
 
@@ -353,7 +353,7 @@ async def test_fetch_apollo_jobs():
                     organization_id="apollo-org-123",
                     user_id="test-user-id"
                 )
-                assert mock_job_manager.create_or_update_job.call_count == 2
+                assert mock_job_manager.create_job.call_count == 2
 
 
 @pytest.mark.asyncio

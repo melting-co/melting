@@ -37,6 +37,7 @@ async def test_create_job():
         with patch('melting.core.dao.jobs_dao') as mock_jobs_dao:
             # Setup mocks
             mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jobs_dao.get_by_company_and_url = AsyncMock(return_value=None)  # No existing job
             mock_jobs_dao.create = AsyncMock(return_value=mock_job)
 
             # Call manager
@@ -54,6 +55,7 @@ async def test_create_job():
 
             # Verify DAO was called
             mock_companies_dao.get_by_id.assert_called_once_with("test-company-id")
+            mock_jobs_dao.get_by_company_and_url.assert_called_once_with("test-company-id", "https://test.com/jobs/1")
             mock_jobs_dao.create.assert_called_once()
 
 

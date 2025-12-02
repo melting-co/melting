@@ -43,6 +43,31 @@ class JobsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch job by external ID")
 
+    async def get_by_company_and_url(self, company_id: str, application_url: str) -> Optional[Job]:
+        """
+        Get job by company_id and application_url.
+        Used for deduplication - this is the unique constraint on the jobs table.
+
+        Args:
+            company_id: Company UUID
+            application_url: Job application URL
+
+        Returns:
+            Job model or None if not found
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT * FROM jobs
+                WHERE company_id = $1 AND application_url = $2
+                """,
+                company_id,
+                application_url
+            )
+            return Job(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch job by company and URL")
+
     async def get_by_ids(self, job_ids: List[str]) -> List[Dict[str, Any]]:
         """
         Get multiple jobs by their IDs.

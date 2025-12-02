@@ -43,7 +43,21 @@ class JobManager:
         application_url: str,
         **kwargs
     ) -> Dict[str, Any]:
-        """Create new job"""
+        """
+        Create or update a job.
+
+        If a job with the same company_id and application_url exists, it will be updated.
+        Otherwise, a new job is created.
+
+        Args:
+            company_id: Company UUID
+            title: Job title
+            application_url: Job application URL
+            **kwargs: Additional job fields
+
+        Returns:
+            Job data as dict
+        """
         from melting.core.dao import companies_dao, jobs_dao
 
         # Validation
@@ -61,15 +75,28 @@ class JobManager:
         if not company:
             raise ValidationException("Invalid company ID")
 
-        # Create job
-        data = {
-            "company_id": company_id,
-            "title": title.strip(),
-            "application_url": application_url.strip(),
-            **kwargs
-        }
+        application_url = application_url.strip()
 
-        job = await jobs_dao.create(data)
+        # Check if job already exists (deduplication by company_id + application_url)
+        existing_job = await jobs_dao.get_by_company_and_url(company_id, application_url)
+
+        if existing_job:
+            # Update existing job
+            update_data = {
+                "title": title.strip(),
+                **kwargs
+            }
+            job = await jobs_dao.update(str(existing_job.id), update_data)
+        else:
+            # Create new job
+            data = {
+                "company_id": company_id,
+                "title": title.strip(),
+                "application_url": application_url,
+                **kwargs
+            }
+            job = await jobs_dao.create(data)
+
         return job.model_dump()
 
     async def search_jobs(

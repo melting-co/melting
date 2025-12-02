@@ -11,8 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 import jwt
-from fastapi import Depends, Request
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import HTTPBearer
 
 from melting.core.auth.auth_config import get_jwt_secret
 from melting.core.auth.request_context import RequestContext
@@ -238,7 +237,6 @@ class AuthManager:
         # Clear the request context cache to prevent workspace data leakage
         # This is critical for security - ensures new users don't see old workspace data
         try:
-            from melting.core.auth.request_context import get_request_context_cache
             from melting.core.auth.user_context import get_current_user
 
             # Get current user to clear their cache entry
@@ -464,14 +462,3 @@ def get_auth_manager() -> AuthManager:
     return auth_manager
 
 
-# FastAPI Dependencies
-async def require_auth(
-    credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer()),
-) -> RequestContext:
-    """Dependency to require authentication for protected routes"""
-    return await auth_manager.get_current_user(credentials)
-
-
-async def optional_auth(request: Request) -> Optional[RequestContext]:
-    """Dependency for optional authentication"""
-    return await auth_manager.get_current_user_optional(request)
