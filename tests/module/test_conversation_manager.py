@@ -109,7 +109,7 @@ async def test_load_conversation_returns_trim_info():
 
     with patch('melting.agents.conversation_manager.agent_conversations_dao') as mock_dao:
         mock_dao.get_messages_for_conversation = AsyncMock(return_value=[
-            {"role": "user", "content": "Hello", "sequence_number": 1, "metadata": None}
+            {"role": "user", "content": "Hello", "sequence_number": 1, "metadata": None, "created_at": datetime.now(timezone.utc)}
         ])
 
         messages, trim_info = await manager.load_conversation(
@@ -147,10 +147,11 @@ async def test_load_conversation_trims_by_tokens():
     with patch('melting.agents.conversation_manager.agent_conversations_dao') as mock_dao:
         # Create messages that exceed token limit
         # 50 tokens = 200 chars (4 chars per token)
+        now = datetime.now(timezone.utc)
         mock_dao.get_messages_for_conversation = AsyncMock(return_value=[
-            {"role": "user", "content": "A" * 100, "sequence_number": 1, "metadata": None},  # 25 tokens - newest
-            {"role": "assistant", "content": "B" * 100, "sequence_number": 2, "metadata": None},  # 25 tokens
-            {"role": "user", "content": "C" * 100, "sequence_number": 3, "metadata": None},  # 25 tokens - oldest
+            {"role": "user", "content": "A" * 100, "sequence_number": 1, "metadata": None, "created_at": now},  # 25 tokens - newest
+            {"role": "assistant", "content": "B" * 100, "sequence_number": 2, "metadata": None, "created_at": now},  # 25 tokens
+            {"role": "user", "content": "C" * 100, "sequence_number": 3, "metadata": None, "created_at": now},  # 25 tokens - oldest
         ])
 
         messages, trim_info = await manager.load_conversation(

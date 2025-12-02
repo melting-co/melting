@@ -660,7 +660,7 @@ async def test_send_email_tool_success():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.dao.messages_dao.messages_dao.get_by_id_and_user', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
             with patch('melting.core.message_manager.message_manager.send_email', new_callable=AsyncMock) as mock_send:
                 mock_uid.return_value = "user-123"
                 mock_get.return_value = mock_draft
@@ -680,11 +680,13 @@ async def test_send_email_tool_success():
 @pytest.mark.asyncio
 async def test_send_email_tool_draft_not_found():
     """Test send_email handles missing draft"""
+    from melting.core.exceptions import ResourceNotFoundException
+
     # Arrange
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.dao.messages_dao.messages_dao.get_by_id_and_user', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
             mock_uid.return_value = "user-123"
-            mock_get.return_value = None
+            mock_get.side_effect = ResourceNotFoundException("Message not found")
 
             # Act
             result = await send_email_tool.ainvoke({
@@ -707,7 +709,7 @@ async def test_send_email_tool_not_a_draft():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.dao.messages_dao.messages_dao.get_by_id_and_user', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
             mock_uid.return_value = "user-123"
             mock_get.return_value = mock_message
 
@@ -736,7 +738,7 @@ async def test_send_email_tool_validation_error():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.dao.messages_dao.messages_dao.get_by_id_and_user', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
             with patch('melting.core.message_manager.message_manager.send_email', new_callable=AsyncMock) as mock_send:
                 mock_uid.return_value = "user-123"
                 mock_get.return_value = mock_draft

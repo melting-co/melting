@@ -315,7 +315,7 @@ class ContactsDAO(BaseDAO):
             for criterion in criteria:
                 field = criterion["field"]
                 value = criterion["value"]
-                exclude = criterion.get("exclude", False)
+                exclude = criterion.get("exclude", False)  # noqa: ignore principle linter - optional flag
 
                 # Validate field against whitelist
                 if field not in self.SEARCHABLE_FIELDS:

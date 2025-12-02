@@ -93,6 +93,9 @@ dev = [
     "faker>=20.1.0",
     "vcrpy>=6.0.0",
     "ruff>=0.1.0",
+    "mypy>=1.7.0",
+    "bandit>=1.7.5",
+    "pip-audit>=2.6.1",
 ]
 
 [tool.setuptools.packages.find]
@@ -128,11 +131,60 @@ exclude = [
 src = ["src"]
 target-version = "py312"
 
-# Optional: Basic linting - keep minimal, add rules when needed
+# Linting with security and quality rules
 [tool.ruff.lint]
-select = ["E", "F", "I"]  # Errors, pyflakes, import sorting
-ignore = ["E501"]  # Line too long
+select = [
+    "E",      # Errors
+    "F",      # Pyflakes
+    "I",      # Import sorting
+    "S",      # Bandit security rules (via ruff)
+    "B",      # Bugbear - common bugs
+    "ASYNC",  # Async correctness
+]
+ignore = [
+    "E501",   # Line too long
+    "S101",   # assert used (ok in tests)
+    "B904",   # raise from - SystemOperationException logs original exception via parameter
+]
 
 # Per-file ignores (only add when necessary)
 [tool.ruff.lint.per-file-ignores]
-"src/melting/api/servers/main.py" = ["E402"]  # Late imports for initialization order
+"src/melting/api/servers/main.py" = ["E402", "S104"]  # Late imports; 0.0.0.0 for containers
+"src/melting/api/routes/*.py" = ["B008"]  # Depends() in defaults is standard FastAPI pattern
+"src/melting/core/auth/auth_manager.py" = ["B008"]  # FastAPI dependency function
+"src/melting/core/auth/auth_config.py" = ["S105"]  # Checking against placeholder, not hardcoding
+"src/melting/core/common/pool_manager.py" = ["S110"]  # Intentional cleanup error suppression
+"src/melting/core/global_rate_limiter.py" = ["S311"]  # random for probability, not crypto
+"src/melting/core/scraping/scraping_manager.py" = ["S324"]  # md5 for content hashing, not crypto
+"src/melting/connectors/gmail_client.py" = ["S105"]  # URL mistaken for password
+# S608: DAOs use dynamic WHERE clause construction but values are parameterized ($1, $2)
+"src/melting/core/dao/contacts_dao.py" = ["S608"]
+"src/melting/core/dao/jobs_dao.py" = ["S608"]
+"src/melting/core/dao/messages_dao.py" = ["S608"]
+"src/melting/core/dao/user_relations_dao.py" = ["S608"]
+"src/melting/core/dao/users_dao.py" = ["S608"]
+"tests/**/*.py" = ["S101"]  # Allow assert in tests
+
+# Bandit security scanning
+# Note: Ruff already runs bandit rules (S* = B*). Standalone bandit kept for CI/auditing.
+# These skips match ruff's per-file-ignores for consistency.
+[tool.bandit]
+exclude_dirs = ["tests", "venv", ".venv"]
+skips = [
+    "B101",  # assert used (ok in tests)
+    "B104",  # 0.0.0.0 binding - required for containers
+    "B105",  # hardcoded password - false positives on URLs and placeholder checks
+    "B110",  # try/except/pass - intentional cleanup suppression in pool_manager
+    "B311",  # random - used for probability, not crypto
+    "B324",  # md5 - used for content hashing, not crypto
+    "B608",  # SQL injection - DAOs use parameterized queries ($1, $2)
+]
+
+# Mypy type checking configuration
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_ignores = true
+disallow_untyped_defs = false  # Permissive start
+ignore_missing_imports = true
+exclude = ["tests/", "venv/", ".venv/"]

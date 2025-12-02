@@ -6,6 +6,7 @@ and other sensitive data stored in the database.
 """
 
 import os
+
 from cryptography.fernet import Fernet
 
 

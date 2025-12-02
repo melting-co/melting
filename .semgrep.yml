@@ -1,0 +1,48 @@
+rules:
+  - id: sql-injection-fstring
+    pattern: f"...SELECT...{$VAR}..."
+    message: "SQL injection risk: use parameterized queries ($1, $2, etc.)"
+    severity: ERROR
+    languages: [python]
+
+  - id: sql-injection-fstring-insert
+    pattern: f"...INSERT...{$VAR}..."
+    message: "SQL injection risk: use parameterized queries ($1, $2, etc.)"
+    severity: ERROR
+    languages: [python]
+
+  - id: sql-injection-fstring-update
+    pattern: f"...UPDATE...{$VAR}..."
+    message: "SQL injection risk: use parameterized queries ($1, $2, etc.)"
+    severity: ERROR
+    languages: [python]
+
+  - id: sql-injection-fstring-delete
+    pattern: f"...DELETE...{$VAR}..."
+    message: "SQL injection risk: use parameterized queries ($1, $2, etc.)"
+    severity: ERROR
+    languages: [python]
+
+  - id: exception-swallowing-pass
+    pattern: |
+      except $EXCEPTION:
+          pass
+    message: "Don't swallow exceptions - raise SystemOperationException instead"
+    severity: ERROR
+    languages: [python]
+
+  - id: exception-swallowing-bare
+    pattern: |
+      except:
+          pass
+    message: "Don't swallow exceptions with bare except - raise SystemOperationException instead"
+    severity: ERROR
+    languages: [python]
+
+  - id: exception-with-original-message
+    pattern: |
+      except $EXCEPTION as $E:
+          raise SystemOperationException(f"...$E...")
+    message: "Don't expose original exception in message - pass exception as second arg instead"
+    severity: WARNING
+    languages: [python]

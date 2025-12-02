@@ -123,7 +123,7 @@ class ApolloUsageDAO(BaseDAO):
                 data['user_id'],
                 data.get('resource_type'),
                 data.get('resource_id'),
-                dict_to_jsonb(data.get('request_metadata', {}))
+                dict_to_jsonb(data.get('request_metadata'))
             )
 
         await self._execute_query(

@@ -8,7 +8,7 @@ This module provides standardized patterns for:
 - Result processing
 """
 
-# noqa: SCANNER_IGNORE - Response handling requires dynamic attribute checking
+# Response handling requires dynamic attribute checking
 
 import traceback
 from functools import wraps

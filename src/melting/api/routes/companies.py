@@ -17,6 +17,16 @@ class SelectApolloCompanyRequest(BaseModel):
     domain: str
 
 
+class TrackCompanyRequest(BaseModel):
+    status: Optional[str] = "interested"
+    notes: Optional[str] = None
+
+
+class UpdateCompanyTrackingRequest(BaseModel):
+    status: Optional[str] = None
+    notes: Optional[str] = None
+
+
 @handle_exceptions()
 @router.get("/{company_id}")
 async def get_company(company_id: str) -> Dict[str, Any]:
@@ -50,7 +60,7 @@ async def get_company(company_id: str) -> Dict[str, Any]:
     contacts = [
         {
             "id": c.get("id"),
-            "name": f"{c.get('first_name', '')} {c.get('last_name', '')}".strip(),
+            "name": f"{c['first_name']} {c['last_name']}".strip(),  # DB NOT NULL
             "first_name": c.get("first_name"),
             "last_name": c.get("last_name"),
             "title": c.get("title"),
@@ -146,6 +156,75 @@ async def get_tracked_companies(
     }
 
 
+# ============================================
+# COMPANY TRACKING ENDPOINTS
+# ============================================
+
+@handle_exceptions()
+@router.post("/{company_id}/track")
+async def track_company(
+    company_id: str,
+    request: TrackCompanyRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Track a company for the current user"""
+    company_manager = get_company_manager()
+    tracking = await company_manager.track_company(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        status=request.status,
+        notes=request.notes
+    )
+
+    return {
+        "status": "success",
+        "message": "Company tracked successfully",
+        "data": tracking
+    }
+
+
+@handle_exceptions()
+@router.delete("/{company_id}/track")
+async def untrack_company(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Stop tracking a company"""
+    company_manager = get_company_manager()
+    await company_manager.untrack_company(
+        user_id=current_user.user_id,
+        company_id=company_id
+    )
+
+    return {
+        "status": "success",
+        "message": "Company untracked successfully"
+    }
+
+
+@handle_exceptions()
+@router.put("/{company_id}/track")
+async def update_company_tracking(
+    company_id: str,
+    request: UpdateCompanyTrackingRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Update company tracking status or notes"""
+    company_manager = get_company_manager()
+    tracking = await company_manager.update_company_tracking(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        status=request.status,
+        notes=request.notes
+    )
+
+    return {
+        "status": "success",
+        "message": "Company tracking updated successfully",
+        "data": tracking
+    }
+
+
 @handle_exceptions()
 @router.post("/{company_id}/find-jobs")
 async def find_jobs_for_company(
@@ -177,7 +256,7 @@ async def find_jobs_for_company(
 
     return {
         "status": "success",
-        "message": result.get("message", f"Found {len(jobs_list)} jobs"),
+        "message": result.get("message", f"Found {len(jobs_list)} jobs"),  # noqa: ignore principle linter - fallback message
         "data": {
             "jobs": jobs_list,
             "count": result["count"],
@@ -216,7 +295,7 @@ async def find_contacts_for_company(
 
     return {
         "status": "success",
-        "message": result.get("message", f"Found {len(contacts_list)} contacts"),
+        "message": result.get("message", f"Found {len(contacts_list)} contacts"),  # noqa: ignore principle linter - fallback message
         "data": {
             "contacts": contacts_list,
             "count": result["count"],

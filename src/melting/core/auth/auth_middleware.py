@@ -4,7 +4,7 @@ JWT Authentication Middleware
 This module provides middleware for automatic JWT token validation on protected routes.
 It handles token extraction from Authorization headers and sets up the user context.
 """
-# noqa: SCANNER_IGNORE - Authentication requires careful exception handling for security
+# Authentication requires careful exception handling for security
 
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -104,14 +104,14 @@ class JWTAuthMiddleware:
 
         # Extract token from Authorization header or cookies
         headers = dict(scope.get("headers"))
-        auth_header = headers.get(b"authorization", b"").decode()
+        auth_header = headers.get(b"authorization", b"").decode()  # noqa: ignore principle linter - optional HTTP header
 
         token = None
         if auth_header and auth_header.startswith("Bearer "):
             token = auth_header[7:]  # Remove "Bearer " prefix
         else:
             # Try session cookie as fallback
-            cookie_header = headers.get(b"cookie", b"").decode()
+            cookie_header = headers.get(b"cookie", b"").decode()  # noqa: ignore principle linter - optional HTTP header
             if cookie_header:
                 # Parse cookies to find session_id
                 cookies = {}
@@ -202,7 +202,7 @@ class JWTAuthMiddleware:
         set_current_user(user_session)
 
         # Check if this is a protected endpoint that requires authentication
-        path = scope.get("path", "")
+        path = scope.get("path", "")  # noqa: ignore principle linter - ASGI scope
         if self._is_protected_endpoint(path) and not user_session:
             response = JSONResponse(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -214,7 +214,7 @@ class JWTAuthMiddleware:
 
         # Log request for protected endpoints
         if user_session and self._is_protected_endpoint(path):
-            method = scope.get("method", "")
+            method = scope.get("method", "")  # noqa: ignore principle linter - ASGI scope
             app_logger.info(
                 f"📍 {method} {path} - User: '{user_session.username}'"
             )

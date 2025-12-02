@@ -84,12 +84,12 @@ def build_prompt_with_context(
     if company:
         company_section = f"""
 ## Current Company Context
-You are currently helping the user research **{company.get('name', 'this company')}**.
+You are currently helping the user research **{company['name']}**.
 
 **Company Details:**
-- Industry: {company.get('industry', 'Unknown')}
-- Size: {company.get('company_size', 'Unknown')}
-- Location: {company.get('location', 'Unknown')}
+- Industry: {company.get('industry', 'Unknown')}  # noqa: ignore principle linter - nullable field
+- Size: {company.get('company_size', 'Unknown')}  # noqa: ignore principle linter - nullable field
+- Location: {company.get('location', 'Unknown')}  # noqa: ignore principle linter - nullable field
 
 When calling tools for this company, use company_id: {company.get('id')}"""
         sections.append(company_section)

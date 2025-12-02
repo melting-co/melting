@@ -10,7 +10,16 @@ The tools_node supports human-in-the-loop approval for sensitive operations
 (like enriching contacts which costs Apollo credits).
 """
 import json
-from typing import Annotated, Any, AsyncGenerator, Dict, List, Optional, Sequence, TypedDict
+from typing import (
+    Annotated,
+    Any,
+    AsyncGenerator,
+    Dict,
+    List,
+    Optional,
+    Sequence,
+    TypedDict,
+)
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.tools import BaseTool
@@ -19,10 +28,10 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.types import interrupt
 
-from melting.core.common.logging import app_logger
-
 from melting.agents.agent_base import (
     execute_agent_node,
+)
+from melting.agents.agent_base import (
     generate_welcome_message_sse as shared_welcome_sse,
 )
 from melting.agents.agent_prompt import execute_agent_prompt
@@ -31,7 +40,7 @@ from melting.agents.conversation_manager import (
     ConversationManager,
     company_expert_conversation_manager,
 )
-
+from melting.core.common.logging import app_logger
 
 # =============================================================================
 # State Definition
@@ -115,7 +124,7 @@ def create_company_expert_graph(
         If approval is required, interrupts execution and waits for user response.
         """
         # Check if any pending tool calls require approval
-        messages = state.get("messages", [])
+        messages = state.get("messages", [])  # noqa: ignore principle linter - LangGraph state
         if not messages:
             return await base_tool_node.ainvoke(state)
 
@@ -135,7 +144,7 @@ def create_company_expert_graph(
             if not approval_guard.requires_approval(tool_name):
                 continue
 
-            tool_args = tool_call.get("args", {})
+            tool_args = tool_call.get("args", {})  # noqa: ignore principle linter - LangChain tool call
             app_logger.info(f"Tool '{tool_name}' requires human approval")
 
             # Need approval - create interrupt request
@@ -159,12 +168,12 @@ def create_company_expert_graph(
             approval_response = interrupt(approval_request)
 
             # This code only runs AFTER resume - approval_response contains the user's decision
-            approved = approval_response.get("approved", False)
+            approved = approval_response.get("approved", False)  # noqa: ignore principle linter - safe default (missing = rejected)
             app_logger.info(f"Received approval response: approved={approved}")
 
             if not approved:
                 # User rejected - return rejection message instead of executing
-                tool_id = tool_call.get("id", "unknown")
+                tool_id = tool_call.get("id", "unknown")  # noqa: ignore principle linter - LangChain tool call
                 user_comment = approval_response.get("user_comment")
 
                 rejection_message = (
@@ -327,7 +336,7 @@ Guidelines:
 Example output: "Welcome! I'm the Company Expert and I can help you research companies, find job opportunities, and discover key contacts. What company would you like to explore today?" """
 
     if company_context:
-        company_name = company_context.get('name', 'a company')
+        company_name = company_context.get('name', 'a company')  # noqa: ignore principle linter - prompt fallback
         base_prompt += f"""
 
 The user is researching {company_name}.

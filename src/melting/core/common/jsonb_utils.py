@@ -9,6 +9,8 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Union
 from uuid import UUID
 
+from melting.core.common.logging import app_logger
+
 
 def dict_to_jsonb(value: Optional[Dict[str, Any]]) -> str:
     """
@@ -89,7 +91,10 @@ def row_to_dict(row: Any) -> Dict[str, Any]:
             # Try to parse as JSON (for JSONB fields)
             try:
                 result[key] = json.loads(value)
-            except (json.JSONDecodeError, ValueError):
-                # Not valid JSON, keep as string
-                pass
+            except (json.JSONDecodeError, ValueError) as e:
+                # Not valid JSON, keep as string but log warning
+                app_logger.warning(
+                    f"Failed to parse JSONB field '{key}': {e}. "
+                    f"Value starts with: {value[:50] if len(value) > 50 else value}"
+                )
     return result

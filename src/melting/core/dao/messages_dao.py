@@ -59,7 +59,7 @@ class MessagesDAO(BaseDAO):
                 data.get("gmail_message_id"),
                 data.get("gmail_thread_id"),
                 data["direction"],
-                data.get("status", "sent"),
+                data.get("status"),
                 data.get("message_type"),
                 data.get("template_id"),
                 data.get("sent_at"),

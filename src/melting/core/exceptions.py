@@ -83,8 +83,8 @@ class SystemConfigurationException(Exception):
 
     def __init__(self, detail: str, exception: Optional[Exception] = None):
         # Determine if we're in production based on environment
-        is_production = os.environ.get("ENVIRONMENT", "").lower() in ["production", "prod"]
-        
+        is_production = os.environ.get("ENVIRONMENT", "").lower() in ["production", "prod"]  # noqa: ignore principle linter - env config
+
         # Automatically log the system configuration error
         if exception:
             app_logger.error(
@@ -180,8 +180,8 @@ class SystemOperationException(Exception):
 
     def __init__(self, detail: str, exception: Optional[Exception] = None):
         # Determine if we're in production based on environment
-        is_production = os.environ.get("ENVIRONMENT", "").lower() in ["production", "prod"]
-        
+        is_production = os.environ.get("ENVIRONMENT", "").lower() in ["production", "prod"]  # noqa: ignore principle linter - env config
+
         # Always log the full details internally
         if exception:
             # Log full exception details with stack trace
@@ -200,7 +200,7 @@ class SystemOperationException(Exception):
             # Generic error message for production
             sanitized_detail = "An internal error occurred. Please contact support if this persists."
             # Add request ID if available for support reference
-            request_id = os.environ.get("REQUEST_ID", "")
+            request_id = os.environ.get("REQUEST_ID", "")  # noqa: ignore principle linter - env config
             if request_id:
                 sanitized_detail += f" Reference: {request_id}"
         else:

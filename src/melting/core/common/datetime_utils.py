@@ -5,7 +5,7 @@ This module provides datetime parsing utilities that can handle multiple
 common datetime formats, particularly useful when dealing with data from
 different sources (APIs, databases, etc.).
 """
-# noqa: SCANNER_IGNORE - Date parsing requires trying multiple formats
+# Date parsing requires trying multiple formats
 
 from datetime import date, datetime, timedelta, timezone
 
@@ -31,7 +31,7 @@ def strptime_with_fallback(date_string: str, primary_format: str) -> datetime:
     # Try the primary format first
     try:
         return datetime.strptime(date_string, primary_format)
-    except ValueError:
+    except ValueError:  # noqa: ignore principle linter - multi-format parsing, raises at end
         pass
 
     # Common fallback formats to try
@@ -73,7 +73,7 @@ def strptime_with_fallback(date_string: str, primary_format: str) -> datetime:
         if date_string.endswith("Z"):
             date_string = date_string[:-1] + "+00:00"
         return datetime.fromisoformat(date_string)
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError):  # noqa: ignore principle linter - multi-format parsing, raises at end
         pass
 
     # If all else fails, raise an error with helpful information

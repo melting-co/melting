@@ -4,8 +4,10 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from melting.core.common.logging import app_logger
-from melting.core.exceptions import ResourceNotFoundException, SystemOperationException, ValidationException
-
+from melting.core.exceptions import (
+    ResourceNotFoundException,
+    ValidationException,
+)
 
 # Constants for find_jobs_for_company
 PLATFORM_SCRAPERS = {
@@ -440,7 +442,7 @@ class JobManager:
                 "count": len(jobs_result["jobs"]),
                 "source": platform,
                 "scrape_info": scrape_result,
-                "message": f"Found {scrape_result.get('total_jobs_found', 0)} jobs ({scrape_result.get('new_jobs', 0)} new)"
+                "message": f"Found {scrape_result.get('total_jobs_found', 0)} jobs ({scrape_result.get('new_jobs', 0)} new)"  # noqa: ignore principle linter - scraper result
             }
 
         finally:

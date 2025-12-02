@@ -11,6 +11,8 @@ from typing import Dict, Optional, Tuple
 
 import asyncpg
 
+from melting.core.common.logging import app_logger
+
 
 @dataclass
 class DatabaseConfig:
@@ -120,8 +122,9 @@ class ThreadAwarePoolManager:
                 # Test if pool is still usable
                 if not pool._closed:
                     return pool
-            except Exception:
-                pass
+            except Exception as e:
+                # Pool status check failed - will create new pool
+                app_logger.debug(f"Pool status check failed, creating new pool: {e}")
 
             # Pool is closed, remove it
             with cls._lock:
@@ -184,6 +187,5 @@ class ThreadAwarePoolManager:
         for pool in pools:
             try:
                 await pool.close()
-            except Exception:
-                # Ignore errors during cleanup
+            except Exception:  # noqa: ignore principle linter - intentional cleanup on shutdown
                 pass

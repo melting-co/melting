@@ -483,7 +483,7 @@ class ContactManager:
             update_data['location'] = ", ".join(location_parts)
 
         # Update source metadata
-        source_metadata = contact.get('source_metadata', {})
+        source_metadata = contact['source_metadata']  # DB DEFAULT '{}'
         source_metadata['apollo_person_id'] = apollo_data.get('id')
         update_data['source_metadata'] = source_metadata
 
@@ -673,11 +673,11 @@ class ContactManager:
                     per_page=per_page
                 )
 
-                people = result.get("people", [])
+                people = result.get("people", [])  # noqa: ignore principle linter - Apollo API
                 all_people.extend(people)
 
-                pagination = result.get("pagination", {})
-                total_pages = pagination.get("total_pages", 1)
+                pagination = result.get("pagination", {})  # noqa: ignore principle linter - Apollo API
+                total_pages = pagination.get("total_pages", 1)  # noqa: ignore principle linter - Apollo API
 
                 if page >= total_pages or page >= 10:  # Max 10 pages = 1000 contacts
                     break

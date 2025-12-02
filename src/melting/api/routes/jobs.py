@@ -1,8 +1,8 @@
 """API routes for jobs"""
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext

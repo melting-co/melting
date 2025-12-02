@@ -66,7 +66,7 @@ class ConversationMessage:
         return cls(
             role=MessageRole(row["role"]),
             content=row["content"],
-            timestamp=row.get("created_at", datetime.now(timezone.utc)),
+            timestamp=row["created_at"],  # DB DEFAULT NOW()
             tool_calls=metadata.get("tool_calls"),
             tool_call_id=metadata.get("tool_call_id"),
             metadata={k: v for k, v in metadata.items() if k not in ("tool_calls", "tool_call_id")} or None,
@@ -88,12 +88,12 @@ class ConversationMessage:
                 # Convert from OpenAI format if needed
                 formatted_calls = []
                 for tc in self.tool_calls:
-                    if isinstance(tc, dict):
+                    if isinstance(tc, dict):  # noqa: ignore principle linter - handling OpenAI vs LangChain formats
                         # Handle both formats
                         if "function" in tc:
                             # OpenAI format: {id, type, function: {name, arguments}}
                             formatted_calls.append({
-                                "id": tc.get("id", ""),
+                                "id": tc["id"],  # Required in OpenAI format
                                 "name": tc["function"]["name"],
                                 "args": json.loads(tc["function"]["arguments"]) if isinstance(tc["function"]["arguments"], str) else tc["function"]["arguments"]
                             })

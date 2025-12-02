@@ -170,7 +170,7 @@ class CompanyManager:
         # Enrich from Apollo (free - no credit tracking)
         app_logger.info(f"Enriching company from Apollo: {domain}")
         apollo_data = await apollo_client.enrich_organization(domain)
-        organization = apollo_data.get("organization", {})
+        organization = apollo_data.get("organization", {})  # noqa: ignore principle linter - Apollo API
 
         # Build location from Apollo data
         location_parts = []
@@ -183,7 +183,7 @@ class CompanyManager:
 
         # Build basic company data for create (matching DAO's create method fields)
         company_data = {
-            "name": organization.get("name", domain),
+            "name": organization.get("name", domain),  # noqa: ignore principle linter - Apollo API fallback
             "domain": domain,
             "website": organization.get("website_url"),
             "industry": organization.get("industry"),
@@ -206,7 +206,7 @@ class CompanyManager:
             "revenue": organization.get("estimated_annual_revenue"),
             "funding_stage": organization.get("funding_stage"),
             "funding_total": organization.get("total_funding"),
-            "technologies": organization.get("technologies", []),
+            "technologies": organization.get("technologies", []),  # noqa: ignore principle linter - Apollo API
             "enriched_at": datetime.now(),
         }
         # Remove None values
@@ -428,7 +428,7 @@ class CompanyManager:
         )
 
         # Transform Apollo data to our model
-        organization = apollo_data.get("organization", {})
+        organization = apollo_data.get("organization", {})  # noqa: ignore principle linter - Apollo API
 
         update_data = {
             "apollo_organization_id": organization.get("id"),
@@ -436,7 +436,7 @@ class CompanyManager:
             "funding_stage": organization.get("funding_stage"),
             "funding_total": organization.get("total_funding"),
             "phone": organization.get("phone"),
-            "technologies": organization.get("technologies", []),
+            "technologies": organization.get("technologies", []),  # noqa: ignore principle linter - Apollo API
             "enriched_at": datetime.now()
         }
 

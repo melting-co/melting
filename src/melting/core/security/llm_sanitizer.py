@@ -19,7 +19,6 @@ from typing import Tuple
 
 from melting.core.exceptions import ValidationException
 
-
 # =============================================================================
 # Injection Detection Patterns
 # =============================================================================

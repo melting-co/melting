@@ -18,6 +18,7 @@ from melting.core.auth.auth_config import get_jwt_secret
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.request_context_cache import get_request_context_cache
 from melting.core.common.logging import app_logger
+from melting.core.dao.models import User
 from melting.core.exceptions import (
     ResourceNotFoundException,
     SystemOperationException,
@@ -206,30 +207,18 @@ class AuthManager:
 
         return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
-    async def _create_jwt_token(self, user) -> str:
-        """Create a JWT token for the user (User model or dict)"""
+    async def _create_jwt_token(self, user: User) -> str:
+        """Create a JWT token for the user"""
         now = datetime.now(timezone.utc)
         expires_at = now + timedelta(hours=JWT_EXPIRATION_HOURS)
 
-        # Support both User model and dict for backward compatibility
-        if hasattr(user, 'id'):
-            # User model - user.id is already a string! ✅
-            payload = {
-                "user_id": user.id,
-                "username": user.username,
-                "email": user.email,
-                "iat": int(now.timestamp()),
-                "exp": int(expires_at.timestamp()),
-            }
-        else:
-            # Dict format (for backward compatibility)
-            payload = {
-                "user_id": str(user["id"]),
-                "username": user["username"],
-                "email": user.get("email"),
-                "iat": int(now.timestamp()),
-                "exp": int(expires_at.timestamp()),
-            }
+        payload = {
+            "user_id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "iat": int(now.timestamp()),
+            "exp": int(expires_at.timestamp()),
+        }
 
         return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
@@ -387,7 +376,7 @@ class AuthManager:
         if not context_data:
             return None
 
-        session_data = context_data.get("session_data", {})
+        session_data = context_data.get("session_data", {})  # noqa: ignore principle linter - session cache
         return session_data.get(key)
 
     def delete_session_data(self, key: str) -> bool:
@@ -411,7 +400,7 @@ class AuthManager:
         if not context_data:
             return False
 
-        session_data = context_data.get("session_data", {})
+        session_data = context_data.get("session_data", {})  # noqa: ignore principle linter - session cache
         if key in session_data:
             del session_data[key]
             cache.set(user.user_id, context_data)
@@ -463,7 +452,7 @@ class AuthManager:
         if not context_data:
             return {}
 
-        return context_data.get("session_data", {})
+        return context_data.get("session_data", {})  # noqa: ignore principle linter - session cache
 
 
 # Global auth manager instance

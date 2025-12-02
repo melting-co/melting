@@ -5,7 +5,6 @@ Main application entry point
 import faulthandler
 import os
 import signal
-import sys
 import threading
 import time
 import traceback
@@ -375,7 +374,18 @@ async def health():
 # ROUTER INCLUDES
 # ============================================================================
 
-from melting.api.routes import auth, companies, company_expert, contacts, dashboard, frontend, gmail, jobs, messages, users
+from melting.api.routes import (
+    auth,
+    companies,
+    company_expert,
+    contacts,
+    dashboard,
+    frontend,
+    gmail,
+    jobs,
+    messages,
+    users,
+)
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(companies.router)  # Prefix already in router definition

@@ -8,8 +8,7 @@ import hashlib
 import hmac
 import os
 import time
-from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from fastapi import APIRouter, Query
 from fastapi.responses import RedirectResponse

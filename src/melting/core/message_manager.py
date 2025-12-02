@@ -8,7 +8,6 @@ from melting.core.common.encryption import decrypt_token, encrypt_token
 from melting.core.common.logging import app_logger
 from melting.core.exceptions import (
     ResourceNotFoundException,
-    SystemOperationException,
     ValidationException,
 )
 
@@ -177,9 +176,9 @@ class MessageManager:
         if contact_id:
             contact = await contacts_dao.get_by_id(contact_id)
             if contact:
-                variables["contact.first_name"] = contact.get("first_name", "")
-                variables["contact.last_name"] = contact.get("last_name", "")
-                variables["contact.name"] = f"{contact.get('first_name', '')} {contact.get('last_name', '')}".strip()
+                variables["contact.first_name"] = contact["first_name"]  # DB NOT NULL
+                variables["contact.last_name"] = contact["last_name"]  # DB NOT NULL
+                variables["contact.name"] = f"{contact['first_name']} {contact['last_name']}".strip()
 
                 # If no company_id provided, try to get from contact
                 if not company_id and contact.get("company_id"):
@@ -214,7 +213,7 @@ class MessageManager:
         """
         def replace(match):
             var_name = match.group(1)
-            return variables.get(var_name, match.group(0))
+            return variables.get(var_name, match.group(0))  # noqa: ignore principle linter - keep placeholder if variable missing
 
         # Match {{variable.name}} pattern
         return re.sub(r'\{\{(\w+\.\w+)\}\}', replace, text)
@@ -665,7 +664,7 @@ class MessageManager:
             headers = gmail_client.parse_message_headers(gmail_message)
             body = gmail_client.parse_message_body(gmail_message)
 
-            from_email = headers.get("from", "")
+            from_email = headers.get("from", "")  # noqa: ignore principle linter - external Gmail API data
             # Extract email from "Name <email@example.com>" format
             if "<" in from_email and ">" in from_email:
                 from_email = from_email.split("<")[1].split(">")[0]
@@ -694,7 +693,7 @@ class MessageManager:
                 "company_id": company_id,
                 "from_email": from_email,
                 "to_email": user_email,
-                "subject": headers.get("subject", ""),
+                "subject": headers.get("subject", ""),  # noqa: ignore principle linter - external Gmail API data
                 "body_text": body,
                 "gmail_message_id": gmail_message.get("id"),
                 "gmail_thread_id": gmail_message.get("threadId"),
@@ -767,7 +766,7 @@ class MessageManager:
             raise ValidationException("Contact does not have an email address")
 
         to_email = contact["email"]
-        to_name = f"{contact.get('first_name', '')} {contact.get('last_name', '')}".strip()
+        to_name = f"{contact['first_name']} {contact['last_name']}".strip()  # DB NOT NULL
 
         # Get sender email
         from_email = await self.get_gmail_email(user_id)

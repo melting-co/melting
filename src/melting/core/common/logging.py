@@ -53,7 +53,7 @@ def setup_logger(name, log_prefix="APP"):
     # Only configure if not already configured
     if not logger.handlers:
         # Respect LOG_LEVEL environment variable, default to INFO
-        log_level_str = os.environ.get("LOG_LEVEL", "INFO").upper()
+        log_level_str = os.environ.get("LOG_LEVEL", "INFO").upper()  # noqa: ignore principle linter - env config
         log_level = getattr(logging, log_level_str, logging.INFO)
         logger.setLevel(log_level)
 
@@ -104,25 +104,25 @@ def log_conversation_event(event_type: str, data: dict, context: str = ""):
     if event_type == "conversation_start":
         prompt_logger.info(f"{'=' * 60}")
         prompt_logger.info(f"{context_prefix}CONVERSATION START")
-        prompt_logger.info(f"👤 USER: {data.get('prompt', '')}")
+        prompt_logger.info(f"👤 USER: {data.get('prompt', '')}")  # noqa: ignore principle linter - logging should not crash
 
     elif event_type == "tool_call":
-        tool_name = data.get("name", "unknown")
-        args = data.get("args", {})
+        tool_name = data.get("name", "unknown")  # noqa: ignore principle linter - logging should not crash
+        args = data.get("args", {})  # noqa: ignore principle linter - logging should not crash
         prompt_logger.info(f"🔧 TOOL CALL: {tool_name}({args})")
 
     elif event_type == "tool_result":
-        tool_name = data.get("name", "unknown")
-        result = data.get("result", "")
+        tool_name = data.get("name", "unknown")  # noqa: ignore principle linter - logging should not crash
+        result = data.get("result", "")  # noqa: ignore principle linter - logging should not crash
         # Truncate very long results for readability
         if len(str(result)) > 200:
             result = str(result)[:200] + "..."
         prompt_logger.info(f"✅ TOOL RESULT [{tool_name}]: {result}")
 
     elif event_type == "nested_llm":
-        prompt = data.get("prompt", "")
-        response = data.get("response", "")
-        nested_context = data.get("nested_context", "")
+        prompt = data.get("prompt", "")  # noqa: ignore principle linter - logging should not crash
+        response = data.get("response", "")  # noqa: ignore principle linter - logging should not crash
+        nested_context = data.get("nested_context", "")  # noqa: ignore principle linter - logging should not crash
         if nested_context:
             prompt_logger.info(f"🤖 NESTED LLM [{nested_context}]:")
         else:
@@ -133,16 +133,16 @@ def log_conversation_event(event_type: str, data: dict, context: str = ""):
             prompt_logger.info(f"   💬 Response: {response}")
 
     elif event_type == "final_response":
-        response = data.get("response", "")
+        response = data.get("response", "")  # noqa: ignore principle linter - logging should not crash
         prompt_logger.info(f"🤖 FINAL RESPONSE: {response}")
         prompt_logger.info(f"{'=' * 60}")
 
     elif event_type == "error":
-        error_msg = data.get("error", "")
+        error_msg = data.get("error", "")  # noqa: ignore principle linter - logging should not crash
         prompt_logger.info(f"❌ ERROR: {error_msg}")
 
     elif event_type == "info":
-        info_msg = data.get("message", "")
+        info_msg = data.get("message", "")  # noqa: ignore principle linter - logging should not crash
         prompt_logger.info(f"ℹ️  INFO: {info_msg}")
 
 

@@ -6,12 +6,12 @@ human approval before execution. It integrates with LangGraph's interrupt
 mechanism to pause execution and wait for user approval.
 """
 
-import ulid
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Set
 
-from melting.core.common.logging import app_logger
+import ulid
 
+from melting.core.common.logging import app_logger
 
 # Tools that require human approval before execution
 # These tools have costs (credits) or irreversible effects
@@ -108,20 +108,20 @@ class ToolApprovalGuard:
             Human-readable message describing what the tool will do
         """
         if tool_name == "enrich_contacts":
-            contact_ids = tool_args.get("contact_ids", [])
-            contact_names = tool_args.get("contact_names", [])
+            contact_ids = tool_args.get("contact_ids") or []  # noqa: ignore principle linter - schema allows None
+            contact_names = tool_args.get("contact_names") or []  # noqa: ignore principle linter - schema allows None
 
             count = len(contact_ids) if contact_ids else len(contact_names) if contact_names else 0
 
             if count == 0:
                 return "The agent wants to enrich contacts. This will use Apollo credits. Do you approve?"
             elif count == 1:
-                return f"The agent wants to enrich 1 contact. This will use 1 Apollo credit. Do you approve?"
+                return "The agent wants to enrich 1 contact. This will use 1 Apollo credit. Do you approve?"
             else:
                 return f"The agent wants to enrich {count} contacts. This will use {count} Apollo credits. Do you approve?"
 
         if tool_name == "send_email":
-            draft_id = tool_args.get("draft_id", "unknown")
+            draft_id = tool_args["draft_id"]  # Required by SendEmailInput schema
             return (
                 f"The agent wants to send an email (draft ID: {draft_id[:8]}...). "
                 "This action cannot be undone. Do you approve?"

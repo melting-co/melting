@@ -9,7 +9,7 @@ import base64
 import os
 from datetime import datetime, timedelta
 from email.mime.text import MIMEText
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 from urllib.parse import urlencode
 
 import httpx

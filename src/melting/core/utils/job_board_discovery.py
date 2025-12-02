@@ -73,7 +73,7 @@ def _generate_company_slugs(company_name: str) -> List[str]:
 async def _validate_url_and_content(
     url: str,
     board_type: str,
-    timeout: float = 5.0
+    request_timeout: float = 5.0
 ) -> bool:
     """
     Validate URL exists AND has job listings (single request).
@@ -84,7 +84,7 @@ async def _validate_url_and_content(
     Args:
         url: URL to validate
         board_type: Type of job board ('greenhouse', 'lever', 'ashby')
-        timeout: Request timeout in seconds
+        request_timeout: Request timeout in seconds
 
     Returns:
         True if URL is valid and has content, False otherwise
@@ -93,7 +93,7 @@ async def _validate_url_and_content(
           This is a best-effort check for pattern matching - failures are expected.
     """
     try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=request_timeout, follow_redirects=True) as client:
             # Use GET to fetch content (needed for Ashby validation)
             response = await client.get(url)
 
