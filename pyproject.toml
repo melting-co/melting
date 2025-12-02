@@ -82,6 +82,9 @@ dependencies = [
     "aiofiles>=23.0.0",
     "PyMuPDF>=1.26.0",
     "rich>=13.9.4",
+
+    # Cloud Storage
+    "google-cloud-storage>=2.14.0",
 ]
 
 [project.optional-dependencies]
