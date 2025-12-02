@@ -523,6 +523,8 @@ src/melting/
 
 ## Testing Strategy
 
+**Important**: Tests use a separate database (`melting_test`) from development (`melting_db`). This ensures tests never affect development data. Run `./scripts/setup_test_database.sh` to create the test database.
+
 ### Module Tests (pytest)
 
 Module tests test individual domains without requiring a running server:
