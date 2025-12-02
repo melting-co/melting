@@ -6,7 +6,9 @@ set -e  # Exit on error
 
 # Load environment variables
 if [ -f .env ]; then
-    export $(grep -v '^#' .env | xargs)
+    set -a  # Automatically export all variables
+    source .env
+    set +a
 fi
 
 # Backup directory
