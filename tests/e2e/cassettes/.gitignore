@@ -1,1 +1,2 @@
-*.yaml
+# Cassettes are tracked in git for CI replay
+# Only ignore temporary/local files if needed

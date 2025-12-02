@@ -13,6 +13,7 @@ Tests the P3 user profile flow:
 Note: Apollo credits endpoint is tested in test_apollo_integration.py
 """
 import io
+import os
 import pytest
 
 
@@ -35,6 +36,10 @@ async def test_get_resume_info_no_resume(authenticated_client):
         assert "no resume" in data["message"].lower()
 
 
+@pytest.mark.skipif(
+    os.getenv("ENVIRONMENT") == "test",
+    reason="Requires GCS credentials not available in CI"
+)
 async def test_upload_resume(authenticated_client):
     """
     Test uploading a resume file.
