@@ -13,10 +13,10 @@ from typing import AsyncGenerator
 os.environ["ENVIRONMENT"] = "test"
 
 # Set individual database environment variables for tests
-# Using same database as dev (DataLinx pattern: data isolation via user/company IDs)
+# Using separate test database to prevent tests from affecting dev data
 os.environ["DB_HOST"] = "localhost"
 os.environ["DB_PORT"] = "5432"
-os.environ["DB_NAME"] = "melting_db"
+os.environ["DB_NAME"] = "melting_test"
 os.environ["DB_USER"] = "melting"
 os.environ["DB_PASSWORD"] = "melting_dev_password"
 

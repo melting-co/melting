@@ -138,8 +138,8 @@ if [ -f "$PROJECT_ROOT/.env" ]; then
 fi
 
 # Set test environment variables
-# Using same database as dev (DataLinx pattern: data isolation via user/company IDs)
-export DATABASE_URL="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/melting_db"
+# Using separate test database to prevent tests from affecting dev data
+export DATABASE_URL="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/melting_test"
 export ENVIRONMENT="test"
 
 # Disable rate limiting for tests (prevents 429 errors during rapid login attempts)
@@ -164,15 +164,16 @@ fi
 # Export password for psql
 export PGPASSWORD="${DB_PASSWORD}"
 
-# Check if database exists (using same DB as dev)
-print_info "Checking database..."
-if ! psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d melting_db -c "SELECT 1" > /dev/null 2>&1; then
-    print_error "Database not found!"
-    print_warning "Please ensure the database is set up:"
-    print_warning "  ./scripts/setup_database.sh"
-    exit 1
+# Check if test database exists, create if not
+print_info "Checking test database..."
+if ! psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d melting_test -c "SELECT 1" > /dev/null 2>&1; then
+    print_warning "Test database not found, creating it..."
+    if ! "$PROJECT_ROOT/scripts/setup_test_database.sh"; then
+        print_error "Failed to create test database!"
+        exit 1
+    fi
 fi
-print_success "Database ready"
+print_success "Test database ready"
 
 # Function to start test server
 start_test_server() {
