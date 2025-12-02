@@ -38,9 +38,9 @@ jobs:
           bandit -r src/melting/ -c pyproject.toml -f txt 2>&1 | tee logs/bandit.log
 
       - name: Run Semgrep
-        run: |
-          set -eo pipefail
-          semgrep --error --config .semgrep.yml src/melting/ 2>&1 | tee logs/semgrep.log
+        uses: semgrep/semgrep-action@v1
+        with:
+          config: .semgrep.yml
 
       - name: Run Mypy (non-blocking)
         run: mypy src/melting/ 2>&1 | tee logs/mypy.log || true
