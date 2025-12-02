@@ -1,0 +1,119 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/search?query=Google&limit=5
+  response:
+    body:
+      string: "{\"status\":\"success\",\"data\":[{\"apollo_id\":\"57c4ace7a6da9867ee5599e7\",\"name\":\"Google\",\"domain\":\"google.com\",\"industry\":null,\"employee_count\":null,\"city\":null,\"state\":null,\"country\":null,\"logo_url\":\"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/69283c7571417f0001fec4ad/picture\",\"source\":\"apollo\"},{\"apollo_id\":\"57c4b74da6da98370bc9529f\",\"name\":\"Google
+        DeepMind\",\"domain\":\"deepmind.google\",\"industry\":null,\"employee_count\":null,\"city\":null,\"state\":null,\"country\":null,\"logo_url\":\"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692d4153106d06000166979b/picture\",\"source\":\"apollo\"},{\"apollo_id\":\"5f49c0e1f15fd000014b400a\",\"name\":\"Google
+        Act\xEDvate\",\"domain\":\"learndigital.withgoogle.com\",\"industry\":null,\"employee_count\":null,\"city\":null,\"state\":null,\"country\":null,\"logo_url\":\"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692919dfb4c22700012fdb7f/picture\",\"source\":\"apollo\"}]}"
+    headers:
+      content-length:
+      - '928'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:51:19 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"apollo_id":"57c4ace7a6da9867ee5599e7","domain":"google.com"}'
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '62'
+      content-type:
+      - application/json
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/apollo/select
+  response:
+    body:
+      string: '{"status":"success","data":{"id":"64d24a50-8d76-4316-888c-d607174d49ff","name":"Google","website":"http://www.google.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/69283c7571417f0001fec4ad/picture","description":"Google,
+        founded on September 4, 1998, by Larry Page and Sergey Brin, is a leading
+        global technology company known for its powerful web-based search engine,
+        Google Search. The company aims to organize the world''s information and make
+        it universally accessible and useful. As a subsidiary of Alphabet Inc. since
+        2015, Google holds a significant share of the global desktop search market
+        and processes billions of search queries each day.\n\nGoogle offers a wide
+        range of products and services across various technology sectors. Its core
+        product, Google Search, delivers fast and relevant results. Other offerings
+        include Google Ads for advertising, Gmail for email, Google Workspace for
+        productivity, Google Maps for navigation, and the Chrome web browser. Additionally,
+        Google develops the Android mobile operating system, owns YouTube, and provides
+        cloud computing services through Google Cloud. The company also engages in
+        hardware development and AI research, contributing to its extensive ecosystem
+        that supports individual users, businesses, and content creators worldwide.","industry":"information
+        technology & services","company_size":"326000","location":"Mountain View,
+        California, United States","domain":"google.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"57c4ace7a6da9867ee5599e7","revenue":null,"funding_stage":null,"funding_total":null,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:51:20.802835","created_at":"2025-12-01T19:51:20.801901","updated_at":"2025-12-01T19:51:20.802951","source":"local"}}'
+    headers:
+      content-length:
+      - '1871'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:51:19 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/64d24a50-8d76-4316-888c-d607174d49ff/find-jobs
+  response:
+    body:
+      string: '{"status":"success","message":"No supported job board found. This company
+        does not use Greenhouse, Lever, or Ashby.","data":{"jobs":[],"count":0,"source":"none"}}'
+    headers:
+      content-length:
+      - '162'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:51:19 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+version: 1

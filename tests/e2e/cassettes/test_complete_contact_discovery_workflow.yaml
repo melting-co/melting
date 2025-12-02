@@ -1,0 +1,412 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/search?query=Dropbox&limit=5
+  response:
+    body:
+      string: '{"status":"success","data":[{"apollo_id":"5fcb5dc3611b2b00be6cbdaf","name":"Dropbox","domain":"dropbox.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692a85be72ad580001f2e30f/picture","source":"apollo"},{"apollo_id":"5f422bad8e71600001916458","name":"Dropbox
+        DocSend","domain":"docsend.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/69241d2877deb20001d149d3/picture","source":"apollo"},{"apollo_id":"5f3703acb4dc55008cbdab20","name":"Promoted.ai
+        (acquired by Dropbox)","domain":"promoted.ai","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/69096c6756aa3d00012f17a6/picture","source":"apollo"},{"apollo_id":"60c64c993715c600a462fbba","name":"Nira
+        (acquired by Dropbox)","domain":"nira.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692cbb98c0602700015bc0ed/picture","source":"apollo"}]}'
+    headers:
+      content-length:
+      - '1231'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:59:35 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"apollo_id":"5fcb5dc3611b2b00be6cbdaf","domain":"dropbox.com"}'
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '63'
+      content-type:
+      - application/json
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/apollo/select
+  response:
+    body:
+      string: '{"status":"success","data":{"id":"941b24ac-1903-4757-a833-a14341de8c19","name":"Dropbox","website":"http://www.dropbox.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692a85be72ad580001f2e30f/picture","description":"Dropbox
+        Inc. is a technology company based in San Francisco, California, that specializes
+        in cloud storage, file synchronization, file sharing, and client software
+        services. Founded in 2007 by Drew Houston and Arash Ferdowsi, Dropbox was
+        developed to provide users with easy access to files remotely, eliminating
+        the need for physical storage devices.\n\nThe core service of Dropbox allows
+        users to securely store, synchronize, and share files across various devices
+        and platforms, including Mac, Android, iOS, Windows, and Linux. The platform
+        supports seamless editing, adding, and transferring of files while ensuring
+        security and access control. Dropbox also offers business collaboration tools
+        and cloud-based services for user identity management and data storage, catering
+        to both individual users and businesses. With a customer base that includes
+        hundreds of millions of users worldwide, Dropbox has established itself as
+        a leading provider of secure and scalable collaboration solutions.","industry":"information
+        technology & services","company_size":"2300","location":"San Francisco, California,
+        United States","domain":"dropbox.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"5fcb5dc3611b2b00be6cbdaf","revenue":null,"funding_stage":null,"funding_total":null,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:59:35.741279","created_at":"2025-12-01T19:59:35.740195","updated_at":"2025-12-01T19:59:35.741444","source":"local"}}'
+    headers:
+      content-length:
+      - '1791'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:59:35 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/941b24ac-1903-4757-a833-a14341de8c19/find-contacts
+  response:
+    body:
+      string: '{"status":"success","message":"Discovered 1000 contacts from Apollo","data":{"contacts":[{"id":"8881fa85-96f5-45fa-af5d-c35e75c82f14","first_name":"Sergey","last_name":"Enin","email":null,"phone":null,"title":"Engineering
+        Management","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/sergeyenin","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900320"},"location":"Warsaw,
+        Masovian Voivodeship, Poland","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"55c53af57369644a65e93800","enriched_at":null},{"id":"eb6a4a6b-e7a3-4852-8ac0-54c0589b37ab","first_name":"Arash","last_name":"Ferdowsi","email":null,"phone":null,"title":"Co-Founder","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/arashferdowsi","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900329"},"location":"New
+        York, New York, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"66f47f68646a950001bb113d","enriched_at":null},{"id":"0b8b13ce-c0d9-456a-ba9d-e9f850cbfd95","first_name":"Mathieu","last_name":"Milot","email":null,"phone":null,"title":"Go
+        to Market (GTM) Intelligence Manager - Worldwide","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/mathieumilot","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900332"},"location":"Paris,
+        Ile-de-France, France","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"5fbe8aa8c664a900014d8ea0","enriched_at":null},{"id":"a161e293-4b28-468a-ad6b-20969b303395","first_name":"Peng","last_name":"Li","email":null,"phone":null,"title":"Senior
+        Software Engineer","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/peng-li","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900335"},"location":"Seattle,
+        Washington, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"60cb65cbe383e4000110f020","enriched_at":null},{"id":"a5e3f19c-3eb5-4282-9a1d-28f072c465a7","first_name":"Liza","last_name":"Levin","email":null,"phone":null,"title":"Corporate
+        Recruiter","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/lizalevin","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900338"},"location":"Baltimore,
+        Maryland, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"6019afaed805ac0001ae4092","enriched_at":null},{"id":"dec45689-4ad3-4f67-ae43-623fbc8899e1","first_name":"Yanina","last_name":"Lukashova","email":null,"phone":null,"title":"Technical
+        Recruiter @Dropbox | Mentor","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/yanina-lukashova","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900341"},"location":"Warsaw,
+        Masovian Voivodeship, Poland","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"5fdf2d258467f9000133c18a","enriched_at":null},{"id":"5f08c812-8140-44d4-ae20-cc69290e0484","first_name":"Aleksander","last_name":"Gis","email":null,"phone":null,"title":"Technical
+        Recruiter","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/alekgis","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900343"},"location":"Gdansk,
+        Pomeranian Voivodeship, Poland","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"54a1ab8174686949e7e36a06","enriched_at":null},{"id":"ba72ab29-a57e-4db0-91d6-6d40fbbb4b99","first_name":"Eleni","last_name":"Anderson","email":null,"phone":null,"title":"Head
+        of Global Technical Recruiting","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/elenianderson","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900346"},"location":"San
+        Francisco, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"60cb5288e383e4000110a097","enriched_at":null},{"id":"4faadaf0-4d09-4a94-8981-0933eb802efd","first_name":"Wiktor","last_name":"Tkaczyk","email":null,"phone":null,"title":"IT
+        Recruiter","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/wiktor-tkaczyk-6a600985","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900349"},"location":"Warsaw,
+        Masovian Voivodeship, Poland","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"63eb7b709e781b0001b2dd19","enriched_at":null},{"id":"954a62c5-9d9d-4bf3-ae93-e3ef325cb471","first_name":"Matt","last_name":"Last","email":null,"phone":null,"title":"Senior
+        Director, Head of Executive Recruiting","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/matt-last","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900351"},"location":"New
+        York, New York, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"6830a89458d0100001dafc31","enriched_at":null},{"id":"b10b4c54-27f0-4f61-952c-0463752080ac","first_name":"Christina","last_name":"Thomas","email":null,"phone":null,"title":"Business
+        Development @ Walmart GoLocal | Driving SaaS & B2B Growth | Lover of Innovation,
+        Strategic Partnerships & Boba Tea","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/christina-thomas-m","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900355"},"location":"Los
+        Angeles, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"5dd088d27014c7000155471d","enriched_at":null},{"id":"65d84a88-6d49-43de-8793-d76af1a9e042","first_name":"Selim","last_name":"Heni","email":null,"phone":null,"title":"Distribution
+        Sales Manager DACH","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/selimheni","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900357"},"location":"Paris,
+        Ile-de-France, France","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"60c850a10bbcfb0001c06df4","enriched_at":null},{"id":"0f8fc9e9-71a9-4df5-b37f-49b53f985cf2","first_name":"Julio","last_name":"Chavez","email":null,"phone":null,"title":"Senior
+        IT Recruiter","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/julioch%c3%a1vezrodriguez","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900360"},"location":"Mexico
+        City, Mexico City, Mexico","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"623d98610e938e00015ee130","enriched_at":null},{"id":"d692e857-7842-44a9-8fd0-8735e925c011","first_name":"Veronica","last_name":"Velasco","email":null,"phone":null,"title":"Senior
+        Technical Recruiting Manager","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/veronicavelasco11","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900363"},"location":"Austin,
+        Texas, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"60e74e7f5a91b2000196e86b","enriched_at":null},{"id":"f7eb1bda-6f6a-4396-9d93-8f107b16440d","first_name":"Behnam","last_name":"Shahbazi","email":null,"phone":null,"title":"Senior
+        Machine Learning Engineer","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/behnam-shahbazi","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900365"},"location":"Santa
+        Clara, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"57e0eda2a6da987d840e4f80","enriched_at":null},{"id":"744984e0-dfd7-4984-b6b8-ca50668f2752","first_name":"Andrew","last_name":"Warr","email":null,"phone":null,"title":"Product
+        Manager","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/andrewwarr","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900368"},"location":"San
+        Francisco, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"60d24e2003e143000179996d","enriched_at":null},{"id":"dec98106-00af-478f-9fca-b7a9ccffac86","first_name":"Matthew","last_name":"Hong","email":null,"phone":null,"title":"Partner
+        Sales Lead, ROA","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/matthew-hong","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900370"},"location":"Singapore,
+        Singapore","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"54a529e77468692abf132282","enriched_at":null},{"id":"e18042d0-8b03-4249-bf82-e67647fba0a2","first_name":"Tina","last_name":"Lee","email":null,"phone":null,"title":"Director,
+        Head of Social Impact & Sustainability","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/tina-lee-8ab957","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900373"},"location":"San
+        Francisco, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"66fa6f601933d30001163050","enriched_at":null},{"id":"3d4b8295-4c7b-4142-bdda-997cd0afc3e3","first_name":"Alexis","last_name":"Riehl","email":null,"phone":null,"title":"Technical
+        Recruiter","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/alexisblackwell","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900376"},"location":"Los
+        Angeles, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"672df1482fcf440001004555","enriched_at":null},{"id":"351d7fb7-54a3-403f-ba4d-b09087de310b","first_name":"Jay","last_name":"Franck","email":null,"phone":null,"title":"Machine
+        Learning Engineer","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/jay-franck","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900378"},"location":"United
+        States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"54c292d674686916392b21aa","enriched_at":null},{"id":"7efc464b-375a-4c36-b19e-63a13c7e15cc","first_name":"Yvonne","last_name":"Clarke","email":null,"phone":null,"title":"Sr.
+        Global HR Business Partner","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/yvonneodonkor","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900381"},"location":"Toronto,
+        Ontario, Canada","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"60c7509aa707e600014e6f2b","enriched_at":null},{"id":"19324a3f-ee9b-44ee-a473-7b7365d676a0","first_name":"Laura","last_name":"Grantham","email":null,"phone":null,"title":"Be
+        Kind, and Kind","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/lauragrantham","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900383"},"location":"San
+        Francisco, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"5f7b05f6298b100001f9e04c","enriched_at":null},{"id":"d588115a-0f84-4582-8c4f-8ced8ccbf01c","first_name":"Yatong","last_name":"Yan","email":null,"phone":null,"title":"Senior
+        Software Engineer","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/yatong-yan","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900385"},"location":"Seattle,
+        Washington, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"65fc24b82e9f62000754c773","enriched_at":null},{"id":"7fc0157e-697d-44a1-8783-05c19bba7d00","first_name":"Josh","last_name":"Haftel","email":null,"phone":null,"title":"Director
+        of Product Management, Business Platform","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/joshhaftel","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900388"},"location":"Seattle,
+        Washington, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"5fc367f03243bc0001af179a","enriched_at":null},{"id":"3fa5832a-0663-4947-a81b-6ec9f9de33ef","first_name":"Jon","last_name":"Howell","email":null,"phone":null,"title":"Brand
+        Experience Design Director","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/itsjonhowell","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900390"},"location":"Laguna
+        Niguel, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"5cca06acf6512530aea11f34","enriched_at":null},{"id":"92108fe9-d2b0-4656-9934-ac4715feda50","first_name":"Stuart","last_name":"Hansell","email":null,"phone":null,"title":"UK
+        Partner Sales Manager","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/stuarthansell","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900393"},"location":"Denmead,
+        England, United Kingdom","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"54a4c48a7468693b8cbee661","enriched_at":null},{"id":"0a616f07-25e3-42a4-a06e-5fa7f1573a43","first_name":"Jesus","last_name":"Diaz","email":null,"phone":null,"title":"Account
+        Manager","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/jesusdiazjr","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900395"},"location":"United
+        States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"54a510da74686934425c1b7a","enriched_at":null},{"id":"613967dd-8a60-4d62-a80d-ed36a8316cbc","first_name":"Danielle","last_name":"Deiparine","email":null,"phone":null,"title":"Emerging
+        Talent Program Manager","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/danielledeiparine","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900397"},"location":"San
+        Diego, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"60da68e64c7a0f0001f1c110","enriched_at":null},{"id":"65184c32-9258-4243-867d-919d86c1e327","first_name":"Kim","last_name":"Rawlings","email":null,"phone":null,"title":"Executive
+        Recruiting Leadership, Sourcing Center of Excellence","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/kimrawlings","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900400"},"location":"Baltimore,
+        Maryland, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"54a303c974686933188dbb4d","enriched_at":null},{"id":"2589b32d-527d-4e16-8c93-30e833c99638","first_name":"Cristina","last_name":"Herrera","email":null,"phone":null,"title":"Enterprise
+        Account Executive | Emerging AI Products - EMEA","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/cpozoherrera","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900403"},"location":"County
+        Dublin, Ireland","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"6698fdc750c50200018c55a1","enriched_at":null},{"id":"b14612e6-c76f-442a-bbd3-d4f27b91b311","first_name":"Jenny","last_name":"Bachi","email":null,"phone":null,"title":"Senior
+        Enterprise Account Manager","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/jenny-mazzarino","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900405"},"location":"Austin,
+        Texas, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"57d42fc4a6da98536ed871e9","enriched_at":null},{"id":"bd2c39e3-0888-4cac-acf0-b2b9fee2a4b5","first_name":"Victor","last_name":"Velastegui","email":null,"phone":null,"title":"Technical
+        Recruiter","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/victor-velastegui","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900408"},"location":"New
+        York, New York, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"5a0ee3efa6da98df86f9a05b","enriched_at":null},{"id":"f4d9f137-5873-4bac-8c40-d51deaf3c4d7","first_name":"Renee","last_name":"Roth","email":null,"phone":null,"title":"Head
+        of Influencer Marketing","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/reneeroth1","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900410"},"location":"Los
+        Angeles, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"6114b24ec809620001fee8b8","enriched_at":null},{"id":"2cd560c0-299f-4c98-9c51-187fd5bb0a3b","first_name":"Chris","last_name":"Neat","email":null,"phone":null,"title":"Engineering
+        Manager","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/chrisneat","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900412"},"location":"Denver,
+        Colorado, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"54a2f29f7468693fdad7cd48","enriched_at":null},{"id":"ecb54f0e-6345-4bb6-a974-094aef23efba","first_name":"Caitlin","last_name":"Murphy","email":null,"phone":null,"title":"Senior
+        Human Resource Business Partner","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/caitlin-murphy-248b2569","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900415"},"location":"Ireland","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"54a3f2877468692abf96711f","enriched_at":null},{"id":"c58fbd19-9009-43e5-8fda-fd5316c53dfd","first_name":"Eric","last_name":"Trickett","email":null,"phone":null,"title":"Vice
+        President Talent Acquisition and Workforce Planning","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/erictrickett","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900417"},"location":"Boston,
+        Massachusetts, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"6107b5f8c85fd70001c28cd3","enriched_at":null},{"id":"8bc10e22-965f-44c2-9d43-50d55f31fcdc","first_name":"Mackenzie","last_name":"Cyr","email":null,"phone":null,"title":"Manager,
+        Talent Acquisition Operations & Coordination","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/mackenziecyr","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900420"},"location":"Baltimore,
+        Maryland, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"55cd7132f3e5bb393f004b3b","enriched_at":null},{"id":"31cfe933-6d77-4e3a-9679-911ce34dd86e","first_name":"Emily","last_name":"Reyes","email":null,"phone":null,"title":"Executive
+        Talent Acquisition Sourcer","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/emilyngerhard","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900422"},"location":"Seattle,
+        Washington, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"54a240a27468693fda96061a","enriched_at":null},{"id":"7141dd3e-210b-4304-b3cd-a00ecf0a9e18","first_name":"Michael","last_name":"Hughes","email":null,"phone":null,"title":"Founding
+        Account Executive - AI Product - Dropbox Dash","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/0818michaelhughes","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900424"},"location":"Albuquerque,
+        New Mexico, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"60ee65c6bcfca20001fac096","enriched_at":null},{"id":"76e63243-fa42-495a-a950-b5207de710df","first_name":"George","last_name":"Baier","email":null,"phone":null,"title":"Senior
+        Director","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/georgebaier","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900427"},"location":"New
+        York, New York, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"55bf020373696473d5da1100","enriched_at":null},{"id":"92da9673-7a9a-43fa-ad27-9e315785e292","first_name":"Michael","last_name":"Wandelmaier","email":null,"phone":null,"title":"Design","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/wandelmaier","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900429"},"location":"Vancouver,
+        British Columbia, Canada","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"610e77a54e37db0001fc8856","enriched_at":null},{"id":"ac3564b5-6c74-4bb7-85df-c1cd51b263b6","first_name":"Adam","last_name":"Zasada","email":null,"phone":null,"title":"Senior
+        Product Manager","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/adag1oeth","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900432"},"location":"Warsaw,
+        Masovian Voivodeship, Poland","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"687542445557330001d49861","enriched_at":null},{"id":"a9fe5742-695e-4c3b-81b6-57c9264bc539","first_name":"David","last_name":"Keogh","email":null,"phone":null,"title":"Senior
+        Director","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/davidkeoghsalesleader","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900434"},"location":"Ireland","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"66975d7b825d66000129eae0","enriched_at":null},{"id":"5177807b-8106-4822-8313-5a74404c1a43","first_name":"Maria","last_name":"Vasquez","email":null,"phone":null,"title":"Global
+        Recruitment Manager, Gtm/g&a","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/maria-vasquez-mgr-ta","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900436"},"location":"San
+        Francisco, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"67a28b4c85aa980001fb4901","enriched_at":null},{"id":"0c36821f-2ecd-4220-80d3-adfbb03cf01a","first_name":"Amy","last_name":"McCracken","email":null,"phone":null,"title":"Business
+        Recruiter","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/amymccracken1","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900439"},"location":"Morgantown,
+        West Virginia, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"54a4f9197468692abf067372","enriched_at":null},{"id":"9e3ce146-1263-4860-b413-23fe75dcd25a","first_name":"Lakshmi","last_name":"Rengarajan","email":null,"phone":null,"title":"Gathering
+        Experience Designer","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/lakshmi-rengarajan-she-her-077b3aa","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900441"},"location":"Chicago,
+        Illinois, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"66560a03e6a57500010575f4","enriched_at":null},{"id":"c98c4c6a-19b6-4f7c-b2f2-2c18dd8d9a03","first_name":"Allison","last_name":"Vendt","email":null,"phone":null,"title":"VP,
+        People Operations & Head of Employee Experience","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/allisonvendt","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900443"},"location":"San
+        Francisco, California, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"67ea3e5dbd578c00010cb321","enriched_at":null},{"id":"183fb5f5-b2dc-4e2a-b6da-4a6646f8bea3","first_name":"Jill","last_name":"Kleppe","email":null,"phone":null,"title":"Partner
+        Sales Manager","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/jillkleppe","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900446"},"location":"Buffalo,
+        New York, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"67c324f93da9390001020802","enriched_at":null},{"id":"d8d8a683-447d-4d2f-95e6-867b3dff7a16","first_name":"Justin","last_name":"McKenna","email":null,"phone":null,"title":"Director
+        - Business Recruiting & Head of Strategic Workforce Planning","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/justinmckenna","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900448"},"location":"Dublin,
+        County Dublin, Ireland","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"54a2a7047468693fda5f2e33","enriched_at":null},{"id":"4783d0b5-0937-4aee-b83a-70524c163492","first_name":"Zain","last_name":"Fuentes","email":null,"phone":null,"title":"Software
+        Engineer II","company_id":"941b24ac-1903-4757-a833-a14341de8c19","linkedin_url":"http://www.linkedin.com/in/zeyf","source":"apollo","source_metadata":{"searched_at":"2025-12-02T00:59:43.900451"},"location":"Miami,
+        Florida, United States","bio":null,"notes":null,"created_at":"2025-12-01T19:59:43.902841","updated_at":"2025-12-01T19:59:43.902841","apollo_person_id":"63b303c454b33700017ac484","enriched_at":null}],"count":50,"source":"apollo"}}'
+    headers:
+      content-length:
+      - '28553'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:59:35 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"status":"researching","notes":"Found via E2E test: Sergey Enin"}'
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '66'
+      content-type:
+      - application/json
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/contacts/8881fa85-96f5-45fa-af5d-c35e75c82f14/track
+  response:
+    body:
+      string: '{"status":"success","message":"Contact tracked successfully","data":{"user_id":"28e122d7-0052-46f5-86c6-cfc81f260dc1","contact_id":"8881fa85-96f5-45fa-af5d-c35e75c82f14","status":"researching","last_contact_date":null,"next_followup_date":null,"notes":"Found
+        via E2E test: Sergey Enin","created_at":"2025-12-01T19:59:44.064698","updated_at":"2025-12-01T19:59:44.064698"}}'
+    headers:
+      content-length:
+      - '371'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:59:43 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: GET
+    uri: http://localhost:8001/api/contacts/tracked/list
+  response:
+    body:
+      string: '{"status":"success","data":[{"user_id":"28e122d7-0052-46f5-86c6-cfc81f260dc1","contact_id":"8881fa85-96f5-45fa-af5d-c35e75c82f14","status":"researching","last_contact_date":null,"next_followup_date":null,"notes":"Found
+        via E2E test: Sergey Enin","created_at":"2025-12-01T19:59:44.064698","updated_at":"2025-12-01T19:59:44.064698"},{"user_id":"28e122d7-0052-46f5-86c6-cfc81f260dc1","contact_id":"0146ae45-6ead-4fc5-86b8-de155201d1bf","status":"outreach_sent","last_contact_date":null,"next_followup_date":null,"notes":"Sent
+        initial email","created_at":"2025-12-01T19:36:30.566715","updated_at":"2025-12-01T19:38:21.257762"},{"user_id":"28e122d7-0052-46f5-86c6-cfc81f260dc1","contact_id":"abe2f409-e447-4ffa-9b49-6137c9ad6466","status":"researching","last_contact_date":null,"next_followup_date":null,"notes":"Found
+        via Apollo search","created_at":"2025-12-01T19:36:30.346825","updated_at":"2025-12-01T19:38:21.051249"}]}'
+    headers:
+      content-length:
+      - '919'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:59:43 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"status":"outreach_sent","notes":"Sent initial LinkedIn message"}'
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '66'
+      content-type:
+      - application/json
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: PUT
+    uri: http://localhost:8001/api/contacts/8881fa85-96f5-45fa-af5d-c35e75c82f14/track
+  response:
+    body:
+      string: '{"status":"success","message":"Contact tracking updated successfully","data":{"user_id":"28e122d7-0052-46f5-86c6-cfc81f260dc1","contact_id":"8881fa85-96f5-45fa-af5d-c35e75c82f14","status":"outreach_sent","last_contact_date":null,"next_followup_date":null,"notes":"Sent
+        initial LinkedIn message","created_at":"2025-12-01T19:59:44.064698","updated_at":"2025-12-01T19:59:44.067085"}}'
+    headers:
+      content-length:
+      - '380'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:59:43 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: GET
+    uri: http://localhost:8001/api/contacts/tracked/list?status=outreach_sent
+  response:
+    body:
+      string: '{"status":"success","data":[{"user_id":"28e122d7-0052-46f5-86c6-cfc81f260dc1","contact_id":"8881fa85-96f5-45fa-af5d-c35e75c82f14","status":"outreach_sent","last_contact_date":null,"next_followup_date":null,"notes":"Sent
+        initial LinkedIn message","created_at":"2025-12-01T19:59:44.064698","updated_at":"2025-12-01T19:59:44.067085"},{"user_id":"28e122d7-0052-46f5-86c6-cfc81f260dc1","contact_id":"0146ae45-6ead-4fc5-86b8-de155201d1bf","status":"outreach_sent","last_contact_date":null,"next_followup_date":null,"notes":"Sent
+        initial email","created_at":"2025-12-01T19:36:30.566715","updated_at":"2025-12-01T19:38:21.257762"}]}'
+    headers:
+      content-length:
+      - '624'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:59:43 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: DELETE
+    uri: http://localhost:8001/api/contacts/8881fa85-96f5-45fa-af5d-c35e75c82f14/track
+  response:
+    body:
+      string: '{"status":"success","message":"Contact untracked successfully"}'
+    headers:
+      content-length:
+      - '63'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:59:43 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: GET
+    uri: http://localhost:8001/api/contacts/tracked/list
+  response:
+    body:
+      string: '{"status":"success","data":[{"user_id":"28e122d7-0052-46f5-86c6-cfc81f260dc1","contact_id":"0146ae45-6ead-4fc5-86b8-de155201d1bf","status":"outreach_sent","last_contact_date":null,"next_followup_date":null,"notes":"Sent
+        initial email","created_at":"2025-12-01T19:36:30.566715","updated_at":"2025-12-01T19:38:21.257762"},{"user_id":"28e122d7-0052-46f5-86c6-cfc81f260dc1","contact_id":"abe2f409-e447-4ffa-9b49-6137c9ad6466","status":"researching","last_contact_date":null,"next_followup_date":null,"notes":"Found
+        via Apollo search","created_at":"2025-12-01T19:36:30.346825","updated_at":"2025-12-01T19:38:21.051249"}]}'
+    headers:
+      content-length:
+      - '616'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:59:43 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+version: 1

@@ -1,0 +1,98 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/search?query=Stripe&limit=5
+  response:
+    body:
+      string: '{"status":"success","data":[{"id":"83fa7ea8-a774-4b89-9c8d-7d97e84c378b","name":"Stripe","website":"http://www.stripe.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/69294243d385a00001e5f01f/picture","description":"Stripe,
+        Inc. is a prominent financial technology company founded in 2010 by brothers
+        John and Patrick Collison. Based in San Francisco, California, with a significant
+        presence in Dublin, Ireland, Stripe focuses on providing online payment processing
+        software and financial infrastructure for internet businesses around the world.\n\nThe
+        company offers a wide range of services, including payment processing that
+        supports multiple payment methods and currencies, as well as Stripe Connect
+        for facilitating payments in marketplaces. Stripe also features Radar, a machine
+        learning-based fraud detection system, and Atlas, which helps entrepreneurs
+        easily start businesses. Additional offerings include corporate cards, back-office
+        financial tools, and pilot programs for cryptocurrency payments. Stripe serves
+        millions of customers, including notable names like Google, Facebook, and
+        Amazon, and has formed strategic partnerships to enhance its services. \n\nStripe
+        is known for its culture of rigorous thinking and bold risk-taking, contributing
+        to its rapid growth and strong reputation in the financial technology sector.","industry":"information
+        technology & services","company_size":"8500","location":"South San Francisco,
+        California, United States","domain":"stripe.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"5d0a0fbff6512580bf33a120","revenue":null,"funding_stage":null,"funding_total":9518159791,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:32:18.100069","created_at":"2025-12-01T19:32:18.098359","updated_at":"2025-12-01T19:32:18.100164","source":"local"}]}'
+    headers:
+      content-length:
+      - '1927'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:37:28 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/search?query=Stripe&limit=5
+  response:
+    body:
+      string: '{"status":"success","data":[{"id":"83fa7ea8-a774-4b89-9c8d-7d97e84c378b","name":"Stripe","website":"http://www.stripe.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/69294243d385a00001e5f01f/picture","description":"Stripe,
+        Inc. is a prominent financial technology company founded in 2010 by brothers
+        John and Patrick Collison. Based in San Francisco, California, with a significant
+        presence in Dublin, Ireland, Stripe focuses on providing online payment processing
+        software and financial infrastructure for internet businesses around the world.\n\nThe
+        company offers a wide range of services, including payment processing that
+        supports multiple payment methods and currencies, as well as Stripe Connect
+        for facilitating payments in marketplaces. Stripe also features Radar, a machine
+        learning-based fraud detection system, and Atlas, which helps entrepreneurs
+        easily start businesses. Additional offerings include corporate cards, back-office
+        financial tools, and pilot programs for cryptocurrency payments. Stripe serves
+        millions of customers, including notable names like Google, Facebook, and
+        Amazon, and has formed strategic partnerships to enhance its services. \n\nStripe
+        is known for its culture of rigorous thinking and bold risk-taking, contributing
+        to its rapid growth and strong reputation in the financial technology sector.","industry":"information
+        technology & services","company_size":"8500","location":"South San Francisco,
+        California, United States","domain":"stripe.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"5d0a0fbff6512580bf33a120","revenue":null,"funding_stage":null,"funding_total":9518159791,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:32:18.100069","created_at":"2025-12-01T19:32:18.098359","updated_at":"2025-12-01T19:32:18.100164","source":"local"}]}'
+    headers:
+      content-length:
+      - '1927'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:38:18 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+version: 1

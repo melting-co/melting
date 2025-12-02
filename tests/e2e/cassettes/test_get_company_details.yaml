@@ -1,0 +1,128 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/search?query=OpenAI&limit=5
+  response:
+    body:
+      string: '{"status":"success","data":[{"apollo_id":"5a9cc68aa6da98d95ff67048","name":"OpenAI","domain":"openai.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692daa2e9cf0cf00012a9255/picture","source":"apollo"},{"apollo_id":"6727d98fed6bc200018cbcd2","name":"OpenAI
+        GenAI","domain":"openairesearch.org","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/63edac0a998f12000100b12d/picture","source":"apollo"},{"apollo_id":"5a9f1b60a6da98d946754e13","name":"OpenAI","domain":"openai.co.th","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/641e8bec36a3f4000133d7db/picture","source":"apollo"},{"apollo_id":"5bdb1dc41dc2722023366901","name":"Rockset
+        (acquired by OpenAI)","domain":"rockset.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/691f2700dad1720001c889c7/picture","source":"apollo"}]}'
+    headers:
+      content-length:
+      - '1212'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:18:15 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"apollo_id":"5a9cc68aa6da98d95ff67048","domain":"openai.com"}'
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '62'
+      content-type:
+      - application/json
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/apollo/select
+  response:
+    body:
+      string: '{"status":"success","data":{"id":"389f7157-d132-4fcb-846d-0ea7eb126cbf","name":"OpenAI","website":"http://www.openai.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692daa2e9cf0cf00012a9255/picture","description":"OpenAI
+        is a private research organization founded in December 2015 by notable technologists
+        and entrepreneurs, including Sam Altman and Elon Musk. Based in San Francisco,
+        its mission is to develop artificial general intelligence (AGI) that is safe
+        and beneficial for humanity. Initially established as a nonprofit, OpenAI
+        has a commitment from founders and investors to advance AI research openly.\n\nThe
+        organization is known for its significant contributions to AI, including the
+        development of advanced models like GPT-3, Codex, and DALL-E. In late 2022,
+        it launched ChatGPT, a conversational AI application that quickly gained over
+        100 million users, followed by the introduction of GPT-4, which can understand
+        text, images, and voice. OpenAI provides API access to its language models,
+        subscription services like ChatGPT Plus, and developer tools for integrating
+        AI into applications. The company emphasizes safety, transparency, and collaboration
+        in its research and product offerings.","industry":"research","company_size":"10000","location":"San
+        Francisco, California, United States","domain":"openai.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"5a9cc68aa6da98d95ff67048","revenue":null,"funding_stage":null,"funding_total":163500000000,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:18:17.401014","created_at":"2025-12-01T19:18:17.399073","updated_at":"2025-12-01T19:18:17.401223","source":"local"}}'
+    headers:
+      content-length:
+      - '1767'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:18:15 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: GET
+    uri: http://localhost:8001/api/companies/389f7157-d132-4fcb-846d-0ea7eb126cbf
+  response:
+    body:
+      string: '{"status":"success","data":{"id":"389f7157-d132-4fcb-846d-0ea7eb126cbf","name":"OpenAI","website":"http://www.openai.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692daa2e9cf0cf00012a9255/picture","description":"OpenAI
+        is a private research organization founded in December 2015 by notable technologists
+        and entrepreneurs, including Sam Altman and Elon Musk. Based in San Francisco,
+        its mission is to develop artificial general intelligence (AGI) that is safe
+        and beneficial for humanity. Initially established as a nonprofit, OpenAI
+        has a commitment from founders and investors to advance AI research openly.\n\nThe
+        organization is known for its significant contributions to AI, including the
+        development of advanced models like GPT-3, Codex, and DALL-E. In late 2022,
+        it launched ChatGPT, a conversational AI application that quickly gained over
+        100 million users, followed by the introduction of GPT-4, which can understand
+        text, images, and voice. OpenAI provides API access to its language models,
+        subscription services like ChatGPT Plus, and developer tools for integrating
+        AI into applications. The company emphasizes safety, transparency, and collaboration
+        in its research and product offerings.","industry":"research","company_size":"10000","location":"San
+        Francisco, California, United States","domain":"openai.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"5a9cc68aa6da98d95ff67048","revenue":null,"funding_stage":null,"funding_total":163500000000,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:18:17.401014","created_at":"2025-12-01T19:18:17.399073","updated_at":"2025-12-01T19:18:17.401223","jobs":[],"contacts":[]}}'
+    headers:
+      content-length:
+      - '1774'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:18:17 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+version: 1

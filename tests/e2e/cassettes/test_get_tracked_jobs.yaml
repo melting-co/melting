@@ -1,0 +1,149 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/search?query=Meta&limit=5
+  response:
+    body:
+      string: '{"status":"success","data":[{"apollo_id":"559226da736964191e149b00","name":"Meta","domain":"meta.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692b4d2f623e400001d7f47a/picture","source":"apollo"},{"apollo_id":"5f49e69ce3db980001fcf484","name":"Meta","domain":"meta.com.br","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/6928aef597930200017996af/picture","source":"apollo"},{"apollo_id":"68a9a99062e6870011ec68f9","name":"PrimeX
+        Meta","domain":"primexmeta.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/69283ed131e0ac000170d799/picture","source":"apollo"},{"apollo_id":"5da5252b313a32000126b3c4","name":"Meta
+        Oil & Gas","domain":"oilandgasmeta.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/69204787c628810001f7fe78/picture","source":"apollo"}]}'
+    headers:
+      content-length:
+      - '1192'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:51:08 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"apollo_id":"559226da736964191e149b00","domain":"meta.com"}'
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '60'
+      content-type:
+      - application/json
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/apollo/select
+  response:
+    body:
+      string: '{"status":"success","data":{"id":"21b44971-14c9-40e7-a2e1-23ee2cec144b","name":"Meta","website":"http://www.meta.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692b4d2f623e400001d7f47a/picture","description":"Meta,
+        formerly known as Facebook, is a prominent global technology company that
+        specializes in social media, digital services, and virtual reality experiences.
+        Founded in 2004 by Mark Zuckerberg and his Harvard roommates, Meta has grown
+        to become the largest social media platform, boasting over 3 billion monthly
+        active users. Its core products include Facebook, Instagram, WhatsApp, and
+        Oculus VR, each offering unique features for connecting and communicating.\n\nThe
+        company rebranded to Meta in 2021 to emphasize its focus on building the metaverse,
+        a virtual shared space for real-time interaction through virtual and augmented
+        reality technologies. Meta aims to create an interconnected online environment
+        that allows seamless movement of digital assets and personalized interactions.
+        Additionally, Meta provides business tools such as advertising platforms and
+        e-commerce solutions to help companies engage with customers effectively.
+        With headquarters in Menlo Park, California, Meta employs over 100,000 people
+        worldwide.","industry":"information technology & services","company_size":"146000","location":"Menlo
+        Park, California, United States","domain":"meta.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"559226da736964191e149b00","revenue":null,"funding_stage":null,"funding_total":null,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:51:10.027994","created_at":"2025-12-01T19:51:10.026151","updated_at":"2025-12-01T19:51:10.028147","source":"local"}}'
+    headers:
+      content-length:
+      - '1816'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:51:09 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/21b44971-14c9-40e7-a2e1-23ee2cec144b/find-jobs
+  response:
+    body:
+      string: '{"status":"success","message":"No supported job board found. This company
+        does not use Greenhouse, Lever, or Ashby.","data":{"jobs":[],"count":0,"source":"none"}}'
+    headers:
+      content-length:
+      - '162'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:51:09 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: GET
+    uri: http://localhost:8001/api/jobs/tracked/list
+  response:
+    body:
+      string: '{"status":"success","data":[{"user_id":"28e122d7-0052-46f5-86c6-cfc81f260dc1","job_id":"c5d17a8a-fa18-4ffa-9b99-602f760ab393","status":"interested","applied_at":null,"notes":"Found
+        via E2E test","created_at":"2025-12-01T19:51:09.119524","updated_at":"2025-12-01T19:51:09.119524"}]}'
+    headers:
+      content-length:
+      - '281'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:51:18 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+version: 1

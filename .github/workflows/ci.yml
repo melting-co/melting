@@ -157,6 +157,7 @@ jobs:
           ENVIRONMENT: test
           APOLLO_API_KEY: test-apollo-key
           OPENAI_API_KEY: test-openai-key
+          TOKEN_ENCRYPTION_KEY: dGVzdC1lbmNyeXB0aW9uLWtleS0zMi1ieXRlcyE=
           VCR_RECORD_MODE: once
           DISABLE_RATE_LIMIT: true
           TEST_BASE_URL: http://localhost:8001

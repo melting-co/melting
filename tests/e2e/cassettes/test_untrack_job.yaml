@@ -1,0 +1,117 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/search?query=Amazon&limit=5
+  response:
+    body:
+      string: '{"status":"success","data":[{"apollo_id":"5f2a39cb77a7440112460cf5","name":"Amazon","domain":"amazon.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/69290a3f979302000179d72d/picture","source":"apollo"},{"apollo_id":"5f47efc3844fa30001f8644c","name":"Prime
+        Video & Amazon MGM Studios","domain":"amazonmgmstudios.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/6928f3ae979302000179c7b2/picture","source":"apollo"}]}'
+    headers:
+      content-length:
+      - '637'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:51:24 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"apollo_id":"5f2a39cb77a7440112460cf5","domain":"amazon.com"}'
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '62'
+      content-type:
+      - application/json
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/apollo/select
+  response:
+    body:
+      string: '{"status":"success","data":{"id":"e1cffcd7-5f53-4178-b3d2-bbe10763f779","name":"Amazon","website":"http://www.amazon.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/69290a3f979302000179d72d/picture","description":"Amazon
+        is a multinational technology company founded by Jeff Bezos in 1994, originally
+        starting as an online bookstore. It has grown into one of the largest e-commerce
+        platforms globally, offering a wide range of products including electronics,
+        apparel, home goods, and more. Headquartered near Seattle, Amazon has a market
+        capitalization exceeding $1 trillion as of 2023.\n\nThe company operates a
+        vast online marketplace that serves consumers worldwide and supports third-party
+        sellers through its Fulfillment by Amazon program. Amazon Web Services (AWS)
+        provides cloud computing solutions, including data storage and computing power,
+        establishing Amazon as a leader in cloud infrastructure. Additionally, Amazon
+        offers digital streaming services like Amazon Music and Amazon Video, and
+        develops consumer electronics such as the Kindle and Alexa. With an extensive
+        logistics network, Amazon optimizes delivery speed and inventory management,
+        catering to a diverse customer base that includes individual consumers, small
+        businesses, and large enterprises.","industry":"information technology & services","company_size":"1560000","location":"Seattle,
+        Washington, United States","domain":"amazon.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"5f2a39cb77a7440112460cf5","revenue":null,"funding_stage":null,"funding_total":null,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:51:24.899329","created_at":"2025-12-01T19:51:24.895569","updated_at":"2025-12-01T19:51:24.899447","source":"local"}}'
+    headers:
+      content-length:
+      - '1845'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:51:24 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/e1cffcd7-5f53-4178-b3d2-bbe10763f779/find-jobs
+  response:
+    body:
+      string: '{"status":"success","message":"No supported job board found. This company
+        does not use Greenhouse, Lever, or Ashby.","data":{"jobs":[],"count":0,"source":"none"}}'
+    headers:
+      content-length:
+      - '162'
+      content-type:
+      - application/json
+      date:
+      - Tue, 02 Dec 2025 00:51:24 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+version: 1

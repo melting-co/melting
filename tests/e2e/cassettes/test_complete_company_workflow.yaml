@@ -1,0 +1,262 @@
+interactions:
+- request:
+    body: '{"name":"Anthropic_1763759550143","website":"https://anthropic.com","domain":"anthropic.com"}'
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '93'
+      content-type:
+      - application/json
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies
+  response:
+    body:
+      string: '{"status":"success","message":"Company created successfully","data":{"id":"ec7bc950-7b88-40b1-9a27-5c151d933ad2","name":"Anthropic_1763759550143","website":"https://anthropic.com","career_page_url":null,"logo_s3_key":null,"description":null,"industry":null,"company_size":null,"location":null,"domain":"anthropic.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":null,"revenue":null,"funding_stage":null,"funding_total":null,"phone":null,"technologies":[],"enriched_at":null,"created_at":"2025-11-21T16:12:30.146313","updated_at":"2025-11-21T16:12:30.146313"}}'
+    headers:
+      content-length:
+      - '629'
+      content-type:
+      - application/json
+      date:
+      - Fri, 21 Nov 2025 21:12:28 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/ec7bc950-7b88-40b1-9a27-5c151d933ad2/enrich-apollo
+  response:
+    body:
+      string: '{"status":"success","message":"Company enriched with Apollo data","data":{"id":"ec7bc950-7b88-40b1-9a27-5c151d933ad2","name":"Anthropic_1763759550143","website":"https://anthropic.com","career_page_url":null,"logo_s3_key":null,"description":null,"industry":"research","company_size":"3000","location":"Cambridge,
+        Massachusetts, United States","domain":"anthropic.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"60b50b73a2cb6800f59961c4","revenue":null,"funding_stage":null,"funding_total":31554000000,"phone":null,"technologies":[],"enriched_at":"2025-11-21T16:12:30.347738","created_at":"2025-11-21T16:12:30.146313","updated_at":"2025-11-21T16:12:30.347857"}}'
+    headers:
+      content-length:
+      - '732'
+      content-type:
+      - application/json
+      date:
+      - Fri, 21 Nov 2025 21:12:28 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/ec7bc950-7b88-40b1-9a27-5c151d933ad2/fetch-apollo-jobs
+  response:
+    body:
+      string: '{"status":"success","message":"Fetched 0 jobs from Apollo","data":[]}'
+    headers:
+      content-length:
+      - '69'
+      content-type:
+      - application/json
+      date:
+      - Fri, 21 Nov 2025 21:12:30 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: GET
+    uri: http://localhost:8001/api/companies/ec7bc950-7b88-40b1-9a27-5c151d933ad2
+  response:
+    body:
+      string: '{"status":"success","data":{"id":"ec7bc950-7b88-40b1-9a27-5c151d933ad2","name":"Anthropic_1763759550143","website":"https://anthropic.com","career_page_url":null,"logo_s3_key":null,"description":null,"industry":"research","company_size":"3000","location":"Cambridge,
+        Massachusetts, United States","domain":"anthropic.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"60b50b73a2cb6800f59961c4","revenue":null,"funding_stage":null,"funding_total":31554000000,"phone":null,"technologies":[],"enriched_at":"2025-11-21T16:12:30.347738","created_at":"2025-11-21T16:12:30.146313","updated_at":"2025-11-21T16:12:30.347857"}}'
+    headers:
+      content-length:
+      - '686'
+      content-type:
+      - application/json
+      date:
+      - Fri, 21 Nov 2025 21:12:30 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"name":"Anthropic_1763847663827","website":"https://anthropic.com","domain":"anthropic.com"}'
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '93'
+      content-type:
+      - application/json
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies
+  response:
+    body:
+      string: '{"status":"success","message":"Company created successfully","data":{"id":"0e230ab8-6afe-4916-8dc7-563224069c04","name":"Anthropic_1763847663827","website":"https://anthropic.com","career_page_url":null,"logo_s3_key":null,"description":null,"industry":null,"company_size":null,"location":null,"domain":"anthropic.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":null,"revenue":null,"funding_stage":null,"funding_total":null,"phone":null,"technologies":[],"enriched_at":null,"created_at":"2025-11-22T16:41:03.829680","updated_at":"2025-11-22T16:41:03.829680"}}'
+    headers:
+      content-length:
+      - '629'
+      content-type:
+      - application/json
+      date:
+      - Sat, 22 Nov 2025 21:41:03 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/0e230ab8-6afe-4916-8dc7-563224069c04/enrich-apollo
+  response:
+    body:
+      string: '{"status":"success","message":"Company enriched with Apollo data","data":{"id":"0e230ab8-6afe-4916-8dc7-563224069c04","name":"Anthropic_1763847663827","website":"https://anthropic.com","career_page_url":null,"logo_s3_key":null,"description":null,"industry":"research","company_size":"3000","location":"Cambridge,
+        Massachusetts, United States","domain":"anthropic.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"60b50b73a2cb6800f59961c4","revenue":null,"funding_stage":null,"funding_total":31554000000,"phone":null,"technologies":[],"enriched_at":"2025-11-22T16:41:04.070568","created_at":"2025-11-22T16:41:03.829680","updated_at":"2025-11-22T16:41:04.070708"}}'
+    headers:
+      content-length:
+      - '732'
+      content-type:
+      - application/json
+      date:
+      - Sat, 22 Nov 2025 21:41:03 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '0'
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: POST
+    uri: http://localhost:8001/api/companies/0e230ab8-6afe-4916-8dc7-563224069c04/fetch-apollo-jobs
+  response:
+    body:
+      string: '{"status":"success","message":"Fetched 0 jobs from Apollo","data":[]}'
+    headers:
+      content-length:
+      - '69'
+      content-type:
+      - application/json
+      date:
+      - Sat, 22 Nov 2025 21:41:03 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      accept:
+      - '*/*'
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      host:
+      - localhost:8001
+      user-agent:
+      - python-httpx/0.28.1
+    method: GET
+    uri: http://localhost:8001/api/companies/0e230ab8-6afe-4916-8dc7-563224069c04
+  response:
+    body:
+      string: '{"status":"success","data":{"id":"0e230ab8-6afe-4916-8dc7-563224069c04","name":"Anthropic_1763847663827","website":"https://anthropic.com","career_page_url":null,"logo_s3_key":null,"description":null,"industry":"research","company_size":"3000","location":"Cambridge,
+        Massachusetts, United States","domain":"anthropic.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"60b50b73a2cb6800f59961c4","revenue":null,"funding_stage":null,"funding_total":31554000000,"phone":null,"technologies":[],"enriched_at":"2025-11-22T16:41:04.070568","created_at":"2025-11-22T16:41:03.829680","updated_at":"2025-11-22T16:41:04.070708"}}'
+    headers:
+      content-length:
+      - '686'
+      content-type:
+      - application/json
+      date:
+      - Sat, 22 Nov 2025 21:41:04 GMT
+      server:
+      - uvicorn
+    status:
+      code: 200
+      message: OK
+version: 1
