@@ -14,7 +14,6 @@ import jwt
 from fastapi.security import HTTPBearer
 
 from melting.core.auth.auth_config import get_jwt_secret
-from melting.core.auth.request_context import RequestContext
 from melting.core.auth.request_context_cache import get_request_context_cache
 from melting.core.common.logging import app_logger
 from melting.core.dao.models import User
