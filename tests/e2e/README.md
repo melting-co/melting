@@ -327,7 +327,7 @@ You immediately see:
 - Whether it passed or failed
 - How long it took
 
-See [Testing Guide](../../docs/testing_guide.md#debugging-failed-tests) for more debugging scenarios.
+See [Testing Guide](../../guides/testing_guide.md#debugging-failed-tests) for more debugging scenarios.
 
 ## Migration Guide
 

@@ -4,6 +4,21 @@ You are an expert senior engineer working on Melting.io, a job search automation
 
 ---
 
+## Guides Map
+
+Detailed implementation guides are in `guides/`. Reference these when working on specific tasks:
+
+| Guide | When to Use |
+|-------|-------------|
+| [dao_guide.md](guides/dao_guide.md) | Writing database operations, creating new DAOs |
+| [api_endpoints_guide.md](guides/api_endpoints_guide.md) | Creating FastAPI routes, HTTP handling |
+| [agent_tools_guide.md](guides/agent_tools_guide.md) | Building LangChain agent tools |
+| [exception_handling_guide.md](guides/exception_handling_guide.md) | Error handling, which exception to use |
+| [api_response_conventions.md](guides/api_response_conventions.md) | Response formats, status codes |
+| [testing_guide.md](guides/testing_guide.md) | Writing and running tests |
+
+---
+
 ## CRITICAL CODING PRINCIPLES - READ FIRST
 
 ### VERIFY BEFORE CODING - PREVENT ERRORS
@@ -27,8 +42,6 @@ Common mistakes to avoid:
 - **Let code fail fast with clear errors instead of silently falling back**
 - **Do NOT handle multiple formats or variations unless specifically asked**
 - **Do NOT add default values to mask errors**
-- **If a required configuration value is missing, throw a ValidationException - do NOT provide a default**
-
 - **If a required configuration value is missing, throw a ValidationException - do NOT provide a default**
 - Example: If expecting a full URL, do NOT also handle owner/repo format as a fallback
 - Example: If a config field is missing, do NOT provide a default - let it error
@@ -225,7 +238,7 @@ except Exception as e:
    - **Prefix in router file**: `jobs.router` and `companies.router` define their own prefixes (`/api/jobs`, `/api/companies`)
 3. The full path is: `main.py prefix` + `router prefix` + `route_path`
 4. Example: If `auth.py` has `@router.post("/login")` + main.py mounts at `/api/auth` = `/api/auth/login`
-   - `jobs.py` has `router = APIRouter(prefix="/api/jobs")` + `@router.get("/{job_id}")` , the full path is `/api/mapper/mappings/{table}`
+   - `jobs.py` has `router = APIRouter(prefix="/api/jobs")` + `@router.get("/{job_id}")` = `/api/jobs/{job_id}`
 5. **Never assume** - always verify both the router definition AND the mount point in main.py
 
 ## Tool Response Convention - REQUIRED FOR ALL TOOLS
@@ -433,24 +446,24 @@ async def get_job(id: str):
 
 ### File System Layout
 
-### Root Directory Structure
 ```
 src/melting/
 ├── core/
-│   ├── jobs/                # 🎯 Jobs domain
-│   │   ├── __init__.py
+│   ├── jobs/                  # Job search & management
 │   │   └── job_manager.py
 │   │
-│   ├── companies/           # 🏢 Companies domain
-│   │   ├── __init__.py
+│   ├── companies/             # Company enrichment & tracking
 │   │   └── company_manager.py
 │   │
-│   ├── scraping/            # 🔍 Job board scraping
-│   │   ├── __init__.py
+│   ├── contacts/              # Contact discovery (Apollo)
+│   │   └── contact_manager.py
+│   │
+│   ├── messages/              # Email templates & outreach
+│   │
+│   ├── scraping/              # Job board scraping
 │   │   └── scraping_manager.py
 │   │
-│   ├── auth/                # 🔐 Authentication & authorization
-│   │   ├── __init__.py
+│   ├── auth/                  # Authentication & authorization
 │   │   ├── auth_manager.py
 │   │   ├── auth_middleware.py
 │   │   ├── auth_config.py
@@ -460,137 +473,129 @@ src/melting/
 │   │   ├── request_context_cache.py
 │   │   └── session_utils.py
 │   │
-│   ├── dao/                 # 💾 Centralized data access layer
-│   │   ├── __init__.py
+│   ├── security/              # Security utilities
+│   │   └── llm_sanitizer.py   # Sanitize LLM outputs
+│   │
+│   ├── dao/                   # Centralized data access layer
 │   │   ├── base_dao.py
 │   │   ├── jobs_dao.py
 │   │   ├── companies_dao.py
+│   │   ├── contacts_dao.py
 │   │   ├── users_dao.py
+│   │   ├── messages_dao.py
+│   │   ├── templates_dao.py
 │   │   ├── notifications_dao.py
 │   │   ├── scraping_queue_dao.py
+│   │   ├── apollo_usage_dao.py
+│   │   ├── dashboard_dao.py
+│   │   ├── agent_conversations_dao.py
+│   │   ├── user_relations_dao.py
 │   │   └── models.py
 │   │
-│   ├── common/              # 🔧 Shared utilities
-│   │   ├── __init__.py
+│   ├── common/                # Shared utilities
 │   │   ├── database.py
 │   │   ├── logging.py
 │   │   ├── pool_manager.py
 │   │   ├── thread_pool.py
 │   │   ├── datetime_utils.py
 │   │   ├── jsonb_utils.py
+│   │   ├── encryption.py
 │   │   └── singleton_validator.py
 │   │
-│   ├── utils/               # 🛠️ Domain utilities
+│   ├── utils/                 # Domain utilities
 │   │   ├── domain_finder.py
-│   │   └── job_board_discovery.py
+│   │   ├── job_board_discovery.py
+│   │   └── resume_parser.py
 │   │
-│   ├── contacts/            # 👥 (Planned - not yet implemented)
-│   ├── messages/            # ✉️ (Planned - not yet implemented)
-│   ├── tracking/            # 📊 (Planned - not yet implemented)
-│   ├── rate_limiting/       # ⏱️ (Planned - not yet implemented)
-│   ├── users/               # 👤 (Planned - not yet implemented)
+│   ├── exceptions.py          # Custom exception classes
+│   ├── response_handler.py    # API response formatting
+│   ├── service_factory.py     # Dependency injection
 │   │
-│   ├── exceptions.py        # ❌ Custom exception classes
-│   ├── response_handler.py  # 📤 API response formatting
-│   └── service_factory.py   # 🏭 Dependency injection
+│   │ # Domain managers (not in subdirectories)
+│   ├── user_manager.py        # User profile & settings
+│   ├── message_manager.py     # Email drafting & sending
+│   ├── tracking_manager.py    # Application tracking
+│   ├── dashboard_manager.py   # Dashboard aggregations
+│   ├── document_manager.py    # Resume/document handling
+│   ├── apollo_credit_tracker.py  # Apollo API credit management
+│   └── global_rate_limiter.py    # API rate limiting
 │
-├── connectors/              # 🌐 External API clients
-│   ├── __init__.py
-│   ├── apollo_client.py
-│   ├── greenhouse_client.py
-│   ├── lever_client.py
-│   ├── ashby_client.py
-│   └── openai_client.py
+├── agents/                    # LangChain AI agents
+│   ├── agent_base.py          # Base agent class
+│   ├── agent_prompt.py        # Prompt templates
+│   ├── company_expert_agent.py   # Company research agent
+│   ├── company_expert_tools.py   # Tools for company agent
+│   ├── conversation_manager.py   # Agent conversation state
+│   └── tool_approval.py       # Tool execution approval
+│
+├── connectors/                # External API clients
+│   ├── apollo_client.py       # Apollo.io API
+│   ├── openai_client.py       # OpenAI API
+│   ├── gmail_client.py        # Gmail API
+│   ├── greenhouse_client.py   # Greenhouse job boards
+│   ├── lever_client.py        # Lever job boards
+│   └── ashby_client.py        # Ashby job boards
 │
 ├── api/
-│   ├── routes/              # 🛣️ API endpoints
-│   │   ├── __init__.py
-│   │   ├── auth.py
-│   │   ├── jobs.py
-│   │   └── companies.py
+│   ├── routes/                # FastAPI endpoints
+│   │   ├── auth.py            # Authentication
+│   │   ├── jobs.py            # Job operations
+│   │   ├── companies.py       # Company operations
+│   │   ├── contacts.py        # Contact discovery
+│   │   ├── messages.py        # Email/messaging
+│   │   ├── users.py           # User management
+│   │   ├── dashboard.py       # Dashboard data
+│   │   ├── gmail.py           # Gmail OAuth & operations
+│   │   ├── company_expert.py  # AI agent endpoints
+│   │   └── frontend.py        # Frontend support
 │   │
 │   └── servers/
-│       └── main.py          # 🚀 FastAPI application
+│       └── main.py            # FastAPI application
 │
 └── __init__.py
 ```
 
 **Key Architecture Notes:**
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
-- **Domain Managers**: Each domain has its own manager in its directory
+- **Domain Managers**: Some in subdirectories (`jobs/`, `companies/`, etc.), others at `core/` root
+- **Agents**: LangChain agents in `agents/` with tools and conversation management
 - **External Clients**: Job board and API clients are in `connectors/`
-- **Planned Domains**: Several domains exist as placeholders for future development
 
 ## Testing Strategy
 
-**Important**: Tests use a separate database (`melting_test`) from development (`melting_db`). This ensures tests never affect development data. Run `./scripts/setup_test_database.sh` to create the test database.
+**Important**: Tests use a separate database (`melting_test`) from development (`melting_db`). Run `./scripts/setup_test_database.sh` to create the test database.
 
-### Module Tests (pytest)
+### Test Structure
 
-Module tests test individual domains without requiring a running server:
-
-```python
-# tests/module/test_job_manager.py
-import pytest
-from unittest.mock import AsyncMock, patch
-
-@pytest.mark.asyncio
-async def test_search_jobs():
-    """Test job search functionality"""
-
-    # Mock the DAO
-    with patch('melting.core.jobs.jobs_dao.jobs_dao') as mock_dao:
-        mock_dao.search = AsyncMock(return_value=[
-            {"id": "1", "title": "Backend Engineer", "company": "Stripe"}
-        ])
-
-        # Test manager
-        from melting.core.jobs import job_manager
-        results = await job_manager.search_jobs(title="Backend")
-
-        assert len(results) == 1
-        assert results[0]["title"] == "Backend Engineer"
+```
+tests/
+├── module/          # Unit tests (no server required)
+│   ├── test_job_manager.py
+│   ├── test_company_manager.py
+│   ├── test_contact_manager.py
+│   ├── test_*_dao.py
+│   └── ...
+├── e2e/             # Integration tests (requires running server)
+│   ├── test_auth_flow.py
+│   ├── test_apollo_integration.py
+│   ├── test_company_search_workflow.py
+│   └── ...
+├── conftest.py      # Shared fixtures
+└── run_tests.sh     # Test runner script
 ```
 
-### E2E Tests
-
-E2E tests test complete workflows with a running server:
-
-```python
-# tests/e2e_tests/test_job_workflow.py
-async def test_job_search_workflow(test_runner):
-    """Test complete job search workflow"""
-
-    # Search for jobs
-    response = await test_runner.authenticated_client.get(
-        f"{test_runner.base_url}/api/jobs/search?title=Backend"
-    )
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "success"
-    assert len(data["data"]["jobs"]) > 0
-```
-
-### Test Running
+### Running Tests
 
 ```bash
-# Run all tests
-./tests/run_tests.sh
-
-# Run module tests only
-./tests/run_tests.sh --module
-
-# Run e2e tests only
-./tests/run_tests.sh --e2e
-
-# Run specific test file
-./tests/run_tests.sh --module --test test_job_manager
-
-# Run specific test function
-./tests/run_tests.sh --module --test test_job_manager:test_search_jobs
-./tests/run_tests.sh --e2e --test test_apollo_integration:test_search_contacts
+./tests/run_tests.sh                    # All tests
+./tests/run_tests.sh --module           # Unit tests only (fast)
+./tests/run_tests.sh --e2e              # Integration tests (starts server)
+./tests/run_tests.sh --test test_job_manager:test_search  # Specific test
+./tests/run_tests.sh --coverage         # With coverage report
+./tests/run_tests.sh --info-logs --test-output  # Debug mode
 ```
+
+**Debugging failures**: Check `logs/test_server.log` for E2E test errors.
 
 ---
 
