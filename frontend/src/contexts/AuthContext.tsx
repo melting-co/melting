@@ -11,6 +11,7 @@ import type { User } from '@/types/api';
 
 interface AuthContextType {
   isAuthenticated: boolean;
+  isAdmin: boolean;
   user: User | null;
   isLoading: boolean;
   login: (username: string, password: string) => Promise<void>;
@@ -24,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   const isAuthenticated = user !== null;
+  const isAdmin = user?.isAdmin ?? false;
 
   // Check for existing session on mount
   useEffect(() => {
@@ -40,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               id: data.data.user_id,
               username: data.data.username,
               email: data.data.email,
+              isAdmin: data.data.is_admin ?? false,
             });
           }
         }
@@ -74,6 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         id: data.data.user_id,
         username: data.data.username,
         email: data.data.email,
+        isAdmin: data.data.is_admin ?? false,
       });
     } else {
       throw new Error(data.message || 'Login failed');
@@ -97,6 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         isAuthenticated,
+        isAdmin,
         user,
         isLoading,
         login,

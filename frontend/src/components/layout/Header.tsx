@@ -1,16 +1,17 @@
-import { LogOut, Settings } from 'lucide-react';
+import { LogOut, Settings, Shield } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-type NavigationTab = 'dashboard' | 'settings';
+type NavigationTab = 'dashboard' | 'settings' | 'admin';
 
 interface HeaderProps {
   onNavigate?: (tab: NavigationTab) => void;
   activeTab?: NavigationTab;
+  isAdmin?: boolean;
 }
 
-export function Header({ onNavigate, activeTab = 'dashboard' }: HeaderProps) {
+export function Header({ onNavigate, activeTab = 'dashboard', isAdmin = false }: HeaderProps) {
   const { user, logout } = useAuth();
 
   return (
@@ -43,6 +44,20 @@ export function Header({ onNavigate, activeTab = 'dashboard' }: HeaderProps) {
                 <Settings className="h-4 w-4 mr-1" />
                 Settings
               </Button>
+              {isAdmin && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onNavigate('admin')}
+                  className={cn(
+                    'text-secondary hover:text-primary',
+                    activeTab === 'admin' && 'bg-elevated text-primary'
+                  )}
+                >
+                  <Shield className="h-4 w-4 mr-1" />
+                  Admin
+                </Button>
+              )}
             </nav>
           )}
         </div>

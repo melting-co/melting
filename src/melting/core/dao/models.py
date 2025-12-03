@@ -30,6 +30,7 @@ class User(BaseModel):
     email: str
     password_hash: str = Field(exclude=True)  # Hidden from API responses
     is_active: bool
+    is_admin: bool = False
     must_change_password: bool = False
     failed_login_attempts: int = 0
     locked_until: Optional[datetime] = None

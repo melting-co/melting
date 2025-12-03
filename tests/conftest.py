@@ -78,6 +78,7 @@ async def test_user() -> User:
     """
     Create or retrieve test user for authentication tests.
     User persists across tests - using consistent username/password.
+    Ensures user has admin privileges for admin endpoint tests.
     """
     from melting.core.auth.auth_manager import auth_manager
     from melting.core.exceptions import ValidationException
@@ -91,7 +92,11 @@ async def test_user() -> User:
         )
     except ValidationException:
         # User already exists, just retrieve it
-        from melting.core.dao import users_dao
+        user = await users_dao.get_by_username("testuser")
+
+    # Ensure testuser has admin privileges (needed for admin E2E tests)
+    if not user.is_admin:
+        await users_dao.set_admin_status(user.id, True)
         user = await users_dao.get_by_username("testuser")
 
     return user
@@ -178,6 +183,11 @@ async def test_runner_session():
     except ValidationException:
         # User already exists, that's fine
         pass
+
+    # Ensure testuser has admin privileges (needed for admin E2E tests)
+    user = await users_dao.get_by_username("testuser")
+    if user and not user.is_admin:
+        await users_dao.set_admin_status(user.id, True)
 
     base_url = os.getenv("TEST_BASE_URL", "http://localhost:8001")
 

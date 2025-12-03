@@ -5,9 +5,10 @@ import { LoginPage } from '@/pages/LoginPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { CompanyExpertPage } from '@/pages/CompanyExpertPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { AdminPage } from '@/pages/AdminPage';
 import { Spinner } from '@/components/ui/spinner';
 
-type ActiveTab = 'dashboard' | 'company-expert' | 'settings';
+type ActiveTab = 'dashboard' | 'company-expert' | 'settings' | 'admin';
 
 const STORAGE_KEY = 'melting_nav_state';
 
@@ -33,7 +34,7 @@ function saveNavState(state: NavState) {
 }
 
 function AppContent() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isAdmin, isLoading } = useAuth();
   const [navState, setNavState] = useState<NavState>(loadNavState);
 
   // Handle URL parameters (e.g., from OAuth redirects)
@@ -70,7 +71,7 @@ function AppContent() {
     setNavState({ activeTab: 'dashboard', selectedCompanyId: null });
   }, []);
 
-  const handleNavigate = useCallback((tab: 'dashboard' | 'settings') => {
+  const handleNavigate = useCallback((tab: 'dashboard' | 'settings' | 'admin') => {
     setNavState({ activeTab: tab, selectedCompanyId: null });
   }, []);
 
@@ -99,7 +100,11 @@ function AppContent() {
   }
 
   if (navState.activeTab === 'settings') {
-    return <SettingsPage onNavigate={handleNavigate} activeTab="settings" />;
+    return <SettingsPage onNavigate={handleNavigate} activeTab="settings" isAdmin={isAdmin} />;
+  }
+
+  if (navState.activeTab === 'admin' && isAdmin) {
+    return <AdminPage onNavigate={handleNavigate} activeTab="admin" />;
   }
 
   return (
@@ -107,6 +112,7 @@ function AppContent() {
       onCompanyClick={openCompanyExpert}
       onNavigate={handleNavigate}
       activeTab="dashboard"
+      isAdmin={isAdmin}
     />
   );
 }

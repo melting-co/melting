@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.15.0
--- Last Updated: 2025-11-29
+-- Schema Version: v0.16.0
+-- Last Updated: 2025-12-02
 --
 -- Version History:
+-- v0.16.0 - Add is_admin column for admin functionality
 -- v0.15.0 - Rename preferences to details, add profile fields support
 -- v0.14.0 - Add email drafting support and contact fuzzy search (pg_trgm)
 -- v0.13.0 - Add logo_url column to companies for external logo URLs
@@ -58,6 +59,8 @@ CREATE TABLE users (
 
     -- Account status
     is_active BOOLEAN DEFAULT TRUE,
+    is_admin BOOLEAN DEFAULT FALSE,
+    must_change_password BOOLEAN DEFAULT FALSE,
     failed_login_attempts INTEGER DEFAULT 0,
     locked_until TIMESTAMP,
 
@@ -733,7 +736,7 @@ CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id)
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.15.0', 'Rename preferences to details, add profile fields support')
+VALUES ('v0.16.0', 'Add is_admin column for admin functionality')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

@@ -171,6 +171,7 @@ async def get_current_user_info() -> Dict[str, Any]:
             "user_id": user.user_id,
             "username": user.username,
             "email": user.email,
+            "is_admin": user.is_admin,
         }
     }
 

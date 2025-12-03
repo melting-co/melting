@@ -22,6 +22,7 @@ class RequestContext(BaseModel):
     user_id: str
     username: str
     email: Optional[str] = None
+    is_admin: bool = False
     created_at: datetime
     expires_at: datetime
     session_id: Optional[str] = None  # JWT token

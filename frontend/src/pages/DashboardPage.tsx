@@ -13,11 +13,12 @@ import type { Company } from '@/types/company';
 
 interface DashboardPageProps {
   onCompanyClick: (companyId: string) => void;
-  onNavigate: (tab: 'dashboard' | 'settings') => void;
-  activeTab: 'dashboard' | 'settings';
+  onNavigate: (tab: 'dashboard' | 'settings' | 'admin') => void;
+  activeTab: 'dashboard' | 'settings' | 'admin';
+  isAdmin?: boolean;
 }
 
-export function DashboardPage({ onCompanyClick, onNavigate, activeTab }: DashboardPageProps) {
+export function DashboardPage({ onCompanyClick, onNavigate, activeTab, isAdmin = false }: DashboardPageProps) {
   const searchRef = useRef<HTMLElement>(null);
 
   const {
@@ -71,7 +72,7 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab }: Dashboa
 
   return (
     <div className="min-h-screen bg-background">
-      <Header onNavigate={onNavigate} activeTab={activeTab} />
+      <Header onNavigate={onNavigate} activeTab={activeTab} isAdmin={isAdmin} />
       <main className="max-w-7xl mx-auto p-6 space-y-6">
         {/* Company Search - Top of page */}
         <section ref={searchRef}>

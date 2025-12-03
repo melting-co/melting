@@ -29,8 +29,10 @@ from melting.core.exceptions import (
 )
 
 # Load environment variables from .env file
-# Use override=True to ensure .env values take precedence over shell environment
-load_dotenv(override=True)
+# In test environment, shell-set variables (like DB_NAME=melting_test) should take precedence
+# In dev/prod, .env values take precedence over shell environment
+is_test_env = os.getenv("ENVIRONMENT") == "test"
+load_dotenv(override=not is_test_env)
 
 # Enable faulthandler for debugging segfaults and hangs
 faulthandler.enable()
@@ -375,6 +377,7 @@ async def health():
 # ============================================================================
 
 from melting.api.routes import (
+    admin,
     auth,
     companies,
     company_expert,
@@ -388,6 +391,7 @@ from melting.api.routes import (
 )
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
+app.include_router(admin.router, tags=["Admin"])  # Prefix already in router definition
 app.include_router(companies.router)  # Prefix already in router definition
 app.include_router(jobs.router)  # Prefix already in router definition
 app.include_router(contacts.router)  # Prefix already in router definition

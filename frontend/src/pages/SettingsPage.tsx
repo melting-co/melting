@@ -12,11 +12,12 @@ import { Spinner } from '@/components/ui/spinner';
 import type { Profile, JobPreferences, EmailPreferences } from '@/types/settings';
 
 interface SettingsPageProps {
-  onNavigate: (tab: 'dashboard' | 'settings') => void;
-  activeTab: 'dashboard' | 'settings';
+  onNavigate: (tab: 'dashboard' | 'settings' | 'admin') => void;
+  activeTab: 'dashboard' | 'settings' | 'admin';
+  isAdmin?: boolean;
 }
 
-export function SettingsPage({ onNavigate, activeTab }: SettingsPageProps) {
+export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: SettingsPageProps) {
   const {
     details,
     resumeInfo,
@@ -90,7 +91,7 @@ export function SettingsPage({ onNavigate, activeTab }: SettingsPageProps) {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background">
-        <Header onNavigate={onNavigate} activeTab={activeTab} />
+        <Header onNavigate={onNavigate} activeTab={activeTab} isAdmin={isAdmin} />
         <main className="max-w-3xl mx-auto p-6 flex items-center justify-center min-h-[400px]">
           <Spinner size="lg" />
         </main>
@@ -100,7 +101,7 @@ export function SettingsPage({ onNavigate, activeTab }: SettingsPageProps) {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header onNavigate={onNavigate} activeTab={activeTab} />
+      <Header onNavigate={onNavigate} activeTab={activeTab} isAdmin={isAdmin} />
       <main className="max-w-3xl mx-auto p-6 space-y-6">
         <h2 className="text-2xl font-semibold text-primary">Settings</h2>
 

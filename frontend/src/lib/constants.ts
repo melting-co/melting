@@ -51,4 +51,9 @@ export const API_ENDPOINTS = {
   DASHBOARD: {
     STATS: '/api/dashboard/stats',
   },
+  ADMIN: {
+    USERS: '/api/admin/users',
+    USER: (id: string) => `/api/admin/users/${id}`,
+    RESET_PASSWORD: (id: string) => `/api/admin/users/${id}/reset-password`,
+  },
 } as const;
