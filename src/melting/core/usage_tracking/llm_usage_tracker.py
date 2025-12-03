@@ -37,11 +37,11 @@ class LLMUsageTracker(BaseUsageTracker):
     def __init__(self):
         # Global limit: Total tokens available per day
         daily_limit_env = os.getenv("LLM_DAILY_TOKENS")
-        self.daily_limit = int(daily_limit_env) if daily_limit_env else 100000
+        self.daily_limit = int(daily_limit_env) if daily_limit_env else 50000000
 
         # Per-user daily quota
         per_user_env = os.getenv("LLM_PER_USER_DAILY_TOKENS")
-        self.per_user_daily = int(per_user_env) if per_user_env else 20000
+        self.per_user_daily = int(per_user_env) if per_user_env else 500000
 
     async def check_quota_available(
         self,

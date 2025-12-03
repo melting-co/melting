@@ -285,8 +285,8 @@ async def test_default_values_when_env_not_set():
         tracker = LLMUsageTracker()
 
         # Should use defaults
-        assert tracker.daily_limit == 100000
-        assert tracker.per_user_daily == 20000
+        assert tracker.daily_limit == 50000000
+        assert tracker.per_user_daily == 500000
 
 
 @pytest.mark.asyncio

@@ -271,3 +271,186 @@ async def test_create_sse_response_generator_empty():
         results.append(sse_string)
 
     assert len(results) == 0
+
+
+# =============================================================================
+# LLM Usage Tracking Tests
+# =============================================================================
+
+@pytest.mark.asyncio
+async def test_execute_agent_node_tracks_usage():
+    """Test that execute_agent_node tracks LLM token usage"""
+    mock_response = MagicMock()
+    mock_response.content = "Hello, I can help!"
+    mock_response.usage_metadata = {
+        'total_tokens': 250,
+        'input_tokens': 200,
+        'output_tokens': 50
+    }
+
+    mock_llm = MagicMock()
+    mock_llm.bind_tools.return_value = mock_llm
+    mock_llm.ainvoke = AsyncMock(return_value=mock_response)
+
+    state = {"messages": []}
+    tools = []
+
+    with patch('melting.agents.agent_base.ChatOpenAI', return_value=mock_llm):
+        with patch('melting.agents.agent_base.load_system_prompt', new_callable=AsyncMock) as mock_load:
+            mock_load.return_value = "Test prompt"
+
+            with patch('melting.agents.agent_base.get_current_user_id', return_value="test-user-123"):
+                with patch('melting.agents.agent_base.llm_usage_tracker') as mock_tracker:
+                    mock_tracker.track_usage = AsyncMock()
+
+                    result = await execute_agent_node(
+                        state=state,
+                        tools=tools,
+                        system_prompt_filename="test.md",
+                        context_label="TEST_AGENT",
+                        calling_module_file=__file__
+                    )
+
+                    assert len(result["messages"]) == 1
+
+                    # Allow fire-and-forget task to complete
+                    await asyncio.sleep(0.01)
+
+                    # Verify tracking was called
+                    mock_tracker.track_usage.assert_called_once()
+                    call_kwargs = mock_tracker.track_usage.call_args.kwargs
+                    assert call_kwargs["operation_type"] == "agent_chat"
+                    assert call_kwargs["units_used"] == 250
+                    assert call_kwargs["user_id"] == "test-user-123"
+                    assert call_kwargs["resource_type"] == "conversation"
+                    assert call_kwargs["metadata"]["model"] == "gpt-4o"
+                    assert call_kwargs["metadata"]["prompt_tokens"] == 200
+                    assert call_kwargs["metadata"]["completion_tokens"] == 50
+                    assert call_kwargs["metadata"]["context_label"] == "TEST_AGENT"
+
+
+@pytest.mark.asyncio
+async def test_execute_agent_node_skips_tracking_without_user():
+    """Test that tracking is skipped when no user context"""
+    mock_response = MagicMock()
+    mock_response.content = "Hello!"
+    mock_response.usage_metadata = {
+        'total_tokens': 100,
+        'input_tokens': 80,
+        'output_tokens': 20
+    }
+
+    mock_llm = MagicMock()
+    mock_llm.bind_tools.return_value = mock_llm
+    mock_llm.ainvoke = AsyncMock(return_value=mock_response)
+
+    state = {"messages": []}
+    tools = []
+
+    with patch('melting.agents.agent_base.ChatOpenAI', return_value=mock_llm):
+        with patch('melting.agents.agent_base.load_system_prompt', new_callable=AsyncMock) as mock_load:
+            mock_load.return_value = "Test prompt"
+
+            with patch('melting.agents.agent_base.get_current_user_id', return_value=None):
+                with patch('melting.agents.agent_base.llm_usage_tracker') as mock_tracker:
+                    mock_tracker.track_usage = AsyncMock()
+
+                    await execute_agent_node(
+                        state=state,
+                        tools=tools,
+                        system_prompt_filename="test.md",
+                        context_label="TEST",
+                        calling_module_file=__file__
+                    )
+
+                    # Allow any potential tasks to complete
+                    await asyncio.sleep(0.01)
+
+                    # Tracking should NOT be called when no user
+                    mock_tracker.track_usage.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_generate_welcome_message_tracks_usage():
+    """Test that generate_welcome_message_sse tracks LLM token usage"""
+    mock_response = MagicMock()
+    mock_response.content = "Welcome to melting.io!"
+    mock_response.usage_metadata = {
+        'total_tokens': 180,
+        'input_tokens': 150,
+        'output_tokens': 30
+    }
+
+    mock_llm = MagicMock()
+    mock_llm.ainvoke = AsyncMock(return_value=mock_response)
+
+    mock_manager = MagicMock()
+    mock_manager.append_message = AsyncMock()
+
+    with patch('melting.agents.agent_base.ChatOpenAI', return_value=mock_llm):
+        with patch('melting.agents.agent_base.get_current_user_id', return_value="test-user-456"):
+            with patch('melting.agents.agent_base.llm_usage_tracker') as mock_tracker:
+                mock_tracker.track_usage = AsyncMock()
+
+                events = []
+                async for event in generate_welcome_message_sse(
+                    conversation_id="conv-123",
+                    agent_type="company_expert",
+                    conversation_manager=mock_manager,
+                    system_prompt="Generate welcome",
+                    context_label="WELCOME_TEST"
+                ):
+                    events.append(event)
+
+                # Allow fire-and-forget task to complete
+                await asyncio.sleep(0.01)
+
+                # Verify tracking was called
+                mock_tracker.track_usage.assert_called_once()
+                call_kwargs = mock_tracker.track_usage.call_args.kwargs
+                assert call_kwargs["operation_type"] == "agent_welcome"
+                assert call_kwargs["units_used"] == 180
+                assert call_kwargs["user_id"] == "test-user-456"
+                assert call_kwargs["resource_type"] == "conversation"
+                assert call_kwargs["resource_id"] == "conv-123"
+                assert call_kwargs["metadata"]["model"] == "gpt-4o"
+                assert call_kwargs["metadata"]["agent_type"] == "company_expert"
+
+
+@pytest.mark.asyncio
+async def test_generate_welcome_message_skips_tracking_without_user():
+    """Test that tracking is skipped when no user context in welcome message"""
+    mock_response = MagicMock()
+    mock_response.content = "Welcome!"
+    mock_response.usage_metadata = {
+        'total_tokens': 100,
+        'input_tokens': 80,
+        'output_tokens': 20
+    }
+
+    mock_llm = MagicMock()
+    mock_llm.ainvoke = AsyncMock(return_value=mock_response)
+
+    mock_manager = MagicMock()
+    mock_manager.append_message = AsyncMock()
+
+    with patch('melting.agents.agent_base.ChatOpenAI', return_value=mock_llm):
+        with patch('melting.agents.agent_base.get_current_user_id', return_value=None):
+            with patch('melting.agents.agent_base.llm_usage_tracker') as mock_tracker:
+                mock_tracker.track_usage = AsyncMock()
+
+                events = []
+                async for event in generate_welcome_message_sse(
+                    conversation_id="conv-123",
+                    agent_type="test_agent",
+                    conversation_manager=mock_manager,
+                    system_prompt="Generate welcome",
+                    context_label="TEST_WELCOME"
+                ):
+                    events.append(event)
+
+                # Allow any potential tasks to complete
+                await asyncio.sleep(0.01)
+
+                # Tracking should NOT be called when no user
+                mock_tracker.track_usage.assert_not_called()
