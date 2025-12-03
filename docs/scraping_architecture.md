@@ -935,7 +935,7 @@ await scraping_manager.scrape_company_greenhouse_jobs(
 
 ## Additional Resources
 
-- [Testing Guide](testing_guide.md) - How to test scraping code
+- [Testing Guide](../guides/testing_guide.md) - How to test scraping code
 - [CLAUDE.md](../CLAUDE.md) - Architecture and coding guidelines
 - [Apollo Integration](apollo_integration.md) - Apollo API integration
 - [Database Schema](../scripts/create_database.sql) - Database structure
