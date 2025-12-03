@@ -1,7 +1,7 @@
 """Users Data Access Object"""
 
 import json
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.dao.models import User
@@ -35,6 +35,27 @@ class UsersDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch user by email")
 
+    async def get_all_users(self) -> List[User]:
+        """Get all users - for admin user management"""
+        async def query(conn):
+            rows = await conn.fetch(
+                """SELECT * FROM users ORDER BY created_at DESC"""
+            )
+            return [User(**dict(row)) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch all users")
+
+    async def delete(self, user_id: str) -> bool:
+        """Delete user by ID - cascades to junction tables"""
+        async def query(conn):
+            result = await conn.execute(
+                "DELETE FROM users WHERE id = $1",
+                user_id
+            )
+            return result == "DELETE 1"
+
+        return await self._execute_query(query, "Failed to delete user")
+
     async def create(self, data: Dict[str, Any]) -> User:
         """Create new user - returns User model with UUID auto-converted to string"""
         async def query(conn):
@@ -58,7 +79,7 @@ class UsersDAO(BaseDAO):
             params = []
             param_count = 1
 
-            allowed_fields = ["username", "email", "password_hash", "must_change_password"]
+            allowed_fields = ["username", "email", "password_hash", "must_change_password", "is_active"]
             for field in allowed_fields:
                 if field in data:
                     update_fields.append(f"{field} = ${param_count}")
@@ -87,6 +108,24 @@ class UsersDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to update user")
 
+
+    async def set_admin_status(self, user_id: str, is_admin: bool) -> None:
+        """
+        Set user's admin status.
+
+        This is a dedicated method for privilege changes to make them
+        explicit and auditable. Should only be called by AdminManager.
+        """
+        async def query(conn):
+            await conn.execute(
+                """UPDATE users
+                   SET is_admin = $1, updated_at = NOW()
+                   WHERE id = $2""",
+                is_admin,
+                user_id
+            )
+
+        await self._execute_query(query, "Failed to set admin status")
 
     async def reset_failed_login(self, user_id: str) -> None:
         """Reset failed login attempts"""

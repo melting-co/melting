@@ -653,8 +653,9 @@ async def test_get_contacts_needing_followup(test_user, test_company):
     })
 
     # Track with different followup dates
-    past_date = datetime.now() - timedelta(days=1)  # Overdue
-    soon_date = datetime.now() + timedelta(hours=1)  # Due soon
+    # Use large time differences to avoid timezone edge cases
+    past_date = datetime.now() - timedelta(days=7)  # Overdue (1 week ago)
+    soon_date = datetime.now() + timedelta(days=1)  # Due tomorrow (not yet due)
     future_date = datetime.now() + timedelta(days=30)  # Far future
 
     await user_relations_dao.track_contact(

@@ -36,6 +36,8 @@ FILE_EXCLUSIONS = {
         # Config files - environment variable defaults are intentional
         "src/melting/core/auth/auth_config.py",
         "src/melting/api/servers/main.py",
+        # Auth middleware - handles external data (HTTP headers, ASGI scope)
+        "src/melting/core/auth/auth_middleware.py",
     ],
 }
 

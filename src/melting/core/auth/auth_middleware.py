@@ -17,12 +17,14 @@ from pydantic import BaseModel, ValidationError
 from melting.core.auth.auth_config import get_jwt_secret
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.request_context_cache import get_request_context_cache
-from melting.core.auth.user_context import clear_current_user, set_current_user
+from melting.core.auth.user_context import (
+    clear_current_user,
+    get_current_user,
+    set_current_user,
+)
 from melting.core.common.logging import app_logger
 from melting.core.dao import users_dao
-from melting.core.exceptions import (
-    AuthenticationException,
-)
+from melting.core.exceptions import AuthenticationException
 
 # JWT Configuration
 JWT_ALGORITHM = "HS256"
@@ -33,6 +35,7 @@ class JWTPayload(BaseModel):
     """Pydantic model for JWT payload validation"""
 
     user_id: str
+    is_admin: Optional[bool] = None  # Admin flag from user record
     iat: Optional[int] = None  # Standard JWT issued at time
     exp: Optional[int] = None  # Standard JWT expiration time
 
@@ -104,14 +107,14 @@ class JWTAuthMiddleware:
 
         # Extract token from Authorization header or cookies
         headers = dict(scope.get("headers"))
-        auth_header = headers.get(b"authorization", b"").decode()  # noqa: ignore principle linter - optional HTTP header
+        auth_header = headers.get(b"authorization", b"").decode()  # optional HTTP header
 
         token = None
         if auth_header and auth_header.startswith("Bearer "):
             token = auth_header[7:]  # Remove "Bearer " prefix
         else:
             # Try session cookie as fallback
-            cookie_header = headers.get(b"cookie", b"").decode()  # noqa: ignore principle linter - optional HTTP header
+            cookie_header = headers.get(b"cookie", b"").decode()  # optional HTTP header
             if cookie_header:
                 # Parse cookies to find session_id
                 cookies = {}
@@ -150,6 +153,7 @@ class JWTAuthMiddleware:
                 # Populate RequestContext from cache
                 user_session.username = cached_data["username"]
                 user_session.email = cached_data.get("email")
+                user_session.is_admin = cached_data["is_admin"]
 
                 # Mark that we have cached data (skip DB validation)
                 user_session._from_cache = True
@@ -170,6 +174,7 @@ class JWTAuthMiddleware:
                 user_session.user = user
                 user_session.username = user.username
                 user_session.email = user.email
+                user_session.is_admin = user.is_admin
 
                 app_logger.info(
                     f"✓ Database validation successful for user '{user.username}'"
@@ -179,6 +184,7 @@ class JWTAuthMiddleware:
                 cache_data = {
                     "username": user_session.username,
                     "email": user_session.email,
+                    "is_admin": user_session.is_admin,
                 }
                 cache.set(user_session.user_id, cache_data)
                 app_logger.debug(
@@ -202,7 +208,7 @@ class JWTAuthMiddleware:
         set_current_user(user_session)
 
         # Check if this is a protected endpoint that requires authentication
-        path = scope.get("path", "")  # noqa: ignore principle linter - ASGI scope
+        path = scope.get("path", "")  # ASGI scope
         if self._is_protected_endpoint(path) and not user_session:
             response = JSONResponse(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -214,7 +220,7 @@ class JWTAuthMiddleware:
 
         # Log request for protected endpoints
         if user_session and self._is_protected_endpoint(path):
-            method = scope.get("method", "")  # noqa: ignore principle linter - ASGI scope
+            method = scope.get("method", "")  # ASGI scope
             app_logger.info(
                 f"📍 {method} {path} - User: '{user_session.username}'"
             )
@@ -285,6 +291,7 @@ class JWTAuthMiddleware:
                 user_id=jwt_payload.user_id,
                 username="",  # Will be filled from database
                 email=None,  # Will be filled from database
+                is_admin=jwt_payload.is_admin or False,
                 session_id=token,
                 created_at=jwt_payload.get_created_at(),
                 expires_at=jwt_payload.get_expires_at(),
@@ -337,3 +344,36 @@ def verify_jwt_token(token: str) -> dict:
     except jwt.InvalidTokenError as e:
         app_logger.warning(f"JWT token error: {str(e)}")
         raise AuthenticationException("Invalid token")
+
+
+# ============================================
+# ADMIN AUTHORIZATION DEPENDENCY
+# ============================================
+
+def require_admin() -> RequestContext:
+    """
+    FastAPI dependency that requires admin access.
+
+    Usage:
+        from fastapi import Depends
+        from melting.core.auth.auth_middleware import require_admin
+
+        @router.get("/admin/users")
+        async def list_users(user: RequestContext = Depends(require_admin)):
+            ...
+
+    Returns:
+        RequestContext for the authenticated admin user
+
+    Raises:
+        HTTPException 401 if not authenticated
+        HTTPException 403 if not an admin
+    """
+    from fastapi import HTTPException
+
+    user = get_current_user()
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    if not user.is_admin:
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return user

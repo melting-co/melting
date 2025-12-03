@@ -4,9 +4,8 @@ Summarize the current conversation and save it to the `/conversations` directory
 
 ## What This Command Does
 
-1. Creates the `conversations/` directory if it doesn't exist
-2. Generates a lightweight summary of the current conversation
-3. Saves it as a markdown file with date prefix
+1. Generates a lightweight summary of the current conversation
+2. Saves it as a markdown file with date prefix
 
 ## Summary Format
 

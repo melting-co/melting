@@ -86,7 +86,22 @@ else
     exit 1
 fi
 
-echo "6. Verifying setup..."
+echo "6. Creating test user with admin privileges..."
+# Create testuser with admin privileges for E2E tests
+# Password hash is for 'testpass123' (bcrypt)
+psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -c "
+INSERT INTO users (username, email, password_hash, is_admin, is_active)
+VALUES (
+    'testuser',
+    'test@example.com',
+    '\$2b\$12\$.Aw0./Djm6035lWIyc43lOlQ8xYxQ247Uqzb.d.ds8GHr8Rwsyfkq',
+    true,
+    true
+) ON CONFLICT (username) DO UPDATE SET is_admin = true;
+"
+echo "   ✓ Test user 'testuser' created with admin privileges"
+
+echo "7. Verifying setup..."
 # Check for critical tables
 for table in users schema_version; do
     if psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -tc "SELECT 1 FROM information_schema.tables WHERE table_name = '$table'" | grep -q 1; then
