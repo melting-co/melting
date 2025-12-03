@@ -132,3 +132,98 @@ async def reset_user_password(
             "temporary_password": result["temporary_password"]
         }
     }
+
+
+# ============================================
+# USAGE STATS
+# ============================================
+
+
+@handle_exceptions()
+@router.get("/usage")
+async def get_platform_usage(
+    period: str = "month",
+    user: RequestContext = Depends(require_admin)
+) -> Dict[str, Any]:
+    """
+    Get platform-wide usage stats for all services (admin only).
+
+    Query params:
+        period: 'month' or 'day' (default: 'month')
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "apollo": {
+                    "units_used": 500,
+                    "request_count": 50,
+                    "user_count": 5,
+                    "quota": {"limit": 1000, "remaining": 500}
+                },
+                "gmail": {
+                    "units_used": 200,
+                    "request_count": 200,
+                    "user_count": 3,
+                    "quota": null
+                },
+                "openai": {
+                    "units_used": 50000,
+                    "request_count": 100,
+                    "user_count": 8,
+                    "quota": {"limit": 100000, "remaining": 50000}
+                },
+                "period": "month",
+                "period_value": "2025-12"
+            }
+        }
+    """
+    admin_manager = get_admin_manager()
+    usage_stats = await admin_manager.get_platform_usage_stats(period=period)
+
+    return {
+        "status": "success",
+        "data": usage_stats
+    }
+
+
+@handle_exceptions()
+@router.get("/usage/{service_type}/by-user")
+async def get_usage_by_user(
+    service_type: str,
+    period: str = "month",
+    user: RequestContext = Depends(require_admin)
+) -> Dict[str, Any]:
+    """
+    Get per-user breakdown for a specific service (admin only).
+
+    Path params:
+        service_type: 'apollo', 'gmail', or 'openai'
+
+    Query params:
+        period: 'month' or 'day' (default: 'month')
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "service_type": "apollo",
+                "period": "month",
+                "period_value": "2025-12",
+                "users": [
+                    {"user_id": "...", "username": "alice", "units_used": 150, "request_count": 15},
+                    {"user_id": "...", "username": "bob", "units_used": 100, "request_count": 10}
+                ]
+            }
+        }
+    """
+    admin_manager = get_admin_manager()
+    usage_by_user = await admin_manager.get_usage_by_user(
+        service_type=service_type,
+        period=period
+    )
+
+    return {
+        "status": "success",
+        "data": usage_by_user
+    }

@@ -4,6 +4,7 @@ Admin Manager
 Business logic for admin operations. Only Melting developers should have admin access.
 """
 
+from datetime import datetime
 from typing import Any, Dict, List
 
 from melting.core.auth.auth_utils import (
@@ -13,6 +14,7 @@ from melting.core.auth.auth_utils import (
 from melting.core.auth.request_context_cache import get_request_context_cache
 from melting.core.common.logging import app_logger
 from melting.core.dao import users_dao
+from melting.core.dao.api_usage_dao import api_usage_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 
 
@@ -219,6 +221,145 @@ class AdminManager:
         )
 
         return {"message": f"User '{username}' deleted successfully"}
+
+    # ============================================
+    # USAGE STATS
+    # ============================================
+
+    async def get_platform_usage_stats(
+        self,
+        period: str = 'month'
+    ) -> Dict[str, Any]:
+        """
+        Get platform-wide usage stats for all services.
+
+        Args:
+            period: 'month' or 'day'
+
+        Returns:
+            {
+                "apollo": {
+                    "units_used": int,
+                    "request_count": int,
+                    "user_count": int,
+                    "quota": {"limit": int, "remaining": int}
+                },
+                "gmail": {
+                    "units_used": int,
+                    "request_count": int,
+                    "user_count": int,
+                    "quota": null
+                },
+                "openai": {
+                    "units_used": int,
+                    "request_count": int,
+                    "user_count": int,
+                    "quota": {"limit": int, "remaining": int}
+                },
+                "period": str,
+                "period_value": str
+            }
+        """
+        from melting.core.usage_tracking.apollo_usage_tracker import apollo_usage_tracker
+        from melting.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
+
+        now = datetime.now()
+
+        if period == 'day':
+            period_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            period_end = period_start.replace(hour=23, minute=59, second=59)
+            period_value = now.strftime("%Y-%m-%d")
+        else:
+            period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            if now.month == 12:
+                period_end = now.replace(year=now.year + 1, month=1, day=1)
+            else:
+                period_end = now.replace(month=now.month + 1, day=1)
+            period_value = now.strftime("%Y-%m")
+
+        # Get platform usage summary from DAO
+        usage_summary = await api_usage_dao.get_platform_usage_summary(
+            period_start, period_end
+        )
+
+        # Add quota info for Apollo (monthly)
+        apollo_global_usage = await apollo_usage_tracker.get_total_usage(period='month')
+        apollo_quota = {
+            "limit": apollo_usage_tracker.monthly_limit,
+            "remaining": apollo_usage_tracker.monthly_limit - apollo_global_usage['units_used']
+        }
+
+        # Add quota info for LLM (daily)
+        llm_global_usage = await llm_usage_tracker.get_total_usage(period='day')
+        llm_quota = {
+            "limit": llm_usage_tracker.daily_limit,
+            "remaining": llm_usage_tracker.daily_limit - llm_global_usage['units_used']
+        }
+
+        return {
+            "apollo": {
+                **usage_summary["apollo"],
+                "quota": apollo_quota
+            },
+            "gmail": {
+                **usage_summary["gmail"],
+                "quota": None
+            },
+            "openai": {
+                **usage_summary["openai"],
+                "quota": llm_quota
+            },
+            "period": period,
+            "period_value": period_value
+        }
+
+    async def get_usage_by_user(
+        self,
+        service_type: str,
+        period: str = 'month'
+    ) -> Dict[str, Any]:
+        """
+        Get per-user breakdown for a specific service.
+
+        Args:
+            service_type: 'apollo', 'gmail', or 'openai'
+            period: 'month' or 'day'
+
+        Returns:
+            {
+                "service_type": str,
+                "period": str,
+                "period_value": str,
+                "users": [
+                    {"user_id": str, "username": str, "units_used": int, "request_count": int},
+                    ...
+                ]
+            }
+        """
+        now = datetime.now()
+
+        if period == 'day':
+            period_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            period_end = period_start.replace(hour=23, minute=59, second=59)
+            period_value = now.strftime("%Y-%m-%d")
+        else:
+            period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            if now.month == 12:
+                period_end = now.replace(year=now.year + 1, month=1, day=1)
+            else:
+                period_end = now.replace(month=now.month + 1, day=1)
+            period_value = now.strftime("%Y-%m")
+
+        users = await api_usage_dao.get_usage_breakdown_by_user(
+            service_type, period_start, period_end
+        )
+
+        return {
+            "service_type": service_type,
+            "period": period,
+            "period_value": period_value,
+            "users": users
+        }
 
 
 # Global singleton instance

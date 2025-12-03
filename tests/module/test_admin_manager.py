@@ -359,3 +359,119 @@ class TestAdminManagerDeleteUser:
                     user_id="user-123",
                     admin_user_id="admin-456"
                 )
+
+
+class TestAdminManagerUsageStats:
+    """Test usage stats functionality"""
+
+    @pytest.mark.asyncio
+    async def test_get_platform_usage_stats_success(self):
+        """Test getting platform-wide usage stats"""
+        manager = AdminManager()
+
+        with patch("melting.core.admin_manager.api_usage_dao") as mock_dao, \
+             patch("melting.core.usage_tracking.apollo_usage_tracker.apollo_usage_tracker") as mock_apollo, \
+             patch("melting.core.usage_tracking.llm_usage_tracker.llm_usage_tracker") as mock_llm:
+
+            # Mock DAO response
+            mock_dao.get_platform_usage_summary = AsyncMock(return_value={
+                "apollo": {"units_used": 500, "request_count": 50, "user_count": 5},
+                "gmail": {"units_used": 200, "request_count": 200, "user_count": 3},
+                "openai": {"units_used": 50000, "request_count": 100, "user_count": 8}
+            })
+
+            # Mock Apollo tracker
+            mock_apollo.get_total_usage = AsyncMock(return_value={
+                "units_used": 500, "request_count": 50
+            })
+            mock_apollo.monthly_limit = 1000
+
+            # Mock LLM tracker
+            mock_llm.get_total_usage = AsyncMock(return_value={
+                "units_used": 50000, "request_count": 100
+            })
+            mock_llm.daily_limit = 100000
+
+            result = await manager.get_platform_usage_stats()
+
+            # Verify Apollo section
+            assert result["apollo"]["units_used"] == 500
+            assert result["apollo"]["request_count"] == 50
+            assert result["apollo"]["user_count"] == 5
+            assert result["apollo"]["quota"]["limit"] == 1000
+            assert result["apollo"]["quota"]["remaining"] == 500
+
+            # Verify Gmail section (no quota)
+            assert result["gmail"]["units_used"] == 200
+            assert result["gmail"]["quota"] is None
+
+            # Verify OpenAI section
+            assert result["openai"]["units_used"] == 50000
+            assert result["openai"]["quota"]["limit"] == 100000
+            assert result["openai"]["quota"]["remaining"] == 50000
+
+            # Verify period info
+            assert result["period"] == "month"
+            assert "period_value" in result
+
+    @pytest.mark.asyncio
+    async def test_get_platform_usage_stats_with_day_period(self):
+        """Test platform usage with day period"""
+        manager = AdminManager()
+
+        with patch("melting.core.admin_manager.api_usage_dao") as mock_dao, \
+             patch("melting.core.usage_tracking.apollo_usage_tracker.apollo_usage_tracker") as mock_apollo, \
+             patch("melting.core.usage_tracking.llm_usage_tracker.llm_usage_tracker") as mock_llm:
+
+            mock_dao.get_platform_usage_summary = AsyncMock(return_value={
+                "apollo": {"units_used": 0, "request_count": 0, "user_count": 0},
+                "gmail": {"units_used": 0, "request_count": 0, "user_count": 0},
+                "openai": {"units_used": 0, "request_count": 0, "user_count": 0}
+            })
+
+            mock_apollo.get_total_usage = AsyncMock(return_value={"units_used": 0})
+            mock_apollo.monthly_limit = 1000
+
+            mock_llm.get_total_usage = AsyncMock(return_value={"units_used": 0})
+            mock_llm.daily_limit = 100000
+
+            result = await manager.get_platform_usage_stats(period='day')
+
+            assert result["period"] == "day"
+            # period_value should be in YYYY-MM-DD format
+            assert len(result["period_value"]) == 10
+
+    @pytest.mark.asyncio
+    async def test_get_usage_by_user_success(self):
+        """Test getting per-user usage breakdown"""
+        manager = AdminManager()
+
+        with patch("melting.core.admin_manager.api_usage_dao") as mock_dao:
+            mock_dao.get_usage_breakdown_by_user = AsyncMock(return_value=[
+                {"user_id": "user-1", "username": "alice", "units_used": 150, "request_count": 15},
+                {"user_id": "user-2", "username": "bob", "units_used": 100, "request_count": 10},
+            ])
+
+            result = await manager.get_usage_by_user("apollo")
+
+            assert result["service_type"] == "apollo"
+            assert result["period"] == "month"
+            assert "period_value" in result
+            assert len(result["users"]) == 2
+            assert result["users"][0]["username"] == "alice"
+            assert result["users"][0]["units_used"] == 150
+            assert result["users"][1]["username"] == "bob"
+
+    @pytest.mark.asyncio
+    async def test_get_usage_by_user_empty(self):
+        """Test per-user usage when no usage exists"""
+        manager = AdminManager()
+
+        with patch("melting.core.admin_manager.api_usage_dao") as mock_dao:
+            mock_dao.get_usage_breakdown_by_user = AsyncMock(return_value=[])
+
+            result = await manager.get_usage_by_user("gmail", period='day')
+
+            assert result["service_type"] == "gmail"
+            assert result["period"] == "day"
+            assert result["users"] == []

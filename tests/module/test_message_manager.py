@@ -163,12 +163,14 @@ class TestMessageManagerSending:
         with patch.object(manager, "_get_valid_access_token", new_callable=AsyncMock) as mock_token, \
              patch.object(manager, "get_gmail_email", new_callable=AsyncMock) as mock_email, \
              patch("melting.connectors.gmail_client.gmail_client") as mock_gmail, \
-             patch("melting.core.dao.messages_dao.messages_dao") as mock_dao:
+             patch("melting.core.dao.messages_dao.messages_dao") as mock_dao, \
+             patch("melting.core.message_manager.gmail_usage_tracker") as mock_tracker:
 
             mock_token.return_value = "valid_access_token"
             mock_email.return_value = "sender@gmail.com"
             mock_gmail.send_email = AsyncMock(return_value=mock_gmail_result)
             mock_dao.create_message = AsyncMock(return_value=mock_message)
+            mock_tracker.track_usage = AsyncMock()
 
             result = await manager.send_email(
                 user_id="user-123",
@@ -180,6 +182,7 @@ class TestMessageManagerSending:
             assert result == mock_message
             mock_gmail.send_email.assert_called_once()
             mock_dao.create_message.assert_called_once()
+            mock_tracker.track_usage.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_send_email_missing_to_email(self):
