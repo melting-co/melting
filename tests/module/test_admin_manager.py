@@ -365,6 +365,7 @@ class TestAdminManagerUsageStats:
     """Test usage stats functionality"""
 
     @pytest.mark.asyncio
+    @patch.dict("os.environ", {"APOLLO_MONTHLY_CREDITS": "1000", "APOLLO_PER_USER_CREDITS": "200"})
     async def test_get_platform_usage_stats_success(self):
         """Test getting platform-wide usage stats"""
         manager = AdminManager()
@@ -415,6 +416,7 @@ class TestAdminManagerUsageStats:
             assert "period_value" in result
 
     @pytest.mark.asyncio
+    @patch.dict("os.environ", {"APOLLO_MONTHLY_CREDITS": "1000", "APOLLO_PER_USER_CREDITS": "200"})
     async def test_get_platform_usage_stats_with_day_period(self):
         """Test platform usage with day period"""
         manager = AdminManager()
