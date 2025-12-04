@@ -1,12 +1,15 @@
-import { useState } from 'react';
-import { Mail, Send, X, Loader2 } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Mail, Send, X, Loader2, Search } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { FilterBar } from '@/components/shared/FilterBar';
+import { FilterDropdown } from '@/components/shared/FilterDropdown';
 import { MessageCard } from './MessageCard';
 import { EditMessageModal } from './EditMessageModal';
 import { useMessages } from '@/hooks/useMessages';
 import { useToast } from '@/contexts/ToastContext';
+import { matchesSearch, matchesDateRange, DATE_RANGE_OPTIONS, type DateRangePreset } from '@/lib/filterUtils';
 import type { Message } from '@/types/message';
 import { cn } from '@/lib/utils';
 
@@ -26,8 +29,46 @@ export function MessagesList({ companyId, isLoading: externalLoading }: Messages
 
   const { drafts, sentMessages, isLoading, updateMessage, deleteMessage, sendMessage, batchSendMessages } = useMessages(companyId);
 
-  const displayMessages = activeTab === 'drafts' ? drafts : sentMessages;
+  const baseMessages = activeTab === 'drafts' ? drafts : sentMessages;
   const loading = externalLoading || isLoading;
+
+  // Filtering state
+  const [searchValue, setSearchValue] = useState('');
+  const [dateFilter, setDateFilter] = useState<DateRangePreset>('all');
+
+  // Clear filters when tab changes
+  useEffect(() => {
+    setSearchValue('');
+    setDateFilter('all');
+    clearSelection();
+  }, [activeTab]);
+
+  // Filter messages
+  const filteredMessages = useMemo(() => {
+    return baseMessages.filter((message) => {
+      // Search filter (to_name or to_email)
+      if (searchValue.trim()) {
+        const nameMatch = matchesSearch(message.to_name, searchValue);
+        const emailMatch = matchesSearch(message.to_email, searchValue);
+        if (!nameMatch && !emailMatch) return false;
+      }
+
+      // Date filter
+      const dateField = activeTab === 'drafts' ? message.created_at : message.sent_at;
+      if (!matchesDateRange(dateField, dateFilter)) return false;
+
+      return true;
+    });
+  }, [baseMessages, searchValue, dateFilter, activeTab]);
+
+  const hasActiveFilters = searchValue.trim() !== '' || dateFilter !== 'all';
+
+  const clearFilters = () => {
+    setSearchValue('');
+    setDateFilter('all');
+  };
+
+  const displayMessages = filteredMessages;
 
   const handleEdit = (message: Message) => {
     setEditingMessage(message);
@@ -170,6 +211,32 @@ export function MessagesList({ companyId, isLoading: externalLoading }: Messages
         </button>
       </div>
 
+      {/* Filter bar */}
+      {baseMessages.length > 0 && (
+        <FilterBar
+          searchPlaceholder="Search by contact..."
+          searchValue={searchValue}
+          onSearchChange={setSearchValue}
+          onClear={clearFilters}
+          hasActiveFilters={hasActiveFilters}
+        >
+          <FilterDropdown
+            label="Date"
+            options={DATE_RANGE_OPTIONS.filter((o) => o.value !== 'all').map((o) => o.label)}
+            selectedValue={dateFilter === 'all' ? null : DATE_RANGE_OPTIONS.find((o) => o.value === dateFilter)?.label ?? null}
+            onSelect={(label) => {
+              if (!label) {
+                setDateFilter('all');
+              } else {
+                const option = DATE_RANGE_OPTIONS.find((o) => o.label === label);
+                setDateFilter(option?.value ?? 'all');
+              }
+            }}
+            placeholder="All time"
+          />
+        </FilterBar>
+      )}
+
       {/* Batch action bar - only show on drafts tab when there are drafts */}
       {activeTab === 'drafts' && drafts.length > 0 && (
         <div className="flex items-center justify-between py-2 px-1">
@@ -219,7 +286,17 @@ export function MessagesList({ companyId, isLoading: externalLoading }: Messages
 
       {/* Messages list */}
       {displayMessages.length === 0 ? (
-        activeTab === 'drafts' ? (
+        hasActiveFilters ? (
+          <EmptyState
+            icon={Search}
+            title={activeTab === 'drafts' ? 'No drafts match your filters' : 'No sent messages match your filters'}
+            description="Try adjusting your search or filter criteria."
+            action={{
+              label: 'Clear filters',
+              onClick: clearFilters,
+            }}
+          />
+        ) : activeTab === 'drafts' ? (
           <EmptyState
             icon={Mail}
             title="No drafts yet"

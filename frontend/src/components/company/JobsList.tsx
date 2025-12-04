@@ -1,10 +1,13 @@
-import { useState } from 'react';
-import { Briefcase, MapPin, Calendar, ExternalLink } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Briefcase, MapPin, Calendar, ExternalLink, Search } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { StatusBadge, type JobStatus } from '@/components/shared/StatusBadge';
 import { TrackButton } from '@/components/shared/TrackButton';
+import { FilterBar } from '@/components/shared/FilterBar';
+import { FilterDropdown } from '@/components/shared/FilterDropdown';
 import { useJobTracking } from '@/hooks/useJobTracking';
+import { useFilter } from '@/hooks/useFilter';
 import { cn } from '@/lib/utils';
 
 export interface Job {
@@ -40,7 +43,33 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs }: JobsListPro
   } = useJobTracking(companyId);
 
   const myJobs = jobs.filter((job) => isTracked(job.id));
-  const displayJobs = activeTab === 'all' ? jobs : myJobs;
+  const baseJobs = activeTab === 'all' ? jobs : myJobs;
+
+  // Filtering
+  const {
+    filteredItems: filteredJobs,
+    searchValue,
+    setSearchValue,
+    filters,
+    setFilter,
+    clearFilters,
+    hasActiveFilters,
+    getUniqueValues,
+  } = useFilter({
+    items: baseJobs,
+    searchFields: ['title'],
+    filterableFields: ['location', 'department'],
+  });
+
+  // Clear filters when tab changes
+  useEffect(() => {
+    clearFilters();
+  }, [activeTab, clearFilters]);
+
+  const locations = getUniqueValues('location');
+  const departments = getUniqueValues('department');
+
+  const displayJobs = filteredJobs;
 
   if (isLoading) {
     return (
@@ -91,9 +120,45 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs }: JobsListPro
         </button>
       </div>
 
+      {/* Filter bar */}
+      {baseJobs.length > 0 && (
+        <FilterBar
+          searchPlaceholder="Search jobs..."
+          searchValue={searchValue}
+          onSearchChange={setSearchValue}
+          onClear={clearFilters}
+          hasActiveFilters={hasActiveFilters}
+        >
+          <FilterDropdown
+            label="Location"
+            options={locations}
+            selectedValue={filters.location ?? null}
+            onSelect={(value) => setFilter('location', value)}
+            placeholder="All locations"
+          />
+          <FilterDropdown
+            label="Department"
+            options={departments}
+            selectedValue={filters.department ?? null}
+            onSelect={(value) => setFilter('department', value)}
+            placeholder="All departments"
+          />
+        </FilterBar>
+      )}
+
       {/* Job list */}
       {displayJobs.length === 0 ? (
-        activeTab === 'all' ? (
+        hasActiveFilters ? (
+          <EmptyState
+            icon={Search}
+            title="No jobs match your filters"
+            description="Try adjusting your search or filter criteria."
+            action={{
+              label: 'Clear filters',
+              onClick: clearFilters,
+            }}
+          />
+        ) : activeTab === 'all' ? (
           <EmptyState
             icon={Briefcase}
             title="No jobs found"
