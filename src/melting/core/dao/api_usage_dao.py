@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Dict, List
 
 from melting.core.common.datetime_utils import strptime_with_fallback
-from melting.core.common.jsonb_utils import dict_to_jsonb, jsonb_to_dict
+from melting.core.common.jsonb_utils import dict_to_jsonb
 from melting.core.dao.base_dao import BaseDAO
 
 

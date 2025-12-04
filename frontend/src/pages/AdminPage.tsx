@@ -4,6 +4,7 @@ import { useAdminUsers } from '@/hooks/useAdminUsers';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useToast } from '@/contexts/ToastContext';
+import { AdminUsageSection } from '@/components/admin/AdminUsageSection';
 import type { AdminUser } from '@/types/admin';
 
 interface AdminPageProps {
@@ -112,6 +113,10 @@ export function AdminPage({ onNavigate, activeTab }: AdminPageProps) {
         <div className="mb-8">
           <h1 className="text-2xl font-bold text-foreground">Admin Dashboard</h1>
           <p className="text-muted-foreground">Manage users and system settings</p>
+        </div>
+
+        <div className="mb-8">
+          <AdminUsageSection />
         </div>
 
         {loading && (

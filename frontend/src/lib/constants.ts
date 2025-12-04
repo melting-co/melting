@@ -55,5 +55,10 @@ export const API_ENDPOINTS = {
     USERS: '/api/admin/users',
     USER: (id: string) => `/api/admin/users/${id}`,
     RESET_PASSWORD: (id: string) => `/api/admin/users/${id}/reset-password`,
+    USAGE: '/api/admin/usage',
+    USAGE_BY_USER: (service: string) => `/api/admin/usage/${service}/by-user`,
+  },
+  USAGE: {
+    ME: '/api/users/me/usage',
   },
 } as const;

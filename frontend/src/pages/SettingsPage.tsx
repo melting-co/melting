@@ -3,6 +3,7 @@ import { Header } from '@/components/layout/Header';
 import { useSettings } from '@/hooks/useSettings';
 import { ResumeSection } from '@/components/settings/ResumeSection';
 import { ConnectedAccountsSection } from '@/components/settings/ConnectedAccountsSection';
+import { UsageSection } from '@/components/settings/UsageSection';
 import { ProfileSection } from '@/components/settings/ProfileSection';
 import { JobPreferencesSection } from '@/components/settings/JobPreferencesSection';
 import { SkillsSection } from '@/components/settings/SkillsSection';
@@ -143,11 +144,14 @@ export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: Setting
           onChange={handleEmailPrefsChange}
         />
 
-        <div className="flex justify-end pt-4">
+        <div className="flex justify-end pt-4 pb-6">
           <Button onClick={handleSave} disabled={!hasChanges || isSaving}>
             {isSaving ? 'Saving...' : 'Save Changes'}
           </Button>
         </div>
+
+        <UsageSection />
+
       </main>
     </div>
   );

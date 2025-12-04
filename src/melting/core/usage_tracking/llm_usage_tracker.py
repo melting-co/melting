@@ -6,11 +6,11 @@ Extends BaseUsageTracker with daily global + per-user quota logic.
 """
 import os
 from datetime import datetime, timedelta
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
-from melting.core.usage_tracking.base_usage_tracker import BaseUsageTracker
 from melting.core.common.logging import app_logger
 from melting.core.exceptions import ValidationException
+from melting.core.usage_tracking.base_usage_tracker import BaseUsageTracker
 
 
 class LLMUsageTracker(BaseUsageTracker):

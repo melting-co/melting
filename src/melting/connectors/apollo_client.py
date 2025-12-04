@@ -319,8 +319,10 @@ class ApolloClient:
             ValidationException: If insufficient credits or too many domains
             SystemOperationException: If API request fails
         """
-        from melting.core.usage_tracking.apollo_usage_tracker import apollo_usage_tracker
         from melting.core.exceptions import ValidationException
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
 
         if len(domains) > 10:
             raise ValidationException("Bulk enrich supports maximum 10 organizations")
@@ -370,7 +372,9 @@ class ApolloClient:
             ValidationException: If insufficient credits
             SystemOperationException: If API request fails
         """
-        from melting.core.usage_tracking.apollo_usage_tracker import apollo_usage_tracker
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
 
         # CHECK credits before making request
         await apollo_usage_tracker.check_quota_available(
@@ -484,7 +488,9 @@ class ApolloClient:
             ValidationException: If insufficient credits
             SystemOperationException: If API request fails
         """
-        from melting.core.usage_tracking.apollo_usage_tracker import apollo_usage_tracker
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
 
         # CHECK credits before making request
         await apollo_usage_tracker.check_quota_available(
@@ -556,8 +562,10 @@ class ApolloClient:
             ValidationException: If insufficient credits or too many people
             SystemOperationException: If API request fails
         """
-        from melting.core.usage_tracking.apollo_usage_tracker import apollo_usage_tracker
         from melting.core.exceptions import ValidationException
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
 
         if len(people) > 10:
             raise ValidationException("Bulk enrich supports maximum 10 people")

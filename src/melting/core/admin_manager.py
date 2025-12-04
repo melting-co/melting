@@ -260,7 +260,9 @@ class AdminManager:
                 "period_value": str
             }
         """
-        from melting.core.usage_tracking.apollo_usage_tracker import apollo_usage_tracker
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
         from melting.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
 
         now = datetime.now()

@@ -319,8 +319,11 @@ class UserManager:
             }
         """
         from datetime import datetime
+
         from melting.core.dao.api_usage_dao import api_usage_dao
-        from melting.core.usage_tracking.apollo_usage_tracker import apollo_usage_tracker
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
         from melting.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
 
         now = datetime.now()

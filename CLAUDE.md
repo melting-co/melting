@@ -476,6 +476,13 @@ src/melting/
 │   ├── security/              # Security utilities
 │   │   └── llm_sanitizer.py   # Sanitize LLM outputs
 │   │
+│   ├── usage_tracking/        # API usage tracking & quotas
+│   │   ├── __init__.py
+│   │   ├── base_usage_tracker.py      # Base class with shared CRUD
+│   │   ├── apollo_usage_tracker.py    # Apollo (monthly quotas)
+│   │   ├── gmail_usage_tracker.py     # Gmail (no quotas, visibility only)
+│   │   └── llm_usage_tracker.py       # LLM/OpenAI (daily quotas)
+│   │
 │   ├── dao/                   # Centralized data access layer
 │   │   ├── base_dao.py
 │   │   ├── jobs_dao.py
@@ -486,7 +493,7 @@ src/melting/
 │   │   ├── templates_dao.py
 │   │   ├── notifications_dao.py
 │   │   ├── scraping_queue_dao.py
-│   │   ├── apollo_usage_dao.py
+│   │   ├── api_usage_dao.py       # Unified usage tracking (all services)
 │   │   ├── dashboard_dao.py
 │   │   ├── agent_conversations_dao.py
 │   │   ├── user_relations_dao.py
@@ -517,7 +524,7 @@ src/melting/
 │   ├── tracking_manager.py    # Application tracking
 │   ├── dashboard_manager.py   # Dashboard aggregations
 │   ├── document_manager.py    # Resume/document handling
-│   ├── apollo_credit_tracker.py  # Apollo API credit management
+│   ├── admin_manager.py       # Admin operations & platform usage stats
 │   └── global_rate_limiter.py    # API rate limiting
 │
 ├── agents/                    # LangChain AI agents
@@ -543,7 +550,8 @@ src/melting/
 │   │   ├── companies.py       # Company operations
 │   │   ├── contacts.py        # Contact discovery
 │   │   ├── messages.py        # Email/messaging
-│   │   ├── users.py           # User management
+│   │   ├── users.py           # User management & usage stats
+│   │   ├── admin.py           # Admin endpoints (platform usage, user management)
 │   │   ├── dashboard.py       # Dashboard data
 │   │   ├── gmail.py           # Gmail OAuth & operations
 │   │   ├── company_expert.py  # AI agent endpoints
