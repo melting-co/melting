@@ -1,12 +1,15 @@
-import { useState } from 'react';
-import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2, Search } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { StatusBadge, type ContactStatus } from '@/components/shared/StatusBadge';
 import { TrackButton } from '@/components/shared/TrackButton';
+import { FilterBar } from '@/components/shared/FilterBar';
+import { FilterDropdown } from '@/components/shared/FilterDropdown';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useContactTracking } from '@/hooks/useContactTracking';
+import { useFilter } from '@/hooks/useFilter';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { cn } from '@/lib/utils';
 
@@ -44,7 +47,33 @@ export function ContactsList({ contacts, companyId, isLoading, onFindContacts, o
   } = useContactTracking(companyId);
 
   const myContacts = contacts.filter((contact) => isTracked(contact.id));
-  const displayContacts = activeTab === 'all' ? contacts : myContacts;
+  const baseContacts = activeTab === 'all' ? contacts : myContacts;
+
+  // Filtering
+  const {
+    filteredItems: filteredContacts,
+    searchValue,
+    setSearchValue,
+    filters,
+    setFilter,
+    clearFilters,
+    hasActiveFilters,
+    getUniqueValues,
+  } = useFilter({
+    items: baseContacts,
+    searchFields: ['name'],
+    filterableFields: ['location', 'title'],
+  });
+
+  // Clear filters when tab changes
+  useEffect(() => {
+    clearFilters();
+  }, [activeTab, clearFilters]);
+
+  const locations = getUniqueValues('location');
+  const positions = getUniqueValues('title');
+
+  const displayContacts = filteredContacts;
 
   if (isLoading) {
     return (
@@ -100,9 +129,45 @@ export function ContactsList({ contacts, companyId, isLoading, onFindContacts, o
         </button>
       </div>
 
+      {/* Filter bar */}
+      {baseContacts.length > 0 && (
+        <FilterBar
+          searchPlaceholder="Search contacts..."
+          searchValue={searchValue}
+          onSearchChange={setSearchValue}
+          onClear={clearFilters}
+          hasActiveFilters={hasActiveFilters}
+        >
+          <FilterDropdown
+            label="Location"
+            options={locations}
+            selectedValue={filters.location ?? null}
+            onSelect={(value) => setFilter('location', value)}
+            placeholder="All locations"
+          />
+          <FilterDropdown
+            label="Position"
+            options={positions}
+            selectedValue={filters.title ?? null}
+            onSelect={(value) => setFilter('title', value)}
+            placeholder="All positions"
+          />
+        </FilterBar>
+      )}
+
       {/* Contacts list */}
       {displayContacts.length === 0 ? (
-        activeTab === 'all' ? (
+        hasActiveFilters ? (
+          <EmptyState
+            icon={Search}
+            title="No contacts match your filters"
+            description="Try adjusting your search or filter criteria."
+            action={{
+              label: 'Clear filters',
+              onClick: clearFilters,
+            }}
+          />
+        ) : activeTab === 'all' ? (
           <EmptyState
             icon={Users}
             title="No contacts found"
