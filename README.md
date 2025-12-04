@@ -29,7 +29,7 @@ src/melting/
 │   ├── jobs/              # Job search & management
 │   ├── companies/         # Company enrichment
 │   ├── contacts/          # Contact discovery (Apollo)
-│   ├── messages/          # Email templates & tracking
+│   ├── messages/          # Email drafting, sending & templates
 │   ├── scraping/          # Job board scraping
 │   ├── usage_tracking/    # API usage tracking (Apollo, Gmail, LLM)
 │   ├── dao/               # Data access objects (all DB operations)
@@ -38,6 +38,21 @@ src/melting/
 ├── connectors/            # External API clients
 └── agents/                # LangChain agents & tools
 ```
+
+### Key API Modules
+
+| Module | Endpoints | Purpose |
+|--------|-----------|---------|
+| `auth` | `/api/auth/*` | Login, logout, session management |
+| `companies` | `/api/companies/*` | Company search, tracking, enrichment |
+| `jobs` | `/api/jobs/*` | Job tracking and management |
+| `contacts` | `/api/contacts/*` | Contact discovery and enrichment |
+| `messages` | `/api/messages/*` | Email drafting, sending, batch operations |
+| `templates` | `/api/templates/*` | Email template CRUD, preview, validation |
+| `agents` | `/api/agents/*` | AI company expert agent, conversations |
+| `gmail` | `/api/gmail/*` | Gmail OAuth and operations |
+| `users` | `/api/users/*` | User profile, settings, usage stats |
+| `admin` | `/api/admin/*` | Platform admin, user management |
 
 ## Documentation
 

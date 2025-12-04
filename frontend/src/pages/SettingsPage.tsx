@@ -8,6 +8,7 @@ import { ProfileSection } from '@/components/settings/ProfileSection';
 import { JobPreferencesSection } from '@/components/settings/JobPreferencesSection';
 import { SkillsSection } from '@/components/settings/SkillsSection';
 import { EmailPreferencesSection } from '@/components/settings/EmailPreferencesSection';
+import { TemplatesSection } from '@/components/settings/TemplatesSection';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import type { Profile, JobPreferences, EmailPreferences } from '@/types/settings';
@@ -149,6 +150,8 @@ export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: Setting
             {isSaving ? 'Saving...' : 'Save Changes'}
           </Button>
         </div>
+
+        <TemplatesSection isAdmin={isAdmin} />
 
         <UsageSection />
 

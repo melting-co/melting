@@ -103,7 +103,7 @@ export function useMessages(companyId: string): UseMessagesReturn {
 
   const sendMessage = useCallback(
     async (messageId: string) => {
-      const response = await authenticatedFetch(API_ENDPOINTS.MESSAGES.SEND(messageId), {
+      const response = await authenticatedFetch(API_ENDPOINTS.MESSAGES.SEND_DRAFT(messageId), {
         method: 'POST',
       });
 

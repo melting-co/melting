@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { CollapsibleCard } from '@/components/ui/collapsible-card';
 import { Button } from '@/components/ui/button';
 import { FileText, Download, Trash2, Upload } from 'lucide-react';
 import type { ResumeInfo } from '@/types/settings';
@@ -40,11 +40,7 @@ export function ResumeSection({ resumeInfo, onUpload, onDownload, onDelete, isSa
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Resume</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <CollapsibleCard title="Resume">
         {resumeInfo ? (
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -92,7 +88,6 @@ export function ResumeSection({ resumeInfo, onUpload, onDownload, onDelete, isSa
           onChange={handleFileChange}
           className="hidden"
         />
-      </CardContent>
-    </Card>
+    </CollapsibleCard>
   );
 }
