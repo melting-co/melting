@@ -1,21 +1,31 @@
 """API routes for email messages (drafts and sent)"""
-from typing import Any, Dict, Optional
+import asyncio
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
+from melting.core.common.logging import app_logger
+from melting.core.exceptions import ValidationException
 from melting.core.message_manager import message_manager
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/messages", tags=["messages"])
+
+MAX_BATCH_SIZE = 10
+BATCH_SEND_DELAY_SECONDS = 0.5
 
 
 class UpdateMessageRequest(BaseModel):
     subject: Optional[str] = None
     body_text: Optional[str] = None
     to_name: Optional[str] = None
+
+
+class BatchSendRequest(BaseModel):
+    message_ids: List[str]
 
 
 @handle_exceptions()
@@ -128,4 +138,90 @@ async def delete_message(
     return {
         "status": "success",
         "message": "Draft deleted"
+    }
+
+
+@handle_exceptions()
+@router.post("/{message_id}/send")
+async def send_message(
+    message_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Send a draft message via Gmail.
+
+    Only draft messages can be sent. Requires Gmail to be connected.
+
+    Returns:
+        {"status": "success", "data": {...}, "message": "Message sent"}
+    """
+    sent_message = await message_manager.send_draft(
+        user_id=current_user.user_id,
+        message_id=message_id
+    )
+
+    return {
+        "status": "success",
+        "data": sent_message,
+        "message": "Message sent"
+    }
+
+
+@handle_exceptions()
+@router.post("/batch-send")
+async def batch_send_messages(
+    request: BatchSendRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Send multiple draft messages via Gmail.
+
+    Sends up to 10 messages with a small delay between each to respect
+    Gmail rate limits. Returns results for each message (partial success possible).
+
+    Returns:
+        {"status": "success", "data": {"results": [...], "sent": N, "failed": N}}
+    """
+    if len(request.message_ids) > MAX_BATCH_SIZE:
+        raise ValidationException(f"Maximum {MAX_BATCH_SIZE} messages per batch")
+
+    if not request.message_ids:
+        raise ValidationException("No message IDs provided")
+
+    results = []
+    sent_count = 0
+    failed_count = 0
+
+    for i, message_id in enumerate(request.message_ids):
+        # Add delay between sends (except for the first one)
+        if i > 0:
+            await asyncio.sleep(BATCH_SEND_DELAY_SECONDS)
+
+        try:
+            sent_message = await message_manager.send_draft(
+                user_id=current_user.user_id,
+                message_id=message_id
+            )
+            results.append({
+                "message_id": message_id,
+                "status": "sent",
+                "data": sent_message
+            })
+            sent_count += 1
+        except Exception as e:
+            app_logger.error(f"Batch send failed for message {message_id}: {e}")
+            results.append({
+                "message_id": message_id,
+                "status": "failed",
+                "error": str(e)
+            })
+            failed_count += 1
+
+    return {
+        "status": "success",
+        "data": {
+            "results": results,
+            "sent": sent_count,
+            "failed": failed_count
+        }
     }

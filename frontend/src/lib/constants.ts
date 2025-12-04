@@ -47,6 +47,8 @@ export const API_ENDPOINTS = {
     GET: (messageId: string) => `/api/messages/${messageId}`,
     UPDATE: (messageId: string) => `/api/messages/${messageId}`,
     DELETE: (messageId: string) => `/api/messages/${messageId}`,
+    SEND: (messageId: string) => `/api/messages/${messageId}/send`,
+    BATCH_SEND: '/api/messages/batch-send',
   },
   DASHBOARD: {
     STATS: '/api/dashboard/stats',

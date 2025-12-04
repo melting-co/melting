@@ -351,6 +351,48 @@ class MessageManager:
 
         return message
 
+    async def send_draft(
+        self,
+        user_id: str,
+        message_id: str
+    ) -> Dict[str, Any]:
+        """
+        Send a draft message via Gmail.
+
+        Args:
+            user_id: User UUID
+            message_id: Draft message UUID
+
+        Returns:
+            Sent message record
+
+        Raises:
+            ResourceNotFoundException: If draft not found
+            ValidationException: If message is not a draft or Gmail not connected
+        """
+        from melting.core.dao.messages_dao import messages_dao
+
+        if not message_id or not message_id.strip():
+            raise ValidationException("Message ID is required")
+
+        draft = await messages_dao.get_by_id_and_user(message_id, user_id)
+        if not draft:
+            raise ResourceNotFoundException("Draft not found")
+
+        if draft["status"] != "draft":
+            raise ValidationException("Message is not a draft")
+
+        return await self.send_email(
+            user_id=user_id,
+            to_email=draft["to_email"],
+            subject=draft["subject"],
+            body=draft["body_text"],
+            contact_id=draft.get("contact_id"),
+            company_id=draft.get("company_id"),
+            template_id=draft.get("template_id"),
+            draft_id=message_id
+        )
+
     async def send_template_email(
         self,
         user_id: str,

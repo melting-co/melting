@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Mail, Copy, Pencil, Trash2, ChevronDown, ChevronUp, Check } from 'lucide-react';
+import { Mail, Copy, Pencil, Trash2, ChevronDown, ChevronUp, Check, Send, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +10,7 @@ interface MessageCardProps {
   message: Message;
   onEdit: (message: Message) => void;
   onDelete: (messageId: string) => void;
+  onSend: (messageId: string) => Promise<void>;
 }
 
 const MESSAGE_TYPE_LABELS: Record<MessageType, string> = {
@@ -33,9 +34,10 @@ function formatRelativeTime(dateString: string): string {
   return date.toLocaleDateString();
 }
 
-export function MessageCard({ message, onEdit, onDelete }: MessageCardProps) {
+export function MessageCard({ message, onEdit, onDelete, onSend }: MessageCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isSending, setIsSending] = useState(false);
 
   const isDraft = message.status === 'draft';
   const displayTime = message.sent_at || message.updated_at;
@@ -56,6 +58,16 @@ export function MessageCard({ message, onEdit, onDelete }: MessageCardProps) {
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
     onDelete(message.id);
+  };
+
+  const handleSend = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsSending(true);
+    try {
+      await onSend(message.id);
+    } finally {
+      setIsSending(false);
+    }
   };
 
   return (
@@ -107,8 +119,25 @@ export function MessageCard({ message, onEdit, onDelete }: MessageCardProps) {
               <Button
                 variant="ghost"
                 size="sm"
+                className="h-8 w-8 p-0 hover:text-success"
+                onClick={handleSend}
+                disabled={isSending}
+                title="Send message"
+              >
+                {isSending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+              </Button>
+            )}
+            {isDraft && (
+              <Button
+                variant="ghost"
+                size="sm"
                 className="h-8 w-8 p-0"
                 onClick={handleEdit}
+                disabled={isSending}
                 title="Edit draft"
               >
                 <Pencil className="h-4 w-4" />
@@ -129,6 +158,7 @@ export function MessageCard({ message, onEdit, onDelete }: MessageCardProps) {
                 size="sm"
                 className="h-8 w-8 p-0 hover:text-error"
                 onClick={handleDelete}
+                disabled={isSending}
                 title="Delete draft"
               >
                 <Trash2 className="h-4 w-4" />
