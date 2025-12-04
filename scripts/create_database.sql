@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.16.0
--- Last Updated: 2025-12-02
+-- Schema Version: v0.17.0
+-- Last Updated: 2025-12-03
 --
 -- Version History:
+-- v0.17.0 - Add unified api_usage table for all external API tracking
 -- v0.16.0 - Add is_admin column for admin functionality
 -- v0.15.0 - Rename preferences to details, add profile fields support
 -- v0.14.0 - Add email drafting support and contact fuzzy search (pg_trgm)
@@ -491,6 +492,39 @@ CREATE INDEX idx_apollo_usage_user_month ON apollo_usage(user_id, created_at);
 CREATE INDEX idx_apollo_usage_resource ON apollo_usage(resource_type, resource_id);
 
 -- ============================================
+-- UNIFIED API USAGE (All External APIs)
+-- ============================================
+-- Consolidates tracking for all external APIs:
+-- - Apollo (credits, monthly quota)
+-- - Gmail (calls, no quota)
+-- - OpenAI (tokens, daily quota)
+
+CREATE TABLE api_usage (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    service_type VARCHAR(50) NOT NULL,  -- 'apollo', 'gmail', 'openai'
+    operation_type VARCHAR(100) NOT NULL,  -- 'enrich_organization', 'send_email', 'chat_completion'
+    units_used INTEGER DEFAULT 1,  -- credits for Apollo, calls for Gmail, tokens for OpenAI
+    resource_type VARCHAR(50),  -- 'company', 'contact', 'email', 'conversation'
+    resource_id VARCHAR(255),  -- ID of the resource operated on
+    request_metadata JSONB DEFAULT '{}',  -- model, prompt_tokens, completion_tokens, etc.
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Indexes for api_usage
+-- For user+service queries with time filtering (used for monthly/daily aggregations)
+CREATE INDEX idx_api_usage_user_service_created ON api_usage(user_id, service_type, created_at);
+
+-- For operation breakdowns
+CREATE INDEX idx_api_usage_service_operation ON api_usage(service_type, operation_type);
+
+-- For admin queries (all users by service)
+CREATE INDEX idx_api_usage_service_created ON api_usage(service_type, created_at);
+
+-- For user queries (get all usage for a user)
+CREATE INDEX idx_api_usage_user_created ON api_usage(user_id, created_at DESC);
+
+-- ============================================
 -- NOTIFICATIONS
 -- ============================================
 
@@ -736,7 +770,7 @@ CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id)
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.16.0', 'Add is_admin column for admin functionality')
+VALUES ('v0.17.0', 'Add unified api_usage table for all external API tracking')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -756,5 +790,5 @@ SELECT
     schemaname
 FROM pg_tables
 WHERE schemaname = 'public'
-    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'notifications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'schema_version')
+    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'api_usage', 'notifications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'schema_version')
 ORDER BY tablename;

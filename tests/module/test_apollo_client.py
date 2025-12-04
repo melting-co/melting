@@ -262,8 +262,8 @@ async def test_bulk_enrich_organizations_success():
 
         domains = ["stripe.com", "google.com", "apple.com"]
 
-        with patch('melting.core.apollo_credit_tracker.apollo_usage_tracker') as mock_tracker:
-            mock_tracker.check_credits_available = AsyncMock()
+        with patch('melting.core.usage_tracking.apollo_usage_tracker.apollo_usage_tracker') as mock_tracker:
+            mock_tracker.check_quota_available = AsyncMock()
             mock_tracker.track_usage = AsyncMock()
 
             with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
@@ -278,14 +278,14 @@ async def test_bulk_enrich_organizations_success():
                 result = await client.bulk_enrich_organizations(domains, "user-id")
 
                 # Verify credit check for 3 credits
-                mock_tracker.check_credits_available.assert_called_once_with(
-                    credits_needed=3,
+                mock_tracker.check_quota_available.assert_called_once_with(
+                    units_needed=3,
                     user_id="user-id"
                 )
 
                 # Verify usage tracked for 3 credits
                 track_call = mock_tracker.track_usage.call_args
-                assert track_call[1]["credits_used"] == 3
+                assert track_call[1]["units_used"] == 3
 
                 assert len(result) == 3
 
@@ -317,8 +317,8 @@ async def test_get_organization_job_postings_success():
     }):
         client = ApolloClient()
 
-        with patch('melting.core.apollo_credit_tracker.apollo_usage_tracker') as mock_tracker:
-            mock_tracker.check_credits_available = AsyncMock()
+        with patch('melting.core.usage_tracking.apollo_usage_tracker.apollo_usage_tracker') as mock_tracker:
+            mock_tracker.check_quota_available = AsyncMock()
             mock_tracker.track_usage = AsyncMock()
 
             with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
@@ -332,8 +332,8 @@ async def test_get_organization_job_postings_success():
                 result = await client.get_organization_job_postings("apollo-org-123", "user-id")
 
                 # Verify credit check
-                mock_tracker.check_credits_available.assert_called_once_with(
-                    credits_needed=1,
+                mock_tracker.check_quota_available.assert_called_once_with(
+                    units_needed=1,
                     user_id="user-id"
                 )
 
@@ -386,8 +386,8 @@ async def test_enrich_person_success():
     }):
         client = ApolloClient()
 
-        with patch('melting.core.apollo_credit_tracker.apollo_usage_tracker') as mock_tracker:
-            mock_tracker.check_credits_available = AsyncMock()
+        with patch('melting.core.usage_tracking.apollo_usage_tracker.apollo_usage_tracker') as mock_tracker:
+            mock_tracker.check_quota_available = AsyncMock()
             mock_tracker.track_usage = AsyncMock()
 
             with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
@@ -407,8 +407,8 @@ async def test_enrich_person_success():
                 )
 
                 # Verify credit check
-                mock_tracker.check_credits_available.assert_called_once_with(
-                    credits_needed=1,
+                mock_tracker.check_quota_available.assert_called_once_with(
+                    units_needed=1,
                     user_id="user-id"
                 )
 
@@ -435,8 +435,8 @@ async def test_bulk_enrich_people_success():
             {"email": "jane@stripe.com"}
         ]
 
-        with patch('melting.core.apollo_credit_tracker.apollo_usage_tracker') as mock_tracker:
-            mock_tracker.check_credits_available = AsyncMock()
+        with patch('melting.core.usage_tracking.apollo_usage_tracker.apollo_usage_tracker') as mock_tracker:
+            mock_tracker.check_quota_available = AsyncMock()
             mock_tracker.track_usage = AsyncMock()
 
             with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
@@ -455,14 +455,14 @@ async def test_bulk_enrich_people_success():
                 )
 
                 # Verify credit check for 3 people
-                mock_tracker.check_credits_available.assert_called_once_with(
-                    credits_needed=3,
+                mock_tracker.check_quota_available.assert_called_once_with(
+                    units_needed=3,
                     user_id="user-id"
                 )
 
                 # Verify usage tracked for 3 credits
                 track_call = mock_tracker.track_usage.call_args
-                assert track_call[1]["credits_used"] == 3
+                assert track_call[1]["units_used"] == 3
 
                 assert len(result) == 3
 

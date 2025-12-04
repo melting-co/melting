@@ -12,6 +12,75 @@ router = APIRouter(prefix="/api/users", tags=["users"])
 
 
 # ============================================
+# ACTIVITY TRACKING
+# ============================================
+
+
+@handle_exceptions()
+@router.get("/me/usage")
+async def get_user_usage(
+    period: str = "month",
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get detailed usage breakdown for current user across all services.
+
+    Query params:
+        period: 'month' or 'day' (default: 'month')
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "apollo": {
+                    "units_used": 150,
+                    "request_count": 15,
+                    "quota": {
+                        "user_remaining": 50,
+                        "user_limit": 200
+                    },
+                    "operations": {
+                        "enrich_organization": {"units": 80, "requests": 8},
+                        "search_people": {"units": 70, "requests": 7}
+                    }
+                },
+                "gmail": {
+                    "units_used": 45,
+                    "request_count": 45,
+                    "quota": null,
+                    "operations": {
+                        "send_email": {"units": 30, "requests": 30},
+                        "list_messages": {"units": 10, "requests": 10}
+                    }
+                },
+                "openai": {
+                    "units_used": 15000,
+                    "request_count": 10,
+                    "quota": {
+                        "user_remaining": 5000,
+                        "user_limit": 20000
+                    },
+                    "operations": {
+                        "chat_completion": {"units": 15000, "requests": 10}
+                    }
+                },
+                "period": "month",
+                "period_value": "2025-12"
+            }
+        }
+    """
+    usage_details = await user_manager.get_user_usage_details(
+        current_user.user_id,
+        period=period
+    )
+
+    return {
+        "status": "success",
+        "data": usage_details
+    }
+
+
+# ============================================
 # APOLLO.IO CREDIT INFORMATION
 # ============================================
 
@@ -32,15 +101,16 @@ async def get_apollo_credits_info(
                 "global_remaining": 750,
                 "user_remaining": 180,
                 "global_limit": 1000,
-                "user_quota": 200,
+                "user_limit": 200,
                 "global_used": 250,
-                "user_used": 20
+                "user_used": 20,
+                "period": "month"
             }
         }
     """
-    from melting.core.apollo_credit_tracker import apollo_usage_tracker
+    from melting.core.usage_tracking.apollo_usage_tracker import apollo_usage_tracker
 
-    credit_info = await apollo_usage_tracker.get_remaining_credits(current_user.user_id)
+    credit_info = await apollo_usage_tracker.get_remaining_quota(current_user.user_id)
 
     return {
         "status": "success",

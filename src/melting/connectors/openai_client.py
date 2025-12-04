@@ -3,14 +3,17 @@ OpenAI API Client
 
 Handles LLM-based operations including domain inference and job board discovery.
 """
+import asyncio
 import json
 import os
 from typing import Dict, List, Optional
 
 from openai import AsyncOpenAI
 
+from melting.core.auth.user_context import get_current_user_id
 from melting.core.common.logging import app_logger
 from melting.core.exceptions import SystemOperationException
+from melting.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
 
 
 class OpenAIClient:
@@ -60,6 +63,24 @@ class OpenAIClient:
             )
 
             domain = response.choices[0].message.content.strip().lower()
+
+            # Track LLM usage (fire-and-forget)
+            user_id = get_current_user_id()
+            if user_id and response.usage:
+                asyncio.create_task(
+                    llm_usage_tracker.track_usage(
+                        operation_type='infer_domain',
+                        units_used=response.usage.total_tokens,
+                        user_id=user_id,
+                        resource_type='company',
+                        metadata={
+                            'model': 'gpt-4o-search-preview',
+                            'prompt_tokens': response.usage.prompt_tokens,
+                            'completion_tokens': response.usage.completion_tokens,
+                            'company_name': company_name
+                        }
+                    )
+                )
 
             # Basic validation - should look like a domain
             if "." in domain and len(domain) < 100 and " " not in domain:
@@ -141,6 +162,24 @@ class OpenAIClient:
             )
 
             content = response.choices[0].message.content.strip()
+
+            # Track LLM usage (fire-and-forget)
+            user_id = get_current_user_id()
+            if user_id and response.usage:
+                asyncio.create_task(
+                    llm_usage_tracker.track_usage(
+                        operation_type='discover_job_boards',
+                        units_used=response.usage.total_tokens,
+                        user_id=user_id,
+                        resource_type='company',
+                        metadata={
+                            'model': 'gpt-4o-search-preview',
+                            'prompt_tokens': response.usage.prompt_tokens,
+                            'completion_tokens': response.usage.completion_tokens,
+                            'company_name': company_name
+                        }
+                    )
+                )
 
             # Parse response
             result = {
@@ -247,6 +286,25 @@ class OpenAIClient:
             )
 
             content = response.choices[0].message.content.strip()
+
+            # Track LLM usage (fire-and-forget)
+            user_id = get_current_user_id()
+            if user_id and response.usage:
+                asyncio.create_task(
+                    llm_usage_tracker.track_usage(
+                        operation_type='extract_jobs_from_career_page',
+                        units_used=response.usage.total_tokens,
+                        user_id=user_id,
+                        resource_type='company',
+                        metadata={
+                            'model': 'gpt-4o-search-preview',
+                            'prompt_tokens': response.usage.prompt_tokens,
+                            'completion_tokens': response.usage.completion_tokens,
+                            'company_name': company_name,
+                            'career_url': career_url
+                        }
+                    )
+                )
 
             app_logger.info(f"OpenAI response content (first 500 chars): {content[:500]}")
 

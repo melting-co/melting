@@ -20,8 +20,10 @@ from melting.agents.conversation_manager import (
     ConversationMessage,
     MessageRole,
 )
+from melting.core.auth.user_context import get_current_user_id
 from melting.core.common.logging import app_logger
 from melting.core.exceptions import SystemOperationException
+from melting.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
 
 
 async def load_system_prompt(
@@ -240,7 +242,8 @@ async def execute_agent_node(
     llm = ChatOpenAI(
         model="gpt-4o",
         temperature=0.3,
-        api_key=os.getenv("OPENAI_API_KEY")
+        api_key=os.getenv("OPENAI_API_KEY"),
+        stream_usage=True  # Include token usage in streaming responses
     )
     llm_with_tools = llm.bind_tools(tools)
 
@@ -248,6 +251,25 @@ async def execute_agent_node(
     try:
         response = await llm_with_tools.ainvoke(messages_copy)
         state["messages"].append(response)
+
+        # Track LLM usage (fire-and-forget)
+        user_id = get_current_user_id()
+        if user_id and hasattr(response, 'usage_metadata') and response.usage_metadata:
+            usage = response.usage_metadata
+            asyncio.create_task(
+                llm_usage_tracker.track_usage(
+                    operation_type='agent_chat',
+                    units_used=usage['total_tokens'],
+                    user_id=user_id,
+                    resource_type='conversation',
+                    metadata={
+                        'model': 'gpt-4o',
+                        'prompt_tokens': usage['input_tokens'],
+                        'completion_tokens': usage['output_tokens'],
+                        'context_label': context_label
+                    }
+                )
+            )
     except BaseException as e:
         # Catch EVERYTHING including CancelledError
         if isinstance(e, asyncio.CancelledError):
@@ -283,7 +305,8 @@ async def generate_welcome_message_sse(
         llm = ChatOpenAI(
             model="gpt-4o",
             temperature=0.7,
-            api_key=os.getenv("OPENAI_API_KEY")
+            api_key=os.getenv("OPENAI_API_KEY"),
+            stream_usage=True  # Include token usage in responses
         )
 
         # Create messages for chat completion
@@ -293,6 +316,26 @@ async def generate_welcome_message_sse(
         ]
 
         response = await llm.ainvoke(messages)
+
+        # Track LLM usage (fire-and-forget)
+        user_id = get_current_user_id()
+        if user_id and hasattr(response, 'usage_metadata') and response.usage_metadata:
+            usage = response.usage_metadata
+            asyncio.create_task(
+                llm_usage_tracker.track_usage(
+                    operation_type='agent_welcome',
+                    units_used=usage['total_tokens'],
+                    user_id=user_id,
+                    resource_type='conversation',
+                    resource_id=conversation_id,
+                    metadata={
+                        'model': 'gpt-4o',
+                        'prompt_tokens': usage['input_tokens'],
+                        'completion_tokens': usage['output_tokens'],
+                        'agent_type': agent_type
+                    }
+                )
+            )
 
         if response and response.content:
             welcome_content = response.content.strip()

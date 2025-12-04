@@ -13,3 +13,5 @@ bugs/
 plans/
 .playwright-mcp/
 frontend/build/
+conversations/
+backups/

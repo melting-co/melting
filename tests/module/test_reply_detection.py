@@ -234,7 +234,8 @@ class TestMessageManagerReplyDetection:
              patch("melting.core.dao.messages_dao.messages_dao") as mock_messages_dao, \
              patch("melting.connectors.gmail_client.gmail_client") as mock_gmail, \
              patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao, \
-             patch("melting.core.dao.user_relations_dao.user_relations_dao") as mock_relations:
+             patch("melting.core.dao.user_relations_dao.user_relations_dao") as mock_relations, \
+             patch("melting.core.message_manager.gmail_usage_tracker") as mock_tracker:
 
             mock_token.return_value = "valid_token"
             mock_email.return_value = "user@gmail.com"
@@ -251,6 +252,7 @@ class TestMessageManagerReplyDetection:
             mock_relations.get_company_tracking = AsyncMock(return_value={"status": "outreach_started"})
             mock_relations.get_user_contacts_at_company = AsyncMock(return_value=[{"status": "responded"}])
             mock_relations.update_company_status = AsyncMock(return_value={})
+            mock_tracker.track_usage = AsyncMock()
 
             result = await manager.check_for_replies("user-123")
 
@@ -276,13 +278,15 @@ class TestMessageManagerReplyDetection:
         with patch.object(manager, "_get_valid_access_token", new_callable=AsyncMock) as mock_token, \
              patch.object(manager, "get_gmail_email", new_callable=AsyncMock) as mock_email, \
              patch("melting.core.dao.messages_dao.messages_dao") as mock_messages_dao, \
-             patch("melting.connectors.gmail_client.gmail_client") as mock_gmail:
+             patch("melting.connectors.gmail_client.gmail_client") as mock_gmail, \
+             patch("melting.core.message_manager.gmail_usage_tracker") as mock_tracker:
 
             mock_token.return_value = "valid_token"
             mock_email.return_value = "user@gmail.com"
             mock_messages_dao.get_user_messages = AsyncMock(return_value=sent_messages)
             mock_messages_dao.get_by_gmail_message_id = AsyncMock(return_value=existing_message)
             mock_gmail.list_messages = AsyncMock(return_value=gmail_messages)
+            mock_tracker.track_usage = AsyncMock()
 
             result = await manager.check_for_replies("user-123")
 

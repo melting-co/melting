@@ -1,10 +1,10 @@
 """
 User context management.
 
-Handles resume upload, preferences updates.
+Handles resume upload, preferences updates, and activity tracking.
 """
 
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from melting.core.common.logging import setup_logger
 from melting.core.dao.users_dao import users_dao
@@ -284,6 +284,95 @@ class UserManager:
             raise ValidationException("File extension does not match content type")
         if "wordprocessingml" in content_type and ext not in ["docx", "doc"]:
             raise ValidationException("File extension does not match content type")
+
+    # ============================================
+    # ACTIVITY TRACKING
+    # ============================================
+
+    async def get_user_usage_details(
+        self,
+        user_id: str,
+        period: str = 'month'
+    ) -> Dict[str, Any]:
+        """
+        Get detailed usage breakdown for a user across all services.
+
+        Args:
+            user_id: User UUID
+            period: 'month' or 'day'
+
+        Returns:
+            {
+                "apollo": {
+                    "units_used": int,
+                    "request_count": int,
+                    "quota": {"user_remaining": int, "user_limit": int},
+                    "operations": {
+                        "operation_name": {"units": int, "requests": int},
+                        ...
+                    }
+                },
+                "gmail": {...},
+                "openai": {...},
+                "period": str,
+                "period_value": str
+            }
+        """
+        from datetime import datetime
+
+        from melting.core.dao.api_usage_dao import api_usage_dao
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
+        from melting.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
+
+        now = datetime.now()
+
+        if period == 'day':
+            period_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            period_end = period_start.replace(hour=23, minute=59, second=59)
+            period_value = now.strftime("%Y-%m-%d")
+        else:
+            period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            if now.month == 12:
+                period_end = now.replace(year=now.year + 1, month=1, day=1)
+            else:
+                period_end = now.replace(month=now.month + 1, day=1)
+            period_value = now.strftime("%Y-%m")
+
+        # Get detailed usage from DAO
+        usage_data = await api_usage_dao.get_detailed_usage_for_user(
+            user_id, period_start, period_end
+        )
+
+        # Get quota info for Apollo (user quota only)
+        apollo_quota = await apollo_usage_tracker.get_remaining_quota(user_id)
+
+        # Get quota info for LLM (user quota only)
+        llm_quota = await llm_usage_tracker.get_remaining_quota(user_id)
+
+        return {
+            "apollo": {
+                **usage_data["apollo"],
+                "quota": {
+                    "user_remaining": apollo_quota["user_remaining"],
+                    "user_limit": apollo_quota["user_limit"],
+                }
+            },
+            "gmail": {
+                **usage_data["gmail"],
+                "quota": None
+            },
+            "openai": {
+                **usage_data["openai"],
+                "quota": {
+                    "user_remaining": llm_quota["user_remaining"],
+                    "user_limit": llm_quota["user_limit"],
+                }
+            },
+            "period": period,
+            "period_value": period_value
+        }
 
 
 # Singleton instance

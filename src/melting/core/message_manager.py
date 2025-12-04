@@ -10,6 +10,7 @@ from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
 )
+from melting.core.usage_tracking.gmail_usage_tracker import gmail_usage_tracker
 
 
 class MessageManager:
@@ -290,6 +291,16 @@ class MessageManager:
             subject=subject,
             body=body,
             from_email=from_email
+        )
+
+        # Track Gmail API usage (fire-and-forget, non-blocking)
+        await gmail_usage_tracker.track_usage(
+            operation_type="send_email",
+            units_used=1,
+            user_id=user_id,
+            resource_type="email",
+            resource_id=gmail_result.get("gmail_message_id"),
+            metadata={"to_email": to_email, "contact_id": contact_id}
         )
 
         if draft_id:
@@ -575,6 +586,15 @@ class MessageManager:
             max_results=100
         )
 
+        # Track list_messages API call
+        await gmail_usage_tracker.track_usage(
+            operation_type="list_messages",
+            units_used=1,
+            user_id=user_id,
+            resource_type="email",
+            metadata={"query": query, "max_results": 100, "results_count": len(gmail_messages)}
+        )
+
         new_replies = []
         contacts_responded = set()
 
@@ -590,6 +610,15 @@ class MessageManager:
             gmail_message = await gmail_client.get_message(
                 access_token=access_token,
                 message_id=gmail_message_id
+            )
+
+            # Track get_message API call
+            await gmail_usage_tracker.track_usage(
+                operation_type="get_message",
+                units_used=1,
+                user_id=user_id,
+                resource_type="email",
+                resource_id=gmail_message_id
             )
 
             # Process the incoming message

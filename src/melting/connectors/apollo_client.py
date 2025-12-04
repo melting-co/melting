@@ -319,8 +319,10 @@ class ApolloClient:
             ValidationException: If insufficient credits or too many domains
             SystemOperationException: If API request fails
         """
-        from melting.core.apollo_credit_tracker import apollo_usage_tracker
         from melting.core.exceptions import ValidationException
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
 
         if len(domains) > 10:
             raise ValidationException("Bulk enrich supports maximum 10 organizations")
@@ -328,8 +330,8 @@ class ApolloClient:
         credits_needed = len(domains)
 
         # CHECK credits before making request
-        await apollo_usage_tracker.check_credits_available(
-            credits_needed=credits_needed,
+        await apollo_usage_tracker.check_quota_available(
+            units_needed=credits_needed,
             user_id=user_id
         )
 
@@ -343,7 +345,7 @@ class ApolloClient:
         # TRACK usage after success
         await apollo_usage_tracker.track_usage(
             operation_type="bulk_enrich_organizations",
-            credits_used=credits_needed,
+            units_used=credits_needed,
             user_id=user_id,
             resource_type="company",
             metadata={"domains": domains, "count": len(domains)}
@@ -370,11 +372,13 @@ class ApolloClient:
             ValidationException: If insufficient credits
             SystemOperationException: If API request fails
         """
-        from melting.core.apollo_credit_tracker import apollo_usage_tracker
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
 
         # CHECK credits before making request
-        await apollo_usage_tracker.check_credits_available(
-            credits_needed=1,
+        await apollo_usage_tracker.check_quota_available(
+            units_needed=1,
             user_id=user_id
         )
 
@@ -387,7 +391,7 @@ class ApolloClient:
         # TRACK usage after success
         await apollo_usage_tracker.track_usage(
             operation_type="get_job_postings",
-            credits_used=1,
+            units_used=1,
             user_id=user_id,
             resource_type="job",
             metadata={"organization_id": organization_id}
@@ -484,11 +488,13 @@ class ApolloClient:
             ValidationException: If insufficient credits
             SystemOperationException: If API request fails
         """
-        from melting.core.apollo_credit_tracker import apollo_usage_tracker
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
 
         # CHECK credits before making request
-        await apollo_usage_tracker.check_credits_available(
-            credits_needed=1,
+        await apollo_usage_tracker.check_quota_available(
+            units_needed=1,
             user_id=user_id
         )
 
@@ -519,7 +525,7 @@ class ApolloClient:
         # TRACK usage after success
         await apollo_usage_tracker.track_usage(
             operation_type="enrich_person",
-            credits_used=1,
+            units_used=1,
             user_id=user_id,
             resource_type="contact",
             metadata={
@@ -556,8 +562,10 @@ class ApolloClient:
             ValidationException: If insufficient credits or too many people
             SystemOperationException: If API request fails
         """
-        from melting.core.apollo_credit_tracker import apollo_usage_tracker
         from melting.core.exceptions import ValidationException
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
 
         if len(people) > 10:
             raise ValidationException("Bulk enrich supports maximum 10 people")
@@ -565,8 +573,8 @@ class ApolloClient:
         credits_needed = len(people)
 
         # CHECK credits before making request
-        await apollo_usage_tracker.check_credits_available(
-            credits_needed=credits_needed,
+        await apollo_usage_tracker.check_quota_available(
+            units_needed=credits_needed,
             user_id=user_id
         )
 
@@ -584,7 +592,7 @@ class ApolloClient:
         # TRACK usage after success
         await apollo_usage_tracker.track_usage(
             operation_type="bulk_enrich_people",
-            credits_used=credits_needed,
+            units_used=credits_needed,
             user_id=user_id,
             resource_type="contact",
             metadata={

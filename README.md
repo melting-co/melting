@@ -31,6 +31,7 @@ src/melting/
 │   ├── contacts/          # Contact discovery (Apollo)
 │   ├── messages/          # Email templates & tracking
 │   ├── scraping/          # Job board scraping
+│   ├── usage_tracking/    # API usage tracking (Apollo, Gmail, LLM)
 │   ├── dao/               # Data access objects (all DB operations)
 │   └── common/            # Shared utilities (logging, db pool)
 ├── api/routes/            # FastAPI endpoints
@@ -99,4 +100,12 @@ DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD  # PostgreSQL
 OPENAI_API_KEY          # For AI agents
 JWT_SECRET_KEY          # Auth tokens (generate: python -c "import secrets; print(secrets.token_urlsafe(32))")
 MELTING_MASTER_KEY      # Encryption (generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+```
+
+Optional usage limits:
+```bash
+APOLLO_MONTHLY_CREDITS=1000       # Apollo API credits per month (global)
+APOLLO_PER_USER_CREDITS=200       # Apollo credits per user per month
+LLM_DAILY_TOKENS=50000000         # LLM tokens per day (global) - 50M default
+LLM_PER_USER_DAILY_TOKENS=500000  # LLM tokens per user per day - 500K default
 ```
