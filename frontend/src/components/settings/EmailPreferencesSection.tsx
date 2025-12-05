@@ -1,4 +1,4 @@
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { CollapsibleCard } from '@/components/ui/collapsible-card';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { EmailPreferences } from '@/types/settings';
@@ -24,11 +24,8 @@ export function EmailPreferencesSection({ preferences, onChange }: EmailPreferen
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Email Preferences</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <CollapsibleCard title="Email Preferences">
+      <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-primary mb-2">
             Tone
@@ -66,7 +63,7 @@ export function EmailPreferencesSection({ preferences, onChange }: EmailPreferen
             rows={4}
           />
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </CollapsibleCard>
   );
 }

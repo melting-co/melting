@@ -63,6 +63,7 @@ export function CompanyCenter({
           <ContactsList
             contacts={contacts}
             companyId={companyId}
+            companyName={company.name}
             isLoading={isLoadingContacts}
             onFindContacts={onFindContacts}
           />

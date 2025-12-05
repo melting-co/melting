@@ -491,6 +491,7 @@ src/melting/
 │   │   ├── users_dao.py
 │   │   ├── messages_dao.py
 │   │   ├── templates_dao.py
+│   │   ├── user_template_preferences_dao.py  # User favorites/hidden templates
 │   │   ├── notifications_dao.py
 │   │   ├── scraping_queue_dao.py
 │   │   ├── api_usage_dao.py       # Unified usage tracking (all services)
@@ -550,6 +551,7 @@ src/melting/
 │   │   ├── companies.py       # Company operations
 │   │   ├── contacts.py        # Contact discovery
 │   │   ├── messages.py        # Email/messaging
+│   │   ├── templates.py       # Email template CRUD & preview
 │   │   ├── users.py           # User management & usage stats
 │   │   ├── admin.py           # Admin endpoints (platform usage, user management)
 │   │   ├── dashboard.py       # Dashboard data

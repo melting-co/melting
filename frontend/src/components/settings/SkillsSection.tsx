@@ -1,4 +1,4 @@
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { CollapsibleCard } from '@/components/ui/collapsible-card';
 import { TagInput } from './TagInput';
 
 interface SkillsSectionProps {
@@ -8,17 +8,12 @@ interface SkillsSectionProps {
 
 export function SkillsSection({ skills, onChange }: SkillsSectionProps) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Skills</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <TagInput
-          tags={skills}
-          onChange={onChange}
-          placeholder="Add skills..."
-        />
-      </CardContent>
-    </Card>
+    <CollapsibleCard title="Skills">
+      <TagInput
+        tags={skills}
+        onChange={onChange}
+        placeholder="Add skills..."
+      />
+    </CollapsibleCard>
   );
 }
