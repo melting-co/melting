@@ -181,6 +181,100 @@ class UsersDAO(BaseDAO):
         await self._execute_query(query, "Failed to update user password")
 
     # ============================================
+    # TEMP PASSWORD METHODS (Application/Invite Flow)
+    # ============================================
+
+    async def create_with_temp_password(
+        self,
+        username: str,
+        email: str,
+        password_hash: str,
+        temp_password_expires_at
+    ) -> User:
+        """
+        Create new user with temporary password (for invite flow).
+
+        Args:
+            username: Username (typically email)
+            email: Email address
+            password_hash: Hashed temporary password
+            temp_password_expires_at: When temp password expires (7 days)
+
+        Returns:
+            User model
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """INSERT INTO users (username, email, password_hash, temp_password_expires_at)
+                   VALUES ($1, $2, $3, $4)
+                   RETURNING *""",
+                username,
+                email,
+                password_hash,
+                temp_password_expires_at
+            )
+            return User(**dict(row))
+
+        return await self._execute_query(query, "Failed to create user with temp password")
+
+    async def update_password_and_clear_temp(self, user_id: str, password_hash: str) -> None:
+        """
+        Update user password and clear temp_password_expires_at (profile completion).
+
+        This is used when a user with a temp password sets their permanent password.
+        """
+        async def query(conn):
+            await conn.execute(
+                """UPDATE users
+                   SET password_hash = $1,
+                       temp_password_expires_at = NULL,
+                       updated_at = NOW()
+                   WHERE id = $2""",
+                password_hash,
+                user_id
+            )
+
+        await self._execute_query(query, "Failed to update password")
+
+    async def update_temp_password(
+        self,
+        user_id: str,
+        password_hash: str,
+        temp_password_expires_at
+    ) -> None:
+        """
+        Update temp password (for resend invite flow).
+
+        Args:
+            user_id: User UUID
+            password_hash: New hashed temporary password
+            temp_password_expires_at: New expiration time (7 days from now)
+        """
+        async def query(conn):
+            await conn.execute(
+                """UPDATE users
+                   SET password_hash = $1,
+                       temp_password_expires_at = $2,
+                       updated_at = NOW()
+                   WHERE id = $3""",
+                password_hash,
+                temp_password_expires_at,
+                user_id
+            )
+
+        await self._execute_query(query, "Failed to update temp password")
+
+    async def get_admin_users(self) -> List[User]:
+        """Get all admin users (for sending notifications)"""
+        async def query(conn):
+            rows = await conn.fetch(
+                """SELECT * FROM users WHERE is_admin = TRUE AND is_active = TRUE"""
+            )
+            return [User(**dict(row)) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch admin users")
+
+    # ============================================
     # RESUME METHODS
     # ============================================
 

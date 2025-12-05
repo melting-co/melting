@@ -236,6 +236,7 @@ class JWTAuthMiddleware:
             "/api/auth/admin/login",
             "/api/auth/mfa/verify-login",  # MFA verification during login
             "/api/gmail/callback",  # OAuth callback from Google (no JWT in browser redirect)
+            "/api/applications/submit",  # Public application submission
             "/api/health",
             "/health",
             "/assets/",

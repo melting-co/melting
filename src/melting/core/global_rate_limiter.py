@@ -45,6 +45,9 @@ class GlobalRateLimitMiddleware(BaseHTTPMiddleware):
             (re.compile(r'^/api/auth/logout$'), 10, 20),
             (re.compile(r'^/api/auth/session$'), 120, 240),  # High for UI polling
 
+            # Application submission - strict to prevent spam (public endpoint)
+            (re.compile(r'^/api/applications/submit$'), 3, 5),
+
             # Apollo/Contact endpoints - expensive operations (uses API credits)
             (re.compile(r'^/api/contacts/search$'), 5, 10),
             (re.compile(r'^/api/contacts/enrich'), 3, 5),

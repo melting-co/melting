@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.18.0
--- Last Updated: 2025-12-04
+-- Schema Version: v0.19.0
+-- Last Updated: 2025-12-05
 --
 -- Version History:
+-- v0.19.0 - Add applications table for waitlist/invite system and temp_password_expires_at to users
 -- v0.18.0 - Add user templates support with user_id, updated_at columns and preferences table
 -- v0.17.0 - Add unified api_usage table for all external API tracking
 -- v0.16.0 - Add is_admin column for admin functionality
@@ -85,6 +86,9 @@ CREATE TABLE users (
     gmail_token_expires_at TIMESTAMP,
     gmail_email VARCHAR(255),
     gmail_connected_at TIMESTAMP,
+
+    -- Temporary password for invite flow (NULL = normal user, set = needs profile completion)
+    temp_password_expires_at TIMESTAMP,
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -561,6 +565,36 @@ CREATE INDEX idx_notifications_type ON notifications(type);
 CREATE INDEX idx_notifications_created ON notifications(created_at DESC);
 
 -- ============================================
+-- APPLICATIONS (Waitlist/Invite System)
+-- ============================================
+
+-- Applications table for user signup requests
+CREATE TABLE applications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email VARCHAR(255) NOT NULL UNIQUE,
+    name VARCHAR(255) NOT NULL,
+    linkedin_url VARCHAR(500),
+    why_join TEXT NOT NULL,
+    current_activities TEXT NOT NULL,
+    background TEXT NOT NULL,
+    looking_for TEXT NOT NULL,
+    job_search_process TEXT NOT NULL,
+    job_priorities TEXT NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'waitlisted')),
+    reviewed_at TIMESTAMP,
+    reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    admin_notes TEXT,
+    ip_address VARCHAR(45),  -- IPv4 or IPv6, for fraud detection
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Indexes for applications
+CREATE INDEX idx_applications_email ON applications(email);
+CREATE INDEX idx_applications_status ON applications(status);
+CREATE INDEX idx_applications_ip_address ON applications(ip_address);
+CREATE INDEX idx_applications_created_at ON applications(created_at DESC);
+
+-- ============================================
 -- MESSAGING INFRASTRUCTURE
 -- ============================================
 
@@ -790,7 +824,7 @@ CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id)
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.17.0', 'Add unified api_usage table for all external API tracking')
+VALUES ('v0.19.0', 'Add applications table for waitlist/invite system and temp_password_expires_at to users')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -810,5 +844,5 @@ SELECT
     schemaname
 FROM pg_tables
 WHERE schemaname = 'public'
-    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'api_usage', 'notifications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'schema_version')
+    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'api_usage', 'notifications', 'applications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'schema_version')
 ORDER BY tablename;
