@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.17.0
--- Last Updated: 2025-12-03
+-- Schema Version: v0.18.0
+-- Last Updated: 2025-12-04
 --
 -- Version History:
+-- v0.18.0 - Add user templates support with user_id, updated_at columns and preferences table
 -- v0.17.0 - Add unified api_usage table for all external API tracking
 -- v0.16.0 - Add is_admin column for admin functionality
 -- v0.15.0 - Rename preferences to details, add profile fields support
@@ -596,16 +597,29 @@ CREATE TABLE email_messages (
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
--- Email templates table
+-- Email templates table (supports both system and user-created templates)
 CREATE TABLE email_templates (
-    id VARCHAR(50) PRIMARY KEY,  -- 'cold_outreach', 'follow_up_1', etc.
+    id VARCHAR(50) PRIMARY KEY,  -- 'cold_outreach' for system, UUID string for user templates
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,  -- NULL = system template, set = user template
     name VARCHAR(255) NOT NULL,
     description TEXT,
     subject_template TEXT NOT NULL,
     body_template TEXT NOT NULL,
-    category VARCHAR(50),  -- 'outreach', 'followup', 'thank_you'
+    category VARCHAR(50),  -- 'outreach', 'followup', 'thank_you', 'general'
     is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT NOW()
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+-- User template preferences (favorites and hidden system templates)
+CREATE TABLE user_template_preferences (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    template_id VARCHAR(50) NOT NULL REFERENCES email_templates(id) ON DELETE CASCADE,
+    is_favorite BOOLEAN DEFAULT FALSE,
+    is_hidden BOOLEAN DEFAULT FALSE,  -- for hiding system templates from user's view
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    PRIMARY KEY (user_id, template_id)
 );
 
 -- Indexes for email_messages
@@ -623,6 +637,12 @@ CREATE INDEX idx_email_messages_draft_lookup ON email_messages(user_id, company_
 -- Indexes for email_templates
 CREATE INDEX idx_email_templates_category ON email_templates(category);
 CREATE INDEX idx_email_templates_active ON email_templates(is_active) WHERE is_active = TRUE;
+CREATE INDEX idx_email_templates_user_id ON email_templates(user_id);
+-- Unique constraint: user can't have duplicate template names (system templates have user_id = NULL)
+CREATE UNIQUE INDEX idx_email_templates_user_name ON email_templates(user_id, name) WHERE user_id IS NOT NULL;
+
+-- Indexes for user_template_preferences
+CREATE INDEX idx_user_template_preferences_user_id ON user_template_preferences(user_id);
 
 -- Update trigger for email_messages
 CREATE TRIGGER update_email_messages_updated_at

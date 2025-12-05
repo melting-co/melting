@@ -1,4 +1,4 @@
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { CollapsibleCard } from '@/components/ui/collapsible-card';
 import { Input } from '@/components/ui/input';
 import { TagInput } from './TagInput';
 import type { JobPreferences } from '@/types/settings';
@@ -23,11 +23,8 @@ export function JobPreferencesSection({ preferences, onChange }: JobPreferencesS
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Job Preferences</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <CollapsibleCard title="Job Preferences">
+      <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-primary mb-1.5">
             Target Titles
@@ -57,7 +54,7 @@ export function JobPreferencesSection({ preferences, onChange }: JobPreferencesS
             />
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </CollapsibleCard>
   );
 }

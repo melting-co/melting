@@ -387,6 +387,7 @@ from melting.api.routes import (
     gmail,
     jobs,
     messages,
+    templates,
     users,
 )
 
@@ -399,6 +400,7 @@ app.include_router(users.router)  # Prefix already in router definition
 app.include_router(gmail.router)  # Prefix already in router definition
 app.include_router(company_expert.router)  # Prefix already in router definition
 app.include_router(messages.router)  # Prefix already in router definition
+app.include_router(templates.router)  # Prefix already in router definition
 app.include_router(dashboard.router)  # Prefix already in router definition
 app.include_router(frontend.router)  # Serve frontend index.html at /
 

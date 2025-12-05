@@ -47,7 +47,8 @@ export const API_ENDPOINTS = {
     GET: (messageId: string) => `/api/messages/${messageId}`,
     UPDATE: (messageId: string) => `/api/messages/${messageId}`,
     DELETE: (messageId: string) => `/api/messages/${messageId}`,
-    SEND: (messageId: string) => `/api/messages/${messageId}/send`,
+    SEND_DRAFT: (messageId: string) => `/api/messages/${messageId}/send`,
+    SEND: '/api/messages/send',
     BATCH_SEND: '/api/messages/batch-send',
   },
   DASHBOARD: {
@@ -62,5 +63,19 @@ export const API_ENDPOINTS = {
   },
   USAGE: {
     ME: '/api/users/me/usage',
+  },
+  TEMPLATES: {
+    LIST: '/api/templates',
+    GET: (id: string) => `/api/templates/${id}`,
+    CREATE: '/api/templates',
+    UPDATE: (id: string) => `/api/templates/${id}`,
+    DELETE: (id: string) => `/api/templates/${id}`,
+    DUPLICATE: (id: string) => `/api/templates/${id}/duplicate`,
+    FAVORITE: (id: string) => `/api/templates/${id}/favorite`,
+    PREVIEW: (id: string) => `/api/templates/${id}/preview`,
+    PREVIEW_CONTENT: '/api/templates/preview',
+    VALIDATE: '/api/templates/validate',
+    PLACEHOLDERS: '/api/templates/placeholders',
+    CATEGORIES: '/api/templates/categories',
   },
 } as const;

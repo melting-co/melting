@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2, Search } from 'lucide-react';
+import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2, Search, Send } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -7,6 +7,7 @@ import { StatusBadge, type ContactStatus } from '@/components/shared/StatusBadge
 import { TrackButton } from '@/components/shared/TrackButton';
 import { FilterBar } from '@/components/shared/FilterBar';
 import { FilterDropdown } from '@/components/shared/FilterDropdown';
+import { SendTemplateModal } from './SendTemplateModal';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useContactTracking } from '@/hooks/useContactTracking';
 import { useFilter } from '@/hooks/useFilter';
@@ -29,6 +30,7 @@ export interface Contact {
 interface ContactsListProps {
   contacts: Contact[];
   companyId: string;
+  companyName?: string;
   isLoading: boolean;
   onFindContacts: () => void;
   onContactEnriched?: (contact: Contact) => void;
@@ -36,8 +38,9 @@ interface ContactsListProps {
 
 type ViewTab = 'all' | 'my';
 
-export function ContactsList({ contacts, companyId, isLoading, onFindContacts, onContactEnriched }: ContactsListProps) {
+export function ContactsList({ contacts, companyId, companyName, isLoading, onFindContacts, onContactEnriched }: ContactsListProps) {
   const [activeTab, setActiveTab] = useState<ViewTab>('all');
+  const [sendEmailContact, setSendEmailContact] = useState<Contact | null>(null);
   const {
     trackContact,
     untrackContact,
@@ -195,9 +198,22 @@ export function ContactsList({ contacts, companyId, isLoading, onFindContacts, o
               onUpdateStatus={(status) => updateContactStatus(contact.id, status as ContactStatus)}
               onUntrack={() => untrackContact(contact.id)}
               onEnriched={onContactEnriched}
+              onSendEmail={(c) => setSendEmailContact(c)}
             />
           ))}
         </div>
+      )}
+
+      {/* Send Template Modal */}
+      {sendEmailContact && (
+        <SendTemplateModal
+          isOpen={!!sendEmailContact}
+          onClose={() => setSendEmailContact(null)}
+          contact={sendEmailContact}
+          companyId={companyId}
+          companyName={companyName}
+          onSent={() => setSendEmailContact(null)}
+        />
       )}
     </div>
   );
@@ -210,9 +226,10 @@ interface ContactCardProps {
   onUpdateStatus: (status: string) => Promise<void>;
   onUntrack: () => Promise<void>;
   onEnriched?: (contact: Contact) => void;
+  onSendEmail?: (contact: Contact) => void;
 }
 
-function ContactCard({ contact, trackingStatus, onTrack, onUpdateStatus, onUntrack, onEnriched }: ContactCardProps) {
+function ContactCard({ contact, trackingStatus, onTrack, onUpdateStatus, onUntrack, onEnriched, onSendEmail }: ContactCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isEnriching, setIsEnriching] = useState(false);
   const [localContact, setLocalContact] = useState(contact);
@@ -327,11 +344,26 @@ function ContactCard({ contact, trackingStatus, onTrack, onUpdateStatus, onUntra
                 )}
               </Button>
             )}
+            {localContact.email && onSendEmail && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs hover:text-accent"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSendEmail(localContact);
+                }}
+                title="Send templated email"
+              >
+                <Send className="h-3.5 w-3.5 mr-1" />
+                Send
+              </Button>
+            )}
             {localContact.email && (
               <a
                 href={`mailto:${localContact.email}`}
                 className="text-secondary hover:text-accent transition-colors p-1"
-                title={localContact.email}
+                title={`Open mail client: ${localContact.email}`}
                 onClick={(e) => e.stopPropagation()}
               >
                 <Mail className="h-4 w-4" />

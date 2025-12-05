@@ -28,6 +28,15 @@ class BatchSendRequest(BaseModel):
     message_ids: List[str]
 
 
+class SendMessageRequest(BaseModel):
+    """Request to send an email directly to a contact."""
+    contact_id: str
+    subject: str
+    body: str
+    company_id: Optional[str] = None  # Defaults to contact's company
+    template_id: Optional[str] = None  # For tracking which template was used
+
+
 @handle_exceptions()
 @router.get("/company/{company_id}")
 async def list_messages_for_company(
@@ -60,6 +69,57 @@ async def list_messages_for_company(
     return {
         "status": "success",
         "data": result
+    }
+
+
+@handle_exceptions()
+@router.post("/send")
+async def send_new_message(
+    request: SendMessageRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Send a new email directly to a contact.
+
+    Unlike /{message_id}/send which sends an existing draft, this endpoint
+    creates and sends a message in one step. Used for template-based sending
+    from the contact card.
+
+    Requires:
+        - Gmail to be connected
+        - Contact to have an email address
+
+    Returns:
+        {"status": "success", "data": {...}, "message": "Message sent"}
+    """
+    from melting.core.contacts import contact_manager
+
+    # Get contact to retrieve email
+    contact = await contact_manager.get_contact(request.contact_id)
+    if not contact:
+        raise ValidationException("Contact not found")
+
+    if not contact.get("email"):
+        raise ValidationException("Contact does not have an email address")
+
+    # Get company_id from contact if not provided
+    company_id = request.company_id or contact.get("company_id")
+
+    # Send the email
+    sent_message = await message_manager.send_email(
+        user_id=current_user.user_id,
+        to_email=contact["email"],
+        subject=request.subject,
+        body=request.body,
+        contact_id=request.contact_id,
+        company_id=company_id,
+        template_id=request.template_id
+    )
+
+    return {
+        "status": "success",
+        "data": sent_message,
+        "message": "Message sent"
     }
 
 

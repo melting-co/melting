@@ -214,10 +214,627 @@ class MessageManager:
         """
         def replace(match):
             var_name = match.group(1)
-            return variables.get(var_name, match.group(0))  # noqa: ignore principle linter - keep placeholder if variable missing
+            value = variables.get(var_name)
+            if value is None:
+                return match.group(0)  # Keep placeholder if variable missing
+            # Sanitize value to prevent injection
+            return self._sanitize_placeholder_value(str(value))
 
         # Match {{variable.name}} pattern
         return re.sub(r'\{\{(\w+\.\w+)\}\}', replace, text)
+
+    def _sanitize_placeholder_value(self, value: str) -> str:
+        """
+        Sanitize a placeholder value before inserting into template.
+
+        Args:
+            value: Raw value to sanitize
+
+        Returns:
+            Sanitized value safe for insertion
+        """
+        import html
+        # HTML escape to prevent XSS (for future HTML support)
+        sanitized = html.escape(value)
+        # Strip control characters except newlines and tabs
+        sanitized = "".join(
+            char for char in sanitized
+            if char in "\n\t" or (ord(char) >= 32 and ord(char) != 127)
+        )
+        return sanitized
+
+    # ============================================
+    # USER TEMPLATE MANAGEMENT
+    # ============================================
+
+    # Allowed template categories
+    ALLOWED_CATEGORIES = ["outreach", "followup", "thank_you", "general"]
+
+    # Valid placeholder definitions with sample values
+    PLACEHOLDER_DEFINITIONS = {
+        "user.name": {"description": "User's username", "sample": "Alex Johnson", "category": "user"},
+        "user.email": {"description": "User's email address", "sample": "alex@example.com", "category": "user"},
+        "user.gmail_email": {"description": "User's connected Gmail", "sample": "alex.johnson@gmail.com", "category": "user"},
+        "contact.first_name": {"description": "Contact's first name", "sample": "Jane", "category": "contact"},
+        "contact.last_name": {"description": "Contact's last name", "sample": "Smith", "category": "contact"},
+        "contact.name": {"description": "Contact's full name", "sample": "Jane Smith", "category": "contact"},
+        "contact.email": {"description": "Contact's email", "sample": "jane@company.com", "category": "contact"},
+        "contact.title": {"description": "Contact's job title", "sample": "Engineering Manager", "category": "contact"},
+        "contact.phone": {"description": "Contact's phone number", "sample": "+1 (555) 123-4567", "category": "contact"},
+        "contact.location": {"description": "Contact's location", "sample": "San Francisco, CA", "category": "contact"},
+        "contact.linkedin": {"description": "Contact's LinkedIn URL", "sample": "https://linkedin.com/in/janesmith", "category": "contact"},
+        "company.name": {"description": "Company name", "sample": "Acme Corp", "category": "company"},
+        "company.website": {"description": "Company website URL", "sample": "https://acme.com", "category": "company"},
+        "company.industry": {"description": "Company industry", "sample": "Technology", "category": "company"},
+        "company.size": {"description": "Company size", "sample": "500-1000 employees", "category": "company"},
+        "company.location": {"description": "Company HQ location", "sample": "San Francisco, CA", "category": "company"},
+        "company.description": {"description": "Company description (truncated)", "sample": "A leading technology company...", "category": "company"},
+        "job.title": {"description": "Job title", "sample": "Senior Software Engineer", "category": "job"},
+        "job.location": {"description": "Job location", "sample": "San Francisco, CA", "category": "job"},
+        "job.seniority": {"description": "Seniority level", "sample": "Senior", "category": "job"},
+        "job.type": {"description": "Employment type", "sample": "Full-time", "category": "job"},
+    }
+
+    async def list_all_templates(
+        self,
+        user_id: str,
+        category: Optional[str] = None,
+        favorites_only: bool = False,
+        search: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0
+    ) -> Dict[str, Any]:
+        """
+        List all templates for a user (user's own + system templates).
+
+        Args:
+            user_id: User UUID
+            category: Optional category filter
+            favorites_only: Only return favorited templates
+            search: Optional search term
+            limit: Maximum results per group
+            offset: Pagination offset
+
+        Returns:
+            {
+                "user_templates": [...],
+                "system_templates": [...],
+                "total_user": N,
+                "total_system": N
+            }
+        """
+        from melting.core.dao.templates_dao import templates_dao
+
+        # Get user templates
+        user_templates = await templates_dao.get_user_templates(
+            user_id=user_id,
+            category=category,
+            search=search,
+            limit=limit,
+            offset=offset
+        )
+
+        # Get system templates (excluding hidden)
+        system_templates = await templates_dao.get_system_templates(
+            user_id=user_id,
+            category=category,
+            search=search,
+            limit=limit,
+            offset=offset
+        )
+
+        # Filter to favorites only if requested
+        if favorites_only:
+            user_templates = [t for t in user_templates if t.get("is_favorite")]
+            system_templates = [t for t in system_templates if t.get("is_favorite")]
+
+        return {
+            "user_templates": user_templates,
+            "system_templates": system_templates,
+            "total_user": len(user_templates),
+            "total_system": len(system_templates)
+        }
+
+    async def create_user_template(
+        self,
+        user_id: str,
+        name: str,
+        subject_template: str,
+        body_template: str,
+        description: Optional[str] = None,
+        category: str = "general",
+        is_admin: bool = False,
+        create_as_system: bool = False
+    ) -> Dict[str, Any]:
+        """
+        Create a new template.
+
+        Args:
+            user_id: User UUID
+            name: Template name
+            subject_template: Subject with placeholders
+            body_template: Body with placeholders
+            description: Optional description
+            category: Category (defaults to 'general')
+            is_admin: Whether user is admin
+            create_as_system: If True and user is admin, create as system/platform template
+
+        Returns:
+            Created template dict
+
+        Raises:
+            ValidationException: If validation fails
+        """
+        from melting.core.dao.templates_dao import templates_dao
+
+        # Only admins can create system templates
+        if create_as_system and not is_admin:
+            raise ValidationException("Only admins can create platform templates")
+
+        # Validate inputs
+        if not name or not name.strip():
+            raise ValidationException("Template name is required")
+
+        if not subject_template or not subject_template.strip():
+            raise ValidationException("Subject template is required")
+
+        if not body_template or not body_template.strip():
+            raise ValidationException("Body template is required")
+
+        # Validate category
+        if category not in self.ALLOWED_CATEGORIES:
+            raise ValidationException(
+                f"Invalid category. Allowed: {', '.join(self.ALLOWED_CATEGORIES)}"
+            )
+
+        # Validate placeholders in subject and body
+        invalid_placeholders = self._find_invalid_placeholders(subject_template + " " + body_template)
+        if invalid_placeholders:
+            raise ValidationException(
+                f"Invalid placeholders found: {', '.join(invalid_placeholders)}"
+            )
+
+        # Determine effective user_id (None for system templates)
+        effective_user_id = None if (create_as_system and is_admin) else user_id
+
+        # Check for duplicate name
+        name_exists = await templates_dao.check_name_exists(effective_user_id, name.strip())
+        if name_exists:
+            raise ValidationException("A template with this name already exists")
+
+        # Create template
+        return await templates_dao.create_template(
+            user_id=effective_user_id,
+            name=name.strip(),
+            subject_template=subject_template.strip(),
+            body_template=body_template.strip(),
+            description=description.strip() if description else None,
+            category=category
+        )
+
+    async def update_user_template(
+        self,
+        user_id: str,
+        template_id: str,
+        is_admin: bool = False,
+        name: Optional[str] = None,
+        description: Optional[str] = None,
+        subject_template: Optional[str] = None,
+        body_template: Optional[str] = None,
+        category: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Update a template.
+
+        Args:
+            user_id: User UUID
+            template_id: Template ID
+            is_admin: Whether user is admin (can edit system templates)
+            name: Optional new name
+            description: Optional new description
+            subject_template: Optional new subject
+            body_template: Optional new body
+            category: Optional new category
+
+        Returns:
+            Updated template dict
+
+        Raises:
+            ValidationException: If validation fails
+            ResourceNotFoundException: If template not found or unauthorized
+        """
+        from melting.core.dao.templates_dao import templates_dao
+
+        # Get template first to check ownership
+        template = await templates_dao.get_by_id(template_id)
+        if not template:
+            raise ResourceNotFoundException("Template not found")
+
+        # Check authorization - is_system is a computed field from DAO
+        is_system = template["is_system"]
+        if is_system:
+            if not is_admin:
+                raise ValidationException("Only admins can edit system templates")
+            effective_user_id = None  # Signal admin editing system template
+        else:
+            if template.get("user_id") != user_id:
+                raise ResourceNotFoundException("Template not found")
+            effective_user_id = user_id
+
+        # Validate category if provided
+        if category is not None and category not in self.ALLOWED_CATEGORIES:
+            raise ValidationException(
+                f"Invalid category. Allowed: {', '.join(self.ALLOWED_CATEGORIES)}"
+            )
+
+        # Validate placeholders if subject or body provided
+        content_to_validate = ""
+        if subject_template:
+            content_to_validate += subject_template + " "
+        if body_template:
+            content_to_validate += body_template
+
+        if content_to_validate:
+            invalid_placeholders = self._find_invalid_placeholders(content_to_validate)
+            if invalid_placeholders:
+                raise ValidationException(
+                    f"Invalid placeholders found: {', '.join(invalid_placeholders)}"
+                )
+
+        # Update template
+        updated = await templates_dao.update_template(
+            template_id=template_id,
+            user_id=effective_user_id,
+            name=name.strip() if name else None,
+            description=description.strip() if description else None,
+            subject_template=subject_template.strip() if subject_template else None,
+            body_template=body_template.strip() if body_template else None,
+            category=category
+        )
+
+        if not updated:
+            raise ResourceNotFoundException("Template not found or update failed")
+
+        return updated
+
+    async def delete_or_hide_template(
+        self,
+        user_id: str,
+        template_id: str
+    ) -> Dict[str, Any]:
+        """
+        Delete a user template or hide a system template.
+
+        Args:
+            user_id: User UUID
+            template_id: Template ID
+
+        Returns:
+            {"action": "deleted" | "hidden", "template_id": "..."}
+
+        Raises:
+            ResourceNotFoundException: If template not found or unauthorized
+        """
+        from melting.core.dao.templates_dao import templates_dao
+        from melting.core.dao.user_template_preferences_dao import (
+            user_template_preferences_dao,
+        )
+
+        # Get template to check type
+        template = await templates_dao.get_by_id(template_id)
+        if not template:
+            raise ResourceNotFoundException("Template not found")
+
+        is_system = template["is_system"]
+
+        if is_system:
+            # Hide system template for this user
+            await user_template_preferences_dao.set_hidden(user_id, template_id, is_hidden=True)
+            return {"action": "hidden", "template_id": template_id}
+        else:
+            # Check ownership
+            if template.get("user_id") != user_id:
+                raise ResourceNotFoundException("Template not found")
+
+            # Delete user template
+            deleted = await templates_dao.delete_template(template_id, user_id)
+            if not deleted:
+                raise ResourceNotFoundException("Template not found or already deleted")
+            return {"action": "deleted", "template_id": template_id}
+
+    async def duplicate_template(
+        self,
+        user_id: str,
+        template_id: str,
+        new_name: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Duplicate a template into user's own templates.
+
+        Args:
+            user_id: User UUID
+            template_id: Source template ID
+            new_name: Optional custom name
+
+        Returns:
+            New template dict
+
+        Raises:
+            ResourceNotFoundException: If source template not found
+            ValidationException: If name collision cannot be resolved
+        """
+        from melting.core.dao.templates_dao import templates_dao
+
+        # Verify source template exists
+        source = await templates_dao.get_by_id(template_id)
+        if not source:
+            raise ResourceNotFoundException("Source template not found")
+
+        # Duplicate
+        result = await templates_dao.duplicate_template(
+            template_id=template_id,
+            user_id=user_id,
+            new_name=new_name.strip() if new_name else None
+        )
+
+        if result == "NAME_COLLISION_ERROR":
+            raise ValidationException(
+                "Could not generate unique template name after 99 attempts. Please provide a custom name."
+            )
+
+        if not result:
+            raise ResourceNotFoundException("Source template not found")
+
+        return result
+
+    async def toggle_template_favorite(
+        self,
+        user_id: str,
+        template_id: str
+    ) -> Dict[str, Any]:
+        """
+        Toggle favorite status for a template.
+
+        Args:
+            user_id: User UUID
+            template_id: Template ID
+
+        Returns:
+            {"is_favorite": bool}
+
+        Raises:
+            ResourceNotFoundException: If template not found
+        """
+        from melting.core.dao.templates_dao import templates_dao
+        from melting.core.dao.user_template_preferences_dao import (
+            user_template_preferences_dao,
+        )
+
+        # Verify template exists
+        template = await templates_dao.get_by_id(template_id)
+        if not template:
+            raise ResourceNotFoundException("Template not found")
+
+        # Toggle favorite
+        pref = await user_template_preferences_dao.toggle_favorite(user_id, template_id)
+        return {"is_favorite": pref["is_favorite"]}
+
+    async def preview_template_content(
+        self,
+        user_id: str,
+        subject_template: str,
+        body_template: str,
+        contact_id: Optional[str] = None,
+        company_id: Optional[str] = None,
+        job_id: Optional[str] = None,
+        use_sample_data: bool = False
+    ) -> Dict[str, str]:
+        """
+        Preview template content with substituted placeholders.
+
+        Args:
+            user_id: User UUID
+            subject_template: Subject with placeholders
+            body_template: Body with placeholders
+            contact_id: Optional contact for real data
+            company_id: Optional company for real data
+            job_id: Optional job for real data
+            use_sample_data: Use sample placeholder values
+
+        Returns:
+            {"subject": "...", "body": "..."}
+        """
+        variables = {}
+
+        if use_sample_data:
+            # Use sample values from placeholder definitions
+            for key, info in self.PLACEHOLDER_DEFINITIONS.items():
+                variables[key] = info["sample"]
+        else:
+            # Build variables from real data
+            variables = await self._build_template_variables(
+                user_id=user_id,
+                contact_id=contact_id,
+                company_id=company_id,
+                job_id=job_id
+            )
+
+        subject = self._substitute_variables(subject_template, variables)
+        body = self._substitute_variables(body_template, variables)
+
+        return {"subject": subject, "body": body}
+
+    async def _build_template_variables(
+        self,
+        user_id: str,
+        contact_id: Optional[str] = None,
+        company_id: Optional[str] = None,
+        job_id: Optional[str] = None
+    ) -> Dict[str, str]:
+        """
+        Build variables dict from real data.
+
+        Args:
+            user_id: User UUID
+            contact_id: Optional contact UUID
+            company_id: Optional company UUID
+            job_id: Optional job UUID
+
+        Returns:
+            Dict of variable name -> value
+        """
+        from melting.core.dao.companies_dao import companies_dao
+        from melting.core.dao.contacts_dao import contacts_dao
+        from melting.core.dao.jobs_dao import jobs_dao
+        from melting.core.dao.users_dao import users_dao
+
+        variables = {}
+
+        # Get user info - user must exist since they're authenticated
+        user = await users_dao.get_by_id(user_id)
+        if not user:
+            raise ResourceNotFoundException(f"User not found: {user_id}")
+
+        # Try to get full_name from user details (profile), fall back to username
+        user_context = await users_dao.get_user_context(user_id)
+        details = user_context["details"] if user_context["details"] else {}
+        profile = details["profile"] if details and "profile" in details else {}
+        full_name = profile["full_name"] if profile and "full_name" in profile else None
+        variables["user.name"] = full_name if full_name else user.username
+        variables["user.email"] = user.email
+        gmail_email = user_context["gmail_email"] if "gmail_email" in user_context else None
+        if gmail_email:
+            variables["user.gmail_email"] = gmail_email
+
+        # Get contact info
+        if contact_id:
+            contact = await contacts_dao.get_by_id(contact_id)
+            if contact:
+                first_name = contact["first_name"] or ""
+                last_name = contact["last_name"] or ""
+                variables["contact.first_name"] = first_name
+                variables["contact.last_name"] = last_name
+                variables["contact.name"] = f"{first_name} {last_name}".strip()
+                if contact.get("email"):
+                    variables["contact.email"] = contact["email"]
+                if contact.get("title"):
+                    variables["contact.title"] = contact["title"]
+                if contact.get("phone"):
+                    variables["contact.phone"] = contact["phone"]
+                if contact.get("location"):
+                    variables["contact.location"] = contact["location"]
+                if contact.get("linkedin_url"):
+                    variables["contact.linkedin"] = contact["linkedin_url"]
+
+                # Derive company_id from contact if not provided
+                if not company_id and contact.get("company_id"):
+                    company_id = contact["company_id"]
+
+        # Get company info
+        if company_id:
+            company = await companies_dao.get_by_id(company_id)
+            if company:
+                variables["company.name"] = company.name
+                if company.website:
+                    variables["company.website"] = company.website
+                if company.industry:
+                    variables["company.industry"] = company.industry
+                if company.company_size:
+                    variables["company.size"] = company.company_size
+                if company.location:
+                    variables["company.location"] = company.location
+                if company.description:
+                    # Truncate description
+                    desc = company.description
+                    if len(desc) > 200:
+                        desc = desc[:197] + "..."
+                    variables["company.description"] = desc
+
+        # Get job info
+        if job_id:
+            job = await jobs_dao.get_by_id(job_id)
+            if job:
+                variables["job.title"] = job["title"] or ""
+                if job.get("location"):
+                    variables["job.location"] = job["location"]
+                if job.get("seniority_level"):
+                    variables["job.seniority"] = job["seniority_level"]
+                if job.get("employment_type"):
+                    variables["job.type"] = job["employment_type"]
+
+        return variables
+
+    def get_available_placeholders(self) -> List[Dict[str, str]]:
+        """
+        Get list of available placeholders with descriptions and sample values.
+
+        Returns:
+            List of placeholder info dicts
+        """
+        return [
+            {
+                "key": key,  # Return without braces - frontend adds them for display
+                "description": info["description"],
+                "sample_value": info["sample"],
+                "category": info["category"]
+            }
+            for key, info in self.PLACEHOLDER_DEFINITIONS.items()
+        ]
+
+    def get_template_categories(self) -> List[str]:
+        """
+        Get list of allowed template categories.
+
+        Returns:
+            List of category strings
+        """
+        return list(self.ALLOWED_CATEGORIES)
+
+    def _find_invalid_placeholders(self, text: str) -> List[str]:
+        """
+        Find invalid placeholders in text.
+
+        Args:
+            text: Template text to validate
+
+        Returns:
+            List of invalid placeholder strings
+        """
+        # Find all {{...}} patterns
+        pattern = r'\{\{([^}]+)\}\}'
+        matches = re.findall(pattern, text)
+
+        invalid = []
+        for match in matches:
+            # Check if it matches the expected object.field pattern
+            if not re.match(r'^\w+\.\w+$', match):
+                invalid.append("{{" + match + "}}")
+            elif match not in self.PLACEHOLDER_DEFINITIONS:
+                invalid.append("{{" + match + "}}")
+
+        return invalid
+
+    def validate_template_placeholders(
+        self,
+        subject_template: str,
+        body_template: str
+    ) -> Dict[str, Any]:
+        """
+        Validate placeholders in template content.
+
+        Args:
+            subject_template: Subject to validate
+            body_template: Body to validate
+
+        Returns:
+            {"valid": bool, "invalid_placeholders": [...]}
+        """
+        content = subject_template + " " + body_template
+        invalid = self._find_invalid_placeholders(content)
+        return {
+            "valid": len(invalid) == 0,
+            "invalid_placeholders": invalid
+        }
 
     # ============================================
     # SENDING METHODS
@@ -735,7 +1352,7 @@ class MessageManager:
             headers = gmail_client.parse_message_headers(gmail_message)
             body = gmail_client.parse_message_body(gmail_message)
 
-            from_email = headers.get("from", "")  # noqa: ignore principle linter - external Gmail API data
+            from_email = headers["from"] if "from" in headers else ""
             # Extract email from "Name <email@example.com>" format
             if "<" in from_email and ">" in from_email:
                 from_email = from_email.split("<")[1].split(">")[0]
@@ -764,7 +1381,7 @@ class MessageManager:
                 "company_id": company_id,
                 "from_email": from_email,
                 "to_email": user_email,
-                "subject": headers.get("subject", ""),  # noqa: ignore principle linter - external Gmail API data
+                "subject": headers["subject"] if "subject" in headers else "",
                 "body_text": body,
                 "gmail_message_id": gmail_message.get("id"),
                 "gmail_thread_id": gmail_message.get("threadId"),

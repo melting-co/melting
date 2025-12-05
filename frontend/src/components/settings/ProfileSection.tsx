@@ -1,4 +1,4 @@
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { CollapsibleCard } from '@/components/ui/collapsible-card';
 import { Input } from '@/components/ui/input';
 import type { Profile } from '@/types/settings';
 
@@ -13,11 +13,8 @@ export function ProfileSection({ profile, onChange }: ProfileSectionProps) {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Profile</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <CollapsibleCard title="Profile">
+      <div className="space-y-4">
         <Input
           label="Full Name"
           type="text"
@@ -39,7 +36,7 @@ export function ProfileSection({ profile, onChange }: ProfileSectionProps) {
           onChange={handleChange('github_username')}
           placeholder="your-github-username"
         />
-      </CardContent>
-    </Card>
+      </div>
+    </CollapsibleCard>
   );
 }
