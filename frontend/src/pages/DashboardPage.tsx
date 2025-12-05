@@ -5,7 +5,6 @@ import { CompanyList } from '@/components/company/CompanyList';
 import { SelectedCompanyCard } from '@/components/company/SelectedCompanyCard';
 import { ApplicationStats } from '@/components/dashboard/ApplicationStats';
 import { ActivityFeed } from '@/components/dashboard/ActivityFeed';
-import { QuickActions } from '@/components/dashboard/QuickActions';
 import { useTrackedCompanies } from '@/hooks/useTrackedCompanies';
 import { useSelectCompany } from '@/hooks/useSelectCompany';
 import { useDashboardStats } from '@/hooks/useDashboardStats';
@@ -62,13 +61,6 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab, isAdmin =
     }
   };
 
-  // Scroll to search section
-  const handleTrackCompanyClick = () => {
-    searchRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  // Get draft message count from stats
-  const draftMessagesCount = stats?.messages.by_status['draft'] ?? 0;
 
   return (
     <div className="min-h-screen bg-background">
@@ -109,18 +101,10 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab, isAdmin =
           />
         </section>
 
-        {/* Activity and Quick Actions - Expandable */}
+        {/* Activity Feed */}
         {!statsLoading && stats && (
-          <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2">
-              <ActivityFeed activities={stats.recent_activity} />
-            </div>
-            <div>
-              <QuickActions
-                onTrackCompany={handleTrackCompanyClick}
-                draftMessagesCount={draftMessagesCount}
-              />
-            </div>
+          <section>
+            <ActivityFeed activities={stats.recent_activity} />
           </section>
         )}
 
