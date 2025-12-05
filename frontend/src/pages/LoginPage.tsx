@@ -6,7 +6,11 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 
-export function LoginPage() {
+interface LoginPageProps {
+  onBackToLanding?: () => void;
+}
+
+export function LoginPage({ onBackToLanding }: LoginPageProps) {
   const { login } = useAuth();
   const { toast } = useToast();
 
@@ -86,6 +90,16 @@ export function LoginPage() {
                 'Sign in'
               )}
             </Button>
+            {onBackToLanding && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full"
+                onClick={onBackToLanding}
+              >
+                Back to Home
+              </Button>
+            )}
           </form>
         </CardContent>
       </Card>

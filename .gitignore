@@ -15,3 +15,5 @@ plans/
 frontend/build/
 conversations/
 backups/
+.playwright-mcp/
+.mypy_cache/

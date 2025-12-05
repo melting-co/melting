@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { ToastProvider } from '@/contexts/ToastContext';
+import { LandingPage } from '@/pages/LandingPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { CompanyExpertPage } from '@/pages/CompanyExpertPage';
@@ -36,6 +37,7 @@ function saveNavState(state: NavState) {
 function AppContent() {
   const { isAuthenticated, isAdmin, isLoading } = useAuth();
   const [navState, setNavState] = useState<NavState>(loadNavState);
+  const [showLogin, setShowLogin] = useState(false);
 
   // Handle URL parameters (e.g., from OAuth redirects)
   useEffect(() => {
@@ -56,10 +58,11 @@ function AppContent() {
     }
   }, [navState, isAuthenticated]);
 
-  // Reset nav state on logout
+  // Reset nav state and login view on logout
   useEffect(() => {
     if (!isAuthenticated && !isLoading) {
       setNavState({ activeTab: 'dashboard', selectedCompanyId: null });
+      setShowLogin(false);
     }
   }, [isAuthenticated, isLoading]);
 
@@ -84,9 +87,12 @@ function AppContent() {
     );
   }
 
-  // Show login page if not authenticated
+  // Show landing or login page if not authenticated
   if (!isAuthenticated) {
-    return <LoginPage />;
+    if (showLogin) {
+      return <LoginPage onBackToLanding={() => setShowLogin(false)} />;
+    }
+    return <LandingPage onLoginClick={() => setShowLogin(true)} />;
   }
 
   // Render based on active tab
