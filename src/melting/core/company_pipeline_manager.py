@@ -1,4 +1,4 @@
-"""Business logic for company-level tracking and pipeline management"""
+"""Business logic for company pipeline orchestration - status transitions, auto-advancement, and analytics"""
 
 from typing import Any, Dict, List, Optional
 
@@ -27,8 +27,8 @@ STATUS_TRANSITIONS = {
 AUTO_ADVANCE_STATUSES = {"researching", "outreach_started"}
 
 
-class TrackingManager:
-    """Manager for company-level tracking and pipeline management"""
+class CompanyPipelineManager:
+    """Manager for company pipeline orchestration - status transitions, auto-advancement, and analytics"""
 
     # ============================================
     # PIPELINE RETRIEVAL
@@ -701,4 +701,4 @@ class TrackingManager:
 
 
 # Singleton instance
-tracking_manager = TrackingManager()
+company_pipeline_manager = CompanyPipelineManager()

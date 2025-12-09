@@ -1,10 +1,10 @@
-"""Module tests for TrackingManager"""
+"""Module tests for CompanyPipelineManager"""
 
 import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
-from melting.core.tracking_manager import tracking_manager
+from melting.core.company_pipeline_manager import company_pipeline_manager
 from melting.core.exceptions import ValidationException, ResourceNotFoundException
 
 
@@ -29,7 +29,7 @@ async def test_get_pipeline_companies():
             mock_dao.get_pipeline_companies_count = AsyncMock(return_value=1)
             mock_jobs_dao.get_by_ids = AsyncMock(return_value=[])
 
-            result = await tracking_manager.get_pipeline_companies(
+            result = await company_pipeline_manager.get_pipeline_companies(
                 user_id="user-1",
                 status="researching"
             )
@@ -43,7 +43,7 @@ async def test_get_pipeline_companies():
 async def test_get_pipeline_companies_invalid_status():
     """Test that invalid status raises ValidationException"""
     with pytest.raises(ValidationException, match="Invalid status"):
-        await tracking_manager.get_pipeline_companies(
+        await company_pipeline_manager.get_pipeline_companies(
             user_id="user-1",
             status="invalid_status"
         )
@@ -53,7 +53,7 @@ async def test_get_pipeline_companies_invalid_status():
 async def test_get_pipeline_companies_invalid_priority():
     """Test that invalid priority raises ValidationException"""
     with pytest.raises(ValidationException, match="Invalid priority"):
-        await tracking_manager.get_pipeline_companies(
+        await company_pipeline_manager.get_pipeline_companies(
             user_id="user-1",
             priority="invalid_priority"
         )
@@ -81,7 +81,7 @@ async def test_update_company_status_valid_transition():
         mock_dao.get_company_tracking = AsyncMock(return_value=mock_tracking)
         mock_dao.update_company_status = AsyncMock(return_value=mock_updated)
 
-        result = await tracking_manager.update_company_status(
+        result = await company_pipeline_manager.update_company_status(
             user_id="user-1",
             company_id="company-1",
             new_status="outreach_started"
@@ -106,7 +106,7 @@ async def test_update_company_status_invalid_transition():
 
         # Can't go directly from researching to interviewing
         with pytest.raises(ValidationException, match="Cannot transition"):
-            await tracking_manager.update_company_status(
+            await company_pipeline_manager.update_company_status(
                 user_id="user-1",
                 company_id="company-1",
                 new_status="interviewing"
@@ -120,7 +120,7 @@ async def test_update_company_status_not_found():
         mock_dao.get_company_tracking = AsyncMock(return_value=None)
 
         with pytest.raises(ResourceNotFoundException, match="not in your pipeline"):
-            await tracking_manager.update_company_status(
+            await company_pipeline_manager.update_company_status(
                 user_id="user-1",
                 company_id="company-1",
                 new_status="outreach_started"
@@ -148,7 +148,7 @@ async def test_update_company_priority():
         mock_dao.get_company_tracking = AsyncMock(return_value=mock_tracking)
         mock_dao.update_company_priority = AsyncMock(return_value=mock_updated)
 
-        result = await tracking_manager.update_company_priority(
+        result = await company_pipeline_manager.update_company_priority(
             user_id="user-1",
             company_id="company-1",
             priority="high"
@@ -161,7 +161,7 @@ async def test_update_company_priority():
 async def test_update_company_priority_invalid():
     """Test that invalid priority raises ValidationException"""
     with pytest.raises(ValidationException, match="Invalid priority"):
-        await tracking_manager.update_company_priority(
+        await company_pipeline_manager.update_company_priority(
             user_id="user-1",
             company_id="company-1",
             priority="super_high"
@@ -186,7 +186,7 @@ async def test_maybe_advance_company_status_outreach_sent():
         mock_dao.get_user_contacts_at_company = AsyncMock(return_value=mock_contacts)
         mock_dao.update_company_status = AsyncMock(return_value={})
 
-        result = await tracking_manager.maybe_advance_company_status(
+        result = await company_pipeline_manager.maybe_advance_company_status(
             user_id="user-1",
             company_id="company-1"
         )
@@ -214,7 +214,7 @@ async def test_maybe_advance_company_status_responded():
         mock_dao.get_user_contacts_at_company = AsyncMock(return_value=mock_contacts)
         mock_dao.update_company_status = AsyncMock(return_value={})
 
-        result = await tracking_manager.maybe_advance_company_status(
+        result = await company_pipeline_manager.maybe_advance_company_status(
             user_id="user-1",
             company_id="company-1"
         )
@@ -236,7 +236,7 @@ async def test_maybe_advance_company_status_no_change():
     with patch("melting.core.dao.user_relations_dao.user_relations_dao") as mock_dao:
         mock_dao.get_company_tracking = AsyncMock(return_value=mock_tracking)
 
-        result = await tracking_manager.maybe_advance_company_status(
+        result = await company_pipeline_manager.maybe_advance_company_status(
             user_id="user-1",
             company_id="company-1"
         )
@@ -259,7 +259,7 @@ async def test_get_pipeline_stats():
         mock_dao.get_pipeline_summary = AsyncMock(return_value=mock_summary)
         mock_dao.get_pipeline_companies_count = AsyncMock(side_effect=[3, 6, 2])
 
-        result = await tracking_manager.get_pipeline_stats(user_id="user-1")
+        result = await company_pipeline_manager.get_pipeline_stats(user_id="user-1")
 
         assert result["total_companies"] == 11
         assert "pipeline_summary" in result
@@ -293,7 +293,7 @@ async def test_update_interested_jobs():
             mock_dao.update_interested_jobs = AsyncMock(return_value=mock_updated)
             mock_jobs_dao.get_by_ids = AsyncMock(return_value=mock_jobs)
 
-            result = await tracking_manager.update_interested_jobs(
+            result = await company_pipeline_manager.update_interested_jobs(
                 user_id="user-1",
                 company_id="company-1",
                 job_ids=["job-1", "job-2"]
@@ -317,7 +317,7 @@ async def test_update_interested_jobs_invalid_ids():
             mock_jobs_dao.get_by_ids = AsyncMock(return_value=[])  # No jobs found
 
             with pytest.raises(ValidationException, match="Job IDs not found"):
-                await tracking_manager.update_interested_jobs(
+                await company_pipeline_manager.update_interested_jobs(
                     user_id="user-1",
                     company_id="company-1",
                     job_ids=["invalid-job-id"]
@@ -343,7 +343,7 @@ async def test_update_interested_jobs_wrong_company():
             mock_jobs_dao.get_by_ids = AsyncMock(return_value=mock_jobs)
 
             with pytest.raises(ValidationException, match="do not belong to this company"):
-                await tracking_manager.update_interested_jobs(
+                await company_pipeline_manager.update_interested_jobs(
                     user_id="user-1",
                     company_id="company-1",
                     job_ids=["job-1"]

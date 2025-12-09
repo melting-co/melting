@@ -140,9 +140,9 @@ async def get_tracked_companies(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get all companies user is tracking"""
-    from melting.core.tracking_manager import tracking_manager
+    from melting.core.company_pipeline_manager import company_pipeline_manager
 
-    companies = await tracking_manager.get_tracked_companies(
+    companies = await company_pipeline_manager.get_tracked_companies(
         user_id=current_user.user_id,
         status=status
     )
@@ -169,9 +169,9 @@ async def track_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Track a company for the current user"""
-    from melting.core.tracking_manager import tracking_manager
+    from melting.core.company_pipeline_manager import company_pipeline_manager
 
-    tracking = await tracking_manager.track_company(
+    tracking = await company_pipeline_manager.track_company(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,
@@ -192,9 +192,9 @@ async def untrack_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Stop tracking a company"""
-    from melting.core.tracking_manager import tracking_manager
+    from melting.core.company_pipeline_manager import company_pipeline_manager
 
-    await tracking_manager.untrack_company(
+    await company_pipeline_manager.untrack_company(
         user_id=current_user.user_id,
         company_id=company_id
     )
@@ -213,9 +213,9 @@ async def update_company_tracking(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Update company tracking status or notes"""
-    from melting.core.tracking_manager import tracking_manager
+    from melting.core.company_pipeline_manager import company_pipeline_manager
 
-    updated = await tracking_manager.update_tracking(
+    updated = await company_pipeline_manager.update_tracking(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,

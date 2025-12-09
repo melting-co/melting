@@ -248,7 +248,7 @@ class TestMessageManagerReplyDetection:
             mock_gmail.parse_message_body = GmailClient().parse_message_body
             mock_contacts_dao.get_by_id = AsyncMock(return_value={"company_id": "company-123"})
             mock_relations.update_contact_tracking = AsyncMock()
-            # Mocks for tracking_manager.maybe_advance_company_status
+            # Mocks for company_pipeline_manager.maybe_advance_company_status
             mock_relations.get_company_tracking = AsyncMock(return_value={"status": "outreach_started"})
             mock_relations.get_user_contacts_at_company = AsyncMock(return_value=[{"status": "responded"}])
             mock_relations.update_company_status = AsyncMock(return_value={})
