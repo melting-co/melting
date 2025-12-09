@@ -66,17 +66,8 @@ class MessageManager:
         return new_tokens["access_token"]
 
     async def get_gmail_email(self, user_id: str) -> Optional[str]:
-        """
-        Get the connected Gmail email address for a user.
-
-        Args:
-            user_id: User UUID
-
-        Returns:
-            Gmail email or None if not connected
-        """
+        """Get connected Gmail email address."""
         from melting.core.dao.users_dao import users_dao
-
         credentials = await users_dao.get_gmail_credentials(user_id)
         return credentials["gmail_email"] if credentials else None
 
@@ -84,45 +75,19 @@ class MessageManager:
     # TEMPLATE METHODS
     # ============================================
 
-    async def get_templates(
-        self,
-        category: Optional[str] = None
-    ) -> List[Dict[str, Any]]:
-        """
-        Get available email templates.
-
-        Args:
-            category: Optional category filter ('outreach', 'followup', 'thank_you')
-
-        Returns:
-            List of template dicts
-        """
+    async def get_templates(self, category: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Get available email templates. Thin wrapper for architectural consistency."""
         from melting.core.dao.templates_dao import templates_dao
-
         return await templates_dao.get_all_templates(category)
 
     async def get_template(self, template_id: str) -> Dict[str, Any]:
-        """
-        Get a specific template by ID.
-
-        Args:
-            template_id: Template ID (e.g., 'cold_outreach')
-
-        Returns:
-            Template dict
-
-        Raises:
-            ResourceNotFoundException: If template not found
-        """
+        """Get template by ID. Thin wrapper with validation for architectural consistency."""
         from melting.core.dao.templates_dao import templates_dao
-
         if not template_id or not template_id.strip():
             raise ValidationException("Template ID is required")
-
         template = await templates_dao.get_by_id(template_id)
         if not template:
             raise ResourceNotFoundException(f"Template '{template_id}' not found")
-
         return template
 
     async def render_template(

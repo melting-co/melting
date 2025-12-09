@@ -96,16 +96,13 @@ class ContactManager:
         return contact
 
     async def get_contact(self, contact_id: str) -> Dict[str, Any]:
-        """Get contact by ID"""
+        """Get contact by ID."""
         from melting.core.dao.contacts_dao import contacts_dao
-
         if not contact_id or not contact_id.strip():
             raise ValidationException("Contact ID is required")
-
         contact = await contacts_dao.get_by_id(contact_id)
         if not contact:
             raise ResourceNotFoundException("Contact not found")
-
         return contact
 
     async def search_contacts(
@@ -137,14 +134,11 @@ class ContactManager:
         }
 
     async def get_company_contacts(self, company_id: str) -> List[Dict[str, Any]]:
-        """Get all contacts at a specific company"""
+        """Get contacts at a company. Thin wrapper with validation for architectural consistency."""
         from melting.core.dao.contacts_dao import contacts_dao
-
         if not company_id or not company_id.strip():
             raise ValidationException("Company ID is required")
-
-        contacts = await contacts_dao.get_contacts_by_company(company_id)
-        return contacts
+        return await contacts_dao.get_contacts_by_company(company_id)
 
     async def update_contact(self, contact_id: str, **updates) -> Dict[str, Any]:
         """Update contact with validation"""
@@ -185,16 +179,13 @@ class ContactManager:
         return contact
 
     async def delete_contact(self, contact_id: str) -> bool:
-        """Delete a contact"""
+        """Delete a contact."""
         from melting.core.dao.contacts_dao import contacts_dao
-
         if not contact_id or not contact_id.strip():
             raise ValidationException("Contact ID is required")
-
         deleted = await contacts_dao.delete_contact(contact_id)
         if not deleted:
             raise ResourceNotFoundException("Contact not found")
-
         return deleted
 
     # ============================================
@@ -253,15 +244,12 @@ class ContactManager:
         )
 
     async def untrack_contact(self, user_id: str, contact_id: str) -> bool:
-        """Stop tracking a contact"""
+        """Stop tracking a contact."""
         from melting.core.dao.user_relations_dao import user_relations_dao
-
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
-
         if not contact_id or not contact_id.strip():
             raise ValidationException("Contact ID is required")
-
         return await user_relations_dao.untrack_contact(user_id, contact_id)
 
     async def update_contact_tracking(
@@ -322,21 +310,17 @@ class ContactManager:
         )
 
     async def get_tracked_contacts(self, user_id: str, status: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Get all contacts user is tracking"""
+        """Get contacts user is tracking. Thin wrapper with validation for architectural consistency."""
         from melting.core.dao.user_relations_dao import user_relations_dao
-
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
-
         return await user_relations_dao.get_user_contacts(user_id, status)
 
     async def get_contacts_needing_followup(self, user_id: str) -> List[Dict[str, Any]]:
-        """Get contacts with upcoming or overdue followup dates"""
+        """Get contacts needing followup."""
         from melting.core.dao.user_relations_dao import user_relations_dao
-
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
-
         return await user_relations_dao.get_contacts_needing_followup(user_id)
 
     # ============================================

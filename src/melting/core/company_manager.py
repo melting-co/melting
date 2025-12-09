@@ -9,16 +9,13 @@ class CompanyManager:
     """Manager for company business logic"""
 
     async def get_company(self, company_id: str) -> Dict[str, Any]:
-        """Get company by ID"""
+        """Get company by ID."""
         from melting.core.dao import companies_dao
-
         if not company_id or not company_id.strip():
             raise ValidationException("Company ID is required")
-
         company = await companies_dao.get_by_id(company_id)
         if not company:
             raise ResourceNotFoundException("Company not found")
-
         return company.model_dump()
 
     async def create_company(
@@ -220,9 +217,8 @@ class CompanyManager:
         return result
 
     async def list_companies(self, limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
-        """List all companies with pagination"""
+        """List companies with pagination."""
         from melting.core.dao import companies_dao
-
         companies = await companies_dao.list_all(limit=limit, offset=offset)
         return [c.model_dump() for c in companies]
 
@@ -363,24 +359,19 @@ class CompanyManager:
         return tracking
 
     async def get_tracked_companies(self, user_id: str, status: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Get all companies user is tracking"""
+        """Get companies user is tracking."""
         from melting.core.dao.user_relations_dao import user_relations_dao
-
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
-
         return await user_relations_dao.get_user_companies(user_id, status)
 
     async def get_company_tracking_status(self, user_id: str, company_id: str) -> Optional[Dict[str, Any]]:
-        """Get tracking status for a specific company"""
+        """Get tracking status for a company."""
         from melting.core.dao.user_relations_dao import user_relations_dao
-
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
-
         if not company_id or not company_id.strip():
             raise ValidationException("Company ID is required")
-
         return await user_relations_dao.get_company_tracking(user_id, company_id)
 
     # ============================================

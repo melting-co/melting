@@ -24,16 +24,13 @@ class JobManager:
     """Manager for job business logic"""
 
     async def get_job(self, job_id: str) -> Dict[str, Any]:
-        """Get job by ID"""
+        """Get job by ID."""
         from melting.core.dao import jobs_dao
-
         if not job_id or not job_id.strip():
             raise ValidationException("Job ID is required")
-
         job = await jobs_dao.get_by_id(job_id)
         if not job:
             raise ResourceNotFoundException("Job not found")
-
         return job.model_dump()
 
     async def create_job(
@@ -132,34 +129,21 @@ class JobManager:
         }
 
     async def get_active_jobs_by_company(self, company_id: str) -> List[Dict[str, Any]]:
-        """
-        Get all active jobs for a company.
-
-        Args:
-            company_id: Company ID
-
-        Returns:
-            List of active job dicts
-        """
+        """Get active jobs for a company."""
         from melting.core.dao import jobs_dao
-
         if not company_id or not company_id.strip():
             raise ValidationException("Company ID is required")
-
         jobs = await jobs_dao.get_active_by_company(company_id)
         return [j.model_dump() for j in jobs]
 
     async def deactivate_job(self, job_id: str) -> Dict[str, Any]:
-        """Mark job as inactive"""
+        """Mark job as inactive."""
         from melting.core.dao import jobs_dao
-
         if not job_id or not job_id.strip():
             raise ValidationException("Job ID is required")
-
         job = await jobs_dao.deactivate(job_id)
         if not job:
             raise ResourceNotFoundException("Job not found")
-
         return job.model_dump()
 
     async def bulk_upsert_jobs(self, jobs_data: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -294,24 +278,19 @@ class JobManager:
         )
 
     async def get_tracked_jobs(self, user_id: str, status: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Get all jobs user is tracking"""
+        """Get jobs user is tracking. Thin wrapper with validation for architectural consistency."""
         from melting.core.dao.user_relations_dao import user_relations_dao
-
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
-
         return await user_relations_dao.get_user_jobs(user_id, status)
 
     async def get_job_tracking_status(self, user_id: str, job_id: str) -> Optional[Dict[str, Any]]:
-        """Get tracking status for a specific job"""
+        """Get tracking status for a job."""
         from melting.core.dao.user_relations_dao import user_relations_dao
-
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
-
         if not job_id or not job_id.strip():
             raise ValidationException("Job ID is required")
-
         return await user_relations_dao.get_job_tracking(user_id, job_id)
 
     # ============================================
