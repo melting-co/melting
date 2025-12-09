@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, EmailStr
 
-from melting.core.application_manager import application_manager
+from melting.core.onboarding_manager import onboarding_manager
 from melting.core.auth.auth_middleware import require_admin
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import require_current_user
@@ -89,7 +89,7 @@ async def submit_application(
     """
     ip_address = get_client_ip(request)
 
-    result = await application_manager.submit_application(
+    result = await onboarding_manager.submit_application(
         email=request_body.email,
         name=request_body.name,
         why_join=request_body.why_join,
@@ -103,7 +103,7 @@ async def submit_application(
     )
 
     # Notify admins of new application
-    await application_manager.notify_admins_new_application(
+    await onboarding_manager.notify_admins_new_application(
         application_id=result["application_id"],
         applicant_name=request_body.name,
         applicant_email=request_body.email
@@ -137,7 +137,7 @@ async def list_applications(
         limit: Max results (default 100)
         offset: Pagination offset (default 0)
     """
-    result = await application_manager.get_applications(
+    result = await onboarding_manager.get_applications(
         status=status,
         limit=limit,
         offset=offset
@@ -156,7 +156,7 @@ async def get_application(
     user: RequestContext = Depends(require_admin)
 ) -> Dict[str, Any]:
     """Get application details (admin only)"""
-    application = await application_manager.get_application(application_id)
+    application = await onboarding_manager.get_application(application_id)
 
     return {
         "status": "success",
@@ -176,7 +176,7 @@ async def update_application(
 
     Editable fields: admin_notes, status
     """
-    updated = await application_manager.update_application(
+    updated = await onboarding_manager.update_application(
         application_id=application_id,
         admin_notes=request_body.admin_notes,
         status=request_body.status,
@@ -201,7 +201,7 @@ async def approve_application(
 
     Creates user with temp password and sends invite email.
     """
-    result = await application_manager.approve_application(
+    result = await onboarding_manager.approve_application(
         application_id=application_id,
         admin_user_id=user.user_id
     )
@@ -227,7 +227,7 @@ async def waitlist_application(
 
     Sends waitlist notification email.
     """
-    result = await application_manager.waitlist_application(
+    result = await onboarding_manager.waitlist_application(
         application_id=application_id,
         admin_user_id=user.user_id
     )
@@ -250,7 +250,7 @@ async def resend_invite(
 
     Generates new temp password and sends new invite email.
     """
-    result = await application_manager.resend_invite(
+    result = await onboarding_manager.resend_invite(
         application_id=application_id,
         admin_user_id=user.user_id
     )
@@ -278,7 +278,7 @@ async def complete_profile(
     Sets permanent password and optional profile fields.
     """
     user = require_current_user()
-    result = await application_manager.complete_profile(
+    result = await onboarding_manager.complete_profile(
         user_id=user.user_id,
         new_password=request_body.new_password,
         display_name=request_body.display_name,

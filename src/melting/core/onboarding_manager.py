@@ -1,5 +1,5 @@
 """
-Application Manager - Business logic for waitlist/invite system.
+Onboarding Manager - Business logic for user onboarding flow.
 
 Handles:
 - Application submission (public)
@@ -7,6 +7,7 @@ Handles:
 - User creation with temp password (approve flow)
 - Invite email sending
 - Resend invite flow
+- Profile completion
 """
 
 import re
@@ -46,8 +47,8 @@ PASSWORD_DIGIT_PATTERN = re.compile(r'\d')
 PASSWORD_SPECIAL_PATTERN = re.compile(r'[!@#$%^&*]')
 
 
-class ApplicationManager:
-    """Business logic for application/waitlist system."""
+class OnboardingManager:
+    """Business logic for user onboarding - waitlist, approval, invites, and profile setup."""
 
     # ============================================
     # PUBLIC SUBMISSION
@@ -653,4 +654,4 @@ The Melting.io Team
 
 
 # Singleton instance
-application_manager = ApplicationManager()
+onboarding_manager = OnboardingManager()
