@@ -26,12 +26,7 @@ class AdminManager:
     """
 
     async def get_all_users(self) -> List[Dict[str, Any]]:
-        """
-        Get all users with summary info for admin listing.
-
-        Returns:
-            List of user dictionaries with safe fields (no password hashes)
-        """
+        """Get all users with summary info for admin listing."""
         users = await users_dao.get_all_users()
 
         return [
@@ -48,18 +43,7 @@ class AdminManager:
         ]
 
     async def get_user_details(self, user_id: str) -> Dict[str, Any]:
-        """
-        Get detailed user info for admin view.
-
-        Args:
-            user_id: User UUID
-
-        Returns:
-            User details dictionary
-
-        Raises:
-            ResourceNotFoundException: If user not found
-        """
+        """Get detailed user info for admin view."""
         user = await users_dao.get_by_id(user_id)
         if not user:
             raise ResourceNotFoundException("User not found")
@@ -84,21 +68,7 @@ class AdminManager:
         admin_user_id: str,
         data: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """
-        Update user fields (admin only).
-
-        Args:
-            user_id: User to update
-            admin_user_id: Admin performing the action (for safety checks)
-            data: Fields to update (is_active, is_admin)
-
-        Returns:
-            Updated user details
-
-        Raises:
-            ResourceNotFoundException: If user not found
-            ValidationException: If trying to demote self
-        """
+        """Update user fields (admin only)."""
         user = await users_dao.get_by_id(user_id)
         if not user:
             raise ResourceNotFoundException("User not found")
@@ -145,19 +115,7 @@ class AdminManager:
         user_id: str,
         admin_user_id: str
     ) -> Dict[str, str]:
-        """
-        Reset a user's password to a temporary password.
-
-        Args:
-            user_id: User whose password to reset
-            admin_user_id: Admin performing the action
-
-        Returns:
-            Dict with temporary password
-
-        Raises:
-            ResourceNotFoundException: If user not found
-        """
+        """Reset a user's password to a temporary password."""
         user = await users_dao.get_by_id(user_id)
         if not user:
             raise ResourceNotFoundException("User not found")
@@ -189,20 +147,7 @@ class AdminManager:
         user_id: str,
         admin_user_id: str
     ) -> Dict[str, str]:
-        """
-        Delete a user (hard delete, cascades to junction tables).
-
-        Args:
-            user_id: User to delete
-            admin_user_id: Admin performing the action
-
-        Returns:
-            Success message
-
-        Raises:
-            ResourceNotFoundException: If user not found
-            ValidationException: If trying to delete self
-        """
+        """Delete a user (hard delete, cascades to junction tables)."""
         if user_id == admin_user_id:
             raise ValidationException("Cannot delete your own account")
 

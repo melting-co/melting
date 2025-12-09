@@ -18,7 +18,7 @@ class SelectApolloCompanyRequest(BaseModel):
 
 
 class TrackCompanyRequest(BaseModel):
-    status: Optional[str] = "interested"
+    status: Optional[str] = "researching"
     notes: Optional[str] = None
 
 
@@ -140,8 +140,9 @@ async def get_tracked_companies(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get all companies user is tracking"""
-    company_manager = get_company_manager()
-    companies = await company_manager.get_tracked_companies(
+    from melting.core.tracking_manager import tracking_manager
+
+    companies = await tracking_manager.get_tracked_companies(
         user_id=current_user.user_id,
         status=status
     )
@@ -168,8 +169,9 @@ async def track_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Track a company for the current user"""
-    company_manager = get_company_manager()
-    tracking = await company_manager.track_company(
+    from melting.core.tracking_manager import tracking_manager
+
+    tracking = await tracking_manager.track_company(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,
@@ -190,8 +192,9 @@ async def untrack_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Stop tracking a company"""
-    company_manager = get_company_manager()
-    await company_manager.untrack_company(
+    from melting.core.tracking_manager import tracking_manager
+
+    await tracking_manager.untrack_company(
         user_id=current_user.user_id,
         company_id=company_id
     )
@@ -210,8 +213,9 @@ async def update_company_tracking(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Update company tracking status or notes"""
-    company_manager = get_company_manager()
-    tracking = await company_manager.update_company_tracking(
+    from melting.core.tracking_manager import tracking_manager
+
+    updated = await tracking_manager.update_tracking(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,
@@ -221,7 +225,7 @@ async def update_company_tracking(
     return {
         "status": "success",
         "message": "Company tracking updated successfully",
-        "data": tracking
+        "data": updated
     }
 
 

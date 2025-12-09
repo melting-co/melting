@@ -534,6 +534,171 @@ class TrackingManager:
             "by_priority": by_priority
         }
 
+    # ============================================
+    # COMPANY TRACKING ENTRY METHODS
+    # ============================================
+
+    async def track_company(
+        self,
+        user_id: str,
+        company_id: str,
+        status: str = "researching",
+        notes: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Start tracking a company (add to pipeline).
+
+        Default status is 'researching' - the entry point to the pipeline.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            status: Pipeline status (default: researching)
+            notes: Optional tracking notes
+
+        Returns:
+            User-company tracking relationship dict
+
+        Raises:
+            ValidationException: If invalid status
+            ResourceNotFoundException: If company not found
+        """
+        from melting.core.dao.companies_dao import companies_dao
+        from melting.core.dao.user_relations_dao import user_relations_dao
+
+        # Validate status
+        if status not in VALID_COMPANY_STATUSES:
+            raise ValidationException(
+                f"Invalid status: {status}. Valid values: {', '.join(sorted(VALID_COMPANY_STATUSES))}"
+            )
+
+        # Verify company exists
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        result = await user_relations_dao.track_company(user_id, company_id, status, notes)
+
+        app_logger.info(
+            f"Company tracked - user: {user_id}, company: {company_id}, status: {status}"
+        )
+
+        return result
+
+    async def untrack_company(self, user_id: str, company_id: str) -> bool:
+        """
+        Remove company from pipeline.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+
+        Returns:
+            True if untracked successfully
+        """
+        from melting.core.dao.user_relations_dao import user_relations_dao
+
+        result = await user_relations_dao.untrack_company(user_id, company_id)
+
+        app_logger.info(
+            f"Company untracked - user: {user_id}, company: {company_id}"
+        )
+
+        return result
+
+    async def get_tracked_companies(
+        self,
+        user_id: str,
+        status: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all companies user is tracking.
+
+        Args:
+            user_id: User UUID
+            status: Optional status filter
+
+        Returns:
+            List of tracked company records
+        """
+        from melting.core.dao.user_relations_dao import user_relations_dao
+
+        # Validate status if provided
+        if status and status not in VALID_COMPANY_STATUSES:
+            raise ValidationException(
+                f"Invalid status: {status}. Valid values: {', '.join(sorted(VALID_COMPANY_STATUSES))}"
+            )
+
+        return await user_relations_dao.get_user_companies(user_id, status)
+
+    async def get_company_tracking_status(
+        self,
+        user_id: str,
+        company_id: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Get tracking status for a specific company.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+
+        Returns:
+            Tracking record or None if not tracked
+        """
+        from melting.core.dao.user_relations_dao import user_relations_dao
+
+        return await user_relations_dao.get_company_tracking(user_id, company_id)
+
+    async def update_tracking(
+        self,
+        user_id: str,
+        company_id: str,
+        status: Optional[str] = None,
+        notes: Optional[str] = None,
+        priority: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Update company tracking (status, notes, and/or priority).
+
+        For status changes, validates transition is allowed.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            status: New pipeline status (optional)
+            notes: New notes (optional)
+            priority: New priority (optional)
+
+        Returns:
+            Updated tracking record
+
+        Raises:
+            ValidationException: If invalid status/priority or transition not allowed
+            ResourceNotFoundException: If company not tracked
+        """
+        from melting.core.dao.user_relations_dao import user_relations_dao
+
+        # Get current tracking to verify it exists
+        tracking = await user_relations_dao.get_company_tracking(user_id, company_id)
+        if not tracking:
+            raise ResourceNotFoundException("Company not in your pipeline")
+
+        # Handle status update with transition validation
+        if status:
+            await self.update_company_status(user_id, company_id, status)
+
+        # Handle priority update
+        if priority:
+            await self.update_company_priority(user_id, company_id, priority)
+
+        # Handle notes update
+        if notes is not None:
+            await user_relations_dao.update_company_tracking(user_id, company_id, notes=notes)
+
+        # Return updated tracking
+        return await user_relations_dao.get_company_tracking(user_id, company_id)
+
 
 # Singleton instance
 tracking_manager = TrackingManager()

@@ -168,18 +168,7 @@ class ApplicationManager:
         }
 
     async def get_application(self, application_id: str) -> Dict[str, Any]:
-        """
-        Get a single application by ID (admin only).
-
-        Args:
-            application_id: Application UUID
-
-        Returns:
-            Application dict
-
-        Raises:
-            ResourceNotFoundException: If not found
-        """
+        """Get a single application by ID (admin only)."""
         application = await applications_dao.get_by_id(application_id)
         if not application:
             raise ResourceNotFoundException("Application not found")
@@ -454,13 +443,7 @@ class ApplicationManager:
         applicant_email: str
     ) -> None:
         """
-        Create notification for all admins about new application.
-
-        Args:
-            application_id: Application UUID
-            applicant_name: Applicant's name
-            applicant_email: Applicant's email
-        """
+        Create notification for all admins about new application."""
         admin_users = await users_dao.get_admin_users()
 
         for admin in admin_users:
