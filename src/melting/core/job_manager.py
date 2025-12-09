@@ -351,9 +351,9 @@ class JobManager:
             ResourceNotFoundException: If company not found
             SystemOperationException: On unexpected failures
         """
-        from melting.core.companies.company_manager import company_manager
+        from melting.core.company_manager import company_manager
         from melting.core.dao import companies_dao
-        from melting.core.scraping.scraping_manager import scraping_manager
+        from melting.core.scraping_manager import scraping_manager
         from melting.core.utils.domain_finder import find_domain
         from melting.core.utils.job_board_discovery import discover_job_boards
 

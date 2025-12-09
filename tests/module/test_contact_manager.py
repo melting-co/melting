@@ -2,7 +2,7 @@
 import pytest
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
-from melting.core.contacts import contact_manager
+from melting.core.contact_manager import contact_manager
 from melting.core.exceptions import ValidationException, ResourceNotFoundException
 
 

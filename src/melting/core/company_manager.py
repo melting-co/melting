@@ -512,7 +512,7 @@ class CompanyManager:
             job_data = self._transform_apollo_job(posting, company_id)
 
             # Use job_manager to create or update (handles deduplication)
-            from melting.core.jobs.job_manager import job_manager as jm
+            from melting.core.job_manager import job_manager as jm
             job = await jm.create_job(**job_data)
             created_jobs.append(job)
 

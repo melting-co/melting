@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.companies import get_company_manager
+from melting.core.company_manager import get_company_manager
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/companies", tags=["companies"])
@@ -31,8 +31,8 @@ class UpdateCompanyTrackingRequest(BaseModel):
 @router.get("/{company_id}")
 async def get_company(company_id: str) -> Dict[str, Any]:
     """Get company by ID with jobs and contacts"""
-    from melting.core.contacts.contact_manager import contact_manager
-    from melting.core.jobs import get_job_manager
+    from melting.core.contact_manager import contact_manager
+    from melting.core.job_manager import get_job_manager
 
     company_manager = get_company_manager()
     job_manager = get_job_manager()
@@ -246,7 +246,7 @@ async def find_jobs_for_company(
     Returns:
         {"status": "success", "data": {"jobs": [...]}}
     """
-    from melting.core.jobs import get_job_manager
+    from melting.core.job_manager import get_job_manager
 
     job_manager = get_job_manager()
     result = await job_manager.find_jobs_for_company(company_id)
@@ -286,7 +286,7 @@ async def find_contacts_for_company(
     Returns:
         {"status": "success", "data": {"contacts": [...]}}
     """
-    from melting.core.contacts.contact_manager import contact_manager
+    from melting.core.contact_manager import contact_manager
 
     result = await contact_manager.find_contacts_for_company(company_id)
 

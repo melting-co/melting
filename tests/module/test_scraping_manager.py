@@ -2,7 +2,7 @@
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 from datetime import datetime
-from melting.core.scraping.scraping_manager import scraping_manager
+from melting.core.scraping_manager import scraping_manager
 from melting.core.exceptions import ValidationException
 
 
@@ -13,7 +13,7 @@ from melting.core.exceptions import ValidationException
 @pytest.mark.asyncio
 async def test_scrape_company_not_found():
     """Test scraping with non-existent company"""
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
         mock_companies.get_by_id = AsyncMock(return_value=None)
 
         with pytest.raises(ValidationException, match="Company not found"):
@@ -31,7 +31,7 @@ async def test_scrape_company_no_greenhouse_url():
     mock_company.name = "No URL Company"
     mock_company.job_board_urls = {}  # No greenhouse key
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
         mock_companies.get_by_id = AsyncMock(return_value=mock_company)
 
         with pytest.raises(ValidationException, match="does not have a Greenhouse URL"):
@@ -78,8 +78,8 @@ async def test_scrape_new_jobs():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)
                 mock_jobs.get_by_external_id = AsyncMock(return_value=None)  # New jobs
@@ -138,8 +138,8 @@ async def test_scrape_unchanged_jobs():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)
                 mock_jobs.get_by_external_id = AsyncMock(return_value=mock_existing_job)
@@ -195,8 +195,8 @@ async def test_scrape_updated_jobs():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)
                 mock_jobs.get_by_external_id = AsyncMock(return_value=mock_existing_job)
@@ -271,8 +271,8 @@ async def test_scrape_multiple_pages():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)
                 mock_jobs.get_by_external_id = AsyncMock(return_value=None)  # All new
@@ -331,8 +331,8 @@ async def test_scrape_with_force_rescrape():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.greenhouse_client.greenhouse_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)
                 mock_jobs.get_by_external_id = AsyncMock(return_value=mock_existing_job)
@@ -371,7 +371,7 @@ async def test_timezone_aware_datetime_converted_to_utc_naive():
         "content": "Description"
     }
 
-    with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_dao:
+    with patch('melting.core.scraping_manager.jobs_dao') as mock_dao:
         mock_dao.get_by_external_id = AsyncMock(return_value=None)
         mock_dao.create = AsyncMock()
 
@@ -401,7 +401,7 @@ async def test_invalid_date_string_handled_gracefully():
         "content": "Description"
     }
 
-    with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_dao:
+    with patch('melting.core.scraping_manager.jobs_dao') as mock_dao:
         mock_dao.get_by_external_id = AsyncMock(return_value=None)
         mock_dao.create = AsyncMock()
 
@@ -429,7 +429,7 @@ async def test_external_id_converted_to_string():
         "content": "Description"
     }
 
-    with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_dao:
+    with patch('melting.core.scraping_manager.jobs_dao') as mock_dao:
         mock_dao.get_by_external_id = AsyncMock(return_value=None)
         mock_dao.create = AsyncMock()
 
@@ -452,7 +452,7 @@ async def test_external_id_converted_to_string():
 @pytest.mark.asyncio
 async def test_scrape_ashby_company_not_found():
     """Test Ashby scraping with non-existent company"""
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
         mock_companies.get_by_id = AsyncMock(return_value=None)
 
         with pytest.raises(ValidationException, match="Company not found"):
@@ -469,7 +469,7 @@ async def test_scrape_ashby_company_no_url():
     mock_company.name = "No URL Company"
     mock_company.job_board_urls = {}  # No ashby key
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
         mock_companies.get_by_id = AsyncMock(return_value=mock_company)
 
         with pytest.raises(ValidationException, match="does not have an Ashby URL"):
@@ -523,8 +523,8 @@ async def test_scrape_ashby_new_jobs():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.ashby_client.ashby_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)
                 mock_jobs.get_by_external_id = AsyncMock(return_value=None)  # New jobs
@@ -587,8 +587,8 @@ async def test_scrape_ashby_unchanged_jobs():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.ashby_client.ashby_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)
                 mock_jobs.get_by_external_id = AsyncMock(return_value=mock_existing_job)
@@ -642,8 +642,8 @@ async def test_scrape_ashby_updated_jobs():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.ashby_client.ashby_client.fetch_jobs', new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)
                 mock_jobs.get_by_external_id = AsyncMock(return_value=mock_existing_job)
@@ -683,7 +683,7 @@ async def test_ashby_field_mapping():
         "company_slug": "test-company"
     }
 
-    with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_dao:
+    with patch('melting.core.scraping_manager.jobs_dao') as mock_dao:
         mock_dao.get_by_external_id = AsyncMock(return_value=None)
         mock_dao.create = AsyncMock()
 
@@ -737,7 +737,7 @@ async def test_unsupported_source_raises_validation_exception():
 @pytest.mark.asyncio
 async def test_scrape_lever_company_not_found():
     """Test Lever scraping with non-existent company"""
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
         mock_companies.get_by_id = AsyncMock(return_value=None)
 
         with pytest.raises(ValidationException, match="Company not found"):
@@ -754,7 +754,7 @@ async def test_scrape_lever_company_no_url():
     mock_company.name = "No URL Company"
     mock_company.job_board_urls = {}  # No lever key
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
         mock_companies.get_by_id = AsyncMock(return_value=mock_company)
 
         with pytest.raises(ValidationException, match="does not have a Lever URL"):
@@ -801,8 +801,8 @@ async def test_scrape_lever_new_jobs():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.lever_client.lever_client.fetch_jobs',
                        new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)
@@ -863,8 +863,8 @@ async def test_scrape_lever_unchanged_jobs():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.lever_client.lever_client.fetch_jobs',
                        new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)
@@ -917,8 +917,8 @@ async def test_scrape_lever_updated_jobs():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.lever_client.lever_client.fetch_jobs',
                        new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)
@@ -963,8 +963,8 @@ async def test_scrape_lever_field_mapping():
         ]
     }
 
-    with patch('melting.core.scraping.scraping_manager.companies_dao') as mock_companies:
-        with patch('melting.core.scraping.scraping_manager.jobs_dao') as mock_jobs:
+    with patch('melting.core.scraping_manager.companies_dao') as mock_companies:
+        with patch('melting.core.scraping_manager.jobs_dao') as mock_jobs:
             with patch('melting.connectors.lever_client.lever_client.fetch_jobs',
                        new_callable=AsyncMock) as mock_fetch:
                 mock_companies.get_by_id = AsyncMock(return_value=mock_company)

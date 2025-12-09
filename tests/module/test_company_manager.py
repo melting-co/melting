@@ -2,7 +2,7 @@
 import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, patch
-from melting.core.companies import company_manager
+from melting.core.company_manager import company_manager
 from melting.core.dao.models import Company
 from melting.core.exceptions import ValidationException, ResourceNotFoundException
 
@@ -329,7 +329,7 @@ async def test_fetch_apollo_jobs():
 
     with patch('melting.core.dao.companies_dao') as mock_dao:
         with patch('melting.connectors.apollo_client.apollo_client') as mock_apollo:
-            with patch('melting.core.jobs.job_manager.job_manager') as mock_job_manager:
+            with patch('melting.core.job_manager.job_manager') as mock_job_manager:
                 mock_dao.get_by_id = AsyncMock(return_value=mock_company)
                 mock_apollo.get_organization_job_postings = AsyncMock(return_value=mock_postings)
                 mock_job_manager.create_job = AsyncMock(

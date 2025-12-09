@@ -3,8 +3,7 @@ import asyncio
 import pytest
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
-from melting.core.jobs import job_manager
-from melting.core.jobs.job_manager import FRESHNESS_DAYS, SCRAPE_IN_PROGRESS_TIMEOUT
+from melting.core.job_manager import job_manager, FRESHNESS_DAYS, SCRAPE_IN_PROGRESS_TIMEOUT
 from melting.core.dao.models import Job, Company
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 
@@ -306,7 +305,7 @@ async def test_find_jobs_for_company_fresh_cache_hit():
     mock_jobs = [_make_mock_job("job-1", "Engineer")]
     mock_company = _make_mock_company(job_board_urls={"greenhouse": "https://boards.greenhouse.io/test"})
 
-    with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
+    with patch('melting.core.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company)
@@ -332,10 +331,10 @@ async def test_find_jobs_for_company_stale_cache_triggers_scrape():
         job_board_urls={"greenhouse": "https://boards.greenhouse.io/test"}
     )
 
-    with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
+    with patch('melting.core.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch('melting.core.scraping.scraping_manager.scraping_manager') as mock_scraper:
+         patch('melting.core.scraping_manager.scraping_manager') as mock_scraper:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company)
         # First call (with scraped_after filter) returns empty, second call returns fresh job
@@ -360,7 +359,7 @@ async def test_find_jobs_for_company_no_supported_ats():
         job_board_urls={"careers_page": "https://test.com/careers"}  # No supported ATS
     )
 
-    with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
+    with patch('melting.core.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao:
 
@@ -385,12 +384,12 @@ async def test_find_jobs_for_company_discovers_domain():
     )
     mock_job = _make_mock_job("job-1", "Engineer")
 
-    with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
+    with patch('melting.core.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
          patch('melting.core.utils.domain_finder.find_domain') as mock_find_domain, \
          patch('melting.core.utils.job_board_discovery.discover_job_boards') as mock_discover, \
-         patch('melting.core.scraping.scraping_manager.scraping_manager') as mock_scraper:
+         patch('melting.core.scraping_manager.scraping_manager') as mock_scraper:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company_no_domain)
         mock_jobs_dao.search = AsyncMock(side_effect=[[], [mock_job]])
@@ -420,7 +419,7 @@ async def test_find_jobs_for_company_concurrent_scrape_waits():
     )
     mock_job = _make_mock_job("job-1", "Engineer")
 
-    with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
+    with patch('melting.core.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('asyncio.sleep', new_callable=AsyncMock) as mock_sleep:
 
@@ -443,10 +442,10 @@ async def test_find_jobs_for_company_clears_scrape_started_on_success():
     )
     mock_job = _make_mock_job("job-1", "Engineer")
 
-    with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
+    with patch('melting.core.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch('melting.core.scraping.scraping_manager.scraping_manager') as mock_scraper:
+         patch('melting.core.scraping_manager.scraping_manager') as mock_scraper:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company)
         mock_jobs_dao.search = AsyncMock(side_effect=[[], [mock_job]])
@@ -476,10 +475,10 @@ async def test_find_jobs_for_company_clears_scrape_started_on_error():
         job_board_urls={"greenhouse": "https://boards.greenhouse.io/test"}
     )
 
-    with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
+    with patch('melting.core.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch('melting.core.scraping.scraping_manager.scraping_manager') as mock_scraper:
+         patch('melting.core.scraping_manager.scraping_manager') as mock_scraper:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company)
         mock_jobs_dao.search = AsyncMock(return_value=[])
@@ -505,10 +504,10 @@ async def test_find_jobs_for_company_timeout():
         job_board_urls={"greenhouse": "https://boards.greenhouse.io/test"}
     )
 
-    with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
+    with patch('melting.core.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch('melting.core.scraping.scraping_manager.scraping_manager') as mock_scraper:
+         patch('melting.core.scraping_manager.scraping_manager') as mock_scraper:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company)
         mock_jobs_dao.search = AsyncMock(return_value=[])
@@ -532,7 +531,7 @@ async def test_find_jobs_for_company_role_filter():
     mock_jobs = [_make_mock_job("job-1", "Backend Engineer")]
     mock_company = _make_mock_company(job_board_urls={"greenhouse": "https://boards.greenhouse.io/test"})
 
-    with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
+    with patch('melting.core.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company)
@@ -551,7 +550,7 @@ async def test_find_jobs_for_company_role_filter():
 @pytest.mark.asyncio
 async def test_find_jobs_for_company_invalid_company():
     """Test that invalid company raises ResourceNotFoundException"""
-    with patch('melting.core.companies.company_manager.company_manager') as mock_cm:
+    with patch('melting.core.company_manager.company_manager') as mock_cm:
         mock_cm.get_company = AsyncMock(
             side_effect=ResourceNotFoundException("Company not found")
         )

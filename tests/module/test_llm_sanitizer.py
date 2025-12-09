@@ -1,6 +1,6 @@
 """Module tests for LLM Sanitizer - prompt injection protection"""
 import pytest
-from melting.core.security.llm_sanitizer import (
+from melting.core.llm_sanitizer import (
     sanitize_agent_message,
     sanitize_tool_parameter,
     sanitize_stored_preference,

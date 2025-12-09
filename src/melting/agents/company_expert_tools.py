@@ -159,7 +159,7 @@ async def find_jobs_tool(
     - Available positions
     - Roles they can apply for
     """
-    from melting.core.jobs.job_manager import job_manager
+    from melting.core.job_manager import job_manager
 
     try:
         result = await job_manager.find_jobs_for_company(
@@ -216,7 +216,7 @@ async def find_contacts_tool(
     - Identify hiring managers
     - Find recruiters at a company
     """
-    from melting.core.contacts.contact_manager import contact_manager
+    from melting.core.contact_manager import contact_manager
 
     try:
         result = await contact_manager.find_contacts_for_company(
@@ -274,7 +274,7 @@ async def enrich_contacts_tool(
     - Prepare contacts for outreach
     """
     from melting.core.auth.user_context import get_current_user_id
-    from melting.core.contacts.contact_manager import contact_manager
+    from melting.core.contact_manager import contact_manager
 
     try:
         user_id = get_current_user_id()
@@ -324,7 +324,7 @@ async def get_company_profile_tool(company_id: str) -> Dict[str, Any]:
     - Funding and revenue
     - Company culture or description
     """
-    from melting.core.companies.company_manager import company_manager
+    from melting.core.company_manager import company_manager
 
     try:
         company = await company_manager.get_company(company_id)
@@ -381,7 +381,7 @@ async def search_contacts_tool(
     - 6+ results: Ask user to narrow down (by location, seniority, team, etc.)
     """
     from melting.core.auth.user_context import get_current_user_id
-    from melting.core.contacts.contact_manager import contact_manager
+    from melting.core.contact_manager import contact_manager
 
     try:
         user_id = get_current_user_id()

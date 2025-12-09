@@ -258,7 +258,7 @@ async def execute_company_expert_prompt(
         - {"event": "complete", "data": {"conversation_id": "...", "content": "..."}}
         - {"event": "error", "data": {"error": "..."}}
     """
-    from melting.core.companies.company_manager import company_manager
+    from melting.core.company_manager import company_manager
     from melting.core.user_manager import user_manager
 
     if manager is None:

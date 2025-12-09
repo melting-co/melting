@@ -119,7 +119,7 @@ def main():
             error_msg += f"  - {v}\n"
         error_msg += (
             "\nFix: Import the manager instead.\n"
-            "Example: from melting.core.jobs import get_job_manager"
+            "Example: from melting.core.job_manager import get_job_manager"
         )
         print(error_msg, file=sys.stderr)
         sys.exit(2)

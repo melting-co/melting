@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.jobs import get_job_manager
+from melting.core.job_manager import get_job_manager
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])

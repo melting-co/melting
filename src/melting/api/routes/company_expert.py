@@ -11,7 +11,7 @@ from melting.core.auth.user_context import get_current_user
 from melting.core.common.logging import app_logger
 from melting.core.exceptions import ValidationException
 from melting.core.response_handler import handle_exceptions
-from melting.core.security.llm_sanitizer import sanitize_agent_message
+from melting.core.llm_sanitizer import sanitize_agent_message
 
 router = APIRouter(prefix="/api/agents/company", tags=["company-expert"])
 
@@ -99,7 +99,7 @@ async def company_expert_prompt(
     - complete: Final response with conversation_id
     - error: Error information
     """
-    from melting.core.companies.company_manager import company_manager
+    from melting.core.company_manager import company_manager
 
     user_id = user.user_id
 
@@ -202,7 +202,7 @@ async def create_conversation(
     # Load company context if provided
     company_context = None
     if request.company_id:
-        from melting.core.companies.company_manager import company_manager
+        from melting.core.company_manager import company_manager
         company_context = await company_manager.get_company(request.company_id)
 
     # Return SSE stream with welcome (errors inside generator yield error events)

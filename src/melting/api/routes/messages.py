@@ -92,7 +92,7 @@ async def send_new_message(
     Returns:
         {"status": "success", "data": {...}, "message": "Message sent"}
     """
-    from melting.core.contacts import contact_manager
+    from melting.core.contact_manager import contact_manager
 
     # Get contact to retrieve email
     contact = await contact_manager.get_contact(request.contact_id)
