@@ -20,7 +20,7 @@ class TestEncryption:
 
     def test_encrypt_decrypt_roundtrip(self):
         """Test that encrypt followed by decrypt returns original value"""
-        from melting.core.common.encryption import encrypt_token, decrypt_token
+        from melting.core.utils.encryption import encrypt_token, decrypt_token
 
         original = "test_access_token_12345"
         encrypted = encrypt_token(original)
@@ -30,7 +30,7 @@ class TestEncryption:
 
     def test_encrypt_returns_bytes(self):
         """Test that encrypt_token returns bytes (for BYTEA column)"""
-        from melting.core.common.encryption import encrypt_token
+        from melting.core.utils.encryption import encrypt_token
 
         encrypted = encrypt_token("test_token")
 
@@ -38,7 +38,7 @@ class TestEncryption:
 
     def test_decrypt_returns_string(self):
         """Test that decrypt_token returns string"""
-        from melting.core.common.encryption import encrypt_token, decrypt_token
+        from melting.core.utils.encryption import encrypt_token, decrypt_token
 
         encrypted = encrypt_token("test_token")
         decrypted = decrypt_token(encrypted)
@@ -47,7 +47,7 @@ class TestEncryption:
 
     def test_encrypt_produces_different_ciphertext_each_time(self):
         """Test that encrypting the same value produces different ciphertext (due to IV)"""
-        from melting.core.common.encryption import encrypt_token
+        from melting.core.utils.encryption import encrypt_token
 
         original = "same_token"
         encrypted1 = encrypt_token(original)
@@ -58,7 +58,7 @@ class TestEncryption:
 
     def test_encrypt_empty_string(self):
         """Test encrypting empty string"""
-        from melting.core.common.encryption import encrypt_token, decrypt_token
+        from melting.core.utils.encryption import encrypt_token, decrypt_token
 
         original = ""
         encrypted = encrypt_token(original)
@@ -68,7 +68,7 @@ class TestEncryption:
 
     def test_encrypt_long_token(self):
         """Test encrypting a long token (like OAuth access tokens)"""
-        from melting.core.common.encryption import encrypt_token, decrypt_token
+        from melting.core.utils.encryption import encrypt_token, decrypt_token
 
         # Simulate a long OAuth access token
         original = "ya29." + "a" * 200
@@ -79,7 +79,7 @@ class TestEncryption:
 
     def test_encrypt_special_characters(self):
         """Test encrypting tokens with special characters"""
-        from melting.core.common.encryption import encrypt_token, decrypt_token
+        from melting.core.utils.encryption import encrypt_token, decrypt_token
 
         original = "token/with+special=chars&more%stuff"
         encrypted = encrypt_token(original)
@@ -99,7 +99,7 @@ class TestEncryptionMissingKey:
         with patch.dict(os.environ, env_without_key, clear=True):
             # Need to reimport to get fresh module state
             import importlib
-            import melting.core.common.encryption as encryption_module
+            import melting.core.utils.encryption as encryption_module
             importlib.reload(encryption_module)
 
             with pytest.raises(KeyError):
@@ -111,7 +111,7 @@ class TestEncryptionMissingKey:
 
         with patch.dict(os.environ, env_without_key, clear=True):
             import importlib
-            import melting.core.common.encryption as encryption_module
+            import melting.core.utils.encryption as encryption_module
             importlib.reload(encryption_module)
 
             with pytest.raises(KeyError):
@@ -125,7 +125,7 @@ class TestEncryptionInvalidKey:
         """Test that encrypt_token fails with invalid Fernet key"""
         with patch.dict(os.environ, {"TOKEN_ENCRYPTION_KEY": "invalid_key_not_base64"}):
             import importlib
-            import melting.core.common.encryption as encryption_module
+            import melting.core.utils.encryption as encryption_module
             importlib.reload(encryption_module)
 
             with pytest.raises(ValueError):
@@ -133,7 +133,7 @@ class TestEncryptionInvalidKey:
 
     def test_decrypt_fails_with_wrong_key(self):
         """Test that decrypt_token fails when using wrong key"""
-        from melting.core.common.encryption import encrypt_token
+        from melting.core.utils.encryption import encrypt_token
 
         # Encrypt with current key
         encrypted = encrypt_token("secret_data")
@@ -142,7 +142,7 @@ class TestEncryptionInvalidKey:
         different_key = Fernet.generate_key().decode()
         with patch.dict(os.environ, {"TOKEN_ENCRYPTION_KEY": different_key}):
             import importlib
-            import melting.core.common.encryption as encryption_module
+            import melting.core.utils.encryption as encryption_module
             importlib.reload(encryption_module)
 
             from cryptography.fernet import InvalidToken

@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import ValidationException
 
 # =============================================================================

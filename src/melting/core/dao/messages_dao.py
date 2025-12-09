@@ -2,7 +2,7 @@
 
 from typing import Any, Dict, List, Optional
 
-from melting.core.common.jsonb_utils import row_to_dict
+from melting.core.utils.jsonb_utils import row_to_dict
 from melting.core.dao.base_dao import BaseDAO
 
 

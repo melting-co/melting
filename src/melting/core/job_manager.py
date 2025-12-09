@@ -3,7 +3,7 @@ import asyncio
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
@@ -354,8 +354,8 @@ class JobManager:
         from melting.core.company_manager import company_manager
         from melting.core.dao import companies_dao
         from melting.core.scraping_manager import scraping_manager
-        from melting.core.utils.domain_finder import find_domain
-        from melting.core.utils.job_board_discovery import discover_job_boards
+        from melting.core.helpers.domain_finder import find_domain
+        from melting.core.helpers.job_board_discovery import discover_job_boards
 
         # 1. Validate company exists
         company = await company_manager.get_company(company_id)

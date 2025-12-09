@@ -3,7 +3,7 @@ import asyncio
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 
 

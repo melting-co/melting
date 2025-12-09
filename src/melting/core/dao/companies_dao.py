@@ -1,7 +1,7 @@
 """Data Access Object for companies table"""
 from typing import Any, Dict, List, Optional
 
-from melting.core.common.jsonb_utils import dict_to_jsonb
+from melting.core.utils.jsonb_utils import dict_to_jsonb
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.dao.models import Company
 
@@ -68,7 +68,7 @@ class CompaniesDAO(BaseDAO):
 
     async def update(self, company_id: str, data: Dict[str, Any]) -> Company:
         """Update company"""
-        from melting.core.common.jsonb_utils import to_jsonb
+        from melting.core.utils.jsonb_utils import to_jsonb
 
         async def query(conn):
             row = await conn.fetchrow(

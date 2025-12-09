@@ -6,7 +6,7 @@ Uses ThreadAwarePoolManager to handle multiple event loops gracefully.
 """
 import os
 
-from melting.core.common.pool_manager import (
+from melting.core.infrastructure.pool_manager import (
     DatabaseConfig,
     ManagedConnection,
     ThreadAwarePoolManager,

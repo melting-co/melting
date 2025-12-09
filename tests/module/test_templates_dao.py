@@ -9,7 +9,7 @@ async def test_get_template_by_id(clean_database):
     """Test getting template by ID"""
     # Templates are seeded by migration, so we need to insert test data
     # or use the seeded templates directly
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import acquire_connection, release_connection
 
     # Insert a test template
     managed_conn = await acquire_connection()
@@ -53,7 +53,7 @@ async def test_get_template_by_id_not_found(clean_database):
 @pytest.mark.asyncio
 async def test_get_template_inactive_not_returned(clean_database):
     """Test that inactive templates are not returned"""
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import acquire_connection, release_connection
 
     managed_conn = await acquire_connection()
     try:
@@ -82,7 +82,7 @@ async def test_get_template_inactive_not_returned(clean_database):
 @pytest.mark.asyncio
 async def test_get_all_templates(clean_database):
     """Test getting all active templates"""
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import acquire_connection, release_connection
 
     managed_conn = await acquire_connection()
     try:
@@ -116,7 +116,7 @@ async def test_get_all_templates(clean_database):
 @pytest.mark.asyncio
 async def test_get_all_templates_by_category(clean_database):
     """Test filtering templates by category"""
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import acquire_connection, release_connection
 
     managed_conn = await acquire_connection()
     try:
@@ -159,7 +159,7 @@ async def test_get_all_templates_empty_category(clean_database):
 @pytest.fixture
 async def test_user(clean_database):
     """Create a test user for template tests"""
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import acquire_connection, release_connection
     import uuid
 
     user_id = str(uuid.uuid4())
@@ -302,7 +302,7 @@ async def test_get_user_templates_with_search(clean_database, test_user):
 @pytest.mark.asyncio
 async def test_get_system_templates(clean_database, test_user):
     """Test getting system templates (excluding hidden)"""
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import acquire_connection, release_connection
 
     # Insert a system template
     managed_conn = await acquire_connection()
@@ -569,7 +569,7 @@ async def test_get_by_id_includes_is_system(clean_database, test_user):
     assert found["is_system"] is False
 
     # System template
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import acquire_connection, release_connection
 
     managed_conn = await acquire_connection()
     try:

@@ -18,8 +18,8 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
-from melting.core.common.database import shutdown_database, startup_database
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.database import shutdown_database, startup_database
+from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import (
     AuthenticationException,
     AuthorizationException,
@@ -179,7 +179,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 app.add_middleware(RequestLoggingMiddleware)
 
 # 3. Global Rate Limiting - runs third, uses user_id set by auth for 2x multiplier
-from melting.core.global_rate_limiter import GlobalRateLimitMiddleware
+from melting.api.rate_limiter import GlobalRateLimitMiddleware
 
 app.add_middleware(GlobalRateLimitMiddleware)
 
@@ -348,7 +348,7 @@ async def api_root():
 @app.get("/health")
 async def health():
     """Health check endpoint with database connectivity test"""
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import acquire_connection, release_connection
 
     # Check database connectivity
     try:

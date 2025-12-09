@@ -65,7 +65,7 @@ async def search(self, title: Optional[str] = None, limit: int = 100) -> List[Jo
 ### JSONB Fields
 
 ```python
-from melting.core.common.jsonb_utils import dict_to_jsonb
+from melting.core.utils.jsonb_utils import dict_to_jsonb
 
 row = await conn.fetchrow(
     "INSERT INTO jobs (title, metadata) VALUES ($1, $2) RETURNING *",

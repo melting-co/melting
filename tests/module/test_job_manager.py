@@ -387,8 +387,8 @@ async def test_find_jobs_for_company_discovers_domain():
     with patch('melting.core.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch('melting.core.utils.domain_finder.find_domain') as mock_find_domain, \
-         patch('melting.core.utils.job_board_discovery.discover_job_boards') as mock_discover, \
+         patch('melting.core.helpers.domain_finder.find_domain') as mock_find_domain, \
+         patch('melting.core.helpers.job_board_discovery.discover_job_boards') as mock_discover, \
          patch('melting.core.scraping_manager.scraping_manager') as mock_scraper:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company_no_domain)

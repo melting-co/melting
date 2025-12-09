@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from melting.core.auth.auth_manager import get_auth_manager
 from melting.core.auth.user_context import get_current_user
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import (
     AuthenticationException,
     ValidationException,

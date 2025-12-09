@@ -4,7 +4,7 @@ import asyncio
 import time
 import pytest
 from unittest.mock import patch, MagicMock
-from melting.core.common.thread_pool import (
+from melting.core.infrastructure.thread_pool import (
     get_thread_pool,
     LoggingThreadPoolExecutor,
     _get_thread_pool_size
@@ -51,7 +51,7 @@ def test_thread_pool_async_execution():
 
 def test_thread_pool_logging():
     """Test that thread pool logs task submission and completion."""
-    from melting.core.common.logging import app_logger
+    from melting.core.infrastructure.logging import app_logger
 
     with patch.object(app_logger, 'info') as mock_info:
         pool = get_thread_pool()
@@ -102,7 +102,7 @@ def test_thread_pool_error_handling():
 
 def test_thread_pool_error_logging():
     """Test that thread pool logs errors properly."""
-    from melting.core.common.logging import app_logger
+    from melting.core.infrastructure.logging import app_logger
 
     with patch.object(app_logger, 'error') as mock_error:
         pool = get_thread_pool()
@@ -211,7 +211,7 @@ def test_get_thread_pool_size_zero_env():
 
 def test_logging_executor_caller_info():
     """Test that LoggingThreadPoolExecutor captures caller information."""
-    from melting.core.common.logging import app_logger
+    from melting.core.infrastructure.logging import app_logger
 
     with patch.object(app_logger, 'info') as mock_info:
         pool = get_thread_pool()

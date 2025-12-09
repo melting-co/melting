@@ -2,7 +2,7 @@
 import pytest
 from unittest.mock import AsyncMock, patch
 
-from melting.core.utils.domain_finder import find_domain
+from melting.core.helpers.domain_finder import find_domain
 from melting.core.exceptions import ValidationException
 from melting.core.dao import companies_dao
 
@@ -45,7 +45,7 @@ async def test_find_domain_from_apollo(clean_database):
         "confidence": "high"
     }
 
-    with patch("melting.core.utils.domain_finder.apollo_client.search_company", new=AsyncMock(return_value=mock_apollo_result)):
+    with patch("melting.core.helpers.domain_finder.apollo_client.search_company", new=AsyncMock(return_value=mock_apollo_result)):
         result = await find_domain("Anthropic")
 
         assert result["domain"] == "anthropic.com"
@@ -63,8 +63,8 @@ async def test_find_domain_from_apollo(clean_database):
 @pytest.mark.asyncio
 async def test_find_domain_from_openai_fallback(clean_database):
     """Test falling back to OpenAI when Apollo fails"""
-    with patch("melting.core.utils.domain_finder.apollo_client.search_company", new=AsyncMock(return_value=None)):
-        with patch("melting.core.utils.domain_finder.openai_client.infer_domain", new=AsyncMock(return_value="example.com")):
+    with patch("melting.core.helpers.domain_finder.apollo_client.search_company", new=AsyncMock(return_value=None)):
+        with patch("melting.core.helpers.domain_finder.openai_client.infer_domain", new=AsyncMock(return_value="example.com")):
             result = await find_domain("Example Corp")
 
             assert result["domain"] == "example.com"
@@ -82,8 +82,8 @@ async def test_find_domain_from_openai_fallback(clean_database):
 @pytest.mark.asyncio
 async def test_find_domain_apollo_exception_falls_back_to_openai(clean_database):
     """Test OpenAI fallback when Apollo raises exception"""
-    with patch("melting.core.utils.domain_finder.apollo_client.search_company", new=AsyncMock(side_effect=Exception("Apollo error"))):
-        with patch("melting.core.utils.domain_finder.openai_client.infer_domain", new=AsyncMock(return_value="fallback.com")):
+    with patch("melting.core.helpers.domain_finder.apollo_client.search_company", new=AsyncMock(side_effect=Exception("Apollo error"))):
+        with patch("melting.core.helpers.domain_finder.openai_client.infer_domain", new=AsyncMock(return_value="fallback.com")):
             result = await find_domain("Fallback Company")
 
             assert result["domain"] == "fallback.com"
@@ -93,8 +93,8 @@ async def test_find_domain_apollo_exception_falls_back_to_openai(clean_database)
 @pytest.mark.asyncio
 async def test_find_domain_all_methods_fail(clean_database):
     """Test failure when all methods fail"""
-    with patch("melting.core.utils.domain_finder.apollo_client.search_company", new=AsyncMock(return_value=None)):
-        with patch("melting.core.utils.domain_finder.openai_client.infer_domain", new=AsyncMock(return_value=None)):
+    with patch("melting.core.helpers.domain_finder.apollo_client.search_company", new=AsyncMock(return_value=None)):
+        with patch("melting.core.helpers.domain_finder.openai_client.infer_domain", new=AsyncMock(return_value=None)):
             with pytest.raises(ValidationException) as exc_info:
                 await find_domain("Unknown Company")
 
@@ -121,7 +121,7 @@ async def test_find_domain_force_refresh_skips_cache(clean_database):
         "confidence": "high"
     }
 
-    with patch("melting.core.utils.domain_finder.apollo_client.search_company", new=AsyncMock(return_value=mock_apollo_result)):
+    with patch("melting.core.helpers.domain_finder.apollo_client.search_company", new=AsyncMock(return_value=mock_apollo_result)):
         result = await find_domain("RefreshTest", force_refresh=True)
 
         assert result["domain"] == "new-domain.com"
@@ -132,8 +132,8 @@ async def test_find_domain_force_refresh_skips_cache(clean_database):
 @pytest.mark.asyncio
 async def test_find_domain_both_apis_fail_with_exceptions(clean_database):
     """Test when both APIs raise exceptions"""
-    with patch("melting.core.utils.domain_finder.apollo_client.search_company", new=AsyncMock(side_effect=Exception("Apollo down"))):
-        with patch("melting.core.utils.domain_finder.openai_client.infer_domain", new=AsyncMock(side_effect=Exception("OpenAI down"))):
+    with patch("melting.core.helpers.domain_finder.apollo_client.search_company", new=AsyncMock(side_effect=Exception("Apollo down"))):
+        with patch("melting.core.helpers.domain_finder.openai_client.infer_domain", new=AsyncMock(side_effect=Exception("OpenAI down"))):
             with pytest.raises(ValidationException) as exc_info:
                 await find_domain("Test Company")
 
@@ -143,7 +143,7 @@ async def test_find_domain_both_apis_fail_with_exceptions(clean_database):
 @pytest.mark.asyncio
 async def test_find_domain_openai_returns_invalid_domain(clean_database):
     """Test when OpenAI returns invalid domain (filtered out)"""
-    with patch("melting.core.utils.domain_finder.apollo_client.search_company", new=AsyncMock(return_value=None)):
-        with patch("melting.core.utils.domain_finder.openai_client.infer_domain", new=AsyncMock(return_value=None)):  # Invalid domain filtered
+    with patch("melting.core.helpers.domain_finder.apollo_client.search_company", new=AsyncMock(return_value=None)):
+        with patch("melting.core.helpers.domain_finder.openai_client.infer_domain", new=AsyncMock(return_value=None)):  # Invalid domain filtered
             with pytest.raises(ValidationException):
                 await find_domain("Invalid Company")

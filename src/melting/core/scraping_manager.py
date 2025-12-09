@@ -18,7 +18,7 @@ from melting.connectors.ashby_client import ashby_client
 from melting.connectors.greenhouse_client import greenhouse_client
 from melting.connectors.lever_client import lever_client
 from melting.connectors.openai_client import openai_client
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 from melting.core.dao import companies_dao, jobs_dao
 from melting.core.exceptions import SystemOperationException, ValidationException
 

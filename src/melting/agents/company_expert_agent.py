@@ -40,7 +40,7 @@ from melting.agents.conversation_manager import (
     ConversationManager,
     company_expert_conversation_manager,
 )
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 
 # =============================================================================
 # State Definition

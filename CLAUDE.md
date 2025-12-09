@@ -500,24 +500,24 @@ src/melting/
 │   │   ├── user_relations_dao.py
 │   │   └── models.py
 │   │
-│   ├── common/                # Shared utilities
-│   │   ├── database.py
-│   │   ├── logging.py
-│   │   ├── pool_manager.py
-│   │   ├── thread_pool.py
-│   │   ├── datetime_utils.py
-│   │   ├── jsonb_utils.py
-│   │   ├── encryption.py
-│   │   └── singleton_validator.py
+│   ├── infrastructure/        # Cross-cutting technical concerns
+│   │   ├── database.py        # DB connection management
+│   │   ├── pool_manager.py    # Connection pooling
+│   │   ├── logging.py         # Logging setup
+│   │   └── thread_pool.py     # Thread executor
 │   │
-│   ├── utils/                 # Domain utilities
-│   │   ├── domain_finder.py
-│   │   ├── job_board_discovery.py
-│   │   └── resume_parser.py
+│   ├── utils/                 # Pure utilities (no external services)
+│   │   ├── datetime_utils.py  # Date parsing
+│   │   ├── encryption.py      # Token encryption
+│   │   ├── jsonb_utils.py     # Dict transformation for DB rows
+│   │   └── resume_parser.py   # File text extraction
+│   │
+│   ├── helpers/               # Domain helpers (external API orchestration)
+│   │   ├── domain_finder.py   # Apollo/OpenAI domain lookup
+│   │   └── job_board_discovery.py  # Job board URL discovery
 │   │
 │   ├── exceptions.py          # Custom exception classes
 │   ├── response_handler.py    # API response formatting
-│   ├── service_factory.py     # Dependency injection
 │   │
 │   │ # Domain managers (not in subdirectories)
 │   ├── user_manager.py        # User profile & settings
@@ -525,8 +525,7 @@ src/melting/
 │   ├── tracking_manager.py    # Application tracking
 │   ├── dashboard_manager.py   # Dashboard aggregations
 │   ├── document_manager.py    # Resume/document handling
-│   ├── admin_manager.py       # Admin operations & platform usage stats
-│   └── global_rate_limiter.py    # API rate limiting
+│   └── admin_manager.py       # Admin operations & platform usage stats
 │
 ├── agents/                    # LangChain AI agents
 │   ├── agent_base.py          # Base agent class
@@ -559,8 +558,10 @@ src/melting/
 │   │   ├── company_expert.py  # AI agent endpoints
 │   │   └── frontend.py        # Frontend support
 │   │
-│   └── servers/
-│       └── main.py            # FastAPI application
+│   ├── servers/
+│   │   └── main.py            # FastAPI application
+│   │
+│   └── rate_limiter.py        # API rate limiting middleware
 │
 └── __init__.py
 ```
@@ -570,6 +571,10 @@ src/melting/
 - **Domain Managers**: Some in subdirectories (`jobs/`, `companies/`, etc.), others at `core/` root
 - **Agents**: LangChain agents in `agents/` with tools and conversation management
 - **External Clients**: Job board and API clients are in `connectors/`
+- **Infrastructure vs Utils vs Helpers**:
+  - `infrastructure/` = Technical plumbing (DB, logging, pooling)
+  - `utils/` = Pure functions (no I/O, stateless)
+  - `helpers/` = Impure (calls external APIs like Apollo, OpenAI)
 
 ## Testing Strategy
 

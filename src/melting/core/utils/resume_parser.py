@@ -8,7 +8,7 @@ Pure utility - no external services or state.
 import io
 import re
 
-from melting.core.common.logging import setup_logger
+from melting.core.infrastructure.logging import setup_logger
 from melting.core.exceptions import SystemOperationException, ValidationException
 
 logger = setup_logger(__name__)

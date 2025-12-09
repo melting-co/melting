@@ -6,8 +6,8 @@ Consolidates tracking for Apollo, Gmail, and OpenAI APIs into a single table.
 from datetime import datetime
 from typing import Any, Dict, List
 
-from melting.core.common.datetime_utils import strptime_with_fallback
-from melting.core.common.jsonb_utils import dict_to_jsonb
+from melting.core.utils.datetime_utils import strptime_with_fallback
+from melting.core.utils.jsonb_utils import dict_to_jsonb
 from melting.core.dao.base_dao import BaseDAO
 
 

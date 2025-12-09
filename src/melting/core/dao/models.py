@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
-from melting.core.common.jsonb_utils import jsonb_to_dict
+from melting.core.utils.jsonb_utils import jsonb_to_dict
 
 
 class User(BaseModel):

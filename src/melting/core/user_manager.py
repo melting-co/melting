@@ -6,7 +6,7 @@ Handles resume upload, preferences updates, and activity tracking.
 
 from typing import Any, Dict, Optional
 
-from melting.core.common.logging import setup_logger
+from melting.core.infrastructure.logging import setup_logger
 from melting.core.dao.users_dao import users_dao
 from melting.core.document_manager import document_manager
 from melting.core.exceptions import ValidationException

@@ -11,7 +11,7 @@ from typing import Any, Dict, Optional, Set
 
 import ulid
 
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 
 # Tools that require human approval before execution
 # These tools have costs (credits) or irreversible effects

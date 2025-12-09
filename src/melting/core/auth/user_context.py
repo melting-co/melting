@@ -13,7 +13,7 @@ from contextvars import ContextVar
 from typing import Optional
 
 from melting.core.auth.request_context import RequestContext
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import AuthenticationException
 
 # Context variable to store the current user session

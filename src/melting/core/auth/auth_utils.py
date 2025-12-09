@@ -9,7 +9,7 @@ from typing import Optional, Tuple
 
 import bcrypt
 
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 
 # Password requirements
 from melting.core.exceptions import SystemOperationException

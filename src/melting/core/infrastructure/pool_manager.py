@@ -11,7 +11,7 @@ from typing import Dict, Optional, Tuple
 
 import asyncpg
 
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 
 
 @dataclass

@@ -24,8 +24,8 @@ os.environ["DB_PASSWORD"] = "melting_dev_password"
 os.environ["APOLLO_API_KEY"] = "test-apollo-key"
 os.environ["OPENAI_API_KEY"] = "test-openai-key"
 
-from melting.core.common.database import acquire_connection, release_connection
-from melting.core.common.pool_manager import ThreadAwarePoolManager
+from melting.core.infrastructure.database import acquire_connection, release_connection
+from melting.core.infrastructure.pool_manager import ThreadAwarePoolManager
 from melting.core.dao import users_dao
 from melting.core.dao.models import User
 
