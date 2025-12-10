@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, EmailStr
 
-from melting.core.onboarding_manager import onboarding_manager
+from melting.core.users.onboarding_manager import onboarding_manager
 from melting.core.auth.auth_middleware import require_admin
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import require_current_user

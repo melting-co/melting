@@ -450,18 +450,28 @@ async def get_job(id: str):
 src/melting/
 ├── core/
 │   ├── jobs/                  # Job search & management
-│   │   └── job_manager.py
+│   │   ├── job_manager.py
+│   │   └── job_tracking_manager.py
 │   │
 │   ├── companies/             # Company enrichment & tracking
-│   │   └── company_manager.py
+│   │   ├── company_manager.py
+│   │   └── company_pipeline_manager.py
 │   │
 │   ├── contacts/              # Contact discovery (Apollo)
-│   │   └── contact_manager.py
+│   │   ├── contact_manager.py
+│   │   └── contact_tracking_manager.py
 │   │
 │   ├── messages/              # Email templates & outreach
+│   │   ├── message_manager.py
+│   │   └── gmail_service.py
 │   │
-│   ├── scraping/              # Job board scraping
-│   │   └── scraping_manager.py
+│   ├── templates/             # Email template management
+│   │   ├── template_manager.py
+│   │   └── template_renderer.py
+│   │
+│   ├── users/                 # User management & onboarding
+│   │   ├── user_manager.py
+│   │   └── onboarding_manager.py
 │   │
 │   ├── auth/                  # Authentication & authorization
 │   │   ├── auth_manager.py
@@ -474,7 +484,7 @@ src/melting/
 │   │   └── session_utils.py
 │   │
 │   ├── security/              # Security utilities
-│   │   └── llm_sanitizer.py   # Sanitize LLM outputs
+│   │   └── llm_sanitizer.py   # Prompt injection protection
 │   │
 │   ├── usage_tracking/        # API usage tracking & quotas
 │   │   ├── __init__.py
@@ -520,9 +530,6 @@ src/melting/
 │   ├── response_handler.py    # API response formatting
 │   │
 │   │ # Domain managers (not in subdirectories)
-│   ├── user_manager.py        # User profile & settings
-│   ├── message_manager.py     # Email drafting & sending
-│   ├── tracking_manager.py    # Application tracking
 │   ├── dashboard_manager.py   # Dashboard aggregations
 │   ├── document_manager.py    # Resume/document handling
 │   └── admin_manager.py       # Admin operations & platform usage stats
@@ -568,7 +575,7 @@ src/melting/
 
 **Key Architecture Notes:**
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
-- **Domain Managers**: Some in subdirectories (`jobs/`, `companies/`, etc.), others at `core/` root
+- **Domain Managers**: Some in subdirectories (`jobs/`, `companies/`, `contacts/`, `messages/`, `templates/`, `users/`), others at `core/` root
 - **Agents**: LangChain agents in `agents/` with tools and conversation management
 - **External Clients**: Job board and API clients are in `connectors/`
 - **Infrastructure vs Utils vs Helpers**:

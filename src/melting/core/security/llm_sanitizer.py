@@ -6,11 +6,11 @@ All user messages are sanitized before reaching the LLM.
 
 Usage:
     # At API route level (agent messages)
-    from melting.core.llm_sanitizer import sanitize_agent_message
+    from melting.core.security.llm_sanitizer import sanitize_agent_message
     sanitized = sanitize_agent_message(request.prompt)
 
     # At tool level (specific parameters)
-    from melting.core.llm_sanitizer import sanitize_tool_parameter
+    from melting.core.security.llm_sanitizer import sanitize_tool_parameter
     sanitized = sanitize_tool_parameter(custom_instructions, "custom_instructions")
 """
 

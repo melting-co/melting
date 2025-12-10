@@ -21,7 +21,7 @@ from melting.core.utils.encryption import encrypt_token
 from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import AuthenticationException, ValidationException
 from melting.core.response_handler import handle_exceptions
-from melting.core.user_manager import user_manager
+from melting.core.users.user_manager import user_manager
 
 # OAuth state expiration in seconds (10 minutes)
 OAUTH_STATE_EXPIRY_SECONDS = 600

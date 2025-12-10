@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, UploadFile
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.response_handler import handle_exceptions
-from melting.core.user_manager import user_manager
+from melting.core.users.user_manager import user_manager
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
