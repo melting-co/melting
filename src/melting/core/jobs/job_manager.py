@@ -131,14 +131,31 @@ class JobManager:
             "offset": offset
         }
 
-    async def get_active_jobs_by_company(self, company_id: str) -> List[Dict[str, Any]]:
-        """Get active jobs for a company."""
+    async def get_active_jobs_by_company_with_tracking(
+        self,
+        company_id: str,
+        user_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get active jobs for a company with user tracking status.
+
+        Includes is_tracked and tracking_status fields in each job.
+
+        Args:
+            company_id: Company UUID
+            user_id: User UUID (for tracking status)
+
+        Returns:
+            List of job dicts with tracking fields
+        """
         from melting.core.dao import jobs_dao
 
         if not company_id or not company_id.strip():
             raise ValidationException("Company ID is required")
-        jobs = await jobs_dao.get_active_by_company(company_id)
-        return [j.model_dump() for j in jobs]
+        if not user_id or not user_id.strip():
+            raise ValidationException("User ID is required")
+
+        return await jobs_dao.get_active_by_company_with_tracking(company_id, user_id)
 
     async def deactivate_job(self, job_id: str) -> Dict[str, Any]:
         """Mark job as inactive."""

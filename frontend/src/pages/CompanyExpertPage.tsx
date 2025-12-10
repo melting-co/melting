@@ -204,6 +204,7 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
               isLoadingMessages={isLoadingMessages}
               onFindJobs={handleFindJobs}
               onFindContacts={handleFindContacts}
+              onRefetch={refetch}
             />
           }
           rightPanel={

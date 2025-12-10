@@ -296,37 +296,50 @@ async def test_search_contacts_by_company():
 
 @pytest.mark.asyncio
 async def test_get_company_contacts():
-    """Test getting all contacts at a company"""
+    """Test getting all contacts at a company with tracking status"""
     mock_contacts = [
         {
             "id": "contact-1",
             "first_name": "Jane",
             "last_name": "Smith",
-            "company_id": "test-company-id"
+            "company_id": "test-company-id",
+            "is_tracked": True,
+            "tracking_status": "outreach_sent"
         },
         {
             "id": "contact-2",
             "first_name": "John",
             "last_name": "Doe",
-            "company_id": "test-company-id"
+            "company_id": "test-company-id",
+            "is_tracked": False,
+            "tracking_status": None
         }
     ]
 
     with patch('melting.core.dao.contacts_dao.contacts_dao') as mock_contacts_dao:
-        mock_contacts_dao.get_contacts_by_company = AsyncMock(return_value=mock_contacts)
+        mock_contacts_dao.get_contacts_by_company_with_tracking = AsyncMock(return_value=mock_contacts)
 
-        contacts = await contact_manager.get_company_contacts("test-company-id")
+        contacts = await contact_manager.get_company_contacts_with_tracking("test-company-id", "test-user-id")
 
         assert len(contacts) == 2
         for contact in contacts:
             assert contact["company_id"] == "test-company-id"
+            assert "is_tracked" in contact
+            assert "tracking_status" in contact
 
 
 @pytest.mark.asyncio
 async def test_get_company_contacts_empty_id():
     """Test that getting contacts with empty company ID fails"""
     with pytest.raises(ValidationException, match="Company ID is required"):
-        await contact_manager.get_company_contacts("")
+        await contact_manager.get_company_contacts_with_tracking("", "test-user-id")
+
+
+@pytest.mark.asyncio
+async def test_get_company_contacts_empty_user_id():
+    """Test that getting contacts with empty user ID fails"""
+    with pytest.raises(ValidationException, match="User ID is required"):
+        await contact_manager.get_company_contacts_with_tracking("test-company-id", "")
 
 
 @pytest.mark.asyncio

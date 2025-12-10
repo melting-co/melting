@@ -16,6 +16,7 @@ interface CompanyCenterProps {
   isLoadingMessages: boolean;
   onFindJobs: () => void;
   onFindContacts: () => void;
+  onRefetch?: () => void;
 }
 
 export function CompanyCenter({
@@ -29,6 +30,7 @@ export function CompanyCenter({
   isLoadingMessages,
   onFindJobs,
   onFindContacts,
+  onRefetch,
 }: CompanyCenterProps) {
   return (
     <div className="h-full flex flex-col">
@@ -56,6 +58,7 @@ export function CompanyCenter({
             companyId={companyId}
             isLoading={isLoadingJobs}
             onFindJobs={onFindJobs}
+            onRefetch={onRefetch}
           />
         </TabsContent>
 
@@ -66,6 +69,7 @@ export function CompanyCenter({
             companyName={company.name}
             isLoading={isLoadingContacts}
             onFindContacts={onFindContacts}
+            onRefetch={onRefetch}
           />
         </TabsContent>
 

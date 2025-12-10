@@ -66,7 +66,6 @@ def validate_password_strength(password: str) -> Tuple[bool, Optional[str]]:
     weak_passwords = [
         "password",
         "admin",
-        "datalinx",
         "12345",
         "qwerty",
         "password123",

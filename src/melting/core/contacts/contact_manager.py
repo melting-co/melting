@@ -141,14 +141,31 @@ class ContactManager:
             "offset": offset
         }
 
-    async def get_company_contacts(self, company_id: str) -> List[Dict[str, Any]]:
-        """Get contacts at a company. Thin wrapper with validation for architectural consistency."""
+    async def get_company_contacts_with_tracking(
+        self,
+        company_id: str,
+        user_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get contacts at a company with user tracking status.
+
+        Includes is_tracked and tracking_status fields in each contact.
+
+        Args:
+            company_id: Company UUID
+            user_id: User UUID (for tracking status)
+
+        Returns:
+            List of contact dicts with tracking fields
+        """
         from melting.core.dao.contacts_dao import contacts_dao
 
         if not company_id or not company_id.strip():
             raise ValidationException("Company ID is required")
+        if not user_id or not user_id.strip():
+            raise ValidationException("User ID is required")
 
-        return await contacts_dao.get_contacts_by_company(company_id)
+        return await contacts_dao.get_contacts_by_company_with_tracking(company_id, user_id)
 
     async def update_contact(self, contact_id: str, **updates) -> Dict[str, Any]:
         """Update contact with validation."""

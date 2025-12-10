@@ -129,8 +129,8 @@ async def test_deactivate_job(test_company):
 
 
 @pytest.mark.asyncio
-async def test_get_active_by_company(test_company):
-    """Test getting active jobs for a company"""
+async def test_get_active_by_company(test_company, test_user):
+    """Test getting active jobs for a company with tracking status"""
     # Create some jobs
     job1 = await jobs_dao.create({
         "company_id": test_company.id,
@@ -146,15 +146,17 @@ async def test_get_active_by_company(test_company):
     # Deactivate one
     await jobs_dao.deactivate(job2.id)
 
-    # Get active jobs
-    active_jobs = await jobs_dao.get_active_by_company(test_company.id)
+    # Get active jobs with tracking status
+    active_jobs = await jobs_dao.get_active_by_company_with_tracking(test_company.id, test_user.id)
 
     assert len(active_jobs) == 1
-    assert active_jobs[0].title == "Active Job"
+    assert active_jobs[0]["title"] == "Active Job"
+    assert "is_tracked" in active_jobs[0]
+    assert "tracking_status" in active_jobs[0]
 
 
 @pytest.mark.asyncio
-async def test_deactivate_missing_jobs(test_company):
+async def test_deactivate_missing_jobs(test_company, test_user):
     """Test deactivating jobs not in the provided URL list"""
     # Create jobs
     await jobs_dao.create({
@@ -180,8 +182,8 @@ async def test_deactivate_missing_jobs(test_company):
     # Should deactivate 1 job (job 3)
     assert count == 1
 
-    # Verify
-    active_jobs = await jobs_dao.get_active_by_company(test_company.id)
+    # Verify using the tracking-aware method
+    active_jobs = await jobs_dao.get_active_by_company_with_tracking(test_company.id, test_user.id)
     assert len(active_jobs) == 2
 
 

@@ -29,16 +29,22 @@ class UpdateCompanyTrackingRequest(BaseModel):
 
 @handle_exceptions()
 @router.get("/{company_id}")
-async def get_company(company_id: str) -> Dict[str, Any]:
-    """Get company by ID with jobs and contacts"""
+async def get_company(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Get company by ID with jobs and contacts (includes user tracking status)"""
     from melting.core.contacts.contact_manager import contact_manager
     from melting.core.jobs.job_manager import job_manager
 
     company_manager = get_company_manager()
     company = await company_manager.get_company(company_id)
 
-    # Fetch jobs for this company via job_manager
-    jobs_list = await job_manager.get_active_jobs_by_company(company_id)
+    # Fetch jobs with tracking status
+    jobs_list = await job_manager.get_active_jobs_by_company_with_tracking(
+        company_id,
+        current_user.user_id
+    )
     jobs = [
         {
             "id": job["id"],
@@ -50,12 +56,17 @@ async def get_company(company_id: str) -> Dict[str, Any]:
             "salary_max": job.get("salary_max"),
             "url": job.get("application_url"),
             "posted_at": job["posted_date"].isoformat() if job.get("posted_date") else None,
+            "is_tracked": job["is_tracked"],
+            "tracking_status": job.get("tracking_status"),
         }
         for job in jobs_list
     ]
 
-    # Fetch contacts for this company
-    contacts_list = await contact_manager.get_company_contacts(company_id)
+    # Fetch contacts with tracking status
+    contacts_list = await contact_manager.get_company_contacts_with_tracking(
+        company_id,
+        current_user.user_id
+    )
     contacts = [
         {
             "id": c.get("id"),
@@ -68,6 +79,8 @@ async def get_company(company_id: str) -> Dict[str, Any]:
             "linkedin_url": c.get("linkedin_url"),
             "location": c.get("location"),
             "enriched_at": c.get("enriched_at"),
+            "is_tracked": c["is_tracked"],
+            "tracking_status": c.get("tracking_status"),
         }
         for c in contacts_list
     ]
