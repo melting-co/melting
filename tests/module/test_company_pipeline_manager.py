@@ -4,7 +4,7 @@ import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
-from melting.core.company_pipeline_manager import company_pipeline_manager
+from melting.core.companies.company_pipeline_manager import company_pipeline_manager
 from melting.core.exceptions import ValidationException, ResourceNotFoundException
 
 

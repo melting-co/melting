@@ -139,7 +139,7 @@ async def get_tracked_companies(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get all companies user is tracking"""
-    from melting.core.company_pipeline_manager import company_pipeline_manager
+    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
 
     companies = await company_pipeline_manager.get_tracked_companies(
         user_id=current_user.user_id,
@@ -168,7 +168,7 @@ async def track_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Track a company for the current user"""
-    from melting.core.company_pipeline_manager import company_pipeline_manager
+    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
 
     tracking = await company_pipeline_manager.track_company(
         user_id=current_user.user_id,
@@ -191,7 +191,7 @@ async def untrack_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Stop tracking a company"""
-    from melting.core.company_pipeline_manager import company_pipeline_manager
+    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
 
     await company_pipeline_manager.untrack_company(
         user_id=current_user.user_id,
@@ -212,7 +212,7 @@ async def update_company_tracking(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Update company tracking status or notes"""
-    from melting.core.company_pipeline_manager import company_pipeline_manager
+    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
 
     updated = await company_pipeline_manager.update_tracking(
         user_id=current_user.user_id,

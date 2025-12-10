@@ -139,7 +139,7 @@ class MessageManager:
         # Update contact status and trigger company tracking auto-update
         if contact_id:
             from melting.core.dao.user_relations_dao import user_relations_dao
-            from melting.core.company_pipeline_manager import company_pipeline_manager
+            from melting.core.companies.company_pipeline_manager import company_pipeline_manager
 
             await user_relations_dao.update_contact_tracking(
                 user_id=user_id,

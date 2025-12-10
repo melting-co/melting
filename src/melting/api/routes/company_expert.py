@@ -100,7 +100,7 @@ async def company_expert_prompt(
     - error: Error information
     """
     from melting.core.companies.company_manager import company_manager
-    from melting.core.company_pipeline_manager import company_pipeline_manager
+    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
 
     user_id = user.user_id
 
