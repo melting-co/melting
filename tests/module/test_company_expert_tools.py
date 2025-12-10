@@ -335,7 +335,7 @@ async def test_get_company_profile_tool_success():
         "technologies": ["Python", "React"]
     }
 
-    with patch('melting.core.company_manager.company_manager.get_company', new_callable=AsyncMock) as mock_get:
+    with patch('melting.core.companies.company_manager.company_manager.get_company', new_callable=AsyncMock) as mock_get:
         mock_get.return_value = mock_company
 
         # Act
@@ -358,7 +358,7 @@ async def test_get_company_profile_tool_not_found():
     becomes an HTTP 400 error to the client.
     """
     # Arrange
-    with patch('melting.core.company_manager.company_manager.get_company', new_callable=AsyncMock) as mock_get:
+    with patch('melting.core.companies.company_manager.company_manager.get_company', new_callable=AsyncMock) as mock_get:
         mock_get.side_effect = ValidationException("Company not found")
 
         # Act & Assert - ValidationException should bubble up (not return failed status)
@@ -372,7 +372,7 @@ async def test_get_company_profile_tool_not_found():
 async def test_get_company_profile_tool_system_error():
     """Test get_company_profile returns failed status on system error"""
     # Arrange
-    with patch('melting.core.company_manager.company_manager.get_company', new_callable=AsyncMock) as mock_get:
+    with patch('melting.core.companies.company_manager.company_manager.get_company', new_callable=AsyncMock) as mock_get:
         mock_get.side_effect = SystemOperationException("Database connection failed")
 
         # Act

@@ -324,7 +324,7 @@ async def get_company_profile_tool(company_id: str) -> Dict[str, Any]:
     - Funding and revenue
     - Company culture or description
     """
-    from melting.core.company_manager import company_manager
+    from melting.core.companies.company_manager import company_manager
 
     try:
         company = await company_manager.get_company(company_id)

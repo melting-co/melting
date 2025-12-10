@@ -597,7 +597,7 @@ class ContactManager:
             ResourceNotFoundException: If company not found
         """
         from melting.connectors.apollo_client import apollo_client
-        from melting.core.company_manager import company_manager
+        from melting.core.companies.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
         from melting.core.dao.contacts_dao import contacts_dao
 

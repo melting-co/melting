@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.company_manager import get_company_manager
+from melting.core.companies.company_manager import get_company_manager
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/companies", tags=["companies"])

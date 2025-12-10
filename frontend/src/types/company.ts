@@ -25,4 +25,4 @@ export interface TrackedCompany extends Omit<Company, 'source'> {
   source: 'local';       // Always local for tracked companies
 }
 
-export type CompanyStatus = 'interested' | 'applied' | 'interviewing' | 'rejected' | 'offer';
+export type CompanyStatus = 'researching' | 'outreach_started' | 'in_conversation' | 'interviewing' | 'offer' | 'rejected' | 'paused';
