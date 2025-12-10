@@ -462,7 +462,7 @@ async def draft_email_tool(
     User can view, edit, copy, or delete drafts from there.
     """
     from melting.core.auth.user_context import get_current_user_id
-    from melting.core.message_manager import message_manager
+    from melting.core.messages.message_manager import message_manager
 
     try:
         user_id = get_current_user_id()
@@ -525,7 +525,7 @@ async def send_email_tool(draft_id: str) -> Dict[str, Any]:
     """
     from melting.core.auth.user_context import get_current_user_id
     from melting.core.exceptions import ResourceNotFoundException
-    from melting.core.message_manager import message_manager
+    from melting.core.messages.message_manager import message_manager
 
     try:
         user_id = get_current_user_id()

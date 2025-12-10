@@ -6,15 +6,11 @@ from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.message_manager import MessageManager
+from melting.core.templates.template_manager import template_manager
+from melting.core.templates.template_renderer import template_renderer
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/templates", tags=["templates"])
-
-
-def get_message_manager() -> MessageManager:
-    """Get MessageManager instance"""
-    return MessageManager()
 
 
 # ============================================
@@ -70,14 +66,13 @@ async def list_templates(
     search: Optional[str] = None,
     limit: int = 50,
     offset: int = 0,
-    current_user: RequestContext = Depends(get_current_user),
-    manager: MessageManager = Depends(get_message_manager)
+    current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
     List all templates for the current user.
     Returns both user-created templates and system templates (excluding hidden).
     """
-    result = await manager.list_all_templates(
+    result = await template_manager.list_all_templates(
         user_id=current_user.user_id,
         category=category,
         favorites_only=favorites_only,
@@ -94,11 +89,9 @@ async def list_templates(
 
 @handle_exceptions()
 @router.get("/placeholders")
-async def get_placeholders(
-    manager: MessageManager = Depends(get_message_manager)
-) -> Dict[str, Any]:
+async def get_placeholders() -> Dict[str, Any]:
     """Get list of available placeholders with descriptions and sample values."""
-    placeholders = manager.get_available_placeholders()
+    placeholders = template_renderer.get_available_placeholders()
 
     return {
         "status": "success",
@@ -110,11 +103,9 @@ async def get_placeholders(
 
 @handle_exceptions()
 @router.get("/categories")
-async def get_categories(
-    manager: MessageManager = Depends(get_message_manager)
-) -> Dict[str, Any]:
+async def get_categories() -> Dict[str, Any]:
     """Get list of allowed template categories."""
-    categories = manager.get_template_categories()
+    categories = template_manager.get_template_categories()
 
     return {
         "status": "success",
@@ -132,14 +123,13 @@ async def get_categories(
 @router.post("")
 async def create_template(
     request: CreateTemplateRequest,
-    current_user: RequestContext = Depends(get_current_user),
-    manager: MessageManager = Depends(get_message_manager)
+    current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
     Create a new template.
     Admins can create platform templates by setting is_system=True.
     """
-    template = await manager.create_user_template(
+    template = await template_manager.create_user_template(
         user_id=current_user.user_id,
         name=request.name,
         subject_template=request.subject_template,
@@ -161,11 +151,10 @@ async def create_template(
 @router.get("/{template_id}")
 async def get_template(
     template_id: str,
-    current_user: RequestContext = Depends(get_current_user),
-    manager: MessageManager = Depends(get_message_manager)
+    current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get a specific template by ID."""
-    template = await manager.get_template(template_id)
+    template = await template_manager.get_template(template_id)
 
     return {
         "status": "success",
@@ -178,15 +167,14 @@ async def get_template(
 async def update_template(
     template_id: str,
     request: UpdateTemplateRequest,
-    current_user: RequestContext = Depends(get_current_user),
-    manager: MessageManager = Depends(get_message_manager)
+    current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
     Update a template.
     Users can update their own templates.
     Admins can update system templates.
     """
-    template = await manager.update_user_template(
+    template = await template_manager.update_user_template(
         user_id=current_user.user_id,
         template_id=template_id,
         is_admin=current_user.is_admin,
@@ -209,15 +197,14 @@ async def update_template(
 async def delete_template(
     template_id: str,
     response: Response,
-    current_user: RequestContext = Depends(get_current_user),
-    manager: MessageManager = Depends(get_message_manager)
+    current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
     Delete a user template or hide a system template.
     - User templates: Actually deleted (soft delete)
     - System templates: Hidden from user's view
     """
-    result = await manager.delete_or_hide_template(
+    result = await template_manager.delete_or_hide_template(
         user_id=current_user.user_id,
         template_id=template_id
     )
@@ -246,11 +233,10 @@ async def delete_template(
 async def duplicate_template(
     template_id: str,
     request: DuplicateTemplateRequest,
-    current_user: RequestContext = Depends(get_current_user),
-    manager: MessageManager = Depends(get_message_manager)
+    current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Duplicate a template into user's own templates."""
-    template = await manager.duplicate_template(
+    template = await template_manager.duplicate_template(
         user_id=current_user.user_id,
         template_id=template_id,
         new_name=request.new_name
@@ -267,11 +253,10 @@ async def duplicate_template(
 @router.patch("/{template_id}/favorite")
 async def toggle_favorite(
     template_id: str,
-    current_user: RequestContext = Depends(get_current_user),
-    manager: MessageManager = Depends(get_message_manager)
+    current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Toggle favorite status for a template."""
-    result = await manager.toggle_template_favorite(
+    result = await template_manager.toggle_template_favorite(
         user_id=current_user.user_id,
         template_id=template_id
     )
@@ -292,18 +277,17 @@ async def toggle_favorite(
 async def preview_existing_template(
     template_id: str,
     request: PreviewExistingTemplateRequest,
-    current_user: RequestContext = Depends(get_current_user),
-    manager: MessageManager = Depends(get_message_manager)
+    current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
     Preview an existing template with placeholder substitution.
     Uses real data from contact/company/job or sample data.
     """
     # Get the template first
-    template = await manager.get_template(template_id)
+    template = await template_manager.get_template(template_id)
 
     # Preview with the template content
-    preview = await manager.preview_template_content(
+    preview = await template_renderer.preview_template_content(
         user_id=current_user.user_id,
         subject_template=template["subject_template"],
         body_template=template["body_template"],
@@ -328,14 +312,13 @@ async def preview_existing_template(
 @router.post("/preview")
 async def preview_template_content(
     request: PreviewTemplateRequest,
-    current_user: RequestContext = Depends(get_current_user),
-    manager: MessageManager = Depends(get_message_manager)
+    current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
     Preview template content directly (before saving).
     Useful for "preview before save" functionality.
     """
-    preview = await manager.preview_template_content(
+    preview = await template_renderer.preview_template_content(
         user_id=current_user.user_id,
         subject_template=request.subject_template,
         body_template=request.body_template,
@@ -358,14 +341,13 @@ async def preview_template_content(
 @handle_exceptions()
 @router.post("/validate")
 async def validate_template(
-    request: PreviewTemplateRequest,
-    manager: MessageManager = Depends(get_message_manager)
+    request: PreviewTemplateRequest
 ) -> Dict[str, Any]:
     """
     Validate template placeholders without saving.
     Returns validation result with any invalid placeholders.
     """
-    result = manager.validate_template_placeholders(
+    result = template_renderer.validate_template_placeholders(
         subject_template=request.subject_template,
         body_template=request.body_template
     )

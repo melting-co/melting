@@ -535,7 +535,7 @@ class OnboardingManager:
         temp_password: str
     ) -> None:
         """Send invite email via admin's Gmail."""
-        from melting.core.message_manager import message_manager
+        from melting.core.messages.message_manager import message_manager
 
         subject = "You're in! Complete your Melting.io account"
         body = f"""Hi {to_name},
@@ -573,7 +573,7 @@ The Melting.io Team
         to_name: str
     ) -> None:
         """Send waitlist email via admin's Gmail."""
-        from melting.core.message_manager import message_manager
+        from melting.core.messages.message_manager import message_manager
 
         subject = "Your Melting.io application status"
         body = f"""Hi {to_name},
