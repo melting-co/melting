@@ -155,7 +155,7 @@ async def test_find_contacts_tool_success():
         "message": "Found 1 contact"
     }
 
-    with patch('melting.core.contact_manager.contact_manager.find_contacts_for_company', new_callable=AsyncMock) as mock_find:
+    with patch('melting.core.contacts.contact_manager.contact_manager.find_contacts_for_company', new_callable=AsyncMock) as mock_find:
         mock_find.return_value = mock_result
 
         # Act
@@ -182,7 +182,7 @@ async def test_find_contacts_tool_with_title_filter():
         "message": "No contacts found"
     }
 
-    with patch('melting.core.contact_manager.contact_manager.find_contacts_for_company', new_callable=AsyncMock) as mock_find:
+    with patch('melting.core.contacts.contact_manager.contact_manager.find_contacts_for_company', new_callable=AsyncMock) as mock_find:
         mock_find.return_value = mock_result
 
         # Act
@@ -205,7 +205,7 @@ async def test_find_contacts_tool_with_title_filter():
 async def test_find_contacts_tool_validation_error():
     """Test find_contacts handles validation errors"""
     # Arrange
-    with patch('melting.core.contact_manager.contact_manager.find_contacts_for_company', new_callable=AsyncMock) as mock_find:
+    with patch('melting.core.contacts.contact_manager.contact_manager.find_contacts_for_company', new_callable=AsyncMock) as mock_find:
         mock_find.side_effect = ValidationException("Company not found")
 
         # Act
@@ -243,7 +243,7 @@ async def test_enrich_contacts_tool_by_ids():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.contact_manager.contact_manager.enrich_contacts_for_company', new_callable=AsyncMock) as mock_enrich:
+        with patch('melting.core.contacts.contact_manager.contact_manager.enrich_contacts_for_company', new_callable=AsyncMock) as mock_enrich:
             mock_uid.return_value = "user-123"
             mock_enrich.return_value = mock_result
 
@@ -280,7 +280,7 @@ async def test_enrich_contacts_tool_by_names():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.contact_manager.contact_manager.enrich_contacts_for_company', new_callable=AsyncMock) as mock_enrich:
+        with patch('melting.core.contacts.contact_manager.contact_manager.enrich_contacts_for_company', new_callable=AsyncMock) as mock_enrich:
             mock_uid.return_value = "user-123"
             mock_enrich.return_value = mock_result
 
@@ -299,7 +299,7 @@ async def test_enrich_contacts_tool_validation_error():
     """Test enrich_contacts handles validation errors"""
     # Arrange
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.contact_manager.contact_manager.enrich_contacts_for_company', new_callable=AsyncMock) as mock_enrich:
+        with patch('melting.core.contacts.contact_manager.contact_manager.enrich_contacts_for_company', new_callable=AsyncMock) as mock_enrich:
             mock_uid.return_value = "user-123"
             mock_enrich.side_effect = ValidationException("Either contact_ids or contact_names is required")
 
@@ -407,7 +407,7 @@ async def test_search_contacts_tool_by_name():
     ]
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.contact_manager.contact_manager.search_contacts_with_criteria', new_callable=AsyncMock) as mock_search:
+        with patch('melting.core.contacts.contact_manager.contact_manager.search_contacts_with_criteria', new_callable=AsyncMock) as mock_search:
             mock_uid.return_value = "user-123"
             mock_search.return_value = mock_results
 
@@ -433,7 +433,7 @@ async def test_search_contacts_tool_with_multiple_criteria():
     mock_results = []
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.contact_manager.contact_manager.search_contacts_with_criteria', new_callable=AsyncMock) as mock_search:
+        with patch('melting.core.contacts.contact_manager.contact_manager.search_contacts_with_criteria', new_callable=AsyncMock) as mock_search:
             mock_uid.return_value = "user-123"
             mock_search.return_value = mock_results
 
@@ -474,7 +474,7 @@ async def test_search_contacts_tool_with_exclude():
     ]
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.contact_manager.contact_manager.search_contacts_with_criteria', new_callable=AsyncMock) as mock_search:
+        with patch('melting.core.contacts.contact_manager.contact_manager.search_contacts_with_criteria', new_callable=AsyncMock) as mock_search:
             mock_uid.return_value = "user-123"
             mock_search.return_value = mock_results
 
@@ -502,7 +502,7 @@ async def test_search_contacts_tool_validation_error():
     """Test search_contacts handles validation errors"""
     # Arrange
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.contact_manager.contact_manager.search_contacts_with_criteria', new_callable=AsyncMock) as mock_search:
+        with patch('melting.core.contacts.contact_manager.contact_manager.search_contacts_with_criteria', new_callable=AsyncMock) as mock_search:
             mock_uid.return_value = "user-123"
             mock_search.side_effect = ValidationException("Invalid company_id")
 

@@ -7,7 +7,8 @@ from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.contact_manager import contact_manager
+from melting.core.contacts.contact_manager import contact_manager
+from melting.core.contacts.contact_tracking_manager import contact_tracking_manager
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/contacts", tags=["contacts"])
@@ -39,7 +40,7 @@ async def track_contact(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Track a contact for the current user"""
-    tracking = await contact_manager.track_contact(
+    tracking = await contact_tracking_manager.track_contact(
         user_id=current_user.user_id,
         contact_id=contact_id,
         **request.model_dump()
@@ -59,7 +60,7 @@ async def untrack_contact(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Stop tracking a contact"""
-    await contact_manager.untrack_contact(
+    await contact_tracking_manager.untrack_contact(
         user_id=current_user.user_id,
         contact_id=contact_id
     )
@@ -80,7 +81,7 @@ async def update_contact_tracking(
     """Update contact tracking status or metadata"""
     # Filter out None values
     updates = {k: v for k, v in request.model_dump().items() if v is not None}
-    tracking = await contact_manager.update_contact_tracking(
+    tracking = await contact_tracking_manager.update_contact_tracking(
         user_id=current_user.user_id,
         contact_id=contact_id,
         **updates
@@ -100,7 +101,7 @@ async def get_tracked_contacts(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get all contacts user is tracking"""
-    contacts = await contact_manager.get_tracked_contacts(
+    contacts = await contact_tracking_manager.get_tracked_contacts(
         user_id=current_user.user_id,
         status=status
     )
