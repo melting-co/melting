@@ -155,7 +155,7 @@ async def authenticated_client(auth_token: str) -> AsyncGenerator[httpx.AsyncCli
 @pytest.fixture(scope="session")
 async def test_runner_session():
     """
-    Session-scoped test runner with pre-configured environment (DataLinx pattern).
+    Session-scoped test runner with pre-configured environment.
 
     Setup runs ONCE at start of test session, then reused by all tests.
     Much faster than per-test setup.
@@ -217,7 +217,7 @@ async def test_runner_session():
 @pytest.fixture
 async def test_runner(test_runner_session, authenticated_client):
     """
-    Function-scoped test runner (one per test) - DataLinx pattern.
+    Function-scoped test runner (one per test).
 
     Reuses session environment but provides isolation via restore pattern.
     Each test gets a fresh test runner with:

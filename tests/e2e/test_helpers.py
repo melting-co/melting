@@ -1,6 +1,6 @@
 """
 Helper functions for E2E tests.
-Following DataLinx pattern: tests use unique identifiers instead of database truncation.
+Tests use unique identifiers instead of database truncation.
 """
 import time
 

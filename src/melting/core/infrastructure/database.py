@@ -68,5 +68,5 @@ async def startup_database():
 
 async def shutdown_database():
     """Close all database pools on shutdown"""
-    ThreadAwarePoolManager.close_all_pools()
+    await ThreadAwarePoolManager.close_all_pools()
     print("✓ Database connection pools closed")

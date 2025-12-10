@@ -1,6 +1,6 @@
 """
 Thread-aware database connection pool manager for Melting.io
-Based on DataLinx pattern - handles multiple event loops gracefully
+Handles multiple event loops gracefully
 """
 import asyncio
 import os

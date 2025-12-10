@@ -2,7 +2,6 @@
 Global Rate Limiting Middleware
 
 In-memory rate limiting for FastAPI with path-based rules.
-Based on the DataLinx pattern - no Redis required.
 """
 import os
 import random

@@ -1,6 +1,6 @@
 """
 Centralized Data Access Objects (DAOs)
-All database access logic is centralized here following DataLinx patterns.
+All database access logic is centralized here 
 
 Export ONLY singleton instances, not classes.
 """

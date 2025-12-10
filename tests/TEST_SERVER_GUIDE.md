@@ -238,5 +238,3 @@ The dual-server setup ensures:
 3. **No conflicts between dev and test servers**
 4. **Automatic server management during test runs**
 5. **Clear separation of concerns**
-
-This mirrors the DataLinx approach and is considered best practice for web application testing.

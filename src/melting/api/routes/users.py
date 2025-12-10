@@ -167,7 +167,8 @@ async def upload_resume(
                 "file_size_bytes": 12345,
                 "extracted_chars": 1234,
                 "download_url": "https://...",
-                "uploaded_at": "2025-11-24T..."
+                "uploaded_at": "2025-11-24T...",
+                "warning": "Text extraction failed" (optional, only if extraction fails)
             }
         }
     """

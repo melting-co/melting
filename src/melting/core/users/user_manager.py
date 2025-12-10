@@ -55,7 +55,8 @@ class UserManager:
                 "file_size_bytes": 12345,
                 "extracted_chars": 1234,
                 "download_url": "https://...",
-                "uploaded_at": "..."
+                "uploaded_at": "...",
+                "warning": "Text extraction failed" (optional, only if extraction fails)
             }
         """
         # Validate file
@@ -79,6 +80,7 @@ class UserManager:
         )
 
         # Extract text
+        extraction_failed = False
         try:
             resume_text = await self.resume_parser.extract_text_from_bytes(
                 file_content=file_content,
@@ -88,6 +90,7 @@ class UserManager:
             # If text extraction fails, still save the file but log error
             logger.error(f"Resume text extraction failed: {e}")
             resume_text = ""
+            extraction_failed = True
 
         # Update database
         await users_dao.update_resume(
@@ -109,13 +112,19 @@ class UserManager:
 
         logger.info(f"Resume uploaded for user {user_id}")
 
-        return {
+        result = {
             "filename": filename,
             "file_size_bytes": gcs_result["file_size_bytes"],
             "extracted_chars": len(resume_text),
             "download_url": download_url,
             "uploaded_at": resume_metadata["resume_uploaded_at"],
         }
+
+        # Add warning if text extraction failed
+        if extraction_failed:
+            result["warning"] = "Text extraction failed"
+
+        return result
 
     async def get_resume_info(self, user_id: str) -> Optional[dict]:
         """

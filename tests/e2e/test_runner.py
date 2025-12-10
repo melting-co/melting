@@ -1,5 +1,5 @@
 """
-Test runner fixture for E2E tests (DataLinx pattern).
+Test runner fixture for E2E tests.
 
 Provides:
 - Pre-configured test environment (company, jobs, contacts)
@@ -18,7 +18,7 @@ import httpx
 
 class E2ETestRunner:
     """
-    Test runner with pre-configured environment and helpers (DataLinx pattern).
+    Test runner with pre-configured environment and helpers.
 
     Usage:
         async def test_feature(test_runner):
@@ -193,7 +193,7 @@ class E2ETestRunner:
 
     def log_test(self, name: str, success: bool, message: str, duration: float):
         """
-        Structured test logging (DataLinx pattern).
+        Structured test logging.
 
         Provides consistent output format with timing information.
 

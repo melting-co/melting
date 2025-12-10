@@ -38,15 +38,6 @@ def setup_logger(name, log_prefix="APP"):
     """Create stdout-only logger (cloud-native pattern, file capture via shell redirection)"""
     import os
 
-    # Check if we're in a unit test environment (not e2e)
-    test_type = os.environ.get("DATALINX_TEST_TYPE")
-    if test_type in ["unit", "module"]:
-        # Return a null logger that does nothing during unit tests
-        logger = logging.getLogger(name)
-        logger.setLevel(logging.CRITICAL + 1)  # Disable all logging
-        logger.disabled = True
-        return logger
-
     # Create logger
     logger = logging.getLogger(name)
 

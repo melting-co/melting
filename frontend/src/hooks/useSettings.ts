@@ -2,9 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { Details, ResumeInfo, GmailStatus } from '@/types/settings';
+import { useToast } from '@/contexts/ToastContext';
 
 export function useSettings() {
   const authenticatedFetch = useAuthenticatedFetch();
+  const { toast } = useToast();
   const [details, setDetails] = useState<Details | null>(null);
   const [resumeInfo, setResumeInfo] = useState<ResumeInfo | null>(null);
   const [gmailStatus, setGmailStatus] = useState<GmailStatus | null>(null);
@@ -104,6 +106,16 @@ export function useSettings() {
         const data = await response.json();
         if (data.status === 'success') {
           await loadResumeInfo();
+
+          // Check for warning (e.g., text extraction failed)
+          if (data.data?.warning) {
+            toast({
+              title: 'Resume uploaded with warning',
+              description: data.data.warning,
+              variant: 'default',
+            });
+          }
+
           return true;
         }
         setError(data.message || 'Failed to upload resume');
@@ -115,7 +127,7 @@ export function useSettings() {
         setIsSaving(false);
       }
     },
-    [authenticatedFetch, loadResumeInfo]
+    [authenticatedFetch, loadResumeInfo, toast]
   );
 
   const deleteResume = useCallback(async () => {

@@ -1,4 +1,4 @@
-# E2E Tests - DataLinx Pattern
+# E2E Tests 
 
 This directory contains end-to-end (E2E) tests that test complete workflows with real HTTP calls against a test server.
 
@@ -39,7 +39,7 @@ async def test_feature(test_runner):
         time.time() - start
     )
 
-    # Early return if failed (DataLinx pattern)
+    # Early return if failed 
     if not success:
         return
 
@@ -512,7 +512,7 @@ from .test_helpers import unique_name, unique_url, unique_email
 
 ## Examples
 
-See the following files for examples of the DataLinx test runner pattern:
+See the following files for examples of the Melting test runner pattern:
 
 - **`test_runner_example.py`** - Complete example with all patterns
 - **`test_jobs_flow.py`** - Job API tests using test_runner
@@ -531,7 +531,7 @@ Using the test runner pattern provides significant performance improvements:
 
 ## Summary
 
-The DataLinx test runner pattern makes E2E tests:
+The Melting test runner pattern makes E2E tests:
 - **Simpler** - 30-40% less code
 - **Faster** - 45% faster execution
 - **Clearer** - Structured logging shows exactly what's happening
