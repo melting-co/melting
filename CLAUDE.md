@@ -499,6 +499,7 @@ src/melting/
 │   │   ├── companies_dao.py
 │   │   ├── contacts_dao.py
 │   │   ├── users_dao.py
+│   │   ├── applications_dao.py    # User onboarding applications
 │   │   ├── messages_dao.py
 │   │   ├── templates_dao.py
 │   │   ├── user_template_preferences_dao.py  # User favorites/hidden templates
@@ -553,6 +554,7 @@ src/melting/
 ├── api/
 │   ├── routes/                # FastAPI endpoints
 │   │   ├── auth.py            # Authentication
+│   │   ├── applications.py    # User onboarding & application review
 │   │   ├── jobs.py            # Job operations
 │   │   ├── companies.py       # Company operations
 │   │   ├── contacts.py        # Contact discovery
