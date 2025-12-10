@@ -159,7 +159,7 @@ async def find_jobs_tool(
     - Available positions
     - Roles they can apply for
     """
-    from melting.core.job_manager import job_manager
+    from melting.core.jobs.job_manager import job_manager
 
     try:
         result = await job_manager.find_jobs_for_company(

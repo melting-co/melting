@@ -138,6 +138,34 @@ class GreenhouseClient:
                 e
             )
 
+    async def fetch_all_jobs(self, greenhouse_url: str) -> Dict:
+        """
+        Fetch all jobs from a Greenhouse job board, handling pagination.
+
+        Args:
+            greenhouse_url: Full Greenhouse URL (e.g., 'https://job-boards.greenhouse.io/company')
+
+        Returns:
+            Dict with:
+                - jobs: List of all job dicts from Greenhouse
+                - total_jobs: Total job count
+
+        Raises:
+            ValidationException: If job board not found (404)
+            SystemOperationException: On HTTP errors or parsing failures
+        """
+        all_jobs = []
+        first_page = await self.fetch_jobs(greenhouse_url, page=1)
+        all_jobs.extend(first_page['jobs'])
+
+        for page_num in range(2, first_page['total_pages'] + 1):
+            page_data = await self.fetch_jobs(greenhouse_url, page=page_num)
+            all_jobs.extend(page_data['jobs'])
+
+        app_logger.info(f"Fetched all {len(all_jobs)} jobs from {greenhouse_url}")
+
+        return {"jobs": all_jobs, "total_jobs": len(all_jobs)}
+
 
 # Singleton instance
 greenhouse_client = GreenhouseClient()

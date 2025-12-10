@@ -45,7 +45,7 @@ async def test_find_jobs_tool_success():
         "message": "Found 1 job"
     }
 
-    with patch('melting.core.job_manager.job_manager.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
+    with patch('melting.core.jobs.job_manager.job_manager.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
         mock_find.return_value = mock_result
 
         # Act
@@ -75,7 +75,7 @@ async def test_find_jobs_tool_with_role_filter():
         "message": "No jobs found"
     }
 
-    with patch('melting.core.job_manager.job_manager.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
+    with patch('melting.core.jobs.job_manager.job_manager.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
         mock_find.return_value = mock_result
 
         # Act
@@ -98,7 +98,7 @@ async def test_find_jobs_tool_with_role_filter():
 async def test_find_jobs_tool_validation_error():
     """Test find_jobs returns failed status on validation error"""
     # Arrange
-    with patch('melting.core.job_manager.job_manager.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
+    with patch('melting.core.jobs.job_manager.job_manager.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
         mock_find.side_effect = ValidationException("Company not found")
 
         # Act
@@ -116,7 +116,7 @@ async def test_find_jobs_tool_validation_error():
 async def test_find_jobs_tool_system_error():
     """Test find_jobs returns failed status on system error"""
     # Arrange
-    with patch('melting.core.job_manager.job_manager.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
+    with patch('melting.core.jobs.job_manager.job_manager.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
         mock_find.side_effect = SystemOperationException("Database error")
 
         # Act

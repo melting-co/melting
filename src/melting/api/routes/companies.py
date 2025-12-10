@@ -32,10 +32,9 @@ class UpdateCompanyTrackingRequest(BaseModel):
 async def get_company(company_id: str) -> Dict[str, Any]:
     """Get company by ID with jobs and contacts"""
     from melting.core.contact_manager import contact_manager
-    from melting.core.job_manager import get_job_manager
+    from melting.core.jobs.job_manager import job_manager
 
     company_manager = get_company_manager()
-    job_manager = get_job_manager()
     company = await company_manager.get_company(company_id)
 
     # Fetch jobs for this company via job_manager
@@ -250,9 +249,8 @@ async def find_jobs_for_company(
     Returns:
         {"status": "success", "data": {"jobs": [...]}}
     """
-    from melting.core.job_manager import get_job_manager
+    from melting.core.jobs.job_manager import job_manager
 
-    job_manager = get_job_manager()
     result = await job_manager.find_jobs_for_company(company_id)
 
     # result is a dict with keys: jobs, count, source, message, scrape_info (optional)

@@ -3,9 +3,9 @@ import asyncio
 import pytest
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
-from melting.core.job_manager import job_manager, FRESHNESS_DAYS, SCRAPE_IN_PROGRESS_TIMEOUT
+from melting.core.jobs.job_manager import job_manager, FRESHNESS_DAYS
 from melting.core.dao.models import Job, Company
-from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.exceptions import ResourceNotFoundException, ValidationException, SystemOperationException
 
 
 @pytest.mark.asyncio
@@ -138,7 +138,7 @@ async def test_search_jobs():
 
 @pytest.mark.asyncio
 async def test_bulk_upsert():
-    """Test bulk upsert via manager"""
+    """Verifies multiple jobs can be upserted in a single call"""
     jobs_data = [
         {
             "company_id": "test-company-id",
@@ -186,7 +186,7 @@ async def test_bulk_upsert():
 
 @pytest.mark.asyncio
 async def test_bulk_upsert_validation():
-    """Test bulk upsert validation"""
+    """Rejects jobs missing required fields (company_id, title)"""
     # Missing company_id - validation happens before DAO call
     with pytest.raises(ValidationException, match="company_id"):
         await job_manager.bulk_upsert_jobs([
@@ -324,7 +324,6 @@ async def test_find_jobs_for_company_fresh_cache_hit():
 @pytest.mark.asyncio
 async def test_find_jobs_for_company_stale_cache_triggers_scrape():
     """Test that stale jobs (> 7 days) trigger re-scrape"""
-    stale_date = datetime.utcnow() - timedelta(days=FRESHNESS_DAYS + 1)
     fresh_job = _make_mock_job("job-1", "Engineer", scraped_at=datetime.utcnow())
     mock_company = _make_mock_company(
         domain="test.com",
@@ -334,21 +333,23 @@ async def test_find_jobs_for_company_stale_cache_triggers_scrape():
     with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch('melting.core.scraping_manager.scraping_manager') as mock_scraper:
+         patch('melting.connectors.greenhouse_client.greenhouse_client') as mock_greenhouse:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company)
         # First call (with scraped_after filter) returns empty, second call returns fresh job
         mock_jobs_dao.search = AsyncMock(side_effect=[[], [fresh_job]])
+        mock_jobs_dao.get_by_external_id = AsyncMock(return_value=None)
+        mock_jobs_dao.create = AsyncMock(return_value=fresh_job)
         mock_companies_dao.update = AsyncMock()
-        mock_scraper.scrape_company_greenhouse_jobs = AsyncMock(return_value={
-            "total_jobs_found": 1,
-            "new_jobs": 1
+        mock_greenhouse.fetch_all_jobs = AsyncMock(return_value={
+            "jobs": [{"id": "123", "title": "Engineer", "absolute_url": "https://boards.greenhouse.io/test/jobs/123"}],
+            "total_jobs": 1
         })
 
         result = await job_manager.find_jobs_for_company("test-company-id")
 
         assert result["source"] == "greenhouse"
-        mock_scraper.scrape_company_greenhouse_jobs.assert_called_once()
+        mock_greenhouse.fetch_all_jobs.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -371,17 +372,13 @@ async def test_find_jobs_for_company_no_supported_ats():
 
         assert result["source"] == "none"
         assert result["count"] == 0
-        assert "not use Greenhouse, Lever, or Ashby" in result["message"]
+        assert "No supported job board found" in result["message"]
 
 
 @pytest.mark.asyncio
-async def test_find_jobs_for_company_discovers_domain():
-    """Test that missing domain is discovered"""
-    mock_company_no_domain = _make_mock_company(domain=None, job_board_urls={})
-    mock_company_with_domain = _make_mock_company(
-        domain="test.com",
-        job_board_urls={"greenhouse": "https://boards.greenhouse.io/test"}
-    )
+async def test_find_jobs_for_company_discovers_job_board_urls():
+    """Test that missing job board URLs are discovered"""
+    mock_company_no_urls = _make_mock_company(domain="test.com", job_board_urls={})
     mock_job = _make_mock_job("job-1", "Engineer")
 
     with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
@@ -389,24 +386,49 @@ async def test_find_jobs_for_company_discovers_domain():
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
          patch('melting.core.helpers.domain_finder.find_domain') as mock_find_domain, \
          patch('melting.core.helpers.job_board_discovery.discover_job_boards') as mock_discover, \
-         patch('melting.core.scraping_manager.scraping_manager') as mock_scraper:
+         patch('melting.connectors.greenhouse_client.greenhouse_client') as mock_greenhouse:
 
-        mock_cm.get_company = AsyncMock(return_value=mock_company_no_domain)
+        mock_cm.get_company = AsyncMock(return_value=mock_company_no_urls)
         mock_jobs_dao.search = AsyncMock(side_effect=[[], [mock_job]])
+        mock_jobs_dao.get_by_external_id = AsyncMock(return_value=None)
+        mock_jobs_dao.create = AsyncMock(return_value=mock_job)
         mock_companies_dao.update = AsyncMock()
         mock_find_domain.return_value = {"domain": "test.com", "source": "apollo"}
         mock_discover.return_value = {
             "urls": {"greenhouse_url": "https://boards.greenhouse.io/test", "lever_url": None, "ashby_url": None}
         }
-        mock_scraper.scrape_company_greenhouse_jobs = AsyncMock(return_value={
-            "total_jobs_found": 1,
-            "new_jobs": 1
+        mock_greenhouse.fetch_all_jobs = AsyncMock(return_value={
+            "jobs": [{"id": "123", "title": "Engineer", "absolute_url": "https://boards.greenhouse.io/test/jobs/123"}],
+            "total_jobs": 1
         })
 
         result = await job_manager.find_jobs_for_company("test-company-id")
 
-        mock_find_domain.assert_called_once()
         mock_discover.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_find_jobs_for_company_discovery_finds_nothing():
+    """Raises ValidationException when job board discovery finds no supported platforms"""
+    mock_company_no_urls = _make_mock_company(domain="test.com", job_board_urls={})
+
+    with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
+         patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
+         patch('melting.core.dao.companies_dao') as mock_companies_dao, \
+         patch('melting.core.helpers.domain_finder.find_domain') as mock_find_domain, \
+         patch('melting.core.helpers.job_board_discovery.discover_job_boards') as mock_discover:
+
+        mock_cm.get_company = AsyncMock(return_value=mock_company_no_urls)
+        mock_jobs_dao.search = AsyncMock(return_value=[])
+        mock_companies_dao.update = AsyncMock()
+        mock_find_domain.return_value = {"domain": "test.com", "source": "apollo"}
+        # Discovery returns no supported job board URLs
+        mock_discover.return_value = {
+            "urls": {"greenhouse_url": None, "lever_url": None, "ashby_url": None}
+        }
+
+        with pytest.raises(ValidationException, match="Job board discovery found no supported platforms"):
+            await job_manager.find_jobs_for_company("test-company-id")
 
 
 @pytest.mark.asyncio
@@ -445,14 +467,16 @@ async def test_find_jobs_for_company_clears_scrape_started_on_success():
     with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch('melting.core.scraping_manager.scraping_manager') as mock_scraper:
+         patch('melting.connectors.greenhouse_client.greenhouse_client') as mock_greenhouse:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company)
         mock_jobs_dao.search = AsyncMock(side_effect=[[], [mock_job]])
+        mock_jobs_dao.get_by_external_id = AsyncMock(return_value=None)
+        mock_jobs_dao.create = AsyncMock(return_value=mock_job)
         mock_companies_dao.update = AsyncMock()
-        mock_scraper.scrape_company_greenhouse_jobs = AsyncMock(return_value={
-            "total_jobs_found": 1,
-            "new_jobs": 1
+        mock_greenhouse.fetch_all_jobs = AsyncMock(return_value={
+            "jobs": [{"id": "123", "title": "Engineer", "absolute_url": "https://boards.greenhouse.io/test/jobs/123"}],
+            "total_jobs": 1
         })
 
         await job_manager.find_jobs_for_company("test-company-id")
@@ -478,16 +502,16 @@ async def test_find_jobs_for_company_clears_scrape_started_on_error():
     with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch('melting.core.scraping_manager.scraping_manager') as mock_scraper:
+         patch('melting.connectors.greenhouse_client.greenhouse_client') as mock_greenhouse:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company)
         mock_jobs_dao.search = AsyncMock(return_value=[])
         mock_companies_dao.update = AsyncMock()
-        mock_scraper.scrape_company_greenhouse_jobs = AsyncMock(
-            side_effect=Exception("Scrape failed")
+        mock_greenhouse.fetch_all_jobs = AsyncMock(
+            side_effect=Exception("Fetch failed")
         )
 
-        with pytest.raises(Exception, match="Scrape failed"):
+        with pytest.raises(SystemOperationException):
             await job_manager.find_jobs_for_company("test-company-id")
 
         # Verify scrape_started_at was cleared in finally block
@@ -507,21 +531,18 @@ async def test_find_jobs_for_company_timeout():
     with patch('melting.core.companies.company_manager.company_manager') as mock_cm, \
          patch('melting.core.dao.jobs_dao') as mock_jobs_dao, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch('melting.core.scraping_manager.scraping_manager') as mock_scraper:
+         patch.object(job_manager, '_scrape_and_persist_jobs', new_callable=AsyncMock) as mock_scrape:
 
         mock_cm.get_company = AsyncMock(return_value=mock_company)
         mock_jobs_dao.search = AsyncMock(return_value=[])
         mock_companies_dao.update = AsyncMock()
 
-        # Simulate timeout by raising TimeoutError
-        async def slow_scrape(*args):
-            raise asyncio.TimeoutError()
-
-        mock_scraper.scrape_company_greenhouse_jobs = slow_scrape
+        # Simulate timeout at the scrape level (caught by asyncio.timeout in find_jobs_for_company)
+        mock_scrape.side_effect = asyncio.TimeoutError()
 
         result = await job_manager.find_jobs_for_company("test-company-id")
 
-        assert result["source"] == "timeout"
+        assert result["source"] == "greenhouse"
         assert "timed out" in result["message"].lower()
 
 
@@ -557,3 +578,361 @@ async def test_find_jobs_for_company_invalid_company():
 
         with pytest.raises(ResourceNotFoundException):
             await job_manager.find_jobs_for_company("invalid-id")
+
+
+# =============================================================================
+# _scrape_and_persist_jobs Tests
+# =============================================================================
+
+@pytest.mark.asyncio
+async def test_scrape_and_persist_jobs_greenhouse():
+    """Test scraping from Greenhouse"""
+    mock_job = _make_mock_job("job-1", "Engineer")
+
+    with patch('melting.connectors.greenhouse_client.greenhouse_client') as mock_greenhouse, \
+         patch('melting.core.dao.jobs_dao') as mock_jobs_dao:
+
+        mock_greenhouse.fetch_all_jobs = AsyncMock(return_value={
+            "jobs": [
+                {"id": "123", "title": "Engineer", "absolute_url": "https://boards.greenhouse.io/test/jobs/123", "location": "Remote"}
+            ],
+            "total_jobs": 1
+        })
+        mock_jobs_dao.get_by_external_id = AsyncMock(return_value=None)
+        mock_jobs_dao.create = AsyncMock(return_value=mock_job)
+
+        result = await job_manager._scrape_and_persist_jobs(
+            "test-company-id",
+            "greenhouse",
+            "https://boards.greenhouse.io/test"
+        )
+
+        assert result["total_jobs_found"] == 1
+        assert result["new_jobs"] == 1
+        mock_greenhouse.fetch_all_jobs.assert_called_once_with("https://boards.greenhouse.io/test")
+
+
+@pytest.mark.asyncio
+async def test_scrape_and_persist_jobs_lever():
+    """Test scraping from Lever"""
+    mock_job = _make_mock_job("job-1", "Engineer")
+
+    with patch('melting.connectors.lever_client.lever_client') as mock_lever, \
+         patch('melting.core.dao.jobs_dao') as mock_jobs_dao:
+
+        mock_lever.fetch_jobs = AsyncMock(return_value={
+            "jobs": [
+                {"id": "123", "title": "Engineer", "absolute_url": "https://jobs.lever.co/test/123", "location": "Remote"}
+            ],
+            "total_jobs": 1
+        })
+        mock_jobs_dao.get_by_external_id = AsyncMock(return_value=None)
+        mock_jobs_dao.create = AsyncMock(return_value=mock_job)
+
+        result = await job_manager._scrape_and_persist_jobs(
+            "test-company-id",
+            "lever",
+            "https://jobs.lever.co/test"
+        )
+
+        assert result["total_jobs_found"] == 1
+        assert result["new_jobs"] == 1
+
+
+@pytest.mark.asyncio
+async def test_scrape_and_persist_jobs_ashby():
+    """Test scraping from Ashby"""
+    mock_job = _make_mock_job("job-1", "Engineer")
+
+    with patch('melting.connectors.ashby_client.ashby_client') as mock_ashby, \
+         patch('melting.core.dao.jobs_dao') as mock_jobs_dao:
+
+        mock_ashby.fetch_jobs = AsyncMock(return_value={
+            "jobs": [
+                {"id": "123", "title": "Engineer", "locationName": "Remote"}
+            ],
+            "total_jobs": 1,
+            "company_slug": "test-company"
+        })
+        mock_jobs_dao.get_by_external_id = AsyncMock(return_value=None)
+        mock_jobs_dao.create = AsyncMock(return_value=mock_job)
+
+        result = await job_manager._scrape_and_persist_jobs(
+            "test-company-id",
+            "ashby",
+            "https://jobs.ashbyhq.com/test-company"
+        )
+
+        assert result["total_jobs_found"] == 1
+        assert result["new_jobs"] == 1
+
+
+@pytest.mark.asyncio
+async def test_scrape_and_persist_jobs_unsupported_platform():
+    """Test that unsupported platform raises ValidationException"""
+    with pytest.raises(ValidationException, match="Unsupported platform"):
+        await job_manager._scrape_and_persist_jobs(
+            "test-company-id",
+            "unknown_platform",
+            "https://example.com/jobs"
+        )
+
+
+# =============================================================================
+# _process_scraped_job Tests
+# =============================================================================
+
+@pytest.mark.asyncio
+async def test_process_scraped_job_new():
+    """Test processing a new job"""
+    mock_job = _make_mock_job("job-1", "Engineer")
+
+    with patch('melting.core.dao.jobs_dao') as mock_jobs_dao:
+        mock_jobs_dao.get_by_external_id = AsyncMock(return_value=None)
+        mock_jobs_dao.create = AsyncMock(return_value=mock_job)
+
+        result = await job_manager._process_scraped_job(
+            "test-company-id",
+            {"id": "123", "title": "Engineer", "absolute_url": "https://test.com/jobs/123"},
+            "greenhouse"
+        )
+
+        assert result == "new"
+        mock_jobs_dao.create.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_process_scraped_job_unchanged():
+    """Test processing an existing unchanged job"""
+    existing_job = MagicMock()
+    existing_job.id = "job-1"
+    existing_job.title = "Engineer"
+    existing_job.location = "Remote"
+    existing_job.description = "Test"
+    existing_job.application_url = "https://test.com/jobs/123"
+
+    with patch('melting.core.dao.jobs_dao') as mock_jobs_dao:
+        mock_jobs_dao.get_by_external_id = AsyncMock(return_value=existing_job)
+        mock_jobs_dao.update = AsyncMock()
+
+        result = await job_manager._process_scraped_job(
+            "test-company-id",
+            {"id": "123", "title": "Engineer", "absolute_url": "https://test.com/jobs/123", "location": "Remote", "content": "Test"},
+            "greenhouse"
+        )
+
+        assert result == "unchanged"
+        # Update should be called with just scraped_at
+        mock_jobs_dao.update.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_process_scraped_job_updated():
+    """Test processing an existing job that needs update"""
+    existing_job = MagicMock()
+    existing_job.id = "job-1"
+    existing_job.title = "Old Title"  # Different from new
+    existing_job.location = "Remote"
+    existing_job.description = "Test"
+    existing_job.application_url = "https://test.com/jobs/123"
+
+    with patch('melting.core.dao.jobs_dao') as mock_jobs_dao:
+        mock_jobs_dao.get_by_external_id = AsyncMock(return_value=existing_job)
+        mock_jobs_dao.update = AsyncMock()
+
+        result = await job_manager._process_scraped_job(
+            "test-company-id",
+            {"id": "123", "title": "New Title", "absolute_url": "https://test.com/jobs/123", "location": "Remote"},
+            "greenhouse"
+        )
+
+        assert result == "updated"
+
+
+@pytest.mark.asyncio
+async def test_process_scraped_job_missing_title():
+    """Test that missing title raises ValidationException"""
+    with pytest.raises(ValidationException, match="title"):
+        await job_manager._process_scraped_job(
+            "test-company-id",
+            {"id": "123", "absolute_url": "https://test.com/jobs/123"},
+            "greenhouse"
+        )
+
+
+# =============================================================================
+# _map_job_fields Tests
+# =============================================================================
+
+def test_map_job_fields_greenhouse():
+    """Test field mapping for Greenhouse jobs"""
+    raw_job = {
+        "id": "123",
+        "title": "Engineer",
+        "location": "Remote",
+        "absolute_url": "https://boards.greenhouse.io/test/jobs/123",
+        "content": "Job description here",
+        "published_at": "2024-01-15T10:00:00Z"
+    }
+
+    result = job_manager._map_job_fields("company-id", raw_job, "greenhouse")
+
+    assert result["title"] == "Engineer"
+    assert result["location"] == "Remote"
+    assert result["application_url"] == "https://boards.greenhouse.io/test/jobs/123"
+    assert result["description"] == "Job description here"
+    assert result["external_id"] == "123"
+    assert result["scraper_source"] == "greenhouse"
+
+
+def test_map_job_fields_lever():
+    """Test field mapping for Lever jobs"""
+    raw_job = {
+        "id": "456",
+        "title": "Designer",
+        "location": "NYC",
+        "absolute_url": "https://jobs.lever.co/test/456",
+        "content": "Design role",
+        "employment_type": "Full-time",
+        "workplace_type": "Remote"
+    }
+
+    result = job_manager._map_job_fields("company-id", raw_job, "lever")
+
+    assert result["title"] == "Designer"
+    assert result["location"] == "NYC"
+    assert result["employment_type"] == "Full-time"
+    assert result["scraper_metadata"]["workplace_type"] == "Remote"
+
+
+def test_map_job_fields_ashby():
+    """Test field mapping for Ashby jobs"""
+    raw_job = {
+        "id": "789",
+        "title": "PM",
+        "locationName": "SF",
+        "publishedDate": "2024-01-15",
+        "employmentType": "Full-time",
+        "company_slug": "acme"
+    }
+
+    result = job_manager._map_job_fields("company-id", raw_job, "ashby")
+
+    assert result["title"] == "PM"
+    assert result["location"] == "SF"
+    assert result["application_url"] == "https://jobs.ashbyhq.com/acme/789"
+    assert result["employment_type"] == "Full-time"
+
+
+def test_map_job_fields_in_house():
+    """Test field mapping for in-house scraped jobs"""
+    raw_job = {
+        "title": "SRE",
+        "location": "Remote",
+        "job_url": "https://company.com/jobs/sre",
+        "description": "Site reliability role",
+        "posting_date": "2024-01-15"
+    }
+
+    result = job_manager._map_job_fields("company-id", raw_job, "in_house")
+
+    assert result["title"] == "SRE"
+    assert result["location"] == "Remote"
+    assert result["application_url"] == "https://company.com/jobs/sre"
+    assert result["external_id"] == "https://company.com/jobs/sre"  # Uses URL as ID
+
+
+def test_map_job_fields_unsupported_platform():
+    """Test that unsupported platform raises ValidationException"""
+    with pytest.raises(ValidationException, match="Unsupported"):
+        job_manager._map_job_fields("company-id", {"title": "Test"}, "unknown")
+
+
+# =============================================================================
+# _find_career_page Tests
+# =============================================================================
+
+@pytest.mark.asyncio
+async def test_find_career_page_found():
+    """Test finding a career page"""
+    with patch('httpx.AsyncClient') as mock_client_class:
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock()
+        mock_client_class.return_value = mock_client
+
+        # First URL returns 404, second returns 200
+        mock_response_404 = MagicMock()
+        mock_response_404.status_code = 404
+        mock_response_200 = MagicMock()
+        mock_response_200.status_code = 200
+
+        mock_client.get = AsyncMock(side_effect=[mock_response_404, mock_response_200])
+
+        result = await job_manager._find_career_page("example.com")
+
+        assert result == "https://example.com/jobs"
+
+
+@pytest.mark.asyncio
+async def test_find_career_page_not_found():
+    """Test when no career page is found"""
+    with patch('httpx.AsyncClient') as mock_client_class:
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock()
+        mock_client_class.return_value = mock_client
+
+        # All URLs return 404
+        mock_response = MagicMock()
+        mock_response.status_code = 404
+        mock_client.get = AsyncMock(return_value=mock_response)
+
+        result = await job_manager._find_career_page("example.com")
+
+        assert result is None
+
+
+# =============================================================================
+# scrape_in_house_jobs Tests
+# =============================================================================
+
+@pytest.mark.asyncio
+async def test_scrape_in_house_jobs_company_not_found():
+    """Test that missing company raises ValidationException"""
+    with patch('melting.core.dao.companies_dao') as mock_companies_dao:
+        mock_companies_dao.get_by_id = AsyncMock(return_value=None)
+
+        with pytest.raises(ValidationException, match="Company not found"):
+            await job_manager.scrape_in_house_jobs("invalid-id")
+
+
+@pytest.mark.asyncio
+async def test_scrape_in_house_jobs_no_domain():
+    """Test that company without domain raises ValidationException"""
+    mock_company = MagicMock()
+    mock_company.name = "Test Company"
+    mock_company.domain = None
+
+    with patch('melting.core.dao.companies_dao') as mock_companies_dao:
+        mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+
+        with pytest.raises(ValidationException, match="does not have a domain"):
+            await job_manager.scrape_in_house_jobs("test-company-id")
+
+
+@pytest.mark.asyncio
+async def test_scrape_in_house_jobs_no_career_page():
+    """Test that missing career page raises ValidationException"""
+    mock_company = MagicMock()
+    mock_company.name = "Test Company"
+    mock_company.domain = "test.com"
+
+    with patch('melting.core.dao.companies_dao') as mock_companies_dao, \
+         patch.object(job_manager, '_find_career_page', new_callable=AsyncMock) as mock_find:
+
+        mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+        mock_find.return_value = None
+
+        with pytest.raises(ValidationException, match="Could not find career page"):
+            await job_manager.scrape_in_house_jobs("test-company-id")
