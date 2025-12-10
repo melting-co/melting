@@ -32,6 +32,7 @@ export const API_ENDPOINTS = {
     TRACK: (id: string) => `/api/contacts/${id}/track`,
   },
   USERS: {
+    SETTINGS: '/api/users/settings',
     RESUME: '/api/users/resume',
     RESUME_DOWNLOAD: '/api/users/resume/download',
     DETAILS: '/api/users/details',
@@ -39,7 +40,6 @@ export const API_ENDPOINTS = {
   },
   GMAIL: {
     AUTHORIZE: '/api/gmail/authorize',
-    STATUS: '/api/gmail/status',
     DISCONNECT: '/api/gmail/disconnect',
   },
   MESSAGES: {

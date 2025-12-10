@@ -124,33 +124,6 @@ async def get_apollo_credits_info(
 
 
 @handle_exceptions()
-@router.get("/resume")
-async def get_resume_info(
-    current_user: RequestContext = Depends(get_current_user),
-) -> Dict[str, Any]:
-    """
-    Get resume metadata (filename, size, upload date).
-
-    Returns:
-        {
-            "status": "success",
-            "data": {
-                "fileName": "resume.pdf",
-                "uploadedAt": "2025-11-24T...",
-                "sizeBytes": 12345
-            }
-        }
-        or {"status": "failed", "message": "No resume found"} if no resume
-    """
-    resume_info = await user_manager.get_resume_info(current_user.user_id)
-
-    if not resume_info:
-        return {"status": "failed", "message": "No resume found"}
-
-    return {"status": "success", "data": resume_info}
-
-
-@handle_exceptions()
 @router.post("/resume")
 async def upload_resume(
     file: UploadFile = File(...),
@@ -227,35 +200,6 @@ async def delete_resume(
 
 
 @handle_exceptions()
-@router.get("/details")
-async def get_details(
-    current_user: RequestContext = Depends(get_current_user),
-) -> Dict[str, Any]:
-    """
-    Get user details.
-
-    Returns:
-        {
-            "status": "success",
-            "data": {
-                "profile": {...},
-                "job_preferences": {...},
-                "email_preferences": {...},
-                "skills": [...]
-            }
-        }
-    """
-    context = await user_manager.get_user_context(current_user.user_id)
-    details = context.get("details") or {
-        "profile": {},
-        "job_preferences": {"titles": [], "locations": []},
-        "email_preferences": {"tone": "professional"},
-        "skills": []
-    }
-    return {"status": "success", "data": details}
-
-
-@handle_exceptions()
 @router.put("/details")
 async def update_details(
     data: Dict[str, Any],
@@ -313,3 +257,99 @@ async def get_user_context(
     """
     context = await user_manager.get_user_context(current_user.user_id)
     return {"status": "success", "data": context}
+
+
+# ============================================
+# SETTINGS CONSOLIDATION
+# ============================================
+
+
+@handle_exceptions()
+@router.get("/settings")
+async def get_user_settings(
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Consolidated endpoint for all user settings data.
+
+    Returns user details, resume info, and Gmail status in one request.
+    Uses asyncio.gather with return_exceptions=True for graceful degradation.
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "details": {...},
+                "resume_info": {...} or null,
+                "gmail_status": {...},
+                "errors": {
+                    "details": error_message or null,
+                    "resume": error_message or null,
+                    "gmail": error_message or null
+                }
+            }
+        }
+    """
+    import asyncio
+
+    from melting.core.infrastructure.logging import app_logger
+
+    user_id = current_user.user_id
+
+    # Fetch all data in parallel at backend level
+    # Use return_exceptions=True to allow partial success
+    results = await asyncio.gather(
+        user_manager.get_user_context(user_id),
+        user_manager.get_resume_info(user_id),
+        user_manager.get_gmail_credentials(user_id),
+        return_exceptions=True
+    )
+
+    # Process results with graceful error handling
+    user_context = results[0] if not isinstance(results[0], Exception) else None
+    resume_info = results[1] if not isinstance(results[1], Exception) else None
+    gmail_creds = results[2] if not isinstance(results[2], Exception) else None
+
+    # Extract details from user context
+    details = None
+    if user_context:
+        details = user_context.get("details") or {
+            "profile": {},
+            "job_preferences": {"titles": [], "locations": []},
+            "email_preferences": {"tone": "professional"},
+            "skills": []
+        }
+
+    # Format Gmail status
+    gmail_status = {"connected": False}
+    if gmail_creds:
+        gmail_status = {
+            "connected": True,
+            "email": gmail_creds.get("gmail_email"),
+            "connected_at": gmail_creds.get("connected_at").isoformat()
+            if gmail_creds.get("connected_at")
+            else None,
+        }
+
+    # Build error details
+    errors = {
+        "details": str(results[0]) if isinstance(results[0], Exception) else None,
+        "resume": str(results[1]) if isinstance(results[1], Exception) else None,
+        "gmail": str(results[2]) if isinstance(results[2], Exception) else None,
+    }
+
+    # Log warnings for partial failures
+    if any(errors.values()):
+        app_logger.warning(
+            f"Partial settings load failure for user {user_id}: {errors}"
+        )
+
+    return {
+        "status": "success",
+        "data": {
+            "details": details,
+            "resume_info": resume_info,
+            "gmail_status": gmail_status,
+            "errors": errors
+        }
+    }

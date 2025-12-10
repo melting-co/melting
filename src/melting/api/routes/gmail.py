@@ -249,37 +249,3 @@ async def gmail_disconnect() -> Dict[str, Any]:
         "status": "success",
         "message": "Gmail account disconnected",
     }
-
-
-@handle_exceptions()
-@router.get("/status")
-async def gmail_status() -> Dict[str, Any]:
-    """
-    Get Gmail connection status.
-
-    Returns whether Gmail is connected and associated email.
-    """
-    user = get_current_user()
-    if not user:
-        raise AuthenticationException("Not authenticated")
-
-    credentials = await user_manager.get_gmail_credentials(user.user_id)
-
-    if not credentials:
-        return {
-            "status": "success",
-            "data": {
-                "connected": False,
-            },
-        }
-
-    return {
-        "status": "success",
-        "data": {
-            "connected": True,
-            "email": credentials["gmail_email"],
-            "connected_at": credentials["connected_at"].isoformat()
-            if credentials["connected_at"]
-            else None,
-        },
-    }
