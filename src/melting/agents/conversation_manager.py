@@ -88,7 +88,7 @@ class ConversationMessage:
                 # Convert from OpenAI format if needed
                 formatted_calls = []
                 for tc in self.tool_calls:
-                    if isinstance(tc, dict):  # noqa  # handling OpenAI vs LangChain formats
+                    if isinstance(tc, dict):  # noqa: ignore principle linter  # handling OpenAI vs LangChain formats
                         # Handle both formats
                         if "function" in tc:
                             # OpenAI format: {id, type, function: {name, arguments}}

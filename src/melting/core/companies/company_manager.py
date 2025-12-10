@@ -217,7 +217,7 @@ class CompanyManager:
 
         # Get Apollo data (free - no credit tracking)
         apollo_data = await apollo_client.enrich_organization(domain=company.domain)
-        organization = apollo_data.get("organization", {})  # noqa
+        organization = apollo_data.get("organization", {})  # noqa: ignore principle linter  # Apollo API response
 
         # Build update data
         update_data = {

@@ -450,7 +450,7 @@ class JobManager:
 
             except ValidationException as e:
                 # Expected: Malformed job data - log and skip this specific job
-                error_msg = f"Skipping invalid job {raw_job.get('title', 'Unknown')}: {str(e)}"  # noqa  # external scraper data
+                error_msg = f"Skipping invalid job {raw_job.get('title', 'Unknown')}: {str(e)}"  # noqa: ignore principle linter  # external scraper data
                 app_logger.warning(error_msg)
                 errors.append(error_msg)
                 continue
@@ -463,7 +463,7 @@ class JobManager:
             except Exception as e:
                 # Unknown error - treat as critical
                 raise SystemOperationException(
-                    f"Unexpected error processing job {raw_job.get('title', 'Unknown')}",  # noqa  # external scraper data
+                    f"Unexpected error processing job {raw_job.get('title', 'Unknown')}",  # noqa: ignore principle linter  # external scraper data
                     e
                 )
 
@@ -587,7 +587,7 @@ class JobManager:
                     unchanged_jobs += 1
 
             except ValidationException as e:
-                error_msg = f"Skipping invalid job {job_data.get('title', 'Unknown')}: {str(e)}"  # noqa  # external scraper data
+                error_msg = f"Skipping invalid job {job_data.get('title', 'Unknown')}: {str(e)}"  # noqa: ignore principle linter  # external scraper data
                 app_logger.warning(error_msg)
                 errors.append(error_msg)
                 continue
@@ -598,7 +598,7 @@ class JobManager:
 
             except Exception as e:
                 raise SystemOperationException(
-                    f"Unexpected error processing job {job_data.get('title', 'Unknown')}",  # noqa  # external scraper data
+                    f"Unexpected error processing job {job_data.get('title', 'Unknown')}",  # noqa: ignore principle linter  # external scraper data
                     e
                 )
 
@@ -740,13 +740,13 @@ class JobManager:
         - In-house: posting_date, job_url, description
         """
         # Extract external ID (in_house jobs may not have one)
-        external_id = str(raw_job.get('id', '')) if 'id' in raw_job else None  # noqa  # external scraper data
+        external_id = str(raw_job.get('id', '')) if 'id' in raw_job else None  # noqa: ignore principle linter  # external scraper data
 
         if platform == 'in_house':
             posted_date = raw_job.get('posting_date')
-            location = raw_job.get('location', 'Unknown')  # noqa  # external scraper data
+            location = raw_job.get('location', 'Unknown')  # noqa: ignore principle linter  # external scraper data
             application_url = raw_job.get('job_url')
-            description = raw_job.get('description', '')  # noqa  # external scraper data
+            description = raw_job.get('description', '')  # noqa: ignore principle linter  # external scraper data
             employment_type = None
             scraper_metadata = None
 
@@ -759,7 +759,7 @@ class JobManager:
 
         elif platform == 'ashby':
             posted_date = raw_job.get('publishedDate')
-            location = raw_job.get('locationName', 'Unknown')  # noqa  # external scraper data
+            location = raw_job.get('locationName', 'Unknown')  # noqa: ignore principle linter  # external scraper data
             company_slug = raw_job['company_slug']
             application_url = f"https://jobs.ashbyhq.com/{company_slug}/{external_id}"
             description = None
@@ -771,20 +771,20 @@ class JobManager:
                 'team_name': raw_job.get('teamName'),
                 'department_name': raw_job.get('departmentName'),
                 'updated_at': raw_job.get('updatedAt'),
-                'secondary_locations': raw_job.get('secondaryLocations', [])  # noqa  # external scraper data
+                'secondary_locations': raw_job.get('secondaryLocations', [])  # noqa: ignore principle linter  # external scraper data
             }
 
         elif platform == 'greenhouse':
             posted_date = raw_job.get('published_at')
-            location = raw_job.get('location', 'Unknown')  # noqa  # external scraper data
+            location = raw_job.get('location', 'Unknown')  # noqa: ignore principle linter  # external scraper data
             application_url = raw_job['absolute_url']
-            description = raw_job.get('content', '')  # noqa  # external scraper data
+            description = raw_job.get('content', '')  # noqa: ignore principle linter  # external scraper data
             employment_type = None
             scraper_metadata = None
 
         elif platform == 'lever':
             posted_date = raw_job.get('published_at')
-            location = raw_job.get('location', 'Unknown')  # noqa  # external scraper data
+            location = raw_job.get('location', 'Unknown')  # noqa: ignore principle linter  # external scraper data
             application_url = raw_job['absolute_url']
             description = raw_job.get('content')
             employment_type = raw_job.get('employment_type')

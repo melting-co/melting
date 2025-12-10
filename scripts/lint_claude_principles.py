@@ -21,7 +21,7 @@ FILE_EXCLUSIONS = {
         # Also handles external library responses (OpenAI, FastMCP) with varying structures
         "src/melting/core/response_handler.py",
         # Type-based serialization for database rows (UUID, datetime, date → JSON-safe types)
-        "src/melting/core/common/jsonb_utils.py",
+        "src/melting/core/utils/jsonb_utils.py",
     ],
     "dict_get": [
         # External API clients - we don't control the response schema

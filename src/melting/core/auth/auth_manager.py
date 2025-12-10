@@ -374,7 +374,7 @@ class AuthManager:
         if not context_data:
             return None
 
-        session_data = context_data.get("session_data", {})  # noqa  # session cache
+        session_data = context_data.get("session_data", {})  # noqa: ignore principle linter  # session cache
         return session_data.get(key)
 
     def delete_session_data(self, key: str) -> bool:
@@ -398,7 +398,7 @@ class AuthManager:
         if not context_data:
             return False
 
-        session_data = context_data.get("session_data", {})  # noqa  # session cache
+        session_data = context_data.get("session_data", {})  # noqa: ignore principle linter  # session cache
         if key in session_data:
             del session_data[key]
             cache.set(user.user_id, context_data)
@@ -450,7 +450,7 @@ class AuthManager:
         if not context_data:
             return {}
 
-        return context_data.get("session_data", {})  # noqa  # session cache
+        return context_data.get("session_data", {})  # noqa: ignore principle linter  # session cache
 
 
 # Global auth manager instance
