@@ -75,7 +75,5 @@ export const API_ENDPOINTS = {
     PREVIEW: (id: string) => `/api/templates/${id}/preview`,
     PREVIEW_CONTENT: '/api/templates/preview',
     VALIDATE: '/api/templates/validate',
-    PLACEHOLDERS: '/api/templates/placeholders',
-    CATEGORIES: '/api/templates/categories',
   },
 } as const;

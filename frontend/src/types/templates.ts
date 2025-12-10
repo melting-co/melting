@@ -23,6 +23,8 @@ export interface TemplatesListResponse {
   system_templates: EmailTemplate[];
   total_user: number;
   total_system: number;
+  placeholders: PlaceholderDefinition[];
+  categories: TemplateCategory[];
 }
 
 // Placeholder definition

@@ -69,8 +69,10 @@ async def list_templates(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
-    List all templates for the current user.
+    List all templates for the current user with placeholders and categories.
     Returns both user-created templates and system templates (excluding hidden).
+
+    UPDATED: Now includes placeholders and categories in response (consolidated).
     """
     result = await template_manager.list_all_templates(
         user_id=current_user.user_id,
@@ -81,35 +83,15 @@ async def list_templates(
         offset=offset
     )
 
-    return {
-        "status": "success",
-        "data": result
-    }
-
-
-@handle_exceptions()
-@router.get("/placeholders")
-async def get_placeholders() -> Dict[str, Any]:
-    """Get list of available placeholders with descriptions and sample values."""
+    # Add static data (placeholders and categories)
     placeholders = template_renderer.get_available_placeholders()
-
-    return {
-        "status": "success",
-        "data": {
-            "placeholders": placeholders
-        }
-    }
-
-
-@handle_exceptions()
-@router.get("/categories")
-async def get_categories() -> Dict[str, Any]:
-    """Get list of allowed template categories."""
     categories = template_manager.get_template_categories()
 
     return {
         "status": "success",
         "data": {
+            **result,  # user_templates, system_templates, total_user, total_system
+            "placeholders": placeholders,
             "categories": categories
         }
     }

@@ -52,6 +52,8 @@ export function useTemplates(initialParams?: TemplateListParams) {
         const result = data.data as TemplatesListResponse;
         setUserTemplates(result.user_templates);
         setSystemTemplates(result.system_templates);
+        setPlaceholders(result.placeholders);
+        setCategories(result.categories);
       } else {
         setError(data.message || 'Failed to load templates');
       }
@@ -62,36 +64,10 @@ export function useTemplates(initialParams?: TemplateListParams) {
     }
   }, [authenticatedFetch, params, buildQueryString]);
 
-  // Load placeholders
-  const loadPlaceholders = useCallback(async () => {
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.TEMPLATES.PLACEHOLDERS);
-      const data = await response.json();
-      if (data.status === 'success') {
-        setPlaceholders(data.data.placeholders);
-      }
-    } catch (err) {
-      console.error('Failed to load placeholders:', err);
-    }
-  }, [authenticatedFetch]);
-
-  // Load categories
-  const loadCategories = useCallback(async () => {
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.TEMPLATES.CATEGORIES);
-      const data = await response.json();
-      if (data.status === 'success') {
-        setCategories(data.data.categories);
-      }
-    } catch (err) {
-      console.error('Failed to load categories:', err);
-    }
-  }, [authenticatedFetch]);
-
   // Load all data on mount
   useEffect(() => {
-    Promise.all([loadTemplates(), loadPlaceholders(), loadCategories()]);
-  }, [loadTemplates, loadPlaceholders, loadCategories]);
+    loadTemplates();
+  }, [loadTemplates]);
 
   // Update search params and reload
   const updateParams = useCallback(async (newParams: Partial<TemplateListParams>) => {
