@@ -68,8 +68,8 @@ async def sse_generator(
             conversation_id=conversation_id,
             company_id=company_id
         ):
-            event_type = event.get("event", "message")  # noqa: ignore principle linter - SSE streaming
-            event_data = event.get("data", {})  # noqa: ignore principle linter - SSE streaming
+            event_type = event.get("event", "message")  # noqa  # SSE streaming
+            event_data = event.get("data", {})  # noqa  # SSE streaming
 
             yield f"event: {event_type}\n"
             yield f"data: {json.dumps(event_data)}\n\n"
@@ -156,7 +156,7 @@ async def list_conversations(
                 "id": conv["id"],
                 "title": conv.get("title"),
                 "company_id": str(conv["company_id"]) if conv.get("company_id") else None,
-                "message_count": conv.get("message_count", 0),  # noqa: ignore principle linter - aggregation count
+                "message_count": conv.get("message_count", 0),  # noqa  # aggregation count
                 "created_at": conv["created_at"].isoformat() if conv.get("created_at") else None,
                 "updated_at": conv["updated_at"].isoformat() if conv.get("updated_at") else None
             }
@@ -213,8 +213,8 @@ async def create_conversation(
             user_id=user_id,
             company_context=company_context
         ):
-            event_type = event.get("event", "message")  # noqa: ignore principle linter - SSE streaming
-            event_data = event.get("data", {})  # noqa: ignore principle linter - SSE streaming
+            event_type = event.get("event", "message")  # noqa  # SSE streaming
+            event_data = event.get("data", {})  # noqa  # SSE streaming
             yield f"event: {event_type}\n"
             yield f"data: {json.dumps(event_data)}\n\n"
 
@@ -434,8 +434,8 @@ async def approval_response(
                 conversation_id=request.conversation_id,
                 user_id=user_id,
             ):
-                event_type = event.get("event", "message")  # noqa: ignore principle linter - SSE streaming
-                event_data = event.get("data", {})  # noqa: ignore principle linter - SSE streaming
+                event_type = event.get("event", "message")  # noqa  # SSE streaming
+                event_data = event.get("data", {})  # noqa  # SSE streaming
                 yield f"event: {event_type}\n"
                 yield f"data: {json.dumps(event_data)}\n\n"
 

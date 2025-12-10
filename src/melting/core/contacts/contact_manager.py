@@ -560,11 +560,11 @@ class ContactManager:
                     per_page=per_page
                 )
 
-                people = result.get("people", [])  # noqa: ignore principle linter - Apollo API
+                people = result.get("people", [])  # noqa  # Apollo API
                 all_people.extend(people)
 
-                pagination = result.get("pagination", {})  # noqa: ignore principle linter - Apollo API
-                total_pages = pagination.get("total_pages", 1)  # noqa: ignore principle linter - Apollo API
+                pagination = result.get("pagination", {})  # noqa  # Apollo API
+                total_pages = pagination.get("total_pages", 1)  # noqa  # Apollo API
 
                 if page >= total_pages or page >= 10:  # Max 10 pages = 1000 contacts
                     break

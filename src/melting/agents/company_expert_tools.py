@@ -175,7 +175,7 @@ async def find_jobs_tool(
             {
                 "id": job["id"],
                 "title": job["title"],
-                "location": job.get("location", "Not specified"),  # noqa: ignore principle linter - user-facing display
+                "location": job.get("location", "Not specified"),  # noqa  # user-facing display
                 "role_type": job.get("role_type"),
                 "seniority_level": job.get("seniority_level"),
                 "remote_policy": job.get("remote_policy"),
@@ -189,7 +189,7 @@ async def find_jobs_tool(
             "jobs": simplified_jobs,
             "count": len(simplified_jobs),
             "source": result.get("source"),
-            "message": result.get("message", f"Found {len(simplified_jobs)} open position(s)")  # noqa: ignore principle linter - fallback message
+            "message": result.get("message", f"Found {len(simplified_jobs)} open position(s)")  # noqa  # fallback message
         }
 
     except ValidationException as e:
@@ -340,7 +340,7 @@ async def get_company_profile_tool(company_id: str) -> Dict[str, Any]:
             "funding_stage": company.get("funding_stage"),
             "funding_total": company.get("funding_total"),
             "revenue": company.get("revenue"),
-            "technologies": company.get("technologies", [])  # noqa: ignore principle linter - optional array field
+            "technologies": company.get("technologies", [])  # noqa  # optional array field
         }
 
         return {
@@ -410,7 +410,7 @@ async def search_contacts_tool(
                 "email": c.get("email"),
                 "location": c.get("location"),
                 "linkedin_url": c.get("linkedin_url"),
-                "relevance": c.get("relevance", 0)  # noqa: ignore principle linter - Apollo API data
+                "relevance": c.get("relevance", 0)  # noqa  # Apollo API data
             }
             for c in results
         ]

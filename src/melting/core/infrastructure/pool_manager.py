@@ -187,5 +187,6 @@ class ThreadAwarePoolManager:
         for pool in pools:
             try:
                 await pool.close()
-            except Exception:  # noqa: ignore principle linter - intentional cleanup on shutdown
-                pass
+            except Exception as e:
+                # Log error but continue closing other pools during shutdown
+                app_logger.error(f"Failed to close pool during shutdown: {e}", exc_info=True)

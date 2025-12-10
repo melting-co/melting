@@ -254,7 +254,7 @@ class GlobalRateLimitMiddleware(BaseHTTPMiddleware):
             )
 
         # Calculate remaining requests
-        current_count = len(self._cache[identifier].get(pattern, []))  # noqa: ignore principle linter - cache lookup
+        current_count = len(self._cache[identifier].get(pattern, []))  # noqa  # cache lookup
         remaining = limit - current_count
 
         # Process request
