@@ -3,13 +3,13 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
 )
-from melting.core.usage_tracking.gmail_usage_tracker import gmail_usage_tracker
+from melting.core.infrastructure.logging import app_logger
 from melting.core.messages.gmail_service import gmail_service
+from melting.core.usage_tracking.gmail_usage_tracker import gmail_usage_tracker
 
 
 class MessageManager:
@@ -138,8 +138,10 @@ class MessageManager:
 
         # Update contact status and trigger company tracking auto-update
         if contact_id:
+            from melting.core.companies.company_pipeline_manager import (
+                company_pipeline_manager,
+            )
             from melting.core.dao.user_relations_dao import user_relations_dao
-            from melting.core.companies.company_pipeline_manager import company_pipeline_manager
 
             await user_relations_dao.update_contact_tracking(
                 user_id=user_id,

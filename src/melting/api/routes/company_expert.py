@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import ValidationException
+from melting.core.infrastructure.logging import app_logger
 from melting.core.response_handler import handle_exceptions
 from melting.core.security.llm_sanitizer import sanitize_agent_message
 

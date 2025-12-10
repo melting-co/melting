@@ -3,8 +3,8 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from melting.core.utils.jsonb_utils import row_to_dict
 from melting.core.dao.base_dao import BaseDAO
+from melting.core.utils.jsonb_utils import row_to_dict
 
 
 class UserTemplatePreferencesDAO(BaseDAO):

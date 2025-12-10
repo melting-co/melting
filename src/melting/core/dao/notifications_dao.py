@@ -2,8 +2,8 @@
 
 from typing import Any, Dict, List, Optional
 
-from melting.core.utils.jsonb_utils import dict_to_jsonb
 from melting.core.dao.base_dao import BaseDAO
+from melting.core.utils.jsonb_utils import dict_to_jsonb
 
 
 class NotificationsDAO(BaseDAO):

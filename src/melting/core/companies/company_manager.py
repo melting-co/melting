@@ -2,8 +2,8 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.infrastructure.logging import app_logger
 
 
 class CompanyManager:

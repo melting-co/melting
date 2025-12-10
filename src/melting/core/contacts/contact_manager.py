@@ -3,9 +3,8 @@ import asyncio
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-
+from melting.core.infrastructure.logging import app_logger
 
 # Discovery constants
 CONTACTS_FRESHNESS_DAYS = 7

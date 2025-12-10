@@ -2,7 +2,6 @@
 
 from typing import Any, Dict, List, Optional
 
-from melting.core.infrastructure.logging import app_logger
 from melting.core.dao.user_relations_dao import (
     VALID_COMPANY_STATUSES,
     VALID_PRIORITIES,
@@ -11,6 +10,7 @@ from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
 )
+from melting.core.infrastructure.logging import app_logger
 
 # Status transition rules: current_status -> allowed_next_statuses
 STATUS_TRANSITIONS = {

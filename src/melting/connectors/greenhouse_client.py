@@ -10,8 +10,8 @@ from typing import Dict
 
 import httpx
 
-from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import SystemOperationException, ValidationException
+from melting.core.infrastructure.logging import app_logger
 
 
 class GreenhouseClient:

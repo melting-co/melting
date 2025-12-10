@@ -224,7 +224,7 @@ class GlobalRateLimitMiddleware(BaseHTTPMiddleware):
         )
 
         # Periodic cleanup (1% probability per request)
-        if random.random() < 0.01:
+        if random.random() < 0.01:  # noqa: S311  # Not security-sensitive, just cleanup scheduling
             self._cleanup_old_entries()
 
         now = time.time()

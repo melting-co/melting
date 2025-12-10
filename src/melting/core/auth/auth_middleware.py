@@ -22,9 +22,9 @@ from melting.core.auth.user_context import (
     get_current_user,
     set_current_user,
 )
-from melting.core.infrastructure.logging import app_logger
 from melting.core.dao import users_dao
 from melting.core.exceptions import AuthenticationException
+from melting.core.infrastructure.logging import app_logger
 
 # JWT Configuration
 JWT_ALGORITHM = "HS256"

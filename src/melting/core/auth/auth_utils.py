@@ -9,10 +9,9 @@ from typing import Optional, Tuple
 
 import bcrypt
 
-from melting.core.infrastructure.logging import app_logger
-
 # Password requirements
 from melting.core.exceptions import SystemOperationException
+from melting.core.infrastructure.logging import app_logger
 
 MIN_PASSWORD_LENGTH = 12
 REQUIRE_UPPERCASE = True

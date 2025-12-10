@@ -6,9 +6,9 @@ from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
+from melting.core.response_handler import handle_exceptions
 from melting.core.templates.template_manager import template_manager
 from melting.core.templates.template_renderer import template_renderer
-from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/templates", tags=["templates"])
 

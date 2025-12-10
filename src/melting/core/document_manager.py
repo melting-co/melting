@@ -12,8 +12,8 @@ from uuid import uuid4
 
 from google.cloud import storage
 
-from melting.core.infrastructure.logging import setup_logger
 from melting.core.exceptions import SystemOperationException, ValidationException
+from melting.core.infrastructure.logging import setup_logger
 
 logger = setup_logger(__name__)
 

@@ -4,7 +4,6 @@ from typing import Any, Dict, List, Optional
 
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 
-
 # Valid tracking statuses
 VALID_CONTACT_TRACKING_STATUSES = {
     "researching",

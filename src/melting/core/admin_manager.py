@@ -12,10 +12,10 @@ from melting.core.auth.auth_utils import (
     generate_temporary_password,
 )
 from melting.core.auth.request_context_cache import get_request_context_cache
-from melting.core.infrastructure.logging import app_logger
 from melting.core.dao import users_dao
 from melting.core.dao.api_usage_dao import api_usage_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.infrastructure.logging import app_logger
 
 
 class AdminManager:

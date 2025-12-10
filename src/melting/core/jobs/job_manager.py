@@ -7,7 +7,11 @@ from typing import Any, Dict, List, Optional
 import httpx
 from dateutil import parser as date_parser
 
-from melting.core.exceptions import ResourceNotFoundException, SystemOperationException, ValidationException
+from melting.core.exceptions import (
+    ResourceNotFoundException,
+    SystemOperationException,
+    ValidationException,
+)
 from melting.core.infrastructure.logging import app_logger
 
 # Cache freshness threshold
@@ -751,7 +755,7 @@ class JobManager:
                 external_id = application_url
             elif not external_id:
                 hash_input = f"{raw_job['title']}"
-                external_id = hashlib.md5(hash_input.encode()).hexdigest()
+                external_id = hashlib.md5(hash_input.encode()).hexdigest()  # noqa: S324  # For deduplication, not security
 
         elif platform == 'ashby':
             posted_date = raw_job.get('publishedDate')

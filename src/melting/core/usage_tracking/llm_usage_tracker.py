@@ -8,8 +8,8 @@ import os
 from datetime import datetime, timedelta
 from typing import Any, Dict
 
-from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import ValidationException
+from melting.core.infrastructure.logging import app_logger
 from melting.core.usage_tracking.base_usage_tracker import BaseUsageTracker
 
 

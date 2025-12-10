@@ -14,9 +14,9 @@ from typing import Any, Dict
 
 from melting.connectors.apollo_client import apollo_client
 from melting.connectors.openai_client import openai_client
-from melting.core.infrastructure.logging import app_logger
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.exceptions import ValidationException
+from melting.core.infrastructure.logging import app_logger
 
 
 async def find_domain(

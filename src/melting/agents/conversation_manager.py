@@ -17,8 +17,8 @@ from typing import Any, Dict, List, Optional
 import ulid
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from melting.core.infrastructure.logging import app_logger
 from melting.core.dao import agent_conversations_dao
+from melting.core.infrastructure.logging import app_logger
 
 
 class MessageRole(str, Enum):

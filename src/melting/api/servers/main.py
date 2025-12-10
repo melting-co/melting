@@ -18,8 +18,6 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
-from melting.core.infrastructure.database import shutdown_database, startup_database
-from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import (
     AuthenticationException,
     AuthorizationException,
@@ -27,6 +25,8 @@ from melting.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
+from melting.core.infrastructure.database import shutdown_database, startup_database
+from melting.core.infrastructure.logging import app_logger
 
 # Load environment variables from .env file
 # In test environment, shell-set variables (like DB_NAME=melting_test) should take precedence
@@ -348,7 +348,10 @@ async def api_root():
 @app.get("/health")
 async def health():
     """Health check endpoint with database connectivity test"""
-    from melting.core.infrastructure.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import (
+        acquire_connection,
+        release_connection,
+    )
 
     # Check database connectivity
     try:

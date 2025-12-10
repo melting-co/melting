@@ -3,9 +3,9 @@
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
-from melting.core.utils.encryption import decrypt_token, encrypt_token
-from melting.core.infrastructure.logging import app_logger
 from melting.core.exceptions import ValidationException
+from melting.core.infrastructure.logging import app_logger
+from melting.core.utils.encryption import decrypt_token, encrypt_token
 
 
 class GmailService:

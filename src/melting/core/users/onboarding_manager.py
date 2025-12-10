@@ -15,7 +15,6 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
-from melting.core.infrastructure.logging import setup_logger
 from melting.core.dao.applications_dao import applications_dao
 from melting.core.dao.notifications_dao import notifications_dao
 from melting.core.dao.users_dao import users_dao
@@ -24,6 +23,7 @@ from melting.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
+from melting.core.infrastructure.logging import setup_logger
 
 logger = setup_logger(__name__)
 
