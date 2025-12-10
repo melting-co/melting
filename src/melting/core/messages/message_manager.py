@@ -357,6 +357,15 @@ class MessageManager:
             "offset": offset
         }
 
+    async def count_messages_for_company(
+        self,
+        user_id: str,
+        company_id: str
+    ) -> int:
+        """Get count of messages for a company (lightweight query for badges)"""
+        from melting.core.dao.messages_dao import messages_dao
+        return await messages_dao.count_messages_by_company(user_id, company_id)
+
     # ============================================
     # DRAFT MANAGEMENT
     # ============================================

@@ -485,6 +485,42 @@ class MessagesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to mark message as sent")
 
+    async def count_messages_by_company(
+        self,
+        user_id: str,
+        company_id: str
+    ) -> int:
+        """
+        Get count of messages for a specific company.
+
+        Lightweight alternative to list_messages_for_company() when
+        only the count is needed (e.g., for tab badges).
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+
+        Returns:
+            Count of messages for this company
+        """
+        async def query(conn):
+            result = await conn.fetchval(
+                """
+                SELECT COUNT(*)
+                FROM email_messages
+                WHERE user_id = $1
+                  AND company_id = $2
+                """,
+                user_id,
+                company_id
+            )
+            return result or 0
+
+        return await self._execute_query(
+            query,
+            "Failed to count messages for company"
+        )
+
 
 # Singleton instance
 messages_dao = MessagesDAO()

@@ -4,13 +4,12 @@ import { API_ENDPOINTS } from '@/lib/constants';
 import type { TrackedCompany } from '@/types/company';
 import type { Job } from '@/components/company/JobsList';
 import type { Contact } from '@/components/company/ContactsList';
-import type { Message } from '@/types/message';
 
 interface UseCompanyDetailsReturn {
   company: TrackedCompany | null;
   jobs: Job[];
   contacts: Contact[];
-  messages: Message[];
+  messagesCount: number;
   isLoading: boolean;
   isLoadingJobs: boolean;
   isLoadingContacts: boolean;
@@ -23,11 +22,10 @@ export function useCompanyDetails(companyId: string): UseCompanyDetailsReturn {
   const [company, setCompany] = useState<TrackedCompany | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messagesCount, setMessagesCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingJobs] = useState(false);
   const [isLoadingContacts] = useState(false);
-  const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const authenticatedFetch = useAuthenticatedFetch();
@@ -60,6 +58,11 @@ export function useCompanyDetails(companyId: string): UseCompanyDetailsReturn {
         if (data.data.contacts) {
           setContacts(data.data.contacts);
         }
+
+        // Extract messages count (not full messages array)
+        if (typeof data.data.messages_count === 'number') {
+          setMessagesCount(data.data.messages_count);
+        }
       } else {
         throw new Error(data.message || 'Failed to fetch company');
       }
@@ -71,42 +74,24 @@ export function useCompanyDetails(companyId: string): UseCompanyDetailsReturn {
     }
   }, [companyId, authenticatedFetch]);
 
-  const fetchMessages = useCallback(async () => {
-    setIsLoadingMessages(true);
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.MESSAGES.LIST_FOR_COMPANY(companyId));
-      if (response.ok) {
-        const data = await response.json();
-        if (data.status === 'success' && data.data?.messages) {
-          setMessages(data.data.messages);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to fetch messages:', err);
-    } finally {
-      setIsLoadingMessages(false);
-    }
-  }, [companyId, authenticatedFetch]);
-
   const refetch = useCallback(async () => {
-    await Promise.all([fetchCompany(), fetchMessages()]);
-  }, [fetchCompany, fetchMessages]);
+    await fetchCompany();
+  }, [fetchCompany]);
 
-  // Fetch company and messages on mount and when companyId changes
+  // Fetch company on mount and when companyId changes
   useEffect(() => {
     fetchCompany();
-    fetchMessages();
-  }, [fetchCompany, fetchMessages]);
+  }, [fetchCompany]);
 
   return {
     company,
     jobs,
     contacts,
-    messages,
+    messagesCount,
     isLoading,
     isLoadingJobs,
     isLoadingContacts,
-    isLoadingMessages,
+    isLoadingMessages: isLoading,
     error,
     refetch,
   };

@@ -36,6 +36,7 @@ async def get_company(
     """Get company by ID with jobs and contacts (includes user tracking status)"""
     from melting.core.contacts.contact_manager import contact_manager
     from melting.core.jobs.job_manager import job_manager
+    from melting.core.messages.message_manager import message_manager
 
     company_manager = get_company_manager()
     company = await company_manager.get_company(company_id)
@@ -85,12 +86,19 @@ async def get_company(
         for c in contacts_list
     ]
 
+    # Get messages count (lightweight query, not full messages)
+    messages_count = await message_manager.count_messages_for_company(
+        user_id=current_user.user_id,
+        company_id=company_id
+    )
+
     return {
         "status": "success",
         "data": {
             **company,
             "jobs": jobs,
             "contacts": contacts,
+            "messages_count": messages_count,
         }
     }
 

@@ -22,7 +22,7 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
     company,
     jobs,
     contacts,
-    messages,
+    messagesCount,
     isLoading,
     isLoadingJobs,
     isLoadingContacts,
@@ -198,7 +198,7 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
               companyId={companyId}
               jobs={jobs}
               contacts={contacts}
-              messagesCount={messages.length}
+              messagesCount={messagesCount}
               isLoadingJobs={isLoadingJobs}
               isLoadingContacts={isLoadingContacts}
               isLoadingMessages={isLoadingMessages}
