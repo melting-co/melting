@@ -55,11 +55,15 @@ class GlobalRateLimitMiddleware(BaseHTTPMiddleware):
             (re.compile(r'^/api/companies/\w+/scrape$'), 3, 5),
             (re.compile(r'^/api/companies/discover'), 5, 10),
 
+            # Job board scraping - expensive operations (external API calls)
+            (re.compile(r'^/api/companies/.*/find-jobs$'), 5, 10),
+            (re.compile(r'^/api/companies/.*/find-contacts$'), 5, 10),
+
             # Job search - moderate usage
             (re.compile(r'^/api/jobs/search$'), 30, 60),
             (re.compile(r'^/api/jobs/.*'), 60, 120),
 
-            # Company operations
+            # Company operations (general catch-all - must be after specific rules)
             (re.compile(r'^/api/companies/.*'), 60, 120),
 
             # Default API catch-all
