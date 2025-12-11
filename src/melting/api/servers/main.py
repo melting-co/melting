@@ -8,6 +8,7 @@ import signal
 import threading
 import time
 import traceback
+import uuid
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
@@ -18,6 +19,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
+from melting.core.auth.user_context import set_request_id
 from melting.core.exceptions import (
     AuthenticationException,
     AuthorizationException,
@@ -149,9 +151,6 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
     """Middleware to generate and track request IDs for correlation"""
 
     async def dispatch(self, request: Request, call_next):
-        import uuid
-        from melting.core.auth.user_context import set_request_id
-
         # Generate unique request ID
         request_id = str(uuid.uuid4())
 

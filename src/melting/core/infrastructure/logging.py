@@ -20,7 +20,7 @@ class UserContextFormatter(logging.Formatter):
                 short_request_id = request_id[:8].ljust(8, "-")
                 request_context = f"req:{short_request_id}"
 
-        except ImportError:
+        except ImportError:  # noqa: ignore principle linter - graceful startup degradation
             # Expected during startup - module not loaded yet
             pass
         except Exception as e:
@@ -42,7 +42,7 @@ class UserContextFormatter(logging.Formatter):
                 )
                 user_context = f"uid:{short_user_id}"
 
-        except ImportError:
+        except ImportError:  # noqa: ignore principle linter - graceful startup degradation
             # Expected during startup - module not loaded yet
             pass
         except Exception as e:
