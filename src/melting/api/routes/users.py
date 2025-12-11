@@ -5,11 +5,14 @@ from fastapi import APIRouter, Depends, File, UploadFile
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
+from melting.core.exceptions import ValidationException
 from melting.core.response_handler import handle_exceptions
 from melting.core.users.user_manager import user_manager
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
+# File upload size limits
+MAX_RESUME_SIZE = 10 * 1024 * 1024  # 10MB
 
 # ============================================
 # ACTIVITY TRACKING
@@ -145,7 +148,15 @@ async def upload_resume(
             }
         }
     """
+    # Validate file size before reading
+    # Note: file.size may not be available, so we read and check
     file_content = await file.read()
+
+    if len(file_content) > MAX_RESUME_SIZE:
+        raise ValidationException(
+            f"File size exceeds maximum allowed size of {MAX_RESUME_SIZE // (1024 * 1024)}MB. "
+            f"Your file is {len(file_content) // (1024 * 1024)}MB."
+        )
 
     result = await user_manager.upload_resume(
         user_id=current_user.user_id,
