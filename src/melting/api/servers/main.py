@@ -68,6 +68,11 @@ async def lifespan(app: FastAPI):
     app_logger.info("=" * 80)
 
     try:
+        # Validate environment configuration FIRST - fail fast if config missing
+        from melting.core.config import Config
+        app_logger.info("Validating environment configuration...")
+        Config.validate()
+
         # Initialize database pool
         app_logger.info("Initializing database connection pool...")
         await startup_database()
