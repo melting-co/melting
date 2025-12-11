@@ -8,7 +8,7 @@ from melting.core.dao.user_template_preferences_dao import user_template_prefere
 @pytest.fixture
 async def test_user_and_template(clean_database):
     """Create a test user and template for preference tests"""
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import acquire_connection, release_connection
 
     user_id = str(uuid.uuid4())
     template_id = f"test_template_{uuid.uuid4().hex[:8]}"
@@ -171,7 +171,7 @@ async def test_get_user_favorites(clean_database, test_user_and_template):
     template_id = test_user_and_template["template_id"]
 
     # Create another template
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import acquire_connection, release_connection
 
     template_id_2 = f"test_template_2_{uuid.uuid4().hex[:8]}"
     managed_conn = await acquire_connection()
@@ -266,7 +266,7 @@ async def test_delete_preference_not_exists(clean_database, test_user_and_templa
 @pytest.mark.asyncio
 async def test_preference_isolation_between_users(clean_database, test_user_and_template):
     """Test that preferences are isolated between users"""
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import acquire_connection, release_connection
 
     user_id_1 = test_user_and_template["user_id"]
     template_id = test_user_and_template["template_id"]

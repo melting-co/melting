@@ -17,11 +17,11 @@ from pydantic import BaseModel
 from melting.connectors.gmail_client import gmail_client
 from melting.core.auth.auth_config import get_jwt_secret
 from melting.core.auth.user_context import get_current_user
-from melting.core.common.encryption import encrypt_token
-from melting.core.common.logging import app_logger
 from melting.core.exceptions import AuthenticationException, ValidationException
+from melting.core.infrastructure.logging import app_logger
 from melting.core.response_handler import handle_exceptions
-from melting.core.user_manager import user_manager
+from melting.core.users.user_manager import user_manager
+from melting.core.utils.encryption import encrypt_token
 
 # OAuth state expiration in seconds (10 minutes)
 OAUTH_STATE_EXPIRY_SECONDS = 600
@@ -248,38 +248,4 @@ async def gmail_disconnect() -> Dict[str, Any]:
     return {
         "status": "success",
         "message": "Gmail account disconnected",
-    }
-
-
-@handle_exceptions()
-@router.get("/status")
-async def gmail_status() -> Dict[str, Any]:
-    """
-    Get Gmail connection status.
-
-    Returns whether Gmail is connected and associated email.
-    """
-    user = get_current_user()
-    if not user:
-        raise AuthenticationException("Not authenticated")
-
-    credentials = await user_manager.get_gmail_credentials(user.user_id)
-
-    if not credentials:
-        return {
-            "status": "success",
-            "data": {
-                "connected": False,
-            },
-        }
-
-    return {
-        "status": "success",
-        "data": {
-            "connected": True,
-            "email": credentials["gmail_email"],
-            "connected_at": credentials["connected_at"].isoformat()
-            if credentials["connected_at"]
-            else None,
-        },
     }

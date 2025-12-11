@@ -11,8 +11,8 @@ from typing import Dict, List, Optional
 from openai import AsyncOpenAI
 
 from melting.core.auth.user_context import get_current_user_id
-from melting.core.common.logging import app_logger
 from melting.core.exceptions import SystemOperationException
+from melting.core.infrastructure.logging import app_logger
 from melting.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
 
 

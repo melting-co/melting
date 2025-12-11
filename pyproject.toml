@@ -1,5 +1,4 @@
 # Melting.io Python Project Configuration
-# Following DataLinx's minimal, pragmatic approach
 
 [build-system]
 requires = ["setuptools", "wheel"]
@@ -124,7 +123,6 @@ filterwarnings = [
 ]
 
 [tool.ruff]
-# Keep it simple like DataLinx
 exclude = [
     "tests",
     "tests/**",

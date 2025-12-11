@@ -9,7 +9,7 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Union
 from uuid import UUID
 
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 
 
 def dict_to_jsonb(value: Optional[Dict[str, Any]]) -> str:

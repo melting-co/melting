@@ -16,7 +16,6 @@ from typing import Any, Dict, Optional
 
 from fastapi import HTTPException
 
-from melting.core.common.logging import app_logger
 from melting.core.exceptions import (
     AuthenticationException,
     AuthorizationException,
@@ -27,6 +26,7 @@ from melting.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
+from melting.core.infrastructure.logging import app_logger
 
 # Use standard logger for error handling across all response handlers
 _app_logger = app_logger

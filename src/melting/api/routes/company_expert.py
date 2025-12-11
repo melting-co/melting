@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.common.logging import app_logger
 from melting.core.exceptions import ValidationException
+from melting.core.infrastructure.logging import app_logger
 from melting.core.response_handler import handle_exceptions
 from melting.core.security.llm_sanitizer import sanitize_agent_message
 
@@ -68,8 +68,8 @@ async def sse_generator(
             conversation_id=conversation_id,
             company_id=company_id
         ):
-            event_type = event.get("event", "message")  # noqa: ignore principle linter - SSE streaming
-            event_data = event.get("data", {})  # noqa: ignore principle linter - SSE streaming
+            event_type = event.get("event", "message")  # noqa: ignore principle linter  # SSE streaming
+            event_data = event.get("data", {})  # noqa: ignore principle linter  # SSE streaming
 
             yield f"event: {event_type}\n"
             yield f"data: {json.dumps(event_data)}\n\n"
@@ -100,6 +100,7 @@ async def company_expert_prompt(
     - error: Error information
     """
     from melting.core.companies.company_manager import company_manager
+    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
 
     user_id = user.user_id
 
@@ -112,9 +113,9 @@ async def company_expert_prompt(
         await company_manager.get_company(request.company_id)
 
         # Check if user has this company tracked, auto-add if not
-        user_company = await company_manager.get_company_tracking_status(user_id, request.company_id)
+        user_company = await company_pipeline_manager.get_company_tracking_status(user_id, request.company_id)
         if not user_company:
-            await company_manager.track_company(user_id, request.company_id, status="researching")
+            await company_pipeline_manager.track_company(user_id, request.company_id, status="researching")
 
     return StreamingResponse(
         sse_generator(
@@ -155,7 +156,7 @@ async def list_conversations(
                 "id": conv["id"],
                 "title": conv.get("title"),
                 "company_id": str(conv["company_id"]) if conv.get("company_id") else None,
-                "message_count": conv.get("message_count", 0),  # noqa: ignore principle linter - aggregation count
+                "message_count": conv.get("message_count", 0),  # noqa: ignore principle linter  # aggregation count
                 "created_at": conv["created_at"].isoformat() if conv.get("created_at") else None,
                 "updated_at": conv["updated_at"].isoformat() if conv.get("updated_at") else None
             }
@@ -212,8 +213,8 @@ async def create_conversation(
             user_id=user_id,
             company_context=company_context
         ):
-            event_type = event.get("event", "message")  # noqa: ignore principle linter - SSE streaming
-            event_data = event.get("data", {})  # noqa: ignore principle linter - SSE streaming
+            event_type = event.get("event", "message")  # noqa: ignore principle linter  # SSE streaming
+            event_data = event.get("data", {})  # noqa: ignore principle linter  # SSE streaming
             yield f"event: {event_type}\n"
             yield f"data: {json.dumps(event_data)}\n\n"
 
@@ -433,8 +434,8 @@ async def approval_response(
                 conversation_id=request.conversation_id,
                 user_id=user_id,
             ):
-                event_type = event.get("event", "message")  # noqa: ignore principle linter - SSE streaming
-                event_data = event.get("data", {})  # noqa: ignore principle linter - SSE streaming
+                event_type = event.get("event", "message")  # noqa: ignore principle linter  # SSE streaming
+                event_data = event.get("data", {})  # noqa: ignore principle linter  # SSE streaming
                 yield f"event: {event_type}\n"
                 yield f"data: {json.dumps(event_data)}\n\n"
 

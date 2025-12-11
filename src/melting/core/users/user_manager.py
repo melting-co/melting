@@ -6,10 +6,10 @@ Handles resume upload, preferences updates, and activity tracking.
 
 from typing import Any, Dict, Optional
 
-from melting.core.common.logging import setup_logger
 from melting.core.dao.users_dao import users_dao
 from melting.core.document_manager import document_manager
 from melting.core.exceptions import ValidationException
+from melting.core.infrastructure.logging import setup_logger
 from melting.core.utils.resume_parser import resume_parser
 
 logger = setup_logger(__name__)
@@ -55,7 +55,8 @@ class UserManager:
                 "file_size_bytes": 12345,
                 "extracted_chars": 1234,
                 "download_url": "https://...",
-                "uploaded_at": "..."
+                "uploaded_at": "...",
+                "warning": "Text extraction failed" (optional, only if extraction fails)
             }
         """
         # Validate file
@@ -79,6 +80,7 @@ class UserManager:
         )
 
         # Extract text
+        extraction_failed = False
         try:
             resume_text = await self.resume_parser.extract_text_from_bytes(
                 file_content=file_content,
@@ -88,6 +90,7 @@ class UserManager:
             # If text extraction fails, still save the file but log error
             logger.error(f"Resume text extraction failed: {e}")
             resume_text = ""
+            extraction_failed = True
 
         # Update database
         await users_dao.update_resume(
@@ -109,13 +112,19 @@ class UserManager:
 
         logger.info(f"Resume uploaded for user {user_id}")
 
-        return {
+        result = {
             "filename": filename,
             "file_size_bytes": gcs_result["file_size_bytes"],
             "extracted_chars": len(resume_text),
             "download_url": download_url,
             "uploaded_at": resume_metadata["resume_uploaded_at"],
         }
+
+        # Add warning if text extraction failed
+        if extraction_failed:
+            result["warning"] = "Text extraction failed"
+
+        return result
 
     async def get_resume_info(self, user_id: str) -> Optional[dict]:
         """
@@ -201,12 +210,7 @@ class UserManager:
         return updated_details
 
     async def get_user_context(self, user_id: str) -> dict:
-        """
-        Get full user context for AI features.
-
-        Returns:
-            {"resume_text": "...", "preferences": {...}}
-        """
+        """Get full user context for AI features. Thin wrapper for architectural consistency."""
         return await users_dao.get_user_context(user_id)
 
     # ============================================
@@ -221,16 +225,7 @@ class UserManager:
         expires_at,
         gmail_email: str,
     ) -> None:
-        """
-        Store Gmail OAuth credentials after OAuth flow.
-
-        Args:
-            user_id: User UUID
-            access_token_encrypted: Fernet-encrypted access token
-            refresh_token_encrypted: Fernet-encrypted refresh token
-            expires_at: Token expiration timestamp
-            gmail_email: User's Gmail address
-        """
+        """Store Gmail OAuth credentials."""
         await users_dao.update_gmail_credentials(
             user_id=user_id,
             access_token_encrypted=access_token_encrypted,
@@ -241,25 +236,12 @@ class UserManager:
         logger.info(f"Gmail credentials updated for user {user_id}")
 
     async def clear_gmail_credentials(self, user_id: str) -> None:
-        """
-        Clear Gmail credentials (disconnect Gmail account).
-
-        Args:
-            user_id: User UUID
-        """
+        """Clear Gmail credentials (disconnect)."""
         await users_dao.clear_gmail_credentials(user_id)
         logger.info(f"Gmail credentials cleared for user {user_id}")
 
     async def get_gmail_credentials(self, user_id: str) -> Optional[dict]:
-        """
-        Get Gmail credentials for checking connection status.
-
-        Args:
-            user_id: User UUID
-
-        Returns:
-            Dict with gmail_email, connected_at, etc. or None if not connected
-        """
+        """Get Gmail credentials for connection status."""
         return await users_dao.get_gmail_credentials(user_id)
 
     def _validate_resume_file(

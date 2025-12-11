@@ -7,9 +7,9 @@ from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.common.logging import app_logger
 from melting.core.exceptions import ValidationException
-from melting.core.message_manager import message_manager
+from melting.core.infrastructure.logging import app_logger
+from melting.core.messages.message_manager import message_manager
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/messages", tags=["messages"])
@@ -92,7 +92,7 @@ async def send_new_message(
     Returns:
         {"status": "success", "data": {...}, "message": "Message sent"}
     """
-    from melting.core.contacts import contact_manager
+    from melting.core.contacts.contact_manager import contact_manager
 
     # Get contact to retrieve email
     contact = await contact_manager.get_contact(request.contact_id)
@@ -215,9 +215,25 @@ async def send_message(
     Returns:
         {"status": "success", "data": {...}, "message": "Message sent"}
     """
-    sent_message = await message_manager.send_draft(
+    # Load draft to get email fields
+    draft = await message_manager.get_message(
         user_id=current_user.user_id,
         message_id=message_id
+    )
+
+    if draft["status"] != "draft":
+        raise ValidationException("Message is not a draft")
+
+    # Send using unified entry point
+    sent_message = await message_manager.send_email(
+        user_id=current_user.user_id,
+        to_email=draft["to_email"],
+        subject=draft["subject"],
+        body=draft["body_text"],
+        contact_id=draft.get("contact_id"),
+        company_id=draft.get("company_id"),
+        template_id=draft.get("template_id"),
+        draft_id=message_id
     )
 
     return {
@@ -258,9 +274,25 @@ async def batch_send_messages(
             await asyncio.sleep(BATCH_SEND_DELAY_SECONDS)
 
         try:
-            sent_message = await message_manager.send_draft(
+            # Load draft to get email fields
+            draft = await message_manager.get_message(
                 user_id=current_user.user_id,
                 message_id=message_id
+            )
+
+            if draft["status"] != "draft":
+                raise ValidationException("Message is not a draft")
+
+            # Send using unified entry point
+            sent_message = await message_manager.send_email(
+                user_id=current_user.user_id,
+                to_email=draft["to_email"],
+                subject=draft["subject"],
+                body=draft["body_text"],
+                contact_id=draft.get("contact_id"),
+                company_id=draft.get("company_id"),
+                template_id=draft.get("template_id"),
+                draft_id=message_id
             )
             results.append({
                 "message_id": message_id,

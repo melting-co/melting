@@ -2,9 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { Details, ResumeInfo, GmailStatus } from '@/types/settings';
+import { useToast } from '@/contexts/ToastContext';
 
 export function useSettings() {
   const authenticatedFetch = useAuthenticatedFetch();
+  const { toast } = useToast();
   const [details, setDetails] = useState<Details | null>(null);
   const [resumeInfo, setResumeInfo] = useState<ResumeInfo | null>(null);
   const [gmailStatus, setGmailStatus] = useState<GmailStatus | null>(null);
@@ -12,51 +14,40 @@ export function useSettings() {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadDetails = useCallback(async () => {
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.USERS.DETAILS);
-      const data = await response.json();
-      if (data.status === 'success') {
-        setDetails(data.data);
-      }
-    } catch (err) {
-      setError('Failed to load details');
-    }
-  }, [authenticatedFetch]);
-
-  const loadResumeInfo = useCallback(async () => {
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.USERS.RESUME);
-      const data = await response.json();
-      if (data.status === 'success' && data.data) {
-        setResumeInfo(data.data);
-      } else {
-        setResumeInfo(null);
-      }
-    } catch (err) {
-      // No resume is not an error
-      setResumeInfo(null);
-    }
-  }, [authenticatedFetch]);
-
-  const loadGmailStatus = useCallback(async () => {
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.GMAIL.STATUS);
-      const data = await response.json();
-      if (data.status === 'success') {
-        setGmailStatus(data.data);
-      }
-    } catch (err) {
-      setGmailStatus({ connected: false });
-    }
-  }, [authenticatedFetch]);
-
   const loadSettings = useCallback(async () => {
     setIsLoading(true);
     setError(null);
-    await Promise.all([loadDetails(), loadResumeInfo(), loadGmailStatus()]);
-    setIsLoading(false);
-  }, [loadDetails, loadResumeInfo, loadGmailStatus]);
+
+    try {
+      const response = await authenticatedFetch(API_ENDPOINTS.USERS.SETTINGS);
+      const data = await response.json();
+
+      if (data.status === 'success') {
+        const { details, resume_info, gmail_status, errors } = data.data;
+
+        // Update state atomically
+        if (details) setDetails(details);
+        if (resume_info) setResumeInfo(resume_info);
+        if (gmail_status) setGmailStatus(gmail_status);
+
+        // Handle partial failures
+        if (errors.details || errors.resume || errors.gmail) {
+          console.warn('Some settings failed to load:', errors);
+
+          // Set user-friendly error message for critical failures
+          if (errors.details) {
+            setError('Failed to load account details');
+          }
+        }
+      } else {
+        setError(data.message || 'Failed to load settings');
+      }
+    } catch (err) {
+      setError('Failed to load settings');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authenticatedFetch]);
 
   // Load all settings on mount
   useEffect(() => {
@@ -103,7 +94,24 @@ export function useSettings() {
         });
         const data = await response.json();
         if (data.status === 'success') {
-          await loadResumeInfo();
+          // Update resume info from upload response
+          if (data.data) {
+            setResumeInfo({
+              fileName: data.data.filename,
+              uploadedAt: data.data.uploaded_at,
+              sizeBytes: data.data.file_size_bytes,
+            });
+          }
+
+          // Check for warning (e.g., text extraction failed)
+          if (data.data?.warning) {
+            toast({
+              title: 'Resume uploaded with warning',
+              description: data.data.warning,
+              variant: 'default',
+            });
+          }
+
           return true;
         }
         setError(data.message || 'Failed to upload resume');
@@ -115,7 +123,7 @@ export function useSettings() {
         setIsSaving(false);
       }
     },
-    [authenticatedFetch, loadResumeInfo]
+    [authenticatedFetch, toast]
   );
 
   const deleteResume = useCallback(async () => {

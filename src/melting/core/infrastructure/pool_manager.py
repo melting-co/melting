@@ -1,6 +1,6 @@
 """
 Thread-aware database connection pool manager for Melting.io
-Based on DataLinx pattern - handles multiple event loops gracefully
+Handles multiple event loops gracefully
 """
 import asyncio
 import os
@@ -11,7 +11,7 @@ from typing import Dict, Optional, Tuple
 
 import asyncpg
 
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 
 
 @dataclass
@@ -187,5 +187,6 @@ class ThreadAwarePoolManager:
         for pool in pools:
             try:
                 await pool.close()
-            except Exception:  # noqa: ignore principle linter - intentional cleanup on shutdown
-                pass
+            except Exception as e:
+                # Log error but continue closing other pools during shutdown
+                app_logger.error(f"Failed to close pool during shutdown: {e}", exc_info=True)

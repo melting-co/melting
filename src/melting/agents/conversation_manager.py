@@ -17,8 +17,8 @@ from typing import Any, Dict, List, Optional
 import ulid
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from melting.core.common.logging import app_logger
 from melting.core.dao import agent_conversations_dao
+from melting.core.infrastructure.logging import app_logger
 
 
 class MessageRole(str, Enum):
@@ -88,7 +88,7 @@ class ConversationMessage:
                 # Convert from OpenAI format if needed
                 formatted_calls = []
                 for tc in self.tool_calls:
-                    if isinstance(tc, dict):  # noqa: ignore principle linter - handling OpenAI vs LangChain formats
+                    if isinstance(tc, dict):  # noqa: ignore principle linter  # handling OpenAI vs LangChain formats
                         # Handle both formats
                         if "function" in tc:
                             # OpenAI format: {id, type, function: {name, arguments}}

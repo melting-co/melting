@@ -2,6 +2,55 @@
 from .test_helpers import unique_name
 
 
+async def test_list_templates_includes_metadata(authenticated_client):
+    """Test /api/templates returns templates + placeholders + categories"""
+    response = await authenticated_client.get("/api/templates")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "success"
+
+    # Verify template data structure
+    assert "user_templates" in data["data"]
+    assert "system_templates" in data["data"]
+    assert "total_user" in data["data"]
+    assert "total_system" in data["data"]
+    assert isinstance(data["data"]["user_templates"], list)
+    assert isinstance(data["data"]["system_templates"], list)
+
+    # Verify placeholders included
+    assert "placeholders" in data["data"]
+    assert isinstance(data["data"]["placeholders"], list)
+    assert len(data["data"]["placeholders"]) > 0
+    placeholder = data["data"]["placeholders"][0]
+    assert "key" in placeholder
+    assert "description" in placeholder
+    assert "sample_value" in placeholder
+    assert "category" in placeholder
+
+    # Verify categories included
+    assert "categories" in data["data"]
+    assert isinstance(data["data"]["categories"], list)
+    assert "outreach" in data["data"]["categories"]
+    assert "followup" in data["data"]["categories"]
+    assert "thank_you" in data["data"]["categories"]
+    assert "general" in data["data"]["categories"]
+
+
+async def test_list_templates_with_filters_includes_metadata(authenticated_client):
+    """Test LIST endpoint with filters still includes placeholders/categories"""
+    response = await authenticated_client.get(
+        "/api/templates?category=outreach&limit=5"
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    # Verify metadata still present (not affected by filters)
+    assert len(data["data"]["placeholders"]) > 0
+    assert len(data["data"]["categories"]) == 4  # All categories always returned
+
+
 async def test_template_crud_flow(authenticated_client):
     """
     Test complete CRUD flow for user templates:

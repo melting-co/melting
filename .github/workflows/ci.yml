@@ -157,6 +157,8 @@ jobs:
           ENVIRONMENT: test
           APOLLO_API_KEY: test-apollo-key
           OPENAI_API_KEY: test-openai-key
+          JWT_SECRET_KEY: test-jwt-secret-key-for-ci-tests-only
+          FRONTEND_URL: http://test-frontend.local
           TOKEN_ENCRYPTION_KEY: J9yvHLpJi7LNLZbvbKTDgm8_ajJJjQAJIuRjAhQsym8=
           VCR_RECORD_MODE: once
           DISABLE_RATE_LIMIT: true

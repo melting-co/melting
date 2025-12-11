@@ -25,6 +25,8 @@ export interface Contact {
   linkedin_url?: string;
   location?: string;
   enriched_at?: string;
+  is_tracked?: boolean;
+  tracking_status?: string;
 }
 
 interface ContactsListProps {
@@ -34,22 +36,37 @@ interface ContactsListProps {
   isLoading: boolean;
   onFindContacts: () => void;
   onContactEnriched?: (contact: Contact) => void;
+  onRefetch?: () => void;
 }
 
 type ViewTab = 'all' | 'my';
 
-export function ContactsList({ contacts, companyId, companyName, isLoading, onFindContacts, onContactEnriched }: ContactsListProps) {
+export function ContactsList({ contacts, companyId, companyName, isLoading, onFindContacts, onContactEnriched, onRefetch }: ContactsListProps) {
   const [activeTab, setActiveTab] = useState<ViewTab>('all');
   const [sendEmailContact, setSendEmailContact] = useState<Contact | null>(null);
   const {
     trackContact,
     untrackContact,
     updateContactStatus,
-    getContactStatus,
-    isTracked,
   } = useContactTracking(companyId);
 
-  const myContacts = contacts.filter((contact) => isTracked(contact.id));
+  // Wrap tracking operations to trigger refetch
+  const handleTrack = async (contactId: string, status: ContactStatus) => {
+    await trackContact(contactId, status);
+    onRefetch?.();
+  };
+
+  const handleUntrack = async (contactId: string) => {
+    await untrackContact(contactId);
+    onRefetch?.();
+  };
+
+  const handleUpdateStatus = async (contactId: string, status: ContactStatus) => {
+    await updateContactStatus(contactId, status);
+    onRefetch?.();
+  };
+
+  const myContacts = contacts.filter((contact) => contact.is_tracked);
   const baseContacts = activeTab === 'all' ? contacts : myContacts;
 
   // Filtering
@@ -193,10 +210,10 @@ export function ContactsList({ contacts, companyId, companyName, isLoading, onFi
             <ContactCard
               key={contact.id}
               contact={contact}
-              trackingStatus={getContactStatus(contact.id)}
-              onTrack={(status) => trackContact(contact.id, status as ContactStatus)}
-              onUpdateStatus={(status) => updateContactStatus(contact.id, status as ContactStatus)}
-              onUntrack={() => untrackContact(contact.id)}
+              trackingStatus={(contact.tracking_status as ContactStatus) || null}
+              onTrack={(status) => handleTrack(contact.id, status as ContactStatus)}
+              onUpdateStatus={(status) => handleUpdateStatus(contact.id, status as ContactStatus)}
+              onUntrack={() => handleUntrack(contact.id)}
               onEnriched={onContactEnriched}
               onSendEmail={(c) => setSendEmailContact(c)}
             />

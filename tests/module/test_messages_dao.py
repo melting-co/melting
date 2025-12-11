@@ -400,3 +400,82 @@ async def test_update_message_not_found(clean_database):
         "status": "delivered"
     })
     assert updated is None
+
+
+@pytest.mark.asyncio
+async def test_count_messages_by_company(test_user_for_messages, test_company_for_messages):
+    """Test count_messages_by_company returns correct count"""
+    # Create test messages for the company
+    for i in range(3):
+        await messages_dao.create_message({
+            "user_id": test_user_for_messages.id,
+            "company_id": test_company_for_messages.id,
+            "from_email": "user@gmail.com",
+            "to_email": f"contact{i}@testco.com",
+            "subject": f"Test {i}",
+            "body_text": f"Body {i}",
+            "direction": "sent",
+            "status": "sent"
+        })
+
+    # Count messages
+    count = await messages_dao.count_messages_by_company(
+        user_id=test_user_for_messages.id,
+        company_id=test_company_for_messages.id
+    )
+
+    assert count == 3
+
+
+@pytest.mark.asyncio
+async def test_count_messages_by_company_empty(test_user_for_messages, test_company_for_messages):
+    """Test count_messages_by_company returns 0 when no messages exist"""
+    count = await messages_dao.count_messages_by_company(
+        user_id=test_user_for_messages.id,
+        company_id=test_company_for_messages.id
+    )
+
+    assert count == 0
+
+
+@pytest.mark.asyncio
+async def test_count_messages_by_company_filters_by_user(test_user_for_messages, test_company_for_messages):
+    """Test count_messages_by_company only counts messages for the specific user"""
+    from melting.core.auth.auth_manager import auth_manager
+
+    # Create another user
+    other_user = await auth_manager.register_user(
+        username="otheruser",
+        email="other@test.com",
+        password="testpass123"
+    )
+
+    # Create message for test_user
+    await messages_dao.create_message({
+        "user_id": test_user_for_messages.id,
+        "company_id": test_company_for_messages.id,
+        "from_email": "user@gmail.com",
+        "to_email": "contact@testco.com",
+        "subject": "Test",
+        "body_text": "Body",
+        "direction": "sent"
+    })
+
+    # Create message for other_user (same company)
+    await messages_dao.create_message({
+        "user_id": other_user.id,
+        "company_id": test_company_for_messages.id,
+        "from_email": "other@gmail.com",
+        "to_email": "contact@testco.com",
+        "subject": "Other Test",
+        "body_text": "Other Body",
+        "direction": "sent"
+    })
+
+    # Count should only include test_user's messages
+    count = await messages_dao.count_messages_by_company(
+        user_id=test_user_for_messages.id,
+        company_id=test_company_for_messages.id
+    )
+
+    assert count == 1

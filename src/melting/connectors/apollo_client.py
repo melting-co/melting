@@ -10,8 +10,8 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from melting.core.common.logging import app_logger
 from melting.core.exceptions import SystemOperationException
+from melting.core.infrastructure.logging import app_logger
 
 
 class ApolloClient:

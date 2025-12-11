@@ -2,8 +2,8 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from melting.core.common.jsonb_utils import dict_to_jsonb, row_to_dict
 from melting.core.dao.base_dao import BaseDAO
+from melting.core.utils.jsonb_utils import dict_to_jsonb, row_to_dict
 
 
 class ContactsDAO(BaseDAO):
@@ -146,16 +146,43 @@ class ContactsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to search contacts")
 
-    async def get_contacts_by_company(self, company_id: str) -> List[Dict[str, Any]]:
-        """Get all contacts at a specific company"""
+    async def get_contacts_by_company_with_tracking(
+        self,
+        company_id: str,
+        user_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all contacts at a specific company with user tracking status.
+
+        Returns contacts with additional fields:
+        - is_tracked: bool (True if user is tracking this contact)
+        - tracking_status: str | None (status from user_contacts table)
+
+        Args:
+            company_id: Company UUID
+            user_id: User UUID (for tracking status)
+
+        Returns:
+            List of contact dicts with tracking fields
+        """
         async def query(conn):
             rows = await conn.fetch(
-                "SELECT * FROM contacts WHERE company_id = $1 ORDER BY created_at DESC",
-                company_id
+                """
+                SELECT
+                    c.*,
+                    CASE WHEN uc.user_id IS NOT NULL THEN TRUE ELSE FALSE END as is_tracked,
+                    uc.status as tracking_status
+                FROM contacts c
+                LEFT JOIN user_contacts uc ON c.id = uc.contact_id AND uc.user_id = $2
+                WHERE c.company_id = $1
+                ORDER BY c.created_at DESC
+                """,
+                company_id,
+                user_id
             )
             return [row_to_dict(row) for row in rows]
 
-        return await self._execute_query(query, "Failed to fetch contacts by company")
+        return await self._execute_query(query, "Failed to fetch contacts with tracking status")
 
     async def update_contact(self, contact_id: str, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Update an existing contact"""
@@ -315,7 +342,7 @@ class ContactsDAO(BaseDAO):
             for criterion in criteria:
                 field = criterion["field"]
                 value = criterion["value"]
-                exclude = criterion.get("exclude", False)  # noqa: ignore principle linter - optional flag
+                exclude = criterion.get("exclude", False)  # noqa: ignore principle linter  # optional flag
 
                 # Validate field against whitelist
                 if field not in self.SEARCHABLE_FIELDS:

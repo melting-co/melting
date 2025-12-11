@@ -14,8 +14,8 @@ from typing import Any, Dict, List, Optional
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
-from melting.core.common.logging import app_logger
 from melting.core.exceptions import ValidationException
+from melting.core.infrastructure.logging import app_logger
 
 # =============================================================================
 # Enums for Structured Tool Inputs
@@ -175,7 +175,7 @@ async def find_jobs_tool(
             {
                 "id": job["id"],
                 "title": job["title"],
-                "location": job.get("location", "Not specified"),  # noqa: ignore principle linter - user-facing display
+                "location": job.get("location", "Not specified"),  # noqa: ignore principle linter  # user-facing display
                 "role_type": job.get("role_type"),
                 "seniority_level": job.get("seniority_level"),
                 "remote_policy": job.get("remote_policy"),
@@ -189,7 +189,7 @@ async def find_jobs_tool(
             "jobs": simplified_jobs,
             "count": len(simplified_jobs),
             "source": result.get("source"),
-            "message": result.get("message", f"Found {len(simplified_jobs)} open position(s)")  # noqa: ignore principle linter - fallback message
+            "message": result.get("message", f"Found {len(simplified_jobs)} open position(s)")  # noqa: ignore principle linter  # fallback message
         }
 
     except ValidationException as e:
@@ -340,7 +340,7 @@ async def get_company_profile_tool(company_id: str) -> Dict[str, Any]:
             "funding_stage": company.get("funding_stage"),
             "funding_total": company.get("funding_total"),
             "revenue": company.get("revenue"),
-            "technologies": company.get("technologies", [])  # noqa: ignore principle linter - optional array field
+            "technologies": company.get("technologies", [])  # noqa: ignore principle linter  # optional array field
         }
 
         return {
@@ -410,7 +410,7 @@ async def search_contacts_tool(
                 "email": c.get("email"),
                 "location": c.get("location"),
                 "linkedin_url": c.get("linkedin_url"),
-                "relevance": c.get("relevance", 0)  # noqa: ignore principle linter - Apollo API data
+                "relevance": c.get("relevance", 0)  # noqa: ignore principle linter  # Apollo API data
             }
             for c in results
         ]
@@ -462,7 +462,7 @@ async def draft_email_tool(
     User can view, edit, copy, or delete drafts from there.
     """
     from melting.core.auth.user_context import get_current_user_id
-    from melting.core.message_manager import message_manager
+    from melting.core.messages.message_manager import message_manager
 
     try:
         user_id = get_current_user_id()
@@ -525,7 +525,7 @@ async def send_email_tool(draft_id: str) -> Dict[str, Any]:
     """
     from melting.core.auth.user_context import get_current_user_id
     from melting.core.exceptions import ResourceNotFoundException
-    from melting.core.message_manager import message_manager
+    from melting.core.messages.message_manager import message_manager
 
     try:
         user_id = get_current_user_id()

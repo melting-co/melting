@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # Melting.io Test Runner
-# Simplified version of DataLinx test runner (no LLM playback)
 
 # Exit on error
 set -e

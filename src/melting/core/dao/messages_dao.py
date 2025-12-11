@@ -2,8 +2,8 @@
 
 from typing import Any, Dict, List, Optional
 
-from melting.core.common.jsonb_utils import row_to_dict
 from melting.core.dao.base_dao import BaseDAO
+from melting.core.utils.jsonb_utils import row_to_dict
 
 
 class MessagesDAO(BaseDAO):
@@ -484,6 +484,42 @@ class MessagesDAO(BaseDAO):
             return row_to_dict(row) if row else None
 
         return await self._execute_query(query, "Failed to mark message as sent")
+
+    async def count_messages_by_company(
+        self,
+        user_id: str,
+        company_id: str
+    ) -> int:
+        """
+        Get count of messages for a specific company.
+
+        Lightweight alternative to list_messages_for_company() when
+        only the count is needed (e.g., for tab badges).
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+
+        Returns:
+            Count of messages for this company
+        """
+        async def query(conn):
+            result = await conn.fetchval(
+                """
+                SELECT COUNT(*)
+                FROM email_messages
+                WHERE user_id = $1
+                  AND company_id = $2
+                """,
+                user_id,
+                company_id
+            )
+            return result or 0
+
+        return await self._execute_query(
+            query,
+            "Failed to count messages for company"
+        )
 
 
 # Singleton instance

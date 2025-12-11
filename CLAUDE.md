@@ -450,18 +450,28 @@ async def get_job(id: str):
 src/melting/
 ├── core/
 │   ├── jobs/                  # Job search & management
-│   │   └── job_manager.py
+│   │   ├── job_manager.py
+│   │   └── job_tracking_manager.py
 │   │
 │   ├── companies/             # Company enrichment & tracking
-│   │   └── company_manager.py
+│   │   ├── company_manager.py
+│   │   └── company_pipeline_manager.py
 │   │
 │   ├── contacts/              # Contact discovery (Apollo)
-│   │   └── contact_manager.py
+│   │   ├── contact_manager.py
+│   │   └── contact_tracking_manager.py
 │   │
 │   ├── messages/              # Email templates & outreach
+│   │   ├── message_manager.py
+│   │   └── gmail_service.py
 │   │
-│   ├── scraping/              # Job board scraping
-│   │   └── scraping_manager.py
+│   ├── templates/             # Email template management
+│   │   ├── template_manager.py
+│   │   └── template_renderer.py
+│   │
+│   ├── users/                 # User management & onboarding
+│   │   ├── user_manager.py
+│   │   └── onboarding_manager.py
 │   │
 │   ├── auth/                  # Authentication & authorization
 │   │   ├── auth_manager.py
@@ -474,7 +484,7 @@ src/melting/
 │   │   └── session_utils.py
 │   │
 │   ├── security/              # Security utilities
-│   │   └── llm_sanitizer.py   # Sanitize LLM outputs
+│   │   └── llm_sanitizer.py   # Prompt injection protection
 │   │
 │   ├── usage_tracking/        # API usage tracking & quotas
 │   │   ├── __init__.py
@@ -489,6 +499,7 @@ src/melting/
 │   │   ├── companies_dao.py
 │   │   ├── contacts_dao.py
 │   │   ├── users_dao.py
+│   │   ├── applications_dao.py    # User onboarding applications
 │   │   ├── messages_dao.py
 │   │   ├── templates_dao.py
 │   │   ├── user_template_preferences_dao.py  # User favorites/hidden templates
@@ -500,33 +511,29 @@ src/melting/
 │   │   ├── user_relations_dao.py
 │   │   └── models.py
 │   │
-│   ├── common/                # Shared utilities
-│   │   ├── database.py
-│   │   ├── logging.py
-│   │   ├── pool_manager.py
-│   │   ├── thread_pool.py
-│   │   ├── datetime_utils.py
-│   │   ├── jsonb_utils.py
-│   │   ├── encryption.py
-│   │   └── singleton_validator.py
+│   ├── infrastructure/        # Cross-cutting technical concerns
+│   │   ├── database.py        # DB connection management
+│   │   ├── pool_manager.py    # Connection pooling
+│   │   ├── logging.py         # Logging setup
+│   │   └── thread_pool.py     # Thread executor
 │   │
-│   ├── utils/                 # Domain utilities
-│   │   ├── domain_finder.py
-│   │   ├── job_board_discovery.py
-│   │   └── resume_parser.py
+│   ├── utils/                 # Pure utilities (no external services)
+│   │   ├── datetime_utils.py  # Date parsing
+│   │   ├── encryption.py      # Token encryption
+│   │   ├── jsonb_utils.py     # Dict transformation for DB rows
+│   │   └── resume_parser.py   # File text extraction
+│   │
+│   ├── helpers/               # Domain helpers (external API orchestration)
+│   │   ├── domain_finder.py   # Apollo/OpenAI domain lookup
+│   │   └── job_board_discovery.py  # Job board URL discovery
 │   │
 │   ├── exceptions.py          # Custom exception classes
 │   ├── response_handler.py    # API response formatting
-│   ├── service_factory.py     # Dependency injection
 │   │
 │   │ # Domain managers (not in subdirectories)
-│   ├── user_manager.py        # User profile & settings
-│   ├── message_manager.py     # Email drafting & sending
-│   ├── tracking_manager.py    # Application tracking
 │   ├── dashboard_manager.py   # Dashboard aggregations
 │   ├── document_manager.py    # Resume/document handling
-│   ├── admin_manager.py       # Admin operations & platform usage stats
-│   └── global_rate_limiter.py    # API rate limiting
+│   └── admin_manager.py       # Admin operations & platform usage stats
 │
 ├── agents/                    # LangChain AI agents
 │   ├── agent_base.py          # Base agent class
@@ -547,6 +554,7 @@ src/melting/
 ├── api/
 │   ├── routes/                # FastAPI endpoints
 │   │   ├── auth.py            # Authentication
+│   │   ├── applications.py    # User onboarding & application review
 │   │   ├── jobs.py            # Job operations
 │   │   ├── companies.py       # Company operations
 │   │   ├── contacts.py        # Contact discovery
@@ -559,17 +567,23 @@ src/melting/
 │   │   ├── company_expert.py  # AI agent endpoints
 │   │   └── frontend.py        # Frontend support
 │   │
-│   └── servers/
-│       └── main.py            # FastAPI application
+│   ├── servers/
+│   │   └── main.py            # FastAPI application
+│   │
+│   └── rate_limiter.py        # API rate limiting middleware
 │
 └── __init__.py
 ```
 
 **Key Architecture Notes:**
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
-- **Domain Managers**: Some in subdirectories (`jobs/`, `companies/`, etc.), others at `core/` root
+- **Domain Managers**: Some in subdirectories (`jobs/`, `companies/`, `contacts/`, `messages/`, `templates/`, `users/`), others at `core/` root
 - **Agents**: LangChain agents in `agents/` with tools and conversation management
 - **External Clients**: Job board and API clients are in `connectors/`
+- **Infrastructure vs Utils vs Helpers**:
+  - `infrastructure/` = Technical plumbing (DB, logging, pooling)
+  - `utils/` = Pure functions (no I/O, stateless)
+  - `helpers/` = Impure (calls external APIs like Apollo, OpenAI)
 
 ## Testing Strategy
 

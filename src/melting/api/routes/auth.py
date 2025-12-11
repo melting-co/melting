@@ -1,6 +1,7 @@
 """
 Authentication API Routes
 """
+import os
 from typing import Any, Dict, Literal, Optional
 
 from fastapi import APIRouter, Request
@@ -9,14 +10,17 @@ from pydantic import BaseModel
 
 from melting.core.auth.auth_manager import get_auth_manager
 from melting.core.auth.user_context import get_current_user
-from melting.core.common.logging import app_logger
 from melting.core.exceptions import (
     AuthenticationException,
     ValidationException,
 )
+from melting.core.infrastructure.logging import app_logger
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter()
+
+# Security configuration
+IS_PRODUCTION = os.getenv("ENVIRONMENT", "").lower() in ["production", "prod"]
 
 
 class LoginRequest(BaseModel):
@@ -121,8 +125,8 @@ async def login(login_request: LoginRequest) -> LoginResponse:
         key="session_id",
         value=login_result["token"],
         httponly=True,
-        secure=False,  # Set to True in production with HTTPS
-        samesite="lax",
+        secure=IS_PRODUCTION,  # Always secure in production
+        samesite="strict",  # Strict for better CSRF protection
         max_age=24 * 60 * 60,  # 24 hours
     )
 

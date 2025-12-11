@@ -9,27 +9,50 @@ class UserContextFormatter(logging.Formatter):
     """Custom formatter that includes user context in log messages"""
 
     def format(self, record):
+        # Get request ID - import here to avoid circular imports
+        request_context = "req:--------"
+        try:
+            from melting.core.auth.user_context import get_request_id
+
+            request_id = get_request_id()
+            if request_id:
+                # Use first 8 characters of request ID for logs
+                short_request_id = request_id[:8].ljust(8, "-")
+                request_context = f"req:{short_request_id}"
+
+        except ImportError:  # noqa: ignore principle linter - graceful startup degradation
+            # Expected during startup - module not loaded yet
+            pass
+        except Exception as e:
+            # Unexpected error - write to stderr (can't use logger here!)
+            sys.stderr.write(f"ERROR in log formatter (request_id): {e}\n")
+            sys.stderr.write(traceback.format_exc())
+            # Continue with fallback value
+
         # Get user context - import here to avoid circular imports
+        user_context = "uid:--------"
         try:
             from melting.core.auth.user_context import get_current_user_id
 
             user_id = get_current_user_id()
+            if user_id:
+                # Use last 8 characters to show the unique random part (ULIDs have same timestamp prefix)
+                short_user_id = (user_id[-8:] if len(user_id) > 8 else user_id).ljust(
+                    8, "-"
+                )
+                user_context = f"uid:{short_user_id}"
 
-            # Use last 8 characters to show the unique random part (ULIDs have same timestamp prefix)
-            short_user_id = (user_id[-8:] if len(user_id) > 8 else user_id).ljust(
-                8, "-"
-            )
-            user_context = f"uid:{short_user_id}"
+        except ImportError:  # noqa: ignore principle linter - graceful startup degradation
+            # Expected during startup - module not loaded yet
+            pass
+        except Exception as e:
+            # Unexpected error - write to stderr
+            sys.stderr.write(f"ERROR in log formatter (user_id): {e}\n")
+            sys.stderr.write(traceback.format_exc())
+            # Continue with fallback value
 
-        except ImportError:
-            # Handle case where user_context module isn't available yet
-            user_context = "uid:--------"
-        except Exception:
-            # Handle any other errors silently
-            user_context = "uid:--------"
-
-        # Add user context to the log record
-        record.user_context = user_context
+        # Add request and user context to the log record
+        record.user_context = f"{request_context} {user_context}"
 
         return super().format(record)
 
@@ -37,15 +60,6 @@ class UserContextFormatter(logging.Formatter):
 def setup_logger(name, log_prefix="APP"):
     """Create stdout-only logger (cloud-native pattern, file capture via shell redirection)"""
     import os
-
-    # Check if we're in a unit test environment (not e2e)
-    test_type = os.environ.get("DATALINX_TEST_TYPE")
-    if test_type in ["unit", "module"]:
-        # Return a null logger that does nothing during unit tests
-        logger = logging.getLogger(name)
-        logger.setLevel(logging.CRITICAL + 1)  # Disable all logging
-        logger.disabled = True
-        return logger
 
     # Create logger
     logger = logging.getLogger(name)

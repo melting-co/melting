@@ -16,10 +16,9 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
-from melting.core.common.logging import app_logger
-
 # Determine thread pool size based on environment or CPU count
 from melting.core.exceptions import SystemOperationException
+from melting.core.infrastructure.logging import app_logger
 
 
 def _get_thread_pool_size() -> int:

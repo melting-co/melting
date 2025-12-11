@@ -36,7 +36,7 @@ export function useTrackedCompanies() {
   }, [fetchTrackedCompanies]);
 
   const trackCompany = useCallback(
-    async (companyId: string, status: CompanyStatus = 'interested') => {
+    async (companyId: string, status: CompanyStatus = 'researching') => {
       try {
         const response = await authenticatedFetch(
           API_ENDPOINTS.COMPANIES.TRACK(companyId),

@@ -8,6 +8,7 @@ import signal
 import threading
 import time
 import traceback
+import uuid
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
@@ -18,8 +19,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
-from melting.core.common.database import shutdown_database, startup_database
-from melting.core.common.logging import app_logger
+from melting.core.auth.user_context import set_request_id
 from melting.core.exceptions import (
     AuthenticationException,
     AuthorizationException,
@@ -27,6 +27,8 @@ from melting.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
+from melting.core.infrastructure.database import shutdown_database, startup_database
+from melting.core.infrastructure.logging import app_logger
 
 # Load environment variables from .env file
 # In test environment, shell-set variables (like DB_NAME=melting_test) should take precedence
@@ -68,6 +70,11 @@ async def lifespan(app: FastAPI):
     app_logger.info("=" * 80)
 
     try:
+        # Validate environment configuration FIRST - fail fast if config missing
+        from melting.core.config import Config
+        app_logger.info("Validating environment configuration...")
+        Config.validate()
+
         # Initialize database pool
         app_logger.info("Initializing database connection pool...")
         await startup_database()
@@ -129,12 +136,35 @@ app = FastAPI(
 # First added = Last executed (innermost layer, closest to routes)
 #
 # Execution flow (request → response):
-# 1. CORS (outermost) - handles preflight, adds CORS headers
-# 2. JWT Auth - validates token (cheap!), sets request.state.user_id
-# 3. Global Rate Limiting - checks limits, uses user_id for 2x multiplier
-# 4. Request Logging (innermost) - logs authenticated requests with user info
-# 5. Routes - actual endpoint handlers
+# 1. Request ID (outermost) - generates unique ID, sets context
+# 2. CORS - handles preflight, adds CORS headers
+# 3. JWT Auth - validates token (cheap!), sets request.state.user_id
+# 4. Global Rate Limiting - checks limits, uses user_id for 2x multiplier
+# 5. Request Logging (innermost) - logs authenticated requests with user+request info
+# 6. Routes - actual endpoint handlers
 # ============================================================================
+
+# ============================================================================
+# REQUEST ID MIDDLEWARE
+# ============================================================================
+class RequestIDMiddleware(BaseHTTPMiddleware):
+    """Middleware to generate and track request IDs for correlation"""
+
+    async def dispatch(self, request: Request, call_next):
+        # Generate unique request ID
+        request_id = str(uuid.uuid4())
+
+        # Store in context for logging
+        set_request_id(request_id)
+
+        # Execute request
+        response = await call_next(request)
+
+        # Add to response headers for client-side correlation
+        response.headers["X-Request-ID"] = request_id
+
+        return response
+
 
 # ============================================================================
 # REQUEST LOGGING MIDDLEWARE
@@ -175,20 +205,20 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 # Add middleware in REVERSE order of desired execution
 # (Last added = First executed)
 
-# 4. Request Logging - innermost, runs fourth, logs authenticated requests
+# 5. Request Logging - innermost, runs fifth, logs authenticated requests
 app.add_middleware(RequestLoggingMiddleware)
 
-# 3. Global Rate Limiting - runs third, uses user_id set by auth for 2x multiplier
-from melting.core.global_rate_limiter import GlobalRateLimitMiddleware
+# 4. Global Rate Limiting - runs fourth, uses user_id set by auth for 2x multiplier
+from melting.api.rate_limiter import GlobalRateLimitMiddleware
 
 app.add_middleware(GlobalRateLimitMiddleware)
 
-# 2. JWT Authentication - runs second, validates token and sets request.state.user_id
+# 3. JWT Authentication - runs third, validates token and sets request.state.user_id
 from melting.core.auth.auth_middleware import JWTAuthMiddleware
 
 app.add_middleware(JWTAuthMiddleware)
 
-# 1. CORS - outermost, runs first, handles preflight requests
+# 2. CORS - runs second, handles preflight requests
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -200,6 +230,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 1. Request ID - outermost, runs first, generates unique ID for correlation
+app.add_middleware(RequestIDMiddleware)
 
 
 # ============================================================================
@@ -348,7 +381,10 @@ async def api_root():
 @app.get("/health")
 async def health():
     """Health check endpoint with database connectivity test"""
-    from melting.core.common.database import acquire_connection, release_connection
+    from melting.core.infrastructure.database import (
+        acquire_connection,
+        release_connection,
+    )
 
     # Check database connectivity
     try:
@@ -378,6 +414,7 @@ async def health():
 
 from melting.api.routes import (
     admin,
+    applications,
     auth,
     companies,
     company_expert,
@@ -393,6 +430,7 @@ from melting.api.routes import (
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(admin.router, tags=["Admin"])  # Prefix already in router definition
+app.include_router(applications.router, tags=["Applications"])  # Prefix already in router definition
 app.include_router(companies.router)  # Prefix already in router definition
 app.include_router(jobs.router)  # Prefix already in router definition
 app.include_router(contacts.router)  # Prefix already in router definition

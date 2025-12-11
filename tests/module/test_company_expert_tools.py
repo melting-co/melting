@@ -4,7 +4,7 @@ Tests all agent tools in isolation with mocked managers.
 Each tool should return {"status": "success"} or {"status": "failed"}.
 
 NOTE: The tools use local imports inside function bodies, so we patch
-the full module path (e.g., 'melting.core.jobs.job_manager.job_manager')
+the full module path (e.g., 'melting.core.job_manager.job_manager')
 """
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
@@ -535,7 +535,7 @@ async def test_draft_email_tool_create_new():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.message_manager.message_manager.create_or_update_draft', new_callable=AsyncMock) as mock_create:
+        with patch('melting.core.messages.message_manager.message_manager.create_or_update_draft', new_callable=AsyncMock) as mock_create:
             mock_uid.return_value = "user-123"
             mock_create.return_value = mock_result
 
@@ -569,7 +569,7 @@ async def test_draft_email_tool_update_existing():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.message_manager.message_manager.create_or_update_draft', new_callable=AsyncMock) as mock_create:
+        with patch('melting.core.messages.message_manager.message_manager.create_or_update_draft', new_callable=AsyncMock) as mock_create:
             mock_uid.return_value = "user-123"
             mock_create.return_value = mock_result
 
@@ -615,7 +615,7 @@ async def test_draft_email_tool_validation_error():
     """Test draft_email handles validation errors"""
     # Arrange
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.message_manager.message_manager.create_or_update_draft', new_callable=AsyncMock) as mock_create:
+        with patch('melting.core.messages.message_manager.message_manager.create_or_update_draft', new_callable=AsyncMock) as mock_create:
             mock_uid.return_value = "user-123"
             mock_create.side_effect = ValidationException("Contact not found")
 
@@ -660,8 +660,8 @@ async def test_send_email_tool_success():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
-            with patch('melting.core.message_manager.message_manager.send_email', new_callable=AsyncMock) as mock_send:
+        with patch('melting.core.messages.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
+            with patch('melting.core.messages.message_manager.message_manager.send_email', new_callable=AsyncMock) as mock_send:
                 mock_uid.return_value = "user-123"
                 mock_get.return_value = mock_draft
                 mock_send.return_value = mock_send_result
@@ -684,7 +684,7 @@ async def test_send_email_tool_draft_not_found():
 
     # Arrange
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.messages.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
             mock_uid.return_value = "user-123"
             mock_get.side_effect = ResourceNotFoundException("Message not found")
 
@@ -709,7 +709,7 @@ async def test_send_email_tool_not_a_draft():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.messages.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
             mock_uid.return_value = "user-123"
             mock_get.return_value = mock_message
 
@@ -738,8 +738,8 @@ async def test_send_email_tool_validation_error():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
-            with patch('melting.core.message_manager.message_manager.send_email', new_callable=AsyncMock) as mock_send:
+        with patch('melting.core.messages.message_manager.message_manager.get_message', new_callable=AsyncMock) as mock_get:
+            with patch('melting.core.messages.message_manager.message_manager.send_email', new_callable=AsyncMock) as mock_send:
                 mock_uid.return_value = "user-123"
                 mock_get.return_value = mock_draft
                 mock_send.side_effect = ValidationException("Gmail not connected")

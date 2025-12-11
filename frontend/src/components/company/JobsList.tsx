@@ -21,6 +21,8 @@ export interface Job {
   experience_level?: string;
   salary_range?: string;
   is_active?: boolean;
+  is_tracked?: boolean;
+  tracking_status?: string;
 }
 
 interface JobsListProps {
@@ -28,21 +30,36 @@ interface JobsListProps {
   companyId: string;
   isLoading: boolean;
   onFindJobs: () => void;
+  onRefetch?: () => void;
 }
 
 type ViewTab = 'all' | 'my';
 
-export function JobsList({ jobs, companyId, isLoading, onFindJobs }: JobsListProps) {
+export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch }: JobsListProps) {
   const [activeTab, setActiveTab] = useState<ViewTab>('all');
   const {
     trackJob,
     untrackJob,
     updateJobStatus,
-    getJobStatus,
-    isTracked,
   } = useJobTracking(companyId);
 
-  const myJobs = jobs.filter((job) => isTracked(job.id));
+  // Wrap tracking operations to trigger refetch
+  const handleTrack = async (jobId: string, status: JobStatus) => {
+    await trackJob(jobId, status);
+    onRefetch?.();
+  };
+
+  const handleUntrack = async (jobId: string) => {
+    await untrackJob(jobId);
+    onRefetch?.();
+  };
+
+  const handleUpdateStatus = async (jobId: string, status: JobStatus) => {
+    await updateJobStatus(jobId, status);
+    onRefetch?.();
+  };
+
+  const myJobs = jobs.filter((job) => job.is_tracked);
   const baseJobs = activeTab === 'all' ? jobs : myJobs;
 
   // Filtering
@@ -178,7 +195,7 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs }: JobsListPro
       ) : (
         <div className="space-y-3">
           {displayJobs.map((job) => {
-            const status = getJobStatus(job.id);
+            const status = (job.tracking_status as JobStatus) || null;
             return (
               <Card key={job.id} className="hover:bg-elevated/50 transition-colors">
                 <CardContent className="p-4">
@@ -215,9 +232,9 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs }: JobsListPro
                       <TrackButton
                         currentStatus={status}
                         type="job"
-                        onTrack={(s) => trackJob(job.id, s as JobStatus)}
-                        onUpdateStatus={(s) => updateJobStatus(job.id, s as JobStatus)}
-                        onUntrack={() => untrackJob(job.id)}
+                        onTrack={(s) => handleTrack(job.id, s as JobStatus)}
+                        onUpdateStatus={(s) => handleUpdateStatus(job.id, s as JobStatus)}
+                        onUntrack={() => handleUntrack(job.id)}
                       />
                       {job.url && (
                         <a

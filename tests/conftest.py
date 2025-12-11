@@ -24,8 +24,8 @@ os.environ["DB_PASSWORD"] = "melting_dev_password"
 os.environ["APOLLO_API_KEY"] = "test-apollo-key"
 os.environ["OPENAI_API_KEY"] = "test-openai-key"
 
-from melting.core.common.database import acquire_connection, release_connection
-from melting.core.common.pool_manager import ThreadAwarePoolManager
+from melting.core.infrastructure.database import acquire_connection, release_connection
+from melting.core.infrastructure.pool_manager import ThreadAwarePoolManager
 from melting.core.dao import users_dao
 from melting.core.dao.models import User
 
@@ -155,7 +155,7 @@ async def authenticated_client(auth_token: str) -> AsyncGenerator[httpx.AsyncCli
 @pytest.fixture(scope="session")
 async def test_runner_session():
     """
-    Session-scoped test runner with pre-configured environment (DataLinx pattern).
+    Session-scoped test runner with pre-configured environment.
 
     Setup runs ONCE at start of test session, then reused by all tests.
     Much faster than per-test setup.
@@ -217,7 +217,7 @@ async def test_runner_session():
 @pytest.fixture
 async def test_runner(test_runner_session, authenticated_client):
     """
-    Function-scoped test runner (one per test) - DataLinx pattern.
+    Function-scoped test runner (one per test).
 
     Reuses session environment but provides isolation via restore pattern.
     Each test gets a fresh test runner with:

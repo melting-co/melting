@@ -15,13 +15,13 @@ from fastapi.security import HTTPBearer
 
 from melting.core.auth.auth_config import get_jwt_secret
 from melting.core.auth.request_context_cache import get_request_context_cache
-from melting.core.common.logging import app_logger
 from melting.core.dao.models import User
 from melting.core.exceptions import (
     ResourceNotFoundException,
     SystemOperationException,
     ValidationException,
 )
+from melting.core.infrastructure.logging import app_logger
 
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 24
@@ -374,7 +374,7 @@ class AuthManager:
         if not context_data:
             return None
 
-        session_data = context_data.get("session_data", {})  # noqa: ignore principle linter - session cache
+        session_data = context_data.get("session_data", {})  # noqa: ignore principle linter  # session cache
         return session_data.get(key)
 
     def delete_session_data(self, key: str) -> bool:
@@ -398,7 +398,7 @@ class AuthManager:
         if not context_data:
             return False
 
-        session_data = context_data.get("session_data", {})  # noqa: ignore principle linter - session cache
+        session_data = context_data.get("session_data", {})  # noqa: ignore principle linter  # session cache
         if key in session_data:
             del session_data[key]
             cache.set(user.user_id, context_data)
@@ -450,7 +450,7 @@ class AuthManager:
         if not context_data:
             return {}
 
-        return context_data.get("session_data", {})  # noqa: ignore principle linter - session cache
+        return context_data.get("session_data", {})  # noqa: ignore principle linter  # session cache
 
 
 # Global auth manager instance

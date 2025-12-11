@@ -2,9 +2,9 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from melting.core.common.jsonb_utils import dict_to_jsonb
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.dao.models import Job
+from melting.core.utils.jsonb_utils import dict_to_jsonb
 
 
 class JobsDAO(BaseDAO):
@@ -117,7 +117,7 @@ class JobsDAO(BaseDAO):
                 data.get("remote_policy"),
                 data.get("salary_min"),
                 data.get("salary_max"),
-                data.get("salary_currency", "USD"),  # noqa: ignore principle linter - DB DEFAULT only applies when column omitted, not when NULL passed
+                data.get("salary_currency", "USD"),  # noqa: ignore principle linter  # DB DEFAULT only applies when column omitted, not when NULL passed
                 data.get("description"),
                 data.get("requirements"),
                 data.get("benefits"),
@@ -217,7 +217,7 @@ class JobsDAO(BaseDAO):
                     data.get("remote_policy"),
                     data.get("salary_min"),
                     data.get("salary_max"),
-                    data.get("salary_currency", "USD"),  # noqa: ignore principle linter - DB DEFAULT only applies when column omitted, not when NULL passed
+                    data.get("salary_currency", "USD"),  # noqa: ignore principle linter  # DB DEFAULT only applies when column omitted, not when NULL passed
                     data.get("description"),
                     data.get("requirements"),
                     data.get("benefits"),
@@ -298,9 +298,43 @@ class JobsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to search jobs")
 
-    async def get_active_by_company(self, company_id: str) -> List[Job]:
-        """Get all active jobs for a company"""
-        return await self.search(company_id=company_id, is_active=True, limit=1000)
+    async def get_active_by_company_with_tracking(
+        self,
+        company_id: str,
+        user_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all active jobs for a company with user tracking status.
+
+        Returns jobs with additional fields:
+        - is_tracked: bool (True if user is tracking this job)
+        - tracking_status: str | None (status from user_jobs table)
+
+        Args:
+            company_id: Company UUID
+            user_id: User UUID (for tracking status)
+
+        Returns:
+            List of job dicts with tracking fields
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    j.*,
+                    CASE WHEN uj.user_id IS NOT NULL THEN TRUE ELSE FALSE END as is_tracked,
+                    uj.status as tracking_status
+                FROM jobs j
+                LEFT JOIN user_jobs uj ON j.id = uj.job_id AND uj.user_id = $2
+                WHERE j.company_id = $1 AND j.is_active = TRUE
+                ORDER BY j.posted_date DESC NULLS LAST, j.created_at DESC
+                """,
+                company_id,
+                user_id
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch jobs with tracking status")
 
     async def deactivate(self, job_id: str) -> Optional[Job]:
         """Mark job as inactive"""

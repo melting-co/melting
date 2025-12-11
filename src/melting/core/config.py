@@ -1,0 +1,73 @@
+"""
+Configuration validation for Melting.io
+
+Validates required environment variables at startup to fail fast
+if critical configuration is missing.
+"""
+import os
+from typing import List
+
+from melting.core.exceptions import SystemOperationException
+
+
+class Config:
+    """Validates required environment variables at startup"""
+
+    # Required variables - app cannot start without these
+    REQUIRED_VARS = [
+        "DB_HOST",
+        "DB_PORT",
+        "DB_NAME",
+        "DB_USER",
+        "DB_PASSWORD",
+        "JWT_SECRET_KEY",
+        "OPENAI_API_KEY",
+        "APOLLO_API_KEY",
+        "FRONTEND_URL",
+    ]
+
+    @classmethod
+    def validate(cls) -> None:
+        """
+        Validate required environment variables at startup.
+
+        Raises:
+            SystemOperationException: If any required environment variables are missing
+        """
+        from melting.core.infrastructure.logging import app_logger
+
+        missing = cls._get_missing_vars(cls.REQUIRED_VARS)
+        if missing:
+            error_msg = (
+                f"Missing required environment variables: {', '.join(missing)}. "
+                f"Application cannot start. Check .env file or environment setup."
+            )
+            app_logger.error(error_msg)
+            raise SystemOperationException(error_msg)
+
+        app_logger.info("✅ Environment configuration validated successfully")
+
+    @classmethod
+    def _get_missing_vars(cls, var_list: List[str]) -> List[str]:
+        """Get list of missing environment variables"""
+        return [var for var in var_list if not os.getenv(var)]
+
+    @classmethod
+    def get_environment(cls) -> str:
+        """Get current environment (development, test, production)"""
+        return os.getenv("ENVIRONMENT", "development").lower()
+
+    @classmethod
+    def is_production(cls) -> bool:
+        """Check if running in production"""
+        return cls.get_environment() in ["production", "prod"]
+
+    @classmethod
+    def is_test(cls) -> bool:
+        """Check if running in test environment"""
+        return cls.get_environment() == "test"
+
+    @classmethod
+    def is_development(cls) -> bool:
+        """Check if running in development"""
+        return cls.get_environment() == "development"

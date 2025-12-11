@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.companies import get_company_manager
+from melting.core.companies.company_manager import get_company_manager
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/companies", tags=["companies"])
@@ -18,7 +18,7 @@ class SelectApolloCompanyRequest(BaseModel):
 
 
 class TrackCompanyRequest(BaseModel):
-    status: Optional[str] = "interested"
+    status: Optional[str] = "researching"
     notes: Optional[str] = None
 
 
@@ -29,17 +29,23 @@ class UpdateCompanyTrackingRequest(BaseModel):
 
 @handle_exceptions()
 @router.get("/{company_id}")
-async def get_company(company_id: str) -> Dict[str, Any]:
-    """Get company by ID with jobs and contacts"""
+async def get_company(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Get company by ID with jobs and contacts (includes user tracking status)"""
     from melting.core.contacts.contact_manager import contact_manager
-    from melting.core.jobs import get_job_manager
+    from melting.core.jobs.job_manager import job_manager
+    from melting.core.messages.message_manager import message_manager
 
     company_manager = get_company_manager()
-    job_manager = get_job_manager()
     company = await company_manager.get_company(company_id)
 
-    # Fetch jobs for this company via job_manager
-    jobs_list = await job_manager.get_active_jobs_by_company(company_id)
+    # Fetch jobs with tracking status
+    jobs_list = await job_manager.get_active_jobs_by_company_with_tracking(
+        company_id,
+        current_user.user_id
+    )
     jobs = [
         {
             "id": job["id"],
@@ -51,12 +57,17 @@ async def get_company(company_id: str) -> Dict[str, Any]:
             "salary_max": job.get("salary_max"),
             "url": job.get("application_url"),
             "posted_at": job["posted_date"].isoformat() if job.get("posted_date") else None,
+            "is_tracked": job["is_tracked"],
+            "tracking_status": job.get("tracking_status"),
         }
         for job in jobs_list
     ]
 
-    # Fetch contacts for this company
-    contacts_list = await contact_manager.get_company_contacts(company_id)
+    # Fetch contacts with tracking status
+    contacts_list = await contact_manager.get_company_contacts_with_tracking(
+        company_id,
+        current_user.user_id
+    )
     contacts = [
         {
             "id": c.get("id"),
@@ -69,9 +80,17 @@ async def get_company(company_id: str) -> Dict[str, Any]:
             "linkedin_url": c.get("linkedin_url"),
             "location": c.get("location"),
             "enriched_at": c.get("enriched_at"),
+            "is_tracked": c["is_tracked"],
+            "tracking_status": c.get("tracking_status"),
         }
         for c in contacts_list
     ]
+
+    # Get messages count (lightweight query, not full messages)
+    messages_count = await message_manager.count_messages_for_company(
+        user_id=current_user.user_id,
+        company_id=company_id
+    )
 
     return {
         "status": "success",
@@ -79,6 +98,7 @@ async def get_company(company_id: str) -> Dict[str, Any]:
             **company,
             "jobs": jobs,
             "contacts": contacts,
+            "messages_count": messages_count,
         }
     }
 
@@ -140,8 +160,9 @@ async def get_tracked_companies(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get all companies user is tracking"""
-    company_manager = get_company_manager()
-    companies = await company_manager.get_tracked_companies(
+    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
+
+    companies = await company_pipeline_manager.get_tracked_companies(
         user_id=current_user.user_id,
         status=status
     )
@@ -168,8 +189,9 @@ async def track_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Track a company for the current user"""
-    company_manager = get_company_manager()
-    tracking = await company_manager.track_company(
+    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
+
+    tracking = await company_pipeline_manager.track_company(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,
@@ -190,8 +212,9 @@ async def untrack_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Stop tracking a company"""
-    company_manager = get_company_manager()
-    await company_manager.untrack_company(
+    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
+
+    await company_pipeline_manager.untrack_company(
         user_id=current_user.user_id,
         company_id=company_id
     )
@@ -210,8 +233,9 @@ async def update_company_tracking(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Update company tracking status or notes"""
-    company_manager = get_company_manager()
-    tracking = await company_manager.update_company_tracking(
+    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
+
+    updated = await company_pipeline_manager.update_tracking(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,
@@ -221,7 +245,7 @@ async def update_company_tracking(
     return {
         "status": "success",
         "message": "Company tracking updated successfully",
-        "data": tracking
+        "data": updated
     }
 
 
@@ -246,9 +270,8 @@ async def find_jobs_for_company(
     Returns:
         {"status": "success", "data": {"jobs": [...]}}
     """
-    from melting.core.jobs import get_job_manager
+    from melting.core.jobs.job_manager import job_manager
 
-    job_manager = get_job_manager()
     result = await job_manager.find_jobs_for_company(company_id)
 
     # result is a dict with keys: jobs, count, source, message, scrape_info (optional)

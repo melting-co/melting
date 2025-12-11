@@ -13,7 +13,7 @@ import asyncio
 import threading
 from unittest.mock import patch, AsyncMock, MagicMock
 
-from melting.core.common.pool_manager import (
+from melting.core.infrastructure.pool_manager import (
     ThreadAwarePoolManager,
     DatabaseConfig,
     ManagedConnection

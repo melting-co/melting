@@ -23,6 +23,7 @@ export interface TrackedCompany extends Omit<Company, 'source'> {
   status?: CompanyStatus; // May not be present from basic company endpoint
   notes?: string;
   source: 'local';       // Always local for tracked companies
+  messages_count?: number; // Count of messages for tab badge
 }
 
-export type CompanyStatus = 'interested' | 'applied' | 'interviewing' | 'rejected' | 'offer';
+export type CompanyStatus = 'researching' | 'outreach_started' | 'in_conversation' | 'interviewing' | 'offer' | 'rejected' | 'paused';

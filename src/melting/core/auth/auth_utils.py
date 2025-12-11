@@ -9,10 +9,9 @@ from typing import Optional, Tuple
 
 import bcrypt
 
-from melting.core.common.logging import app_logger
-
 # Password requirements
 from melting.core.exceptions import SystemOperationException
+from melting.core.infrastructure.logging import app_logger
 
 MIN_PASSWORD_LENGTH = 12
 REQUIRE_UPPERCASE = True
@@ -66,7 +65,6 @@ def validate_password_strength(password: str) -> Tuple[bool, Optional[str]]:
     weak_passwords = [
         "password",
         "admin",
-        "datalinx",
         "12345",
         "qwerty",
         "password123",

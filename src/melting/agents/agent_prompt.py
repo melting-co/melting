@@ -23,7 +23,7 @@ from langgraph.graph import StateGraph
 from langgraph.types import Command
 
 from melting.agents.conversation_manager import ConversationMessage, MessageRole
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 
 
 class ConversationSessionCache:

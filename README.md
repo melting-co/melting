@@ -26,16 +26,23 @@ cp .env.example .env  # Edit with your API keys
 src/melting/
 ├── core/                  # Business logic layer
 │   ├── auth/              # Authentication & sessions
-│   ├── jobs/              # Job search & management
-│   ├── companies/         # Company enrichment
-│   ├── contacts/          # Contact discovery (Apollo)
-│   ├── messages/          # Email drafting, sending & templates
-│   ├── scraping/          # Job board scraping
+│   ├── jobs/              # Job search & management (job_manager, job_tracking_manager)
+│   ├── companies/         # Company enrichment & tracking (company_manager, company_pipeline_manager)
+│   ├── contacts/          # Contact discovery (contact_manager, contact_tracking_manager)
+│   ├── messages/          # Email operations (message_manager, gmail_service)
+│   ├── templates/         # Email template management (template_manager, template_renderer)
+│   ├── users/             # User management & onboarding (user_manager, onboarding_manager)
 │   ├── usage_tracking/    # API usage tracking (Apollo, Gmail, LLM)
 │   ├── dao/               # Data access objects (all DB operations)
-│   └── common/            # Shared utilities (logging, db pool)
-├── api/routes/            # FastAPI endpoints
-├── connectors/            # External API clients
+│   ├── infrastructure/    # Technical plumbing (database, pool_manager, logging, thread_pool)
+│   ├── utils/             # Pure utilities (datetime, encryption, jsonb, resume_parser)
+│   ├── helpers/           # External API helpers (domain_finder, job_board_discovery)
+│   └── security/          # Security utilities (LLM sanitizer)
+├── api/
+│   ├── routes/            # FastAPI endpoints
+│   ├── servers/           # FastAPI application
+│   └── rate_limiter.py    # Rate limiting middleware
+├── connectors/            # External API clients (Apollo, OpenAI, Gmail, ATS platforms)
 └── agents/                # LangChain agents & tools
 ```
 
@@ -44,6 +51,7 @@ src/melting/
 | Module | Endpoints | Purpose |
 |--------|-----------|---------|
 | `auth` | `/api/auth/*` | Login, logout, session management |
+| `applications` | `/api/applications/*` | User onboarding, application submission, admin review |
 | `companies` | `/api/companies/*` | Company search, tracking, enrichment |
 | `jobs` | `/api/jobs/*` | Job tracking and management |
 | `contacts` | `/api/contacts/*` | Contact discovery and enrichment |
@@ -60,6 +68,7 @@ src/melting/
 |----------|---------|
 | `CLAUDE.md` | Architecture principles, coding standards, layer boundaries |
 | `guides/` | Implementation guides (DAO, API endpoints, agents, exceptions, testing) |
+| `src/melting/core/*/README.md` | Domain-specific documentation (jobs, contacts, messages, templates, users, security) |
 | `docs/` | Feature docs (Apollo integration, scraping, CI pipeline, roadmap) |
 
 ## Testing

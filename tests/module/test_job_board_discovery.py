@@ -4,7 +4,7 @@ Module tests for job board discovery utility.
 Tests pattern matching logic without making real HTTP calls.
 """
 import pytest
-from melting.core.utils.job_board_discovery import _generate_company_slugs
+from melting.core.helpers.job_board_discovery import _generate_company_slugs
 
 
 class TestSlugGeneration:

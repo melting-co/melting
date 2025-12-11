@@ -2,7 +2,7 @@
 import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, patch, MagicMock
-from melting.core.user_manager import UserManager
+from melting.core.users.user_manager import UserManager
 from melting.core.exceptions import ValidationException
 
 
@@ -34,7 +34,7 @@ class TestUserManagerUploadResume:
             parser=mock_parser,
         )
 
-        with patch('melting.core.user_manager.users_dao') as mock_dao:
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             mock_dao.get_resume_metadata = AsyncMock(return_value=None)
             mock_dao.update_resume = AsyncMock()
             mock_dao.get_resume_metadata = AsyncMock(return_value={
@@ -83,7 +83,7 @@ class TestUserManagerUploadResume:
 
         manager = UserManager(doc_manager=mock_doc_manager, parser=mock_parser)
 
-        with patch('melting.core.user_manager.users_dao') as mock_dao:
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             # Simulate existing resume
             mock_dao.get_resume_metadata = AsyncMock(side_effect=[
                 {"resume_gcs_key": "users/123/resume_old.pdf"},  # First call: old exists
@@ -134,7 +134,7 @@ class TestUserManagerUploadResume:
 
         manager = UserManager(doc_manager=mock_doc_manager, parser=mock_parser)
 
-        with patch('melting.core.user_manager.users_dao') as mock_dao:
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             # Use side_effect to return different values on successive calls
             mock_dao.get_resume_metadata = AsyncMock(side_effect=[
                 None,  # First call: no existing resume
@@ -166,7 +166,7 @@ class TestUserManagerGetDownloadUrl:
 
         manager = UserManager(doc_manager=mock_doc_manager)
 
-        with patch('melting.core.user_manager.users_dao') as mock_dao:
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             mock_dao.get_resume_metadata = AsyncMock(return_value={
                 "resume_gcs_key": "users/123/resume.pdf"
             })
@@ -183,7 +183,7 @@ class TestUserManagerGetDownloadUrl:
         """Test getting download URL when no resume exists"""
         manager = UserManager()
 
-        with patch('melting.core.user_manager.users_dao') as mock_dao:
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             mock_dao.get_resume_metadata = AsyncMock(return_value=None)
 
             url = await manager.get_resume_download_url("user-123")
@@ -202,7 +202,7 @@ class TestUserManagerDeleteResume:
 
         manager = UserManager(doc_manager=mock_doc_manager)
 
-        with patch('melting.core.user_manager.users_dao') as mock_dao:
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             mock_dao.get_resume_metadata = AsyncMock(return_value={
                 "resume_gcs_key": "users/123/resume.pdf"
             })
@@ -222,7 +222,7 @@ class TestUserManagerDeleteResume:
         """Test deleting when no resume exists (no error)"""
         manager = UserManager()
 
-        with patch('melting.core.user_manager.users_dao') as mock_dao:
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             mock_dao.get_resume_metadata = AsyncMock(return_value=None)
 
             # Should not raise
@@ -237,7 +237,7 @@ class TestUserManagerGetContext:
         """Test getting full user context"""
         manager = UserManager()
 
-        with patch('melting.core.user_manager.users_dao') as mock_dao:
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             mock_dao.get_user_context = AsyncMock(return_value={
                 "resume_text": "John Doe",
                 "preferences": {"job": {"remote": True}}

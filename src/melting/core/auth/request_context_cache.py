@@ -10,7 +10,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
-from melting.core.common.logging import app_logger
+from melting.core.infrastructure.logging import app_logger
 
 
 class RequestContextCache:

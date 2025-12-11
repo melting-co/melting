@@ -13,8 +13,8 @@ from typing import Dict, List, Optional
 
 import httpx
 
-from melting.core.common.logging import app_logger
 from melting.core.exceptions import ValidationException
+from melting.core.infrastructure.logging import app_logger
 
 
 def _generate_company_slugs(company_name: str) -> List[str]:
