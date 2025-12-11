@@ -21,6 +21,11 @@ _current_user_context: ContextVar[Optional[RequestContext]] = ContextVar(
     "current_user", default=None
 )
 
+# Context variable to store the current request ID
+_current_request_id: ContextVar[Optional[str]] = ContextVar(
+    "request_id", default=None
+)
+
 
 def set_current_user(user_session: RequestContext) -> None:
     """
@@ -171,4 +176,30 @@ def get_context_summary() -> dict:
         "email": user.email,
         "expires_at": user.expires_at.isoformat() if user.expires_at else None,
     }
+
+
+# ============================================================================
+# REQUEST ID CONTEXT
+# ============================================================================
+
+def set_request_id(request_id: str) -> None:
+    """
+    Set the request ID for the current request.
+
+    This should be called by middleware at the start of each request.
+
+    Args:
+        request_id: Unique identifier for the request
+    """
+    _current_request_id.set(request_id)
+
+
+def get_request_id() -> Optional[str]:
+    """
+    Get the current request ID from context.
+
+    Returns:
+        Request ID if set, None otherwise
+    """
+    return _current_request_id.get()
 

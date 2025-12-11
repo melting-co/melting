@@ -134,12 +134,38 @@ app = FastAPI(
 # First added = Last executed (innermost layer, closest to routes)
 #
 # Execution flow (request → response):
-# 1. CORS (outermost) - handles preflight, adds CORS headers
-# 2. JWT Auth - validates token (cheap!), sets request.state.user_id
-# 3. Global Rate Limiting - checks limits, uses user_id for 2x multiplier
-# 4. Request Logging (innermost) - logs authenticated requests with user info
-# 5. Routes - actual endpoint handlers
+# 1. Request ID (outermost) - generates unique ID, sets context
+# 2. CORS - handles preflight, adds CORS headers
+# 3. JWT Auth - validates token (cheap!), sets request.state.user_id
+# 4. Global Rate Limiting - checks limits, uses user_id for 2x multiplier
+# 5. Request Logging (innermost) - logs authenticated requests with user+request info
+# 6. Routes - actual endpoint handlers
 # ============================================================================
+
+# ============================================================================
+# REQUEST ID MIDDLEWARE
+# ============================================================================
+class RequestIDMiddleware(BaseHTTPMiddleware):
+    """Middleware to generate and track request IDs for correlation"""
+
+    async def dispatch(self, request: Request, call_next):
+        import uuid
+        from melting.core.auth.user_context import set_request_id
+
+        # Generate unique request ID
+        request_id = str(uuid.uuid4())
+
+        # Store in context for logging
+        set_request_id(request_id)
+
+        # Execute request
+        response = await call_next(request)
+
+        # Add to response headers for client-side correlation
+        response.headers["X-Request-ID"] = request_id
+
+        return response
+
 
 # ============================================================================
 # REQUEST LOGGING MIDDLEWARE
@@ -180,20 +206,20 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 # Add middleware in REVERSE order of desired execution
 # (Last added = First executed)
 
-# 4. Request Logging - innermost, runs fourth, logs authenticated requests
+# 5. Request Logging - innermost, runs fifth, logs authenticated requests
 app.add_middleware(RequestLoggingMiddleware)
 
-# 3. Global Rate Limiting - runs third, uses user_id set by auth for 2x multiplier
+# 4. Global Rate Limiting - runs fourth, uses user_id set by auth for 2x multiplier
 from melting.api.rate_limiter import GlobalRateLimitMiddleware
 
 app.add_middleware(GlobalRateLimitMiddleware)
 
-# 2. JWT Authentication - runs second, validates token and sets request.state.user_id
+# 3. JWT Authentication - runs third, validates token and sets request.state.user_id
 from melting.core.auth.auth_middleware import JWTAuthMiddleware
 
 app.add_middleware(JWTAuthMiddleware)
 
-# 1. CORS - outermost, runs first, handles preflight requests
+# 2. CORS - runs second, handles preflight requests
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -205,6 +231,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 1. Request ID - outermost, runs first, generates unique ID for correlation
+app.add_middleware(RequestIDMiddleware)
 
 
 # ============================================================================
