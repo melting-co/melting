@@ -30,6 +30,9 @@ sqlglot>=27.0.0  # SQL parsing and transformation
 celery[sqlalchemy]>=5.3.0  # Celery with SQLAlchemy support for PostgreSQL broker
 kombu>=5.3.0  # Required by Celery
 
+# Task Scheduling
+apscheduler>=3.10.0  # Daily intelligence pipeline scheduling
+
 # File System Dependencies
 aiopath>=0.6.0
 

@@ -1,15 +1,15 @@
 """
 Job Board Discovery Utility
 
-Discovers job board URLs using multi-tier strategy:
-1. Try pattern-based URL matching with HTTP validation (fast, free)
-2. Fallback to OpenAI web search (slow, expensive)
+Discovers job board URLs using pattern-based URL matching with HTTP validation.
+Supports Greenhouse, Lever, and Ashby job boards.
 
 This is a UTILITY (not a manager) because it's a helper function
 used by company_manager, not a business logic orchestrator itself.
 """
+import asyncio
 import re
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import httpx
 
@@ -150,15 +150,35 @@ async def _validate_url_and_content(
         return False
 
 
+async def _validate_url_with_metadata(
+    url: str,
+    board_type: str,
+    slug_index: int
+) -> Tuple[str, str, int, bool]:
+    """
+    Validate URL and return metadata for result processing.
+
+    Args:
+        url: URL to validate
+        board_type: Type of job board
+        slug_index: Index of slug (for prioritization)
+
+    Returns:
+        Tuple of (board_type, url, slug_index, is_valid)
+    """
+    is_valid = await _validate_url_and_content(url, board_type)
+    return (board_type, url, slug_index, is_valid)
+
+
 async def _discover_job_boards_by_pattern(company_name: str) -> Dict[str, Optional[str]]:
     """
-    Discover job board URLs using pattern matching.
+    Discover job board URLs using pattern matching with parallel validation.
 
     Strategy:
     1. Generate possible company slugs
-    2. Try each slug with common job board patterns
-    3. Validate URLs exist and have job listings (single GET request)
-    4. Return first valid URL for each board type
+    2. Build all possible URLs for all board types
+    3. Validate all URLs in parallel
+    4. Return first valid URL for each board type (prioritized by slug order)
 
     Args:
         company_name: Company name
@@ -194,29 +214,41 @@ async def _discover_job_boards_by_pattern(company_name: str) -> Dict[str, Option
         ]
     }
 
-    # Try each board type
+    # Build all validation tasks
+    tasks = []
     for board_type, url_patterns in patterns.items():
-        found = False
-
-        # Try each slug until we find a valid URL
-        for slug in slugs:
-            if found:
-                break
-
-            # Try each pattern for this board
+        for slug_index, slug in enumerate(slugs):
             for pattern in url_patterns:
                 url = pattern.format(slug)
+                tasks.append(_validate_url_with_metadata(url, board_type, slug_index))
 
-                # Validate URL and content
-                is_valid = await _validate_url_and_content(url, board_type)
+    # Run all validations in parallel
+    validation_results = await asyncio.gather(*tasks, return_exceptions=True)
 
-                if is_valid:
-                    app_logger.info(f"Pattern match found for {company_name}: {url}")
-                    result[f'{board_type}_url'] = url
-                    found = True
-                    break
+    # Process results - pick first valid URL for each board type (by slug priority)
+    # Group valid results by board type
+    valid_by_board: Dict[str, List[Tuple[str, int]]] = {
+        'greenhouse': [],
+        'lever': [],
+        'ashby': []
+    }
 
-        if not found:
+    for res in validation_results:
+        if isinstance(res, Exception):
+            continue
+        board_type, url, slug_index, is_valid = res
+        if is_valid:
+            valid_by_board[board_type].append((url, slug_index))
+
+    # Select best URL for each board (lowest slug_index = highest priority)
+    for board_type, valid_urls in valid_by_board.items():
+        if valid_urls:
+            # Sort by slug_index to prefer earlier slugs
+            valid_urls.sort(key=lambda x: x[1])
+            best_url = valid_urls[0][0]
+            result[f'{board_type}_url'] = best_url
+            app_logger.info(f"Pattern match found for {company_name}: {best_url}")
+        else:
             app_logger.debug(f"No {board_type} URL found via pattern matching for {company_name}")
 
     return result
@@ -228,11 +260,10 @@ async def _persist_job_board_urls(company_id: str, urls: Dict[str, Optional[str]
 
     Args:
         company_id: Company ID
-        urls: Dict with URL keys (greenhouse_url, lever_url, etc.)
+        urls: Dict with URL keys (greenhouse_url, lever_url, ashby_url)
     """
     from melting.core.dao.companies_dao import companies_dao
 
-    # Map from discovery result keys to database keys
     job_board_urls = {}
     if urls.get("greenhouse_url"):
         job_board_urls["greenhouse"] = urls["greenhouse_url"]
@@ -240,8 +271,6 @@ async def _persist_job_board_urls(company_id: str, urls: Dict[str, Optional[str]
         job_board_urls["lever"] = urls["lever_url"]
     if urls.get("ashby_url"):
         job_board_urls["ashby"] = urls["ashby_url"]
-    if urls.get("careers_page_url"):
-        job_board_urls["careers_page"] = urls["careers_page_url"]
 
     if job_board_urls:
         await companies_dao.update_job_board_urls(company_id, job_board_urls)
@@ -251,22 +280,16 @@ async def _persist_job_board_urls(company_id: str, urls: Dict[str, Optional[str]
 async def discover_job_boards(
     company_name: str,
     company_id: str,
-    company_website: Optional[str] = None,
-    use_openai_fallback: bool = True
 ) -> Dict[str, any]:
     """
-    Discover job board URLs and persist to database.
+    Discover job board URLs using pattern matching and persist to database.
 
-    Strategy:
-    1. Try pattern-based matching with HTTP validation (fast, free)
-    2. If no results, fallback to OpenAI web search (slow, expensive)
-    3. Persist discovered URLs to company record
+    Uses pattern-based matching with HTTP validation to find Greenhouse,
+    Lever, and Ashby job board URLs.
 
     Args:
         company_name: Company name
         company_id: Company ID - discovered URLs will be persisted to this company
-        company_website: Optional company website (helps OpenAI search)
-        use_openai_fallback: If True, use OpenAI if pattern matching fails
 
     Returns:
         {
@@ -274,18 +297,13 @@ async def discover_job_boards(
                 "greenhouse_url": str or None,
                 "lever_url": str or None,
                 "ashby_url": str or None,
-                "careers_page_url": str or None
             },
-            "source": "pattern_matching|openai|none",
-            "api_calls_made": {
-                "openai": True/False
-            }
+            "source": "pattern_matching|none",
         }
 
     Raises:
         ValidationException: If company_name or company_id is invalid
     """
-    # Validate input
     if not company_name or not company_name.strip():
         raise ValidationException("Company name cannot be empty")
 
@@ -295,78 +313,30 @@ async def discover_job_boards(
     if not company_id or not company_id.strip():
         raise ValidationException("Company ID is required")
 
-    # Normalize company name
     company_name = company_name.strip()
-
-    # Validate company_website if provided
-    if company_website:
-        company_website = company_website.strip()
-        # Basic URL validation - should start with http:// or https://
-        if not company_website.startswith(('http://', 'https://')):
-            raise ValidationException(
-                f"Invalid company website URL format: {company_website}. "
-                "URL must start with http:// or https://"
-            )
 
     result = {
         "urls": {
             "greenhouse_url": None,
             "lever_url": None,
             "ashby_url": None,
-            "careers_page_url": None
         },
         "source": None,
-        "api_calls_made": {
-            "openai": False
-        }
     }
 
-    # Step 1: Try pattern matching (fast, free)
+    # Try pattern matching (fast, free)
     pattern_results = await _discover_job_boards_by_pattern(company_name)
 
-    # Check if we found at least one job board
     found_any = any(pattern_results.values())
 
     if found_any:
         app_logger.info(f"Pattern matching succeeded for {company_name}")
         result["urls"].update(pattern_results)
         result["source"] = "pattern_matching"
-
-        # Persist discovered URLs
         await _persist_job_board_urls(company_id, result["urls"])
-
         return result
 
-    # Step 2: Fallback to OpenAI (slow, expensive)
-    if use_openai_fallback:
-        app_logger.info(f"Pattern matching failed for {company_name}, falling back to OpenAI")
-
-        try:
-            from melting.connectors.openai_client import openai_client
-
-            openai_results = await openai_client.discover_job_boards(
-                company_name=company_name,
-                company_website=company_website
-            )
-            result["api_calls_made"]["openai"] = True
-
-            # OpenAI returns different key names, so map them
-            result["urls"]["greenhouse_url"] = openai_results.get("greenhouse_url")
-            result["urls"]["lever_url"] = openai_results.get("lever_url")
-            result["urls"]["ashby_url"] = openai_results.get("ashby_url")
-            result["urls"]["careers_page_url"] = openai_results.get("careers_page_url")
-            result["source"] = "openai"
-
-            # Persist discovered URLs
-            await _persist_job_board_urls(company_id, result["urls"])
-
-            app_logger.info(f"OpenAI discovery succeeded for {company_name}")
-            return result
-
-        except Exception as e:
-            app_logger.error(f"OpenAI discovery failed for {company_name}: {e}")
-
-    # Step 3: No results found
-    app_logger.warning(f"Could not discover job boards for {company_name} using any method")
+    # No results found
+    app_logger.debug(f"No job boards found for {company_name} via pattern matching")
     result["source"] = "none"
     return result

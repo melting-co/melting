@@ -7,9 +7,10 @@ import { DashboardPage } from '@/pages/DashboardPage';
 import { CompanyExpertPage } from '@/pages/CompanyExpertPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { AdminPage } from '@/pages/AdminPage';
+import { ReportsPage } from '@/pages/ReportsPage';
 import { Spinner } from '@/components/ui/spinner';
 
-type ActiveTab = 'dashboard' | 'company-expert' | 'settings' | 'admin';
+type ActiveTab = 'dashboard' | 'company-expert' | 'settings' | 'admin' | 'reports';
 
 const STORAGE_KEY = 'melting_nav_state';
 
@@ -74,7 +75,7 @@ function AppContent() {
     setNavState({ activeTab: 'dashboard', selectedCompanyId: null });
   }, []);
 
-  const handleNavigate = useCallback((tab: 'dashboard' | 'settings' | 'admin') => {
+  const handleNavigate = useCallback((tab: 'dashboard' | 'settings' | 'admin' | 'reports') => {
     setNavState({ activeTab: tab, selectedCompanyId: null });
   }, []);
 
@@ -111,6 +112,10 @@ function AppContent() {
 
   if (navState.activeTab === 'admin' && isAdmin) {
     return <AdminPage onNavigate={handleNavigate} activeTab="admin" />;
+  }
+
+  if (navState.activeTab === 'reports') {
+    return <ReportsPage onNavigate={handleNavigate} activeTab="reports" isAdmin={isAdmin} />;
   }
 
   return (

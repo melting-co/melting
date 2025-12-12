@@ -15,6 +15,7 @@ lessons/
 conversations/
 backups/
 .playwright-mcp/
+tessl.json
 .mypy_cache/
 .playwright-mcp/
 frontend/build/

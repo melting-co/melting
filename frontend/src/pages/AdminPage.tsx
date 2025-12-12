@@ -1,26 +1,50 @@
 import { useEffect, useState } from 'react';
+import { Play } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
 import { useAdminUsers } from '@/hooks/useAdminUsers';
+import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useToast } from '@/contexts/ToastContext';
 import { AdminUsageSection } from '@/components/admin/AdminUsageSection';
+import { API_ENDPOINTS } from '@/lib/constants';
 import type { AdminUser } from '@/types/admin';
 
 interface AdminPageProps {
-  onNavigate: (tab: 'dashboard' | 'settings' | 'admin') => void;
-  activeTab: 'dashboard' | 'settings' | 'admin';
+  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports') => void;
+  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports';
 }
 
 export function AdminPage({ onNavigate, activeTab }: AdminPageProps) {
   const { users, loading, error, fetchUsers, updateUser, deleteUser, resetPassword } =
     useAdminUsers();
+  const authenticatedFetch = useAuthenticatedFetch();
   const { toast } = useToast();
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [pipelineRunning, setPipelineRunning] = useState(false);
 
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
+
+  const handleRunDailyIntelligence = async () => {
+    setPipelineRunning(true);
+    try {
+      const response = await authenticatedFetch(API_ENDPOINTS.ADMIN.RUN_DAILY_INTELLIGENCE, {
+        method: 'POST',
+      });
+      const data = await response.json();
+      if (data.status === 'success') {
+        toast({ title: 'Running daily intelligence task', variant: 'success' });
+      } else {
+        toast({ title: data.message || 'Pipeline failed', variant: 'error' });
+      }
+    } catch (err) {
+      toast({ title: 'Failed to run pipeline', variant: 'error' });
+    } finally {
+      setPipelineRunning(false);
+    }
+  };
 
   const handleToggleActive = async (user: AdminUser) => {
     setActionLoading(user.id);
@@ -110,9 +134,28 @@ export function AdminPage({ onNavigate, activeTab }: AdminPageProps) {
       <Header onNavigate={onNavigate} activeTab={activeTab} isAdmin={true} />
 
       <main className="container mx-auto px-4 py-8 max-w-6xl">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-foreground">Admin Dashboard</h1>
-          <p className="text-muted-foreground">Manage users and system settings</p>
+        <div className="mb-8 flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Admin Dashboard</h1>
+            <p className="text-muted-foreground">Manage users and system settings</p>
+          </div>
+          <Button
+            onClick={handleRunDailyIntelligence}
+            disabled={pipelineRunning}
+            className="gap-2"
+          >
+            {pipelineRunning ? (
+              <>
+                <Spinner size="sm" />
+                Running Pipeline...
+              </>
+            ) : (
+              <>
+                <Play className="h-4 w-4" />
+                Run Daily Intelligence
+              </>
+            )}
+          </Button>
         </div>
 
         <div className="mb-8">

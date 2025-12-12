@@ -123,6 +123,9 @@
     },
     "tessl/npm-react": {
       "version": "19.2.0"
+    },
+    "tessl/pypi-playwright": {
+      "version": "1.55.0"
     }
   }
 }

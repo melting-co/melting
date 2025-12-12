@@ -10,11 +10,11 @@ Features:
 - Support for .env file configuration
 """
 
-import os
-import sys
-import subprocess
 import glob
+import os
 import re
+import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -128,7 +128,7 @@ class MigrationRunner:
                         self.log('DEBUG', f"SQL: {line}")
 
         if result.returncode != 0:
-            self.log('ERROR', f"SQL file execution failed")
+            self.log('ERROR', "SQL file execution failed")
             return False
         return True
 

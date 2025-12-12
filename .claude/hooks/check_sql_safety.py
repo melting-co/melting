@@ -20,7 +20,6 @@ import json
 import re
 import sys
 
-
 SQL_KEYWORDS = [
     'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'FROM', 'WHERE',
     'JOIN', 'CREATE', 'DROP', 'ALTER', 'TRUNCATE', 'INTO',

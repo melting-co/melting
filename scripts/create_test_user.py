@@ -2,7 +2,6 @@
 Create a test user for development and testing
 """
 import asyncio
-import os
 import sys
 from pathlib import Path
 
@@ -17,8 +16,9 @@ load_dotenv()
 
 async def create_test_user():
     """Create a test user with username 'test' and password 'test123'"""
-    from melting.core.auth.auth_utils import generate_password_hash
     from melting.core.dao.system.users_dao import UsersDAO
+
+    from melting.core.auth.auth_utils import generate_password_hash
 
     users_dao = UsersDAO()
 
@@ -38,13 +38,13 @@ async def create_test_user():
     }
 
     user = await users_dao.create(user_data)
-    print(f"✅ Test user created successfully!")
+    print("✅ Test user created successfully!")
     print(f"   User ID: {user['id']}")
     print(f"   Username: {user['username']}")
     print(f"   Email: {user['email']}")
-    print(f"\n   Login credentials:")
-    print(f"   Username: test")
-    print(f"   Password: test123")
+    print("\n   Login credentials:")
+    print("   Username: test")
+    print("   Password: test123")
 
     return user
 

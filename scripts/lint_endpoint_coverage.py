@@ -36,6 +36,8 @@ def extract_frontend_endpoints(constants_file: Path) -> set:
         endpoint = match.group(1)
         # Convert ${...} to {id} for comparison
         endpoint = re.sub(r'\$\{[^}]+\}', '{id}', endpoint)
+        # Strip query parameters (FastAPI handles these separately from path)
+        endpoint = endpoint.split('?')[0]
         endpoint = endpoint.rstrip('/')
         endpoints.add(endpoint)
 
@@ -181,7 +183,7 @@ def main():
         for warning in warnings:
             print(warning)
 
-        print(f"\nSummary:")
+        print("\nSummary:")
         print(f"  Frontend endpoints: {len(frontend_endpoints)}")
         print(f"  Backend endpoints: {len(backend_endpoints)}")
         print(f"  Matched: {len(frontend_endpoints & backend_endpoints)}")

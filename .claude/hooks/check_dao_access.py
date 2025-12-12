@@ -9,11 +9,9 @@ Exit codes:
 - 0: No violations found, allow the edit
 - 2: Violations found, block the edit with feedback
 """
-import ast
 import json
 import re
 import sys
-
 
 # Paths where DAO imports are NOT allowed
 RESTRICTED_PATH_PATTERNS = [

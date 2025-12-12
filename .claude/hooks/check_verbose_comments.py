@@ -15,7 +15,6 @@ import json
 import re
 import sys
 
-
 # Patterns for verbose comments
 VERBOSE_COMMENT_PATTERNS = [
     (r'#\s*This\s+(function|method|class|module|variable|code)\s',

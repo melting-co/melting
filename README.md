@@ -43,7 +43,9 @@ src/melting/
 │   ├── servers/           # FastAPI application
 │   └── rate_limiter.py    # Rate limiting middleware
 ├── connectors/            # External API clients (Apollo, OpenAI, Gmail, ATS platforms)
-└── agents/                # LangChain agents & tools
+├── agents/                # LangChain agents & tools
+├── scrapers/              # External source scrapers (startups.gallery, etc.)
+└── tasks/                 # Scheduled background tasks (daily intelligence pipeline)
 ```
 
 ### Key API Modules
@@ -61,6 +63,7 @@ src/melting/
 | `gmail` | `/api/gmail/*` | Gmail OAuth and operations |
 | `users` | `/api/users/*` | User profile, settings, usage stats |
 | `admin` | `/api/admin/*` | Platform admin, user management |
+| `reports` | `/api/reports/*` | Daily intelligence reports |
 
 ## Documentation
 
@@ -96,6 +99,19 @@ Uses **separate test database** (`melting_test`) - never touches dev data.
 | **GCS** | Resume storage | Google Cloud credentials |
 
 Job board integrations: **Greenhouse**, **Lever**, **Ashby** (no API keys needed).
+
+## Daily Intelligence Pipeline
+
+Automated company discovery system that runs daily:
+
+1. **Scrape** (6:00 AM) - Scrapes external sources (startups.gallery news/jobs) for companies with recent funding or hiring activity
+2. **Queue** - Deduplicates by domain, matches with Apollo, queues for enrichment
+3. **Enrich** (6:30 AM) - Creates/updates companies in DB, enriches via Apollo, discovers jobs from career pages
+4. **Report** - Generates daily reports viewable in the Reports page
+
+**Manual trigger**: Admins can run the pipeline on-demand via `/api/admin/scheduler/run-daily-intelligence`
+
+**Adding new sources**: Implement `BaseScraper` in `scrapers/`, add to `scrape_and_queue.py`
 
 ## Architecture Principles
 
