@@ -12,8 +12,8 @@ import type { Company } from '@/types/company';
 
 interface DashboardPageProps {
   onCompanyClick: (companyId: string) => void;
-  onNavigate: (tab: 'dashboard' | 'settings' | 'admin') => void;
-  activeTab: 'dashboard' | 'settings' | 'admin';
+  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports') => void;
+  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports';
   isAdmin?: boolean;
 }
 

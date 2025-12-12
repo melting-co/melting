@@ -15,7 +15,6 @@ import ast
 import json
 import sys
 
-
 # File path patterns excluded from specific rules
 FILE_EXCLUSIONS = {
     "isinstance_hasattr": [

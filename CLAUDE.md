@@ -509,6 +509,9 @@ src/melting/
 │   │   ├── dashboard_dao.py
 │   │   ├── agent_conversations_dao.py
 │   │   ├── user_relations_dao.py
+│   │   ├── daily_intelligence_dao.py  # Daily intelligence reports
+│   │   ├── enrichment_queue_dao.py    # Company enrichment queue
+│   │   ├── scraper_state_dao.py       # Scraper run state tracking
 │   │   └── models.py
 │   │
 │   ├── infrastructure/        # Cross-cutting technical concerns
@@ -533,7 +536,8 @@ src/melting/
 │   │ # Domain managers (not in subdirectories)
 │   ├── dashboard_manager.py   # Dashboard aggregations
 │   ├── document_manager.py    # Resume/document handling
-│   └── admin_manager.py       # Admin operations & platform usage stats
+│   ├── admin_manager.py       # Admin operations & platform usage stats
+│   └── reporter_manager.py    # Daily intelligence reports
 │
 ├── agents/                    # LangChain AI agents
 │   ├── agent_base.py          # Base agent class
@@ -565,12 +569,30 @@ src/melting/
 │   │   ├── dashboard.py       # Dashboard data
 │   │   ├── gmail.py           # Gmail OAuth & operations
 │   │   ├── company_expert.py  # AI agent endpoints
+│   │   ├── reports.py         # Daily intelligence reports
+│   │   ├── scheduler.py       # Admin scheduler controls
 │   │   └── frontend.py        # Frontend support
 │   │
 │   ├── servers/
 │   │   └── main.py            # FastAPI application
 │   │
 │   └── rate_limiter.py        # API rate limiting middleware
+│
+├── scrapers/                  # External source scrapers
+│   ├── base_scraper.py        # Abstract base class for scrapers
+│   ├── startups_gallery/      # startups.gallery scraper
+│   │   ├── scraper.py         # Main scraper implementation
+│   │   └── helpers.py         # Slug matching, domain extraction
+│   └── utils/                 # Scraper utilities
+│       ├── playwright_browser.py  # Browser lifecycle management
+│       ├── page_extractor.py      # Content extraction from pages
+│       └── pagination_helpers.py  # Pagination handling
+│
+├── tasks/                     # Scheduled background tasks
+│   ├── scheduler.py           # APScheduler setup and job definitions
+│   └── daily_intelligence/    # Daily intelligence pipeline
+│       ├── scrape_and_queue.py       # Scrape sources, dedupe, queue companies
+│       └── process_enrichment_queue.py  # Enrich companies, discover jobs
 │
 └── __init__.py
 ```
@@ -580,6 +602,8 @@ src/melting/
 - **Domain Managers**: Some in subdirectories (`jobs/`, `companies/`, `contacts/`, `messages/`, `templates/`, `users/`), others at `core/` root
 - **Agents**: LangChain agents in `agents/` with tools and conversation management
 - **External Clients**: Job board and API clients are in `connectors/`
+- **Scrapers**: External source scrapers in `scrapers/` (inherit from `BaseScraper`)
+- **Tasks**: Scheduled background jobs in `tasks/` (uses APScheduler, runs within FastAPI lifespan)
 - **Infrastructure vs Utils vs Helpers**:
   - `infrastructure/` = Technical plumbing (DB, logging, pooling)
   - `utils/` = Pure functions (no I/O, stateless)

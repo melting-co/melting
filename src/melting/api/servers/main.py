@@ -80,8 +80,11 @@ async def lifespan(app: FastAPI):
         await startup_database()
         app_logger.info("✅ Database connection pool initialized")
 
-        # Add more startup tasks here as needed
-        # Example: Initialize caches, start background tasks, etc.
+        # Start task scheduler
+        from melting.tasks.scheduler import start_scheduler
+        app_logger.info("Starting task scheduler...")
+        await start_scheduler()
+        app_logger.info("✅ Task scheduler started")
 
         app_logger.info("=" * 80)
         app_logger.info("✅ Server ready at http://localhost:8000")
@@ -102,13 +105,16 @@ async def lifespan(app: FastAPI):
         app_logger.info("👋 Shutting down Melting.io server...")
         app_logger.info("=" * 80)
 
+        # Stop task scheduler
+        from melting.tasks.scheduler import stop_scheduler
+        app_logger.info("Stopping task scheduler...")
+        await stop_scheduler()
+        app_logger.info("✅ Task scheduler stopped")
+
         # Close database pool
         app_logger.info("Closing database connection pool...")
         await shutdown_database()
         app_logger.info("✅ Database connection pool closed")
-
-        # Add more shutdown tasks here as needed
-        # Example: Stop background tasks, flush caches, etc.
 
         app_logger.info("=" * 80)
         app_logger.info("✅ Shutdown complete")
@@ -424,6 +430,8 @@ from melting.api.routes import (
     gmail,
     jobs,
     messages,
+    reports,
+    scheduler,
     templates,
     users,
 )
@@ -440,6 +448,8 @@ app.include_router(company_expert.router)  # Prefix already in router definition
 app.include_router(messages.router)  # Prefix already in router definition
 app.include_router(templates.router)  # Prefix already in router definition
 app.include_router(dashboard.router)  # Prefix already in router definition
+app.include_router(reports.router)  # Prefix already in router definition
+app.include_router(scheduler.router)  # Prefix already in router definition
 app.include_router(frontend.router)  # Serve frontend index.html at /
 
 # Mount static files LAST (after all API routes)

@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.19.0
--- Last Updated: 2025-12-05
+-- Schema Version: v0.20.0
+-- Last Updated: 2025-12-11
 --
 -- Version History:
+-- v0.20.0 - Add daily intelligence pipeline tables (enrichment_queue, scraper_state, daily_intelligence_reports)
 -- v0.19.0 - Add applications table for waitlist/invite system and temp_password_expires_at to users
 -- v0.18.0 - Add user templates support with user_id, updated_at columns and preferences table
 -- v0.17.0 - Add unified api_usage table for all external API tracking
@@ -819,12 +820,110 @@ CREATE INDEX idx_celery_taskmeta_task_id ON celery_taskmeta(task_id);
 CREATE INDEX idx_celery_tasksetmeta_taskset_id ON celery_tasksetmeta(taskset_id);
 
 -- ============================================
+-- DAILY INTELLIGENCE PIPELINE
+-- ============================================
+
+-- Enrichment queue: Companies discovered from external sources to be enriched
+CREATE TABLE enrichment_queue (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    -- Company info
+    company_name VARCHAR(255) NOT NULL,
+    company_domain VARCHAR(255),
+    profile_url VARCHAR(500),
+
+    -- Source metadata
+    sources TEXT[],  -- ['startups_gallery_news', 'startups_gallery_jobs', 'techcrunch']
+    source_data JSONB DEFAULT '{}',
+
+    -- Processing state
+    status VARCHAR(50) DEFAULT 'pending',  -- pending, processing, completed, failed, skipped
+    retry_count INT DEFAULT 0,
+
+    -- Results
+    company_id UUID REFERENCES companies(id) ON DELETE SET NULL,
+    jobs_found INT,
+    error_message TEXT,
+
+    -- Timestamps
+    created_at TIMESTAMP DEFAULT NOW(),
+    started_at TIMESTAMP,
+    completed_at TIMESTAMP
+);
+
+-- Indexes for enrichment_queue
+CREATE INDEX idx_enrichment_queue_status ON enrichment_queue(status);
+CREATE INDEX idx_enrichment_queue_domain ON enrichment_queue(company_domain);
+CREATE INDEX idx_enrichment_queue_created_at ON enrichment_queue(created_at DESC);
+CREATE INDEX idx_enrichment_queue_status_created ON enrichment_queue(status, created_at);
+
+-- Unique index to prevent duplicate companies on the same day (expression-based)
+CREATE UNIQUE INDEX idx_enrichment_queue_domain_date ON enrichment_queue(company_domain, (created_at::date))
+    WHERE company_domain IS NOT NULL;
+
+-- Scraper state: Track last successful run time for incremental scraping
+CREATE TABLE scraper_state (
+    scraper_name VARCHAR(100) PRIMARY KEY,
+
+    -- Last successful run
+    last_successful_run_at TIMESTAMP,
+
+    -- Stats from last run
+    items_processed INT DEFAULT 0,
+    items_queued INT DEFAULT 0,
+
+    -- Timestamps
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Insert initial state for startups_gallery scraper
+INSERT INTO scraper_state (scraper_name, last_successful_run_at, items_processed)
+VALUES ('startups_gallery', NOW() - INTERVAL '1 day', 0);
+
+-- Daily intelligence reports: Daily summary for dashboard
+CREATE TABLE daily_intelligence_reports (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    -- Report metadata
+    report_date DATE NOT NULL UNIQUE,
+
+    -- Stats
+    companies_scraped INT NOT NULL DEFAULT 0,
+    companies_matched INT NOT NULL DEFAULT 0,
+    companies_enriched INT NOT NULL DEFAULT 0,
+    jobs_discovered INT NOT NULL DEFAULT 0,
+
+    -- Data
+    companies JSONB DEFAULT '[]',
+
+    -- Timestamps
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Indexes for daily_intelligence_reports
+CREATE INDEX idx_daily_intelligence_reports_date ON daily_intelligence_reports(report_date DESC);
+
+-- Update trigger for scraper_state
+CREATE TRIGGER update_scraper_state_updated_at
+    BEFORE UPDATE ON scraper_state
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- Update trigger for daily_intelligence_reports
+CREATE TRIGGER update_daily_intelligence_reports_updated_at
+    BEFORE UPDATE ON daily_intelligence_reports
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- ============================================
 -- SCHEMA VERSION REGISTRATION
 -- ============================================
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.19.0', 'Add applications table for waitlist/invite system and temp_password_expires_at to users')
+VALUES ('v0.20.0', 'Add daily intelligence pipeline tables (enrichment_queue, scraper_state, daily_intelligence_reports)')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -844,5 +943,5 @@ SELECT
     schemaname
 FROM pg_tables
 WHERE schemaname = 'public'
-    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'api_usage', 'notifications', 'applications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'schema_version')
+    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'api_usage', 'notifications', 'applications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'enrichment_queue', 'scraper_state', 'daily_intelligence_reports', 'schema_version')
 ORDER BY tablename;

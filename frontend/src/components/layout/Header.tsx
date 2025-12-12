@@ -1,9 +1,9 @@
-import { LogOut, Settings, Shield } from 'lucide-react';
+import { LogOut, Settings, Shield, FileText } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-type NavigationTab = 'dashboard' | 'settings' | 'admin';
+type NavigationTab = 'dashboard' | 'settings' | 'admin' | 'reports';
 
 interface HeaderProps {
   onNavigate?: (tab: NavigationTab) => void;
@@ -31,6 +31,18 @@ export function Header({ onNavigate, activeTab = 'dashboard', isAdmin = false }:
                 )}
               >
                 Dashboard
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onNavigate('reports')}
+                className={cn(
+                  'text-secondary hover:text-primary',
+                  activeTab === 'reports' && 'bg-elevated text-primary'
+                )}
+              >
+                <FileText className="h-4 w-4 mr-1" />
+                Reports
               </Button>
               <Button
                 variant="ghost"

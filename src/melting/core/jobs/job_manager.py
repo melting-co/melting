@@ -350,7 +350,6 @@ class JobManager:
         discovery_result = await discover_job_boards(
             company_name=company["name"],
             company_id=company_id,
-            company_website=company.get("website")
         )
         urls = discovery_result["urls"]
         job_board_urls = {

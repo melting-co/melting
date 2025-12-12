@@ -60,9 +60,13 @@ export const API_ENDPOINTS = {
     RESET_PASSWORD: (id: string) => `/api/admin/users/${id}/reset-password`,
     USAGE: '/api/admin/usage',
     USAGE_BY_USER: (service: string) => `/api/admin/usage/${service}/by-user`,
+    RUN_DAILY_INTELLIGENCE: '/api/admin/scheduler/run-daily-intelligence',
   },
   USAGE: {
     ME: '/api/users/me/usage',
+  },
+  REPORTS: {
+    DAILY_INTELLIGENCE: (limit: number) => `/api/reports/daily-intelligence?limit=${limit}`,
   },
   TEMPLATES: {
     LIST: '/api/templates',

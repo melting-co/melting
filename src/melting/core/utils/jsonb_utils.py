@@ -87,8 +87,11 @@ def row_to_dict(row: Any) -> Dict[str, Any]:
             result[key] = value.isoformat()
         elif isinstance(value, date):
             result[key] = value.isoformat()
-        elif isinstance(value, str) and value.startswith('{') and value.endswith('}'):
-            # Try to parse as JSON (for JSONB fields)
+        elif isinstance(value, str) and (
+            (value.startswith('{') and value.endswith('}')) or
+            (value.startswith('[') and value.endswith(']'))
+        ):
+            # Try to parse as JSON (for JSONB fields - objects or arrays)
             try:
                 result[key] = json.loads(value)
             except (json.JSONDecodeError, ValueError) as e:
