@@ -17,7 +17,7 @@ from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from melting.core.infrastructure.logging import app_logger
 from melting.scrapers.base_scraper import BaseScraper
-from melting.scrapers.startups_gallery.helpers import (
+from melting.scrapers.startups_gallery.utils import (
     extract_company_name_from_job_text,
     find_company_profile,
     get_company_domain_from_profile,

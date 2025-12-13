@@ -166,7 +166,7 @@ class CompanyManager:
         })
 
         # Enrich with Apollo data
-        enriched = await self._enrich_from_apollo(company.id)
+        enriched = await self.enrich_from_apollo(company.id)
 
         # Store apollo_id if enrichment returned different ID
         if apollo_id and enriched.get("apollo_organization_id") != apollo_id:
@@ -185,7 +185,7 @@ class CompanyManager:
         companies = await companies_dao.list_all(limit=limit, offset=offset)
         return [c.model_dump() for c in companies]
 
-    async def _enrich_from_apollo(self, company_id: str) -> Dict[str, Any]:
+    async def enrich_from_apollo(self, company_id: str) -> Dict[str, Any]:
         """
         Enrich company with Apollo organization data.
 

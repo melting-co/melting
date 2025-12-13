@@ -117,8 +117,7 @@
 | `get_contacts_needing_followup()` | 333 | Validates user_id |
 | `search_apollo_people()` | 346 | Validates user_id, calls external Apollo API |
 | `enrich_contact_from_apollo()` | 394 | Validates inputs, gets company domain, calls Apollo API, transforms response, updates contact with enriched data |
-| `create_contact_from_apollo()` | 498 | Validates inputs, calls Apollo API, transforms response, creates contact via create_contact() |
-| `find_contacts_for_company()` | 594 | Complex orchestration: validates company, checks for fresh contacts, handles concurrency, searches Apollo, bulk creates contacts |
+| `find_contacts_for_company()` | 516 | Complex orchestration: validates company, checks for fresh contacts, handles concurrency, searches Apollo, bulk creates contacts |
 | `enrich_contacts_for_company()` | 736 | Resolves names to IDs, validates inputs, skips already-enriched contacts, enriches each from Apollo |
 | `search_contacts_with_criteria()` | 858 | Logging for audit/debugging |
 

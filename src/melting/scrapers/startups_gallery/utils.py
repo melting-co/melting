@@ -102,44 +102,6 @@ def extract_domain_from_url(url: str) -> Optional[str]:
         return None
 
 
-def domains_match(domain1: str, domain2: str) -> tuple[bool, str]:
-    """
-    Check if two domains match (exact or fuzzy).
-
-    Returns:
-        (match: bool, match_type: str)
-        match_type: 'exact', 'fuzzy', or 'none'
-
-    Examples:
-        'serval.com', 'serval.com' -> (True, 'exact')
-        'serval.com', 'www.serval.com' -> (True, 'exact')
-        'quilt.com', 'quilt.co' -> (True, 'fuzzy')  # Same root
-
-    Args:
-        domain1: First domain
-        domain2: Second domain
-
-    Returns:
-        Tuple of (match_result, match_type)
-    """
-    # Normalize both domains
-    d1 = domain1.replace('www.', '').lower()
-    d2 = domain2.replace('www.', '').lower()
-
-    # Exact match
-    if d1 == d2:
-        return (True, 'exact')
-
-    # Fuzzy match: Same root domain (e.g., quilt.com vs quilt.co)
-    root1 = d1.split('.')[0]
-    root2 = d2.split('.')[0]
-
-    if root1 == root2 and root1:  # Same root, not empty
-        return (True, 'fuzzy')
-
-    return (False, 'none')
-
-
 async def find_company_profile(page: Page, company_name: str) -> Optional[str]:
     """
     Try to find company profile by attempting different slug variations.

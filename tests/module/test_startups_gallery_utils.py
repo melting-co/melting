@@ -1,5 +1,5 @@
 """
-Module tests for startups_gallery scraper helpers.
+Module tests for startups_gallery scraper utils.
 
 Tests async profile lookup and domain extraction with mocked Playwright.
 """
@@ -15,7 +15,7 @@ class TestFindCompanyProfile:
     @pytest.mark.asyncio
     async def test_finds_profile_on_first_slug(self):
         """Returns slug when profile found on first attempt"""
-        from melting.scrapers.startups_gallery.helpers import find_company_profile
+        from melting.scrapers.startups_gallery.utils import find_company_profile
 
         mock_page = AsyncMock()
         mock_response = MagicMock()
@@ -30,7 +30,7 @@ class TestFindCompanyProfile:
     @pytest.mark.asyncio
     async def test_returns_none_when_404(self):
         """Returns None when all slug variations return 404"""
-        from melting.scrapers.startups_gallery.helpers import find_company_profile
+        from melting.scrapers.startups_gallery.utils import find_company_profile
 
         mock_page = AsyncMock()
         mock_response = MagicMock()
@@ -44,7 +44,7 @@ class TestFindCompanyProfile:
     @pytest.mark.asyncio
     async def test_tries_next_slug_on_timeout(self):
         """Continues to next slug variation after timeout"""
-        from melting.scrapers.startups_gallery.helpers import find_company_profile
+        from melting.scrapers.startups_gallery.utils import find_company_profile
 
         mock_page = AsyncMock()
         mock_response_success = MagicMock()
@@ -64,7 +64,7 @@ class TestFindCompanyProfile:
     @pytest.mark.asyncio
     async def test_verifies_visit_website_link(self):
         """Page must have 'Visit Website' link to be valid profile"""
-        from melting.scrapers.startups_gallery.helpers import find_company_profile
+        from melting.scrapers.startups_gallery.utils import find_company_profile
 
         mock_page = AsyncMock()
         mock_response = MagicMock()
@@ -84,7 +84,7 @@ class TestGetCompanyDomainFromProfile:
     @pytest.mark.asyncio
     async def test_extracts_domain_from_profile(self):
         """Extracts domain from Visit Website link"""
-        from melting.scrapers.startups_gallery.helpers import get_company_domain_from_profile
+        from melting.scrapers.startups_gallery.utils import get_company_domain_from_profile
 
         mock_page = AsyncMock()
         mock_page.goto = AsyncMock()
@@ -97,7 +97,7 @@ class TestGetCompanyDomainFromProfile:
     @pytest.mark.asyncio
     async def test_returns_none_when_no_website(self):
         """Returns None when no Visit Website link found"""
-        from melting.scrapers.startups_gallery.helpers import get_company_domain_from_profile
+        from melting.scrapers.startups_gallery.utils import get_company_domain_from_profile
 
         mock_page = AsyncMock()
         mock_page.goto = AsyncMock()
@@ -110,7 +110,7 @@ class TestGetCompanyDomainFromProfile:
     @pytest.mark.asyncio
     async def test_handles_network_error(self):
         """Returns None on network error instead of crashing"""
-        from melting.scrapers.startups_gallery.helpers import get_company_domain_from_profile
+        from melting.scrapers.startups_gallery.utils import get_company_domain_from_profile
 
         mock_page = AsyncMock()
         mock_page.goto = AsyncMock(side_effect=Exception("Network error"))
@@ -122,7 +122,7 @@ class TestGetCompanyDomainFromProfile:
     @pytest.mark.asyncio
     async def test_handles_timeout(self):
         """Returns None on timeout instead of crashing"""
-        from melting.scrapers.startups_gallery.helpers import get_company_domain_from_profile
+        from melting.scrapers.startups_gallery.utils import get_company_domain_from_profile
 
         mock_page = AsyncMock()
         mock_page.goto = AsyncMock(side_effect=PlaywrightTimeoutError("Timeout"))
