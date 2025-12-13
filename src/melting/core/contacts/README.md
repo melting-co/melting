@@ -45,7 +45,6 @@ Handles all contact-related business logic:
   - Bulk creates contacts in database
 - `search_apollo_people(user_id, **filters)` - Search Apollo (FREE)
 - `enrich_contact_from_apollo(contact_id, user_id)` - Enrich single contact (1 credit)
-- `create_contact_from_apollo(apollo_person_id, user_id)` - Create from Apollo (1 credit)
 - `enrich_contacts_for_company(user_id, contact_ids)` - Batch enrich (N credits)
 
 ## contact_tracking_manager.py
