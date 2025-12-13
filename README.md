@@ -111,7 +111,7 @@ Automated company discovery system that runs daily:
 
 **Manual trigger**: Admins can run the pipeline on-demand via `/api/admin/scheduler/run-daily-intelligence`
 
-**Adding new sources**: Implement `BaseScraper` in `scrapers/`, add to `scrape_and_queue.py`
+**Adding new sources**: Create a scraper class in `scrapers/`, add to `scrape_and_queue.py`
 
 ## Architecture Principles
 

@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from melting.scrapers.utils.playwright_browser import PlaywrightBrowser
+from melting.scrapers.infrastructure.playwright_browser import PlaywrightBrowser
 from melting.core.exceptions import SystemOperationException
 
 
@@ -10,7 +10,7 @@ class TestPlaywrightBrowser:
     @pytest.mark.asyncio
     async def test_browser_initialization_and_cleanup(self):
         """Test browser lifecycle with context tracking"""
-        with patch('melting.scrapers.utils.playwright_browser.async_playwright') as mock_playwright:
+        with patch('melting.scrapers.infrastructure.playwright_browser.async_playwright') as mock_playwright:
             # Setup mocks
             mock_browser = AsyncMock()
             mock_browser.version = "1.0.0"
@@ -38,7 +38,7 @@ class TestPlaywrightBrowser:
     @pytest.mark.asyncio
     async def test_new_page_creates_context(self):
         """Test that new_page creates and tracks contexts"""
-        with patch('melting.scrapers.utils.playwright_browser.async_playwright') as mock_playwright:
+        with patch('melting.scrapers.infrastructure.playwright_browser.async_playwright') as mock_playwright:
             # Setup mocks
             mock_page = AsyncMock()
             mock_page.set_default_timeout = MagicMock()
@@ -87,8 +87,8 @@ class TestPlaywrightBrowser:
     @pytest.mark.asyncio
     async def test_rate_limiting(self):
         """Test rate limiting enforces minimum delay"""
-        with patch('melting.scrapers.utils.playwright_browser.async_playwright') as mock_playwright:
-            with patch('melting.scrapers.utils.playwright_browser.asyncio.sleep') as mock_sleep:
+        with patch('melting.scrapers.infrastructure.playwright_browser.async_playwright') as mock_playwright:
+            with patch('melting.scrapers.infrastructure.playwright_browser.asyncio.sleep') as mock_sleep:
                 # Setup mocks
                 mock_browser = AsyncMock()
                 mock_browser.version = "1.0.0"
@@ -115,7 +115,7 @@ class TestPlaywrightBrowser:
     @pytest.mark.asyncio
     async def test_navigate_with_rate_limit_success(self):
         """Test navigate_with_rate_limit with successful navigation"""
-        with patch('melting.scrapers.utils.playwright_browser.async_playwright') as mock_playwright:
+        with patch('melting.scrapers.infrastructure.playwright_browser.async_playwright') as mock_playwright:
             # Setup mocks
             mock_page = AsyncMock()
             mock_page.goto = AsyncMock()
@@ -142,7 +142,7 @@ class TestPlaywrightBrowser:
     @pytest.mark.asyncio
     async def test_navigate_with_rate_limit_failure(self):
         """Test navigate_with_rate_limit raises SystemOperationException on failure"""
-        with patch('melting.scrapers.utils.playwright_browser.async_playwright') as mock_playwright:
+        with patch('melting.scrapers.infrastructure.playwright_browser.async_playwright') as mock_playwright:
             # Setup mocks
             mock_page = AsyncMock()
             mock_page.goto = AsyncMock(side_effect=Exception("Network error"))
@@ -167,7 +167,7 @@ class TestPlaywrightBrowser:
     @pytest.mark.asyncio
     async def test_custom_configuration(self):
         """Test browser with custom configuration"""
-        with patch('melting.scrapers.utils.playwright_browser.async_playwright') as mock_playwright:
+        with patch('melting.scrapers.infrastructure.playwright_browser.async_playwright') as mock_playwright:
             # Setup mocks
             mock_browser = AsyncMock()
             mock_browser.version = "1.0.0"

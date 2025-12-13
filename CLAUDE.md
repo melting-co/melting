@@ -579,11 +579,10 @@ src/melting/
 │   └── rate_limiter.py        # API rate limiting middleware
 │
 ├── scrapers/                  # External source scrapers
-│   ├── base_scraper.py        # Abstract base class for scrapers
 │   ├── startups_gallery/      # startups.gallery scraper
 │   │   ├── scraper.py         # Main scraper implementation
 │   │   └── helpers.py         # Slug matching, domain extraction
-│   └── utils/                 # Scraper utilities
+│   └── infrastructure/        # Scraper infrastructure
 │       ├── playwright_browser.py  # Browser lifecycle management
 │       ├── page_extractor.py      # Content extraction from pages
 │       └── pagination_helpers.py  # Pagination handling
@@ -602,7 +601,7 @@ src/melting/
 - **Domain Managers**: Some in subdirectories (`jobs/`, `companies/`, `contacts/`, `messages/`, `templates/`, `users/`), others at `core/` root
 - **Agents**: LangChain agents in `agents/` with tools and conversation management
 - **External Clients**: Job board and API clients are in `connectors/`
-- **Scrapers**: External source scrapers in `scrapers/` (inherit from `BaseScraper`)
+- **Scrapers**: External source scrapers in `scrapers/`
 - **Tasks**: Scheduled background jobs in `tasks/` (uses APScheduler, runs within FastAPI lifespan)
 - **Infrastructure vs Utils vs Helpers**:
   - `infrastructure/` = Technical plumbing (DB, logging, pooling)

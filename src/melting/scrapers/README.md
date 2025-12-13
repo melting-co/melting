@@ -6,11 +6,10 @@ External source scrapers for the Daily Intelligence Pipeline. Discovers companie
 
 ```
 scrapers/
-├── base_scraper.py              # Abstract base class (template method pattern)
 ├── startups_gallery/            # startups.gallery implementation
 │   ├── scraper.py               # StartupsGalleryScraper
 │   └── helpers.py               # Slug matching, domain extraction
-└── utils/                       # Shared utilities
+└── infrastructure/              # Scraping infrastructure
     ├── playwright_browser.py    # Browser lifecycle management
     ├── page_extractor.py        # Content extraction from pages
     └── pagination_helpers.py    # Load more / infinite scroll handling
@@ -24,77 +23,56 @@ scrapers/
 
 ## Creating a New Scraper
 
-### 1. Implement BaseScraper
+Use `StartupsGalleryScraper` as a template. Each scraper needs:
+
+1. **A `run_incremental_scrape()` method** that:
+   - Gets cutoff time from `scraper_state_dao`
+   - Scrapes items newer than cutoff
+   - Updates `scraper_state_dao` with results
+   - Returns list of items with domains
+
+2. **Register in pipeline** - Add to `tasks/daily_intelligence/scrape_and_queue.py`
+
+Example structure:
 
 ```python
-from datetime import datetime
-from typing import Any, Dict, List
+from melting.core.dao.scraper_state_dao import scraper_state_dao
+from melting.core.infrastructure.logging import app_logger
+from melting.scrapers.infrastructure.playwright_browser import PlaywrightBrowser
 
-from melting.scrapers.base_scraper import BaseScraper
+SCRAPER_NAME = "my_source"
 
 
-class MySourceScraper(BaseScraper):
-    """Scraper for mysource.com"""
+class MySourceScraper:
+    async def run_incremental_scrape(self):
+        app_logger.info(f"[{SCRAPER_NAME}] Starting incremental scrape")
 
-    @property
-    def scraper_name(self) -> str:
-        return "my_source"  # Unique identifier for scraper_state table
+        cutoff_time = await scraper_state_dao.get_cutoff_time(
+            SCRAPER_NAME, default_hours_ago=24
+        )
 
-    async def scrape_items(self, cutoff_time: datetime) -> List[Dict[str, Any]]:
-        """
-        Scrape items newer than cutoff_time.
+        # Your scraping logic here
+        async with PlaywrightBrowser(headless=True) as browser:
+            page = await browser.new_page()
+            items = await self._scrape(page, cutoff_time)
 
-        Returns:
-            List of dicts with required fields:
-            - name: Company name
-            - domain: Company domain (e.g., 'stripe.com')
-            - source: Source identifier (e.g., 'my_source_funding')
-            - event_date: datetime of the event
-
-            Optional fields:
-            - funding_amount, funding_round, etc.
-        """
-        items = []
-
-        # Your scraping logic here...
-        # Use PlaywrightBrowser for browser automation
-        # Filter by cutoff_time
-        # Extract domains while browser is open
+        await scraper_state_dao.update_last_run(
+            scraper_name=SCRAPER_NAME,
+            items_processed=len(items),
+            items_queued=len(items)
+        )
 
         return items
 ```
 
-### 2. Register in Pipeline
-
-Add your scraper to `tasks/daily_intelligence/scrape_and_queue.py`:
-
-```python
-from melting.scrapers.my_source.scraper import MySourceScraper
-
-# In main():
-scrapers = [
-    StartupsGalleryScraper(),
-    MySourceScraper(),  # Add here
-]
-```
-
-### 3. Initialize Scraper State (Optional)
-
-For first run, the scraper will look back 24 hours by default. To customize, add to migration:
-
-```sql
-INSERT INTO scraper_state (scraper_name, last_successful_run_at)
-VALUES ('my_source', NOW() - INTERVAL '7 days');
-```
-
-## Utilities
+## Infrastructure
 
 ### PlaywrightBrowser
 
 Async context manager for browser lifecycle with rate limiting:
 
 ```python
-from melting.scrapers.utils.playwright_browser import PlaywrightBrowser
+from melting.scrapers.infrastructure.playwright_browser import PlaywrightBrowser
 
 async with PlaywrightBrowser(headless=True) as browser:
     page = await browser.new_page()
@@ -113,7 +91,7 @@ Features:
 Extract structured content from pages:
 
 ```python
-from melting.scrapers.utils.page_extractor import extract_page_content
+from melting.scrapers.infrastructure.page_extractor import extract_page_content
 
 content = await extract_page_content(page, include_links=True)
 # Returns: {"url": "...", "title": "...", "text": "...", "links": [...]}
@@ -124,7 +102,7 @@ content = await extract_page_content(page, include_links=True)
 Handle "Load More" buttons and infinite scroll:
 
 ```python
-from melting.scrapers.utils.pagination_helpers import paginate_with_button
+from melting.scrapers.infrastructure.pagination_helpers import paginate_with_button
 
 await paginate_with_button(page, 'text=Load More', max_pages=5)
 ```
