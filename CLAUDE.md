@@ -200,6 +200,31 @@ When you add a new feature requiring schema changes, you MUST update BOTH files:
 - When looking at issues found during UI testing, check logs/server.log for frontend-related issues
 - When running tests, logs/test_server.log is written to the logs directory
 
+### Logging Conventions
+
+**Always use `app_logger` - never create your own logger with `setup_logger`:**
+```python
+# CORRECT - use the singleton app_logger
+from melting.core.infrastructure.logging import app_logger
+
+app_logger.info("Resume uploaded for user X")
+
+# WRONG - don't create your own logger
+from melting.core.infrastructure.logging import setup_logger
+logger = setup_logger(__name__)  # Don't do this!
+```
+
+**Log at the right layer:**
+- **Connectors**: Log I/O operations (uploads, deletes, API calls)
+- **Managers**: Log business operations with user context
+- **Don't duplicate**: If a manager calls a connector, don't log the same action in both places
+
+**Example - good logging:**
+```
+Uploaded blob to GCS: users/.../resume.pdf    # Connector: what I/O happened
+Resume uploaded for user abc123               # Manager: business context
+```
+
 ---
 
 ## Security: Exception Handling
@@ -551,6 +576,7 @@ src/melting/
 │   ├── apollo_client.py       # Apollo.io API
 │   ├── openai_client.py       # OpenAI API
 │   ├── gmail_client.py        # Gmail API
+│   ├── gcs_client.py          # Google Cloud Storage
 │   ├── greenhouse_client.py   # Greenhouse job boards
 │   ├── lever_client.py        # Lever job boards
 │   └── ashby_client.py        # Ashby job boards

@@ -23,9 +23,7 @@ from melting.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
-from melting.core.infrastructure.logging import setup_logger
-
-logger = setup_logger(__name__)
+from melting.core.infrastructure.logging import app_logger
 
 # Constants
 TEMP_PASSWORD_LENGTH = 16
@@ -128,7 +126,7 @@ class OnboardingManager:
             ip_address=ip_address
         )
 
-        logger.info(f"New application submitted: {application['id']} ({email})")
+        app_logger.info(f"New application submitted: {application['id']} ({email})")
 
         return {"application_id": str(application["id"])}
 
@@ -219,7 +217,7 @@ class OnboardingManager:
             reviewed_by=reviewed_by
         )
 
-        logger.info(f"Application {application_id} updated by admin {reviewed_by}")
+        app_logger.info(f"Application {application_id} updated by admin {reviewed_by}")
         return updated
 
     # ============================================
@@ -293,7 +291,7 @@ class OnboardingManager:
             )
         except Exception as e:
             # Rollback: delete user and reset application status
-            logger.error(f"Failed to send invite email, rolling back: {e}")
+            app_logger.error(f"Failed to send invite email, rolling back: {e}")
             await users_dao.delete(user.id)
             await applications_dao.update_status(
                 application_id=application_id,
@@ -302,7 +300,7 @@ class OnboardingManager:
             )
             raise SystemOperationException("Failed to send invite email", e)
 
-        logger.info(
+        app_logger.info(
             f"Application {application_id} approved by {admin_user_id}, "
             f"user {user.id} created"
         )
@@ -361,7 +359,7 @@ class OnboardingManager:
             reviewed_by=admin_user_id
         )
 
-        logger.info(f"Application {application_id} waitlisted by {admin_user_id}")
+        app_logger.info(f"Application {application_id} waitlisted by {admin_user_id}")
 
         return updated
 
@@ -427,7 +425,7 @@ class OnboardingManager:
         except Exception as e:
             raise SystemOperationException("Failed to send invite email", e)
 
-        logger.info(
+        app_logger.info(
             f"Invite resent for application {application_id} by {admin_user_id}"
         )
 
@@ -456,7 +454,7 @@ class OnboardingManager:
                 metadata={"application_id": application_id}
             )
 
-        logger.info(
+        app_logger.info(
             f"Notified {len(admin_users)} admins about new application {application_id}"
         )
 
@@ -519,7 +517,7 @@ class OnboardingManager:
         if details:
             await users_dao.update_details(user_id, {"profile": details})
 
-        logger.info(f"Profile completed for user {user_id}")
+        app_logger.info(f"Profile completed for user {user_id}")
 
         return {"status": "success"}
 

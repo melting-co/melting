@@ -9,9 +9,7 @@ import io
 import re
 
 from melting.core.exceptions import SystemOperationException, ValidationException
-from melting.core.infrastructure.logging import setup_logger
-
-logger = setup_logger(__name__)
+from melting.core.infrastructure.logging import app_logger
 
 
 class ResumeParser:
@@ -66,7 +64,7 @@ class ResumeParser:
             full_text = "\n\n".join(text_parts)
             cleaned_text = self._clean_text(full_text)
 
-            logger.info(f"Extracted {len(cleaned_text)} characters from PDF")
+            app_logger.info(f"Extracted {len(cleaned_text)} characters from PDF")
             return cleaned_text
 
         except Exception as e:
@@ -85,7 +83,7 @@ class ResumeParser:
             full_text = "\n\n".join(text_parts)
             cleaned_text = self._clean_text(full_text)
 
-            logger.info(f"Extracted {len(cleaned_text)} characters from DOCX")
+            app_logger.info(f"Extracted {len(cleaned_text)} characters from DOCX")
             return cleaned_text
 
         except Exception as e:

@@ -9,10 +9,8 @@ from typing import Any, Dict, Optional
 from melting.core.dao.users_dao import users_dao
 from melting.core.document_manager import document_manager
 from melting.core.exceptions import ValidationException
-from melting.core.infrastructure.logging import setup_logger
+from melting.core.infrastructure.logging import app_logger
 from melting.core.utils.resume_parser import resume_parser
-
-logger = setup_logger(__name__)
 
 
 class UserManager:
@@ -68,7 +66,7 @@ class UserManager:
             try:
                 await self.document_manager.delete_resume(old_resume["resume_gcs_key"])
             except Exception as e:
-                logger.warning(f"Failed to delete old resume from GCS: {e}")
+                app_logger.warning(f"Failed to delete old resume from GCS: {e}")
                 # Continue anyway - we'll overwrite in DB
 
         # Upload to GCS
@@ -88,7 +86,7 @@ class UserManager:
             )
         except Exception as e:
             # If text extraction fails, still save the file but log error
-            logger.error(f"Resume text extraction failed: {e}")
+            app_logger.error(f"Resume text extraction failed: {e}")
             resume_text = ""
             extraction_failed = True
 
@@ -110,7 +108,7 @@ class UserManager:
         # Get uploaded_at from database
         resume_metadata = await users_dao.get_resume_metadata(user_id)
 
-        logger.info(f"Resume uploaded for user {user_id}")
+        app_logger.info(f"Resume uploaded for user {user_id}")
 
         result = {
             "filename": filename,
@@ -182,7 +180,7 @@ class UserManager:
         # Clear database fields
         await users_dao.delete_resume(user_id)
 
-        logger.info(f"Resume deleted for user {user_id}")
+        app_logger.info(f"Resume deleted for user {user_id}")
 
     async def update_details(
         self,
@@ -206,7 +204,7 @@ class UserManager:
         # Update in database (merges with existing)
         updated_details = await users_dao.update_details(user_id, details)
 
-        logger.info(f"Details updated for user {user_id}")
+        app_logger.info(f"Details updated for user {user_id}")
         return updated_details
 
     async def get_user_context(self, user_id: str) -> dict:
@@ -233,12 +231,12 @@ class UserManager:
             expires_at=expires_at,
             gmail_email=gmail_email,
         )
-        logger.info(f"Gmail credentials updated for user {user_id}")
+        app_logger.info(f"Gmail credentials updated for user {user_id}")
 
     async def clear_gmail_credentials(self, user_id: str) -> None:
         """Clear Gmail credentials (disconnect)."""
         await users_dao.clear_gmail_credentials(user_id)
-        logger.info(f"Gmail credentials cleared for user {user_id}")
+        app_logger.info(f"Gmail credentials cleared for user {user_id}")
 
     async def get_gmail_credentials(self, user_id: str) -> Optional[dict]:
         """Get Gmail credentials for connection status."""

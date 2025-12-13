@@ -24,7 +24,6 @@ from melting.scrapers.startups_gallery.utils import (
     get_company_domain_from_profile,
 )
 
-
 SCRAPER_NAME = "startups_gallery"
 
 
