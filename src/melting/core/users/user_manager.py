@@ -4,12 +4,15 @@ User context management.
 Handles resume upload, preferences updates, and activity tracking.
 """
 
-from typing import Any, Dict, Optional
+from datetime import datetime, timedelta
+from typing import Any, Dict, Optional, Tuple
 
+from melting.connectors.gmail_client import gmail_client
 from melting.core.dao.users_dao import users_dao
 from melting.core.document_manager import document_manager
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
+from melting.core.utils.encryption import decrypt_token, encrypt_token
 from melting.core.utils.resume_parser import resume_parser
 
 
@@ -241,6 +244,51 @@ class UserManager:
     async def get_gmail_credentials(self, user_id: str) -> Optional[dict]:
         """Get Gmail credentials for connection status."""
         return await users_dao.get_gmail_credentials(user_id)
+
+    async def get_valid_gmail_credentials(self, user_id: str) -> Tuple[str, str]:
+        """
+        Get valid Gmail access token and email, refreshing if needed.
+
+        Args:
+            user_id: User UUID
+
+        Returns:
+            Tuple of (access_token, gmail_email)
+
+        Raises:
+            ValidationException: If Gmail not connected
+            SystemOperationException: If refresh fails
+        """
+        credentials = await users_dao.get_gmail_credentials(user_id)
+        if not credentials:
+            raise ValidationException(
+                "Gmail not connected. Please connect your Gmail account first."
+            )
+
+        gmail_email = credentials["gmail_email"]
+        expires_at = credentials["expires_at"]
+        now = datetime.now()
+
+        # Check if token is still valid (with 5 minute buffer)
+        if expires_at and expires_at > now + timedelta(minutes=5):
+            access_token = decrypt_token(credentials["access_token_encrypted"])
+            return access_token, gmail_email
+
+        # Token needs refresh
+        app_logger.info(f"Refreshing Gmail access token for user: {user_id}")
+
+        refresh_token = decrypt_token(credentials["refresh_token_encrypted"])
+        new_tokens = await gmail_client.refresh_access_token(refresh_token)
+
+        # Store refreshed token
+        new_access_token_encrypted = encrypt_token(new_tokens["access_token"])
+        await users_dao.update_gmail_access_token(
+            user_id=user_id,
+            access_token_encrypted=new_access_token_encrypted,
+            expires_at=new_tokens["expires_at"]
+        )
+
+        return new_tokens["access_token"], gmail_email
 
     def _validate_resume_file(
         self,

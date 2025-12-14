@@ -29,13 +29,15 @@ class TestMessageManagerSending:
             "subject": "Test Subject"
         }
 
-        with patch("melting.core.messages.message_manager.gmail_service") as mock_gmail_service, \
+        with patch("melting.core.messages.message_manager.user_manager") as mock_user_manager, \
+             patch("melting.core.messages.message_manager.gmail_client") as mock_gmail_client, \
              patch("melting.core.dao.messages_dao.messages_dao") as mock_dao, \
              patch("melting.core.messages.message_manager.gmail_usage_tracker") as mock_tracker:
 
-            mock_gmail_service.get_valid_access_token = AsyncMock(return_value="valid_access_token")
-            mock_gmail_service.get_gmail_email = AsyncMock(return_value="sender@gmail.com")
-            mock_gmail_service.send_email = AsyncMock(return_value=mock_gmail_result)
+            mock_user_manager.get_valid_gmail_credentials = AsyncMock(
+                return_value=("valid_access_token", "sender@gmail.com")
+            )
+            mock_gmail_client.send_email = AsyncMock(return_value=mock_gmail_result)
             mock_dao.create_message = AsyncMock(return_value=mock_message)
             mock_tracker.track_usage = AsyncMock()
 
@@ -47,7 +49,8 @@ class TestMessageManagerSending:
             )
 
             assert result == mock_message
-            mock_gmail_service.send_email.assert_called_once()
+            mock_user_manager.get_valid_gmail_credentials.assert_called_once_with("user-123")
+            mock_gmail_client.send_email.assert_called_once()
             mock_dao.create_message.assert_called_once()
             mock_tracker.track_usage.assert_called_once()
 
@@ -289,14 +292,14 @@ class TestMessageManagerRetrieval:
             )
 
 
-class TestMessageManagerTokenManagement:
-    """Tests for token management methods (via gmail_service)"""
+class TestUserManagerGmailCredentials:
+    """Tests for Gmail credential management in UserManager"""
 
     @pytest.mark.asyncio
-    async def test_get_valid_access_token_not_expired(self):
-        """Test getting valid access token when not expired"""
-        from melting.core.messages.gmail_service import GmailService
-        service = GmailService()
+    async def test_get_valid_gmail_credentials_not_expired(self):
+        """Test getting valid credentials when token not expired"""
+        from melting.core.users.user_manager import UserManager
+        manager = UserManager()
 
         mock_credentials = {
             "access_token_encrypted": b"encrypted_token",
@@ -305,22 +308,23 @@ class TestMessageManagerTokenManagement:
             "gmail_email": "user@gmail.com"
         }
 
-        with patch("melting.core.dao.users_dao.users_dao") as mock_users, \
-             patch("melting.core.messages.gmail_service.decrypt_token") as mock_decrypt:
+        with patch("melting.core.users.user_manager.users_dao") as mock_users, \
+             patch("melting.core.users.user_manager.decrypt_token") as mock_decrypt:
 
             mock_users.get_gmail_credentials = AsyncMock(return_value=mock_credentials)
             mock_decrypt.return_value = "decrypted_access_token"
 
-            result = await service.get_valid_access_token("user-123")
+            access_token, gmail_email = await manager.get_valid_gmail_credentials("user-123")
 
-            assert result == "decrypted_access_token"
+            assert access_token == "decrypted_access_token"
+            assert gmail_email == "user@gmail.com"
             mock_decrypt.assert_called_once_with(b"encrypted_token")
 
     @pytest.mark.asyncio
-    async def test_get_valid_access_token_expired_refreshes(self):
+    async def test_get_valid_gmail_credentials_expired_refreshes(self):
         """Test that expired token triggers refresh"""
-        from melting.core.messages.gmail_service import GmailService
-        service = GmailService()
+        from melting.core.users.user_manager import UserManager
+        manager = UserManager()
 
         mock_credentials = {
             "access_token_encrypted": b"encrypted_token",
@@ -334,10 +338,10 @@ class TestMessageManagerTokenManagement:
             "expires_at": datetime.now() + timedelta(hours=1)
         }
 
-        with patch("melting.core.dao.users_dao.users_dao") as mock_users, \
-             patch("melting.connectors.gmail_client.gmail_client") as mock_gmail, \
-             patch("melting.core.messages.gmail_service.decrypt_token") as mock_decrypt, \
-             patch("melting.core.messages.gmail_service.encrypt_token") as mock_encrypt:
+        with patch("melting.core.users.user_manager.users_dao") as mock_users, \
+             patch("melting.core.users.user_manager.gmail_client") as mock_gmail, \
+             patch("melting.core.users.user_manager.decrypt_token") as mock_decrypt, \
+             patch("melting.core.users.user_manager.encrypt_token") as mock_encrypt:
 
             mock_users.get_gmail_credentials = AsyncMock(return_value=mock_credentials)
             mock_users.update_gmail_access_token = AsyncMock()
@@ -345,50 +349,21 @@ class TestMessageManagerTokenManagement:
             mock_decrypt.return_value = "decrypted_refresh_token"
             mock_encrypt.return_value = b"new_encrypted_token"
 
-            result = await service.get_valid_access_token("user-123")
+            access_token, gmail_email = await manager.get_valid_gmail_credentials("user-123")
 
-            assert result == "new_access_token"
+            assert access_token == "new_access_token"
+            assert gmail_email == "user@gmail.com"
             mock_gmail.refresh_access_token.assert_called_once_with("decrypted_refresh_token")
             mock_users.update_gmail_access_token.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_get_valid_access_token_not_connected(self):
-        """Test getting token when Gmail not connected raises error"""
-        from melting.core.messages.gmail_service import GmailService
-        service = GmailService()
+    async def test_get_valid_gmail_credentials_not_connected(self):
+        """Test getting credentials when Gmail not connected raises error"""
+        from melting.core.users.user_manager import UserManager
+        manager = UserManager()
 
-        with patch("melting.core.dao.users_dao.users_dao") as mock_users:
+        with patch("melting.core.users.user_manager.users_dao") as mock_users:
             mock_users.get_gmail_credentials = AsyncMock(return_value=None)
 
             with pytest.raises(ValidationException, match="Gmail not connected"):
-                await service.get_valid_access_token("user-123")
-
-    @pytest.mark.asyncio
-    async def test_get_gmail_email(self):
-        """Test getting Gmail email address"""
-        from melting.core.messages.gmail_service import GmailService
-        service = GmailService()
-
-        mock_credentials = {
-            "gmail_email": "user@gmail.com"
-        }
-
-        with patch("melting.core.dao.users_dao.users_dao") as mock_users:
-            mock_users.get_gmail_credentials = AsyncMock(return_value=mock_credentials)
-
-            result = await service.get_gmail_email("user-123")
-
-            assert result == "user@gmail.com"
-
-    @pytest.mark.asyncio
-    async def test_get_gmail_email_not_connected(self):
-        """Test getting Gmail email when not connected returns None"""
-        from melting.core.messages.gmail_service import GmailService
-        service = GmailService()
-
-        with patch("melting.core.dao.users_dao.users_dao") as mock_users:
-            mock_users.get_gmail_credentials = AsyncMock(return_value=None)
-
-            result = await service.get_gmail_email("user-123")
-
-            assert result is None
+                await manager.get_valid_gmail_credentials("user-123")

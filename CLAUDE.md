@@ -487,8 +487,7 @@ src/melting/
 │   │   └── contact_tracking_manager.py
 │   │
 │   ├── messages/              # Email templates & outreach
-│   │   ├── message_manager.py
-│   │   └── gmail_service.py
+│   │   └── message_manager.py
 │   │
 │   ├── templates/             # Email template management
 │   │   ├── template_manager.py
