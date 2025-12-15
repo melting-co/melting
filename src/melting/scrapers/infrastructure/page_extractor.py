@@ -1,9 +1,8 @@
-import logging
 from typing import Any, Dict, List, Optional
 
 from playwright.async_api import Page
 
-logger = logging.getLogger(__name__)
+from melting.core.infrastructure.logging import app_logger as logger
 
 async def extract_page_content(
     page: Page,
@@ -81,7 +80,7 @@ async def extract_page_content(
 
     # Log extraction results (links is conditional based on include_links)
     link_count = len(result['links']) if 'links' in result else 0
-    logger.debug(f"Extracted {len(text)} chars, {link_count} links")
+    logger.info(f"Extracted {len(text)} chars, {link_count} links")
     return result
 
 

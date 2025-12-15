@@ -26,6 +26,7 @@ JOBS = [
         "func": company_sourcing.run_daily_sourcing,
         "trigger": CronTrigger(hour=6, minute=0),  # 6:00 AM daily
     },
+    # TODO: Re-add nightly_career_scrape job once career scraper is integrated
 ]
 
 

@@ -1,10 +1,10 @@
-import logging
+from typing import Any, Dict, List
 
 from playwright.async_api import Page, TimeoutError
 
 from melting.core.exceptions import SystemOperationException
-
-logger = logging.getLogger(__name__)
+from melting.core.infrastructure.logging import app_logger as logger
+from melting.scrapers.infrastructure.page_extractor import extract_page_content
 
 async def paginate_with_button(
     page: Page,
@@ -43,7 +43,7 @@ async def paginate_with_button(
 
             # Click button
             await button.click()
-            logger.debug(f"Clicked load more button (page {i + 2})")
+            logger.info(f"Clicked load more button (page {i + 2})")
 
             # Wait for content to load
             await page.wait_for_load_state(wait_after_click, timeout=wait_timeout_ms)
@@ -86,7 +86,7 @@ async def paginate_with_urls(
 
     for page_num in range(start_page, start_page + max_pages):
         url = url_pattern.format(page_num)
-        logger.debug(f"Navigating to page {page_num}: {url}")
+        logger.info(f"Navigating to page {page_num}: {url}")
 
         try:
             await page.goto(url, wait_until='networkidle')
@@ -96,7 +96,7 @@ async def paginate_with_urls(
             if stop_on_empty:
                 body_text = await page.inner_text('body')
                 if len(body_text.strip()) < 100:  # Arbitrary threshold
-                    logger.debug(f"Page {page_num} appears empty, stopping")
+                    logger.info(f"Page {page_num} appears empty, stopping")
                     break
 
         except Exception as e:
@@ -133,7 +133,7 @@ async def paginate_with_infinite_scroll(
 
         # Scroll to bottom
         await page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
-        logger.debug(f"Scrolled to bottom (scroll {i + 1})")
+        logger.info(f"Scrolled to bottom (scroll {i + 1})")
 
         # Wait for content to load
         await page.wait_for_timeout(scroll_delay_ms)
@@ -142,7 +142,7 @@ async def paginate_with_infinite_scroll(
         new_height = await page.evaluate('document.body.scrollHeight')
 
         if new_height == previous_height:
-            logger.debug(f"No new content after scroll {i + 1}, stopping")
+            logger.info(f"No new content after scroll {i + 1}, stopping")
             break
 
         scrolls += 1
@@ -187,10 +187,242 @@ async def paginate_with_next_button(
             await next_button.click()
             await page.wait_for_load_state('networkidle')
             pages_loaded += 1
-            logger.debug(f"Loaded page {pages_loaded}")
+            logger.info(f"Loaded page {pages_loaded}")
 
         except Exception as e:
             raise SystemOperationException("Pagination failed", e)
 
     logger.info(f"Loaded {pages_loaded} pages total")
     return pages_loaded
+
+
+async def apply_best_effort_pagination(page: Page, max_iterations: int = 10) -> None:
+    """
+    Try common pagination patterns. Stop after first successful method.
+
+    Best-effort approach for career pages where we don't know the pagination type.
+    Tries infinite scroll first, then load-more buttons.
+
+    Args:
+        page: Playwright page
+        max_iterations: Maximum pagination iterations
+
+    Returns:
+        None (modifies page state in place)
+    """
+    # Method 1: Check for infinite scroll
+    initial_height = await page.evaluate('document.body.scrollHeight')
+    await page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+    await page.wait_for_timeout(2000)
+    new_height = await page.evaluate('document.body.scrollHeight')
+
+    if new_height > initial_height:
+        # Has infinite scroll - continue scrolling
+        logger.info("Detected infinite scroll, continuing...")
+        for _ in range(max_iterations):
+            prev_height = await page.evaluate('document.body.scrollHeight')
+            await page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+            await page.wait_for_timeout(2000)
+            curr_height = await page.evaluate('document.body.scrollHeight')
+            if curr_height == prev_height:
+                break
+        logger.info(f"Infinite scroll complete, final height: {curr_height}")
+        return
+
+    # Method 2: Check for "Load More" / "Show More" button
+    load_more_selectors = [
+        'button:has-text("Load More")',
+        'button:has-text("Show More")',
+        'button:has-text("View More")',
+        'button:has-text("See More")',
+        'a:has-text("Load More")',
+        '[data-testid*="load-more"]',
+    ]
+
+    for selector in load_more_selectors:
+        button = page.locator(selector).first
+        try:
+            is_visible = await button.is_visible(timeout=1000)
+        except TimeoutError:
+            # Selector not found within timeout, try next selector
+            logger.debug(f"Selector not found: {selector}")
+            continue
+
+        if is_visible:
+            logger.debug(f"Found load more button: {selector}")
+            for iteration in range(max_iterations):
+                try:
+                    if not await button.is_visible(timeout=1000):
+                        break
+                except TimeoutError:
+                    break
+                await button.click()
+                # Wait for content to load after click
+                await page.wait_for_timeout(2000)
+                logger.debug(f"Load more click {iteration + 1} complete")
+            logger.debug("Load more pagination complete")
+            return
+
+    # Method 3: No pagination detected, use initial page content
+    logger.debug("No pagination detected, using initial page content")
+    return
+
+
+async def paginate_and_collect_pages(
+    page: Page,
+    max_pages: int = 20
+) -> List[Dict[str, Any]]:
+    """
+    Collect multiple pages of content using best-effort pagination.
+
+    Tries pagination methods in order (infinite scroll, load more, next button)
+    and collects page content at each step.
+
+    Args:
+        page: Playwright page (already navigated to initial page)
+        max_pages: Maximum number of pages to collect
+
+    Returns:
+        List of page content dicts: [{"text": "...", "links": [...]}, ...]
+
+    Example:
+        pages = await paginate_and_collect_pages(page, max_pages=20)
+        # pages[0] = initial page content
+        # pages[1] = content after first scroll/click
+        # etc.
+    """
+    pages = []
+
+    # Extract initial page content
+    initial_content = await extract_page_content(page, include_links=True)
+    pages.append(initial_content)
+    logger.info(f"Collected page 1 ({len(initial_content['text'])} chars)")
+
+    # Method 1: Try infinite scroll
+    initial_height = await page.evaluate('document.body.scrollHeight')
+    await page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+    await page.wait_for_timeout(2000)
+    new_height = await page.evaluate('document.body.scrollHeight')
+
+    if new_height > initial_height:
+        # Has infinite scroll - continue scrolling
+        logger.info("Detected infinite scroll, collecting pages...")
+
+        for i in range(max_pages - 1):  # -1 because we already have the first page
+            prev_height = await page.evaluate('document.body.scrollHeight')
+            await page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+            await page.wait_for_timeout(2000)
+            curr_height = await page.evaluate('document.body.scrollHeight')
+
+            if curr_height == prev_height:
+                logger.info(f"No new content after scroll {i + 1}, stopping. Total pages: {len(pages)}")
+                break
+
+            # Extract content after scroll
+            content = await extract_page_content(page, include_links=True)
+
+            # Check for duplicate content
+            if any(content['text'] == prev_page['text'] for prev_page in pages):
+                logger.info(f"Duplicate content detected after scroll {i + 1}, stopping. Total pages: {len(pages)}")
+                break
+
+            pages.append(content)
+            logger.info(f"Scrolled, collected page {len(pages)} ({len(content['text'])} chars)")
+
+        return pages
+
+    # Method 2: Try "Load More" button
+    load_more_selectors = [
+        'button:has-text("Load More")',
+        'button:has-text("Show More")',
+        'button:has-text("View More")',
+        'button:has-text("See More")',
+        'a:has-text("Load More")',
+        '[data-testid*="load-more"]',
+    ]
+
+    for selector in load_more_selectors:
+        button = page.locator(selector).first
+        try:
+            is_visible = await button.is_visible(timeout=1000)
+        except TimeoutError:
+            continue
+
+        if is_visible:
+            logger.info(f"Detected load more button ({selector}), collecting pages...")
+
+            for i in range(max_pages - 1):  # -1 because we already have the first page
+                try:
+                    if not await button.is_visible(timeout=1000):
+                        logger.info(f"Button disappeared after {i + 1} clicks. Total pages: {len(pages)}")
+                        break
+                except TimeoutError:
+                    logger.info(f"Button disappeared after {i + 1} clicks. Total pages: {len(pages)}")
+                    break
+
+                await button.click()
+                await page.wait_for_timeout(2000)
+
+                # Extract content after click
+                content = await extract_page_content(page, include_links=True)
+
+                # Check for duplicate content
+                if any(content['text'] == prev_page['text'] for prev_page in pages):
+                    logger.info(f"Duplicate content detected after click {i + 1}, stopping. Total pages: {len(pages)}")
+                    break
+
+                pages.append(content)
+                logger.info(f"Clicked load more, collected page {len(pages)} ({len(content['text'])} chars)")
+
+            return pages
+
+    # Method 3: Try "Next" button
+    next_button_selectors = [
+        'a:has-text("Next")',
+        'button:has-text("Next")',
+        '[aria-label*="Next"]',
+        '[data-testid*="next"]',
+    ]
+
+    for selector in next_button_selectors:
+        button = page.locator(selector).first
+        try:
+            is_visible = await button.is_visible(timeout=1000)
+            is_disabled = await button.is_disabled(timeout=1000)
+        except TimeoutError:
+            continue
+
+        if is_visible and not is_disabled:
+            logger.info(f"Detected next button ({selector}), collecting pages...")
+
+            for i in range(max_pages - 1):  # -1 because we already have the first page
+                try:
+                    is_visible = await button.is_visible(timeout=1000)
+                    is_disabled = await button.is_disabled(timeout=1000)
+
+                    if not is_visible or is_disabled:
+                        logger.info(f"Next button not available after {i + 1} clicks. Total pages: {len(pages)}")
+                        break
+                except TimeoutError:
+                    logger.info(f"Next button disappeared after {i + 1} clicks. Total pages: {len(pages)}")
+                    break
+
+                await button.click()
+                await page.wait_for_load_state('networkidle')
+
+                # Extract content after navigation
+                content = await extract_page_content(page, include_links=True)
+
+                # Check for duplicate content
+                if any(content['text'] == prev_page['text'] for prev_page in pages):
+                    logger.info(f"Duplicate content detected after click {i + 1}, stopping. Total pages: {len(pages)}")
+                    break
+
+                pages.append(content)
+                logger.info(f"Clicked next, collected page {len(pages)} ({len(content['text'])} chars)")
+
+            return pages
+
+    # No pagination detected - return just the initial page
+    logger.info(f"No pagination detected, returning 1 page")
+    return pages

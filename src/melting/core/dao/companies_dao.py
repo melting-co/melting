@@ -90,7 +90,10 @@ class CompaniesDAO(BaseDAO):
                     phone = COALESCE($15, phone),
                     technologies = COALESCE($16::jsonb, technologies),
                     enriched_at = COALESCE($17, enriched_at),
-                    logo_url = COALESCE($18, logo_url)
+                    logo_url = COALESCE($18, logo_url),
+                    job_scrape_status = COALESCE($19, job_scrape_status),
+                    job_scrape_attempts = COALESCE($20, job_scrape_attempts),
+                    last_job_scrape_at = COALESCE($21, last_job_scrape_at)
                 WHERE id = $1
                 RETURNING *
                 """,
@@ -111,7 +114,10 @@ class CompaniesDAO(BaseDAO):
                 data.get("phone"),
                 to_jsonb(data.get("technologies")),
                 data.get("enriched_at"),
-                data.get("logo_url")
+                data.get("logo_url"),
+                data.get("job_scrape_status"),
+                data.get("job_scrape_attempts"),
+                data.get("last_job_scrape_at")
             )
             return Company(**dict(row)) if row else None
 
@@ -248,6 +254,59 @@ class CompaniesDAO(BaseDAO):
             )
 
         await self._execute_query(query, "Failed to update job board URLs")
+
+    # ============================================
+    # CAREER PAGE SCRAPING METHODS
+    # ============================================
+
+    async def get_by_job_scrape_status(self, status: str) -> List[Dict[str, Any]]:
+        """
+        Get companies by job scrape status.
+
+        Args:
+            status: One of 'pending', 'processing', 'complete', 'complete_no_jobs', 'failed'
+
+        Returns:
+            List of company dicts (not Company models, for flexibility)
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT id, name, domain, website, career_page_url,
+                       job_scrape_status, job_scrape_attempts, last_job_scrape_at
+                FROM companies
+                WHERE job_scrape_status = $1
+                ORDER BY created_at ASC
+                """,
+                status
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(query, f"Failed to fetch companies with job_scrape_status={status}")
+
+    async def increment_job_scrape_attempts(self, company_id: str) -> int:
+        """
+        Increment job scrape attempts counter and return new value.
+
+        Args:
+            company_id: Company ID
+
+        Returns:
+            New attempt count after incrementing
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE companies
+                SET job_scrape_attempts = job_scrape_attempts + 1
+                WHERE id = $1
+                RETURNING job_scrape_attempts
+                """,
+                company_id
+            )
+            return row["job_scrape_attempts"] if row else 0
+
+        return await self._execute_query(query, "Failed to increment job scrape attempts")
 
 
 # Global singleton instance

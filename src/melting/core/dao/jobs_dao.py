@@ -371,6 +371,85 @@ class JobsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to deactivate missing jobs")
 
+    async def delete_by_company(self, company_id: str) -> int:
+        """
+        Delete all jobs for a specific company.
+
+        Used when a company's career page returns jobs without unique URLs,
+        requiring a full replacement strategy instead of upsert.
+
+        Args:
+            company_id: Company UUID
+
+        Returns:
+            Number of jobs deleted
+        """
+        async def query(conn):
+            result = await conn.execute(
+                "DELETE FROM jobs WHERE company_id = $1",
+                company_id
+            )
+            # Extract count from result string like "DELETE 15"
+            return int(result.split()[-1]) if result else 0
+
+        return await self._execute_query(query, "Failed to delete company jobs")
+
+    async def bulk_insert(self, jobs_data: List[Dict[str, Any]]) -> List[Job]:
+        """
+        Bulk insert jobs without checking for conflicts.
+
+        Used when doing a full replacement (delete + insert) for companies
+        where jobs don't have unique application URLs.
+
+        Args:
+            jobs_data: List of job dicts with required fields
+
+        Returns:
+            List of inserted Job models
+        """
+        async def query(conn):
+            rows = []
+            for data in jobs_data:
+                row = await conn.fetchrow(
+                    """
+                    INSERT INTO jobs (
+                        company_id, title, location, role_type, seniority_level,
+                        employment_type, remote_policy, salary_min, salary_max,
+                        salary_currency, description, requirements, benefits,
+                        raw_html_temp, markdown_temp, application_url, posted_date,
+                        scraper_source, external_id, scraper_metadata, raw_data
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+                    RETURNING *
+                    """,
+                    data["company_id"],
+                    data["title"],
+                    data.get("location"),
+                    data.get("role_type"),
+                    data.get("seniority_level"),
+                    data.get("employment_type"),
+                    data.get("remote_policy"),
+                    data.get("salary_min"),
+                    data.get("salary_max"),
+                    data.get("salary_currency", "USD"),
+                    data.get("description"),
+                    data.get("requirements"),
+                    data.get("benefits"),
+                    data.get("raw_html_temp"),
+                    data.get("markdown_temp"),
+                    data["application_url"],
+                    data.get("posted_date"),
+                    data.get("scraper_source"),
+                    data.get("external_id"),
+                    dict_to_jsonb(data.get("scraper_metadata")),
+                    dict_to_jsonb(data.get("raw_data"))
+                )
+                rows.append(row)
+
+            return [Job(**dict(row)) for row in rows]
+
+        return await self._execute_query(query, "Failed to bulk insert jobs")
+
 
 # Global singleton instance
 jobs_dao = JobsDAO()
