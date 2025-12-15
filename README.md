@@ -29,7 +29,7 @@ src/melting/
 │   ├── jobs/              # Job search & management (job_manager, job_tracking_manager)
 │   ├── companies/         # Company enrichment & tracking (company_manager, company_pipeline_manager)
 │   ├── contacts/          # Contact discovery (contact_manager, contact_tracking_manager)
-│   ├── messages/          # Email operations (message_manager, gmail_service)
+│   ├── messages/          # Email operations (message_manager)
 │   ├── templates/         # Email template management (template_manager, template_renderer)
 │   ├── users/             # User management & onboarding (user_manager, onboarding_manager)
 │   ├── usage_tracking/    # API usage tracking (Apollo, Gmail, LLM)
@@ -111,7 +111,7 @@ Automated company discovery system that runs daily:
 
 **Manual trigger**: Admins can run the pipeline on-demand via `/api/admin/scheduler/run-daily-intelligence`
 
-**Adding new sources**: Implement `BaseScraper` in `scrapers/`, add to `scrape_and_queue.py`
+**Adding new sources**: Create a scraper class in `scrapers/`, add to `scrape_and_queue.py`
 
 ## Architecture Principles
 

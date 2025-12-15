@@ -7,7 +7,6 @@ Email messaging business logic - sending, drafts, and message management.
 ```
 messages/
 ├── message_manager.py   # Orchestration, CRUD, drafts, side effects
-├── gmail_service.py     # Token management, Gmail API wrapper
 └── __init__.py
 ```
 
@@ -32,14 +31,6 @@ Orchestrates email operations with side effects:
 - `update_draft(user_id, message_id, data)` - Update draft fields
 - `delete_draft(user_id, message_id)` - Delete draft
 
-### GmailService
-
-Thin wrapper for Gmail operations with user context:
-
-- `get_valid_access_token(user_id)` - Get/refresh OAuth token from DB
-- `get_gmail_email(user_id)` - Get connected email address
-- `send_email(access_token, from_email, to_email, subject, body)` - Send via Gmail API
-
 ## Layer Architecture
 
 ```
@@ -49,13 +40,9 @@ Thin wrapper for Gmail operations with user context:
 │  - Updates contact/company status       │
 │  - Tracks usage                         │
 ├─────────────────────────────────────────┤
-│            gmail_service.py             │  ← User-aware service layer
-│  - Token management (DB + encryption)   │
-│  - Refresh handling                     │
-├─────────────────────────────────────────┤
-│     connectors/gmail_client.py          │  ← Raw HTTP client (stateless)
-│  - OAuth endpoints                      │
-│  - Gmail API calls                      │
+│  user_manager.py         gmail_client   │
+│  - get_gmail_credentials - Gmail API    │
+│  - get_valid_gmail_creds - send_email() │
 └─────────────────────────────────────────┘
 ```
 

@@ -1,5 +1,9 @@
 """Module tests for DocumentManager validation methods"""
+
+from unittest.mock import AsyncMock, patch
+
 import pytest
+
 from melting.core.document_manager import DocumentManager
 from melting.core.exceptions import ValidationException
 
@@ -128,3 +132,117 @@ class TestDocumentManagerValidation:
             filename="file.PDF"
         )
         assert key.endswith(".pdf")
+
+
+@pytest.fixture
+def mock_gcs_client():
+    """Mock the gcs_client singleton"""
+    with patch("melting.core.document_manager.gcs_client") as mock:
+        mock.upload_blob = AsyncMock()
+        mock.get_signed_url = AsyncMock(return_value="https://example.com/signed")
+        mock.delete_blob = AsyncMock()
+        mock.bucket_name = "test-bucket"
+        yield mock
+
+
+class TestDocumentManagerAsync:
+    """Test async methods with mocked gcs_client"""
+
+    @pytest.mark.asyncio
+    async def test_upload_resume_success(self, mock_gcs_client):
+        """upload_resume should validate, generate key, and call gcs_client"""
+        manager = DocumentManager()
+
+        result = await manager.upload_resume(
+            user_id="12345678-1234-1234-1234-123456789012",
+            file_content=b"test content",
+            filename="resume.pdf",
+            content_type="application/pdf",
+        )
+
+        assert result["gcs_bucket"] == "test-bucket"
+        assert "gcs_key" in result
+        assert result["gcs_key"].startswith("users/12345678-1234-1234-1234-123456789012/resume_")
+        assert result["gcs_key"].endswith(".pdf")
+        assert result["file_size_bytes"] == len(b"test content")
+        mock_gcs_client.upload_blob.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_upload_resume_validates_user_id(self, mock_gcs_client):
+        """upload_resume should reject invalid user_id"""
+        manager = DocumentManager()
+
+        with pytest.raises(ValidationException, match="Invalid user ID"):
+            await manager.upload_resume(
+                user_id="invalid",
+                file_content=b"test",
+                filename="resume.pdf",
+                content_type="application/pdf",
+            )
+
+        mock_gcs_client.upload_blob.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_upload_resume_validates_filename(self, mock_gcs_client):
+        """upload_resume should reject invalid filename"""
+        manager = DocumentManager()
+
+        with pytest.raises(ValidationException, match="Invalid filename"):
+            await manager.upload_resume(
+                user_id="12345678-1234-1234-1234-123456789012",
+                file_content=b"test",
+                filename="../../../etc/passwd",
+                content_type="application/pdf",
+            )
+
+        mock_gcs_client.upload_blob.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_upload_resume_validates_file_size(self, mock_gcs_client):
+        """upload_resume should reject oversized files"""
+        manager = DocumentManager()
+        manager.max_file_size_mb = 1  # Set to 1MB for test
+
+        with pytest.raises(ValidationException, match="File size exceeds maximum"):
+            await manager.upload_resume(
+                user_id="12345678-1234-1234-1234-123456789012",
+                file_content=b"x" * (2 * 1024 * 1024),  # 2MB
+                filename="resume.pdf",
+                content_type="application/pdf",
+            )
+
+        mock_gcs_client.upload_blob.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_get_download_url_success(self, mock_gcs_client):
+        """get_download_url should call gcs_client.get_signed_url"""
+        manager = DocumentManager()
+
+        url = await manager.get_download_url(gcs_key="users/123/resume.pdf")
+
+        assert url == "https://example.com/signed"
+        mock_gcs_client.get_signed_url.assert_called_once_with(
+            key="users/123/resume.pdf",
+            expires_in_seconds=manager.signed_url_expiry,
+        )
+
+    @pytest.mark.asyncio
+    async def test_get_download_url_custom_expiry(self, mock_gcs_client):
+        """get_download_url should use custom expiry when provided"""
+        manager = DocumentManager()
+
+        await manager.get_download_url(gcs_key="users/123/resume.pdf", expires_in=7200)
+
+        mock_gcs_client.get_signed_url.assert_called_once_with(
+            key="users/123/resume.pdf",
+            expires_in_seconds=7200,
+        )
+
+    @pytest.mark.asyncio
+    async def test_delete_resume_success(self, mock_gcs_client):
+        """delete_resume should call gcs_client.delete_blob"""
+        manager = DocumentManager()
+
+        await manager.delete_resume(gcs_key="users/123/resume.pdf")
+
+        mock_gcs_client.delete_blob.assert_called_once_with("users/123/resume.pdf")

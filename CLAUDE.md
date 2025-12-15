@@ -200,6 +200,31 @@ When you add a new feature requiring schema changes, you MUST update BOTH files:
 - When looking at issues found during UI testing, check logs/server.log for frontend-related issues
 - When running tests, logs/test_server.log is written to the logs directory
 
+### Logging Conventions
+
+**Always use `app_logger` - never create your own logger with `setup_logger`:**
+```python
+# CORRECT - use the singleton app_logger
+from melting.core.infrastructure.logging import app_logger
+
+app_logger.info("Resume uploaded for user X")
+
+# WRONG - don't create your own logger
+from melting.core.infrastructure.logging import setup_logger
+logger = setup_logger(__name__)  # Don't do this!
+```
+
+**Log at the right layer:**
+- **Connectors**: Log I/O operations (uploads, deletes, API calls)
+- **Managers**: Log business operations with user context
+- **Don't duplicate**: If a manager calls a connector, don't log the same action in both places
+
+**Example - good logging:**
+```
+Uploaded blob to GCS: users/.../resume.pdf    # Connector: what I/O happened
+Resume uploaded for user abc123               # Manager: business context
+```
+
 ---
 
 ## Security: Exception Handling
@@ -462,8 +487,7 @@ src/melting/
 │   │   └── contact_tracking_manager.py
 │   │
 │   ├── messages/              # Email templates & outreach
-│   │   ├── message_manager.py
-│   │   └── gmail_service.py
+│   │   └── message_manager.py
 │   │
 │   ├── templates/             # Email template management
 │   │   ├── template_manager.py
@@ -551,6 +575,7 @@ src/melting/
 │   ├── apollo_client.py       # Apollo.io API
 │   ├── openai_client.py       # OpenAI API
 │   ├── gmail_client.py        # Gmail API
+│   ├── gcs_client.py          # Google Cloud Storage
 │   ├── greenhouse_client.py   # Greenhouse job boards
 │   ├── lever_client.py        # Lever job boards
 │   └── ashby_client.py        # Ashby job boards
@@ -579,11 +604,10 @@ src/melting/
 │   └── rate_limiter.py        # API rate limiting middleware
 │
 ├── scrapers/                  # External source scrapers
-│   ├── base_scraper.py        # Abstract base class for scrapers
 │   ├── startups_gallery/      # startups.gallery scraper
 │   │   ├── scraper.py         # Main scraper implementation
 │   │   └── helpers.py         # Slug matching, domain extraction
-│   └── utils/                 # Scraper utilities
+│   └── infrastructure/        # Scraper infrastructure
 │       ├── playwright_browser.py  # Browser lifecycle management
 │       ├── page_extractor.py      # Content extraction from pages
 │       └── pagination_helpers.py  # Pagination handling
@@ -602,7 +626,7 @@ src/melting/
 - **Domain Managers**: Some in subdirectories (`jobs/`, `companies/`, `contacts/`, `messages/`, `templates/`, `users/`), others at `core/` root
 - **Agents**: LangChain agents in `agents/` with tools and conversation management
 - **External Clients**: Job board and API clients are in `connectors/`
-- **Scrapers**: External source scrapers in `scrapers/` (inherit from `BaseScraper`)
+- **Scrapers**: External source scrapers in `scrapers/`
 - **Tasks**: Scheduled background jobs in `tasks/` (uses APScheduler, runs within FastAPI lifespan)
 - **Infrastructure vs Utils vs Helpers**:
   - `infrastructure/` = Technical plumbing (DB, logging, pooling)

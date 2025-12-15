@@ -1,6 +1,6 @@
 """Scraper State Data Access Object"""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from melting.core.dao.base_dao import BaseDAO
@@ -94,13 +94,20 @@ class ScraperStateDAO(BaseDAO):
                 scraper_name
             )
             if row and row['last_successful_run_at']:
-                return row['last_successful_run_at']
+                dt = row['last_successful_run_at']
+                # Ensure timezone-aware (UTC)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                return dt
 
             # No previous run - return default cutoff
             cutoff = await conn.fetchval(
                 "SELECT NOW() - make_interval(hours => $1)",
                 default_hours_ago
             )
+            # Ensure timezone-aware (UTC)
+            if cutoff.tzinfo is None:
+                cutoff = cutoff.replace(tzinfo=timezone.utc)
             return cutoff
 
         return await self._execute_query(query, "Failed to get cutoff time")

@@ -3,13 +3,14 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from melting.connectors.gmail_client import gmail_client
 from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
 )
 from melting.core.infrastructure.logging import app_logger
-from melting.core.messages.gmail_service import gmail_service
 from melting.core.usage_tracking.gmail_usage_tracker import gmail_usage_tracker
+from melting.core.users.user_manager import user_manager
 
 
 class MessageManager:
@@ -34,7 +35,7 @@ class MessageManager:
         Send an email via Gmail.
 
         This is the single entry point for all email sending. Handles:
-        1. Gmail send (via gmail_service)
+        1. Gmail send (via gmail_client)
         2. Message record creation (or draft update)
         3. Contact tracking status update
         4. Company pipeline advancement
@@ -77,16 +78,11 @@ class MessageManager:
             if draft["status"] != "draft":
                 raise ValidationException("Message is not a draft")
 
-        # Get valid access token (handles refresh)
-        access_token = await gmail_service.get_valid_access_token(user_id)
+        # Get valid credentials from UserManager - raises ValidationException if not connected
+        access_token, from_email = await user_manager.get_valid_gmail_credentials(user_id)
 
-        # Get sender email
-        from_email = await gmail_service.get_gmail_email(user_id)
-        if not from_email:
-            raise ValidationException("Gmail not connected")
-
-        # Send via Gmail API
-        gmail_result = await gmail_service.send_email(
+        # Send via Gmail API directly
+        gmail_result = await gmail_client.send_email(
             access_token=access_token,
             from_email=from_email,
             to_email=to_email,
@@ -420,9 +416,10 @@ class MessageManager:
         to_name = f"{contact['first_name']} {contact['last_name']}".strip()  # DB NOT NULL
 
         # Get sender email
-        from_email = await gmail_service.get_gmail_email(user_id)
-        if not from_email:
+        credentials = await user_manager.get_gmail_credentials(user_id)
+        if not credentials:
             raise ValidationException("Gmail not connected. Please connect your Gmail account first.")
+        from_email = credentials["gmail_email"]
 
         # Check for existing draft (unless create_new is True)
         existing_draft = None

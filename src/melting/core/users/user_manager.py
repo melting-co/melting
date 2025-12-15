@@ -4,15 +4,16 @@ User context management.
 Handles resume upload, preferences updates, and activity tracking.
 """
 
-from typing import Any, Dict, Optional
+from datetime import datetime, timedelta
+from typing import Any, Dict, Optional, Tuple
 
+from melting.connectors.gmail_client import gmail_client
 from melting.core.dao.users_dao import users_dao
 from melting.core.document_manager import document_manager
 from melting.core.exceptions import ValidationException
-from melting.core.infrastructure.logging import setup_logger
+from melting.core.infrastructure.logging import app_logger
+from melting.core.utils.encryption import decrypt_token, encrypt_token
 from melting.core.utils.resume_parser import resume_parser
-
-logger = setup_logger(__name__)
 
 
 class UserManager:
@@ -68,7 +69,7 @@ class UserManager:
             try:
                 await self.document_manager.delete_resume(old_resume["resume_gcs_key"])
             except Exception as e:
-                logger.warning(f"Failed to delete old resume from GCS: {e}")
+                app_logger.warning(f"Failed to delete old resume from GCS: {e}")
                 # Continue anyway - we'll overwrite in DB
 
         # Upload to GCS
@@ -88,7 +89,7 @@ class UserManager:
             )
         except Exception as e:
             # If text extraction fails, still save the file but log error
-            logger.error(f"Resume text extraction failed: {e}")
+            app_logger.error(f"Resume text extraction failed: {e}")
             resume_text = ""
             extraction_failed = True
 
@@ -110,7 +111,7 @@ class UserManager:
         # Get uploaded_at from database
         resume_metadata = await users_dao.get_resume_metadata(user_id)
 
-        logger.info(f"Resume uploaded for user {user_id}")
+        app_logger.info(f"Resume uploaded for user {user_id}")
 
         result = {
             "filename": filename,
@@ -182,7 +183,7 @@ class UserManager:
         # Clear database fields
         await users_dao.delete_resume(user_id)
 
-        logger.info(f"Resume deleted for user {user_id}")
+        app_logger.info(f"Resume deleted for user {user_id}")
 
     async def update_details(
         self,
@@ -206,7 +207,7 @@ class UserManager:
         # Update in database (merges with existing)
         updated_details = await users_dao.update_details(user_id, details)
 
-        logger.info(f"Details updated for user {user_id}")
+        app_logger.info(f"Details updated for user {user_id}")
         return updated_details
 
     async def get_user_context(self, user_id: str) -> dict:
@@ -233,16 +234,61 @@ class UserManager:
             expires_at=expires_at,
             gmail_email=gmail_email,
         )
-        logger.info(f"Gmail credentials updated for user {user_id}")
+        app_logger.info(f"Gmail credentials updated for user {user_id}")
 
     async def clear_gmail_credentials(self, user_id: str) -> None:
         """Clear Gmail credentials (disconnect)."""
         await users_dao.clear_gmail_credentials(user_id)
-        logger.info(f"Gmail credentials cleared for user {user_id}")
+        app_logger.info(f"Gmail credentials cleared for user {user_id}")
 
     async def get_gmail_credentials(self, user_id: str) -> Optional[dict]:
         """Get Gmail credentials for connection status."""
         return await users_dao.get_gmail_credentials(user_id)
+
+    async def get_valid_gmail_credentials(self, user_id: str) -> Tuple[str, str]:
+        """
+        Get valid Gmail access token and email, refreshing if needed.
+
+        Args:
+            user_id: User UUID
+
+        Returns:
+            Tuple of (access_token, gmail_email)
+
+        Raises:
+            ValidationException: If Gmail not connected
+            SystemOperationException: If refresh fails
+        """
+        credentials = await users_dao.get_gmail_credentials(user_id)
+        if not credentials:
+            raise ValidationException(
+                "Gmail not connected. Please connect your Gmail account first."
+            )
+
+        gmail_email = credentials["gmail_email"]
+        expires_at = credentials["expires_at"]
+        now = datetime.now()
+
+        # Check if token is still valid (with 5 minute buffer)
+        if expires_at and expires_at > now + timedelta(minutes=5):
+            access_token = decrypt_token(credentials["access_token_encrypted"])
+            return access_token, gmail_email
+
+        # Token needs refresh
+        app_logger.info(f"Refreshing Gmail access token for user: {user_id}")
+
+        refresh_token = decrypt_token(credentials["refresh_token_encrypted"])
+        new_tokens = await gmail_client.refresh_access_token(refresh_token)
+
+        # Store refreshed token
+        new_access_token_encrypted = encrypt_token(new_tokens["access_token"])
+        await users_dao.update_gmail_access_token(
+            user_id=user_id,
+            access_token_encrypted=new_access_token_encrypted,
+            expires_at=new_tokens["expires_at"]
+        )
+
+        return new_tokens["access_token"], gmail_email
 
     def _validate_resume_file(
         self,

@@ -84,11 +84,8 @@
 - Tests for scraper logic
 
 **Files to Create:**
-- `src/melting/scraper/base_scraper.py`
-- `src/melting/scraper/greenhouse_scraper.py`
-- `src/melting/scraper/lever_scraper.py`
-- `src/melting/scraper/generic_scraper.py`
-- `src/melting/scraper/scheduler.py`
+- `src/melting/scrapers/{source}/scraper.py` (one per source)
+- Scheduler already exists in `tasks/scheduler.py`
 
 ---
 

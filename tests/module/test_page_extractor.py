@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock
-from melting.scrapers.utils.page_extractor import extract_page_content, extract_table_data
+from melting.scrapers.infrastructure.page_extractor import extract_page_content, extract_table_data
 
 
 class TestPageExtractor:

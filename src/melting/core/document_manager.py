@@ -1,62 +1,31 @@
 """
-Document storage manager using Google Cloud Storage.
+Document manager - business logic for document operations.
 
-Handles upload, download, deletion of user documents in GCS.
+Uses gcs_client for GCS I/O. No direct GCS SDK usage.
 """
 
 import os
 import re
-from datetime import timedelta
 from typing import Optional
 from uuid import uuid4
 
-from google.cloud import storage
-
-from melting.core.exceptions import SystemOperationException, ValidationException
-from melting.core.infrastructure.logging import setup_logger
-
-logger = setup_logger(__name__)
+from melting.connectors.gcs_client import gcs_client
+from melting.core.exceptions import ValidationException
 
 
 class DocumentManager:
     """
-    Manages user documents in GCS.
+    Document business logic. Uses gcs_client for I/O.
 
-    Features:
-    - Upload files to GCS
-    - Generate signed URLs for downloads
-    - Delete files from GCS
+    Handles:
+    - Input validation (user_id, filename, file_size)
+    - GCS key generation
+    - Orchestrating upload/download/delete via gcs_client
     """
 
-    def __init__(
-        self,
-        bucket_name: Optional[str] = None,
-        project_id: Optional[str] = None,
-    ):
-        self.bucket_name = bucket_name or os.getenv(
-            "GCS_BUCKET_NAME", "melting-io-user-data"
-        )
-        self.project_id = project_id or os.getenv("GCP_PROJECT_ID")
-
-        # Lazy initialization - don't connect until needed
-        self._storage_client: Optional[storage.Client] = None
-        self._bucket: Optional[storage.Bucket] = None
-
-    def _get_client(self) -> storage.Client:
-        """Get or create GCS client (lazy initialization)."""
-        if self._storage_client is None:
-            try:
-                # Uses GOOGLE_APPLICATION_CREDENTIALS env var for auth
-                self._storage_client = storage.Client(project=self.project_id)
-            except Exception as e:
-                raise SystemOperationException("Failed to initialize GCS client", e)
-        return self._storage_client
-
-    def _get_bucket(self) -> storage.Bucket:
-        """Get or create bucket reference (lazy initialization)."""
-        if self._bucket is None:
-            self._bucket = self._get_client().bucket(self.bucket_name)
-        return self._bucket
+    def __init__(self):
+        self.max_file_size_mb = int(os.getenv("MAX_RESUME_SIZE_MB", "10"))
+        self.signed_url_expiry = int(os.getenv("SIGNED_URL_EXPIRY_SECONDS", "3600"))
 
     async def upload_resume(
         self,
@@ -66,7 +35,7 @@ class DocumentManager:
         content_type: str,
     ) -> dict:
         """
-        Upload resume to GCS.
+        Upload resume for user.
 
         Args:
             user_id: User UUID
@@ -83,34 +52,28 @@ class DocumentManager:
 
         Raises:
             ValidationException: Invalid input
-            SystemOperationException: GCS upload failed
+            SystemOperationException: Upload failed
         """
-        # Validate inputs
+        # Business logic: validation
         self._validate_user_id(user_id)
         self._validate_filename(filename)
         self._validate_file_size(len(file_content))
 
-        # Generate unique GCS key
+        # Business logic: key generation
         resume_id = str(uuid4())
         gcs_key = self._build_gcs_key(user_id, resume_id, filename)
 
-        # Upload to GCS
-        try:
-            blob = self._get_bucket().blob(gcs_key)
-            blob.upload_from_string(file_content, content_type=content_type)
-
-            # Set metadata
-            blob.metadata = {"user_id": user_id, "original_filename": filename}
-            blob.patch()
-
-            logger.info(f"Uploaded resume to GCS: {gcs_key}")
-
-        except Exception as e:
-            raise SystemOperationException("Failed to upload resume to GCS", e)
+        # Delegate I/O to connector
+        await gcs_client.upload_blob(
+            key=gcs_key,
+            content=file_content,
+            content_type=content_type,
+            metadata={"user_id": user_id, "original_filename": filename},
+        )
 
         return {
             "gcs_key": gcs_key,
-            "gcs_bucket": self.bucket_name,
+            "gcs_bucket": gcs_client.bucket_name,
             "file_size_bytes": len(file_content),
         }
 
@@ -123,50 +86,39 @@ class DocumentManager:
         Generate signed URL for downloading resume.
 
         Args:
-            gcs_key: GCS object name
+            gcs_key: GCS object key
             expires_in: Expiry time in seconds (default from env)
 
         Returns:
-            Signed URL (valid for expires_in seconds)
+            Signed URL
 
         Raises:
-            SystemOperationException: Failed to generate URL
+            SystemOperationException: URL generation failed
         """
         if expires_in is None:
-            expires_in = int(os.getenv("SIGNED_URL_EXPIRY_SECONDS", "3600"))
+            expires_in = self.signed_url_expiry
 
-        try:
-            blob = self._get_bucket().blob(gcs_key)
-            url = blob.generate_signed_url(
-                version="v4",
-                expiration=timedelta(seconds=expires_in),
-                method="GET",
-            )
-            logger.info(f"Generated signed URL for: {gcs_key}")
-            return url
-
-        except Exception as e:
-            raise SystemOperationException("Failed to generate download URL", e)
+        return await gcs_client.get_signed_url(
+            key=gcs_key,
+            expires_in_seconds=expires_in,
+        )
 
     async def delete_resume(self, gcs_key: str) -> None:
         """
-        Delete resume from GCS.
+        Delete resume from storage.
 
         Args:
-            gcs_key: GCS object name
+            gcs_key: GCS object key
 
         Raises:
-            SystemOperationException: GCS deletion failed
+            SystemOperationException: Deletion failed
         """
-        try:
-            blob = self._get_bucket().blob(gcs_key)
-            blob.delete()
-            logger.info(f"Deleted resume from GCS: {gcs_key}")
+        await gcs_client.delete_blob(gcs_key)
 
-        except Exception as e:
-            raise SystemOperationException("Failed to delete resume from GCS", e)
+    # ============================================
+    # BUSINESS LOGIC HELPERS
+    # ============================================
 
-    # Private helper methods
     def _build_gcs_key(
         self,
         user_id: str,
@@ -174,17 +126,15 @@ class DocumentManager:
         filename: str,
     ) -> str:
         """
-        Build GCS object name.
+        Build GCS object key.
 
-        Format: users/{user_id}/resume_{uuid}.pdf
-        Example: users/123/resume_abc123.pdf
+        Format: users/{user_id}/resume_{uuid}.{ext}
         """
-        # Get file extension
         ext = filename.lower().split(".")[-1]
         return f"users/{user_id}/resume_{resume_id}.{ext}"
 
     def _validate_user_id(self, user_id: str) -> None:
-        """Validate user_id format (UUID only)."""
+        """Validate user_id is a valid UUID."""
         uuid_pattern = (
             r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$"
         )
@@ -196,18 +146,17 @@ class DocumentManager:
         if not filename or len(filename) > 255:
             raise ValidationException("Invalid filename length")
 
-        # Check for path traversal attempts
         if ".." in filename or "/" in filename or "\\" in filename:
             raise ValidationException("Invalid filename characters")
 
     def _validate_file_size(self, size_bytes: int) -> None:
-        """Validate file size."""
-        max_size = int(os.getenv("MAX_RESUME_SIZE_MB", "10")) * 1024 * 1024
+        """Validate file size against maximum."""
+        max_size = self.max_file_size_mb * 1024 * 1024
         if size_bytes > max_size:
             raise ValidationException(
-                f"File size exceeds maximum ({max_size // 1024 // 1024}MB)"
+                f"File size exceeds maximum ({self.max_file_size_mb}MB)"
             )
 
 
-# Singleton instance - lazy initialization, won't fail on import
+# Singleton instance
 document_manager = DocumentManager()

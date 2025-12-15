@@ -1,7 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 from playwright.async_api import TimeoutError
-from melting.scrapers.utils.pagination_helpers import (
+from melting.scrapers.infrastructure.pagination_helpers import (
     paginate_with_button,
     paginate_with_urls,
     paginate_with_infinite_scroll,

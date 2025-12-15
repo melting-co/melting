@@ -23,7 +23,11 @@ interface ReportsPageProps {
 }
 
 function formatFullDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-US', {
+  // Parse as local date to avoid UTC timezone shift
+  // "2025-12-13" should display as Dec 13, not Dec 12
+  const [year, month, day] = dateStr.split('-') as [string, string, string];
+  const localDate = new Date(parseInt(year, 10), parseInt(month, 10) - 1, parseInt(day, 10));
+  return localDate.toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -129,8 +133,10 @@ function ReportCard({ report, isTracked, onCompanyClick }: ReportCardProps) {
         company.domain.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
-  const isToday =
-    new Date(report.report_date).toDateString() === new Date().toDateString();
+  // Parse report date as local to avoid UTC shift
+  const [year, month, day] = report.report_date.split('-') as [string, string, string];
+  const reportDate = new Date(parseInt(year, 10), parseInt(month, 10) - 1, parseInt(day, 10));
+  const isToday = reportDate.toDateString() === new Date().toDateString();
 
   return (
     <Card className="overflow-hidden">

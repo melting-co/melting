@@ -270,7 +270,7 @@ class ContactManager:
         Search people in Apollo database (FREE - no credits).
 
         Returns basic info only (no emails/phones).
-        Use enrich_contact_from_apollo() or create_contact_from_apollo() to get contact details.
+        Use enrich_contact_from_apollo() to get contact details.
 
         Args:
             user_id: User making the request
@@ -397,85 +397,6 @@ class ContactManager:
         updated = await contacts_dao.update_contact(contact_id, update_data)
 
         return updated
-
-    async def create_contact_from_apollo(
-        self,
-        apollo_person_id: str,
-        user_id: str,
-        company_id: Optional[str] = None,
-        first_name: Optional[str] = None,
-        last_name: Optional[str] = None,
-        domain: Optional[str] = None,
-        reveal_personal_emails: bool = False,
-        reveal_phone_number: bool = False
-    ) -> Dict[str, Any]:
-        """
-        Create contact from Apollo person ID (uses 1 credit).
-
-        Use case: User searches people, selects one, creates contact.
-
-        Args:
-            apollo_person_id: Apollo person ID (from search results)
-            user_id: User making the request
-            company_id: Associate with this company
-            first_name: Person's first name (from search results, helps Apollo match)
-            last_name: Person's last name (from search results, helps Apollo match)
-            domain: Company domain (from search results, helps Apollo match)
-            reveal_personal_emails: Include personal email addresses
-            reveal_phone_number: Include phone numbers (requires webhook support)
-
-        Returns:
-            Created contact data
-
-        Raises:
-            ValidationException: If insufficient credits or validation fails
-            SystemOperationException: If Apollo API fails
-        """
-        from melting.connectors.apollo_client import apollo_client
-
-        if not apollo_person_id or not apollo_person_id.strip():
-            raise ValidationException("Apollo person ID is required")
-
-        if not user_id or not user_id.strip():
-            raise ValidationException("User ID is required")
-
-        # Enrich person from Apollo (uses 1 credit)
-        apollo_data = await apollo_client.enrich_person(
-            user_id=user_id,
-            person_id=apollo_person_id,
-            first_name=first_name,
-            last_name=last_name,
-            domain=domain,
-            reveal_personal_emails=reveal_personal_emails,
-            reveal_phone_number=reveal_phone_number
-        )
-
-        # Extract phone number
-        phone = None
-        if apollo_data.get('phone_numbers'):
-            phone = apollo_data['phone_numbers'][0]
-
-        # Format location
-        location = _format_apollo_location(apollo_data)
-
-        # Create contact via normal flow
-        contact = await self.create_contact(
-            first_name=apollo_data.get('first_name'),
-            last_name=apollo_data.get('last_name'),
-            email=apollo_data.get('email'),
-            phone=phone,
-            title=apollo_data.get('title'),
-            company_id=company_id,
-            linkedin_url=apollo_data.get('linkedin_url'),
-            location=location,
-            source="apollo",
-            source_metadata={
-                "apollo_person_id": apollo_person_id,
-                "enriched_at": datetime.utcnow().isoformat()
-            }
-        )
-
-        return contact
 
     async def find_contacts_for_company(
         self,
