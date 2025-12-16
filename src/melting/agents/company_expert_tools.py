@@ -159,10 +159,10 @@ async def find_jobs_tool(
     - Available positions
     - Roles they can apply for
     """
-    from melting.core.jobs.job_manager import job_manager
+    from melting.core.discovery import job_discovery
 
     try:
-        result = await job_manager.find_jobs_for_company(
+        result = await job_discovery.find_jobs_for_company(
             company_id=company_id,
             role_filter=role_filter,
             limit=limit
@@ -216,10 +216,10 @@ async def find_contacts_tool(
     - Identify hiring managers
     - Find recruiters at a company
     """
-    from melting.core.contacts.contact_manager import contact_manager
+    from melting.core.discovery import contact_discovery
 
     try:
-        result = await contact_manager.find_contacts_for_company(
+        result = await contact_discovery.find_contacts_for_company(
             company_id=company_id,
             title_filter=title_filter,
             limit=limit
@@ -274,12 +274,12 @@ async def enrich_contacts_tool(
     - Prepare contacts for outreach
     """
     from melting.core.auth.user_context import get_current_user_id
-    from melting.core.contacts.contact_manager import contact_manager
+    from melting.core.discovery import contact_enrichment
 
     try:
         user_id = get_current_user_id()
 
-        result = await contact_manager.enrich_contacts_for_company(
+        result = await contact_enrichment.enrich_contacts_batch(
             user_id=user_id,
             contact_ids=contact_ids,
             contact_names=contact_names,
@@ -324,10 +324,10 @@ async def get_company_profile_tool(company_id: str) -> Dict[str, Any]:
     - Funding and revenue
     - Company culture or description
     """
-    from melting.core.companies.company_manager import company_manager
+    from melting.core.repositories import company_repository
 
     try:
-        company = await company_manager.get_company(company_id)
+        company = await company_repository.get(company_id)
 
         profile = {
             "id": company["id"],
@@ -381,7 +381,7 @@ async def search_contacts_tool(
     - 6+ results: Ask user to narrow down (by location, seniority, team, etc.)
     """
     from melting.core.auth.user_context import get_current_user_id
-    from melting.core.contacts.contact_manager import contact_manager
+    from melting.core.repositories import contact_repository
 
     try:
         user_id = get_current_user_id()
@@ -392,7 +392,7 @@ async def search_contacts_tool(
             for c in criteria
         ]
 
-        results = await contact_manager.search_contacts_with_criteria(
+        results = await contact_repository.search_with_criteria(
             user_id=user_id,
             company_id=company_id,
             criteria=criteria_dicts,
@@ -462,7 +462,7 @@ async def draft_email_tool(
     User can view, edit, copy, or delete drafts from there.
     """
     from melting.core.auth.user_context import get_current_user_id
-    from melting.core.messages.message_manager import message_manager
+    from melting.core.outreach import email_service
 
     try:
         user_id = get_current_user_id()
@@ -475,7 +475,7 @@ async def draft_email_tool(
                 "message": f"Invalid message_type. Must be one of: {', '.join(valid_types)}"
             }
 
-        result = await message_manager.create_or_update_draft(
+        result = await email_service.create_or_update_draft(
             user_id=user_id,
             company_id=company_id,
             contact_id=contact_id,
@@ -525,22 +525,23 @@ async def send_email_tool(draft_id: str) -> Dict[str, Any]:
     """
     from melting.core.auth.user_context import get_current_user_id
     from melting.core.exceptions import ResourceNotFoundException
-    from melting.core.messages.message_manager import message_manager
+    from melting.core.outreach import email_service
+    from melting.core.repositories import message_repository
 
     try:
         user_id = get_current_user_id()
 
-        # Get draft to retrieve email details for sending (via manager)
+        # Get draft to retrieve email details for sending (via repository)
         try:
-            draft = await message_manager.get_message(user_id, draft_id)
+            draft = await message_repository.get(user_id, draft_id)  # noqa: ignore principle linter  # repository method, not dict.get()
         except ResourceNotFoundException:
             return {"status": "failed", "message": "Draft not found"}
 
         if draft["status"] != "draft":
             return {"status": "failed", "message": "Message is not a draft"}
 
-        # Send via message_manager (handles Gmail API + updates draft to sent)
-        result = await message_manager.send_email(
+        # Send via email_service (handles Gmail API + updates draft to sent)
+        result = await email_service.send_email(
             user_id=user_id,
             to_email=draft["to_email"],
             subject=draft["subject"],

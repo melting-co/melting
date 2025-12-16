@@ -326,8 +326,11 @@ Melting.io follows a strict layered architecture. **NEVER violate these boundari
 ├─────────────────────────────────────────────────────┤
 │                     CORE LAYER                       │
 │  Business Logic (core/)                             │
-│  - Domain managers (jobs, contacts, messages, etc.) │
-│  - Services (auth, validation)                      │
+│  - Repositories (CRUD + validation)                 │
+│  - Pipeline (user tracking state / CRM)             │
+│  - Discovery (external API integrations)            │
+│  - Outreach (email/communication workflows)         │
+│  - Services (auth, users, admin)                    │
 │  - Domain models and exceptions                     │
 │  - NO direct HTTP handling                          │
 │  - NO direct database queries                       │
@@ -358,7 +361,7 @@ Melting.io follows a strict layered architecture. **NEVER violate these boundari
 
 #### Core Layer (core/)
 - **MUST**: Contain all business logic
-- **MUST**: Use managers/services pattern
+- **MUST**: Use repositories/pipeline/discovery/outreach pattern
 - **MUST**: Validate business rules
 - **MUST**: Use DAOs for all data access
 - **NEVER**: Import from api/routes
@@ -395,7 +398,7 @@ See `src/melting/core/dao/base_dao.py` for full documentation.
 ### Common Architecture Violations to AVOID
 
 #### ⚠️ CRITICAL RULE: Routes and Agent Tools NEVER Access DAO Directly
-**API Routes and Agent Tools MUST NEVER call the DAO layer directly. They MUST go through the Manager layer.**
+**API Routes and Agent Tools MUST NEVER call the DAO layer directly. They MUST go through the Core layer (repositories, pipeline, discovery, outreach, etc.).**
 
 This is non-negotiable. Direct DAO access from routes or tools:
 - Bypasses business logic and validation
@@ -415,33 +418,33 @@ async def search_jobs(data: dict):
     # Should delegate to manager
 ```
 
-#### ✅ CORRECT: Route delegates to manager
+#### ✅ CORRECT: Route delegates to core layer
 ```python
 # api/routes/jobs.py
 @router.post("/jobs/search")
 async def search_jobs(data: dict):
-    # CORRECT: Delegate to manager
-    return await job_manager.search_jobs(**data)
+    # CORRECT: Delegate to repository
+    return await job_repository.search(**data)
 
-# core/jobs/job_manager.py
-async def search_jobs(self, salary_min: int, ...):
+# core/repositories/jobs.py
+async def search(self, salary_min: int, ...):
     # Business logic here
     if salary_min < 0:
         raise ValidationException("Invalid salary")
 ```
 
-#### ❌ WRONG: Direct database access in manager
+#### ❌ WRONG: Direct database access in core services
 ```python
-# core/jobs/job_manager.py
+# core/repositories/jobs.py
 async def get_job(self, id: str):
-    # WRONG: Direct SQL in manager
+    # WRONG: Direct SQL in repository
     conn = await asyncpg.connect(...)
     result = await conn.fetch("SELECT * FROM jobs WHERE id = $1", id)
 ```
 
-#### ✅ CORRECT: Manager uses DAO
+#### ✅ CORRECT: Core services use DAO
 ```python
-# core/jobs/job_manager.py
+# core/repositories/jobs.py
 async def get_job(self, id: str):
     # CORRECT: Use DAO
     return await jobs_dao.get_by_id(id)
@@ -449,20 +452,20 @@ async def get_job(self, id: str):
 
 #### ❌ WRONG: Routes or Agent Tools directly accessing DAO
 ```python
-# api/routes/jobs.py or agents/tools/job_tools.py
+# api/routes/jobs.py or agents/company_expert_tools.py
 @router.get("/jobs/{id}")
 async def get_job(id: str):
     # WRONG: Routes/Tools should NEVER access DAO directly
     return await jobs_dao.get_by_id(id)
 ```
 
-#### ✅ CORRECT: Routes/Tools use Manager layer
+#### ✅ CORRECT: Routes/Tools use Core layer
 ```python
-# api/routes/jobs.py or agents/tools/job_tools.py
+# api/routes/jobs.py or agents/company_expert_tools.py
 @router.get("/jobs/{id}")
 async def get_job(id: str):
-    # CORRECT: Routes/Tools MUST go through Manager
-    return await job_manager.get_job(id)
+    # CORRECT: Routes/Tools MUST go through Core layer
+    return await job_repository.get_job(id)
 ```
 
 ---
@@ -474,28 +477,38 @@ async def get_job(id: str):
 ```
 src/melting/
 ├── core/
-│   ├── jobs/                  # Job search & management
-│   │   ├── job_manager.py
-│   │   └── job_tracking_manager.py
+│   ├── repositories/          # Entity CRUD + validation layer
+│   │   ├── jobs.py            # Job CRUD operations
+│   │   ├── companies.py       # Company CRUD operations
+│   │   ├── contacts.py        # Contact CRUD operations
+│   │   ├── messages.py        # Message CRUD operations
+│   │   └── templates.py       # Template CRUD operations
 │   │
-│   ├── companies/             # Company enrichment & tracking
-│   │   ├── company_manager.py
-│   │   └── company_pipeline_manager.py
+│   ├── pipeline/              # User relationship state (CRM)
+│   │   ├── job_pipeline.py    # Job tracking state management
+│   │   ├── company_pipeline.py # Company tracking state management
+│   │   └── contact_pipeline.py # Contact tracking state management
 │   │
-│   ├── contacts/              # Contact discovery (Apollo)
-│   │   ├── contact_manager.py
-│   │   └── contact_tracking_manager.py
+│   ├── discovery/             # Discovery services (external sources)
+│   │   ├── job_discovery.py        # Job board scraping (Greenhouse, Lever, Ashby)
+│   │   ├── contact_discovery.py    # Apollo contact search
+│   │   ├── contact_enrichment.py   # Apollo contact enrichment
+│   │   ├── company_enrichment.py   # Apollo company enrichment
+│   │   ├── company_sourcing.py     # Source scraping (startups.gallery)
+│   │   └── job_board_discovery.py  # Job board URL discovery (pattern matching)
 │   │
-│   ├── messages/              # Email templates & outreach
-│   │   └── message_manager.py
-│   │
-│   ├── templates/             # Email template management
-│   │   ├── template_manager.py
-│   │   └── template_renderer.py
+│   ├── outreach/              # Communication workflows
+│   │   ├── email_service.py   # Email sending with side effects
+│   │   └── template_renderer.py # Template rendering (templates + variables)
 │   │
 │   ├── users/                 # User management & onboarding
 │   │   ├── user_manager.py
-│   │   └── onboarding_manager.py
+│   │   ├── onboarding_manager.py
+│   │   ├── document_service.py   # Resume/document storage (GCS)
+│   │   └── dashboard_service.py  # Dashboard aggregations
+│   │
+│   ├── admin/                 # Internal admin tooling (Melting developers only)
+│   │   └── admin_manager.py   # User management & platform usage stats
 │   │
 │   ├── auth/                  # Authentication & authorization
 │   │   ├── auth_manager.py
@@ -511,7 +524,6 @@ src/melting/
 │   │   └── llm_sanitizer.py   # Prompt injection protection
 │   │
 │   ├── usage_tracking/        # API usage tracking & quotas
-│   │   ├── __init__.py
 │   │   ├── base_usage_tracker.py      # Base class with shared CRUD
 │   │   ├── apollo_usage_tracker.py    # Apollo (monthly quotas)
 │   │   ├── gmail_usage_tracker.py     # Gmail (no quotas, visibility only)
@@ -534,7 +546,6 @@ src/melting/
 │   │   ├── agent_conversations_dao.py
 │   │   ├── user_relations_dao.py
 │   │   ├── daily_intelligence_dao.py  # Daily intelligence reports
-│   │   ├── enrichment_queue_dao.py    # Company enrichment queue
 │   │   ├── scraper_state_dao.py       # Scraper run state tracking
 │   │   └── models.py
 │   │
@@ -542,6 +553,7 @@ src/melting/
 │   │   ├── database.py        # DB connection management
 │   │   ├── pool_manager.py    # Connection pooling
 │   │   ├── logging.py         # Logging setup
+│   │   ├── rate_limiter.py    # API rate limiting
 │   │   └── thread_pool.py     # Thread executor
 │   │
 │   ├── utils/                 # Pure utilities (no external services)
@@ -550,18 +562,9 @@ src/melting/
 │   │   ├── jsonb_utils.py     # Dict transformation for DB rows
 │   │   └── resume_parser.py   # File text extraction
 │   │
-│   ├── helpers/               # Domain helpers (external API orchestration)
-│   │   ├── domain_finder.py   # Apollo/OpenAI domain lookup
-│   │   └── job_board_discovery.py  # Job board URL discovery
-│   │
 │   ├── exceptions.py          # Custom exception classes
-│   ├── response_handler.py    # API response formatting
-│   │
-│   │ # Domain managers (not in subdirectories)
-│   ├── dashboard_manager.py   # Dashboard aggregations
-│   ├── document_manager.py    # Resume/document handling
-│   ├── admin_manager.py       # Admin operations & platform usage stats
-│   └── reporter_manager.py    # Daily intelligence reports
+│   ├── config.py              # Configuration
+│   └── response_handler.py    # API response formatting
 │
 ├── agents/                    # LangChain AI agents
 │   ├── agent_base.py          # Base agent class
@@ -573,7 +576,6 @@ src/melting/
 │
 ├── connectors/                # External API clients
 │   ├── apollo_client.py       # Apollo.io API
-│   ├── openai_client.py       # OpenAI API
 │   ├── gmail_client.py        # Gmail API
 │   ├── gcs_client.py          # Google Cloud Storage
 │   ├── greenhouse_client.py   # Greenhouse job boards
@@ -594,14 +596,11 @@ src/melting/
 │   │   ├── dashboard.py       # Dashboard data
 │   │   ├── gmail.py           # Gmail OAuth & operations
 │   │   ├── company_expert.py  # AI agent endpoints
-│   │   ├── reports.py         # Daily intelligence reports
-│   │   ├── scheduler.py       # Admin scheduler controls
+│   │   ├── intelligence.py    # Daily intelligence reports
 │   │   └── frontend.py        # Frontend support
 │   │
-│   ├── servers/
-│   │   └── main.py            # FastAPI application
-│   │
-│   └── rate_limiter.py        # API rate limiting middleware
+│   └── servers/
+│       └── main.py            # FastAPI application
 │
 ├── scrapers/                  # External source scrapers
 │   ├── startups_gallery/      # startups.gallery scraper
@@ -613,25 +612,25 @@ src/melting/
 │       └── pagination_helpers.py  # Pagination handling
 │
 ├── tasks/                     # Scheduled background tasks
-│   ├── scheduler.py           # APScheduler setup and job definitions
-│   └── daily_intelligence/    # Daily intelligence pipeline
-│       ├── scrape_and_queue.py       # Scrape sources, dedupe, queue companies
-│       └── process_enrichment_queue.py  # Enrich companies, discover jobs
+│   └── scheduler.py           # APScheduler setup and job definitions
 │
 └── __init__.py
 ```
 
 **Key Architecture Notes:**
+- **Separation of Concerns**: Code is organized by responsibility, not entity:
+  - `repositories/` = Entity CRUD + validation (no business logic beyond validation/deduplication)
+  - `pipeline/` = User tracking state / CRM (status, priorities, state machine)
+  - `discovery/` = External API integrations (expensive operations with external dependencies)
+  - `outreach/` = Communication workflows (email sending, template rendering)
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
-- **Domain Managers**: Some in subdirectories (`jobs/`, `companies/`, `contacts/`, `messages/`, `templates/`, `users/`), others at `core/` root
 - **Agents**: LangChain agents in `agents/` with tools and conversation management
 - **External Clients**: Job board and API clients are in `connectors/`
 - **Scrapers**: External source scrapers in `scrapers/`
 - **Tasks**: Scheduled background jobs in `tasks/` (uses APScheduler, runs within FastAPI lifespan)
-- **Infrastructure vs Utils vs Helpers**:
-  - `infrastructure/` = Technical plumbing (DB, logging, pooling)
+- **Infrastructure vs Utils**:
+  - `infrastructure/` = Technical plumbing (DB, logging, pooling, rate limiting)
   - `utils/` = Pure functions (no I/O, stateless)
-  - `helpers/` = Impure (calls external APIs like Apollo, OpenAI)
 
 ## Testing Strategy
 
@@ -642,10 +641,12 @@ src/melting/
 ```
 tests/
 ├── module/          # Unit tests (no server required)
-│   ├── test_job_manager.py
-│   ├── test_company_manager.py
-│   ├── test_contact_manager.py
-│   ├── test_*_dao.py
+│   ├── test_*_repository.py   # Repository tests (job, company, contact, message, template)
+│   ├── test_*_pipeline.py     # Pipeline tests (company, contact)
+│   ├── test_*_discovery.py    # Discovery tests (contact, job, company_sourcing)
+│   ├── test_email_service.py  # Outreach tests
+│   ├── test_template_renderer.py
+│   ├── test_*_dao.py          # DAO tests
 │   └── ...
 ├── e2e/             # Integration tests (requires running server)
 │   ├── test_auth_flow.py
@@ -679,15 +680,15 @@ Use TYPE_CHECKING for type hints:
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from melting.core.contacts import ContactManager
+    from melting.core.discovery import ContactDiscovery
 
-class JobManager:
-    def __init__(self, contact_manager: Optional["ContactManager"] = None):
-        if contact_manager is None:
+class JobDiscovery:
+    def __init__(self, contact_discovery: Optional["ContactDiscovery"] = None):
+        if contact_discovery is None:
             # Late import
-            from melting.core.contacts import contact_manager
-            contact_manager = contact_manager
-        self.contact_manager = contact_manager
+            from melting.core.discovery import contact_discovery
+            contact_discovery = contact_discovery
+        self.contact_discovery = contact_discovery
 ```
 
 ---

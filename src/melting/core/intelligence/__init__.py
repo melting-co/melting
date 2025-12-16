@@ -1,1 +1,1 @@
-"""Intelligence module - Daily intelligence pipeline."""
+"""Intelligence module"""

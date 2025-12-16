@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.jobs.job_tracking_manager import job_tracking_manager
+from melting.core.pipeline import job_pipeline
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
@@ -32,7 +32,7 @@ async def track_job(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Track a job for the current user"""
-    tracking = await job_tracking_manager.track_job(
+    tracking = await job_pipeline.track(
         user_id=current_user.user_id,
         job_id=job_id,
         status=request.status,
@@ -54,7 +54,7 @@ async def untrack_job(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Stop tracking a job"""
-    await job_tracking_manager.untrack_job(
+    await job_pipeline.untrack(
         user_id=current_user.user_id,
         job_id=job_id
     )
@@ -73,7 +73,7 @@ async def update_job_tracking(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Update job tracking status, notes, or applied_at"""
-    tracking = await job_tracking_manager.update_job_tracking(
+    tracking = await job_pipeline.update_status(
         user_id=current_user.user_id,
         job_id=job_id,
         status=request.status,
@@ -95,7 +95,7 @@ async def get_tracked_jobs(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get all jobs user is tracking"""
-    jobs = await job_tracking_manager.get_tracked_jobs(
+    jobs = await job_pipeline.get_tracked(
         user_id=current_user.user_id,
         status=status
     )

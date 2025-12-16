@@ -16,6 +16,9 @@ conversations/
 backups/
 .playwright-mcp/
 tessl.json
+.tessl/
+.mcp.json
+.ruff_cache/
 .mypy_cache/
 .playwright-mcp/
 frontend/build/

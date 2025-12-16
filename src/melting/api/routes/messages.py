@@ -9,7 +9,8 @@ from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.messages.message_manager import message_manager
+from melting.core.outreach import email_service
+from melting.core.repositories import contact_repository, message_repository
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/messages", tags=["messages"])
@@ -58,7 +59,7 @@ async def list_messages_for_company(
     Returns:
         {"status": "success", "data": {"messages": [...], "count": N}}
     """
-    result = await message_manager.list_messages_for_company(
+    result = await message_repository.list_by_company(
         user_id=current_user.user_id,
         company_id=company_id,
         status=status,
@@ -92,12 +93,8 @@ async def send_new_message(
     Returns:
         {"status": "success", "data": {...}, "message": "Message sent"}
     """
-    from melting.core.contacts.contact_manager import contact_manager
-
     # Get contact to retrieve email
-    contact = await contact_manager.get_contact(request.contact_id)
-    if not contact:
-        raise ValidationException("Contact not found")
+    contact = await contact_repository.get(request.contact_id)
 
     if not contact.get("email"):
         raise ValidationException("Contact does not have an email address")
@@ -106,7 +103,7 @@ async def send_new_message(
     company_id = request.company_id or contact.get("company_id")
 
     # Send the email
-    sent_message = await message_manager.send_email(
+    sent_message = await email_service.send_email(
         user_id=current_user.user_id,
         to_email=contact["email"],
         subject=request.subject,
@@ -135,7 +132,7 @@ async def get_message(
     Returns:
         {"status": "success", "data": {...}}
     """
-    message = await message_manager.get_message(
+    message = await message_repository.get(
         user_id=current_user.user_id,
         message_id=message_id
     )
@@ -164,7 +161,7 @@ async def update_message(
     # Build update data from non-None fields
     update_data = {k: v for k, v in request.model_dump().items() if v is not None}
 
-    updated = await message_manager.update_draft(
+    updated = await email_service.update_draft(
         user_id=current_user.user_id,
         message_id=message_id,
         data=update_data
@@ -190,7 +187,7 @@ async def delete_message(
     Returns:
         {"status": "success", "message": "Draft deleted"}
     """
-    await message_manager.delete_draft(
+    await email_service.delete_draft(
         user_id=current_user.user_id,
         message_id=message_id
     )
@@ -216,7 +213,7 @@ async def send_message(
         {"status": "success", "data": {...}, "message": "Message sent"}
     """
     # Load draft to get email fields
-    draft = await message_manager.get_message(
+    draft = await message_repository.get(
         user_id=current_user.user_id,
         message_id=message_id
     )
@@ -225,7 +222,7 @@ async def send_message(
         raise ValidationException("Message is not a draft")
 
     # Send using unified entry point
-    sent_message = await message_manager.send_email(
+    sent_message = await email_service.send_email(
         user_id=current_user.user_id,
         to_email=draft["to_email"],
         subject=draft["subject"],
@@ -275,7 +272,7 @@ async def batch_send_messages(
 
         try:
             # Load draft to get email fields
-            draft = await message_manager.get_message(
+            draft = await message_repository.get(
                 user_id=current_user.user_id,
                 message_id=message_id
             )
@@ -284,7 +281,7 @@ async def batch_send_messages(
                 raise ValidationException("Message is not a draft")
 
             # Send using unified entry point
-            sent_message = await message_manager.send_email(
+            sent_message = await email_service.send_email(
                 user_id=current_user.user_id,
                 to_email=draft["to_email"],
                 subject=draft["subject"],

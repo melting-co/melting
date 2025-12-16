@@ -26,26 +26,24 @@ cp .env.example .env  # Edit with your API keys
 src/melting/
 ├── core/                  # Business logic layer
 │   ├── auth/              # Authentication & sessions
-│   ├── jobs/              # Job search & management (job_manager, job_tracking_manager)
-│   ├── companies/         # Company enrichment & tracking (company_manager, company_pipeline_manager)
-│   ├── contacts/          # Contact discovery (contact_manager, contact_tracking_manager)
-│   ├── messages/          # Email operations (message_manager)
-│   ├── templates/         # Email template management (template_manager, template_renderer)
-│   ├── users/             # User management & onboarding (user_manager, onboarding_manager)
+│   ├── repositories/      # Entity CRUD + validation (jobs, companies, contacts, messages, templates)
+│   ├── pipeline/          # User tracking state / CRM (job_pipeline, company_pipeline, contact_pipeline)
+│   ├── discovery/         # Discovery from external sources (job_discovery, contact_discovery, company_enrichment)
+│   ├── outreach/          # Communication workflows (email_service, template_renderer)
+│   ├── users/             # User management (user_manager, onboarding_manager, document_service, dashboard_service)
+│   ├── admin/             # Internal admin tooling (admin_manager)
 │   ├── usage_tracking/    # API usage tracking (Apollo, Gmail, LLM)
 │   ├── dao/               # Data access objects (all DB operations)
-│   ├── infrastructure/    # Technical plumbing (database, pool_manager, logging, thread_pool)
+│   ├── infrastructure/    # Technical plumbing (database, pool_manager, logging, rate_limiter)
 │   ├── utils/             # Pure utilities (datetime, encryption, jsonb, resume_parser)
-│   ├── helpers/           # External API helpers (domain_finder, job_board_discovery)
 │   └── security/          # Security utilities (LLM sanitizer)
 ├── api/
 │   ├── routes/            # FastAPI endpoints
-│   ├── servers/           # FastAPI application
-│   └── rate_limiter.py    # Rate limiting middleware
+│   └── servers/           # FastAPI application
 ├── connectors/            # External API clients (Apollo, OpenAI, Gmail, ATS platforms)
 ├── agents/                # LangChain agents & tools
 ├── scrapers/              # External source scrapers (startups.gallery, etc.)
-└── tasks/                 # Scheduled background tasks (daily intelligence pipeline)
+└── tasks/                 # Scheduled background tasks (scheduler.py)
 ```
 
 ### Key API Modules
@@ -63,7 +61,7 @@ src/melting/
 | `gmail` | `/api/gmail/*` | Gmail OAuth and operations |
 | `users` | `/api/users/*` | User profile, settings, usage stats |
 | `admin` | `/api/admin/*` | Platform admin, user management |
-| `reports` | `/api/reports/*` | Daily intelligence reports |
+| `intelligence` | `/api/intelligence/*` | Daily intelligence reports |
 
 ## Documentation
 
@@ -71,7 +69,7 @@ src/melting/
 |----------|---------|
 | `CLAUDE.md` | Architecture principles, coding standards, layer boundaries |
 | `guides/` | Implementation guides (DAO, API endpoints, agents, exceptions, testing) |
-| `src/melting/core/*/README.md` | Domain-specific documentation (jobs, contacts, messages, templates, users, security) |
+| `src/melting/core/users/README.md` | Users domain documentation |
 | `docs/` | Feature docs (Apollo integration, scraping, CI pipeline, roadmap) |
 
 ## Testing
@@ -102,23 +100,25 @@ Job board integrations: **Greenhouse**, **Lever**, **Ashby** (no API keys needed
 
 ## Daily Intelligence Pipeline
 
-Automated company discovery system that runs daily:
+Automated company discovery system that runs daily (6:00 AM):
 
-1. **Scrape** (6:00 AM) - Scrapes external sources (startups.gallery news/jobs) for companies with recent funding or hiring activity
-2. **Queue** - Deduplicates by domain, matches with Apollo, queues for enrichment
-3. **Enrich** (6:30 AM) - Creates/updates companies in DB, enriches via Apollo, discovers jobs from career pages
-4. **Report** - Generates daily reports viewable in the Reports page
+1. **Scrape** - Scrapes external sources (startups.gallery news/jobs) for companies with recent funding or hiring activity
+2. **Deduplicate** - Matches by domain, prevents duplicates
+3. **Enrich** - Enriches via Apollo, discovers jobs from career pages
+4. **Report** - Generates daily reports viewable in the Intelligence page
+
+**Implementation**: `core/discovery/company_sourcing.py` → scheduled via `tasks/scheduler.py`
 
 **Manual trigger**: Admins can run the pipeline on-demand via `/api/admin/scheduler/run-daily-intelligence`
 
-**Adding new sources**: Create a scraper class in `scrapers/`, add to `scrape_and_queue.py`
+**Adding new sources**: Create a scraper class in `scrapers/`, integrate with `company_sourcing.py`
 
 ## Architecture Principles
 
 - **Async everywhere** - All I/O uses async/await (asyncpg, httpx, aiofiles)
-- **Strict layering** - API routes → Managers → DAOs → Storage (never skip layers)
+- **Strict layering** - API routes → Core services → DAOs → Storage (never skip layers)
+- **Separation of concerns** - Repositories (CRUD), Pipeline (CRM state), Discovery (external APIs), Outreach (email workflows)
 - **Fail fast** - No fallbacks, no silent errors, no default values for missing config
-- **Domain-driven** - Code organized by feature domain, not technical layer
 
 ## Key Commands
 

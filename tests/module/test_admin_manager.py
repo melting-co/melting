@@ -2,7 +2,7 @@
 import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, patch, MagicMock
-from melting.core.admin_manager import AdminManager
+from melting.core.admin.admin_manager import AdminManager
 from melting.core.dao.models import User
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 
@@ -51,7 +51,7 @@ class TestAdminManagerGetAllUsers:
             create_mock_user("user-3", "carol", "carol@example.com", is_active=False),
         ]
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_all_users = AsyncMock(return_value=mock_users)
 
             result = await manager.get_all_users()
@@ -72,7 +72,7 @@ class TestAdminManagerGetAllUsers:
         """Test listing users when none exist"""
         manager = AdminManager()
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_all_users = AsyncMock(return_value=[])
 
             result = await manager.get_all_users()
@@ -97,7 +97,7 @@ class TestAdminManagerGetUserDetails:
             failed_login_attempts=3,
         )
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
 
             result = await manager.get_user_details("user-123")
@@ -115,7 +115,7 @@ class TestAdminManagerGetUserDetails:
         """Test getting details for non-existent user"""
         manager = AdminManager()
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=None)
 
             with pytest.raises(ResourceNotFoundException, match="User not found"):
@@ -133,7 +133,7 @@ class TestAdminManagerUpdateUser:
         mock_user = create_mock_user("user-123", "bob", "bob@example.com")
         updated_user = create_mock_user("user-123", "bob", "bob@example.com", is_admin=True)
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(side_effect=[mock_user, updated_user])
             mock_dao.set_admin_status = AsyncMock()
 
@@ -155,7 +155,7 @@ class TestAdminManagerUpdateUser:
         mock_user = create_mock_user("user-123", is_active=True)
         updated_user = create_mock_user("user-123", is_active=False)
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(side_effect=[mock_user, updated_user])
             mock_dao.update = AsyncMock(return_value=updated_user)
 
@@ -174,7 +174,7 @@ class TestAdminManagerUpdateUser:
 
         mock_user = create_mock_user("admin-123", is_admin=True)
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
 
             with pytest.raises(ValidationException, match="Cannot remove your own admin access"):
@@ -189,7 +189,7 @@ class TestAdminManagerUpdateUser:
         """Test updating non-existent user"""
         manager = AdminManager()
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=None)
 
             with pytest.raises(ResourceNotFoundException, match="User not found"):
@@ -206,7 +206,7 @@ class TestAdminManagerUpdateUser:
 
         mock_user = create_mock_user("user-123")
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
 
             with pytest.raises(ValidationException, match="No valid fields to update"):
@@ -224,7 +224,7 @@ class TestAdminManagerUpdateUser:
         mock_user = create_mock_user("user-123")
         updated_user = create_mock_user("user-123", is_active=False)
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(side_effect=[mock_user, updated_user])
             mock_dao.update = AsyncMock(return_value=updated_user)
 
@@ -252,7 +252,7 @@ class TestAdminManagerResetPassword:
 
         mock_user = create_mock_user("user-123", "bob", "bob@example.com")
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
             mock_dao.update = AsyncMock()
             mock_dao.reset_failed_login = AsyncMock()
@@ -280,7 +280,7 @@ class TestAdminManagerResetPassword:
         """Test password reset for non-existent user"""
         manager = AdminManager()
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=None)
 
             with pytest.raises(ResourceNotFoundException, match="User not found"):
@@ -300,7 +300,7 @@ class TestAdminManagerDeleteUser:
 
         mock_user = create_mock_user("user-123", "bob", "bob@example.com")
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
             mock_dao.delete = AsyncMock(return_value=True)
 
@@ -318,7 +318,7 @@ class TestAdminManagerDeleteUser:
         """Test that admin cannot delete themselves"""
         manager = AdminManager()
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             with pytest.raises(ValidationException, match="Cannot delete your own account"):
                 await manager.delete_user(
                     user_id="admin-123",
@@ -334,7 +334,7 @@ class TestAdminManagerDeleteUser:
         """Test deleting non-existent user"""
         manager = AdminManager()
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=None)
 
             with pytest.raises(ResourceNotFoundException, match="User not found"):
@@ -350,7 +350,7 @@ class TestAdminManagerDeleteUser:
 
         mock_user = create_mock_user("user-123", "bob")
 
-        with patch("melting.core.admin_manager.users_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
             mock_dao.delete = AsyncMock(return_value=False)  # Delete fails
 
@@ -370,7 +370,7 @@ class TestAdminManagerUsageStats:
         """Test getting platform-wide usage stats"""
         manager = AdminManager()
 
-        with patch("melting.core.admin_manager.api_usage_dao") as mock_dao, \
+        with patch("melting.core.admin.admin_manager.api_usage_dao") as mock_dao, \
              patch("melting.core.usage_tracking.apollo_usage_tracker.apollo_usage_tracker") as mock_apollo, \
              patch("melting.core.usage_tracking.llm_usage_tracker.llm_usage_tracker") as mock_llm:
 
@@ -421,7 +421,7 @@ class TestAdminManagerUsageStats:
         """Test platform usage with day period"""
         manager = AdminManager()
 
-        with patch("melting.core.admin_manager.api_usage_dao") as mock_dao, \
+        with patch("melting.core.admin.admin_manager.api_usage_dao") as mock_dao, \
              patch("melting.core.usage_tracking.apollo_usage_tracker.apollo_usage_tracker") as mock_apollo, \
              patch("melting.core.usage_tracking.llm_usage_tracker.llm_usage_tracker") as mock_llm:
 
@@ -448,7 +448,7 @@ class TestAdminManagerUsageStats:
         """Test getting per-user usage breakdown"""
         manager = AdminManager()
 
-        with patch("melting.core.admin_manager.api_usage_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.api_usage_dao") as mock_dao:
             mock_dao.get_usage_breakdown_by_user = AsyncMock(return_value=[
                 {"user_id": "user-1", "username": "alice", "units_used": 150, "request_count": 15},
                 {"user_id": "user-2", "username": "bob", "units_used": 100, "request_count": 10},
@@ -469,7 +469,7 @@ class TestAdminManagerUsageStats:
         """Test per-user usage when no usage exists"""
         manager = AdminManager()
 
-        with patch("melting.core.admin_manager.api_usage_dao") as mock_dao:
+        with patch("melting.core.admin.admin_manager.api_usage_dao") as mock_dao:
             mock_dao.get_usage_breakdown_by_user = AsyncMock(return_value=[])
 
             result = await manager.get_usage_by_user("gmail", period='day')

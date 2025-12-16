@@ -53,12 +53,11 @@ Melting.io's scraping system fetches job listings from multiple sources:
 │    POST /api/companies/{id}/scrape-greenhouse       │
 │    POST /api/companies/{id}/scrape-lever            │
 │    POST /api/companies/{id}/scrape-ashby            │
-│    POST /api/companies/{id}/scrape-in-house         │
 └─────────────────────────────────────────────────────┘
                          │
                          ▼
 ┌─────────────────────────────────────────────────────┐
-│               ScrapingManager                        │
+│               JobDiscovery                           │
 │   - Orchestrates scraping workflows                 │
 │   - Handles pagination                              │
 │   - Manages deduplication                           │
@@ -71,7 +70,6 @@ Melting.io's scraping system fetches job listings from multiple sources:
 │   - GreenhouseClient                                │
 │   - LeverClient                                     │
 │   - AshbyClient                                     │
-│   - OpenAIClient (for in-house scraping)            │
 └─────────────────────────────────────────────────────┘
                          │
                          ▼
@@ -93,8 +91,7 @@ src/melting/
 ├── connectors/
 │   ├── greenhouse_client.py          # Greenhouse HTTP client
 │   ├── lever_client.py               # Lever API client
-│   ├── ashby_client.py               # Ashby API client
-│   └── openai_client.py              # OpenAI for in-house scraping
+│   └── ashby_client.py               # Ashby API client
 └── api/
     └── routes/
         └── companies.py               # Scraping API endpoints
@@ -175,34 +172,7 @@ Scrapes jobs from Lever job boards (no pagination - single request).
 
 ---
 
-#### `scrape_in_house_jobs(company_id, force_rescrape=False)`
-
-Scrapes jobs from custom career pages using OpenAI.
-
-**Workflow**:
-1. Validate company has domain
-2. Find career page URL (tries common patterns)
-3. Extract jobs using OpenAI
-4. Process jobs (upsert to database)
-5. Return summary
-
-**Career Page Patterns** (tried in order):
-```python
-[
-    "https://{domain}/careers",
-    "https://{domain}/jobs",
-    "https://{domain}/work-with-us",
-    "https://{domain}/join-us",
-    "https://{domain}/open-positions",
-    "https://{domain}/team/careers",
-    "https://{domain}/company/careers",
-    "https://{domain}/about/careers",
-]
-```
-
----
-
-#### `_upsert_job(company_id, job_data, source, force_update=False)` (Private)
+#### `_process_scraped_job(company_id, raw_job, platform, force_update=False)` (Private)
 
 **Purpose**: Core deduplication and upsert logic
 
@@ -371,32 +341,13 @@ async def fetch_jobs(url: str, page: int = 1) -> Dict:
 
 ---
 
-#### OpenAIClient (In-House Scraping)
-
-**Location**: `src/melting/connectors/openai_client.py`
-
-**How it Works**:
-1. Fetches career page HTML
-2. Sends HTML to OpenAI with structured prompt
-3. Extracts job listings using GPT-4
-4. Returns structured job data
-
-**Use Case**: Companies with custom career pages (no ATS)
-
-**Limitations**:
-- Slower than ATS scrapers (API call per company)
-- More expensive (OpenAI API costs)
-- Quality depends on career page structure
-
----
-
 ## Job Deduplication Strategy
 
 ### External ID as Primary Key
 
 Each job is uniquely identified by:
 - **`external_id`**: Job ID from source (Greenhouse ID, Lever ID, etc.)
-- **`scraper_source`**: Source name ('greenhouse', 'lever', 'ashby', 'in_house')
+- **`scraper_source`**: Source name ('greenhouse', 'lever', 'ashby')
 
 **Uniqueness Constraint**: `(external_id, scraper_source)` must be unique.
 
@@ -415,18 +366,6 @@ external_id = str(job_data['id'])  # e.g., "abc123"
 #### Ashby
 ```python
 external_id = str(job_data['id'])  # e.g., "xyz789"
-```
-
-#### In-House (No ID)
-```python
-# Option 1: Use job URL
-if job_data.get('job_url'):
-    external_id = job_data['job_url']
-
-# Option 2: Generate hash from title
-else:
-    import hashlib
-    external_id = hashlib.md5(job_data['title'].encode()).hexdigest()
 ```
 
 ---
@@ -532,24 +471,6 @@ for job in result['jobs']:
 - Faster (single request)
 - Simpler logic
 - No rate limiting concerns
-
----
-
-### In-House (OpenAI Extraction)
-
-```python
-# 1. Find career page
-career_url = await _find_career_page(domain)
-
-# 2. Extract all jobs in single OpenAI call
-jobs_data = await openai_client.extract_jobs_from_career_page(career_url)
-
-# 3. Process all jobs
-for job in jobs_data:
-    await _upsert_job(company_id, job, 'in_house')
-```
-
-**Cost Consideration**: OpenAI API call can be expensive for large career pages.
 
 ---
 

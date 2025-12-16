@@ -10,7 +10,7 @@ from typing import Any, Dict
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from melting.core.admin_manager import get_admin_manager
+from melting.core.admin import get_admin_manager
 from melting.core.auth.auth_middleware import require_admin
 from melting.core.auth.request_context import RequestContext
 from melting.core.response_handler import handle_exceptions

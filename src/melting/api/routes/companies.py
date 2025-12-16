@@ -6,7 +6,14 @@ from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.companies.company_manager import get_company_manager
+from melting.core.discovery import company_enrichment, contact_discovery, job_discovery
+from melting.core.pipeline import company_pipeline
+from melting.core.repositories import (
+    company_repository,
+    contact_repository,
+    job_repository,
+    message_repository,
+)
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/companies", tags=["companies"])
@@ -34,15 +41,10 @@ async def get_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get company by ID with jobs and contacts (includes user tracking status)"""
-    from melting.core.contacts.contact_manager import contact_manager
-    from melting.core.jobs.job_manager import job_manager
-    from melting.core.messages.message_manager import message_manager
-
-    company_manager = get_company_manager()
-    company = await company_manager.get_company(company_id)
+    company = await company_repository.get(company_id)
 
     # Fetch jobs with tracking status
-    jobs_list = await job_manager.get_active_jobs_by_company_with_tracking(
+    jobs_list = await job_repository.get_active_by_company_with_tracking(
         company_id,
         current_user.user_id
     )
@@ -64,7 +66,7 @@ async def get_company(
     ]
 
     # Fetch contacts with tracking status
-    contacts_list = await contact_manager.get_company_contacts_with_tracking(
+    contacts_list = await contact_repository.get_by_company_with_tracking(
         company_id,
         current_user.user_id
     )
@@ -87,7 +89,7 @@ async def get_company(
     ]
 
     # Get messages count (lightweight query, not full messages)
-    messages_count = await message_manager.count_messages_for_company(
+    messages_count = await message_repository.count_by_company(
         user_id=current_user.user_id,
         company_id=company_id
     )
@@ -116,8 +118,7 @@ async def search_companies(
     2. If no results, searches Apollo API
     3. Returns results with 'source' field ('local' or 'apollo')
     """
-    company_manager = get_company_manager()
-    companies = await company_manager.search_companies(query, limit=limit)
+    companies = await company_enrichment.search_companies(query, limit=limit)
 
     return {
         "status": "success",
@@ -141,8 +142,7 @@ async def select_apollo_company(
     Returns:
         Enriched company saved to local DB
     """
-    company_manager = get_company_manager()
-    company = await company_manager.select_apollo_company(
+    company = await company_enrichment.select_apollo_company(
         apollo_id=request.apollo_id,
         domain=request.domain
     )
@@ -160,9 +160,7 @@ async def get_tracked_companies(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get all companies user is tracking"""
-    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
-
-    companies = await company_pipeline_manager.get_tracked_companies(
+    companies = await company_pipeline.get_tracked(
         user_id=current_user.user_id,
         status=status
     )
@@ -189,9 +187,7 @@ async def track_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Track a company for the current user"""
-    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
-
-    tracking = await company_pipeline_manager.track_company(
+    tracking = await company_pipeline.track(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,
@@ -212,9 +208,7 @@ async def untrack_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Stop tracking a company"""
-    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
-
-    await company_pipeline_manager.untrack_company(
+    await company_pipeline.untrack(
         user_id=current_user.user_id,
         company_id=company_id
     )
@@ -233,9 +227,7 @@ async def update_company_tracking(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Update company tracking status or notes"""
-    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
-
-    updated = await company_pipeline_manager.update_tracking(
+    updated = await company_pipeline.update_tracking(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,
@@ -270,9 +262,7 @@ async def find_jobs_for_company(
     Returns:
         {"status": "success", "data": {"jobs": [...]}}
     """
-    from melting.core.jobs.job_manager import job_manager
-
-    result = await job_manager.find_jobs_for_company(company_id)
+    result = await job_discovery.find_jobs_for_company(company_id)
 
     # result is a dict with keys: jobs, count, source, message, scrape_info (optional)
     jobs_list = result["jobs"]
@@ -309,9 +299,7 @@ async def find_contacts_for_company(
     Returns:
         {"status": "success", "data": {"contacts": [...]}}
     """
-    from melting.core.contacts.contact_manager import contact_manager
-
-    result = await contact_manager.find_contacts_for_company(company_id)
+    result = await contact_discovery.find_contacts_for_company(company_id)
 
     # result is a dict with keys: contacts, count, source, message
     contacts_list = result["contacts"]

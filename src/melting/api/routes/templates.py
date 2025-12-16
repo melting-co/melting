@@ -6,9 +6,9 @@ from pydantic import BaseModel
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
+from melting.core.outreach import template_renderer
+from melting.core.repositories import template_repository
 from melting.core.response_handler import handle_exceptions
-from melting.core.templates.template_manager import template_manager
-from melting.core.templates.template_renderer import template_renderer
 
 router = APIRouter(prefix="/api/templates", tags=["templates"])
 
@@ -74,7 +74,7 @@ async def list_templates(
 
     UPDATED: Now includes placeholders and categories in response (consolidated).
     """
-    result = await template_manager.list_all_templates(
+    result = await template_repository.list_all_for_user(
         user_id=current_user.user_id,
         category=category,
         favorites_only=favorites_only,
@@ -85,7 +85,7 @@ async def list_templates(
 
     # Add static data (placeholders and categories)
     placeholders = template_renderer.get_available_placeholders()
-    categories = template_manager.get_template_categories()
+    categories = template_repository.get_categories()
 
     return {
         "status": "success",
@@ -111,7 +111,7 @@ async def create_template(
     Create a new template.
     Admins can create platform templates by setting is_system=True.
     """
-    template = await template_manager.create_user_template(
+    template = await template_repository.create(
         user_id=current_user.user_id,
         name=request.name,
         subject_template=request.subject_template,
@@ -136,7 +136,7 @@ async def get_template(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get a specific template by ID."""
-    template = await template_manager.get_template(template_id)
+    template = await template_repository.get(template_id)
 
     return {
         "status": "success",
@@ -156,7 +156,7 @@ async def update_template(
     Users can update their own templates.
     Admins can update system templates.
     """
-    template = await template_manager.update_user_template(
+    template = await template_repository.update(
         user_id=current_user.user_id,
         template_id=template_id,
         is_admin=current_user.is_admin,
@@ -186,7 +186,7 @@ async def delete_template(
     - User templates: Actually deleted (soft delete)
     - System templates: Hidden from user's view
     """
-    result = await template_manager.delete_or_hide_template(
+    result = await template_repository.delete_or_hide(
         user_id=current_user.user_id,
         template_id=template_id
     )
@@ -218,7 +218,7 @@ async def duplicate_template(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Duplicate a template into user's own templates."""
-    template = await template_manager.duplicate_template(
+    template = await template_repository.duplicate(
         user_id=current_user.user_id,
         template_id=template_id,
         new_name=request.new_name
@@ -238,7 +238,7 @@ async def toggle_favorite(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Toggle favorite status for a template."""
-    result = await template_manager.toggle_template_favorite(
+    result = await template_repository.toggle_favorite(
         user_id=current_user.user_id,
         template_id=template_id
     )
@@ -266,7 +266,7 @@ async def preview_existing_template(
     Uses real data from contact/company/job or sample data.
     """
     # Get the template first
-    template = await template_manager.get_template(template_id)
+    template = await template_repository.get(template_id)
 
     # Preview with the template content
     preview = await template_renderer.preview_template_content(
