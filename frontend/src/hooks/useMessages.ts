@@ -19,6 +19,7 @@ interface UseMessagesReturn {
   messages: Message[];
   drafts: Message[];
   sentMessages: Message[];
+  receivedMessages: Message[];
   isLoading: boolean;
   error: string | null;
   updateMessage: (messageId: string, data: { subject?: string; body_text?: string }) => Promise<void>;
@@ -159,12 +160,20 @@ export function useMessages(companyId: string): UseMessagesReturn {
   );
 
   const drafts = useMemo(() => messages.filter((msg) => msg.status === 'draft'), [messages]);
-  const sentMessages = useMemo(() => messages.filter((msg) => msg.status === 'sent'), [messages]);
+  const sentMessages = useMemo(
+    () => messages.filter((msg) => msg.status === 'sent' && msg.direction !== 'received'),
+    [messages]
+  );
+  const receivedMessages = useMemo(
+    () => messages.filter((msg) => msg.direction === 'received'),
+    [messages]
+  );
 
   return {
     messages,
     drafts,
     sentMessages,
+    receivedMessages,
     isLoading,
     error,
     updateMessage,

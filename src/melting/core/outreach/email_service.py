@@ -41,7 +41,9 @@ class EmailService:
         contact_id: Optional[str] = None,
         company_id: Optional[str] = None,
         template_id: Optional[str] = None,
-        draft_id: Optional[str] = None
+        draft_id: Optional[str] = None,
+        gmail_thread_id: Optional[str] = None,
+        received_message_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Send an email via Gmail.
@@ -51,6 +53,7 @@ class EmailService:
         2. Message record creation (or draft update)
         3. Contact tracking status update
         4. Company pipeline advancement
+        5. Mark received message as handled (for replies)
 
         Args:
             user_id: User UUID
@@ -62,6 +65,9 @@ class EmailService:
             template_id: Optional template ID used
             draft_id: Optional draft message ID - if provided, updates draft to sent
                       instead of creating new record
+            gmail_thread_id: Optional Gmail thread ID - if provided, sends as reply in thread
+            received_message_id: Optional received message ID - if provided, marks as handled
+                                 after successful send (for reply flow)
 
         Returns:
             Message record (created or updated from draft)
@@ -99,7 +105,8 @@ class EmailService:
             from_email=from_email,
             to_email=to_email,
             subject=subject,
-            body=body
+            body=body,
+            thread_id=gmail_thread_id
         )
 
         # Track Gmail API usage (fire-and-forget, non-blocking)
@@ -143,6 +150,11 @@ class EmailService:
             f"Email sent - user: {user_id}, to: {to_email}, "
             f"message_id: {message['id']}"
         )
+
+        # Mark received message as handled (for reply flow)
+        if received_message_id:
+            await messages_dao.mark_as_handled(received_message_id, user_id)
+            app_logger.info(f"Marked received message as handled: {received_message_id}")
 
         # Update contact status and trigger company tracking auto-update
         if contact_id:

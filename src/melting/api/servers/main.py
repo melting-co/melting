@@ -431,6 +431,7 @@ from melting.api.routes import (
     intelligence,
     jobs,
     messages,
+    notifications,
     templates,
     users,
 )
@@ -448,6 +449,7 @@ app.include_router(messages.router)  # Prefix already in router definition
 app.include_router(templates.router)  # Prefix already in router definition
 app.include_router(dashboard.router)  # Prefix already in router definition
 app.include_router(intelligence.router)  # Prefix already in router definition
+app.include_router(notifications.router)  # Prefix already in router definition
 app.include_router(frontend.router)  # Serve frontend index.html at /
 
 # Mount static files LAST (after all API routes)

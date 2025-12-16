@@ -36,6 +36,8 @@ class SendMessageRequest(BaseModel):
     body: str
     company_id: Optional[str] = None  # Defaults to contact's company
     template_id: Optional[str] = None  # For tracking which template was used
+    gmail_thread_id: Optional[str] = None  # For reply threading in Gmail
+    received_message_id: Optional[str] = None  # Mark this received message as handled after send
 
 
 @handle_exceptions()
@@ -110,7 +112,9 @@ async def send_new_message(
         body=request.body,
         contact_id=request.contact_id,
         company_id=company_id,
-        template_id=request.template_id
+        template_id=request.template_id,
+        gmail_thread_id=request.gmail_thread_id,
+        received_message_id=request.received_message_id
     )
 
     return {

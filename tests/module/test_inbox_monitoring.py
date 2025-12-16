@@ -35,10 +35,10 @@ def mock_gmail_credentials():
 def mock_contacts_to_monitor():
     """Sample contacts to monitor"""
     return {
-        "cold": [
+        "waiting": [
             {
-                "contact_id": "cold-contact-1",
-                "status": "outreach_sent",
+                "contact_id": "waiting-contact-1",
+                "status": "waiting_for_response",
                 "first_name": "John",
                 "last_name": "Doe",
                 "contact_email": "john@example.com",
@@ -46,10 +46,10 @@ def mock_contacts_to_monitor():
                 "company_name": "Acme Corp"
             }
         ],
-        "warm": [
+        "needs_reply": [
             {
-                "contact_id": "warm-contact-1",
-                "status": "responded",
+                "contact_id": "needs-reply-contact-1",
+                "status": "needs_reply",
                 "first_name": "Jane",
                 "last_name": "Smith",
                 "contact_email": "jane@example.com",
@@ -65,13 +65,13 @@ def mock_sent_messages():
     """Sample sent messages with thread IDs"""
     return [
         {
-            "contact_id": "cold-contact-1",
+            "contact_id": "waiting-contact-1",
             "gmail_thread_id": "thread-123",
             "gmail_message_id": "msg-123",
             "sent_at": datetime.now() - timedelta(days=2)
         },
         {
-            "contact_id": "warm-contact-1",
+            "contact_id": "needs-reply-contact-1",
             "gmail_thread_id": "thread-456",
             "gmail_message_id": "msg-456",
             "sent_at": datetime.now() - timedelta(days=3)
@@ -104,7 +104,7 @@ class TestScanUserInbox:
                 return_value=mock_gmail_credentials
             )
             mock_pipeline.get_contacts_to_monitor = AsyncMock(
-                return_value={"cold": [], "warm": []}
+                return_value={"waiting": [], "needs_reply": []}
             )
             mock_decrypt.return_value = "decrypted_token"
 
@@ -148,7 +148,7 @@ class TestScanUserInbox:
     ):
         """Test that inbox scan detects responses and updates contact status"""
         inbox_messages = [
-            {"id": "inbox-msg-1", "threadId": "thread-123"}  # Response to cold contact
+            {"id": "inbox-msg-1", "threadId": "thread-123"}  # Response to waiting contact
         ]
         full_message = {
             "id": "inbox-msg-1",
@@ -180,11 +180,11 @@ class TestScanUserInbox:
             mock_pipeline.get_contacts_for_dead_lead = AsyncMock(
                 return_value=[]
             )
-            mock_pipeline.mark_responded = AsyncMock(return_value="responded")
+            mock_pipeline.mark_responded = AsyncMock(return_value="needs_reply")
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
                 return_value=mock_sent_messages
             )
-            mock_messages_dao.has_received_message_in_thread = AsyncMock(
+            mock_messages_dao.has_received_message_by_gmail_id = AsyncMock(
                 return_value=False
             )
             mock_messages_dao.create_message = AsyncMock(return_value=None)
@@ -202,13 +202,12 @@ class TestScanUserInbox:
 
             # Verify response was detected
             assert len(result["respondents"]) == 1
-            assert result["respondents"][0]["contact_id"] == "cold-contact-1"
-            assert result["respondents"][0]["previous_status"] == "outreach_sent"
-            assert result["respondents"][0]["new_status"] == "responded"
+            assert result["respondents"][0]["contact_id"] == "waiting-contact-1"
+            assert result["respondents"][0]["new_status"] == "needs_reply"
 
             # Verify contact status was updated
             mock_pipeline.mark_responded.assert_called_once_with(
-                "test-user-id", "cold-contact-1", "outreach_sent"
+                "test-user-id", "waiting-contact-1"
             )
 
             # Verify message was recorded
@@ -254,7 +253,7 @@ class TestScanUserInbox:
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
                 return_value=mock_sent_messages
             )
-            mock_messages_dao.has_received_message_in_thread = AsyncMock(
+            mock_messages_dao.has_received_message_by_gmail_id = AsyncMock(
                 return_value=False
             )
             mock_gmail.list_messages = AsyncMock(return_value=inbox_messages)
@@ -300,7 +299,7 @@ class TestScanUserInbox:
                 return_value=mock_sent_messages
             )
             # Already recorded this response
-            mock_messages_dao.has_received_message_in_thread = AsyncMock(
+            mock_messages_dao.has_received_message_by_gmail_id = AsyncMock(
                 return_value=True
             )
             mock_gmail.list_messages = AsyncMock(return_value=inbox_messages)
@@ -318,14 +317,14 @@ class TestScanUserInbox:
         """Test that scan includes contacts needing follow-up"""
         need_followup_contacts = [
             {
-                "contact_id": "warm-contact-1",
-                "status": "responded",
-                "first_name": "Jane",
-                "last_name": "Smith",
-                "company_name": "Tech Inc",
-                "days_since_contact": 4,
+                "contact_id": "waiting-contact-1",
+                "status": "waiting_for_response",
+                "first_name": "John",
+                "last_name": "Doe",
+                "company_name": "Acme Corp",
+                "days_since_activity": 4,
                 "followup_count": 1,
-                "last_contact_date": datetime.now() - timedelta(days=4)
+                "last_activity_date": datetime.now() - timedelta(days=4)
             }
         ]
 
@@ -356,8 +355,8 @@ class TestScanUserInbox:
             result = await inbox_monitoring.scan_user_inbox("test-user-id")
 
             assert len(result["need_follow_ups"]) == 1
-            assert result["need_follow_ups"][0]["contact_id"] == "warm-contact-1"
-            assert result["need_follow_ups"][0]["days_since_contact"] == 4
+            assert result["need_follow_ups"][0]["contact_id"] == "waiting-contact-1"
+            assert result["need_follow_ups"][0]["days_since_activity"] == 4
             assert result["need_follow_ups"][0]["followup_count"] == 1
 
     @pytest.mark.asyncio
@@ -367,13 +366,13 @@ class TestScanUserInbox:
         """Test that scan marks dead leads"""
         dead_lead_contacts = [
             {
-                "contact_id": "cold-contact-1",
-                "status": "outreach_sent",
+                "contact_id": "waiting-contact-1",
+                "status": "waiting_for_response",
                 "first_name": "John",
                 "last_name": "Doe",
                 "company_name": "Acme Corp",
                 "followup_count": 3,
-                "last_contact_date": datetime.now() - timedelta(days=10)
+                "last_activity_date": datetime.now() - timedelta(days=10)
             }
         ]
 
@@ -405,12 +404,12 @@ class TestScanUserInbox:
             result = await inbox_monitoring.scan_user_inbox("test-user-id")
 
             assert len(result["dead_leads"]) == 1
-            assert result["dead_leads"][0]["contact_id"] == "cold-contact-1"
+            assert result["dead_leads"][0]["contact_id"] == "waiting-contact-1"
             assert result["dead_leads"][0]["followup_count"] == 3
 
             # Verify mark_dead_lead was called
             mock_pipeline.mark_dead_lead.assert_called_once_with(
-                "test-user-id", "cold-contact-1"
+                "test-user-id", "waiting-contact-1"
             )
 
     @pytest.mark.asyncio
@@ -434,14 +433,14 @@ class TestScanUserInbox:
         # Contact that responded but is also in need_follow_ups list
         need_followup_contacts = [
             {
-                "contact_id": "cold-contact-1",  # Same as respondent
-                "status": "outreach_sent",
+                "contact_id": "waiting-contact-1",  # Same as respondent
+                "status": "waiting_for_response",
                 "first_name": "John",
                 "last_name": "Doe",
                 "company_name": "Acme Corp",
-                "days_since_contact": 4,
+                "days_since_activity": 4,
                 "followup_count": 1,
-                "last_contact_date": datetime.now() - timedelta(days=4)
+                "last_activity_date": datetime.now() - timedelta(days=4)
             }
         ]
 
@@ -463,11 +462,11 @@ class TestScanUserInbox:
             mock_pipeline.get_contacts_for_dead_lead = AsyncMock(
                 return_value=[]
             )
-            mock_pipeline.mark_responded = AsyncMock(return_value="responded")
+            mock_pipeline.mark_responded = AsyncMock(return_value="needs_reply")
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
                 return_value=mock_sent_messages
             )
-            mock_messages_dao.has_received_message_in_thread = AsyncMock(
+            mock_messages_dao.has_received_message_by_gmail_id = AsyncMock(
                 return_value=False
             )
             mock_messages_dao.create_message = AsyncMock(return_value=None)
@@ -514,7 +513,7 @@ class TestScanUserInbox:
                 return_value=None
             )
             mock_pipeline.get_contacts_to_monitor = AsyncMock(
-                return_value={"cold": [], "warm": []}
+                return_value={"waiting": [], "needs_reply": []}
             )
             mock_gmail.refresh_access_token = AsyncMock(
                 return_value=new_tokens

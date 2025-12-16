@@ -1,4 +1,11 @@
-"""Contact pipeline - user-contact tracking relationships and outreach status"""
+"""Contact pipeline - user-contact tracking relationships and outreach status
+
+Simplified 4-state model:
+- researching: Pre-outreach, user hasn't contacted yet
+- waiting_for_response: User sent, waiting for contact to reply
+- needs_reply: Contact replied, user should respond
+- dead_lead: Max follow-ups reached with no response
+"""
 
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -6,18 +13,16 @@ from typing import Any, Dict, List, Optional
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.utils.datetime_utils import calculate_business_days_since
 
-# Valid tracking statuses
+# Valid tracking statuses (simplified 4-state model)
 VALID_CONTACT_TRACKING_STATUSES = {
-    "researching",
-    "outreach_sent",
-    "responded",
-    "lead",
-    "not_interested",
-    "dead_lead",
+    "researching",           # Pre-outreach
+    "waiting_for_response",  # User sent, waiting for contact
+    "needs_reply",           # Contact replied, user should respond
+    "dead_lead",             # Max follow-ups, no response
 }
 
 # Configuration for inbox monitoring
-FOLLOWUP_THRESHOLD_BUSINESS_DAYS = 3  # Business days before needing follow-up
+FOLLOWUP_THRESHOLD_BUSINESS_DAYS = 3  # Business days before needing follow-up/reply reminder
 MAX_FOLLOWUP_ATTEMPTS = 3  # Follow-ups before marking dead_lead
 
 
@@ -30,7 +35,7 @@ class ContactPipeline:
         contact_id: str,
         status: str = "researching",
         notes: Optional[str] = None,
-        last_contact_date: Optional[datetime] = None,
+        last_activity_date: Optional[datetime] = None,
         next_followup_date: Optional[datetime] = None
     ) -> Dict[str, Any]:
         """Start tracking a contact for a user."""
@@ -57,7 +62,7 @@ class ContactPipeline:
             contact_id=contact_id,
             status=status,
             notes=notes,
-            last_contact_date=last_contact_date,
+            last_activity_date=last_activity_date,
             next_followup_date=next_followup_date
         )
 
@@ -78,7 +83,7 @@ class ContactPipeline:
         contact_id: str,
         status: Optional[str] = None,
         notes: Optional[str] = None,
-        last_contact_date: Optional[datetime] = None,
+        last_activity_date: Optional[datetime] = None,
         next_followup_date: Optional[datetime] = None
     ) -> Dict[str, Any]:
         """Update contact tracking status or metadata."""
@@ -100,7 +105,7 @@ class ContactPipeline:
             contact_id=contact_id,
             status=status,
             notes=notes,
-            last_contact_date=last_contact_date,
+            last_activity_date=last_activity_date,
             next_followup_date=next_followup_date
         )
 
@@ -115,12 +120,21 @@ class ContactPipeline:
         contact_id: str,
         notes: Optional[str] = None
     ) -> Dict[str, Any]:
-        """Record that user sent outreach to a contact."""
+        """
+        Record that user sent outreach/reply to a contact.
+
+        Always sets status to waiting_for_response and updates last_activity_date.
+
+        Status transitions:
+        - researching -> waiting_for_response (first outreach)
+        - waiting_for_response -> waiting_for_response (follow-up)
+        - needs_reply -> waiting_for_response (user replied to contact's message)
+        """
         return await self.update_status(
             user_id=user_id,
             contact_id=contact_id,
-            status="outreach_sent",
-            last_contact_date=datetime.utcnow(),
+            status="waiting_for_response",
+            last_activity_date=datetime.utcnow(),
             notes=notes
         )
 
@@ -170,52 +184,49 @@ class ContactPipeline:
         Get all contacts that should be monitored for responses.
 
         Returns contacts in two categories:
-        - COLD: status = "outreach_sent" (awaiting first response)
-        - WARM: status = "responded" or "lead" (ongoing conversation)
+        - waiting: status = "waiting_for_response" (user sent, waiting for contact)
+        - needs_reply: status = "needs_reply" (contact replied, user should respond)
 
         Args:
             user_id: User UUID
 
         Returns:
-            {"cold": [...], "warm": [...]}
+            {"waiting": [...], "needs_reply": [...]}
         """
         from melting.core.dao.user_relations_dao import user_relations_dao
 
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
 
-        cold_contacts = await user_relations_dao.get_tracked_contacts_by_statuses(
-            user_id, ["outreach_sent"]
+        waiting_contacts = await user_relations_dao.get_tracked_contacts_by_statuses(
+            user_id, ["waiting_for_response"]
         )
-        warm_contacts = await user_relations_dao.get_tracked_contacts_by_statuses(
-            user_id, ["responded", "lead"]
+        needs_reply_contacts = await user_relations_dao.get_tracked_contacts_by_statuses(
+            user_id, ["needs_reply"]
         )
 
         return {
-            "cold": cold_contacts,
-            "warm": warm_contacts
+            "waiting": waiting_contacts,
+            "needs_reply": needs_reply_contacts
         }
 
     async def mark_responded(
         self,
         user_id: str,
-        contact_id: str,
-        previous_status: str
+        contact_id: str
     ) -> str:
         """
-        Mark contact as responded and reset followup_count.
+        Mark contact as having responded (contact replied).
 
-        - If previous_status was "outreach_sent" -> change to "responded"
-        - If previous_status was "responded" or "lead" -> no status change
-        - ALWAYS reset followup_count = 0 (fresh "3 strikes")
+        Always sets status to needs_reply, updates last_activity_date,
+        and resets followup_count to 0.
 
         Args:
             user_id: User UUID
             contact_id: Contact UUID
-            previous_status: The contact's status before responding
 
         Returns:
-            The new status value
+            The new status value ("needs_reply")
         """
         from melting.core.dao.user_relations_dao import user_relations_dao
 
@@ -225,16 +236,16 @@ class ContactPipeline:
         if not contact_id or not contact_id.strip():
             raise ValidationException("Contact ID is required")
 
-        # Determine new status
-        new_status = previous_status
-        if previous_status == "outreach_sent":
-            new_status = "responded"
-            await user_relations_dao.update_tracking_status(user_id, contact_id, new_status)
+        # Set status to needs_reply
+        await user_relations_dao.update_tracking_status(user_id, contact_id, "needs_reply")
 
-        # Always reset followup count when contact responds
+        # Update last_activity_date to now (contact replied)
+        await user_relations_dao.update_last_activity_date(user_id, contact_id, datetime.utcnow())
+
+        # Reset followup count (fresh chances)
         await user_relations_dao.reset_followup_count(user_id, contact_id)
 
-        return new_status
+        return "needs_reply"
 
     async def mark_dead_lead(self, user_id: str, contact_id: str) -> Dict[str, Any]:
         """
@@ -300,48 +311,51 @@ class ContactPipeline:
         user_id: str
     ) -> List[Dict[str, Any]]:
         """
-        Get contacts where business days since last contact >= threshold.
+        Get contacts where business days since last activity >= threshold.
+
+        Only checks contacts in waiting_for_response status (user sent, waiting for contact).
+        These are the contacts where we should follow up.
 
         Filters contacts where:
-        - status in ("outreach_sent", "responded", "lead")
-        - last_contact_date + FOLLOWUP_THRESHOLD_BUSINESS_DAYS <= today
+        - status = "waiting_for_response"
+        - last_activity_date + FOLLOWUP_THRESHOLD_BUSINESS_DAYS <= today
         - followup_count < MAX_FOLLOWUP_ATTEMPTS
 
         Args:
             user_id: User UUID
 
         Returns:
-            List of contacts needing follow-up with days_since_contact added
+            List of contacts needing follow-up with days_since_activity added
         """
         from melting.core.dao.user_relations_dao import user_relations_dao
 
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
 
-        # Get all contacts in outreach statuses
+        # Only check waiting_for_response contacts (user sent, waiting for contact)
         contacts = await user_relations_dao.get_contacts_with_tracking_info(
-            user_id, ["outreach_sent", "responded", "lead"]
+            user_id, ["waiting_for_response"]
         )
 
         need_followup = []
         for contact in contacts:
-            last_contact = contact.get("last_contact_date")
+            last_activity = contact.get("last_activity_date")
             followup_count = contact["followup_count"]
 
-            # Skip if no last_contact_date
-            if not last_contact:
+            # Skip if no last_activity_date
+            if not last_activity:
                 continue
 
             # Skip if already at max follow-ups
             if followup_count >= MAX_FOLLOWUP_ATTEMPTS:
                 continue
 
-            # Calculate business days since last contact
-            days_since = calculate_business_days_since(last_contact)
+            # Calculate business days since last activity
+            days_since = calculate_business_days_since(last_activity)
 
             # Check if threshold exceeded
             if days_since >= FOLLOWUP_THRESHOLD_BUSINESS_DAYS:
-                contact["days_since_contact"] = days_since
+                contact["days_since_activity"] = days_since
                 need_followup.append(contact)
 
         return need_followup
@@ -350,10 +364,13 @@ class ContactPipeline:
         """
         Get contacts that should be marked as dead_lead.
 
+        Only checks waiting_for_response contacts - if they replied (needs_reply),
+        they're not a dead lead.
+
         Filters contacts where:
-        - status in ("outreach_sent", "responded", "lead")
+        - status = "waiting_for_response"
         - followup_count >= MAX_FOLLOWUP_ATTEMPTS
-        - business days since last contact >= threshold (still no response)
+        - business days since last activity >= threshold (still no response)
 
         Args:
             user_id: User UUID
@@ -366,26 +383,26 @@ class ContactPipeline:
         if not user_id or not user_id.strip():
             raise ValidationException("User ID is required")
 
-        # Get all contacts in outreach statuses
+        # Only check waiting_for_response - if they replied, not a dead lead
         contacts = await user_relations_dao.get_contacts_with_tracking_info(
-            user_id, ["outreach_sent", "responded", "lead"]
+            user_id, ["waiting_for_response"]
         )
 
         dead_leads = []
         for contact in contacts:
-            last_contact = contact.get("last_contact_date")
+            last_activity = contact.get("last_activity_date")
             followup_count = contact["followup_count"]
 
-            # Skip if no last_contact_date
-            if not last_contact:
+            # Skip if no last_activity_date
+            if not last_activity:
                 continue
 
             # Check if at max follow-ups
             if followup_count >= MAX_FOLLOWUP_ATTEMPTS:
                 # Verify threshold time has passed (they had time to respond)
-                days_since = calculate_business_days_since(last_contact)
+                days_since = calculate_business_days_since(last_activity)
                 if days_since >= FOLLOWUP_THRESHOLD_BUSINESS_DAYS:
-                    contact["days_since_contact"] = days_since
+                    contact["days_since_activity"] = days_since
                     dead_leads.append(contact)
 
         return dead_leads

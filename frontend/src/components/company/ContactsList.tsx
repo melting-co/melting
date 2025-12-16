@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2, Search, Send } from 'lucide-react';
+import { useState, useEffect, useRef, forwardRef } from 'react';
+import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2, Search, Send, Clock } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -27,6 +27,8 @@ export interface Contact {
   enriched_at?: string;
   is_tracked?: boolean;
   tracking_status?: string;
+  last_activity_date?: string;
+  followup_count?: number;
 }
 
 interface ContactsListProps {
@@ -37,18 +39,49 @@ interface ContactsListProps {
   onFindContacts: () => void;
   onContactEnriched?: (contact: Contact) => void;
   onRefetch?: () => void;
+  highlightContactId?: string | null;
 }
 
 type ViewTab = 'all' | 'my';
 
-export function ContactsList({ contacts, companyId, companyName, isLoading, onFindContacts, onContactEnriched, onRefetch }: ContactsListProps) {
+export function ContactsList({ contacts, companyId, companyName, isLoading, onFindContacts, onContactEnriched, onRefetch, highlightContactId }: ContactsListProps) {
   const [activeTab, setActiveTab] = useState<ViewTab>('all');
   const [sendEmailContact, setSendEmailContact] = useState<Contact | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const contactRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const {
     trackContact,
     untrackContact,
     updateContactStatus,
   } = useContactTracking(companyId);
+
+  // Scroll to and highlight the specified contact
+  useEffect(() => {
+    if (highlightContactId && contacts.length > 0) {
+      // Find the contact in the list
+      const targetContact = contacts.find(c => c.id === highlightContactId);
+      if (targetContact) {
+        // If contact is tracked, switch to "my" tab if not already there
+        if (targetContact.is_tracked && activeTab !== 'my') {
+          // Could stay on 'all' tab since both show it
+        }
+
+        // Small delay to ensure DOM is rendered
+        setTimeout(() => {
+          const element = contactRefs.current.get(highlightContactId);
+          if (element) {
+            element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setHighlightedId(highlightContactId);
+
+            // Remove highlight after animation
+            setTimeout(() => {
+              setHighlightedId(null);
+            }, 2500);
+          }
+        }, 100);
+      }
+    }
+  }, [highlightContactId, contacts, activeTab]);
 
   // Wrap tracking operations to trigger refetch
   const handleTrack = async (contactId: string, status: ContactStatus) => {
@@ -209,6 +242,13 @@ export function ContactsList({ contacts, companyId, companyName, isLoading, onFi
           {displayContacts.map((contact) => (
             <ContactCard
               key={contact.id}
+              ref={(el) => {
+                if (el) {
+                  contactRefs.current.set(contact.id, el);
+                } else {
+                  contactRefs.current.delete(contact.id);
+                }
+              }}
               contact={contact}
               trackingStatus={(contact.tracking_status as ContactStatus) || null}
               onTrack={(status) => handleTrack(contact.id, status as ContactStatus)}
@@ -216,6 +256,7 @@ export function ContactsList({ contacts, companyId, companyName, isLoading, onFi
               onUntrack={() => handleUntrack(contact.id)}
               onEnriched={onContactEnriched}
               onSendEmail={(c) => setSendEmailContact(c)}
+              isHighlighted={highlightedId === contact.id}
             />
           ))}
         </div>
@@ -244,15 +285,23 @@ interface ContactCardProps {
   onUntrack: () => Promise<void>;
   onEnriched?: (contact: Contact) => void;
   onSendEmail?: (contact: Contact) => void;
+  isHighlighted?: boolean;
 }
 
-function ContactCard({ contact, trackingStatus, onTrack, onUpdateStatus, onUntrack, onEnriched, onSendEmail }: ContactCardProps) {
+const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function ContactCard(
+  { contact, trackingStatus, onTrack, onUpdateStatus, onUntrack, onEnriched, onSendEmail, isHighlighted },
+  ref
+) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isEnriching, setIsEnriching] = useState(false);
   const [localContact, setLocalContact] = useState(contact);
   const authenticatedFetch = useAuthenticatedFetch();
 
   const isEnriched = !!localContact.enriched_at;
+  const isDeadLead = trackingStatus === 'dead_lead';
+  const daysSinceActivity = calculateDaysSinceActivity(contact.last_activity_date);
+  const needsFollowUp = daysSinceActivity !== null && daysSinceActivity >= 3 && !isDeadLead &&
+    (trackingStatus === 'waiting_for_response' || trackingStatus === 'needs_reply');
 
   const handleEnrich = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -295,15 +344,23 @@ function ContactCard({ contact, trackingStatus, onTrack, onUpdateStatus, onUntra
   };
 
   return (
-    <Card
-      className="hover:bg-elevated/50 transition-colors cursor-pointer"
-      onClick={() => setIsExpanded(!isExpanded)}
-    >
+    <div ref={ref}>
+      <Card
+        className={cn(
+          'hover:bg-elevated/50 transition-all cursor-pointer',
+          isDeadLead && 'opacity-60',
+          isHighlighted && 'ring-2 ring-accent ring-offset-2 ring-offset-background animate-pulse'
+        )}
+        onClick={() => setIsExpanded(!isExpanded)}
+      >
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
           {/* Avatar */}
-          <div className="h-10 w-10 rounded-full bg-accent/20 flex items-center justify-center flex-shrink-0">
-            <span className="text-accent font-medium">
+          <div className={cn(
+            'h-10 w-10 rounded-full flex items-center justify-center flex-shrink-0',
+            isDeadLead ? 'bg-muted/20' : 'bg-accent/20'
+          )}>
+            <span className={cn('font-medium', isDeadLead ? 'text-muted' : 'text-accent')}>
               {getInitials(localContact.name)}
             </span>
           </div>
@@ -311,7 +368,12 @@ function ContactCard({ contact, trackingStatus, onTrack, onUpdateStatus, onUntra
           {/* Info */}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-medium text-primary">{localContact.name}</h3>
+              <h3 className={cn(
+                'font-medium',
+                isDeadLead ? 'text-muted line-through' : 'text-primary'
+              )}>
+                {localContact.name}
+              </h3>
               {isEnriched && (
                 <span className="text-xs bg-success/20 text-success px-1.5 py-0.5 rounded flex items-center gap-1">
                   <Check className="h-3 w-3" />
@@ -321,9 +383,22 @@ function ContactCard({ contact, trackingStatus, onTrack, onUpdateStatus, onUntra
               {trackingStatus && (
                 <StatusBadge status={trackingStatus} type="contact" />
               )}
+              {needsFollowUp && (
+                <span className="text-xs bg-warning/20 text-warning px-1.5 py-0.5 rounded flex items-center gap-1">
+                  <Clock className="h-3 w-3" />
+                  Follow-up: {daysSinceActivity}d
+                </span>
+              )}
+              {contact.followup_count !== undefined && contact.followup_count > 0 && !isDeadLead && (
+                <span className="text-xs text-muted">
+                  {contact.followup_count}/3 follow-ups
+                </span>
+              )}
             </div>
             {localContact.title && (
-              <p className="text-sm text-secondary mt-0.5">{localContact.title}</p>
+              <p className={cn('text-sm mt-0.5', isDeadLead ? 'text-muted' : 'text-secondary')}>
+                {localContact.title}
+              </p>
             )}
             {localContact.location && (
               <p className="text-xs text-muted flex items-center gap-1 mt-1">
@@ -480,8 +555,9 @@ function ContactCard({ contact, trackingStatus, onTrack, onUpdateStatus, onUntra
         )}
       </CardContent>
     </Card>
+    </div>
   );
-}
+});
 
 function getInitials(name: string): string {
   return name
@@ -490,4 +566,13 @@ function getInitials(name: string): string {
     .join('')
     .toUpperCase()
     .slice(0, 2);
+}
+
+function calculateDaysSinceActivity(lastActivityDate: string | undefined): number | null {
+  if (!lastActivityDate) return null;
+  const lastDate = new Date(lastActivityDate);
+  const now = new Date();
+  const diffMs = now.getTime() - lastDate.getTime();
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  return diffDays;
 }

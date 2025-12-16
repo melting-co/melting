@@ -2,10 +2,13 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.22.0
--- Last Updated: 2025-12-14
+-- Schema Version: v0.25.0
+-- Last Updated: 2025-12-16
 --
 -- Version History:
+-- v0.25.0 - Simplify contact tracking statuses to 4-state model (researching, waiting_for_response, needs_reply, dead_lead)
+-- v0.24.0 - Add handled column to email_messages for reply tracking
+-- v0.23.0 - Add followup_count to user_contacts for inbox response monitoring
 -- v0.22.0 - Add career page scraping columns to companies table
 -- v0.21.0 - Drop enrichment_queue table (intelligence pipeline refactor)
 -- v0.20.0 - Add daily intelligence pipeline tables (scraper_state, daily_intelligence_reports)
@@ -312,8 +315,8 @@ CREATE TABLE user_contacts (
     contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
 
     -- Relationship metadata
-    status VARCHAR(50) DEFAULT 'researching',  -- "researching", "outreach_sent", "responded", "lead", "not_interested", "dead_lead"
-    last_contact_date TIMESTAMP,  -- When they last reached out
+    status VARCHAR(50) DEFAULT 'researching',  -- "researching", "waiting_for_response", "needs_reply", "dead_lead"
+    last_activity_date TIMESTAMP,  -- When last activity occurred (user sent OR contact replied)
     next_followup_date TIMESTAMP,  -- Planned next followup
     followup_count INTEGER DEFAULT 0,  -- Number of follow-ups sent without response (resets on response)
     notes TEXT,
@@ -388,7 +391,7 @@ CREATE INDEX idx_user_jobs_created ON user_jobs(created_at DESC);
 -- Indexes for user_contacts
 CREATE INDEX idx_user_contacts_user_id ON user_contacts(user_id);
 CREATE INDEX idx_user_contacts_status ON user_contacts(status);
-CREATE INDEX idx_user_contacts_last_contact ON user_contacts(last_contact_date DESC);
+CREATE INDEX idx_user_contacts_last_activity ON user_contacts(last_activity_date DESC);
 CREATE INDEX idx_user_contacts_next_followup ON user_contacts(next_followup_date) WHERE next_followup_date IS NOT NULL;
 CREATE INDEX idx_user_contacts_created ON user_contacts(created_at DESC);
 
@@ -630,6 +633,7 @@ CREATE TABLE email_messages (
     direction VARCHAR(10) NOT NULL,  -- 'sent' or 'received'
     status VARCHAR(20) DEFAULT 'sent',  -- 'draft', 'sent', 'failed'
     message_type VARCHAR(50),  -- 'cold_outreach', 'followup', 'thank_you'
+    handled BOOLEAN DEFAULT FALSE,  -- For received messages: TRUE when user has replied
 
     -- Template tracking
     template_id VARCHAR(50),
@@ -894,7 +898,7 @@ CREATE TRIGGER update_daily_intelligence_reports_updated_at
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.22.0', 'Add career page scraping columns to companies table')
+VALUES ('v0.25.0', 'Simplify contact tracking statuses to 4-state model')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

@@ -62,9 +62,9 @@ class InboxMonitoringService:
 
         # Get contacts to monitor
         contacts_to_monitor = await contact_pipeline.get_contacts_to_monitor(user_id)
-        cold_contacts = contacts_to_monitor["cold"]
-        warm_contacts = contacts_to_monitor["warm"]
-        all_contacts = cold_contacts + warm_contacts
+        waiting_contacts = contacts_to_monitor["waiting"]
+        needs_reply_contacts = contacts_to_monitor["needs_reply"]
+        all_contacts = waiting_contacts + needs_reply_contacts
 
         if not all_contacts:
             app_logger.info(f"User {user_id} has no contacts to monitor")
@@ -121,16 +121,16 @@ class InboxMonitoringService:
             thread_info = thread_to_contact[thread_id]
             contact_id = thread_info["contact_id"]
 
-            # Skip if we already processed this contact
+            # Skip if we already processed this contact in this scan
             if contact_id in responded_contact_ids:
                 continue
 
-            # Check if we already recorded this response
-            already_recorded = await messages_dao.has_received_message_in_thread(
-                user_id, thread_id
+            # Check if we already recorded this specific message
+            gmail_message_id = msg_meta["id"]
+            already_recorded = await messages_dao.has_received_message_by_gmail_id(
+                user_id, gmail_message_id
             )
             if already_recorded:
-                responded_contact_ids.add(contact_id)
                 continue
 
             # Get message details
@@ -150,7 +150,6 @@ class InboxMonitoringService:
 
             # Record the response
             contact_info = thread_info["contact_info"]
-            previous_status = contact_info["status"]
 
             # Create received message record
             await messages_dao.create_message({
@@ -168,10 +167,8 @@ class InboxMonitoringService:
                 "received_at": datetime.now()
             })
 
-            # Update contact status
-            new_status = await contact_pipeline.mark_responded(
-                user_id, contact_id, previous_status
-            )
+            # Update contact status to needs_reply
+            new_status = await contact_pipeline.mark_responded(user_id, contact_id)
 
             # Build contact name from first_name and last_name
             first_name = contact_info.get("first_name") or ""
@@ -182,8 +179,8 @@ class InboxMonitoringService:
             respondents.append({
                 "contact_id": contact_id,
                 "contact_name": contact_name,
+                "company_id": contact_info.get("company_id"),
                 "company_name": contact_info.get("company_name") or "",
-                "previous_status": previous_status,
                 "new_status": new_status,
                 "message_preview": body[:150] if body else ""
             })
@@ -351,19 +348,25 @@ class InboxMonitoringService:
             last_name = contact.get("last_name") or ""
             contact_name = f"{first_name} {last_name}".strip()
 
-            last_contact_date = contact.get("last_contact_date")
+            last_activity_date = contact.get("last_activity_date")
+            # Handle both datetime objects and ISO strings
+            if last_activity_date:
+                if isinstance(last_activity_date, str):  # noqa: ignore principle linter
+                    # Already a string, extract just the date part
+                    last_activity_str = last_activity_date[:10]
+                else:
+                    last_activity_str = last_activity_date.strftime("%Y-%m-%d")
+            else:
+                last_activity_str = None
 
             need_follow_ups.append({
                 "contact_id": contact_id,
                 "contact_name": contact_name,
+                "company_id": contact.get("company_id"),
                 "company_name": contact.get("company_name") or "",
-                "days_since_contact": contact["days_since_contact"],
+                "days_since_activity": contact["days_since_activity"],
                 "followup_count": contact["followup_count"],
-                "last_contact_date": (
-                    last_contact_date.strftime("%Y-%m-%d")
-                    if last_contact_date
-                    else None
-                )
+                "last_activity_date": last_activity_str
             })
 
         return need_follow_ups
@@ -393,6 +396,7 @@ class InboxMonitoringService:
             dead_leads.append({
                 "contact_id": contact_id,
                 "contact_name": contact_name,
+                "company_id": contact.get("company_id"),
                 "company_name": contact.get("company_name") or "",
                 "followup_count": contact["followup_count"],
                 "marked_dead_lead_date": datetime.now().strftime("%Y-%m-%d")

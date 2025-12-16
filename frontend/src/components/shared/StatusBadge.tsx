@@ -1,7 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 
 export type JobStatus = 'interested' | 'applied' | 'interviewing' | 'rejected' | 'offer' | 'not_interested';
-export type ContactStatus = 'researching' | 'outreach_sent' | 'responded' | 'lead' | 'not_interested';
+export type ContactStatus = 'researching' | 'waiting_for_response' | 'needs_reply' | 'dead_lead';
 
 type StatusType = JobStatus | ContactStatus;
 
@@ -21,10 +21,9 @@ const JOB_STATUS_CONFIG: Record<JobStatus, StatusConfig> = {
 
 const CONTACT_STATUS_CONFIG: Record<ContactStatus, StatusConfig> = {
   researching: { label: 'Researching', variant: 'default' },
-  outreach_sent: { label: 'Outreach Sent', variant: 'warning' },
-  responded: { label: 'Responded', variant: 'success' },
-  lead: { label: 'Lead', variant: 'success' },
-  not_interested: { label: 'Not Interested', variant: 'secondary' },
+  waiting_for_response: { label: 'Waiting for Response', variant: 'warning' },
+  needs_reply: { label: 'Needs Reply', variant: 'success' },
+  dead_lead: { label: 'Dead Lead', variant: 'error' },
 };
 
 interface StatusBadgeProps {
@@ -58,8 +57,7 @@ export const JOB_STATUSES: { value: JobStatus; label: string }[] = [
 
 export const CONTACT_STATUSES: { value: ContactStatus; label: string }[] = [
   { value: 'researching', label: 'Researching' },
-  { value: 'outreach_sent', label: 'Outreach Sent' },
-  { value: 'responded', label: 'Responded' },
-  { value: 'lead', label: 'Lead' },
-  { value: 'not_interested', label: 'Not Interested' },
+  { value: 'waiting_for_response', label: 'Waiting for Response' },
+  { value: 'needs_reply', label: 'Needs Reply' },
+  { value: 'dead_lead', label: 'Dead Lead' },
 ];

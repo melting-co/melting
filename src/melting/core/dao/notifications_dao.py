@@ -3,7 +3,7 @@
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.utils.jsonb_utils import dict_to_jsonb
+from melting.core.utils.jsonb_utils import dict_to_jsonb, row_to_dict
 
 
 class NotificationsDAO(BaseDAO):
@@ -38,7 +38,7 @@ class NotificationsDAO(BaseDAO):
                 job_id,
                 dict_to_jsonb(metadata)
             )
-            return dict(row) if row else None
+            return row_to_dict(row) if row else None
 
         return await self._execute_query(query, "Failed to create notification")
 
@@ -59,7 +59,7 @@ class NotificationsDAO(BaseDAO):
                 user_id,
                 limit
             )
-            return [dict(row) for row in rows]
+            return [row_to_dict(row) for row in rows]
 
         return await self._execute_query(query, "Failed to get unread notifications")
 
@@ -82,7 +82,7 @@ class NotificationsDAO(BaseDAO):
                 limit,
                 offset
             )
-            return [dict(row) for row in rows]
+            return [row_to_dict(row) for row in rows]
 
         return await self._execute_query(query, "Failed to get notifications")
 
@@ -155,6 +155,30 @@ class NotificationsDAO(BaseDAO):
             return int(result.split()[-1]) if result else 0
 
         return await self._execute_query(query, "Failed to cleanup old notifications")
+
+    async def get_recent_by_type(
+        self,
+        user_id: str,
+        notification_type: str,
+        days: int = 7
+    ) -> List[Dict[str, Any]]:
+        """Get recent notifications of a specific type for a user (last N days)"""
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT * FROM notifications
+                WHERE user_id = $1
+                AND type = $2
+                AND created_at >= NOW() - make_interval(days => $3)
+                ORDER BY created_at DESC
+                """,
+                user_id,
+                notification_type,
+                days
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch notifications by type")
 
 
 # Global singleton instance

@@ -302,6 +302,7 @@ class MessagesDAO(BaseDAO):
         user_id: str,
         company_id: str,
         status: Optional[str] = None,
+        exclude_handled_received: bool = True,
         limit: int = 50,
         offset: int = 0
     ) -> List[Dict[str, Any]]:
@@ -312,6 +313,7 @@ class MessagesDAO(BaseDAO):
             user_id: User ID
             company_id: Company ID
             status: Optional status filter (draft, sent, failed)
+            exclude_handled_received: If True, exclude received messages where handled=True
             limit: Maximum results
             offset: Pagination offset
 
@@ -319,26 +321,32 @@ class MessagesDAO(BaseDAO):
             List of message dicts ordered by updated_at
         """
         async def query(conn):
+            # Build conditions
+            conditions = ["user_id = $1", "company_id = $2"]
+            params = [user_id, company_id]
+            param_num = 3
+
             if status:
-                rows = await conn.fetch(
-                    """
-                    SELECT * FROM email_messages
-                    WHERE user_id = $1 AND company_id = $2 AND status = $3
-                    ORDER BY updated_at DESC
-                    LIMIT $4 OFFSET $5
-                    """,
-                    user_id, company_id, status, limit, offset
-                )
-            else:
-                rows = await conn.fetch(
-                    """
-                    SELECT * FROM email_messages
-                    WHERE user_id = $1 AND company_id = $2
-                    ORDER BY updated_at DESC
-                    LIMIT $3 OFFSET $4
-                    """,
-                    user_id, company_id, limit, offset
-                )
+                conditions.append(f"status = ${param_num}")
+                params.append(status)
+                param_num += 1
+
+            # Exclude handled received messages (they've been replied to)
+            if exclude_handled_received:
+                conditions.append("NOT (direction = 'received' AND handled = TRUE)")
+
+            where_clause = " AND ".join(conditions)
+            params.extend([limit, offset])
+
+            rows = await conn.fetch(
+                f"""
+                SELECT * FROM email_messages
+                WHERE {where_clause}
+                ORDER BY updated_at DESC
+                LIMIT ${param_num} OFFSET ${param_num + 1}
+                """,
+                *params
+            )
             return [row_to_dict(row) for row in rows]
 
         return await self._execute_query(query, "Failed to list messages")
@@ -560,22 +568,23 @@ class MessagesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch sent messages with thread IDs")
 
-    async def has_received_message_in_thread(
+    async def has_received_message_by_gmail_id(
         self,
         user_id: str,
-        gmail_thread_id: str
+        gmail_message_id: str
     ) -> bool:
         """
-        Check if there's already a received message recorded for a thread.
+        Check if a specific Gmail message has already been recorded.
 
-        Used by inbox monitoring to avoid duplicate processing.
+        Used by inbox monitoring to avoid recording duplicate messages,
+        while still allowing multiple responses in the same thread.
 
         Args:
             user_id: User UUID
-            gmail_thread_id: Gmail thread ID
+            gmail_message_id: Gmail message ID (unique per message)
 
         Returns:
-            True if a received message exists in this thread
+            True if this specific message is already recorded
         """
         async def query(conn):
             result = await conn.fetchval(
@@ -583,15 +592,43 @@ class MessagesDAO(BaseDAO):
                 SELECT EXISTS(
                     SELECT 1 FROM email_messages
                     WHERE user_id = $1
-                      AND gmail_thread_id = $2
-                      AND direction = 'received'
+                      AND gmail_message_id = $2
                 )
                 """,
-                user_id, gmail_thread_id
+                user_id, gmail_message_id
             )
             return result
 
         return await self._execute_query(query, "Failed to check for received message")
+
+    async def mark_as_handled(
+        self,
+        message_id: str,
+        user_id: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Mark a received message as handled (user has replied).
+
+        Args:
+            message_id: Message UUID
+            user_id: User UUID (for ownership validation)
+
+        Returns:
+            Updated message dict, or None if not found/not owned
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE email_messages
+                SET handled = TRUE, updated_at = NOW()
+                WHERE id = $1 AND user_id = $2 AND direction = 'received'
+                RETURNING *
+                """,
+                message_id, user_id
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to mark message as handled")
 
 
 # Singleton instance

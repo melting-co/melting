@@ -17,6 +17,7 @@ const STORAGE_KEY = 'melting_nav_state';
 interface NavState {
   activeTab: ActiveTab;
   selectedCompanyId: string | null;
+  highlightContactId: string | null;
 }
 
 function loadNavState(): NavState {
@@ -28,7 +29,7 @@ function loadNavState(): NavState {
   } catch {
     // Ignore parse errors
   }
-  return { activeTab: 'dashboard', selectedCompanyId: null };
+  return { activeTab: 'dashboard', selectedCompanyId: null, highlightContactId: null };
 }
 
 function saveNavState(state: NavState) {
@@ -46,7 +47,7 @@ function AppContent() {
     const tab = params.get('tab');
 
     if (tab === 'settings') {
-      setNavState({ activeTab: 'settings', selectedCompanyId: null });
+      setNavState({ activeTab: 'settings', selectedCompanyId: null, highlightContactId: null });
       // Clean up URL parameters
       window.history.replaceState({}, '', window.location.pathname);
     }
@@ -62,21 +63,25 @@ function AppContent() {
   // Reset nav state and login view on logout
   useEffect(() => {
     if (!isAuthenticated && !isLoading) {
-      setNavState({ activeTab: 'dashboard', selectedCompanyId: null });
+      setNavState({ activeTab: 'dashboard', selectedCompanyId: null, highlightContactId: null });
       setShowLogin(false);
     }
   }, [isAuthenticated, isLoading]);
 
-  const openCompanyExpert = useCallback((companyId: string) => {
-    setNavState({ activeTab: 'company-expert', selectedCompanyId: companyId });
+  const openCompanyExpert = useCallback((companyId: string, highlightContactId?: string) => {
+    setNavState({
+      activeTab: 'company-expert',
+      selectedCompanyId: companyId,
+      highlightContactId: highlightContactId || null
+    });
   }, []);
 
   const goToDashboard = useCallback(() => {
-    setNavState({ activeTab: 'dashboard', selectedCompanyId: null });
+    setNavState({ activeTab: 'dashboard', selectedCompanyId: null, highlightContactId: null });
   }, []);
 
   const handleNavigate = useCallback((tab: 'dashboard' | 'settings' | 'admin' | 'reports') => {
-    setNavState({ activeTab: tab, selectedCompanyId: null });
+    setNavState({ activeTab: tab, selectedCompanyId: null, highlightContactId: null });
   }, []);
 
   // Show loading spinner while checking session
@@ -101,6 +106,7 @@ function AppContent() {
     return (
       <CompanyExpertPage
         companyId={navState.selectedCompanyId}
+        highlightContactId={navState.highlightContactId}
         onBack={goToDashboard}
       />
     );
