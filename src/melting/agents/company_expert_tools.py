@@ -533,7 +533,7 @@ async def send_email_tool(draft_id: str) -> Dict[str, Any]:
 
         # Get draft to retrieve email details for sending (via repository)
         try:
-            draft = await message_repository.get(user_id, draft_id)
+            draft = await message_repository.get(user_id, draft_id)  # noqa: ignore principle linter  # repository method, not dict.get()
         except ResourceNotFoundException:
             return {"status": "failed", "message": "Draft not found"}
 

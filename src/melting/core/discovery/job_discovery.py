@@ -195,7 +195,8 @@ class JobDiscovery:
                     unchanged_jobs += 1
 
             except ValidationException as e:
-                error_msg = f"Skipping invalid job {raw_job.get('title', 'Unknown')}: {str(e)}"  # noqa: external scraper data
+                job_title = raw_job['title'] if 'title' in raw_job else '<unknown>'
+                error_msg = f"Skipping invalid job {job_title}: {str(e)}"
                 app_logger.warning(error_msg)
                 errors.append(error_msg)
                 continue
@@ -204,8 +205,9 @@ class JobDiscovery:
                 raise
 
             except Exception as e:
+                job_title = raw_job['title'] if 'title' in raw_job else '<unknown>'
                 raise SystemOperationException(
-                    f"Unexpected error processing job {raw_job.get('title', 'Unknown')}",  # noqa: external scraper data
+                    f"Unexpected error processing job {job_title}",
                     e
                 )
 
@@ -261,7 +263,7 @@ class JobDiscovery:
     def _map_job_fields(self, company_id: str, raw_job: Dict, platform: str) -> Dict:
         """Map platform-specific fields to our job schema."""
         # External scraper data - fields may not exist
-        external_id = str(raw_job.get('id', '')) if 'id' in raw_job else None  # noqa: external scraper data
+        external_id = str(raw_job['id']) if 'id' in raw_job else None
 
         if platform == 'ashby':
             posted_date = raw_job.get('publishedDate')  # noqa: external scraper data

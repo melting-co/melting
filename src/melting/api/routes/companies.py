@@ -8,7 +8,12 @@ from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.discovery import company_enrichment, contact_discovery, job_discovery
 from melting.core.pipeline import company_pipeline
-from melting.core.repositories import company_repository, contact_repository, job_repository, message_repository
+from melting.core.repositories import (
+    company_repository,
+    contact_repository,
+    job_repository,
+    message_repository,
+)
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/companies", tags=["companies"])

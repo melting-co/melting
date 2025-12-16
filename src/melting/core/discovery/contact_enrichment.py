@@ -4,7 +4,6 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.infrastructure.logging import app_logger
 
 MAX_ENRICH_BATCH = 10
 

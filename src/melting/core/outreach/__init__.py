@@ -16,8 +16,8 @@ from melting.core.outreach.email_service import (
 )
 from melting.core.outreach.template_renderer import (
     TemplateRenderer,
-    template_renderer,
     get_template_renderer,
+    template_renderer,
 )
 
 __all__ = [

@@ -8,8 +8,8 @@ Add new scheduled tasks to JOBS list below.
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from melting.core.infrastructure.logging import app_logger
 from melting.core.discovery.company_sourcing import company_sourcing
+from melting.core.infrastructure.logging import app_logger
 
 # Global scheduler instance
 _scheduler: AsyncIOScheduler | None = None

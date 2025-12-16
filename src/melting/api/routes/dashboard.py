@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.users.dashboard_view import dashboard_view
 from melting.core.response_handler import handle_exceptions
+from melting.core.users.dashboard_view import dashboard_view
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 

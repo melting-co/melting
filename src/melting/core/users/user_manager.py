@@ -9,9 +9,9 @@ from typing import Any, Dict, Optional, Tuple
 
 from melting.connectors.gmail_client import gmail_client
 from melting.core.dao.users_dao import users_dao
-from melting.core.users.document_service import document_service
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
+from melting.core.users.document_service import document_service
 from melting.core.utils.encryption import decrypt_token, encrypt_token
 from melting.core.utils.resume_parser import resume_parser
 

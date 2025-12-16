@@ -6,9 +6,9 @@ from fastapi import APIRouter, Depends
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
+from melting.core.discovery.company_sourcing import company_sourcing
 from melting.core.exceptions import AuthorizationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.discovery.company_sourcing import company_sourcing
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/intelligence", tags=["intelligence"])

@@ -7,7 +7,6 @@ from melting.core.exceptions import (
     ValidationException,
 )
 
-
 # Allowed template categories
 ALLOWED_CATEGORIES = ["outreach", "followup", "thank_you", "general"]
 
