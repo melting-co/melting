@@ -81,6 +81,7 @@ class JobDiscovery:
             # Select platform and scrape
             platform = None
             scrape_result = None
+            ats_scrape_failed = False
             for p in ['greenhouse', 'lever', 'ashby']:
                 if url := job_board_urls.get(p):
                     platform = p
@@ -94,7 +95,29 @@ class JobDiscovery:
                             "new_jobs": 0,
                             "message": f"Scraping timed out after {SCRAPE_TIMEOUT_SECONDS}s"
                         }
+                        ats_scrape_failed = True
+                    except SystemOperationException as e:
+                        # ATS scrape failed - likely redirect to internal career page or changed structure
+                        app_logger.warning(
+                            f"ATS scrape failed for {company['name']} ({p}), queuing for career page scrape: {e}"
+                        )
+                        ats_scrape_failed = True
+                        scrape_result = {
+                            "total_jobs_found": 0,
+                            "new_jobs": 0,
+                            "message": f"ATS scrape failed, queued for career page scraping"
+                        }
                     break
+
+            # If ATS scrape failed (timeout or parsing error), queue for career page scraping
+            if ats_scrape_failed:
+                await companies_dao.update(company_id, {"job_scrape_status": "pending"})
+                return {
+                    "jobs": [],
+                    "count": 0,
+                    "source": "queued_for_career_scrape",
+                    "message": f"ATS scrape failed. {company['name']} has been queued for career page scraping."
+                }
 
             if not platform:
                 # No standard job boards found - queue for career page scraping

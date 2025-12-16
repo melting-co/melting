@@ -682,7 +682,7 @@ async def test_scrape_single_company_failure_marks_failed():
 
 @pytest.mark.asyncio
 async def test_find_jobs_for_company_handles_timeout():
-    """Test that scrape timeout is handled gracefully"""
+    """Test that scrape timeout queues company for career page scraping"""
     mock_company = _make_mock_company(
         domain="test.com",
         job_board_urls={"greenhouse": "https://boards.greenhouse.io/test"}
@@ -705,8 +705,14 @@ async def test_find_jobs_for_company_handles_timeout():
 
         result = await job_discovery.find_jobs_for_company("test-company-id")
 
-        assert result["source"] == "greenhouse"
-        assert "timed out" in result["message"]
+        # Timeout now queues for career page scraping instead of returning partial result
+        assert result["source"] == "queued_for_career_scrape"
+        assert "queued for career page scraping" in result["message"].lower()
+        # Verify company was queued
+        mock_companies_dao.update.assert_any_call(
+            "test-company-id",
+            {"job_scrape_status": "pending"}
+        )
 
 
 # =============================================================================
