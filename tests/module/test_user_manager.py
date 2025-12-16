@@ -13,16 +13,16 @@ class TestUserManagerUploadResume:
     async def test_upload_resume_success(self):
         """Test successful resume upload flow"""
         # Create manager with mocked dependencies
-        mock_doc_manager = MagicMock()
-        mock_doc_manager.upload_resume = AsyncMock(return_value={
+        mock_doc_service = MagicMock()
+        mock_doc_service.upload_resume = AsyncMock(return_value={
             "gcs_key": "users/123/resume_abc.pdf",
             "gcs_bucket": "test-bucket",
             "file_size_bytes": 1000,
         })
-        mock_doc_manager.get_download_url = AsyncMock(
+        mock_doc_service.get_download_url = AsyncMock(
             return_value="https://storage.example.com/signed-url"
         )
-        mock_doc_manager.delete_resume = AsyncMock()
+        mock_doc_service.delete_resume = AsyncMock()
 
         mock_parser = MagicMock()
         mock_parser.extract_text_from_bytes = AsyncMock(
@@ -30,7 +30,7 @@ class TestUserManagerUploadResume:
         )
 
         manager = UserManager(
-            doc_manager=mock_doc_manager,
+            doc_service=mock_doc_service,
             parser=mock_parser,
         )
 
@@ -58,7 +58,7 @@ class TestUserManagerUploadResume:
             assert result["download_url"] == "https://storage.example.com/signed-url"
 
             # Verify GCS upload was called
-            mock_doc_manager.upload_resume.assert_called_once()
+            mock_doc_service.upload_resume.assert_called_once()
 
             # Verify text extraction was called
             mock_parser.extract_text_from_bytes.assert_called_once()
@@ -69,19 +69,19 @@ class TestUserManagerUploadResume:
     @pytest.mark.asyncio
     async def test_upload_resume_deletes_old_resume(self):
         """Test that uploading new resume deletes old one from GCS"""
-        mock_doc_manager = MagicMock()
-        mock_doc_manager.upload_resume = AsyncMock(return_value={
+        mock_doc_service = MagicMock()
+        mock_doc_service.upload_resume = AsyncMock(return_value={
             "gcs_key": "users/123/resume_new.pdf",
             "gcs_bucket": "test-bucket",
             "file_size_bytes": 1000,
         })
-        mock_doc_manager.get_download_url = AsyncMock(return_value="https://url")
-        mock_doc_manager.delete_resume = AsyncMock()
+        mock_doc_service.get_download_url = AsyncMock(return_value="https://url")
+        mock_doc_service.delete_resume = AsyncMock()
 
         mock_parser = MagicMock()
         mock_parser.extract_text_from_bytes = AsyncMock(return_value="Text")
 
-        manager = UserManager(doc_manager=mock_doc_manager, parser=mock_parser)
+        manager = UserManager(doc_service=mock_doc_service, parser=mock_parser)
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             # Simulate existing resume
@@ -99,7 +99,7 @@ class TestUserManagerUploadResume:
             )
 
             # Verify old resume was deleted
-            mock_doc_manager.delete_resume.assert_called_once_with(
+            mock_doc_service.delete_resume.assert_called_once_with(
                 "users/123/resume_old.pdf"
             )
 
@@ -119,20 +119,20 @@ class TestUserManagerUploadResume:
     @pytest.mark.asyncio
     async def test_upload_resume_text_extraction_fails_continues(self):
         """Test that text extraction failure doesn't fail the upload"""
-        mock_doc_manager = MagicMock()
-        mock_doc_manager.upload_resume = AsyncMock(return_value={
+        mock_doc_service = MagicMock()
+        mock_doc_service.upload_resume = AsyncMock(return_value={
             "gcs_key": "users/123/resume.pdf",
             "gcs_bucket": "test-bucket",
             "file_size_bytes": 1000,
         })
-        mock_doc_manager.get_download_url = AsyncMock(return_value="https://url")
+        mock_doc_service.get_download_url = AsyncMock(return_value="https://url")
 
         mock_parser = MagicMock()
         mock_parser.extract_text_from_bytes = AsyncMock(
             side_effect=Exception("Extraction failed")
         )
 
-        manager = UserManager(doc_manager=mock_doc_manager, parser=mock_parser)
+        manager = UserManager(doc_service=mock_doc_service, parser=mock_parser)
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             # Use side_effect to return different values on successive calls
@@ -159,12 +159,12 @@ class TestUserManagerGetDownloadUrl:
     @pytest.mark.asyncio
     async def test_get_download_url_success(self):
         """Test getting download URL when resume exists"""
-        mock_doc_manager = MagicMock()
-        mock_doc_manager.get_download_url = AsyncMock(
+        mock_doc_service = MagicMock()
+        mock_doc_service.get_download_url = AsyncMock(
             return_value="https://signed-url"
         )
 
-        manager = UserManager(doc_manager=mock_doc_manager)
+        manager = UserManager(doc_service=mock_doc_service)
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             mock_dao.get_resume_metadata = AsyncMock(return_value={
@@ -174,7 +174,7 @@ class TestUserManagerGetDownloadUrl:
             url = await manager.get_resume_download_url("user-123")
 
             assert url == "https://signed-url"
-            mock_doc_manager.get_download_url.assert_called_once_with(
+            mock_doc_service.get_download_url.assert_called_once_with(
                 "users/123/resume.pdf"
             )
 
@@ -197,10 +197,10 @@ class TestUserManagerDeleteResume:
     @pytest.mark.asyncio
     async def test_delete_resume_success(self):
         """Test deleting existing resume"""
-        mock_doc_manager = MagicMock()
-        mock_doc_manager.delete_resume = AsyncMock()
+        mock_doc_service = MagicMock()
+        mock_doc_service.delete_resume = AsyncMock()
 
-        manager = UserManager(doc_manager=mock_doc_manager)
+        manager = UserManager(doc_service=mock_doc_service)
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
             mock_dao.get_resume_metadata = AsyncMock(return_value={
@@ -211,7 +211,7 @@ class TestUserManagerDeleteResume:
             await manager.delete_resume("user-123")
 
             # Verify GCS delete was called
-            mock_doc_manager.delete_resume.assert_called_once_with(
+            mock_doc_service.delete_resume.assert_called_once_with(
                 "users/123/resume.pdf"
             )
             # Verify DAO delete was called

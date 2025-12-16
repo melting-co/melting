@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from melting.connectors.gmail_client import gmail_client
 from melting.core.dao.users_dao import users_dao
-from melting.core.document_manager import document_manager
+from melting.core.users.document_service import document_service
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
 from melting.core.utils.encryption import decrypt_token, encrypt_token
@@ -27,10 +27,10 @@ class UserManager:
 
     def __init__(
         self,
-        doc_manager=None,
+        doc_service=None,
         parser=None,
     ):
-        self.document_manager = doc_manager or document_manager
+        self.document_service = doc_service or document_service
         self.resume_parser = parser or resume_parser
 
     async def upload_resume(
@@ -67,13 +67,13 @@ class UserManager:
         old_resume = await users_dao.get_resume_metadata(user_id)
         if old_resume and old_resume["resume_gcs_key"]:
             try:
-                await self.document_manager.delete_resume(old_resume["resume_gcs_key"])
+                await self.document_service.delete_resume(old_resume["resume_gcs_key"])
             except Exception as e:
                 app_logger.warning(f"Failed to delete old resume from GCS: {e}")
                 # Continue anyway - we'll overwrite in DB
 
         # Upload to GCS
-        gcs_result = await self.document_manager.upload_resume(
+        gcs_result = await self.document_service.upload_resume(
             user_id=user_id,
             file_content=file_content,
             filename=filename,
@@ -104,7 +104,7 @@ class UserManager:
         )
 
         # Generate download URL
-        download_url = await self.document_manager.get_download_url(
+        download_url = await self.document_service.get_download_url(
             gcs_key=gcs_result["gcs_key"]
         )
 
@@ -160,7 +160,7 @@ class UserManager:
         if not resume:
             return None
 
-        url = await self.document_manager.get_download_url(resume["resume_gcs_key"])
+        url = await self.document_service.get_download_url(resume["resume_gcs_key"])
         return url
 
     async def delete_resume(self, user_id: str) -> None:
@@ -178,7 +178,7 @@ class UserManager:
             return
 
         # Delete from GCS
-        await self.document_manager.delete_resume(resume["resume_gcs_key"])
+        await self.document_service.delete_resume(resume["resume_gcs_key"])
 
         # Clear database fields
         await users_dao.delete_resume(user_id)

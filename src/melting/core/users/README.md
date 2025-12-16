@@ -50,6 +50,24 @@ Manages the user onboarding and application review process.
 
 ---
 
+### `document_service.py`
+Handles document storage operations (resumes) via Google Cloud Storage.
+
+**Key Responsibilities:**
+- Resume upload/download/delete to GCS
+- File validation (user ID format, filename safety, file size limits)
+- GCS key generation and signed URL creation
+
+**Key Methods:**
+- `upload_resume(user_id, file_content, filename, content_type)` - Upload resume to GCS
+- `get_download_url(gcs_key, expires_in)` - Generate signed download URL
+- `delete_resume(gcs_key)` - Delete resume from GCS
+
+**Used By:**
+- `user_manager.py` - Resume lifecycle operations
+
+---
+
 ## Architecture Notes
 
 ### DAO Layer
@@ -60,7 +78,7 @@ Both managers use centralized DAOs from `core/dao/`:
 
 ### External Dependencies
 - **user_manager.py:**
-  - `document_manager` - GCS resume storage
+  - `document_service` - GCS resume storage
   - `resume_parser` - Text extraction from PDF/DOCX
   - `apollo_usage_tracker` - Apollo quota tracking
   - `llm_usage_tracker` - OpenAI quota tracking

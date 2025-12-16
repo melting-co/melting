@@ -8,7 +8,7 @@ from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import AuthorizationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.intelligence.intelligence_manager import intelligence_manager
+from melting.core.discovery.company_sourcing import company_sourcing
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/intelligence", tags=["intelligence"])
@@ -29,7 +29,7 @@ async def get_daily_intelligence(
     Args:
         limit: Number of reports to return (must be <= total available)
     """
-    data = await intelligence_manager.get_reports(limit=limit)
+    data = await company_sourcing.get_reports(limit=limit)
 
     return {
         "status": "success",
@@ -50,7 +50,7 @@ async def run_daily_intelligence(
 
     async def run_pipeline():
         try:
-            await intelligence_manager.run_daily_intelligence()
+            await company_sourcing.run_daily_sourcing()
             app_logger.info("Daily intelligence pipeline completed successfully")
         except Exception as e:
             app_logger.error(f"Daily intelligence pipeline failed: {e}", exc_info=True)

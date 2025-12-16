@@ -99,8 +99,8 @@ async def company_expert_prompt(
     - complete: Final response with conversation_id
     - error: Error information
     """
-    from melting.core.companies.company_manager import company_manager
-    from melting.core.companies.company_pipeline_manager import company_pipeline_manager
+    from melting.core.pipeline import company_pipeline
+    from melting.core.repositories import company_repository
 
     user_id = user.user_id
 
@@ -110,12 +110,12 @@ async def company_expert_prompt(
     # Validate company and auto-track if provided
     if request.company_id:
         # Verify company exists (raises if not found)
-        await company_manager.get_company(request.company_id)
+        await company_repository.get(request.company_id)
 
         # Check if user has this company tracked, auto-add if not
-        user_company = await company_pipeline_manager.get_company_tracking_status(user_id, request.company_id)
+        user_company = await company_pipeline.get_tracking_status(user_id, request.company_id)
         if not user_company:
-            await company_pipeline_manager.track_company(user_id, request.company_id, status="researching")
+            await company_pipeline.track(user_id, request.company_id, status="researching")
 
     return StreamingResponse(
         sse_generator(
@@ -203,8 +203,8 @@ async def create_conversation(
     # Load company context if provided
     company_context = None
     if request.company_id:
-        from melting.core.companies.company_manager import company_manager
-        company_context = await company_manager.get_company(request.company_id)
+        from melting.core.repositories import company_repository
+        company_context = await company_repository.get(request.company_id)
 
     # Return SSE stream with welcome (errors inside generator yield error events)
     async def welcome_sse_wrapper():

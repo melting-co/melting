@@ -215,7 +215,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 app.add_middleware(RequestLoggingMiddleware)
 
 # 4. Global Rate Limiting - runs fourth, uses user_id set by auth for 2x multiplier
-from melting.api.rate_limiter import GlobalRateLimitMiddleware
+from melting.core.infrastructure.rate_limiter import GlobalRateLimitMiddleware
 
 app.add_middleware(GlobalRateLimitMiddleware)
 
