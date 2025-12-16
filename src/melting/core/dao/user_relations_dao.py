@@ -739,6 +739,219 @@ class UserRelationsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch contacts needing followup")
 
+    # ============================================
+    # INBOX MONITORING - FOLLOWUP TRACKING
+    # ============================================
+
+    async def get_tracked_contacts_by_statuses(
+        self,
+        user_id: str,
+        statuses: List[str]
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all contacts for a user filtered by tracking statuses.
+
+        Args:
+            user_id: User UUID
+            statuses: List of statuses to filter by (e.g., ["outreach_sent"] or ["responded", "lead"])
+
+        Returns:
+            List of user_contact records with contact info (email, name, company)
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    uc.user_id,
+                    uc.contact_id,
+                    uc.status,
+                    uc.last_contact_date,
+                    uc.next_followup_date,
+                    uc.followup_count,
+                    uc.notes,
+                    uc.created_at,
+                    uc.updated_at,
+                    c.first_name,
+                    c.last_name,
+                    c.email as contact_email,
+                    c.company_id,
+                    comp.name as company_name
+                FROM user_contacts uc
+                JOIN contacts c ON c.id = uc.contact_id
+                LEFT JOIN companies comp ON comp.id = c.company_id
+                WHERE uc.user_id = $1 AND uc.status = ANY($2)
+                ORDER BY uc.last_contact_date DESC NULLS LAST
+                """,
+                user_id, statuses
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch tracked contacts by statuses")
+
+    async def update_tracking_status(
+        self,
+        user_id: str,
+        contact_id: str,
+        status: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Update the tracking status for a user-contact relationship.
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+            status: New status value
+
+        Returns:
+            Updated user_contact record or None if not found
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_contacts
+                SET status = $3, updated_at = NOW()
+                WHERE user_id = $1 AND contact_id = $2
+                RETURNING *
+                """,
+                user_id, contact_id, status
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update tracking status")
+
+    async def update_followup_count(
+        self,
+        user_id: str,
+        contact_id: str,
+        count: int
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Set the followup_count for a user-contact relationship.
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+            count: New followup count value
+
+        Returns:
+            Updated user_contact record or None if not found
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_contacts
+                SET followup_count = $3, updated_at = NOW()
+                WHERE user_id = $1 AND contact_id = $2
+                RETURNING *
+                """,
+                user_id, contact_id, count
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update followup count")
+
+    async def reset_followup_count(
+        self,
+        user_id: str,
+        contact_id: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Reset followup_count to 0 (called when contact responds).
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+
+        Returns:
+            Updated user_contact record or None if not found
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_contacts
+                SET followup_count = 0, updated_at = NOW()
+                WHERE user_id = $1 AND contact_id = $2
+                RETURNING *
+                """,
+                user_id, contact_id
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to reset followup count")
+
+    async def get_contacts_with_tracking_info(
+        self,
+        user_id: str,
+        statuses: List[str]
+    ) -> List[Dict[str, Any]]:
+        """
+        Get contacts with full tracking info for followup checking.
+
+        Joins user_contacts + contacts + companies to provide all info
+        needed for inbox monitoring and follow-up detection.
+
+        Args:
+            user_id: User UUID
+            statuses: List of statuses to filter by
+
+        Returns:
+            List of dicts with contact_id, contact_name, company_name,
+            status, last_contact_date, followup_count, email
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    uc.contact_id,
+                    uc.status,
+                    uc.last_contact_date,
+                    uc.followup_count,
+                    c.first_name,
+                    c.last_name,
+                    c.email,
+                    c.company_id,
+                    comp.name as company_name
+                FROM user_contacts uc
+                JOIN contacts c ON c.id = uc.contact_id
+                LEFT JOIN companies comp ON comp.id = c.company_id
+                WHERE uc.user_id = $1 AND uc.status = ANY($2)
+                ORDER BY uc.last_contact_date DESC NULLS LAST
+                """,
+                user_id, statuses
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch contacts with tracking info")
+
+    async def increment_followup_count(
+        self,
+        user_id: str,
+        contact_id: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Increment followup_count by 1 for a user-contact relationship.
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+
+        Returns:
+            Updated user_contact record or None if not found
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_contacts
+                SET followup_count = COALESCE(followup_count, 0) + 1, updated_at = NOW()
+                WHERE user_id = $1 AND contact_id = $2
+                RETURNING *
+                """,
+                user_id, contact_id
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to increment followup count")
+
 
 # Singleton instance
 user_relations_dao = UserRelationsDAO()

@@ -312,9 +312,10 @@ CREATE TABLE user_contacts (
     contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
 
     -- Relationship metadata
-    status VARCHAR(50) DEFAULT 'researching',  -- "researching", "outreach_sent", "responded", "lead", "not_interested"
+    status VARCHAR(50) DEFAULT 'researching',  -- "researching", "outreach_sent", "responded", "lead", "not_interested", "dead_lead"
     last_contact_date TIMESTAMP,  -- When they last reached out
     next_followup_date TIMESTAMP,  -- Planned next followup
+    followup_count INTEGER DEFAULT 0,  -- Number of follow-ups sent without response (resets on response)
     notes TEXT,
 
     -- Timestamps

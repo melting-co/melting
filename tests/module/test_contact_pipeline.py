@@ -256,3 +256,314 @@ async def test_get_contacts_needing_followup():
 
         assert len(needing_followup) == 1
         assert needing_followup[0]["contact_id"] == "contact-1"
+
+
+# ============================================
+# INBOX MONITORING TESTS
+# ============================================
+
+
+@pytest.mark.asyncio
+async def test_get_contacts_to_monitor():
+    """Test getting contacts to monitor for inbox scanning"""
+    mock_cold = [
+        {
+            "contact_id": "cold-contact-1",
+            "status": "outreach_sent",
+            "first_name": "John",
+            "last_name": "Doe",
+            "contact_email": "john@example.com",
+            "company_name": "Acme Corp"
+        }
+    ]
+    mock_warm = [
+        {
+            "contact_id": "warm-contact-1",
+            "status": "responded",
+            "first_name": "Jane",
+            "last_name": "Smith",
+            "contact_email": "jane@example.com",
+            "company_name": "Tech Inc"
+        },
+        {
+            "contact_id": "warm-contact-2",
+            "status": "lead",
+            "first_name": "Bob",
+            "last_name": "Wilson",
+            "contact_email": "bob@example.com",
+            "company_name": "StartupXYZ"
+        }
+    ]
+
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        # First call for cold contacts, second for warm
+        mock_relations_dao.get_tracked_contacts_by_statuses = AsyncMock(
+            side_effect=[mock_cold, mock_warm]
+        )
+
+        result = await contact_pipeline.get_contacts_to_monitor("test-user-id")
+
+        assert "cold" in result
+        assert "warm" in result
+        assert len(result["cold"]) == 1
+        assert len(result["warm"]) == 2
+        assert result["cold"][0]["status"] == "outreach_sent"
+        assert result["warm"][0]["status"] == "responded"
+
+
+@pytest.mark.asyncio
+async def test_get_contacts_to_monitor_empty_user_id():
+    """Test that empty user_id raises ValidationException"""
+    with pytest.raises(ValidationException, match="User ID is required"):
+        await contact_pipeline.get_contacts_to_monitor("")
+
+
+@pytest.mark.asyncio
+async def test_mark_responded_from_outreach_sent():
+    """Test marking contact as responded from outreach_sent status"""
+    mock_updated = {
+        "user_id": "test-user-id",
+        "contact_id": "test-contact-id",
+        "status": "responded",
+        "followup_count": 0
+    }
+
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.update_tracking_status = AsyncMock(return_value=mock_updated)
+        mock_relations_dao.reset_followup_count = AsyncMock(return_value=mock_updated)
+
+        new_status = await contact_pipeline.mark_responded(
+            user_id="test-user-id",
+            contact_id="test-contact-id",
+            previous_status="outreach_sent"
+        )
+
+        assert new_status == "responded"
+        mock_relations_dao.update_tracking_status.assert_called_once_with(
+            "test-user-id", "test-contact-id", "responded"
+        )
+        mock_relations_dao.reset_followup_count.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_mark_responded_from_responded_status():
+    """Test marking contact as responded when already responded - no status change"""
+    mock_updated = {
+        "user_id": "test-user-id",
+        "contact_id": "test-contact-id",
+        "status": "responded",
+        "followup_count": 0
+    }
+
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.reset_followup_count = AsyncMock(return_value=mock_updated)
+
+        new_status = await contact_pipeline.mark_responded(
+            user_id="test-user-id",
+            contact_id="test-contact-id",
+            previous_status="responded"
+        )
+
+        assert new_status == "responded"
+        # update_tracking_status should NOT be called for responded -> responded
+        mock_relations_dao.update_tracking_status = AsyncMock()
+        mock_relations_dao.reset_followup_count.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_mark_responded_from_lead_status():
+    """Test marking contact as responded when already a lead - no status change"""
+    mock_updated = {
+        "user_id": "test-user-id",
+        "contact_id": "test-contact-id",
+        "status": "lead",
+        "followup_count": 0
+    }
+
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.reset_followup_count = AsyncMock(return_value=mock_updated)
+
+        new_status = await contact_pipeline.mark_responded(
+            user_id="test-user-id",
+            contact_id="test-contact-id",
+            previous_status="lead"
+        )
+
+        assert new_status == "lead"
+        mock_relations_dao.reset_followup_count.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_mark_responded_empty_user_id():
+    """Test that empty user_id raises ValidationException"""
+    with pytest.raises(ValidationException, match="User ID is required"):
+        await contact_pipeline.mark_responded("", "test-contact-id", "outreach_sent")
+
+
+@pytest.mark.asyncio
+async def test_mark_responded_empty_contact_id():
+    """Test that empty contact_id raises ValidationException"""
+    with pytest.raises(ValidationException, match="Contact ID is required"):
+        await contact_pipeline.mark_responded("test-user-id", "", "outreach_sent")
+
+
+@pytest.mark.asyncio
+async def test_increment_followup_count():
+    """Test incrementing followup count"""
+    mock_updated = {
+        "user_id": "test-user-id",
+        "contact_id": "test-contact-id",
+        "status": "outreach_sent",
+        "followup_count": 2
+    }
+
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.increment_followup_count = AsyncMock(return_value=mock_updated)
+
+        new_count = await contact_pipeline.increment_followup_count(
+            user_id="test-user-id",
+            contact_id="test-contact-id"
+        )
+
+        assert new_count == 2
+        mock_relations_dao.increment_followup_count.assert_called_once_with(
+            "test-user-id", "test-contact-id"
+        )
+
+
+@pytest.mark.asyncio
+async def test_get_contacts_needing_followup_by_days():
+    """Test getting contacts needing followup based on business days"""
+    # Contact with last_contact_date 5 business days ago and 1 follow-up
+    five_days_ago = datetime.now() - timedelta(days=7)  # Approximate 5 business days
+    mock_contacts = [
+        {
+            "contact_id": "contact-1",
+            "status": "outreach_sent",
+            "last_contact_date": five_days_ago,
+            "followup_count": 1,
+            "first_name": "John",
+            "last_name": "Doe",
+            "email": "john@example.com",
+            "company_name": "Acme Corp"
+        },
+        {
+            "contact_id": "contact-2",
+            "status": "responded",
+            "last_contact_date": five_days_ago,
+            "followup_count": 2,
+            "first_name": "Jane",
+            "last_name": "Smith",
+            "email": "jane@example.com",
+            "company_name": "Tech Inc"
+        },
+        {
+            "contact_id": "contact-3",
+            "status": "outreach_sent",
+            "last_contact_date": five_days_ago,
+            "followup_count": 3,  # At max - should NOT be included
+            "first_name": "Bob",
+            "last_name": "Wilson",
+            "email": "bob@example.com",
+            "company_name": "StartupXYZ"
+        },
+        {
+            "contact_id": "contact-4",
+            "status": "outreach_sent",
+            "last_contact_date": None,  # No last_contact_date - should be skipped
+            "followup_count": 0,
+            "first_name": "Alice",
+            "last_name": "Brown",
+            "email": "alice@example.com",
+            "company_name": "NewCo"
+        }
+    ]
+
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.get_contacts_with_tracking_info = AsyncMock(return_value=mock_contacts)
+
+        result = await contact_pipeline.get_contacts_needing_followup_by_days("test-user-id")
+
+        # Should include contact-1 and contact-2 (below max follow-ups, threshold exceeded)
+        # Should exclude contact-3 (at max follow-ups) and contact-4 (no last_contact_date)
+        assert len(result) == 2
+        contact_ids = [c["contact_id"] for c in result]
+        assert "contact-1" in contact_ids
+        assert "contact-2" in contact_ids
+        assert "contact-3" not in contact_ids
+        assert "contact-4" not in contact_ids
+
+        # Verify days_since_contact was added
+        for contact in result:
+            assert "days_since_contact" in contact
+
+
+@pytest.mark.asyncio
+async def test_get_contacts_for_dead_lead():
+    """Test getting contacts that should be marked as dead_lead"""
+    # Contact with 3+ follow-ups and threshold exceeded
+    five_days_ago = datetime.now() - timedelta(days=7)  # Approximate 5 business days
+    mock_contacts = [
+        {
+            "contact_id": "contact-1",
+            "status": "outreach_sent",
+            "last_contact_date": five_days_ago,
+            "followup_count": 3,  # At max - should be included
+            "first_name": "John",
+            "last_name": "Doe",
+            "email": "john@example.com",
+            "company_name": "Acme Corp"
+        },
+        {
+            "contact_id": "contact-2",
+            "status": "responded",
+            "last_contact_date": five_days_ago,
+            "followup_count": 4,  # Over max - should be included
+            "first_name": "Jane",
+            "last_name": "Smith",
+            "email": "jane@example.com",
+            "company_name": "Tech Inc"
+        },
+        {
+            "contact_id": "contact-3",
+            "status": "outreach_sent",
+            "last_contact_date": five_days_ago,
+            "followup_count": 2,  # Below max - should NOT be included
+            "first_name": "Bob",
+            "last_name": "Wilson",
+            "email": "bob@example.com",
+            "company_name": "StartupXYZ"
+        },
+        {
+            "contact_id": "contact-4",
+            "status": "lead",
+            "last_contact_date": datetime.now() - timedelta(days=1),  # Threshold not exceeded
+            "followup_count": 3,
+            "first_name": "Alice",
+            "last_name": "Brown",
+            "email": "alice@example.com",
+            "company_name": "NewCo"
+        }
+    ]
+
+    with patch('melting.core.dao.user_relations_dao.user_relations_dao') as mock_relations_dao:
+        mock_relations_dao.get_contacts_with_tracking_info = AsyncMock(return_value=mock_contacts)
+
+        result = await contact_pipeline.get_contacts_for_dead_lead("test-user-id")
+
+        # Should include contact-1 and contact-2 (at/over max follow-ups, threshold exceeded)
+        # Should exclude contact-3 (below max) and contact-4 (threshold not exceeded)
+        assert len(result) == 2
+        contact_ids = [c["contact_id"] for c in result]
+        assert "contact-1" in contact_ids
+        assert "contact-2" in contact_ids
+        assert "contact-3" not in contact_ids
+        assert "contact-4" not in contact_ids
+
+
+@pytest.mark.asyncio
+async def test_dead_lead_status_is_valid():
+    """Test that dead_lead is a valid tracking status"""
+    from melting.core.pipeline.contact_pipeline import VALID_CONTACT_TRACKING_STATUSES
+
+    assert "dead_lead" in VALID_CONTACT_TRACKING_STATUSES

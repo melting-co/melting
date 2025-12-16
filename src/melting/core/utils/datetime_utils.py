@@ -107,5 +107,42 @@ class DateTimeModule:
         return strptime_with_fallback(date_string, format)
 
 
+def calculate_business_days_since(from_date: datetime) -> int:
+    """
+    Count business days between from_date and today (excludes weekends).
+
+    Business days are Monday-Friday. This counts how many business days have
+    passed since from_date (not including from_date itself).
+
+    Args:
+        from_date: The starting date (datetime or date object)
+
+    Returns:
+        Number of business days that have passed
+
+    Examples (if today is Thursday):
+    - Monday → 3 business days
+    - Last Friday → 4 business days (Fri→Mon→Tue→Wed→Thu)
+    - Last Thursday → 5 business days
+    """
+    today = datetime.now().date()
+
+    # Handle string input (ISO format from database)
+    if isinstance(from_date, str):
+        from_date = datetime.fromisoformat(from_date.replace('Z', '+00:00'))
+
+    from_day = from_date.date() if hasattr(from_date, 'date') else from_date
+    business_days = 0
+    current = from_day
+
+    while current < today:
+        current += timedelta(days=1)
+        # Monday=0, Tuesday=1, ..., Friday=4, Saturday=5, Sunday=6
+        if current.weekday() < 5:  # Mon-Fri
+            business_days += 1
+
+    return business_days
+
+
 # Create a singleton instance
 datetime_with_fallback = DateTimeModule()

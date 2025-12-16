@@ -589,6 +589,31 @@ class UsersDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get Gmail credentials")
 
+    async def get_users_with_gmail_connected(self) -> List[Dict[str, Any]]:
+        """
+        Get all users who have Gmail connected.
+
+        Used by inbox monitoring to scan inboxes for responses.
+
+        Returns:
+            List of user dicts with id and gmail credentials
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT id, email, gmail_email,
+                       gmail_access_token_encrypted,
+                       gmail_refresh_token_encrypted,
+                       gmail_token_expires_at
+                FROM users
+                WHERE gmail_access_token_encrypted IS NOT NULL
+                  AND gmail_email IS NOT NULL
+                """
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get users with Gmail connected")
+
 
 # Global singleton instance
 users_dao = UsersDAO()

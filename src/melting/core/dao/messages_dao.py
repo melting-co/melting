@@ -521,6 +521,78 @@ class MessagesDAO(BaseDAO):
             "Failed to count messages for company"
         )
 
+    async def get_sent_messages_with_thread_ids(
+        self,
+        user_id: str,
+        contact_ids: List[str]
+    ) -> List[Dict[str, Any]]:
+        """
+        Get sent messages that have gmail_thread_id for specified contacts.
+
+        Used by inbox monitoring to find threads to check for responses.
+
+        Args:
+            user_id: User UUID
+            contact_ids: List of contact UUIDs to check
+
+        Returns:
+            List of message dicts with gmail_thread_id, contact_id, etc.
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT em.id, em.contact_id, em.to_email, em.subject,
+                       em.gmail_thread_id, em.gmail_message_id, em.sent_at,
+                       c.first_name, c.last_name, c.email as contact_email,
+                       comp.name as company_name, c.company_id
+                FROM email_messages em
+                LEFT JOIN contacts c ON em.contact_id = c.id
+                LEFT JOIN companies comp ON c.company_id = comp.id
+                WHERE em.user_id = $1
+                  AND em.direction = 'sent'
+                  AND em.gmail_thread_id IS NOT NULL
+                  AND em.contact_id = ANY($2)
+                ORDER BY em.sent_at DESC
+                """,
+                user_id, contact_ids
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch sent messages with thread IDs")
+
+    async def has_received_message_in_thread(
+        self,
+        user_id: str,
+        gmail_thread_id: str
+    ) -> bool:
+        """
+        Check if there's already a received message recorded for a thread.
+
+        Used by inbox monitoring to avoid duplicate processing.
+
+        Args:
+            user_id: User UUID
+            gmail_thread_id: Gmail thread ID
+
+        Returns:
+            True if a received message exists in this thread
+        """
+        async def query(conn):
+            result = await conn.fetchval(
+                """
+                SELECT EXISTS(
+                    SELECT 1 FROM email_messages
+                    WHERE user_id = $1
+                      AND gmail_thread_id = $2
+                      AND direction = 'received'
+                )
+                """,
+                user_id, gmail_thread_id
+            )
+            return result
+
+        return await self._execute_query(query, "Failed to check for received message")
+
 
 # Singleton instance
 messages_dao = MessagesDAO()

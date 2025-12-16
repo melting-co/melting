@@ -218,13 +218,13 @@ class EmailService:
         company_id: Optional[str]
     ) -> None:
         """Update contact tracking status and trigger company pipeline advancement."""
-        from melting.core.dao.user_relations_dao import user_relations_dao
         from melting.core.pipeline.company_pipeline import company_pipeline
+        from melting.core.pipeline.contact_pipeline import contact_pipeline
 
-        await user_relations_dao.update_contact_tracking(
+        # Use record_outreach to set both status AND last_contact_date
+        await contact_pipeline.record_outreach(
             user_id=user_id,
-            contact_id=contact_id,
-            status="outreach_sent"
+            contact_id=contact_id
         )
 
         if company_id:
