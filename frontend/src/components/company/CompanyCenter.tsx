@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CompanyOverview } from './CompanyOverview';
 import { JobsList, type Job } from './JobsList';
@@ -17,6 +18,7 @@ interface CompanyCenterProps {
   onFindJobs: () => void;
   onFindContacts: () => void;
   onRefetch?: () => void;
+  highlightContactId?: string | null;
 }
 
 export function CompanyCenter({
@@ -31,10 +33,21 @@ export function CompanyCenter({
   onFindJobs,
   onFindContacts,
   onRefetch,
+  highlightContactId,
 }: CompanyCenterProps) {
+  // Use controlled tabs - default to "contacts" when navigating with highlightContactId
+  const [activeTab, setActiveTab] = useState(highlightContactId ? 'contacts' : 'overview');
+
+  // Switch to contacts tab when highlightContactId changes
+  useEffect(() => {
+    if (highlightContactId) {
+      setActiveTab('contacts');
+    }
+  }, [highlightContactId]);
+
   return (
     <div className="h-full flex flex-col">
-      <Tabs defaultValue="overview" className="flex-1 flex flex-col">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="jobs">
@@ -70,6 +83,7 @@ export function CompanyCenter({
             isLoading={isLoadingContacts}
             onFindContacts={onFindContacts}
             onRefetch={onRefetch}
+            highlightContactId={highlightContactId}
           />
         </TabsContent>
 

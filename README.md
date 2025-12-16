@@ -29,7 +29,7 @@ src/melting/
 │   ├── repositories/      # Entity CRUD + validation (jobs, companies, contacts, messages, templates)
 │   ├── pipeline/          # User tracking state / CRM (job_pipeline, company_pipeline, contact_pipeline)
 │   ├── discovery/         # Discovery from external sources (job_discovery, contact_discovery, company_enrichment)
-│   ├── outreach/          # Communication workflows (email_service, template_renderer)
+│   ├── outreach/          # Communication workflows (email_service, inbox_monitoring, template_renderer)
 │   ├── users/             # User management (user_manager, onboarding_manager, document_service, dashboard_service)
 │   ├── admin/             # Internal admin tooling (admin_manager)
 │   ├── usage_tracking/    # API usage tracking (Apollo, Gmail, LLM)
@@ -65,6 +65,7 @@ src/melting/
 | `users` | `/api/users/*` | User profile, settings, usage stats |
 | `admin` | `/api/admin/*` | Platform admin, user management |
 | `intelligence` | `/api/intelligence/*` | Daily intelligence reports |
+| `notifications` | `/api/notifications/*` | Notifications & daily outreach reports |
 
 ## Documentation
 
@@ -103,7 +104,7 @@ Job board integrations: **Greenhouse**, **Lever**, **Ashby** (no API keys needed
 
 ## Daily Intelligence Pipeline
 
-Automated company discovery system with two scheduled tasks:
+Automated company discovery and outreach monitoring with three scheduled tasks:
 
 ### Morning: Company Sourcing (6:00 AM)
 1. **Scrape** - Scrapes external sources (startups.gallery news/jobs) for companies with recent funding or hiring activity
@@ -112,6 +113,15 @@ Automated company discovery system with two scheduled tasks:
 4. **Report** - Generates daily reports viewable in the Intelligence page
 
 **Implementation**: `core/discovery/company_sourcing.py` → scheduled via `tasks/scheduler.py`
+
+### Morning: Inbox Monitoring (7:00 AM)
+Scans Gmail inboxes for contact responses and produces daily outreach reports:
+1. **Scan** - Gets contacts in `waiting_for_response` or `needs_reply` status
+2. **Match** - Searches Gmail inbox (last 24h) for responses in tracked threads
+3. **Categorize** - Identifies respondents, contacts needing follow-up, and dead leads
+4. **Notify** - Creates daily outreach report notification for each user with activity
+
+**Implementation**: `core/outreach/inbox_monitoring.py` → scheduled via `tasks/scheduler.py`
 
 ### Nightly: Career Page Scraping (2:00 AM)
 For companies without standard job boards, an in-house career page scraper runs nightly:

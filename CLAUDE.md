@@ -499,6 +499,7 @@ src/melting/
 │   │
 │   ├── outreach/              # Communication workflows
 │   │   ├── email_service.py   # Email sending with side effects
+│   │   ├── inbox_monitoring.py # Gmail inbox scanning for responses
 │   │   └── template_renderer.py # Template rendering (templates + variables)
 │   │
 │   ├── users/                 # User management & onboarding
@@ -597,6 +598,7 @@ src/melting/
 │   │   ├── gmail.py           # Gmail OAuth & operations
 │   │   ├── company_expert.py  # AI agent endpoints
 │   │   ├── intelligence.py    # Daily intelligence reports
+│   │   ├── notifications.py   # Notifications & daily outreach reports
 │   │   └── frontend.py        # Frontend support
 │   │
 │   └── servers/

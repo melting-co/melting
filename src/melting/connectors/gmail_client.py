@@ -9,7 +9,7 @@ import base64
 import os
 from datetime import datetime, timedelta
 from email.mime.text import MIMEText
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
 
 import httpx
@@ -218,7 +218,8 @@ class GmailClient:
         to_email: str,
         subject: str,
         body: str,
-        from_email: str
+        from_email: str,
+        thread_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Send an email via Gmail API.
@@ -229,6 +230,7 @@ class GmailClient:
             subject: Email subject
             body: Email body (plain text)
             from_email: Sender email (Gmail address)
+            thread_id: Optional Gmail thread ID to reply to an existing thread
 
         Returns:
             {
@@ -252,11 +254,16 @@ class GmailClient:
                 message.as_bytes()
             ).decode("utf-8")
 
+            # Build request body - include threadId for reply threading
+            request_body: Dict[str, str] = {"raw": raw_message}
+            if thread_id:
+                request_body["threadId"] = thread_id
+
             async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.post(
                     f"{self.GMAIL_API_URL}/users/me/messages/send",
                     headers={"Authorization": f"Bearer {access_token}"},
-                    json={"raw": raw_message}
+                    json=request_body
                 )
 
                 if response.status_code == 200:

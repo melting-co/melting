@@ -171,7 +171,9 @@ class ContactsDAO(BaseDAO):
                 SELECT
                     c.*,
                     CASE WHEN uc.user_id IS NOT NULL THEN TRUE ELSE FALSE END as is_tracked,
-                    uc.status as tracking_status
+                    uc.status as tracking_status,
+                    uc.last_activity_date,
+                    uc.followup_count
                 FROM contacts c
                 LEFT JOIN user_contacts uc ON c.id = uc.contact_id AND uc.user_id = $2
                 WHERE c.company_id = $1

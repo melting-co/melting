@@ -14,10 +14,11 @@ import type { MeltingStatus } from '@/components/shared/MeltingSpinner';
 
 interface CompanyExpertPageProps {
   companyId: string;
+  highlightContactId?: string | null;
   onBack: () => void;
 }
 
-export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps) {
+export function CompanyExpertPage({ companyId, highlightContactId, onBack }: CompanyExpertPageProps) {
   const {
     company,
     jobs,
@@ -205,6 +206,7 @@ export function CompanyExpertPage({ companyId, onBack }: CompanyExpertPageProps)
               onFindJobs={handleFindJobs}
               onFindContacts={handleFindContacts}
               onRefetch={refetch}
+              highlightContactId={highlightContactId}
             />
           }
           rightPanel={

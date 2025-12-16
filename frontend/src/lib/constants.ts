@@ -69,6 +69,9 @@ export const API_ENDPOINTS = {
     DAILY_REPORTS: (limit: number) => `/api/intelligence/daily-intelligence?limit=${limit}`,
     RUN_PIPELINE: '/api/intelligence/daily-intelligence/run',
   },
+  NOTIFICATIONS: {
+    DAILY_OUTREACH_REPORTS: (days: number = 7) => `/api/notifications/daily-outreach-reports?days=${days}`,
+  },
   TEMPLATES: {
     LIST: '/api/templates',
     GET: (id: string) => `/api/templates/${id}`,

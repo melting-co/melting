@@ -439,26 +439,26 @@ async def test_track_contact(test_user, test_contact):
     assert result["contact_id"] == test_contact["id"]
     assert result["status"] == "researching"
     assert result["notes"] == "Potential lead"
-    assert result["last_contact_date"] is None
+    assert result["last_activity_date"] is None
     assert result["next_followup_date"] is None
 
 
 @pytest.mark.asyncio
 async def test_track_contact_with_dates(test_user, test_contact):
     """Test tracking a contact with dates"""
-    last_contact = datetime.now() - timedelta(days=1)
+    last_activity = datetime.now() - timedelta(days=1)
     next_followup = datetime.now() + timedelta(days=7)
 
     result = await user_relations_dao.track_contact(
         user_id=test_user.id,
         contact_id=test_contact["id"],
-        status="outreach_sent",
-        last_contact_date=last_contact,
+        status="waiting_for_response",
+        last_activity_date=last_activity,
         next_followup_date=next_followup
     )
 
-    assert result["status"] == "outreach_sent"
-    assert result["last_contact_date"] is not None
+    assert result["status"] == "waiting_for_response"
+    assert result["last_activity_date"] is not None
     assert result["next_followup_date"] is not None
 
 
@@ -476,12 +476,12 @@ async def test_track_contact_upsert(test_user, test_contact):
     result2 = await user_relations_dao.track_contact(
         user_id=test_user.id,
         contact_id=test_contact["id"],
-        status="outreach_sent",
-        last_contact_date=datetime.now()
+        status="waiting_for_response",
+        last_activity_date=datetime.now()
     )
 
-    assert result2["status"] == "outreach_sent"
-    assert result2["last_contact_date"] is not None
+    assert result2["status"] == "waiting_for_response"
+    assert result2["last_activity_date"] is not None
 
 
 @pytest.mark.asyncio
@@ -513,12 +513,12 @@ async def test_update_contact_tracking(test_user, test_contact):
     updated = await user_relations_dao.update_contact_tracking(
         user_id=test_user.id,
         contact_id=test_contact["id"],
-        status="outreach_sent",
-        last_contact_date=datetime.now()
+        status="waiting_for_response",
+        last_activity_date=datetime.now()
     )
 
-    assert updated["status"] == "outreach_sent"
-    assert updated["last_contact_date"] is not None
+    assert updated["status"] == "waiting_for_response"
+    assert updated["last_activity_date"] is not None
 
 
 @pytest.mark.asyncio
@@ -528,7 +528,7 @@ async def test_update_contact_tracking_followup_date(test_user, test_contact):
     await user_relations_dao.track_contact(
         user_id=test_user.id,
         contact_id=test_contact["id"],
-        status="outreach_sent"
+        status="waiting_for_response"
     )
 
     # Schedule followup
@@ -566,7 +566,7 @@ async def test_get_user_contacts(test_user, test_company):
 
     # Track them
     await user_relations_dao.track_contact(test_user.id, contact1["id"], status="researching")
-    await user_relations_dao.track_contact(test_user.id, contact2["id"], status="outreach_sent")
+    await user_relations_dao.track_contact(test_user.id, contact2["id"], status="waiting_for_response")
     await user_relations_dao.track_contact(test_user.id, contact3["id"], status="researching")
 
     # Get all tracked contacts
@@ -660,22 +660,22 @@ async def test_get_contacts_needing_followup(test_user, test_company):
 
     await user_relations_dao.track_contact(
         test_user.id, contact1["id"],
-        status="outreach_sent",
+        status="waiting_for_response",
         next_followup_date=past_date
     )
     await user_relations_dao.track_contact(
         test_user.id, contact2["id"],
-        status="outreach_sent",
+        status="waiting_for_response",
         next_followup_date=soon_date
     )
     await user_relations_dao.track_contact(
         test_user.id, contact3["id"],
-        status="outreach_sent",
+        status="waiting_for_response",
         next_followup_date=future_date
     )
     await user_relations_dao.track_contact(
         test_user.id, contact4["id"],
-        status="outreach_sent"
+        status="waiting_for_response"
         # No followup date
     )
 

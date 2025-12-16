@@ -1,8 +1,9 @@
 """View layer for dashboard statistics aggregation"""
 
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from melting.core.dao.dashboard_dao import dashboard_dao
+from melting.core.dao.notifications_dao import notifications_dao
 
 
 class DashboardView:
@@ -45,6 +46,19 @@ class DashboardView:
             },
             "recent_activity": recent_activity,
         }
+
+    async def get_outreach_reports(self, user_id: str, days: int = 7) -> List[Dict[str, Any]]:
+        """
+        Get recent daily outreach reports for a user.
+
+        Returns the last N days of daily outreach reports.
+        Each report contains respondents, contacts needing follow-up, and dead leads.
+        """
+        return await notifications_dao.get_recent_by_type(
+            user_id=user_id,
+            notification_type="daily_outreach_report",
+            days=days
+        )
 
 
 # Singleton instance

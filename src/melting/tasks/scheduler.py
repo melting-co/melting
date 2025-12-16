@@ -11,6 +11,7 @@ from apscheduler.triggers.cron import CronTrigger
 from melting.core.discovery.company_sourcing import company_sourcing
 from melting.core.discovery.job_discovery import job_discovery
 from melting.core.infrastructure.logging import app_logger
+from melting.core.outreach.inbox_monitoring import inbox_monitoring
 
 # Global scheduler instance
 _scheduler: AsyncIOScheduler | None = None
@@ -26,6 +27,12 @@ JOBS = [
         "name": "Daily Intelligence Pipeline",
         "func": company_sourcing.run_daily_sourcing,
         "trigger": CronTrigger(hour=6, minute=0),  # 6:00 AM daily
+    },
+    {
+        "id": "inbox_monitoring",
+        "name": "Daily Inbox Response Monitoring",
+        "func": inbox_monitoring.run_daily_inbox_scan,
+        "trigger": CronTrigger(hour=7, minute=0),  # 7:00 AM daily
     },
     {
         "id": "nightly_career_scrape",

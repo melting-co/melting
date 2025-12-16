@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Mail, Send, X, Loader2, Search } from 'lucide-react';
+import { Mail, Send, X, Loader2, Search, Inbox } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -7,6 +7,7 @@ import { FilterBar } from '@/components/shared/FilterBar';
 import { FilterDropdown } from '@/components/shared/FilterDropdown';
 import { MessageCard } from './MessageCard';
 import { EditMessageModal } from './EditMessageModal';
+import { ReplyModal } from './ReplyModal';
 import { useMessages } from '@/hooks/useMessages';
 import { useToast } from '@/contexts/ToastContext';
 import { matchesSearch, matchesDateRange, DATE_RANGE_OPTIONS, type DateRangePreset } from '@/lib/filterUtils';
@@ -18,18 +19,19 @@ interface MessagesListProps {
   isLoading: boolean;
 }
 
-type ViewTab = 'drafts' | 'sent';
+type ViewTab = 'drafts' | 'sent' | 'received';
 
 export function MessagesList({ companyId, isLoading: externalLoading }: MessagesListProps) {
   const [activeTab, setActiveTab] = useState<ViewTab>('drafts');
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
+  const [replyingToMessage, setReplyingToMessage] = useState<Message | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBatchSending, setIsBatchSending] = useState(false);
   const { toast } = useToast();
 
-  const { drafts, sentMessages, isLoading, updateMessage, deleteMessage, sendMessage, batchSendMessages } = useMessages(companyId);
+  const { drafts, sentMessages, receivedMessages, isLoading, updateMessage, deleteMessage, sendMessage, batchSendMessages, refetch } = useMessages(companyId);
 
-  const baseMessages = activeTab === 'drafts' ? drafts : sentMessages;
+  const baseMessages = activeTab === 'drafts' ? drafts : activeTab === 'sent' ? sentMessages : receivedMessages;
   const loading = externalLoading || isLoading;
 
   // Filtering state
@@ -46,15 +48,21 @@ export function MessagesList({ companyId, isLoading: externalLoading }: Messages
   // Filter messages
   const filteredMessages = useMemo(() => {
     return baseMessages.filter((message) => {
-      // Search filter (to_name or to_email)
+      // Search filter (to_name or to_email for sent/drafts, from_name or from_email for received)
       if (searchValue.trim()) {
-        const nameMatch = matchesSearch(message.to_name, searchValue);
-        const emailMatch = matchesSearch(message.to_email, searchValue);
-        if (!nameMatch && !emailMatch) return false;
+        if (activeTab === 'received') {
+          const nameMatch = matchesSearch(message.from_name, searchValue);
+          const emailMatch = matchesSearch(message.from_email, searchValue);
+          if (!nameMatch && !emailMatch) return false;
+        } else {
+          const nameMatch = matchesSearch(message.to_name, searchValue);
+          const emailMatch = matchesSearch(message.to_email, searchValue);
+          if (!nameMatch && !emailMatch) return false;
+        }
       }
 
       // Date filter
-      const dateField = activeTab === 'drafts' ? message.created_at : message.sent_at;
+      const dateField = activeTab === 'drafts' ? message.created_at : activeTab === 'sent' ? message.sent_at : message.received_at;
       if (!matchesDateRange(dateField, dateFilter)) return false;
 
       return true;
@@ -103,6 +111,18 @@ export function MessagesList({ companyId, isLoading: externalLoading }: Messages
       const message = err instanceof Error ? err.message : 'Failed to send message';
       toast({ title: 'Error', description: message, variant: 'error' });
     }
+  };
+
+  const handleReply = (message: Message) => {
+    setReplyingToMessage(message);
+  };
+
+  const handleReplySent = async () => {
+    toast({ title: 'Reply sent', variant: 'default' });
+    setReplyingToMessage(null);
+    // Refetch messages to remove the handled message from Received tab
+    // and show the new sent message in the Sent tab
+    await refetch();
   };
 
   const toggleSelection = (messageId: string) => {
@@ -209,6 +229,21 @@ export function MessagesList({ companyId, isLoading: externalLoading }: Messages
             <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent" />
           )}
         </button>
+        <button
+          onClick={() => {
+            setActiveTab('received');
+            clearSelection();
+          }}
+          className={cn(
+            'px-3 py-2 text-sm font-medium transition-colors relative',
+            activeTab === 'received' ? 'text-accent' : 'text-secondary hover:text-primary'
+          )}
+        >
+          Received {receivedMessages.length > 0 && `(${receivedMessages.length})`}
+          {activeTab === 'received' && (
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent" />
+          )}
+        </button>
       </div>
 
       {/* Filter bar */}
@@ -289,7 +324,13 @@ export function MessagesList({ companyId, isLoading: externalLoading }: Messages
         hasActiveFilters ? (
           <EmptyState
             icon={Search}
-            title={activeTab === 'drafts' ? 'No drafts match your filters' : 'No sent messages match your filters'}
+            title={
+              activeTab === 'drafts'
+                ? 'No drafts match your filters'
+                : activeTab === 'sent'
+                  ? 'No sent messages match your filters'
+                  : 'No received messages match your filters'
+            }
             description="Try adjusting your search or filter criteria."
             action={{
               label: 'Clear filters',
@@ -302,11 +343,17 @@ export function MessagesList({ companyId, isLoading: externalLoading }: Messages
             title="No drafts yet"
             description="Ask the Company Expert to draft an email to a contact."
           />
-        ) : (
+        ) : activeTab === 'sent' ? (
           <EmptyState
             icon={Mail}
             title="No sent messages"
             description="Sent emails will appear here after you send a draft."
+          />
+        ) : (
+          <EmptyState
+            icon={Inbox}
+            title="No responses yet"
+            description="Replies from contacts will appear here when they respond to your outreach."
           />
         )
       ) : (
@@ -330,6 +377,7 @@ export function MessagesList({ companyId, isLoading: externalLoading }: Messages
                   onEdit={handleEdit}
                   onDelete={handleDelete}
                   onSend={handleSend}
+                  onReply={handleReply}
                 />
               </div>
             </div>
@@ -344,6 +392,17 @@ export function MessagesList({ companyId, isLoading: externalLoading }: Messages
           isOpen={!!editingMessage}
           onClose={() => setEditingMessage(null)}
           onSave={handleSave}
+        />
+      )}
+
+      {/* Reply Modal */}
+      {replyingToMessage && (
+        <ReplyModal
+          isOpen={!!replyingToMessage}
+          onClose={() => setReplyingToMessage(null)}
+          message={replyingToMessage}
+          companyId={companyId}
+          onSent={handleReplySent}
         />
       )}
     </div>

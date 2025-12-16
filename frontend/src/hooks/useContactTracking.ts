@@ -6,7 +6,7 @@ import type { ContactStatus } from '@/components/shared/StatusBadge';
 interface TrackedContactData {
   contact_id: string;
   status: ContactStatus;
-  last_contact_date?: string;
+  last_activity_date?: string;
   next_followup_date?: string;
   notes?: string;
   created_at: string;
@@ -47,7 +47,7 @@ export function useContactTracking(companyId?: string): UseContactTrackingReturn
               statusMap[item.contact_id] = {
                 contact_id: item.contact_id,
                 status: item.status,
-                last_contact_date: item.last_contact_date,
+                last_activity_date: item.last_activity_date,
                 next_followup_date: item.next_followup_date,
                 notes: item.notes,
                 created_at: item.created_at,

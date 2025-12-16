@@ -5,13 +5,15 @@ import { CompanyList } from '@/components/company/CompanyList';
 import { SelectedCompanyCard } from '@/components/company/SelectedCompanyCard';
 import { ApplicationStats } from '@/components/dashboard/ApplicationStats';
 import { ActivityFeed } from '@/components/dashboard/ActivityFeed';
+import { OutreachReportWidget } from '@/components/dashboard/OutreachReportWidget';
 import { useTrackedCompanies } from '@/hooks/useTrackedCompanies';
 import { useSelectCompany } from '@/hooks/useSelectCompany';
 import { useDashboardStats } from '@/hooks/useDashboardStats';
+import { useOutreachReports } from '@/hooks/useOutreachReports';
 import type { Company } from '@/types/company';
 
 interface DashboardPageProps {
-  onCompanyClick: (companyId: string) => void;
+  onCompanyClick: (companyId: string, highlightContactId?: string) => void;
   onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports') => void;
   activeTab: 'dashboard' | 'settings' | 'admin' | 'reports';
   isAdmin?: boolean;
@@ -38,6 +40,7 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab, isAdmin =
   } = useSelectCompany();
 
   const { stats, isLoading: statsLoading } = useDashboardStats();
+  const { data: outreachData, isLoading: outreachLoading } = useOutreachReports();
 
   // Handle selecting a company from search results
   const handleSelectCompany = async (company: Company) => {
@@ -98,6 +101,15 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab, isAdmin =
             isLoading={isLoading}
             onUntrackCompany={untrackCompany}
             onCompanyClick={onCompanyClick}
+          />
+        </section>
+
+        {/* Outreach Report Widget */}
+        <section>
+          <OutreachReportWidget
+            reports={outreachData?.reports || []}
+            isLoading={outreachLoading}
+            onContactClick={onCompanyClick}
           />
         </section>
 
