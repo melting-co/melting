@@ -413,6 +413,27 @@ class UserRelationsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to count pipeline companies")
 
+    async def get_users_tracking_company(self, company_id: str) -> List[str]:
+        """
+        Get all user IDs tracking a specific company.
+
+        Used for sending notifications when jobs are discovered.
+
+        Args:
+            company_id: Company UUID
+
+        Returns:
+            List of user IDs (strings)
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                "SELECT user_id FROM user_companies WHERE company_id = $1",
+                company_id
+            )
+            return [str(row["user_id"]) for row in rows]
+
+        return await self._execute_query(query, "Failed to get users tracking company")
+
     # ============================================
     # USER-JOB RELATIONSHIPS
     # ============================================

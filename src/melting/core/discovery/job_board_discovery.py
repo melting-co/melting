@@ -17,17 +17,19 @@ from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
 
 
-def _generate_company_slugs(company_name: str) -> List[str]:
+def _generate_company_slugs(company_name: str, domain: Optional[str] = None) -> List[str]:
     """
-    Generate possible company slugs from company name.
+    Generate possible company slugs from company name and optionally domain.
 
     Examples:
         "Circle So" -> ["circleso", "circle-so", "circle"]
         "LilaSciences" -> ["lilasciences", "lila-sciences", "lila"]
         "OpenAI" -> ["openai", "open-ai"]
+        "Bluefish", domain="bluefishai.com" -> ["bluefish", "bluefishai", ...]
 
     Args:
         company_name: Company name
+        domain: Optional company domain (e.g., "bluefishai.com")
 
     Returns:
         List of possible slugs, ordered by likelihood
@@ -43,14 +45,28 @@ def _generate_company_slugs(company_name: str) -> List[str]:
     if clean:
         slugs.append(clean)
 
-    # Slug 2: Replace spaces with hyphens
+    # Slug 2: Domain without TLD (if provided)
+    # "bluefishai.com" -> "bluefishai"
+    # This is often more accurate than company name for job boards
+    if domain:
+        domain_slug = domain.lower().strip()
+        # Remove common TLDs
+        domain_slug = re.sub(r'\.(com|io|ai|co|net|org)$', '', domain_slug)
+        # Remove www prefix
+        domain_slug = re.sub(r'^www\.', '', domain_slug)
+        # Clean any remaining special chars
+        domain_slug = re.sub(r'[^a-z0-9-]', '', domain_slug)
+        if domain_slug and domain_slug not in slugs:
+            slugs.append(domain_slug)
+
+    # Slug 3: Replace spaces with hyphens
     # "Circle So" -> "circle-so"
     hyphenated = re.sub(r'\s+', '-', normalized)
     hyphenated = re.sub(r'[^a-z0-9-]', '', hyphenated)
-    if hyphenated and hyphenated != clean:
+    if hyphenated and hyphenated not in slugs:
         slugs.append(hyphenated)
 
-    # Slug 3: First word only (for multi-word companies)
+    # Slug 4: First word only (for multi-word companies)
     # "Circle So" -> "circle"
     # "Lila Sciences" -> "lila"
     first_word = normalized.split()[0] if ' ' in normalized else None
@@ -59,7 +75,7 @@ def _generate_company_slugs(company_name: str) -> List[str]:
         if first_word_clean and first_word_clean not in slugs:
             slugs.append(first_word_clean)
 
-    # Slug 4: camelCase split with hyphen (for tech companies)
+    # Slug 5: camelCase split with hyphen (for tech companies)
     # "LilaSciences" -> "lila-sciences"
     # Insert hyphen before capital letters, then lowercase
     camel_split = re.sub(r'([a-z])([A-Z])', r'\1-\2', company_name).lower()
@@ -94,23 +110,38 @@ async def _validate_url_and_content(
     """
     try:
         async with httpx.AsyncClient(timeout=request_timeout, follow_redirects=True) as client:
-            # Use GET to fetch content (needed for Ashby validation)
+            # Use GET to fetch content (needed for validation)
             response = await client.get(url)
 
             # Check status code first
-            # Accept 200 OK, 301/302 redirects, 403 Forbidden (some sites block HEAD)
-            if response.status_code not in (200, 301, 302, 403):
-                app_logger.debug(f"URL validation failed for {url}: HTTP {response.status_code}")
-                return False
+            # Only accept 200 OK for Greenhouse (403 means blocked/private board)
+            # Accept 200, 301, 302 for Lever
+            if board_type == "greenhouse":
+                if response.status_code != 200:
+                    app_logger.debug(f"Greenhouse URL validation failed for {url}: HTTP {response.status_code}")
+                    return False
+            else:
+                # Lever and Ashby: Accept 200, 301, 302
+                if response.status_code not in (200, 301, 302):
+                    app_logger.debug(f"URL validation failed for {url}: HTTP {response.status_code}")
+                    return False
 
-            # For Greenhouse/Lever, HTTP status is sufficient
-            # (they return 404 for invalid pages)
-            if board_type != "ashby":
+            html = response.text
+
+            # For Greenhouse: Verify page has job data structure
+            if board_type == "greenhouse":
+                # Greenhouse pages must have the __remixContext with job data
+                if 'window.__remixContext' not in html:
+                    app_logger.debug(f"Greenhouse page exists but has no job data structure: {url}")
+                    return False
+                return True
+
+            # For Lever: HTTP status is sufficient (they return 404 for invalid pages)
+            if board_type == "lever":
                 return True
 
             # For Ashby: Check if page has actual job data
             # Invalid Ashby pages return 200 but have null jobBoard
-            html = response.text
 
             # Invalid page pattern: both jobBoard and posting are null
             if '"jobBoard":null' in html:
@@ -170,18 +201,19 @@ async def _validate_url_with_metadata(
     return (board_type, url, slug_index, is_valid)
 
 
-async def _discover_job_boards_by_pattern(company_name: str) -> Dict[str, Optional[str]]:
+async def _discover_job_boards_by_pattern(company_name: str, domain: Optional[str] = None) -> Dict[str, Optional[str]]:
     """
     Discover job board URLs using pattern matching with parallel validation.
 
     Strategy:
-    1. Generate possible company slugs
+    1. Generate possible company slugs from name and domain
     2. Build all possible URLs for all board types
     3. Validate all URLs in parallel
     4. Return first valid URL for each board type (prioritized by slug order)
 
     Args:
         company_name: Company name
+        domain: Optional company domain (e.g., "bluefishai.com")
 
     Returns:
         Dict with discovered URLs (or None if not found):
@@ -191,7 +223,7 @@ async def _discover_job_boards_by_pattern(company_name: str) -> Dict[str, Option
             'ashby_url': str or None
         }
     """
-    slugs = _generate_company_slugs(company_name)
+    slugs = _generate_company_slugs(company_name, domain)
     app_logger.info(f"Trying pattern matching for {company_name} with slugs: {slugs}")
 
     result = {
@@ -280,6 +312,7 @@ async def _persist_job_board_urls(company_id: str, urls: Dict[str, Optional[str]
 async def discover_job_boards(
     company_name: str,
     company_id: str,
+    domain: Optional[str] = None,
 ) -> Dict[str, any]:
     """
     Discover job board URLs using pattern matching and persist to database.
@@ -290,6 +323,7 @@ async def discover_job_boards(
     Args:
         company_name: Company name
         company_id: Company ID - discovered URLs will be persisted to this company
+        domain: Optional company domain (e.g., "bluefishai.com") - helps generate better slugs
 
     Returns:
         {
@@ -325,7 +359,7 @@ async def discover_job_boards(
     }
 
     # Try pattern matching (fast, free)
-    pattern_results = await _discover_job_boards_by_pattern(company_name)
+    pattern_results = await _discover_job_boards_by_pattern(company_name, domain)
 
     found_any = any(pattern_results.values())
 

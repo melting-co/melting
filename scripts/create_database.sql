@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.21.0
--- Last Updated: 2025-12-13
+-- Schema Version: v0.22.0
+-- Last Updated: 2025-12-14
 --
 -- Version History:
+-- v0.22.0 - Add career page scraping columns to companies table
 -- v0.21.0 - Drop enrichment_queue table (intelligence pipeline refactor)
 -- v0.20.0 - Add daily intelligence pipeline tables (scraper_state, daily_intelligence_reports)
 -- v0.19.0 - Add applications table for waitlist/invite system and temp_password_expires_at to users
@@ -155,6 +156,11 @@ CREATE TABLE companies (
     last_scraped_at TIMESTAMP,
     scrape_started_at TIMESTAMP,  -- For concurrency control during scraping
     contacts_search_started_at TIMESTAMP,  -- For concurrency control during contact search
+
+    -- Career page scraping (in-house scraper for non-ATS companies)
+    job_scrape_status VARCHAR(20) DEFAULT NULL,  -- 'pending', 'processing', 'complete', 'complete_no_jobs', 'failed'
+    job_scrape_attempts INT DEFAULT 0,
+    last_job_scrape_at TIMESTAMPTZ,
 
     -- Apollo.io enrichment data
     apollo_organization_id VARCHAR(255),
@@ -326,6 +332,7 @@ CREATE INDEX idx_companies_last_scraped ON companies(last_scraped_at);
 CREATE INDEX idx_companies_job_board_urls_gin ON companies USING GIN (job_board_urls);
 CREATE INDEX idx_companies_apollo_org_id ON companies(apollo_organization_id);
 CREATE INDEX idx_companies_enriched_at ON companies(enriched_at);
+CREATE INDEX idx_companies_job_scrape_status ON companies(job_scrape_status);
 
 -- Indexes for jobs
 CREATE INDEX idx_jobs_company_id ON jobs(company_id);
@@ -886,7 +893,7 @@ CREATE TRIGGER update_daily_intelligence_reports_updated_at
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.21.0', 'Drop enrichment_queue table (intelligence pipeline refactor)')
+VALUES ('v0.22.0', 'Add career page scraping columns to companies table')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

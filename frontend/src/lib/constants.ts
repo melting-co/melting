@@ -60,6 +60,7 @@ export const API_ENDPOINTS = {
     RESET_PASSWORD: (id: string) => `/api/admin/users/${id}/reset-password`,
     USAGE: '/api/admin/usage',
     USAGE_BY_USER: (service: string) => `/api/admin/usage/${service}/by-user`,
+    CAREER_SCRAPE: (companyId: string) => `/api/admin/career-scrape/${companyId}`,
   },
   USAGE: {
     ME: '/api/users/me/usage',

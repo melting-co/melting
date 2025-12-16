@@ -9,6 +9,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from melting.core.discovery.company_sourcing import company_sourcing
+from melting.core.discovery.job_discovery import job_discovery
 from melting.core.infrastructure.logging import app_logger
 
 # Global scheduler instance
@@ -25,6 +26,12 @@ JOBS = [
         "name": "Daily Intelligence Pipeline",
         "func": company_sourcing.run_daily_sourcing,
         "trigger": CronTrigger(hour=6, minute=0),  # 6:00 AM daily
+    },
+    {
+        "id": "nightly_career_scrape",
+        "name": "Nightly Career Page Scrape",
+        "func": job_discovery.scrape_pending_companies,
+        "trigger": CronTrigger(hour=2, minute=0),  # 2:00 AM nightly
     },
 ]
 

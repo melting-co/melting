@@ -1,5 +1,4 @@
 import asyncio
-import logging
 import time
 from typing import Dict, List, Optional
 
@@ -12,8 +11,8 @@ from playwright.async_api import (
 )
 
 from melting.core.exceptions import SystemOperationException
+from melting.core.infrastructure.logging import app_logger as logger
 
-logger = logging.getLogger(__name__)
 
 class PlaywrightBrowser:
     """
@@ -170,7 +169,7 @@ class PlaywrightBrowser:
         elapsed = time.monotonic() - self._last_navigation_time
         if elapsed < self.rate_limit_seconds:
             sleep_time = self.rate_limit_seconds - elapsed
-            logger.debug(f"Rate limiting: sleeping {sleep_time:.2f}s")
+            logger.info(f"Rate limiting: sleeping {sleep_time:.2f}s")
             await asyncio.sleep(sleep_time)
 
         self._last_navigation_time = time.monotonic()

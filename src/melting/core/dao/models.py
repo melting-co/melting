@@ -84,6 +84,11 @@ class Company(BaseModel):
         return jsonb_to_dict(v)
     last_scraped_at: Optional[datetime] = None
 
+    # Career page scraping fields
+    job_scrape_status: Optional[str] = None  # 'pending', 'processing', 'complete', 'complete_no_jobs', 'failed'
+    job_scrape_attempts: int = 0
+    last_job_scrape_at: Optional[datetime] = None
+
     # Apollo.io enrichment fields
     apollo_organization_id: Optional[str] = None
     revenue: Optional[int] = None  # Annual revenue in USD
