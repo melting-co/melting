@@ -105,7 +105,7 @@ class JobDiscovery:
                         scrape_result = {
                             "total_jobs_found": 0,
                             "new_jobs": 0,
-                            "message": f"ATS scrape failed, queued for career page scraping"
+                            "message": "ATS scrape failed, queued for career page scraping"
                         }
                     break
 
