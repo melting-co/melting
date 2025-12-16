@@ -6,6 +6,7 @@ from melting.core.exceptions import SystemOperationException
 from melting.core.infrastructure.logging import app_logger as logger
 from melting.scrapers.infrastructure.page_extractor import extract_page_content
 
+
 async def paginate_with_button(
     page: Page,
     button_selector: str,
@@ -408,7 +409,8 @@ async def paginate_and_collect_pages(
                     break
 
                 await button.click()
-                await page.wait_for_load_state('networkidle')
+                # Use timeout instead of networkidle - SPAs often have continuous network activity
+                await page.wait_for_timeout(2000)
 
                 # Extract content after navigation
                 content = await extract_page_content(page, include_links=True)
@@ -424,5 +426,5 @@ async def paginate_and_collect_pages(
             return pages
 
     # No pagination detected - return just the initial page
-    logger.info(f"No pagination detected, returning 1 page")
+    logger.info("No pagination detected, returning 1 page")
     return pages

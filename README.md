@@ -42,7 +42,10 @@ src/melting/
 │   └── servers/           # FastAPI application
 ├── connectors/            # External API clients (Apollo, OpenAI, Gmail, ATS platforms)
 ├── agents/                # LangChain agents & tools
-├── scrapers/              # External source scrapers (startups.gallery, etc.)
+├── scrapers/              # Web scrapers
+│   ├── career_page/       # In-house career page scraper (LLM-based extraction)
+│   ├── startups_gallery/  # startups.gallery scraper
+│   └── infrastructure/    # Shared scraping utilities (browser, pagination)
 └── tasks/                 # Scheduled background tasks (scheduler.py)
 ```
 
@@ -100,16 +103,29 @@ Job board integrations: **Greenhouse**, **Lever**, **Ashby** (no API keys needed
 
 ## Daily Intelligence Pipeline
 
-Automated company discovery system that runs daily (6:00 AM):
+Automated company discovery system with two scheduled tasks:
 
+### Morning: Company Sourcing (6:00 AM)
 1. **Scrape** - Scrapes external sources (startups.gallery news/jobs) for companies with recent funding or hiring activity
 2. **Deduplicate** - Matches by domain, prevents duplicates
-3. **Enrich** - Enriches via Apollo, discovers jobs from career pages
+3. **Enrich** - Enriches via Apollo, discovers job board URLs (Greenhouse/Lever/Ashby)
 4. **Report** - Generates daily reports viewable in the Intelligence page
 
 **Implementation**: `core/discovery/company_sourcing.py` → scheduled via `tasks/scheduler.py`
 
-**Manual trigger**: Admins can run the pipeline on-demand via `/api/admin/scheduler/run-daily-intelligence`
+### Nightly: Career Page Scraping (2:00 AM)
+For companies without standard job boards, an in-house career page scraper runs nightly:
+1. **Queue** - Companies without Greenhouse/Lever/Ashby URLs are marked `job_scrape_status='pending'`
+2. **Scrape** - Playwright navigates career pages, handles pagination
+3. **Extract** - OpenAI structured output extracts job listings (title, URL, location, etc.)
+4. **Persist** - Jobs saved to database, company status updated
+
+**Implementation**: `core/discovery/job_discovery.py` + `scrapers/career_page/` → scheduled via `tasks/scheduler.py`
+
+### Manual Triggers
+- **Admin panel**: Search company → click "Scrape Career Page" to trigger immediately
+- **API**: `POST /api/admin/career-scrape/{company_id}` - Scrape single company
+- **API**: `POST /api/admin/scheduler/run-daily-intelligence` - Run full pipeline
 
 **Adding new sources**: Create a scraper class in `scrapers/`, integrate with `company_sourcing.py`
 

@@ -431,7 +431,7 @@ class JobsDAO(BaseDAO):
                     data.get("remote_policy"),
                     data.get("salary_min"),
                     data.get("salary_max"),
-                    data.get("salary_currency", "USD"),
+                    data.get("salary_currency", "USD"),  # noqa: ignore principle linter - DB DEFAULT only applies when column omitted, not when NULL passed
                     data.get("description"),
                     data.get("requirements"),
                     data.get("benefits"),

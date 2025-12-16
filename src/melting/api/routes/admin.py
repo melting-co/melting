@@ -13,7 +13,8 @@ from pydantic import BaseModel
 from melting.core.admin import get_admin_manager
 from melting.core.auth.auth_middleware import require_admin
 from melting.core.auth.request_context import RequestContext
-from melting.core.jobs.job_manager import job_manager
+from melting.core.discovery.job_discovery import job_discovery
+from melting.core.repositories.companies import company_repository
 from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/admin")
@@ -241,7 +242,7 @@ async def get_pending_career_scrapes(
     user: RequestContext = Depends(require_admin)
 ) -> Dict[str, Any]:
     """Get companies pending career page scrape."""
-    companies = await job_manager.get_pending_career_scrapes()
+    companies = await company_repository.get_pending_career_scrapes()
 
     return {
         "status": "success",
@@ -258,7 +259,7 @@ async def get_failed_career_scrapes(
     user: RequestContext = Depends(require_admin)
 ) -> Dict[str, Any]:
     """Get companies that failed career page scraping."""
-    companies = await job_manager.get_failed_career_scrapes()
+    companies = await company_repository.get_failed_career_scrapes()
 
     return {
         "status": "success",
@@ -275,7 +276,7 @@ async def get_no_jobs_career_scrapes(
     user: RequestContext = Depends(require_admin)
 ) -> Dict[str, Any]:
     """Get companies where scrape succeeded but found 0 jobs (may need review)."""
-    companies = await job_manager.get_no_jobs_career_scrapes()
+    companies = await company_repository.get_no_jobs_career_scrapes()
 
     return {
         "status": "success",
@@ -293,26 +294,10 @@ async def run_career_scrape_for_company(
     user: RequestContext = Depends(require_admin)
 ) -> Dict[str, Any]:
     """Manually trigger career page scrape for a single company."""
-    result = await job_manager.scrape_single_company(company_id)
+    result = await job_discovery.scrape_single_company(company_id)
 
     return {
         "status": "success",
         "message": f"Scraped {result['jobs_found']} jobs from {result['company_name']}",
-        "data": result
-    }
-
-
-@handle_exceptions()
-@router.post("/career-scrape/{company_id}/reset")
-async def reset_failed_career_scrape(
-    company_id: str,
-    user: RequestContext = Depends(require_admin)
-) -> Dict[str, Any]:
-    """Reset a failed company back to pending status for retry."""
-    result = await job_manager.reset_failed_career_scrape(company_id)
-
-    return {
-        "status": "success",
-        "message": f"Reset {result['company_name']} to pending status",
         "data": result
     }

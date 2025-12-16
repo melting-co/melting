@@ -13,6 +13,7 @@ from playwright.async_api import (
 from melting.core.exceptions import SystemOperationException
 from melting.core.infrastructure.logging import app_logger as logger
 
+
 class PlaywrightBrowser:
     """
     Async context manager for Playwright browser lifecycle.

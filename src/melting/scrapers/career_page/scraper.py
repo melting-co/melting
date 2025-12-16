@@ -4,11 +4,11 @@ from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple, Union
 
 from playwright.async_api import Page
 
-from melting.connectors.openai_client import openai_client
 from melting.core.infrastructure.logging import app_logger
 from melting.scrapers.career_page.models import CareerScrapeResult, ExtractedJob
-from melting.scrapers.infrastructure.page_extractor import extract_page_content
-from melting.scrapers.infrastructure.pagination_helpers import paginate_and_collect_pages
+from melting.scrapers.infrastructure.pagination_helpers import (
+    paginate_and_collect_pages,
+)
 from melting.scrapers.infrastructure.playwright_browser import PlaywrightBrowser
 
 
@@ -207,9 +207,10 @@ class CareerPageScraper:
             combined_text = "\n\n".join(page_data["text"] for page_data in chunk)
             combined_links = []
             for page_data in chunk:
-                combined_links.extend(page_data.get("links", []))
+                combined_links.extend(page_data.get("links", []))  # noqa: ignore principle linter - links may not exist on all pages
 
             combined_content = {
+                "url": career_page_url,
                 "text": combined_text,
                 "links": combined_links
             }
@@ -219,8 +220,12 @@ class CareerPageScraper:
                 f"(pages {start_page}-{end_page})"
             )
 
-            # Call OpenAI for extraction
-            jobs = await openai_client.extract_jobs_from_page_content(
+            # Call LLM for extraction (late import to avoid circular dependency)
+            from melting.scrapers.career_page.llm_extractor import (
+                extract_jobs_from_page_content,
+            )
+
+            jobs = await extract_jobs_from_page_content(
                 page_content=combined_content,
                 base_url=career_page_url,
                 company_name=company_name
@@ -275,7 +280,7 @@ class CareerPageScraper:
             return best[0]
 
         # No careers link found on homepage - try common fallback patterns
-        app_logger.info(f"[CareerPageScraper] No careers link found on homepage, trying common URL patterns")
+        app_logger.info("[CareerPageScraper] No careers link found on homepage, trying common URL patterns")
         fallback_patterns = [
             f"https://careers.{domain}",
             f"https://{domain}/careers",
@@ -343,8 +348,8 @@ class CareerPageScraper:
         # Score each link by job listing keywords
         scored_links = []
         for link in links_data:
-            href = link.get("href", "")
-            text = link.get("text", "")
+            href = link.get("href", "")  # noqa: ignore principle linter - external scraped data
+            text = link.get("text", "")  # noqa: ignore principle linter - external scraped data
 
             # Skip empty or javascript links
             if not href or href.startswith("javascript:") or href == "#":

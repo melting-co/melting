@@ -177,6 +177,35 @@ class CompanyRepository:
         companies = await companies_dao.list_all(limit=limit, offset=offset)
         return [c.model_dump() for c in companies]
 
+    # =========================================================================
+    # Career Page Scrape Status Queries
+    # =========================================================================
+
+    async def get_by_job_scrape_status(self, status: str) -> List[Dict[str, Any]]:
+        """
+        Get companies by job_scrape_status.
+
+        Args:
+            status: Status to filter by ('pending', 'processing', 'complete', 'complete_no_jobs', 'failed')
+
+        Returns:
+            List of company dicts
+        """
+        from melting.core.dao import companies_dao
+        return await companies_dao.get_by_job_scrape_status(status)
+
+    async def get_pending_career_scrapes(self) -> List[Dict[str, Any]]:
+        """Get companies pending career page scrape."""
+        return await self.get_by_job_scrape_status('pending')
+
+    async def get_failed_career_scrapes(self) -> List[Dict[str, Any]]:
+        """Get companies that failed career page scraping."""
+        return await self.get_by_job_scrape_status('failed')
+
+    async def get_no_jobs_career_scrapes(self) -> List[Dict[str, Any]]:
+        """Get companies where scrape succeeded but found 0 jobs."""
+        return await self.get_by_job_scrape_status('complete_no_jobs')
+
 
 # Singleton instance
 company_repository = CompanyRepository()

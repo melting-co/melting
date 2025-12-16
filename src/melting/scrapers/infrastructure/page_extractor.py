@@ -4,6 +4,7 @@ from playwright.async_api import Page
 
 from melting.core.infrastructure.logging import app_logger as logger
 
+
 async def extract_page_content(
     page: Page,
     include_html: bool = False,

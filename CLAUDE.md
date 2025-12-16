@@ -490,7 +490,7 @@ src/melting/
 │   │   └── contact_pipeline.py # Contact tracking state management
 │   │
 │   ├── discovery/             # Discovery services (external sources)
-│   │   ├── job_discovery.py        # Job board scraping (Greenhouse, Lever, Ashby)
+│   │   ├── job_discovery.py        # Job scraping: ATS boards + career page scraper
 │   │   ├── contact_discovery.py    # Apollo contact search
 │   │   ├── contact_enrichment.py   # Apollo contact enrichment
 │   │   ├── company_enrichment.py   # Apollo company enrichment
@@ -602,14 +602,18 @@ src/melting/
 │   └── servers/
 │       └── main.py            # FastAPI application
 │
-├── scrapers/                  # External source scrapers
+├── scrapers/                  # Web scrapers
+│   ├── career_page/           # In-house career page scraper
+│   │   ├── scraper.py         # CareerPageScraper - Playwright-based scraping
+│   │   ├── llm_extractor.py   # OpenAI structured output for job extraction
+│   │   └── models.py          # Pydantic models (ExtractedJob, CareerScrapeResult)
 │   ├── startups_gallery/      # startups.gallery scraper
 │   │   ├── scraper.py         # Main scraper implementation
-│   │   └── helpers.py         # Slug matching, domain extraction
-│   └── infrastructure/        # Scraper infrastructure
+│   │   └── utils.py           # Slug matching, domain extraction
+│   └── infrastructure/        # Shared scraping utilities
 │       ├── playwright_browser.py  # Browser lifecycle management
 │       ├── page_extractor.py      # Content extraction from pages
-│       └── pagination_helpers.py  # Pagination handling
+│       └── pagination_helpers.py  # Pagination handling (load more, infinite scroll)
 │
 ├── tasks/                     # Scheduled background tasks
 │   └── scheduler.py           # APScheduler setup and job definitions
@@ -626,7 +630,10 @@ src/melting/
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
 - **Agents**: LangChain agents in `agents/` with tools and conversation management
 - **External Clients**: Job board and API clients are in `connectors/`
-- **Scrapers**: External source scrapers in `scrapers/`
+- **Scrapers**: Web scrapers in `scrapers/`:
+  - `career_page/` = In-house LLM-based career page scraper (Playwright + OpenAI)
+  - `startups_gallery/` = External source scraper for company discovery
+  - `infrastructure/` = Shared utilities (browser lifecycle, page extraction, pagination)
 - **Tasks**: Scheduled background jobs in `tasks/` (uses APScheduler, runs within FastAPI lifespan)
 - **Infrastructure vs Utils**:
   - `infrastructure/` = Technical plumbing (DB, logging, pooling, rate limiting)
