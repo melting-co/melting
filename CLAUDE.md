@@ -495,8 +495,7 @@ src/melting/
 │   │   ├── contact_enrichment.py   # Apollo contact enrichment
 │   │   ├── company_enrichment.py   # Apollo company enrichment
 │   │   ├── company_sourcing.py     # Source scraping (startups.gallery)
-│   │   ├── domain_finder.py        # Apollo/OpenAI domain lookup
-│   │   └── job_board_discovery.py  # Job board URL discovery
+│   │   └── job_board_discovery.py  # Job board URL discovery (pattern matching)
 │   │
 │   ├── outreach/              # Communication workflows
 │   │   ├── email_service.py   # Email sending with side effects
@@ -577,7 +576,6 @@ src/melting/
 │
 ├── connectors/                # External API clients
 │   ├── apollo_client.py       # Apollo.io API
-│   ├── openai_client.py       # OpenAI API
 │   ├── gmail_client.py        # Gmail API
 │   ├── gcs_client.py          # Google Cloud Storage
 │   ├── greenhouse_client.py   # Greenhouse job boards

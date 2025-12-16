@@ -1,11 +1,11 @@
-"""Service for dashboard statistics aggregation"""
+"""View layer for dashboard statistics aggregation"""
 
 from typing import Any, Dict
 
 from melting.core.dao.dashboard_dao import dashboard_dao
 
 
-class DashboardService:
+class DashboardView:
     """Aggregates dashboard statistics across multiple domains for a user."""
 
     async def get_stats(self, user_id: str) -> Dict[str, Any]:
@@ -48,4 +48,4 @@ class DashboardService:
 
 
 # Singleton instance
-dashboard_service = DashboardService()
+dashboard_view = DashboardView()

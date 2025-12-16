@@ -1,15 +1,12 @@
 """Job discovery - scraping jobs from external job boards"""
 
 import asyncio
-import hashlib
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
-import httpx
 from dateutil import parser as date_parser
 
 from melting.core.exceptions import (
-    ResourceNotFoundException,
     SystemOperationException,
     ValidationException,
 )
@@ -121,16 +118,9 @@ class JobDiscovery:
             await companies_dao.update(company_id, {"scrape_started_at": None})
 
     async def _discover_job_board_urls(self, company_id: str, company: Dict) -> Dict[str, str]:
-        """Discover job board URLs for a company if missing."""
+        """Discover job board URLs for a company using pattern matching."""
         from melting.core.dao import companies_dao
-        from melting.core.discovery.domain_finder import find_domain
         from melting.core.discovery.job_board_discovery import discover_job_boards
-
-        domain = company.get("domain")
-        if not domain:
-            app_logger.info(f"Discovering domain for company {company_id}")
-            domain_result = await find_domain(company["name"])
-            domain = domain_result["domain"]
 
         app_logger.info(f"Discovering job board URLs for company {company_id}")
         discovery_result = await discover_job_boards(
@@ -233,139 +223,6 @@ class JobDiscovery:
             "message": f"Found {raw_result['total_jobs']} jobs ({new_jobs} new)"
         }
 
-    async def scrape_in_house_jobs(self, company_id: str, force_rescrape: bool = False) -> Dict[str, Any]:
-        """Scrape jobs from a company's in-house career page using OpenAI."""
-        from melting.connectors.openai_client import openai_client
-        from melting.core.dao import companies_dao
-
-        company = await companies_dao.get_by_id(company_id)
-
-        if not company:
-            raise ValidationException(f"Company not found with ID '{company_id}'.")
-
-        if not company.domain:
-            raise ValidationException(f"Company '{company.name}' does not have a domain configured.")
-
-        app_logger.info(f"Starting in-house scrape for {company.name} ({company.domain})")
-
-        career_url = await self._find_career_page(company.domain)
-
-        if not career_url:
-            raise ValidationException(
-                f"Could not find career page for {company.name} at domain '{company.domain}'."
-            )
-
-        app_logger.info(f"Found career page for {company.name}: {career_url}")
-
-        try:
-            jobs_data = await openai_client.extract_jobs_from_career_page(
-                career_url=career_url,
-                company_name=company.name
-            )
-        except Exception as e:
-            raise SystemOperationException(
-                f"Failed to extract jobs from career page for company '{company.name}'",
-                e
-            )
-
-        total_jobs_found = len(jobs_data)
-
-        if total_jobs_found == 0:
-            app_logger.info(f"No jobs found on career page for {company.name}")
-            return {
-                'company_name': company.name,
-                'total_jobs_found': 0,
-                'new_jobs': 0,
-                'updated_jobs': 0,
-                'unchanged_jobs': 0,
-                'errors': []
-            }
-
-        new_jobs = 0
-        updated_jobs = 0
-        unchanged_jobs = 0
-        errors = []
-
-        for job_data in jobs_data:
-            try:
-                result = await self._process_scraped_job(
-                    company_id=company_id,
-                    raw_job=job_data,
-                    platform='in_house',
-                    force_update=force_rescrape
-                )
-
-                if result == 'new':
-                    new_jobs += 1
-                elif result == 'updated':
-                    updated_jobs += 1
-                elif result == 'unchanged':
-                    unchanged_jobs += 1
-
-            except ValidationException as e:
-                error_msg = f"Skipping invalid job {job_data.get('title', 'Unknown')}: {str(e)}"  # noqa: external scraper data
-                app_logger.warning(error_msg)
-                errors.append(error_msg)
-                continue
-
-            except SystemOperationException:
-                raise
-
-            except Exception as e:
-                raise SystemOperationException(
-                    f"Unexpected error processing job {job_data.get('title', 'Unknown')}",  # noqa: external scraper data
-                    e
-                )
-
-        app_logger.info(
-            f"In-house scrape complete for {company.name}: "
-            f"{new_jobs} new, {updated_jobs} updated, {unchanged_jobs} unchanged, {len(errors)} errors"
-        )
-
-        return {
-            'company_name': company.name,
-            'total_jobs_found': total_jobs_found,
-            'new_jobs': new_jobs,
-            'updated_jobs': updated_jobs,
-            'unchanged_jobs': unchanged_jobs,
-            'errors': errors
-        }
-
-    async def _find_career_page(self, domain: str) -> Optional[str]:
-        """Find career page URL for a domain by trying common URL patterns."""
-        patterns = [
-            f"https://{domain}/careers",
-            f"https://{domain}/jobs",
-            f"https://{domain}/work-with-us",
-            f"https://{domain}/join-us",
-            f"https://{domain}/open-positions",
-            f"https://{domain}/team/careers",
-            f"https://{domain}/company/careers",
-            f"https://{domain}/about/careers",
-        ]
-
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-            for url in patterns:
-                try:
-                    response = await client.get(url)
-                    if response.status_code == 200:
-                        app_logger.info(f"Found career page via pattern: {url}")
-                        return url
-
-                except httpx.HTTPStatusError:
-                    continue
-
-                except httpx.ConnectError:
-                    continue
-
-                except httpx.TimeoutException:
-                    continue
-
-                except Exception as e:
-                    raise SystemOperationException(f"Unexpected error checking career page URL {url}", e)
-
-        return None
-
     async def _process_scraped_job(
         self,
         company_id: str,
@@ -406,21 +263,7 @@ class JobDiscovery:
         # External scraper data - fields may not exist
         external_id = str(raw_job.get('id', '')) if 'id' in raw_job else None  # noqa: external scraper data
 
-        if platform == 'in_house':
-            posted_date = raw_job.get('posting_date')  # noqa: external scraper data
-            location = raw_job.get('location') or 'Unknown'  # noqa: external scraper data
-            application_url = raw_job.get('job_url')  # noqa: external scraper data
-            description = raw_job.get('description') or ''  # noqa: external scraper data
-            employment_type = None
-            scraper_metadata = None
-
-            if not external_id and application_url:
-                external_id = application_url
-            elif not external_id:
-                hash_input = f"{raw_job['title']}"
-                external_id = hashlib.md5(hash_input.encode()).hexdigest()
-
-        elif platform == 'ashby':
+        if platform == 'ashby':
             posted_date = raw_job.get('publishedDate')  # noqa: external scraper data
             location = raw_job.get('locationName') or 'Unknown'  # noqa: external scraper data
             company_slug = raw_job['company_slug']

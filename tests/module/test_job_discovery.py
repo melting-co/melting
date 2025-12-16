@@ -1,11 +1,10 @@
 """Module tests for JobDiscovery"""
-import asyncio
 import pytest
 from datetime import datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 from melting.core.discovery.job_discovery import job_discovery, FRESHNESS_DAYS
 from melting.core.dao.models import Job
-from melting.core.exceptions import ResourceNotFoundException, ValidationException, SystemOperationException
+from melting.core.exceptions import ValidationException, SystemOperationException
 
 
 def _make_mock_job(job_id: str, title: str, scraped_at: datetime = None) -> Job:
@@ -118,14 +117,13 @@ async def test_find_jobs_for_company_no_supported_ats():
 
 @pytest.mark.asyncio
 async def test_find_jobs_for_company_discovers_job_board_urls():
-    """Test that missing job board URLs are discovered"""
+    """Test that missing job board URLs are discovered via pattern matching"""
     mock_company_no_urls = _make_mock_company(domain="test.com", job_board_urls={})
     mock_job = _make_mock_job("job-1", "Engineer")
 
     with patch('melting.core.repositories.company_repository') as mock_repo, \
          patch('melting.core.repositories.job_repository') as mock_job_repo, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch('melting.core.discovery.domain_finder.find_domain') as mock_find_domain, \
          patch('melting.core.discovery.job_board_discovery.discover_job_boards') as mock_discover, \
          patch('melting.connectors.greenhouse_client.greenhouse_client') as mock_greenhouse:
 
@@ -135,7 +133,6 @@ async def test_find_jobs_for_company_discovers_job_board_urls():
             {"jobs": [mock_job.model_dump()], "count": 1}
         ])
         mock_companies_dao.update = AsyncMock()
-        mock_find_domain.return_value = {"domain": "test.com", "source": "apollo"}
         mock_discover.return_value = {
             "urls": {"greenhouse_url": "https://boards.greenhouse.io/test", "lever_url": None, "ashby_url": None}
         }
@@ -159,13 +156,11 @@ async def test_find_jobs_for_company_discovery_finds_nothing():
     with patch('melting.core.repositories.company_repository') as mock_repo, \
          patch('melting.core.repositories.job_repository') as mock_job_repo, \
          patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch('melting.core.discovery.domain_finder.find_domain') as mock_find_domain, \
          patch('melting.core.discovery.job_board_discovery.discover_job_boards') as mock_discover:
 
         mock_repo.get = AsyncMock(return_value=mock_company_no_urls)
         mock_job_repo.search = AsyncMock(return_value={"jobs": [], "count": 0})
         mock_companies_dao.update = AsyncMock()
-        mock_find_domain.return_value = {"domain": "test.com", "source": "apollo"}
         mock_discover.return_value = {
             "urls": {"greenhouse_url": None, "lever_url": None, "ashby_url": None}
         }
@@ -353,70 +348,7 @@ def test_map_job_fields_ashby():
     assert result["employment_type"] == "Full-time"
 
 
-def test_map_job_fields_in_house():
-    """Test field mapping for in-house scraped jobs"""
-    raw_job = {
-        "title": "SRE",
-        "location": "Remote",
-        "job_url": "https://company.com/jobs/sre",
-        "description": "Site reliability role",
-        "posting_date": "2024-01-15"
-    }
-
-    result = job_discovery._map_job_fields("company-id", raw_job, "in_house")
-
-    assert result["title"] == "SRE"
-    assert result["location"] == "Remote"
-    assert result["application_url"] == "https://company.com/jobs/sre"
-    assert result["external_id"] == "https://company.com/jobs/sre"
-
-
 def test_map_job_fields_unsupported_platform():
     """Test that unsupported platform raises ValidationException"""
     with pytest.raises(ValidationException, match="Unsupported"):
         job_discovery._map_job_fields("company-id", {"title": "Test"}, "unknown")
-
-
-# =============================================================================
-# scrape_in_house_jobs Tests
-# =============================================================================
-
-@pytest.mark.asyncio
-async def test_scrape_in_house_jobs_company_not_found():
-    """Test that missing company raises ValidationException"""
-    with patch('melting.core.dao.companies_dao') as mock_companies_dao:
-        mock_companies_dao.get_by_id = AsyncMock(return_value=None)
-
-        with pytest.raises(ValidationException, match="Company not found"):
-            await job_discovery.scrape_in_house_jobs("invalid-id")
-
-
-@pytest.mark.asyncio
-async def test_scrape_in_house_jobs_no_domain():
-    """Test that company without domain raises ValidationException"""
-    mock_company = MagicMock()
-    mock_company.name = "Test Company"
-    mock_company.domain = None
-
-    with patch('melting.core.dao.companies_dao') as mock_companies_dao:
-        mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
-
-        with pytest.raises(ValidationException, match="does not have a domain"):
-            await job_discovery.scrape_in_house_jobs("test-company-id")
-
-
-@pytest.mark.asyncio
-async def test_scrape_in_house_jobs_no_career_page():
-    """Test that missing career page raises ValidationException"""
-    mock_company = MagicMock()
-    mock_company.name = "Test Company"
-    mock_company.domain = "test.com"
-
-    with patch('melting.core.dao.companies_dao') as mock_companies_dao, \
-         patch.object(job_discovery, '_find_career_page', new_callable=AsyncMock) as mock_find:
-
-        mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
-        mock_find.return_value = None
-
-        with pytest.raises(ValidationException, match="Could not find career page"):
-            await job_discovery.scrape_in_house_jobs("test-company-id")
