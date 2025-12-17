@@ -530,9 +530,10 @@ class TestOnboardingManagerProfileCompletion:
             mock_dao.update_password_and_clear_temp = AsyncMock()
             mock_dao.update_details = AsyncMock()
 
+            # Password must meet strength requirements: 12+ chars, uppercase, lowercase, digit, special
             result = await manager.complete_profile(
                 user_id="user-123",
-                new_password="SecurePass1!",
+                new_password="SecurePass12!",
                 display_name="John Doe"
             )
 
@@ -550,19 +551,19 @@ class TestOnboardingManagerProfileCompletion:
         with patch("melting.core.users.onboarding_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
 
-            # Missing uppercase
+            # Missing uppercase (but 12+ chars)
             with pytest.raises(ValidationException, match="uppercase"):
                 await manager.complete_profile(
                     user_id="user-123",
-                    new_password="securepass1!"
+                    new_password="securepass12!"
                 )
 
     @pytest.mark.asyncio
     async def test_complete_profile_password_too_short(self):
-        """Test rejection of short password"""
+        """Test rejection of short password - must be at least 12 characters"""
         manager = OnboardingManager()
 
-        with pytest.raises(ValidationException, match="at least 8 characters"):
+        with pytest.raises(ValidationException, match="at least 12 characters"):
             await manager.complete_profile(
                 user_id="user-123",
                 new_password="Short1!"
@@ -578,10 +579,11 @@ class TestOnboardingManagerProfileCompletion:
         with patch("melting.core.users.onboarding_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
 
+            # 12+ chars but no number
             with pytest.raises(ValidationException, match="number"):
                 await manager.complete_profile(
                     user_id="user-123",
-                    new_password="SecurePass!"
+                    new_password="SecurePasswd!"
                 )
 
     @pytest.mark.asyncio
@@ -594,10 +596,11 @@ class TestOnboardingManagerProfileCompletion:
         with patch("melting.core.users.onboarding_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
 
+            # 12+ chars but no special character
             with pytest.raises(ValidationException, match="special character"):
                 await manager.complete_profile(
                     user_id="user-123",
-                    new_password="SecurePass1"
+                    new_password="SecurePass123"
                 )
 
     @pytest.mark.asyncio

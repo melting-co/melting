@@ -233,6 +233,8 @@ class JWTAuthMiddleware:
         public_endpoints = [
             "/api/auth/login",
             "/api/auth/register",
+            "/api/auth/forgot-password",  # Password reset request (no auth needed)
+            "/api/auth/reset-password",  # Password reset with token (no auth needed)
             "/api/auth/admin/login",
             "/api/auth/mfa/verify-login",  # MFA verification during login
             "/api/gmail/callback",  # OAuth callback from Google (no JWT in browser redirect)

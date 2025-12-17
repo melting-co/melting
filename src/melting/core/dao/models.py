@@ -35,6 +35,9 @@ class User(BaseModel):
     failed_login_attempts: int = 0
     locked_until: Optional[datetime] = None
 
+    # Password reset fields
+    password_reset_token_expires_at: Optional[datetime] = None
+
     # Resume fields (for future)
     resume_text: Optional[str] = None
     resume_file_url: Optional[str] = None

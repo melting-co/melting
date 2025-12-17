@@ -53,6 +53,17 @@ class ChangePasswordRequest(BaseModel):
     new_password: str
 
 
+class ForgotPasswordRequest(BaseModel):
+    """Forgot password request model"""
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    """Reset password request model"""
+    token: str
+    new_password: str
+
+
 @handle_exceptions()
 @router.post("/register")
 async def register(request: RegisterRequest) -> Dict[str, Any]:
@@ -202,3 +213,30 @@ async def change_password(password_request: ChangePasswordRequest) -> Dict[str, 
     app_logger.info(f"User '{user.username}' changed password successfully")
 
     return result
+
+
+@handle_exceptions()
+@router.post("/forgot-password")
+async def forgot_password(request: ForgotPasswordRequest) -> Dict[str, Any]:
+    """
+    Request a password reset email.
+
+    Always returns success to prevent email enumeration attacks.
+    """
+    auth_manager = get_auth_manager()
+    return await auth_manager.request_password_reset(email=request.email)
+
+
+@handle_exceptions()
+@router.post("/reset-password")
+async def reset_password(request: ResetPasswordRequest) -> Dict[str, Any]:
+    """
+    Reset password using a valid reset token.
+
+    The token is provided via email and expires after 1 hour.
+    """
+    auth_manager = get_auth_manager()
+    return await auth_manager.reset_password(
+        token=request.token,
+        new_password=request.new_password
+    )

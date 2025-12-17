@@ -511,15 +511,15 @@ src/melting/
 │   ├── admin/                 # Internal admin tooling (Melting developers only)
 │   │   └── admin_manager.py   # User management & platform usage stats
 │   │
-│   ├── auth/                  # Authentication & authorization
-│   │   ├── auth_manager.py
-│   │   ├── auth_middleware.py
-│   │   ├── auth_config.py
-│   │   ├── auth_utils.py
-│   │   ├── user_context.py
-│   │   ├── request_context.py
-│   │   ├── request_context_cache.py
-│   │   └── session_utils.py
+│   ├── auth/                  # Authentication, authorization & password management
+│   │   ├── auth_manager.py       # Login, registration, password reset, session management
+│   │   ├── auth_middleware.py    # JWT validation middleware
+│   │   ├── auth_config.py        # JWT secret configuration
+│   │   ├── auth_utils.py         # Password hashing, validation, reset tokens
+│   │   ├── user_context.py       # Current user context (thread-local)
+│   │   ├── request_context.py    # Request context model
+│   │   ├── request_context_cache.py  # User session caching
+│   │   └── session_utils.py      # Session utilities
 │   │
 │   ├── security/              # Security utilities
 │   │   └── llm_sanitizer.py   # Prompt injection protection
@@ -585,7 +585,7 @@ src/melting/
 │
 ├── api/
 │   ├── routes/                # FastAPI endpoints
-│   │   ├── auth.py            # Authentication
+│   │   ├── auth.py            # Authentication (login, register, password reset)
 │   │   ├── applications.py    # User onboarding & application review
 │   │   ├── jobs.py            # Job operations
 │   │   ├── companies.py       # Company operations

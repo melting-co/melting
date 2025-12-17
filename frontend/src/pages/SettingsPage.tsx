@@ -3,6 +3,7 @@ import { Header } from '@/components/layout/Header';
 import { useSettings } from '@/hooks/useSettings';
 import { ResumeSection } from '@/components/settings/ResumeSection';
 import { ConnectedAccountsSection } from '@/components/settings/ConnectedAccountsSection';
+import { SecuritySection } from '@/components/settings/SecuritySection';
 import { UsageSection } from '@/components/settings/UsageSection';
 import { ProfileSection } from '@/components/settings/ProfileSection';
 import { JobPreferencesSection } from '@/components/settings/JobPreferencesSection';
@@ -127,6 +128,8 @@ export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: Setting
           onDisconnect={disconnectGmail}
           isSaving={isSaving}
         />
+
+        <SecuritySection />
 
         <ProfileSection
           profile={localProfile}

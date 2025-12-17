@@ -1,6 +1,6 @@
 """Module tests for AuthManager"""
 import pytest
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from melting.core.auth.auth_manager import auth_manager
 from melting.core.auth.auth_utils import generate_password_hash
@@ -16,7 +16,7 @@ async def test_register_user():
         id="test-user-id",
         username="newuser",
         email="new@example.com",
-        password_hash=generate_password_hash("securepass123"),
+        password_hash=generate_password_hash("SecurePass123!"),
         is_active=True,
         created_at=datetime.now(),
         updated_at=datetime.now()
@@ -28,11 +28,12 @@ async def test_register_user():
         mock_dao.get_by_email = AsyncMock(return_value=None)
         mock_dao.create = AsyncMock(return_value=mock_user)
 
-        # Call manager
+        # Call manager - password must meet strength requirements:
+        # 12+ chars, uppercase, lowercase, digit, special char
         user = await auth_manager.register_user(
             username="newuser",
             email="new@example.com",
-            password="securepass123"
+            password="SecurePass123!"
         )
 
         # Assertions
@@ -54,7 +55,7 @@ async def test_register_duplicate_username():
         id="existing-user-id",
         username="testuser",
         email="test@example.com",
-        password_hash=generate_password_hash("testpass123"),
+        password_hash=generate_password_hash("TestPass123!"),
         is_active=True,
         created_at=datetime.now(),
         updated_at=datetime.now()
@@ -64,11 +65,12 @@ async def test_register_duplicate_username():
         # Mock get_by_username to return existing user
         mock_dao.get_by_username = AsyncMock(return_value=existing_user)
 
+        # Password must meet strength requirements to get past validation
         with pytest.raises(ValidationException, match="Username already exists"):
             await auth_manager.register_user(
                 username="testuser",
                 email="different@example.com",
-                password="password123"
+                password="ValidPassword1!"
             )
 
         # Verify DAO was called
@@ -79,13 +81,35 @@ async def test_register_duplicate_username():
 
 @pytest.mark.asyncio
 async def test_register_weak_password():
-    """Test registration with weak password fails"""
+    """Test registration with weak password fails - must be at least 12 characters"""
     # No mocks needed - validation happens before DAO access
-    with pytest.raises(ValidationException, match="at least 8 characters"):
+    with pytest.raises(ValidationException, match="at least 12 characters"):
         await auth_manager.register_user(
             username="newuser",
             email="new@example.com",
             password="weak"
+        )
+
+
+@pytest.mark.asyncio
+async def test_register_password_missing_uppercase():
+    """Test registration fails when password is missing uppercase"""
+    with pytest.raises(ValidationException, match="uppercase"):
+        await auth_manager.register_user(
+            username="newuser",
+            email="new@example.com",
+            password="alllowercase123!"
+        )
+
+
+@pytest.mark.asyncio
+async def test_register_password_missing_special_char():
+    """Test registration fails when password is missing special character"""
+    with pytest.raises(ValidationException, match="special character"):
+        await auth_manager.register_user(
+            username="newuser",
+            email="new@example.com",
+            password="NoSpecialChar123"
         )
 
 
@@ -171,3 +195,206 @@ async def test_login_nonexistent_user():
 
         # Verify DAO was called
         mock_dao.get_by_username.assert_called_once_with("nonexistent")
+
+
+# ===========================================
+# Password Reset Tests
+# ===========================================
+
+@pytest.mark.asyncio
+async def test_request_password_reset_existing_user():
+    """Test password reset request for existing user"""
+    mock_user = User(
+        id="test-user-id",
+        username="testuser",
+        email="test@example.com",
+        password_hash=generate_password_hash("OldPassword123!"),
+        is_active=True,
+        created_at=datetime.now(),
+        updated_at=datetime.now()
+    )
+
+    with patch('melting.core.dao.users_dao') as mock_dao, \
+         patch.object(auth_manager, '_send_password_reset_email', new_callable=AsyncMock) as mock_send:
+        mock_dao.get_by_email = AsyncMock(return_value=mock_user)
+        mock_dao.store_password_reset_token = AsyncMock()
+
+        result = await auth_manager.request_password_reset("test@example.com")
+
+        # Should always return success (security - don't reveal if email exists)
+        assert result["status"] == "success"
+        assert "If an account exists" in result["message"]
+
+        # Verify DAO was called to store token
+        mock_dao.get_by_email.assert_called_once_with("test@example.com")
+        mock_dao.store_password_reset_token.assert_called_once()
+
+        # Verify email was sent
+        mock_send.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_request_password_reset_nonexistent_user():
+    """Test password reset request for non-existent user still returns success"""
+    with patch('melting.core.dao.users_dao') as mock_dao:
+        mock_dao.get_by_email = AsyncMock(return_value=None)
+
+        result = await auth_manager.request_password_reset("nonexistent@example.com")
+
+        # Should still return success (security - don't reveal if email exists)
+        assert result["status"] == "success"
+        assert "If an account exists" in result["message"]
+
+        # Verify we looked up the email but didn't store any token
+        mock_dao.get_by_email.assert_called_once_with("nonexistent@example.com")
+        mock_dao.store_password_reset_token.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_request_password_reset_inactive_user():
+    """Test password reset request for inactive user returns success but doesn't send email"""
+    mock_user = User(
+        id="test-user-id",
+        username="testuser",
+        email="test@example.com",
+        password_hash=generate_password_hash("OldPassword123!"),
+        is_active=False,  # Inactive user
+        created_at=datetime.now(),
+        updated_at=datetime.now()
+    )
+
+    with patch('melting.core.dao.users_dao') as mock_dao:
+        mock_dao.get_by_email = AsyncMock(return_value=mock_user)
+
+        result = await auth_manager.request_password_reset("test@example.com")
+
+        # Should return success (don't reveal user status)
+        assert result["status"] == "success"
+
+        # Should not store token for inactive user
+        mock_dao.store_password_reset_token.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_reset_password_valid_token():
+    """Test password reset with valid token"""
+    from datetime import timezone
+    from melting.core.auth.auth_utils import hash_reset_token
+
+    token = "valid-reset-token-12345"
+    token_hash = hash_reset_token(token)
+    # Use timezone-aware datetime to avoid timezone comparison issues
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=1)  # Not expired
+
+    mock_user = User(
+        id="test-user-id",
+        username="testuser",
+        email="test@example.com",
+        password_hash=generate_password_hash("OldPassword123!"),
+        is_active=True,
+        password_reset_token_expires_at=expires_at,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+
+    with patch('melting.core.dao.users_dao') as mock_dao:
+        mock_dao.get_by_reset_token_hash = AsyncMock(return_value=mock_user)
+        mock_dao.update_password = AsyncMock()
+        mock_dao.clear_password_reset_token = AsyncMock()
+
+        result = await auth_manager.reset_password(
+            token=token,
+            new_password="NewSecurePass123!"
+        )
+
+        assert result["status"] == "success"
+        assert "successfully" in result["message"].lower()
+
+        # Verify password was updated and token was cleared
+        mock_dao.get_by_reset_token_hash.assert_called_once_with(token_hash)
+        mock_dao.update_password.assert_called_once()
+        mock_dao.clear_password_reset_token.assert_called_once_with("test-user-id")
+
+
+@pytest.mark.asyncio
+async def test_reset_password_invalid_token():
+    """Test password reset with invalid token fails"""
+    with patch('melting.core.dao.users_dao') as mock_dao:
+        mock_dao.get_by_reset_token_hash = AsyncMock(return_value=None)
+
+        with pytest.raises(ValidationException, match="Invalid or expired"):
+            await auth_manager.reset_password(
+                token="invalid-token",
+                new_password="NewSecurePass123!"
+            )
+
+
+@pytest.mark.asyncio
+async def test_reset_password_expired_token():
+    """Test password reset with expired token fails"""
+    from datetime import timezone
+    from melting.core.auth.auth_utils import hash_reset_token
+
+    token = "expired-reset-token"
+    # Use timezone-aware datetime
+    expires_at = datetime.now(timezone.utc) - timedelta(hours=2)  # Expired 2 hours ago
+
+    mock_user = User(
+        id="test-user-id",
+        username="testuser",
+        email="test@example.com",
+        password_hash=generate_password_hash("OldPassword123!"),
+        is_active=True,
+        password_reset_token_expires_at=expires_at,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+
+    with patch('melting.core.dao.users_dao') as mock_dao:
+        mock_dao.get_by_reset_token_hash = AsyncMock(return_value=mock_user)
+        mock_dao.clear_password_reset_token = AsyncMock()
+
+        with pytest.raises(ValidationException, match="expired"):
+            await auth_manager.reset_password(
+                token=token,
+                new_password="NewSecurePass123!"
+            )
+
+        # Token should be cleared even though it's expired
+        mock_dao.clear_password_reset_token.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_reset_password_weak_new_password():
+    """Test password reset fails when new password is too weak"""
+    # No mocks needed - validation happens before token lookup
+    with pytest.raises(ValidationException, match="at least 12 characters"):
+        await auth_manager.reset_password(
+            token="some-token",
+            new_password="weak"
+        )
+
+
+@pytest.mark.asyncio
+async def test_change_password_validates_strength():
+    """Test change password validates new password strength"""
+    mock_user = User(
+        id="test-user-id",
+        username="testuser",
+        email="test@example.com",
+        password_hash=generate_password_hash("OldSecurePass123!"),
+        is_active=True,
+        created_at=datetime.now(),
+        updated_at=datetime.now()
+    )
+
+    with patch('melting.core.dao.users_dao') as mock_dao:
+        mock_dao.get_by_id = AsyncMock(return_value=mock_user)
+
+        # Try to change to a weak password
+        with pytest.raises(ValidationException, match="at least 12 characters"):
+            await auth_manager.change_user_password(
+                user_id="test-user-id",
+                current_password="OldSecurePass123!",
+                new_password="weak"
+            )

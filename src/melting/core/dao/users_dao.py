@@ -275,6 +275,80 @@ class UsersDAO(BaseDAO):
         return await self._execute_query(query, "Failed to fetch admin users")
 
     # ============================================
+    # PASSWORD RESET TOKEN METHODS
+    # ============================================
+
+    async def store_password_reset_token(
+        self,
+        user_id: str,
+        token_hash: str,
+        expires_at
+    ) -> None:
+        """
+        Store a password reset token hash for a user.
+
+        Args:
+            user_id: User UUID
+            token_hash: SHA-256 hash of the reset token
+            expires_at: Token expiration timestamp
+        """
+        # Convert timezone-aware datetime to naive UTC for asyncpg compatibility
+        expires_at_naive = expires_at.replace(tzinfo=None) if expires_at.tzinfo else expires_at
+
+        async def query(conn):
+            await conn.execute(
+                """UPDATE users
+                   SET password_reset_token_hash = $1,
+                       password_reset_token_expires_at = $2,
+                       updated_at = NOW()
+                   WHERE id = $3""",
+                token_hash,
+                expires_at_naive,
+                user_id
+            )
+
+        await self._execute_query(query, "Failed to store password reset token")
+
+    async def get_by_reset_token_hash(self, token_hash: str) -> Optional[User]:
+        """
+        Look up a user by their password reset token hash.
+
+        Args:
+            token_hash: SHA-256 hash of the reset token
+
+        Returns:
+            User model if found, None otherwise
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """SELECT * FROM users
+                   WHERE password_reset_token_hash = $1""",
+                token_hash
+            )
+            return User(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch user by reset token")
+
+    async def clear_password_reset_token(self, user_id: str) -> None:
+        """
+        Clear the password reset token after it has been used.
+
+        Args:
+            user_id: User UUID
+        """
+        async def query(conn):
+            await conn.execute(
+                """UPDATE users
+                   SET password_reset_token_hash = NULL,
+                       password_reset_token_expires_at = NULL,
+                       updated_at = NOW()
+                   WHERE id = $1""",
+                user_id
+            )
+
+        await self._execute_query(query, "Failed to clear password reset token")
+
+    # ============================================
     # RESUME METHODS
     # ============================================
 
