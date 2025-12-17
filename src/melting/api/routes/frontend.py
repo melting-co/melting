@@ -14,15 +14,32 @@ router = APIRouter()
 BUILD_DIR = "./frontend/build"
 
 
-@router.get("/")
-async def serve_index():
-    """Serve the React app index.html"""
+async def _serve_spa_index():
+    """Helper to serve the React app index.html with no-cache headers"""
     response = FileResponse(os.path.join(BUILD_DIR, "index.html"))
     # Prevent caching of the main index.html
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
     return response
+
+
+@router.get("/")
+async def serve_index():
+    """Serve the React app index.html"""
+    return await _serve_spa_index()
+
+
+@router.get("/reset-password")
+async def serve_reset_password():
+    """Serve the React app for password reset route"""
+    return await _serve_spa_index()
+
+
+@router.get("/forgot-password")
+async def serve_forgot_password():
+    """Serve the React app for forgot password route"""
+    return await _serve_spa_index()
 
 
 def register_static_file_mounts(app: FastAPI):

@@ -2,6 +2,7 @@
 Authentication utilities for password hashing and validation
 """
 
+import hashlib
 import secrets
 import string
 from datetime import datetime, timedelta, timezone
@@ -91,6 +92,22 @@ def generate_reset_token() -> Tuple[str, datetime]:
     token = generate_secure_token()
     expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
     return token, expires_at
+
+
+def hash_reset_token(token: str) -> str:
+    """
+    Hash a reset token using SHA-256.
+
+    We hash the token before storing it in the database so that
+    if the database is compromised, attackers cannot use the tokens.
+
+    Args:
+        token: The plaintext reset token
+
+    Returns:
+        SHA-256 hex digest of the token
+    """
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def is_account_locked(failed_attempts: int, locked_until: Optional[datetime]) -> bool:

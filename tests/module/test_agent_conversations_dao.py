@@ -22,7 +22,7 @@ async def conv_test_user(clean_database):
     user = await auth_manager.register_user(
         username="agentuser",
         email="agent@test.com",
-        password="testpass123"
+        password="TestPass123!"
     )
     return user
 
@@ -39,7 +39,7 @@ async def conv_another_user(conv_test_user):
     user = await auth_manager.register_user(
         username="otheruser",
         email="other@test.com",
-        password="testpass123"
+        password="TestPass123!"
     )
     return user
 

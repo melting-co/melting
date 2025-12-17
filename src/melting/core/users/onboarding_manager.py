@@ -37,12 +37,6 @@ EMAIL_PATTERN = re.compile(
     r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
 )
 
-# Password requirements
-PASSWORD_MIN_LENGTH = 8
-PASSWORD_UPPERCASE_PATTERN = re.compile(r'[A-Z]')
-PASSWORD_LOWERCASE_PATTERN = re.compile(r'[a-z]')
-PASSWORD_DIGIT_PATTERN = re.compile(r'\d')
-PASSWORD_SPECIAL_PATTERN = re.compile(r'[!@#$%^&*]')
 
 
 class OnboardingManager:
@@ -489,10 +483,15 @@ class OnboardingManager:
             ValidationException: If password doesn't meet requirements
             ResourceNotFoundException: If user not found
         """
-        from melting.core.auth.auth_utils import generate_password_hash
+        from melting.core.auth.auth_utils import (
+            generate_password_hash,
+            validate_password_strength,
+        )
 
-        # Validate password
-        self._validate_password(new_password)
+        # Validate password strength
+        is_valid, error_message = validate_password_strength(new_password)
+        if not is_valid:
+            raise ValidationException(error_message)
 
         # Get user
         user = await users_dao.get_by_id(user_id)
@@ -621,28 +620,6 @@ The Melting.io Team
                     f"{field_name} must be {MAX_TEXT_FIELD_LENGTH} characters or less"
                 )
 
-    def _validate_password(self, password: str) -> None:
-        """Validate password meets requirements."""
-        if len(password) < PASSWORD_MIN_LENGTH:
-            raise ValidationException(
-                f"Password must be at least {PASSWORD_MIN_LENGTH} characters"
-            )
-        if not PASSWORD_UPPERCASE_PATTERN.search(password):
-            raise ValidationException(
-                "Password must contain at least one uppercase letter"
-            )
-        if not PASSWORD_LOWERCASE_PATTERN.search(password):
-            raise ValidationException(
-                "Password must contain at least one lowercase letter"
-            )
-        if not PASSWORD_DIGIT_PATTERN.search(password):
-            raise ValidationException(
-                "Password must contain at least one number"
-            )
-        if not PASSWORD_SPECIAL_PATTERN.search(password):
-            raise ValidationException(
-                "Password must contain at least one special character (!@#$%^&*)"
-            )
 
     def _generate_temp_password(self) -> str:
         """Generate a random temporary password."""

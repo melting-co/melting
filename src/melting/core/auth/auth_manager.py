@@ -47,7 +47,10 @@ class AuthManager:
         Returns:
             User model (not dict) with UUID already converted to string
         """
-        from melting.core.auth.auth_utils import generate_password_hash
+        from melting.core.auth.auth_utils import (
+            generate_password_hash,
+            validate_password_strength,
+        )
         from melting.core.dao import users_dao
 
         # Validate input
@@ -57,8 +60,13 @@ class AuthManager:
         if not email or not email.strip():
             raise ValidationException("Email is required")
 
-        if not password or len(password) < 8:
-            raise ValidationException("Password must be at least 8 characters")
+        if not password:
+            raise ValidationException("Password is required")
+
+        # Validate password strength
+        is_valid, error_message = validate_password_strength(password)
+        if not is_valid:
+            raise ValidationException(error_message)
 
         
 
@@ -304,12 +312,13 @@ class AuthManager:
         """Change a user's password"""
         from melting.core.auth.auth_utils import (
             generate_password_hash,
+            validate_password_strength,
             verify_password,
         )
         from melting.core.dao import users_dao
 
         # Get current user (returns User model)
-        
+
         user = await users_dao.get_by_id(user_id)
 
         if not user:
@@ -318,6 +327,11 @@ class AuthManager:
         # Verify current password
         if not verify_password(current_password, user.password_hash):
             raise ValidationException("Current password is incorrect")
+
+        # Validate new password strength
+        is_valid, error_message = validate_password_strength(new_password)
+        if not is_valid:
+            raise ValidationException(error_message)
 
         # Generate new password hash
         new_password_hash = generate_password_hash(new_password)
@@ -451,6 +465,203 @@ class AuthManager:
             return {}
 
         return context_data.get("session_data", {})  # noqa: ignore principle linter  # session cache
+
+    # Password Reset Methods
+    async def _send_password_reset_email(
+        self,
+        to_email: str,
+        to_name: str,
+        reset_link: str
+    ) -> None:
+        """
+        Send a password reset email using the system Gmail account.
+
+        Args:
+            to_email: Recipient email address
+            to_name: Recipient name (or email if name unknown)
+            reset_link: Full URL for the password reset page with token
+
+        Raises:
+            SystemOperationException: If system email is not configured or sending fails
+        """
+        from melting.connectors.gmail_client import gmail_client
+        from melting.core.config import Config
+        from melting.core.utils.encryption import decrypt_token
+
+        # Get system email credentials
+        system_email = Config.get_system_gmail_email()
+        encrypted_refresh_token = Config.get_system_gmail_refresh_token()
+
+        if not system_email or not encrypted_refresh_token:
+            raise SystemOperationException(
+                "Password reset email cannot be sent: system email not configured"
+            )
+
+        # Decrypt the refresh token and get access token
+        # Convert string from env to bytes for decryption
+        encrypted_bytes = encrypted_refresh_token.encode('utf-8')
+        refresh_token = decrypt_token(encrypted_bytes)
+        token_response = await gmail_client.refresh_access_token(refresh_token)
+        access_token = token_response["access_token"]
+
+        # Compose the email
+        subject = "Reset your Melting password"
+        body = f"""Hi {to_name},
+
+We received a request to reset your password for your Melting account.
+
+Click the link below to reset your password:
+{reset_link}
+
+This link will expire in 1 hour.
+
+If you didn't request this password reset, you can safely ignore this email. Your password will remain unchanged.
+
+Best regards,
+The Melting Team
+"""
+
+        # Send the email
+        await gmail_client.send_email(
+            access_token=access_token,
+            to_email=to_email,
+            subject=subject,
+            body=body,
+            from_email=system_email
+        )
+
+        app_logger.info(f"Password reset email sent to {to_email}")
+
+    async def request_password_reset(self, email: str) -> Dict[str, Any]:
+        """
+        Request a password reset for an email address.
+
+        This method always returns success to prevent email enumeration attacks.
+
+        Args:
+            email: Email address to send reset link to
+
+        Returns:
+            {"status": "success", "message": "If an account exists..."}
+        """
+        import os
+
+        from melting.core.auth.auth_utils import generate_reset_token, hash_reset_token
+        from melting.core.dao import users_dao
+
+        app_logger.info(f"Password reset requested for email: {email}")
+
+        # Always return success message (don't reveal if email exists)
+        success_response = {
+            "status": "success",
+            "message": "If an account exists with this email, you will receive a password reset link shortly."
+        }
+
+        # Look up user by email
+        user = await users_dao.get_by_email(email.strip().lower())
+
+        if not user:
+            # User doesn't exist, but don't reveal this
+            app_logger.info(f"Password reset requested for non-existent email: {email}")
+            return success_response
+
+        if not user.is_active:
+            # User is inactive, don't allow reset
+            app_logger.info(f"Password reset requested for inactive user: {email}")
+            return success_response
+
+        # Generate token and expiry
+        token, expires_at = generate_reset_token()
+        token_hash = hash_reset_token(token)
+
+        # Store hashed token in database
+        await users_dao.store_password_reset_token(
+            user_id=user.id,
+            token_hash=token_hash,
+            expires_at=expires_at
+        )
+
+        # Build reset link
+        frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+        reset_link = f"{frontend_url}/reset-password?token={token}"
+
+        # Send email (don't fail the request if email fails)
+        try:
+            user_name = user.username.split("@")[0] if "@" in user.username else user.username
+            await self._send_password_reset_email(
+                to_email=user.email,
+                to_name=user_name,
+                reset_link=reset_link
+            )
+        except Exception as e:
+            # Log the error but still return success to prevent enumeration
+            app_logger.error(f"Failed to send password reset email to {email}: {e}")
+
+        return success_response
+
+    async def reset_password(self, token: str, new_password: str) -> Dict[str, Any]:
+        """
+        Reset a user's password using a valid reset token.
+
+        Args:
+            token: The password reset token from the email link
+            new_password: The new password to set
+
+        Returns:
+            {"status": "success", "message": "Password reset successfully"}
+
+        Raises:
+            ValidationException: If token is invalid/expired or password doesn't meet requirements
+        """
+        from datetime import datetime, timezone
+
+        from melting.core.auth.auth_utils import (
+            generate_password_hash,
+            hash_reset_token,
+            validate_password_strength,
+        )
+        from melting.core.dao import users_dao
+
+        # Validate password strength first
+        is_valid, error_message = validate_password_strength(new_password)
+        if not is_valid:
+            raise ValidationException(error_message)
+
+        # Hash the provided token and look up user
+        token_hash = hash_reset_token(token)
+        user = await users_dao.get_by_reset_token_hash(token_hash)
+
+        if not user:
+            raise ValidationException("Invalid or expired password reset link")
+
+        # Check if token has expired
+        if user.password_reset_token_expires_at:
+            # Handle both timezone-aware and naive datetimes
+            expires_at = user.password_reset_token_expires_at
+            now = datetime.now(timezone.utc)
+
+            # If expires_at is naive, assume it's UTC
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+            if now > expires_at:
+                # Clear the expired token
+                await users_dao.clear_password_reset_token(user.id)
+                raise ValidationException("Password reset link has expired")
+
+        # Update the password
+        new_password_hash = generate_password_hash(new_password)
+        await users_dao.update_password(user.id, new_password_hash)
+
+        # Clear the reset token (single-use)
+        await users_dao.clear_password_reset_token(user.id)
+
+        app_logger.info(f"Password reset completed for user {user.id}")
+
+        return {
+            "status": "success",
+            "message": "Password reset successfully. You can now log in with your new password."
+        }
 
 
 # Global auth manager instance

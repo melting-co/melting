@@ -53,7 +53,7 @@ src/melting/
 
 | Module | Endpoints | Purpose |
 |--------|-----------|---------|
-| `auth` | `/api/auth/*` | Login, logout, session management |
+| `auth` | `/api/auth/*` | Login, logout, password reset, session management |
 | `applications` | `/api/applications/*` | User onboarding, application submission, admin review |
 | `companies` | `/api/companies/*` | Company search, tracking, enrichment |
 | `jobs` | `/api/jobs/*` | Job tracking and management |
@@ -175,3 +175,19 @@ APOLLO_PER_USER_CREDITS=200       # Apollo credits per user per month
 LLM_DAILY_TOKENS=50000000         # LLM tokens per day (global) - 50M default
 LLM_PER_USER_DAILY_TOKENS=500000  # LLM tokens per user per day - 500K default
 ```
+
+System email (for password reset):
+```bash
+SYSTEM_GMAIL_EMAIL=your-system@gmail.com              # Gmail account for transactional emails
+SYSTEM_GMAIL_REFRESH_TOKEN_ENCRYPTED=<encrypted>      # Encrypted OAuth refresh token
+TOKEN_ENCRYPTION_KEY=<fernet-key>                     # For encrypting/decrypting tokens
+```
+
+## Password Requirements
+
+User passwords must meet these requirements:
+- Minimum 12 characters
+- At least one uppercase letter
+- At least one lowercase letter
+- At least one digit
+- At least one special character (!@#$%^&*)

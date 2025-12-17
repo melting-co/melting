@@ -77,7 +77,7 @@ async def dashboard_test_user(clean_database):
     user = await auth_manager.register_user(
         username="dashboarduser",
         email="dashboard@test.com",
-        password="testpass123"
+        password="TestPass123!"
     )
     return user
 

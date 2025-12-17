@@ -8,9 +8,10 @@ import { Spinner } from '@/components/ui/spinner';
 
 interface LoginPageProps {
   onBackToLanding?: () => void;
+  onForgotPassword?: () => void;
 }
 
-export function LoginPage({ onBackToLanding }: LoginPageProps) {
+export function LoginPage({ onBackToLanding, onForgotPassword }: LoginPageProps) {
   const { login } = useAuth();
   const { toast } = useToast();
 
@@ -76,6 +77,17 @@ export function LoginPage({ onBackToLanding }: LoginPageProps) {
               error={error || undefined}
               autoComplete="current-password"
             />
+            {onForgotPassword && (
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={onForgotPassword}
+                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
             <Button
               type="submit"
               className="w-full"

@@ -3,6 +3,8 @@ import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { LandingPage } from '@/pages/LandingPage';
 import { LoginPage } from '@/pages/LoginPage';
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { CompanyExpertPage } from '@/pages/CompanyExpertPage';
 import { SettingsPage } from '@/pages/SettingsPage';
@@ -36,15 +38,35 @@ function saveNavState(state: NavState) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
+type AuthView = 'landing' | 'login' | 'forgot-password' | 'reset-password';
+
 function AppContent() {
   const { isAuthenticated, isAdmin, isLoading } = useAuth();
   const [navState, setNavState] = useState<NavState>(loadNavState);
-  const [showLogin, setShowLogin] = useState(false);
+  const [authView, setAuthView] = useState<AuthView>('landing');
+  const [resetToken, setResetToken] = useState<string | null>(null);
 
-  // Handle URL parameters (e.g., from OAuth redirects)
+  // Handle URL parameters (e.g., from OAuth redirects, password reset)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get('tab');
+    const token = params.get('token');
+    const path = window.location.pathname;
+
+    // Handle password reset URL
+    if (path === '/reset-password' && token) {
+      setResetToken(token);
+      setAuthView('reset-password');
+      // Clean up URL parameters but keep path for context
+      window.history.replaceState({}, '', '/reset-password');
+      return;
+    }
+
+    // Handle forgot password URL
+    if (path === '/forgot-password') {
+      setAuthView('forgot-password');
+      return;
+    }
 
     if (tab === 'settings') {
       setNavState({ activeTab: 'settings', selectedCompanyId: null, highlightContactId: null });
@@ -60,11 +82,10 @@ function AppContent() {
     }
   }, [navState, isAuthenticated]);
 
-  // Reset nav state and login view on logout
+  // Reset nav state on logout
   useEffect(() => {
     if (!isAuthenticated && !isLoading) {
       setNavState({ activeTab: 'dashboard', selectedCompanyId: null, highlightContactId: null });
-      setShowLogin(false);
     }
   }, [isAuthenticated, isLoading]);
 
@@ -84,6 +105,13 @@ function AppContent() {
     setNavState({ activeTab: tab, selectedCompanyId: null, highlightContactId: null });
   }, []);
 
+  // Helper to go back to login (and clean up URL)
+  const goToLogin = useCallback(() => {
+    setAuthView('login');
+    setResetToken(null);
+    window.history.replaceState({}, '', '/');
+  }, []);
+
   // Show loading spinner while checking session
   if (isLoading) {
     return (
@@ -95,10 +123,21 @@ function AppContent() {
 
   // Show landing or login page if not authenticated
   if (!isAuthenticated) {
-    if (showLogin) {
-      return <LoginPage onBackToLanding={() => setShowLogin(false)} />;
+    if (authView === 'reset-password') {
+      return <ResetPasswordPage token={resetToken || ''} onBackToLogin={goToLogin} />;
     }
-    return <LandingPage onLoginClick={() => setShowLogin(true)} />;
+    if (authView === 'forgot-password') {
+      return <ForgotPasswordPage onBackToLogin={goToLogin} />;
+    }
+    if (authView === 'login') {
+      return (
+        <LoginPage
+          onBackToLanding={() => setAuthView('landing')}
+          onForgotPassword={() => setAuthView('forgot-password')}
+        />
+      );
+    }
+    return <LandingPage onLoginClick={() => setAuthView('login')} />;
   }
 
   // Render based on active tab

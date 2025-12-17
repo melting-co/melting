@@ -20,7 +20,7 @@ async def test_registration_flow(http_client):
         json={
             "username": username,
             "email": email,
-            "password": "testpass123"
+            "password": "TestPass123!"
         }
     )
     assert response.status_code == 200
@@ -35,7 +35,7 @@ async def test_login_flow(http_client, test_user):
         "/api/auth/login",
         json={
             "username": "testuser",
-            "password": "testpass123"
+            "password": "TestPass123!"
         }
     )
     assert response.status_code == 200

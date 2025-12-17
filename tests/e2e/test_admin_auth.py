@@ -13,7 +13,7 @@ async def non_admin_user_credentials(http_client):
     """
     username = unique_name("nonadmin")
     email = unique_email("nonadmin")
-    password = "nonadminpass123"
+    password = "NonAdminPass123!"
 
     # Register via HTTP API
     response = await http_client.post(

@@ -16,7 +16,7 @@ async def test_user_for_messages(clean_database):
     user = await auth_manager.register_user(
         username="msguser",
         email="msguser@test.com",
-        password="testpass123"
+        password="TestPass123!"
     )
     return user
 
@@ -447,7 +447,7 @@ async def test_count_messages_by_company_filters_by_user(test_user_for_messages,
     other_user = await auth_manager.register_user(
         username="otheruser",
         email="other@test.com",
-        password="testpass123"
+        password="TestPass123!"
     )
 
     # Create message for test_user

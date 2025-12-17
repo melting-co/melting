@@ -26,6 +26,18 @@ class Config:
         "FRONTEND_URL",
     ]
 
+    # System email configuration (for password reset emails)
+    # These are optional - password reset will fail gracefully if not configured
+    @classmethod
+    def get_system_gmail_email(cls) -> str | None:
+        """Get the system Gmail account email address"""
+        return os.getenv("SYSTEM_GMAIL_EMAIL")
+
+    @classmethod
+    def get_system_gmail_refresh_token(cls) -> str | None:
+        """Get the encrypted refresh token for the system Gmail account"""
+        return os.getenv("SYSTEM_GMAIL_REFRESH_TOKEN_ENCRYPTED")
+
     @classmethod
     def validate(cls) -> None:
         """

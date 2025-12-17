@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.25.0
--- Last Updated: 2025-12-16
+-- Schema Version: v0.26.0
+-- Last Updated: 2025-12-17
 --
 -- Version History:
+-- v0.26.0 - Add password reset token columns to users table
 -- v0.25.0 - Simplify contact tracking statuses to 4-state model (researching, waiting_for_response, needs_reply, dead_lead)
 -- v0.24.0 - Add handled column to email_messages for reply tracking
 -- v0.23.0 - Add followup_count to user_contacts for inbox response monitoring
@@ -96,6 +97,10 @@ CREATE TABLE users (
     -- Temporary password for invite flow (NULL = normal user, set = needs profile completion)
     temp_password_expires_at TIMESTAMP,
 
+    -- Password reset tokens (self-service password reset)
+    password_reset_token_hash VARCHAR(64),
+    password_reset_token_expires_at TIMESTAMP,
+
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW(),
@@ -111,6 +116,8 @@ CREATE INDEX idx_users_username ON users(username);
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_active ON users(is_active) WHERE is_active = TRUE;
 CREATE INDEX idx_users_details ON users USING gin(details);
+CREATE INDEX idx_users_password_reset_token ON users(password_reset_token_hash)
+    WHERE password_reset_token_hash IS NOT NULL;
 
 -- ============================================
 -- FUNCTIONS AND TRIGGERS
@@ -898,7 +905,7 @@ CREATE TRIGGER update_daily_intelligence_reports_updated_at
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.25.0', 'Simplify contact tracking statuses to 4-state model')
+VALUES ('v0.26.0', 'Add password reset token columns to users table')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

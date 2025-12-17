@@ -85,10 +85,11 @@ async def test_user() -> User:
 
     try:
         # Try to register new user
+        # Password must meet strength requirements: 12+ chars, uppercase, lowercase, digit, special
         user = await auth_manager.register_user(
             username="testuser",
             email="test@example.com",
-            password="testpass123"
+            password="TestPass123!"
         )
     except ValidationException:
         # User already exists, just retrieve it
@@ -112,7 +113,7 @@ async def auth_token(test_user: User, http_client: httpx.AsyncClient) -> str:
         "/api/auth/login",
         json={
             "username": "testuser",
-            "password": "testpass123"
+            "password": "TestPass123!"
         }
     )
     assert response.status_code == 200
@@ -174,11 +175,12 @@ async def test_runner_session():
     from melting.core.exceptions import ValidationException
 
     # Ensure test user exists (session-level, not dependent on function-scoped fixture)
+    # Password must meet strength requirements: 12+ chars, uppercase, lowercase, digit, special
     try:
         await auth_manager.register_user(
             username="testuser",
             email="test@example.com",
-            password="testpass123"
+            password="TestPass123!"
         )
     except ValidationException:
         # User already exists, that's fine
@@ -198,7 +200,7 @@ async def test_runner_session():
             "/api/auth/login",
             json={
                 "username": "testuser",
-                "password": "testpass123"
+                "password": "TestPass123!"
             }
         )
         assert response.status_code == 200

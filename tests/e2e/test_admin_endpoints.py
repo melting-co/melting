@@ -16,7 +16,7 @@ async def target_user_credentials(http_client):
     """
     username = unique_name("targetuser")
     email = unique_email("target")
-    password = "targetpass123"
+    password = "TargetPass123!"
 
     response = await http_client.post(
         "/api/auth/register",
@@ -168,7 +168,7 @@ async def test_admin_can_delete_user(authenticated_client, test_user, http_clien
         json={
             "username": username,
             "email": email,
-            "password": "deletepass123"
+            "password": "DeletePass123!"
         }
     )
     assert response.status_code == 200, f"Failed to create user to delete: {response.json()}"
