@@ -9,7 +9,7 @@ interface UsageCardProps {
   service: ServiceType;
   unitsUsed: number;
   quota: QuotaInfo | null;
-  period: 'month' | 'day';
+  period: 'day' | 'week' | 'month';
   operations: Record<string, OperationValue>;
   userCount?: number;
   onViewUsers?: () => void;

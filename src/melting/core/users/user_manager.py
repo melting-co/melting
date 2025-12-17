@@ -327,7 +327,7 @@ class UserManager:
 
         Args:
             user_id: User UUID
-            period: 'month' or 'day'
+            period: 'day', 'week', or 'month'
 
         Returns:
             {
@@ -360,6 +360,14 @@ class UserManager:
             period_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
             period_end = period_start.replace(hour=23, minute=59, second=59)
             period_value = now.strftime("%Y-%m-%d")
+        elif period == 'week':
+            # Start of week (Monday)
+            days_since_monday = now.weekday()
+            period_start = (now - timedelta(days=days_since_monday)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            period_end = period_start + timedelta(days=7)
+            period_value = f"Week of {period_start.strftime('%b %d')}"
         else:
             period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
             if now.month == 12:
