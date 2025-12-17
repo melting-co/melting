@@ -81,4 +81,4 @@ timeout: '900s'
 substitutions:
   _REGION: 'us-central1'
   _SERVICE_NAME: 'melting'
-  _CLOUD_SQL_CONNECTION: ''
+  _CLOUD_SQL_CONNECTION: 'melting-479219:us-central1:melting-db'
