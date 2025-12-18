@@ -554,7 +554,8 @@ src/melting/
 │   │   ├── database.py        # DB connection management
 │   │   ├── pool_manager.py    # Connection pooling
 │   │   ├── logging.py         # Logging setup
-│   │   ├── rate_limiter.py    # API rate limiting
+│   │   ├── rate_limiter.py    # Inbound API rate limiting (FastAPI middleware)
+│   │   ├── client_rate_limiter.py  # Outbound client rate limiting (Apollo, Gmail, ATS)
 │   │   └── thread_pool.py     # Thread executor
 │   │
 │   ├── utils/                 # Pure utilities (no external services)
@@ -640,6 +641,11 @@ src/melting/
 - **Infrastructure vs Utils**:
   - `infrastructure/` = Technical plumbing (DB, logging, pooling, rate limiting)
   - `utils/` = Pure functions (no I/O, stateless)
+- **Rate Limiting**: Two systems exist:
+  - `rate_limiter.py` = Inbound (protects our API via middleware)
+  - `client_rate_limiter.py` = Outbound (protects us from third-party API limits)
+  - All connectors (Apollo, Gmail, ATS clients) use `InMemoryRateLimiter` or `PerUserRateLimiter`
+  - Always call `await rate_limiter.acquire()` before making HTTP requests
 
 ## Testing Strategy
 

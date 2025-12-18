@@ -2,15 +2,14 @@
 Greenhouse job board HTTP client.
 Handles fetching job listings from Greenhouse job boards.
 """
-import asyncio
 import json
 import re
-from datetime import datetime
 from typing import Dict
 
 import httpx
 
 from melting.core.exceptions import SystemOperationException, ValidationException
+from melting.core.infrastructure.client_rate_limiter import InMemoryRateLimiter
 from melting.core.infrastructure.logging import app_logger
 
 
@@ -20,17 +19,9 @@ class GreenhouseClient:
     def __init__(self):
         self.timeout = 30.0
         self.user_agent = "Melting Job Aggregator (contact: support@melting.io)"
-        self._last_request_time = None
-        self._min_delay_between_requests = 1.0  # 1 second - be respectful
 
-    async def _rate_limit(self):
-        """Ensure minimum 1 second delay between requests"""
-        if self._last_request_time:
-            now = datetime.now()
-            elapsed = (now - self._last_request_time).total_seconds()
-            if elapsed < self._min_delay_between_requests:
-                await asyncio.sleep(self._min_delay_between_requests - elapsed)
-        self._last_request_time = datetime.now()
+        # Thread-safe rate limiting (1 second min delay between requests)
+        self._rate_limiter = InMemoryRateLimiter(min_delay_seconds=1.0)
 
     async def fetch_jobs(self, greenhouse_url: str, page: int = 1) -> Dict:
         """
@@ -50,7 +41,7 @@ class GreenhouseClient:
         Raises:
             SystemOperationException: On HTTP errors or parsing failures
         """
-        await self._rate_limit()
+        await self._rate_limiter.acquire()
 
         try:
             # Add page parameter if not first page

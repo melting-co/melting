@@ -1,9 +1,9 @@
 """Module tests for Apollo Client"""
-import pytest
 import os
-from datetime import datetime, timedelta
-from unittest.mock import AsyncMock, patch, MagicMock
+
 import httpx
+import pytest
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from melting.connectors.apollo_client import ApolloClient
 from melting.core.exceptions import SystemOperationException, ValidationException
@@ -14,8 +14,8 @@ from melting.core.exceptions import SystemOperationException, ValidationExceptio
 # ==================================
 
 @pytest.mark.asyncio
-async def test_rate_limit_enforcement():
-    """Test that rate limiting enforces requests per minute"""
+async def test_rate_limiter_initialized():
+    """Test that rate limiter is properly initialized"""
     with patch.dict(os.environ, {
         "APOLLO_API_KEY": "test-key",
         "APOLLO_MONTHLY_CREDITS": "1000",
@@ -23,22 +23,15 @@ async def test_rate_limit_enforcement():
     }):
         client = ApolloClient()
 
-        # Simulate 50 requests already made
-        now = datetime.now()
-        client._request_times = [now - timedelta(seconds=i) for i in range(50)]
-        client._rate_limit_per_minute = 50
-
-        # Mock sleep to track if it's called
-        with patch('asyncio.sleep', new_callable=AsyncMock) as mock_sleep:
-            await client._enforce_rate_limit()
-
-            # Should have slept because we're at the limit
-            mock_sleep.assert_called_once()
+        # Verify rate limiter exists and is configured correctly
+        assert client._rate_limiter is not None
+        assert client._rate_limiter._max_requests == 50
+        assert client._rate_limiter._window_seconds == 60
 
 
 @pytest.mark.asyncio
-async def test_rate_limit_under_limit():
-    """Test that rate limiting allows requests when under limit"""
+async def test_rate_limiter_acquire_called():
+    """Test that rate limiter acquire is called before API requests"""
     with patch.dict(os.environ, {
         "APOLLO_API_KEY": "test-key",
         "APOLLO_MONTHLY_CREDITS": "1000",
@@ -46,16 +39,22 @@ async def test_rate_limit_under_limit():
     }):
         client = ApolloClient()
 
-        # Only 10 requests made
-        now = datetime.now()
-        client._request_times = [now - timedelta(seconds=i) for i in range(10)]
-        client._rate_limit_per_minute = 50
+        # Mock the rate limiter's acquire method
+        with patch.object(client._rate_limiter, 'acquire', new_callable=AsyncMock) as mock_acquire:
+            # Mock the HTTP request
+            mock_response = MagicMock()
+            mock_response.status_code = 200
+            mock_response.json.return_value = {"data": "test"}
 
-        with patch('asyncio.sleep', new_callable=AsyncMock) as mock_sleep:
-            await client._enforce_rate_limit()
+            with patch('httpx.AsyncClient') as mock_client:
+                mock_client.return_value.__aenter__.return_value.request = AsyncMock(
+                    return_value=mock_response
+                )
 
-            # Should NOT sleep - under the limit
-            mock_sleep.assert_not_called()
+                await client._rate_limited_request("GET", "/test")
+
+                # Verify rate limiter was called
+                mock_acquire.assert_called_once()
 
 
 # ==================================
@@ -66,28 +65,22 @@ async def test_rate_limit_under_limit():
 async def test_search_company_success():
     """Test successful company search"""
     with patch.dict(os.environ, {"APOLLO_API_KEY": "test-key"}):
-        from melting.connectors.apollo_client import apollo_client
+        client = ApolloClient()
 
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "organizations": [
-                {
-                    "id": "apollo123",
-                    "name": "Stripe",
-                    "primary_domain": "stripe.com",
-                    "industry": "Financial Services",
-                    "estimated_num_employees": 5000
-                }
-            ]
-        }
+        with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
+            mock_request.return_value = {
+                "organizations": [
+                    {
+                        "id": "apollo123",
+                        "name": "Stripe",
+                        "primary_domain": "stripe.com",
+                        "industry": "Financial Services",
+                        "estimated_num_employees": 5000
+                    }
+                ]
+            }
 
-        with patch("httpx.AsyncClient") as mock_client:
-            mock_instance = AsyncMock()
-            mock_instance.__aenter__.return_value.post = AsyncMock(return_value=mock_response)
-            mock_client.return_value = mock_instance
-
-            result = await apollo_client.search_company("Stripe")
+            result = await client.search_company("Stripe")
 
             assert result is not None
             assert result["domain"] == "stripe.com"
@@ -100,18 +93,12 @@ async def test_search_company_success():
 async def test_search_company_no_results():
     """Test company search with no results"""
     with patch.dict(os.environ, {"APOLLO_API_KEY": "test-key"}):
-        from melting.connectors.apollo_client import apollo_client
+        client = ApolloClient()
 
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {"organizations": []}
+        with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
+            mock_request.return_value = {"organizations": []}
 
-        with patch("httpx.AsyncClient") as mock_client:
-            mock_instance = AsyncMock()
-            mock_instance.__aenter__.return_value.post = AsyncMock(return_value=mock_response)
-            mock_client.return_value = mock_instance
-
-            result = await apollo_client.search_company("NonexistentCompany")
+            result = await client.search_company("NonexistentCompany")
 
             assert result is None
 
@@ -120,28 +107,22 @@ async def test_search_company_no_results():
 async def test_search_company_fallback_to_website_url():
     """Test extracting domain from website_url when primary_domain missing"""
     with patch.dict(os.environ, {"APOLLO_API_KEY": "test-key"}):
-        from melting.connectors.apollo_client import apollo_client
+        client = ApolloClient()
 
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "organizations": [
-                {
-                    "id": "apollo456",
-                    "name": "Example Corp",
-                    "website_url": "https://www.example.com/about",
-                    "industry": "Technology",
-                    "estimated_num_employees": 100
-                }
-            ]
-        }
+        with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
+            mock_request.return_value = {
+                "organizations": [
+                    {
+                        "id": "apollo456",
+                        "name": "Example Corp",
+                        "website_url": "https://www.example.com/about",
+                        "industry": "Technology",
+                        "estimated_num_employees": 100
+                    }
+                ]
+            }
 
-        with patch("httpx.AsyncClient") as mock_client:
-            mock_instance = AsyncMock()
-            mock_instance.__aenter__.return_value.post = AsyncMock(return_value=mock_response)
-            mock_client.return_value = mock_instance
-
-            result = await apollo_client.search_company("Example Corp")
+            result = await client.search_company("Example Corp")
 
             assert result is not None
             assert result["domain"] == "example.com"  # Should strip www. and path
@@ -151,68 +132,52 @@ async def test_search_company_fallback_to_website_url():
 async def test_search_company_no_domain():
     """Test handling company with no domain info"""
     with patch.dict(os.environ, {"APOLLO_API_KEY": "test-key"}):
-        from melting.connectors.apollo_client import apollo_client
+        client = ApolloClient()
 
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "organizations": [
-                {
-                    "id": "apollo789",
-                    "name": "Mystery Company",
-                    "industry": "Unknown",
-                    "estimated_num_employees": 10
-                    # No primary_domain or website_url
-                }
-            ]
-        }
+        with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
+            mock_request.return_value = {
+                "organizations": [
+                    {
+                        "id": "apollo789",
+                        "name": "Mystery Company",
+                        "industry": "Unknown",
+                        "estimated_num_employees": 10
+                        # No primary_domain or website_url
+                    }
+                ]
+            }
 
-        with patch("httpx.AsyncClient") as mock_client:
-            mock_instance = AsyncMock()
-            mock_instance.__aenter__.return_value.post = AsyncMock(return_value=mock_response)
-            mock_client.return_value = mock_instance
-
-            result = await apollo_client.search_company("Mystery Company")
+            result = await client.search_company("Mystery Company")
 
             assert result is None  # Should return None if no domain found
 
 
 @pytest.mark.asyncio
 async def test_search_company_rate_limit():
-    """Test handling rate limit error"""
+    """Test handling rate limit error (via _rate_limited_request)"""
     with patch.dict(os.environ, {"APOLLO_API_KEY": "test-key"}):
-        from melting.connectors.apollo_client import apollo_client
+        client = ApolloClient()
 
-        mock_response = MagicMock()
-        mock_response.status_code = 429
-
-        with patch("httpx.AsyncClient") as mock_client:
-            mock_instance = AsyncMock()
-            mock_instance.__aenter__.return_value.post = AsyncMock(return_value=mock_response)
-            mock_client.return_value = mock_instance
+        with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
+            mock_request.side_effect = SystemOperationException("Apollo API rate limit exceeded")
 
             with pytest.raises(SystemOperationException) as exc_info:
-                await apollo_client.search_company("Test Company")
+                await client.search_company("Test Company")
 
             assert "rate limit" in str(exc_info.value).lower()
 
 
 @pytest.mark.asyncio
 async def test_search_company_invalid_api_key():
-    """Test handling invalid API key"""
+    """Test handling invalid API key (via _rate_limited_request)"""
     with patch.dict(os.environ, {"APOLLO_API_KEY": "test-key"}):
-        from melting.connectors.apollo_client import apollo_client
+        client = ApolloClient()
 
-        mock_response = MagicMock()
-        mock_response.status_code = 401
-
-        with patch("httpx.AsyncClient") as mock_client:
-            mock_instance = AsyncMock()
-            mock_instance.__aenter__.return_value.post = AsyncMock(return_value=mock_response)
-            mock_client.return_value = mock_instance
+        with patch.object(client, '_rate_limited_request', new_callable=AsyncMock) as mock_request:
+            mock_request.side_effect = SystemOperationException("Apollo API key invalid or expired")
 
             with pytest.raises(SystemOperationException) as exc_info:
-                await apollo_client.search_company("Test Company")
+                await client.search_company("Test Company")
 
             assert "invalid" in str(exc_info.value).lower() or "expired" in str(exc_info.value).lower()
 

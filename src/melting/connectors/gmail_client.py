@@ -14,7 +14,12 @@ from urllib.parse import urlencode
 
 import httpx
 
+from melting.core.auth.user_context import get_current_user_id
 from melting.core.exceptions import SystemOperationException
+from melting.core.infrastructure.client_rate_limiter import (
+    InMemoryRateLimiter,
+    PerUserRateLimiter,
+)
 from melting.core.infrastructure.logging import app_logger
 
 
@@ -37,6 +42,18 @@ class GmailClient:
         self.client_id = os.getenv("GMAIL_CLIENT_ID")
         self.client_secret = os.getenv("GMAIL_CLIENT_SECRET")
         self.redirect_uri = os.getenv("GMAIL_REDIRECT_URI")
+
+        # Rate limiting for email sending
+        # Per-user: max 20 emails per minute
+        self._per_user_limiter = PerUserRateLimiter(
+            max_requests_per_window=20,
+            window_seconds=60
+        )
+        # Platform-wide: max 500 emails per minute
+        self._platform_limiter = InMemoryRateLimiter(
+            max_requests_per_window=500,
+            window_seconds=60
+        )
 
     # ============================================
     # OAUTH METHODS
@@ -242,6 +259,12 @@ class GmailClient:
         Raises:
             SystemOperationException: If sending fails
         """
+        # Enforce rate limits - platform-wide first, then per-user
+        await self._platform_limiter.acquire()
+        user_id = get_current_user_id()
+        if user_id:
+            await self._per_user_limiter.acquire_for_user(user_id)
+
         try:
             # Build MIME message
             message = MIMEText(body, "plain")

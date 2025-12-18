@@ -34,7 +34,7 @@ src/melting/
 │   ├── admin/             # Internal admin tooling (admin_manager)
 │   ├── usage_tracking/    # API usage tracking (Apollo, Gmail, LLM)
 │   ├── dao/               # Data access objects (all DB operations)
-│   ├── infrastructure/    # Technical plumbing (database, pool_manager, logging, rate_limiter)
+│   ├── infrastructure/    # Technical plumbing (database, pool_manager, logging, rate_limiter, client_rate_limiter)
 │   ├── utils/             # Pure utilities (datetime, encryption, jsonb, resume_parser)
 │   └── security/          # Security utilities (LLM sanitizer)
 ├── api/
@@ -101,6 +101,29 @@ Uses **separate test database** (`melting_test`) - never touches dev data.
 | **GCS** | Resume storage | Google Cloud credentials |
 
 Job board integrations: **Greenhouse**, **Lever**, **Ashby** (no API keys needed).
+
+## Rate Limiting
+
+The platform implements two types of rate limiting:
+
+### Inbound Rate Limiting (API Protection)
+- **File**: `core/infrastructure/rate_limiter.py`
+- **Purpose**: Protects our API from abuse
+- **Implementation**: FastAPI middleware with path-based rules
+- **Scope**: Per-endpoint limits (e.g., 3 login attempts/min, 60 job searches/min)
+
+### Outbound Rate Limiting (Third-Party API Protection)
+- **File**: `core/infrastructure/client_rate_limiter.py`
+- **Purpose**: Prevents hitting third-party API rate limits
+- **Implementation**: Thread-safe `asyncio.Lock` based limiters
+
+| Client | Rate Limit | Pattern |
+|--------|-----------|---------|
+| Apollo | 50 req/min | Sliding window |
+| Greenhouse | 1 sec between requests | Min delay |
+| Lever | 1 sec between requests | Min delay |
+| Ashby | 1 sec between requests | Min delay |
+| Gmail | 20/min per-user + 500/min platform | Hybrid |
 
 ## Daily Intelligence Pipeline
 
