@@ -8,6 +8,7 @@ import os
 from datetime import timedelta
 from typing import Optional
 
+import google.auth
 from google.cloud import storage
 
 from melting.core.exceptions import SystemOperationException
@@ -21,7 +22,7 @@ class GCSClient:
     Handles:
     - Client/bucket initialization (lazy)
     - Blob upload
-    - Signed URL generation
+    - Signed URL generation (with IAM signing for Cloud Run)
     - Blob deletion
     """
 
@@ -38,6 +39,9 @@ class GCSClient:
         # Lazy initialization
         self._client: Optional[storage.Client] = None
         self._bucket: Optional[storage.Bucket] = None
+        self._signing_credentials = None
+        self._service_account_email = None
+        self._signer = None
 
     def _get_client(self) -> storage.Client:
         """Get or create GCS client (lazy initialization)."""
@@ -53,6 +57,50 @@ class GCSClient:
         if self._bucket is None:
             self._bucket = self._get_client().bucket(self.bucket_name)
         return self._bucket
+
+    def _get_signing_credentials(self):
+        """
+        Get credentials and service account email for signing URLs.
+
+        On Cloud Run, default credentials can't sign URLs directly.
+        We set up IAM signing credentials using the service account email.
+
+        Returns:
+            Tuple of (credentials, service_account_email, signer)
+            - signer is None for local dev with service account key
+            - signer is set for Cloud Run with Compute Engine credentials
+        """
+        if self._signing_credentials is not None:
+            return self._signing_credentials, self._service_account_email, self._signer
+
+        credentials, project = google.auth.default()
+
+        # Get service account email - available on Cloud Run
+        service_account_email = getattr(credentials, 'service_account_email', None)
+
+        if service_account_email:
+            # Cloud Run: Use IAM signing (requires iam.serviceAccounts.signBlob permission)
+            from google.auth import iam
+            from google.auth.transport import requests as auth_requests
+
+            auth_request = auth_requests.Request()
+            credentials.refresh(auth_request)
+
+            signer = iam.Signer(
+                auth_request,
+                credentials,
+                service_account_email,
+            )
+            self._signing_credentials = credentials
+            self._service_account_email = service_account_email
+            self._signer = signer
+        else:
+            # Local development with service account key - can sign directly
+            self._signing_credentials = credentials
+            self._service_account_email = None
+            self._signer = None
+
+        return self._signing_credentials, self._service_account_email, self._signer
 
     async def upload_blob(
         self,
@@ -106,11 +154,24 @@ class GCSClient:
         """
         try:
             blob = self._get_bucket().blob(key)
-            url = blob.generate_signed_url(
-                version="v4",
-                expiration=timedelta(seconds=expires_in_seconds),
-                method="GET",
-            )
+            credentials, service_account_email, signer = self._get_signing_credentials()
+
+            if signer:
+                # Cloud Run: Use IAM signing with service account
+                url = blob.generate_signed_url(
+                    version="v4",
+                    expiration=timedelta(seconds=expires_in_seconds),
+                    method="GET",
+                    service_account_email=service_account_email,
+                    access_token=credentials.token,
+                )
+            else:
+                # Local development: Use credentials directly
+                url = blob.generate_signed_url(
+                    version="v4",
+                    expiration=timedelta(seconds=expires_in_seconds),
+                    method="GET",
+                )
             return url
 
         except Exception as e:
