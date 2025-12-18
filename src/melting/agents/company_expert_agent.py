@@ -320,7 +320,7 @@ def _get_welcome_prompt(company_context: Optional[Dict[str, Any]] = None) -> str
     Returns:
         System prompt string for generating welcome message
     """
-    base_prompt = """Generate a brief, friendly welcome message for the Company Expert Agent on melting.io.
+    base_prompt = """Generate a brief, friendly welcome message for the Company Expert Agent on Melting.
 
 The message should:
 - Be warm and welcoming

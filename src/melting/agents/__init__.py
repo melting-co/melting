@@ -1,5 +1,5 @@
 """
-Melting.io Agents Module
+Melting Agents Module
 
 Contains AI agents built with LangGraph for various tasks:
 - Company Expert Agent: Research companies, find jobs, contacts, and create outreach strategies

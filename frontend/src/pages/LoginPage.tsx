@@ -49,7 +49,7 @@ export function LoginPage({ onBackToLanding, onForgotPassword }: LoginPageProps)
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <CardTitle className="text-2xl">melting.io</CardTitle>
+          <CardTitle className="text-2xl">Melting</CardTitle>
           <CardDescription>
             Sign in to your account to continue
           </CardDescription>

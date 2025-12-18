@@ -96,7 +96,7 @@ run_trivy() {
 }
 
 echo "╔════════════════════════════════════════════╗"
-echo "║      Melting.io Linting & Security         ║"
+echo "║        Melting Linting & Security          ║"
 echo "╚════════════════════════════════════════════╝"
 echo ""
 

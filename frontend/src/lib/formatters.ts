@@ -33,10 +33,17 @@ export function formatPercentage(ratio: number): string {
 
 /**
  * Get human-readable period label
- * 'month' → "This Month", 'day' → "Today"
+ * 'day' → "Today", 'week' → "This Week", 'month' → "This Month"
  */
-export function getPeriodLabel(period: 'month' | 'day'): string {
-  return period === 'month' ? 'This Month' : 'Today';
+export function getPeriodLabel(period: 'day' | 'week' | 'month'): string {
+  switch (period) {
+    case 'day':
+      return 'Today';
+    case 'week':
+      return 'This Week';
+    case 'month':
+      return 'This Month';
+  }
 }
 
 /**

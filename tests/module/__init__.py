@@ -1,4 +1,4 @@
 """
-Module tests for Melting.io
+Module tests for Melting
 Unit and integration tests without server dependency
 """

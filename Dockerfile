@@ -1,4 +1,4 @@
-# Melting.io Production Dockerfile
+# Melting Production Dockerfile
 # Multi-stage build: Frontend -> Python App
 
 # =============================================================================
@@ -35,7 +35,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     # Connection pool settings for Cloud Run
     DB_POOL_MIN_SIZE=1 \
     DB_POOL_MAX_SIZE=5 \
-    MELTING_THREAD_POOL_SIZE=4
+    MELTING_THREAD_POOL_SIZE=4 \
+    # Playwright browser path (shared between root install and appuser runtime)
+    PLAYWRIGHT_BROWSERS_PATH=/app/.playwright
 
 WORKDIR /app
 
@@ -89,7 +91,7 @@ RUN mkdir -p /app/logs
 
 # Create non-root user for security
 RUN useradd --create-home --shell /bin/bash appuser && \
-    chown -R appuser:appuser /app
+    chown -R appuser:appuser /app /app/.playwright
 USER appuser
 
 # Health check endpoint

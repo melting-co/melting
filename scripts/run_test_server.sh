@@ -35,7 +35,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-print_color $BLUE "🧪 Starting Melting.io Test Server..."
+print_color $BLUE "🧪 Starting Melting Test Server..."
 print_color $BLUE "   API port: $PORT"
 
 # Get script directory and project root

@@ -3,14 +3,13 @@ Apollo.io API Client
 
 Handles company search and enrichment via Apollo.io API.
 """
-import asyncio
 import os
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 import httpx
 
 from melting.core.exceptions import SystemOperationException
+from melting.core.infrastructure.client_rate_limiter import InMemoryRateLimiter
 from melting.core.infrastructure.logging import app_logger
 
 
@@ -21,31 +20,11 @@ class ApolloClient:
         self.api_key = os.getenv("APOLLO_API_KEY")
         self.base_url = "https://api.apollo.io/api/v1"
 
-        # Rate limiting (prevent API bans)
-        self._request_times: List[datetime] = []
-        self._rate_limit_per_minute = 50  # Adjust based on your Apollo plan
-
-    async def _enforce_rate_limit(self):
-        """
-        Enforce rate limiting by tracking requests per minute.
-        Sleeps if needed to stay under the limit.
-        """
-        now = datetime.now()
-        one_minute_ago = now - timedelta(minutes=1)
-
-        # Remove timestamps older than 1 minute
-        self._request_times = [t for t in self._request_times if t > one_minute_ago]
-
-        # If at limit, sleep until oldest request is 1 minute old
-        if len(self._request_times) >= self._rate_limit_per_minute:
-            oldest = self._request_times[0]
-            sleep_seconds = (oldest + timedelta(minutes=1) - now).total_seconds()
-            if sleep_seconds > 0:
-                app_logger.warning(f"Apollo rate limit reached. Sleeping for {sleep_seconds:.1f}s")
-                await asyncio.sleep(sleep_seconds)
-
-        # Add current timestamp
-        self._request_times.append(now)
+        # Thread-safe rate limiting (50 requests per minute)
+        self._rate_limiter = InMemoryRateLimiter(
+            max_requests_per_window=50,
+            window_seconds=60
+        )
 
     async def _rate_limited_request(
         self,
@@ -67,7 +46,7 @@ class ApolloClient:
         Raises:
             SystemOperationException: If request fails
         """
-        await self._enforce_rate_limit()
+        await self._rate_limiter.acquire()
 
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
@@ -136,77 +115,46 @@ class ApolloClient:
         Raises:
             SystemOperationException: If API call fails, rate limit hit, or invalid API key
         """
-        try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                response = await client.post(
-                    f"{self.base_url}/mixed_companies/search",
-                    headers={
-                        "X-Api-Key": self.api_key,
-                        "Content-Type": "application/json"
-                    },
-                    json={
-                        "q_organization_name": company_name,
-                        "page": 1,
-                        "per_page": 1  # Only need best match
-                    }
-                )
+        data = await self._rate_limited_request(
+            "POST",
+            "/mixed_companies/search",
+            json={
+                "q_organization_name": company_name,
+                "page": 1,
+                "per_page": 1  # Only need best match
+            }
+        )
 
-                if response.status_code == 200:
-                    data = response.json()
-                    organizations = data.get("organizations", [])
+        organizations = data.get("organizations", [])
 
-                    if organizations:
-                        org = organizations[0]
+        if organizations:
+            org = organizations[0]
 
-                        # Extract domain - try primary_domain first, fallback to website_url
-                        domain = org.get("primary_domain")
-                        if not domain:
-                            website_url = org.get("website_url", "")
-                            if website_url:
-                                # Extract domain from URL
-                                domain = website_url.replace("https://", "").replace("http://", "")
-                                domain = domain.replace("www.", "").split("/")[0]
+            # Extract domain - try primary_domain first, fallback to website_url
+            domain = org.get("primary_domain")
+            if not domain:
+                website_url = org.get("website_url", "")
+                if website_url:
+                    # Extract domain from URL
+                    domain = website_url.replace("https://", "").replace("http://", "")
+                    domain = domain.replace("www.", "").split("/")[0]
 
-                        if not domain:
-                            app_logger.warning(f"Apollo found company but no domain: {company_name}")
-                            return None
+            if not domain:
+                app_logger.warning(f"Apollo found company but no domain: {company_name}")
+                return None
 
-                        return {
-                            "name": org.get("name"),
-                            "domain": domain,
-                            "industry": org.get("industry"),
-                            "size": org.get("estimated_num_employees"),
-                            "apollo_id": org.get("id"),
-                            "confidence": "high"  # Apollo is authoritative
-                        }
+            return {
+                "name": org.get("name"),
+                "domain": domain,
+                "industry": org.get("industry"),
+                "size": org.get("estimated_num_employees"),
+                "apollo_id": org.get("id"),
+                "confidence": "high"  # Apollo is authoritative
+            }
 
-                    # No results found - this is OK, just means company not in Apollo DB
-                    app_logger.info(f"Apollo found no results for company: {company_name}")
-                    return None
-
-                elif response.status_code == 429:
-                    # Rate limit hit - FAIL FAST
-                    raise SystemOperationException("Apollo API rate limit exceeded")
-
-                elif response.status_code == 401:
-                    # Invalid API key - FAIL FAST
-                    raise SystemOperationException("Apollo API key invalid or expired")
-
-                else:
-                    # Any other error - FAIL FAST
-                    raise SystemOperationException(
-                        f"Apollo API returned error status {response.status_code}"
-                    )
-
-        except httpx.TimeoutException as e:
-            raise SystemOperationException("Apollo API request timed out", e)
-        except httpx.HTTPError as e:
-            raise SystemOperationException("Apollo API request failed", e)
-        except SystemOperationException:
-            # Re-raise our own exceptions (rate limit, invalid key, etc.)
-            raise
-        except Exception as e:
-            raise SystemOperationException("Apollo company search failed", e)
+        # No results found - this is OK, just means company not in Apollo DB
+        app_logger.info(f"Apollo found no results for company: {company_name}")
+        return None
 
     async def search_organizations(
         self,

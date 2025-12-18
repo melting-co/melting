@@ -1,4 +1,4 @@
-# Melting.io Python Project Configuration
+# Melting Python Project Configuration
 
 [build-system]
 requires = ["setuptools", "wheel"]

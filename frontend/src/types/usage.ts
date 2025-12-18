@@ -21,9 +21,12 @@ export type OperationValue = number | { units: number; requests: number };
 export interface ServiceUsage {
   units_used: number;
   quota: QuotaInfo | null;
-  period: 'month' | 'day';
+  period: 'day' | 'week' | 'month';
   operations: Record<string, OperationValue>;
 }
+
+// Period type for usage queries
+export type UsagePeriod = 'day' | 'week' | 'month';
 
 // User's own usage response from /api/users/me/usage
 export interface UserUsageData {
@@ -54,6 +57,6 @@ export interface UserUsageBreakdown {
 // Response from /api/admin/usage/{service}/by-user
 export interface ServiceUserBreakdown {
   users: UserUsageBreakdown[];
-  period: 'month' | 'day';
+  period: UsagePeriod;
   service: ServiceType;
 }

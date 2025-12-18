@@ -6,12 +6,13 @@ import type {
   PlatformUsageData,
   ServiceUserBreakdown,
   ServiceType,
+  UsagePeriod,
 } from '@/types/usage';
 
 /**
  * Hook to fetch user's own usage data
  */
-export function useUserUsage(period: 'month' | 'day' = 'month') {
+export function useUserUsage(period: UsagePeriod = 'month') {
   const authenticatedFetch = useAuthenticatedFetch();
   const [usage, setUsage] = useState<UserUsageData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -47,7 +48,7 @@ export function useUserUsage(period: 'month' | 'day' = 'month') {
 /**
  * Hook to fetch platform-wide usage stats (admin only)
  */
-export function useAdminUsage(period: 'month' | 'day' = 'month') {
+export function useAdminUsage(period: UsagePeriod = 'month') {
   const authenticatedFetch = useAuthenticatedFetch();
   const [usage, setUsage] = useState<PlatformUsageData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -85,7 +86,7 @@ export function useAdminUsage(period: 'month' | 'day' = 'month') {
  */
 export function useAdminUserBreakdown(
   service: ServiceType,
-  period: 'month' | 'day' = 'month'
+  period: UsagePeriod = 'month'
 ) {
   const authenticatedFetch = useAuthenticatedFetch();
   const [breakdown, setBreakdown] = useState<ServiceUserBreakdown | null>(null);

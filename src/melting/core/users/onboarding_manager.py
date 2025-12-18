@@ -534,10 +534,10 @@ class OnboardingManager:
         """Send invite email via admin's Gmail."""
         from melting.core.outreach.email_service import email_service
 
-        subject = "You're in! Complete your Melting.io account"
+        subject = "You're in! Complete your Melting account"
         body = f"""Hi {to_name},
 
-Great news! Your application to Melting.io has been approved.
+Great news! Your application to Melting has been approved.
 
 Here are your temporary login credentials:
 
@@ -548,12 +548,12 @@ Please log in and complete your profile setup. You'll be prompted to set a new p
 
 Important: This temporary password expires in 7 days.
 
-Login here: https://app.melting.io/login
+Login here: https://melting.live/login
 
-Welcome to Melting.io!
+Welcome to Melting!
 
 Best regards,
-The Melting.io Team
+The Melting Team
 """
 
         await email_service.send_email(
@@ -572,17 +572,17 @@ The Melting.io Team
         """Send waitlist email via admin's Gmail."""
         from melting.core.outreach.email_service import email_service
 
-        subject = "Your Melting.io application status"
+        subject = "Your Melting application status"
         body = f"""Hi {to_name},
 
-Thank you for your interest in Melting.io!
+Thank you for your interest in Melting!
 
 We've received your application and reviewed it carefully. At this time, we've placed you on our waitlist as we're managing capacity for our current user base.
 
 We'll reach out as soon as a spot opens up. In the meantime, thank you for your patience and interest in our platform.
 
 Best regards,
-The Melting.io Team
+The Melting Team
 """
 
         await email_service.send_email(

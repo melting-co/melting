@@ -1,7 +1,7 @@
 """
 Shared Agent Base Module
 
-Provides common functionality for all agents in melting.io.
+Provides common functionality for all agents in Melting.
 Based on datalynx patterns for consistency.
 """
 

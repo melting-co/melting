@@ -1,4 +1,4 @@
-# Melting.io Product Roadmap
+# Melting Product Roadmap
 ## The "Clay.ai for Job Searchers"
 
 > **Vision**: Build the all-in-one job search automation platform that combines data enrichment, AI personalization, and workflow automation - specifically for job seekers.
@@ -18,9 +18,9 @@
 
 ---
 
-## Clay.ai Concepts → Melting.io Equivalents
+## Clay.ai Concepts → Melting Equivalents
 
-| Clay Feature | Melting.io Equivalent | Status |
+| Clay Feature | Melting Equivalent | Status |
 |-------------|----------------------|---------|
 | **Tables with records** | Tabs with entities (Jobs, Contacts, Companies) | ✅ Built |
 | **Data enrichment integrations** | Apollo.io for contacts, web scraping for companies | ⏳ Next |
@@ -550,7 +550,7 @@ class JobFinderAgent:
 
 **System Prompt:**
 ```
-You are the Job Finder Agent for Melting.io.
+You are the Job Finder Agent for Melting.
 
 Your role:
 - Parse user input to extract job search criteria
@@ -590,7 +590,7 @@ class LeadGeneratorAgent:
 
 **System Prompt:**
 ```
-You are the Lead Generator Agent for Melting.io.
+You are the Lead Generator Agent for Melting.
 
 Your role:
 - Find hiring managers and decision-makers at target companies
@@ -663,7 +663,7 @@ class MessageDrafterAgent:
 
 **System Prompt:**
 ```
-You are the Message Drafter Agent for Melting.io.
+You are the Message Drafter Agent for Melting.
 
 Your role:
 - Draft highly personalized cold outreach emails
@@ -1877,7 +1877,7 @@ interface SharedTemplate {
 **Features:**
 
 **1. LinkedIn Integration**
-- Click button on job posting → Add to Melting.io
+- Click button on job posting → Add to Melting
 - Hover over name → See cached contact info
 - One-click add contact to outreach list
 
@@ -1885,7 +1885,7 @@ interface SharedTemplate {
 ```javascript
 // Inject button on LinkedIn profiles
 if (isLinkedInProfile()) {
-  const button = createButton("Add to Melting.io");
+  const button = createButton("Add to Melting");
   button.onClick = async () => {
     const profile = extractProfileData();
     await api.addContact(profile);
@@ -2047,7 +2047,7 @@ async def analyze_skills_gap(user_id: str, target_jobs: List[str]) -> dict:
 
 ## Competitive Advantage vs Clay
 
-| Feature | Clay | Melting.io |
+| Feature | Clay | Melting |
 |---------|------|------------|
 | **Domain** | General B2B sales | Job searching (niche focus) |
 | **Target Users** | Sales teams, SDRs | Job seekers |

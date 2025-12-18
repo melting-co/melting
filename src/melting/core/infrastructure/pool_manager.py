@@ -1,5 +1,5 @@
 """
-Thread-aware database connection pool manager for Melting.io
+Thread-aware database connection pool manager for Melting
 Handles multiple event loops gracefully
 """
 import asyncio

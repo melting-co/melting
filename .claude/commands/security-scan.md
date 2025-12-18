@@ -30,7 +30,7 @@ pip-audit
 
 ## Custom Project Linters
 
-These enforce Melting.io-specific security patterns:
+These enforce Melting-specific security patterns:
 
 ```bash
 # SQL injection detection

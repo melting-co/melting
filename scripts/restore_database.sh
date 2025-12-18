@@ -1,5 +1,5 @@
 #!/bin/bash
-# Restore melting.io database from backup
+# Restore Melting database from backup
 # Usage: ./scripts/restore_database.sh <backup_file>
 
 set -e

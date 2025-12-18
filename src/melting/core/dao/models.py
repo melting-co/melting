@@ -1,5 +1,5 @@
 """
-Pydantic models for Melting.io
+Pydantic models for Melting
 These models provide type safety and automatic type conversion (e.g., UUID → str)
 """
 from datetime import datetime

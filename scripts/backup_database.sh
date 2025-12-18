@@ -1,5 +1,5 @@
 #!/bin/bash
-# Backup melting.io database
+# Backup Melting database
 # Usage: ./scripts/backup_database.sh [backup_name]
 
 set -e  # Exit on error

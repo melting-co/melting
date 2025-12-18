@@ -1,6 +1,6 @@
 # Database Migration
 
-Create and run database migrations for Melting.io.
+Create and run database migrations for Melting.
 
 ## Before You Start
 

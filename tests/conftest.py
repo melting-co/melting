@@ -1,5 +1,5 @@
 """
-Pytest fixtures for Melting.io tests
+Pytest fixtures for Melting tests
 Provides database, user, and HTTP client fixtures
 """
 import asyncio
