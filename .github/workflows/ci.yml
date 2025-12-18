@@ -3,8 +3,10 @@ name: CI/CD
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+  # Note: We don't run CI on push to main because:
+  # 1. PRs already run CI before merge
+  # 2. Cloud Build handles deployment directly (triggered by GitHub connection)
+  # This avoids running tests twice (on PR + on merge)
 
 concurrency:
   group: ci-${{ github.ref }}

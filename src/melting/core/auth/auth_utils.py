@@ -136,7 +136,8 @@ def is_account_locked(failed_attempts: int, locked_until: Optional[datetime]) ->
 def calculate_lockout_time() -> datetime:
     """Calculate when an account should be unlocked"""
     # Return naive datetime for PostgreSQL TIMESTAMP column (without timezone)
-    return datetime.now(timezone.utc) + timedelta(minutes=LOCKOUT_DURATION_MINUTES)
+    # Use utcnow() for naive UTC datetime compatible with asyncpg
+    return datetime.utcnow() + timedelta(minutes=LOCKOUT_DURATION_MINUTES)
 
 
 def generate_temporary_password() -> str:

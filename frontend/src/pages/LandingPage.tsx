@@ -2,9 +2,10 @@ import { Button } from '@/components/ui/button';
 
 interface LandingPageProps {
   onLoginClick: () => void;
+  onApplyClick: () => void;
 }
 
-export function LandingPage({ onLoginClick }: LandingPageProps) {
+export function LandingPage({ onLoginClick, onApplyClick }: LandingPageProps) {
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -28,8 +29,8 @@ export function LandingPage({ onLoginClick }: LandingPageProps) {
             <Button onClick={onLoginClick} size="lg">
               Log In
             </Button>
-            <Button variant="outline" size="lg" disabled>
-              Apply for Access (Coming Soon)
+            <Button variant="outline" size="lg" onClick={onApplyClick}>
+              Apply for Access
             </Button>
           </div>
         </div>
@@ -117,8 +118,8 @@ export function LandingPage({ onLoginClick }: LandingPageProps) {
             <Step number={2}>Tell us about your job search</Step>
             <Step number={3}>We'll review your application and reach out</Step>
           </div>
-          <Button variant="outline" size="lg" disabled>
-            Apply for Access (Coming Soon)
+          <Button variant="outline" size="lg" onClick={onApplyClick}>
+            Apply for Access
           </Button>
         </div>
       </section>
