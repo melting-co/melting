@@ -1,0 +1,73 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+.env
+.env.*
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Testing
+tests/
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Node (frontend has its own build stage)
+frontend/node_modules/
+frontend/.next/
+frontend/coverage/
+
+# Logs
+logs/
+*.log
+
+# Local development
+*.local
+.DS_Store
+
+# Documentation (not needed in production)
+docs/
+*.md
+!README.md
+
+# Plans and guides
+plans/
+guides/
+
+# Scripts not needed in container (keep migrations)
+scripts/*.sh
+scripts/*.py
+!scripts/create_database.sql
+!scripts/migrations/
+
+# CI/CD configs
+.github/
+.semgrep.yml
+cloudbuild.yaml
+
+# Misc
+*.bak
+*.tmp
+.claude/

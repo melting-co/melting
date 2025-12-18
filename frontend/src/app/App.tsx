@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { LandingPage } from '@/pages/LandingPage';
 import { LoginPage } from '@/pages/LoginPage';
+import { ApplicationPage } from '@/pages/ApplicationPage';
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 import { DashboardPage } from '@/pages/DashboardPage';
@@ -38,7 +39,7 @@ function saveNavState(state: NavState) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
-type AuthView = 'landing' | 'login' | 'forgot-password' | 'reset-password';
+type AuthView = 'landing' | 'login' | 'application' | 'forgot-password' | 'reset-password';
 
 function AppContent() {
   const { isAuthenticated, isAdmin, isLoading } = useAuth();
@@ -129,6 +130,9 @@ function AppContent() {
     if (authView === 'forgot-password') {
       return <ForgotPasswordPage onBackToLogin={goToLogin} />;
     }
+    if (authView === 'application') {
+      return <ApplicationPage onBackToLanding={() => setAuthView('landing')} />;
+    }
     if (authView === 'login') {
       return (
         <LoginPage
@@ -137,7 +141,12 @@ function AppContent() {
         />
       );
     }
-    return <LandingPage onLoginClick={() => setAuthView('login')} />;
+    return (
+      <LandingPage
+        onLoginClick={() => setAuthView('login')}
+        onApplyClick={() => setAuthView('application')}
+      />
+    );
   }
 
   // Render based on active tab
