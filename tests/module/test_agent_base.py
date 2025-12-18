@@ -174,7 +174,7 @@ async def test_execute_agent_node_appends_response():
 async def test_generate_welcome_message_sse_success():
     """Test welcome message SSE generation"""
     mock_response = MagicMock()
-    mock_response.content = "Welcome to melting.io!"
+    mock_response.content = "Welcome to Melting!"
 
     mock_llm = MagicMock()
     mock_llm.ainvoke = AsyncMock(return_value=mock_response)
@@ -203,7 +203,7 @@ async def test_generate_welcome_message_sse_success():
         assert len(complete_events) == 1
 
         # Verify final message content
-        assert final_events[0]["data"]["content"] == "Welcome to melting.io!"
+        assert final_events[0]["data"]["content"] == "Welcome to Melting!"
         assert final_events[0]["data"]["conversation_id"] == "conv-123"
 
         # Verify message was saved
@@ -374,7 +374,7 @@ async def test_execute_agent_node_skips_tracking_without_user():
 async def test_generate_welcome_message_tracks_usage():
     """Test that generate_welcome_message_sse tracks LLM token usage"""
     mock_response = MagicMock()
-    mock_response.content = "Welcome to melting.io!"
+    mock_response.content = "Welcome to Melting!"
     mock_response.usage_metadata = {
         'total_tokens': 180,
         'input_tokens': 150,

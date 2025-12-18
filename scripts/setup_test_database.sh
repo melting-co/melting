@@ -1,12 +1,12 @@
 #!/bin/bash
 
-# Setup Test Database Script for Melting.io
+# Setup Test Database Script for Melting
 # Creates and initializes the test database for running tests
 # Usage: ./scripts/setup_test_database.sh
 
 set -e  # Exit on error
 
-echo "=== Setting up Melting.io test database ==="
+echo "=== Setting up Melting test database ==="
 
 # Get the directory where this script is located
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Melting.io Test Runner
+# Melting Test Runner
 
 # Exit on error
 set -e
@@ -127,7 +127,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-print_info "🧪 Melting.io Test Runner\n"
+print_info "🧪 Melting Test Runner\n"
 
 # Load environment variables from .env
 if [ -f "$PROJECT_ROOT/.env" ]; then

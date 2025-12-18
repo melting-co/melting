@@ -18,7 +18,7 @@ class AshbyClient:
 
     def __init__(self):
         self.timeout = 30.0
-        self.user_agent = "Melting Job Aggregator (contact: support@melting.io)"
+        self.user_agent = "Melting Job Aggregator (contact: support@melting.live)"
 
         # Thread-safe rate limiting (1 second min delay between requests)
         self._rate_limiter = InMemoryRateLimiter(min_delay_seconds=1.0)

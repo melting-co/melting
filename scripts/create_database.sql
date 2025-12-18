@@ -1,4 +1,4 @@
--- Melting.io Database Schema
+-- Melting Database Schema
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --

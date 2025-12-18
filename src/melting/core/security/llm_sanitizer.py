@@ -1,5 +1,5 @@
 """
-LLM Input Sanitization for Melting.io
+LLM Input Sanitization for Melting
 
 Protects against prompt injection attacks at the agent entry point.
 All user messages are sanitized before reaching the LLM.

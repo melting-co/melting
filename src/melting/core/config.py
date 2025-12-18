@@ -1,5 +1,5 @@
 """
-Configuration validation for Melting.io
+Configuration validation for Melting
 
 Validates required environment variables at startup to fail fast
 if critical configuration is missing.

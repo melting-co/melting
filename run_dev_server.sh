@@ -34,7 +34,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-print_color $BLUE "🚀 Starting Melting.io Server..."
+print_color $BLUE "🚀 Starting Melting Server..."
 
 # Activate virtual environment if it exists
 if [ -d "venv" ]; then

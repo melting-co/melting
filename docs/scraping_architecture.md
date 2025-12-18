@@ -1,6 +1,6 @@
 # Scraping Architecture Documentation
 
-> **Complete guide to Melting.io's job scraping system**
+> **Complete guide to Melting's job scraping system**
 
 ---
 
@@ -21,7 +21,7 @@
 
 ## Overview
 
-Melting.io's scraping system fetches job listings from multiple sources:
+Melting's scraping system fetches job listings from multiple sources:
 
 ### Supported Sources
 

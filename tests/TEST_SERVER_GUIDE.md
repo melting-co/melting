@@ -2,7 +2,7 @@
 
 ## Overview
 
-Melting.io uses **separate servers** for development and testing to prevent conflicts and ensure test isolation.
+Melting uses **separate servers** for development and testing to prevent conflicts and ensure test isolation.
 
 ### Server Configuration
 

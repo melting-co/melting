@@ -1,4 +1,4 @@
--- Initial schema for Melting.io
+-- Initial schema for Melting
 -- Version: v0.1.0
 
 -- Schema version tracking table

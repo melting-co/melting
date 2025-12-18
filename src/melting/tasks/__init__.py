@@ -1,1 +1,1 @@
-"""Melting.io Background Tasks"""
+"""Melting Background Tasks"""

@@ -1,3 +1,3 @@
 """
-Melting.io Test Suite
+Melting Test Suite
 """

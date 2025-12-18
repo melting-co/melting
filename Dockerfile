@@ -1,4 +1,4 @@
-# Melting.io Production Dockerfile
+# Melting Production Dockerfile
 # Multi-stage build: Frontend -> Python App
 
 # =============================================================================

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Count lines of code in the Melting.io codebase.
+Count lines of code in the Melting codebase.
 
 Excludes:
 - Virtual environment (venv/)
@@ -21,7 +21,7 @@ from typing import Dict, List, Tuple
 
 
 class LOCCounter:
-    """Lines of code counter for Melting.io codebase."""
+    """Lines of code counter for Melting codebase."""
 
     # File extensions to count
     EXTENSIONS = {
@@ -102,7 +102,7 @@ class LOCCounter:
     def print_results(self, results: Dict[str, List[Tuple[Path, int]]]):
         """Print formatted results."""
         print("=" * 80)
-        print("MELTING.IO - LINES OF CODE REPORT")
+        print("MELTING - LINES OF CODE REPORT")
         print("=" * 80)
         print()
 

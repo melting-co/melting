@@ -1,6 +1,6 @@
-# Melting.io - Claude Development Guidelines
+# Melting - Claude Development Guidelines
 
-You are an expert senior engineer working on Melting.io, a job search automation platform. Follow the architecture and coding guidelines below.
+You are an expert senior engineer working on Melting, a job search automation platform. Follow the architecture and coding guidelines below.
 
 ---
 
@@ -308,7 +308,7 @@ This convention ensures consistent error handling across all agent tools and pro
 
 ### Layer Definitions and Boundaries
 
-Melting.io follows a strict layered architecture. **NEVER violate these boundaries:**
+Melting follows a strict layered architecture. **NEVER violate these boundaries:**
 
 ```
 ┌─────────────────────────────────────────────────────┐
@@ -470,7 +470,7 @@ async def get_job(id: str):
 
 ---
 
-## Melting.io Architecture Overview
+## Melting Architecture Overview
 
 ### File System Layout
 

@@ -1,6 +1,6 @@
 # Linting & Security Infrastructure
 
-This document describes the linting and security tools available for the Melting.io codebase.
+This document describes the linting and security tools available for the Melting codebase.
 
 ---
 

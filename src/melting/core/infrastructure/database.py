@@ -1,5 +1,5 @@
 """
-Thread-aware database connection management for Melting.io.
+Thread-aware database connection management for Melting.
 PostgreSQL only - no multi-database abstraction needed.
 
 Uses ThreadAwarePoolManager to handle multiple event loops gracefully.

@@ -1,6 +1,6 @@
 # Test Runner
 
-Run the test suite for Melting.io.
+Run the test suite for Melting.
 
 ## Setup
 

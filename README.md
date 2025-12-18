@@ -1,4 +1,4 @@
-# Melting.io
+# Melting
 
 AI-powered job search automation platform. Scrapes jobs from company career pages, discovers hiring managers via Apollo.io, and helps generate personalized outreach.
 

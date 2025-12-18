@@ -1,6 +1,6 @@
-# Melting.io GCP Deployment Documentation
+# Melting GCP Deployment Documentation
 
-This document covers the complete GCP deployment setup for Melting.io, completed on December 17, 2025.
+This document covers the complete GCP deployment setup for Melting, completed on December 17, 2025.
 
 ## Architecture Overview
 
@@ -34,7 +34,7 @@ This document covers the complete GCP deployment setup for Melting.io, completed
 │  ┌──────────────────────────────────────────────────────────────┐   │
 │  │                       Cloud Run                               │   │
 │  │  ┌──────────────────────────────────────────────────────┐    │   │
-│  │  │  Melting.io Container                                 │    │   │
+│  │  │  Melting Container                                     │    │   │
 │  │  │  - FastAPI backend (port 8080)                        │    │   │
 │  │  │  - React frontend (static files)                      │    │   │
 │  │  │  - APScheduler (background jobs)                      │    │   │

@@ -1,5 +1,5 @@
 """
-Frontend static file serving for Melting.io
+Frontend static file serving for Melting
 Serves the built React app from ./frontend/build
 """
 

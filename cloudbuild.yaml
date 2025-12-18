@@ -1,4 +1,4 @@
-# Cloud Build configuration for Melting.io
+# Cloud Build configuration for Melting
 # Triggered on push to main branch
 #
 # Required substitutions (set in Cloud Build trigger):

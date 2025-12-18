@@ -1,4 +1,4 @@
-# Melting.io Testing Guide
+# Melting Testing Guide
 
 ## Quick Reference
 

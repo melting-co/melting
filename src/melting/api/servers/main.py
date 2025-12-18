@@ -1,5 +1,5 @@
 """
-Melting.io FastAPI Server
+Melting FastAPI Server
 Main application entry point
 """
 import faulthandler
@@ -66,7 +66,7 @@ async def lifespan(app: FastAPI):
     """
     # Startup
     app_logger.info("=" * 80)
-    app_logger.info("🚀 Starting Melting.io server...")
+    app_logger.info("🚀 Starting Melting server...")
     app_logger.info("=" * 80)
 
     try:
@@ -102,7 +102,7 @@ async def lifespan(app: FastAPI):
     finally:
         # Shutdown
         app_logger.info("=" * 80)
-        app_logger.info("👋 Shutting down Melting.io server...")
+        app_logger.info("👋 Shutting down Melting server...")
         app_logger.info("=" * 80)
 
         # Stop task scheduler
@@ -125,7 +125,7 @@ is_development = os.getenv("ENVIRONMENT", "development").lower() == "development
 
 # Create FastAPI app
 app = FastAPI(
-    title="Melting.io API",
+    title="Melting API",
     description="AI-powered job search automation platform for software engineers",
     version="0.1.0",
     lifespan=lifespan,
@@ -377,7 +377,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 async def api_root():
     """API root endpoint - welcome message"""
     return {
-        "message": "Welcome to Melting.io API",
+        "message": "Welcome to Melting API",
         "version": "0.1.0",
         "docs": "/docs",
         "health": "/health"
