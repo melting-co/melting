@@ -22,3 +22,5 @@ tessl.json
 .mypy_cache/
 .playwright-mcp/
 frontend/build/
+scripts/gcp-setup.sh
+scripts/migrate-data-to-prod.sh

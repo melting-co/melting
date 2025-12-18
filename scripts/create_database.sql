@@ -151,6 +151,7 @@ CREATE TABLE companies (
 
     -- Logo
     logo_url TEXT,
+    logo_s3_key TEXT,
 
     -- Company details
     description TEXT,

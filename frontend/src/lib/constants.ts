@@ -1,4 +1,7 @@
 export const API_ENDPOINTS = {
+  APPLICATIONS: {
+    SUBMIT: '/api/applications/submit',
+  },
   AUTH: {
     LOGIN: '/api/auth/login',
     LOGOUT: '/api/auth/logout',
