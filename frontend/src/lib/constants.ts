@@ -1,6 +1,12 @@
 export const API_ENDPOINTS = {
   APPLICATIONS: {
     SUBMIT: '/api/applications/submit',
+    LIST: '/api/applications',
+    GET: (id: string) => `/api/applications/${id}`,
+    UPDATE: (id: string) => `/api/applications/${id}`,
+    APPROVE: (id: string) => `/api/applications/${id}/approve`,
+    WAITLIST: (id: string) => `/api/applications/${id}/waitlist`,
+    RESEND_INVITE: (id: string) => `/api/applications/${id}/resend-invite`,
   },
   AUTH: {
     LOGIN: '/api/auth/login',
