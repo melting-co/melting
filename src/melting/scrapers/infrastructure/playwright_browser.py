@@ -83,9 +83,16 @@ class PlaywrightBrowser:
         browser_type = getattr(self._playwright, self.browser_type)
 
         # Launch browser with timeout
+        # Chrome args required for running in containerized environments (Cloud Run, Docker)
         self._browser = await browser_type.launch(
             headless=self.headless,
-            timeout=self.browser_timeout_ms
+            timeout=self.browser_timeout_ms,
+            args=[
+                "--no-sandbox",  # Required for non-root user in containers
+                "--disable-dev-shm-usage",  # Use /tmp instead of /dev/shm (limited in Docker)
+                "--disable-gpu",  # No GPU in Cloud Run
+                "--single-process",  # Reduce memory/startup overhead
+            ]
         )
 
         logger.info(f"Browser launched: {self._browser.version}")
