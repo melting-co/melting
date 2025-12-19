@@ -23,4 +23,5 @@ tessl.json
 .playwright-mcp/
 frontend/build/
 scripts/gcp-setup.sh
-scripts/migrate-data-to-prod.sh
+scripts/migrate-data-to-prod.shnode_modules/
+*.tsbuildinfo
