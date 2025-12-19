@@ -35,7 +35,7 @@ class PlaywrightBrowser:
         self,
         headless: bool = True,
         browser_type: str = "chromium",  # 'chromium', 'firefox', 'webkit'
-        browser_timeout_ms: int = 30000,
+        browser_timeout_ms: int = 120000,  # 2 min for Cloud Run cold starts
         page_timeout_ms: int = 30000,
         navigation_timeout_ms: int = 60000,
         rate_limit_seconds: float = 1.0,
