@@ -85,7 +85,7 @@ async def get_company(
             "enriched_at": c.get("enriched_at"),
             "is_tracked": c["is_tracked"],
             "tracking_status": c.get("tracking_status"),
-            "last_contact_date": c.get("last_contact_date").isoformat() if isinstance(c.get("last_contact_date"), datetime) else c.get("last_contact_date"),
+            "last_activity_date": c.get("last_activity_date").isoformat() if isinstance(c.get("last_activity_date"), datetime) else c.get("last_activity_date"),
             "followup_count": c.get("followup_count"),
         }
         for c in contacts_list
