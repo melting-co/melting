@@ -21,14 +21,14 @@ router = APIRouter(prefix="/api/contacts", tags=["contacts"])
 class TrackContactRequest(BaseModel):
     status: Optional[str] = "researching"
     notes: Optional[str] = None
-    last_contact_date: Optional[datetime] = None
+    last_activity_date: Optional[datetime] = None
     next_followup_date: Optional[datetime] = None
 
 
 class UpdateContactTrackingRequest(BaseModel):
     status: Optional[str] = None
     notes: Optional[str] = None
-    last_contact_date: Optional[datetime] = None
+    last_activity_date: Optional[datetime] = None
     next_followup_date: Optional[datetime] = None
 
 
