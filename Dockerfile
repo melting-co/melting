@@ -19,9 +19,9 @@ COPY frontend/ ./
 RUN npm run build
 
 # =============================================================================
-# Stage 2: Python Runtime
+# Stage 2: Python Runtime (Official Playwright image with all browser deps)
 # =============================================================================
-FROM python:3.12-slim
+FROM mcr.microsoft.com/playwright/python:v1.49.1-noble
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -36,47 +36,26 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DB_POOL_MIN_SIZE=1 \
     DB_POOL_MAX_SIZE=5 \
     MELTING_THREAD_POOL_SIZE=4 \
-    # Playwright browser path (shared between root install and appuser runtime)
-    PLAYWRIGHT_BROWSERS_PATH=/app/.playwright
+    # Playwright browsers are pre-installed in the official image
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 WORKDIR /app
 
-# Install system dependencies
+# Install additional system dependencies not in Playwright image
 # - libpq-dev: PostgreSQL client libraries
 # - libxml2/libxslt: Required by lxml (web scraping)
-# - Playwright dependencies for headless browser
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     libxml2-dev \
     libxslt1-dev \
-    # Playwright dependencies
-    libnss3 \
-    libnspr4 \
-    libatk1.0-0 \
-    libatk-bridge2.0-0 \
-    libcups2 \
-    libdrm2 \
-    libdbus-1-3 \
-    libxkbcommon0 \
-    libxcomposite1 \
-    libxdamage1 \
-    libxfixes3 \
-    libxrandr2 \
-    libgbm1 \
-    libasound2 \
-    libpango-1.0-0 \
-    libcairo2 \
-    # Cleanup
     && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements first for better caching
 COPY requirements.txt pyproject.toml ./
 
 # Install Python dependencies
+# Note: Playwright browsers are already installed in the base image
 RUN pip install --no-cache-dir -r requirements.txt
-
-# Install Playwright browsers (Chromium only for smaller image)
-RUN playwright install chromium --with-deps
 
 # Copy application source
 COPY src/ ./src/
@@ -90,8 +69,9 @@ COPY --from=frontend-builder /app/frontend/build ./frontend/build
 RUN mkdir -p /app/logs
 
 # Create non-root user for security
+# Grant access to /ms-playwright where browsers are pre-installed
 RUN useradd --create-home --shell /bin/bash appuser && \
-    chown -R appuser:appuser /app /app/.playwright
+    chown -R appuser:appuser /app /ms-playwright
 USER appuser
 
 # Health check endpoint
