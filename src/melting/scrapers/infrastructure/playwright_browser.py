@@ -1,4 +1,5 @@
 import asyncio
+import os
 import time
 from typing import Dict, List, Optional
 
@@ -12,6 +13,10 @@ from playwright.async_api import (
 
 from melting.core.exceptions import SystemOperationException
 from melting.core.infrastructure.logging import app_logger as logger
+
+# Browserless.io configuration
+BROWSERLESS_TOKEN = os.getenv("BROWSERLESS_TOKEN")
+BROWSERLESS_ENDPOINT = os.getenv("BROWSERLESS_ENDPOINT", "wss://production-sfo.browserless.io")
 
 
 class PlaywrightBrowser:
