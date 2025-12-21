@@ -1,10 +1,14 @@
+"""
+Pagination helpers for web scraping.
+"""
+
 from typing import Any, Dict, List
 
 from playwright.async_api import Page, TimeoutError
 
-from melting.core.exceptions import SystemOperationException
-from melting.core.infrastructure.logging import app_logger as logger
-from melting.scrapers.infrastructure.page_extractor import extract_page_content
+from core.exceptions import ScraperException
+from core.logging import logger
+from scrapers.infrastructure.page_extractor import extract_page_content
 
 
 async def paginate_with_button(
@@ -54,7 +58,7 @@ async def paginate_with_button(
             logger.debug(f"Button disappeared after {i} clicks")
             break
         except Exception as e:
-            raise SystemOperationException(f"Pagination failed at page {i + 1}", e)
+            raise ScraperException(f"Pagination failed at page {i + 1}", e)
 
     logger.info(f"Loaded {pages_loaded} pages total")
     return pages_loaded
@@ -101,7 +105,7 @@ async def paginate_with_urls(
                     break
 
         except Exception as e:
-            raise SystemOperationException(f"Failed to load page {page_num}", e)
+            raise ScraperException(f"Failed to load page {page_num}", e)
 
     logger.info(f"Loaded {pages_loaded} pages")
     return pages_loaded
@@ -191,7 +195,7 @@ async def paginate_with_next_button(
             logger.info(f"Loaded page {pages_loaded}")
 
         except Exception as e:
-            raise SystemOperationException("Pagination failed", e)
+            raise ScraperException("Pagination failed", e)
 
     logger.info(f"Loaded {pages_loaded} pages total")
     return pages_loaded
@@ -245,7 +249,6 @@ async def apply_best_effort_pagination(page: Page, max_iterations: int = 10) -> 
         try:
             is_visible = await button.is_visible(timeout=1000)
         except TimeoutError:
-            # Selector not found within timeout, try next selector
             logger.debug(f"Selector not found: {selector}")
             continue
 
@@ -258,7 +261,6 @@ async def apply_best_effort_pagination(page: Page, max_iterations: int = 10) -> 
                 except TimeoutError:
                     break
                 await button.click()
-                # Wait for content to load after click
                 await page.wait_for_timeout(2000)
                 logger.debug(f"Load more click {iteration + 1} complete")
             logger.debug("Load more pagination complete")
@@ -309,7 +311,7 @@ async def paginate_and_collect_pages(
         # Has infinite scroll - continue scrolling
         logger.info("Detected infinite scroll, collecting pages...")
 
-        for i in range(max_pages - 1):  # -1 because we already have the first page
+        for i in range(max_pages - 1):
             prev_height = await page.evaluate('document.body.scrollHeight')
             await page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
             await page.wait_for_timeout(2000)
@@ -352,7 +354,7 @@ async def paginate_and_collect_pages(
         if is_visible:
             logger.info(f"Detected load more button ({selector}), collecting pages...")
 
-            for i in range(max_pages - 1):  # -1 because we already have the first page
+            for i in range(max_pages - 1):
                 try:
                     if not await button.is_visible(timeout=1000):
                         logger.info(f"Button disappeared after {i + 1} clicks. Total pages: {len(pages)}")
@@ -396,7 +398,7 @@ async def paginate_and_collect_pages(
         if is_visible and not is_disabled:
             logger.info(f"Detected next button ({selector}), collecting pages...")
 
-            for i in range(max_pages - 1):  # -1 because we already have the first page
+            for i in range(max_pages - 1):
                 try:
                     is_visible = await button.is_visible(timeout=1000)
                     is_disabled = await button.is_disabled(timeout=1000)
@@ -409,7 +411,6 @@ async def paginate_and_collect_pages(
                     break
 
                 await button.click()
-                # Use timeout instead of networkidle - SPAs often have continuous network activity
                 await page.wait_for_timeout(2000)
 
                 # Extract content after navigation

@@ -1046,7 +1046,7 @@ class CompanyManager:
         self, company_id: str, company: Dict[str, Any]
     ) -> Dict[str, Any]:
         """
-        Scrape a company's career page using the Playwright-based scraper.
+        Scrape a company's career page via the scraper microservice.
 
         Args:
             company_id: Company UUID
@@ -1055,11 +1055,11 @@ class CompanyManager:
         Returns:
             Dict with jobs_found count and career_page_url
         """
-        from melting.scrapers.career_page import career_page_scraper
+        from melting.connectors.scraper_client import scraper_client
 
         company_name = company["name"]
 
-        result = await career_page_scraper.scrape_company(
+        result = await scraper_client.scrape_career(
             domain=company.get("domain"),
             company_name=company_name,
             career_page_url=company.get("career_page_url"),
@@ -1073,14 +1073,14 @@ class CompanyManager:
 
         return {
             "jobs_found": processing_result["jobs_found"],
-            "career_page_url": result.career_page_url,
+            "career_page_url": result["career_page_url"],
         }
 
     async def _process_career_scrape_result(
         self,
         company_id: str,
         company_name: str,
-        result: Any,  # CareerScrapeResult
+        result: Dict[str, Any],
     ) -> Dict[str, Any]:
         """
         Process scraped jobs - validation, persistence.
@@ -1088,7 +1088,7 @@ class CompanyManager:
         Args:
             company_id: Company ID
             company_name: Company name (for logging)
-            result: CareerScrapeResult from scraper
+            result: Dict from scraper service with jobs list
 
         Returns:
             Dict with jobs_found count
@@ -1097,17 +1097,17 @@ class CompanyManager:
         from melting.core.dao.jobs_dao import jobs_dao
 
         # Step 1: Validate jobs
-        valid_jobs = [job for job in result.jobs if self._is_valid_extracted_job(job)]
+        valid_jobs = [job for job in result["jobs"] if self._is_valid_extracted_job(job)]
 
         # Step 2: Persist via DAO
         if valid_jobs:
             jobs_data = [
                 {
                     "company_id": company_id,
-                    "title": job.title,
-                    "application_url": job.application_url,
-                    "location": job.location,
-                    "employment_type": job.employment_type,
+                    "title": job["title"],
+                    "application_url": job["application_url"],
+                    "location": job.get("location"),
+                    "employment_type": job.get("employment_type"),
                     "scraper_source": "career_page",
                 }
                 for job in valid_jobs
@@ -1141,7 +1141,7 @@ class CompanyManager:
         await companies_dao.update(
             company_id,
             {
-                "career_page_url": result.career_page_url,
+                "career_page_url": result["career_page_url"],
                 "job_scrape_status": scrape_status,
                 "last_job_scrape_at": datetime.now(timezone.utc),
             },
@@ -1151,18 +1151,20 @@ class CompanyManager:
 
         return {"jobs_found": len(valid_jobs)}
 
-    def _is_valid_extracted_job(self, job: Any) -> bool:
+    def _is_valid_extracted_job(self, job: Dict[str, Any]) -> bool:
         """Validate an extracted job has required fields."""
         from urllib.parse import urlparse
 
-        if not job.title or not job.title.strip():
+        title = job.get("title")
+        if not title or not title.strip():
             return False
 
-        if not job.application_url:
+        application_url = job.get("application_url")
+        if not application_url:
             return False
 
         try:
-            parsed = urlparse(job.application_url)
+            parsed = urlparse(application_url)
             if parsed.scheme not in ("http", "https"):
                 return False
             if not parsed.netloc:

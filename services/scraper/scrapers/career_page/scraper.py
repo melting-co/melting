@@ -4,12 +4,12 @@ from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple, Union
 
 from playwright.async_api import Page
 
-from melting.core.infrastructure.logging import app_logger
-from melting.scrapers.career_page.models import CareerScrapeResult, ExtractedJob
-from melting.scrapers.infrastructure.pagination_helpers import (
+from core.logging import logger
+from scrapers.career_page.models import CareerScrapeResult, ExtractedJob
+from scrapers.infrastructure.pagination_helpers import (
     paginate_and_collect_pages,
 )
-from melting.scrapers.infrastructure.playwright_browser import PlaywrightBrowser
+from scrapers.infrastructure.playwright_browser import PlaywrightBrowser
 
 
 class CareerPageScraper:
@@ -17,7 +17,7 @@ class CareerPageScraper:
     Scrapes a company's career page for job listings.
 
     ONLY handles scraping - no business logic, no persistence.
-    Returns CareerScrapeResult for the manager to process.
+    Returns CareerScrapeResult for the caller to process.
 
     Two entry points:
     - scrape_company(): Single company, creates its own browser
@@ -43,8 +43,7 @@ class CareerPageScraper:
         """
         Scrape a single company's career page.
 
-        Creates its own browser instance. Use for single-company operations
-        like admin manual trigger.
+        Creates its own browser instance. Use for single-company operations.
 
         Args:
             domain: Company domain (for homepage fallback)
@@ -65,7 +64,7 @@ class CareerPageScraper:
         Scrape multiple companies, sharing one browser for efficiency.
 
         Yields results as they complete, allowing the caller to process
-        each result immediately (update status, persist jobs, etc.).
+        each result immediately.
 
         Args:
             companies: List of company dicts with 'id', 'name', 'domain', 'career_page_url'
@@ -112,10 +111,10 @@ class CareerPageScraper:
         try:
             # Step 1: Find career page if not provided
             if not career_page_url:
-                app_logger.info(f"[CareerPageScraper] {company_name}: No career_page_url provided, searching...")
+                logger.info(f"[CareerPageScraper] {company_name}: No career_page_url provided, searching...")
                 career_page_url = await self._find_career_page(page, domain, browser)
 
-            app_logger.info(f"[CareerPageScraper] {company_name}: Using career page URL: {career_page_url}")
+            logger.info(f"[CareerPageScraper] {company_name}: Using career page URL: {career_page_url}")
 
             # Step 2: Navigate to career page
             await browser.navigate_with_rate_limit(page, career_page_url)
@@ -128,25 +127,25 @@ class CareerPageScraper:
 
                 if not is_job_board:
                     # It's a regular link - navigate and check for iframe there
-                    app_logger.info(f"[CareerPageScraper] {company_name}: Found job listings link, navigating to: {job_listings_url}")
+                    logger.info(f"[CareerPageScraper] {company_name}: Found job listings link, navigating to: {job_listings_url}")
                     await browser.navigate_with_rate_limit(page, job_listings_url)
                     career_page_url = job_listings_url
 
-                    # Step 3b: Check for iframe on the new page (common pattern: /careers -> /jobs -> iframe)
+                    # Step 3b: Check for iframe on the new page
                     iframe_url = await self._find_job_board_iframe(page, company_name)
                     if iframe_url:
-                        app_logger.info(f"[CareerPageScraper] {company_name}: Found job board iframe on job listings page, navigating to: {iframe_url}")
+                        logger.info(f"[CareerPageScraper] {company_name}: Found job board iframe on job listings page, navigating to: {iframe_url}")
                         await browser.navigate_with_rate_limit(page, iframe_url)
                         career_page_url = iframe_url
                 else:
                     # It's already a job board URL (from iframe detection)
-                    app_logger.info(f"[CareerPageScraper] {company_name}: Found job board URL, navigating to: {job_listings_url}")
+                    logger.info(f"[CareerPageScraper] {company_name}: Found job board URL, navigating to: {job_listings_url}")
                     await browser.navigate_with_rate_limit(page, job_listings_url)
                     career_page_url = job_listings_url
 
             # Step 4: Collect all pages via pagination
             pages = await paginate_and_collect_pages(page, max_pages=20)
-            app_logger.info(f"[CareerPageScraper] {company_name}: Collected {len(pages)} pages")
+            logger.info(f"[CareerPageScraper] {company_name}: Collected {len(pages)} pages")
 
             # Step 5: Extract jobs in batches
             jobs = await self._extract_jobs_in_batches(
@@ -178,8 +177,7 @@ class CareerPageScraper:
         Extract jobs from multiple pages by processing them in batches.
 
         Chunks pages into groups, combines each group into a single payload,
-        and sends to LLM for extraction. This reduces API calls while maintaining
-        accuracy.
+        and sends to LLM for extraction.
 
         Args:
             pages: List of page content dicts from paginate_and_collect_pages()
@@ -196,7 +194,7 @@ class CareerPageScraper:
         chunks = [pages[i:i + chunk_size] for i in range(0, len(pages), chunk_size)]
         total_chunks = len(chunks)
 
-        app_logger.info(f"[CareerPageScraper] {company_name}: Processing {len(pages)} pages in {total_chunks} batches")
+        logger.info(f"[CareerPageScraper] {company_name}: Processing {len(pages)} pages in {total_chunks} batches")
 
         for chunk_idx, chunk in enumerate(chunks, start=1):
             # Calculate page range for logging
@@ -207,7 +205,8 @@ class CareerPageScraper:
             combined_text = "\n\n".join(page_data["text"] for page_data in chunk)
             combined_links = []
             for page_data in chunk:
-                combined_links.extend(page_data.get("links", []))  # noqa: ignore principle linter - links may not exist on all pages
+                # "links" is always present when extract_page_content() is called with include_links=True
+                combined_links.extend(page_data["links"])
 
             combined_content = {
                 "url": career_page_url,
@@ -215,13 +214,13 @@ class CareerPageScraper:
                 "links": combined_links
             }
 
-            app_logger.info(
+            logger.info(
                 f"[CareerPageScraper] {company_name}: Extracting jobs from batch {chunk_idx}/{total_chunks} "
                 f"(pages {start_page}-{end_page})"
             )
 
-            # Call LLM for extraction (late import to avoid circular dependency)
-            from melting.scrapers.career_page.llm_extractor import (
+            # Call LLM for extraction
+            from scrapers.career_page.llm_extractor import (
                 extract_jobs_from_page_content,
             )
 
@@ -231,10 +230,10 @@ class CareerPageScraper:
                 company_name=company_name
             )
 
-            app_logger.info(f"[CareerPageScraper] {company_name}: Batch {chunk_idx}/{total_chunks} extracted {len(jobs)} jobs")
+            logger.info(f"[CareerPageScraper] {company_name}: Batch {chunk_idx}/{total_chunks} extracted {len(jobs)} jobs")
             all_jobs.extend(jobs)
 
-        app_logger.info(f"[CareerPageScraper] {company_name}: Total jobs extracted: {len(all_jobs)}")
+        logger.info(f"[CareerPageScraper] {company_name}: Total jobs extracted: {len(all_jobs)}")
         return all_jobs
 
     async def _find_career_page(
@@ -257,12 +256,12 @@ class CareerPageScraper:
             ValueError: If no careers page found
         """
         homepage_url = f"https://{domain}"
-        app_logger.info(f"[CareerPageScraper] Searching for career page from: {homepage_url}")
+        logger.info(f"[CareerPageScraper] Searching for career page from: {homepage_url}")
 
         await browser.navigate_with_rate_limit(page, homepage_url)
         links = await page.eval_on_selector_all("a[href]", "els => els.map(e => e.href)")
 
-        app_logger.info(f"[CareerPageScraper] Found {len(links)} links on homepage")
+        logger.info(f"[CareerPageScraper] Found {len(links)} links on homepage")
 
         # Score links by career-related keywords
         scored = [(url, sum(kw in url.lower() for kw in self.CAREER_KEYWORDS)) for url in links]
@@ -271,16 +270,16 @@ class CareerPageScraper:
         top_links = sorted(scored, key=lambda x: x[1], reverse=True)[:10]
         for url, score in top_links:
             if score > 0:
-                app_logger.debug(f"[CareerPageScraper] Link score={score}: {url}")
+                logger.debug(f"[CareerPageScraper] Link score={score}: {url}")
 
         best = max(scored, key=lambda x: x[1], default=(None, 0))
 
         if best[0] and best[1] > 0:
-            app_logger.info(f"[CareerPageScraper] Best career link (score={best[1]}): {best[0]}")
+            logger.info(f"[CareerPageScraper] Best career link (score={best[1]}): {best[0]}")
             return best[0]
 
         # No careers link found on homepage - try common fallback patterns
-        app_logger.info("[CareerPageScraper] No careers link found on homepage, trying common URL patterns")
+        logger.info("[CareerPageScraper] No careers link found on homepage, trying common URL patterns")
         fallback_patterns = [
             f"https://careers.{domain}",
             f"https://{domain}/careers",
@@ -293,25 +292,24 @@ class CareerPageScraper:
 
         for fallback_url in fallback_patterns:
             try:
-                app_logger.info(f"[CareerPageScraper] Trying fallback URL: {fallback_url}")
+                logger.info(f"[CareerPageScraper] Trying fallback URL: {fallback_url}")
                 response = await page.goto(fallback_url, wait_until="load", timeout=15000)
 
-                # Check if page loaded successfully (not 404) - handle redirects
+                # Check if page loaded successfully (not 404)
                 if response and 200 <= response.status < 400:
-                    # Wait for JS to execute (many career pages are React/Vue/etc.)
+                    # Wait for JS to execute
                     await page.wait_for_timeout(2000)
 
                     # Verify it's actually a careers page by checking page content
                     page_text = await page.evaluate("() => document.body.innerText.toLowerCase()")
                     if any(kw in page_text for kw in ["career", "job", "opening", "position", "hiring"]):
-                        # Use the final URL (after any redirects)
                         final_url = page.url
-                        app_logger.info(f"[CareerPageScraper] Found careers page at: {final_url}")
+                        logger.info(f"[CareerPageScraper] Found careers page at: {final_url}")
                         return final_url
                     else:
-                        app_logger.info(f"[CareerPageScraper] {fallback_url} loaded but doesn't appear to be a careers page (text length: {len(page_text)}, sample: {page_text[:200]})")
+                        logger.info(f"[CareerPageScraper] {fallback_url} loaded but doesn't appear to be a careers page")
             except Exception as e:
-                app_logger.info(f"[CareerPageScraper] Fallback URL {fallback_url} failed: {str(e)}")
+                logger.info(f"[CareerPageScraper] Fallback URL {fallback_url} failed: {str(e)}")
                 continue
 
         raise ValueError(f"No careers page found for {domain}")
@@ -319,9 +317,6 @@ class CareerPageScraper:
     async def _find_job_listings_link(self, page: Page, company_name: str) -> Optional[str]:
         """
         Look for a "See Open Roles" or similar link on the careers landing page.
-
-        Many companies have a careers landing page with company culture info,
-        and a separate page with actual job listings. This method finds that link.
 
         Also checks for embedded job board iframes (Greenhouse, Lever, etc.)
 
@@ -332,7 +327,7 @@ class CareerPageScraper:
         Returns:
             URL to job listings page, or None if not found
         """
-        # First, check for job board iframes (Greenhouse, Lever, etc.)
+        # First, check for job board iframes
         iframe_url = await self._find_job_board_iframe(page, company_name)
         if iframe_url:
             return iframe_url
@@ -343,13 +338,14 @@ class CareerPageScraper:
             "els => els.map(e => ({ href: e.href, text: (e.innerText || '').trim().toLowerCase() }))"
         )
 
-        app_logger.debug(f"[CareerPageScraper] {company_name}: Checking {len(links_data)} links for job listings")
+        logger.debug(f"[CareerPageScraper] {company_name}: Checking {len(links_data)} links for job listings")
 
         # Score each link by job listing keywords
         scored_links = []
         for link in links_data:
-            href = link.get("href", "")  # noqa: ignore principle linter - external scraped data
-            text = link.get("text", "")  # noqa: ignore principle linter - external scraped data
+            # href and text are always present - defined in the JS evaluation above
+            href = link["href"]
+            text = link["text"]
 
             # Skip empty or javascript links
             if not href or href.startswith("javascript:") or href == "#":
@@ -360,15 +356,15 @@ class CareerPageScraper:
 
             if score > 0:
                 scored_links.append((href, text, score))
-                app_logger.debug(f"[CareerPageScraper] {company_name}: Job link candidate (score={score}): '{text}' -> {href}")
+                logger.debug(f"[CareerPageScraper] {company_name}: Job link candidate (score={score}): '{text}' -> {href}")
 
         if not scored_links:
-            app_logger.debug(f"[CareerPageScraper] {company_name}: No job listings link found on careers page")
+            logger.debug(f"[CareerPageScraper] {company_name}: No job listings link found on careers page")
             return None
 
         # Return the highest scoring link
         best = max(scored_links, key=lambda x: x[2])
-        app_logger.info(f"[CareerPageScraper] {company_name}: Best job listings link (score={best[2]}): '{best[1]}' -> {best[0]}")
+        logger.info(f"[CareerPageScraper] {company_name}: Best job listings link (score={best[2]}): '{best[1]}' -> {best[0]}")
         return best[0]
 
     async def _find_job_board_iframe(self, page: Page, company_name: str) -> Optional[str]:
@@ -392,11 +388,11 @@ class CareerPageScraper:
 
             for pattern in JOB_BOARD_PATTERNS:
                 if pattern in iframe_src.lower():
-                    app_logger.info(f"[CareerPageScraper] {company_name}: Found job board iframe: {iframe_src}")
+                    logger.info(f"[CareerPageScraper] {company_name}: Found job board iframe: {iframe_src}")
                     return iframe_src
 
         return None
 
 
-# Singleton instance - use this instead of creating new instances
+# Singleton instance
 career_page_scraper = CareerPageScraper()

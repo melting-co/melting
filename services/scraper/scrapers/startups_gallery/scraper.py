@@ -4,6 +4,9 @@ Startups Gallery Scraper
 Scrapes startups.gallery for:
 - News page: Funding announcements with direct company profile links
 - Jobs page: Job postings with company names (requires slug matching)
+
+NOTE: This is a STATELESS scraper. It receives cutoff_time as a parameter
+and returns items. The caller (Cloud Run) handles persistence.
 """
 
 import asyncio
@@ -13,12 +16,11 @@ from typing import Any, Dict, List, Optional
 
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
-from melting.core.dao.scraping_dao import scraping_dao
-from melting.core.infrastructure.logging import app_logger
-from melting.scrapers.infrastructure.page_extractor import extract_page_content
-from melting.scrapers.infrastructure.pagination_helpers import paginate_with_button
-from melting.scrapers.infrastructure.playwright_browser import PlaywrightBrowser
-from melting.scrapers.startups_gallery.utils import (
+from core.logging import logger
+from scrapers.infrastructure.page_extractor import extract_page_content
+from scrapers.infrastructure.pagination_helpers import paginate_with_button
+from scrapers.infrastructure.playwright_browser import PlaywrightBrowser
+from scrapers.startups_gallery.utils import (
     extract_company_name_from_job_text,
     find_company_profile,
     get_company_domain_from_profile,
@@ -34,6 +36,9 @@ class StartupsGalleryScraper:
     Scrapes two sources:
     - /news: Funding announcements (direct profile links)
     - /jobs: Job postings (requires slug matching to find profiles)
+
+    This is a STATELESS scraper - receives cutoff_time as parameter,
+    returns items. No database calls.
     """
 
     def _parse_date(self, text: str) -> Optional[datetime]:
@@ -72,38 +77,34 @@ class StartupsGalleryScraper:
 
         return None
 
-    async def run_incremental_scrape(self) -> List[Dict[str, Any]]:
+    async def scrape(self, cutoff_time: datetime) -> List[Dict[str, Any]]:
         """
-        Run incremental scrape for startups.gallery.
+        Scrape startups.gallery for items newer than cutoff_time.
 
-        1. Get last run time from scraper_state
-        2. Scrape news and jobs pages for items newer than cutoff
-        3. Update scraper_state with results
+        STATELESS: Receives cutoff_time, returns items. No database calls.
+
+        Args:
+            cutoff_time: Only return items newer than this time
 
         Returns:
-            List of items with domains ready for queueing
+            List of items with domains ready for queueing:
+            [
+                {
+                    "name": "Acme Corp",
+                    "slug": "acme-corp",
+                    "domain": "acme.com",
+                    "source": "startups_gallery_news",
+                    "event_date": "2025-12-21T00:00:00Z",
+                    "funding_amount": "50M",
+                    "funding_round": "Series B"
+                },
+                ...
+            ]
         """
-        app_logger.info(f"[{SCRAPER_NAME}] Starting incremental scrape")
+        logger.info(f"[{SCRAPER_NAME}] Starting scrape with cutoff: {cutoff_time}")
 
-        # 1. Get cutoff time from database
-        cutoff_time = await scraping_dao.get_cutoff_time(
-            SCRAPER_NAME,
-            default_hours_ago=24
-        )
-        app_logger.info(f"[{SCRAPER_NAME}] Cutoff time: {cutoff_time}")
-
-        # 2. Scrape items with domains
         items = await self._scrape_items(cutoff_time)
-        app_logger.info(f"[{SCRAPER_NAME}] Found {len(items)} items with domains")
-
-        # 3. Update scraper state
-        await scraping_dao.update_last_run(
-            scraper_name=SCRAPER_NAME,
-            items_processed=len(items),
-            items_queued=len(items)
-        )
-
-        app_logger.info(f"[{SCRAPER_NAME}] Scrape complete")
+        logger.info(f"[{SCRAPER_NAME}] Found {len(items)} items with domains")
 
         return items
 
@@ -127,7 +128,7 @@ class StartupsGalleryScraper:
             jobs_items = await self._scrape_jobs_page(page, cutoff_time)
 
             all_items = news_items + jobs_items
-            app_logger.info(
+            logger.info(
                 f"[{SCRAPER_NAME}] News: {len(news_items)}, Jobs: {len(jobs_items)}"
             )
 
@@ -139,13 +140,13 @@ class StartupsGalleryScraper:
                     item['domain'] = domain
                     items_with_domains.append(item)
                 else:
-                    app_logger.warning(
+                    logger.warning(
                         f"[{SCRAPER_NAME}] Failed to extract domain for {item['name']}"
                     )
                 # Rate limiting between profile visits
                 await asyncio.sleep(1.0)
 
-            app_logger.info(
+            logger.info(
                 f"[{SCRAPER_NAME}] {len(items_with_domains)}/{len(all_items)} items with domains"
             )
 
@@ -162,7 +163,7 @@ class StartupsGalleryScraper:
         News page has direct links to company profiles (/companies/{slug}).
         """
         await page.goto("https://startups.gallery/news", wait_until='networkidle')
-        app_logger.debug(f"[{SCRAPER_NAME}] Loaded news page")
+        logger.debug(f"[{SCRAPER_NAME}] Loaded news page")
 
         content = await extract_page_content(page, include_links=True)
 
@@ -198,12 +199,12 @@ class StartupsGalleryScraper:
                 'name': company_name,
                 'slug': slug,
                 'source': 'startups_gallery_news',
-                'event_date': event_date,
+                'event_date': event_date.isoformat(),
                 'funding_amount': funding_info['amount'],
                 'funding_round': funding_info['round'],
             })
 
-            app_logger.debug(f"[{SCRAPER_NAME}] News: {company_name} ({event_date.date()})")
+            logger.debug(f"[{SCRAPER_NAME}] News: {company_name} ({event_date.date()})")
 
         return items
 
@@ -218,16 +219,16 @@ class StartupsGalleryScraper:
         Jobs page requires slug matching to find company profiles.
         """
         await page.goto("https://startups.gallery/jobs", wait_until='networkidle')
-        app_logger.debug(f"[{SCRAPER_NAME}] Loaded jobs page")
+        logger.debug(f"[{SCRAPER_NAME}] Loaded jobs page")
 
         # Wait for jobs to load
         try:
             await page.wait_for_selector('h2', timeout=10000)
         except PlaywrightTimeoutError:
-            app_logger.warning(f"[{SCRAPER_NAME}] No jobs found on page (timeout waiting for h2)")
+            logger.warning(f"[{SCRAPER_NAME}] No jobs found on page (timeout waiting for h2)")
             return []
         except Exception as e:
-            app_logger.error(f"[{SCRAPER_NAME}] Failed to load jobs page: {e}", exc_info=True)
+            logger.error(f"[{SCRAPER_NAME}] Failed to load jobs page: {e}", exc_info=True)
             return []
 
         # Load more jobs
@@ -262,7 +263,7 @@ class StartupsGalleryScraper:
             # Find company profile via slug matching
             slug = await find_company_profile(page, company_name)
             if not slug:
-                app_logger.debug(f"[{SCRAPER_NAME}] No profile found for: {company_name}")
+                logger.debug(f"[{SCRAPER_NAME}] No profile found for: {company_name}")
                 continue
 
             seen_names.add(company_name)
@@ -271,10 +272,10 @@ class StartupsGalleryScraper:
                 'name': company_name,
                 'slug': slug,
                 'source': 'startups_gallery_jobs',
-                'event_date': posted_date,
+                'event_date': posted_date.isoformat(),
             })
 
-            app_logger.debug(f"[{SCRAPER_NAME}] Jobs: {company_name} ({posted_date.date()})")
+            logger.debug(f"[{SCRAPER_NAME}] Jobs: {company_name} ({posted_date.date()})")
 
             # Rate limiting between profile lookups
             await asyncio.sleep(0.5)
@@ -313,3 +314,7 @@ class StartupsGalleryScraper:
                     }
 
         return {'amount': None, 'round': None}
+
+
+# Singleton instance
+startups_gallery_scraper = StartupsGalleryScraper()

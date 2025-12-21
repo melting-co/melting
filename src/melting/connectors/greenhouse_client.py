@@ -4,7 +4,7 @@ Handles fetching job listings from Greenhouse job boards.
 """
 import json
 import re
-from typing import Dict
+from typing import Dict, Optional
 
 import httpx
 
@@ -22,6 +22,15 @@ class GreenhouseClient:
 
         # Thread-safe rate limiting (1 second min delay between requests)
         self._rate_limiter = InMemoryRateLimiter(min_delay_seconds=1.0)
+
+        # Persistent client for connection reuse
+        self._client: Optional[httpx.AsyncClient] = None
+
+    async def _get_client(self) -> httpx.AsyncClient:
+        """Get or create the persistent HTTP client."""
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(timeout=self.timeout)
+        return self._client
 
     async def fetch_jobs(self, greenhouse_url: str, page: int = 1) -> Dict:
         """
@@ -51,14 +60,14 @@ class GreenhouseClient:
                 url = f"{greenhouse_url}{separator}page={page}"
 
             # Fetch HTML
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.get(
-                    url,
-                    headers={'User-Agent': self.user_agent},
-                    follow_redirects=True
-                )
-                response.raise_for_status()
-                html = response.text
+            client = await self._get_client()
+            response = await client.get(
+                url,
+                headers={'User-Agent': self.user_agent},
+                follow_redirects=True
+            )
+            response.raise_for_status()
+            html = response.text
 
             # Extract JSON from window.__remixContext
             match = re.search(

@@ -1,8 +1,12 @@
+"""
+Page content extraction utilities.
+"""
+
 from typing import Any, Dict, List, Optional
 
 from playwright.async_api import Page
 
-from melting.core.infrastructure.logging import app_logger as logger
+from core.logging import logger
 
 
 async def extract_page_content(

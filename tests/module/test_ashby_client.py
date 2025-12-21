@@ -16,6 +16,8 @@ class TestAshbyErrorHandling:
     @pytest.mark.asyncio
     async def test_404_raises_validation_exception(self):
         """Test 404 raises ValidationException (user error, not system error)"""
+        # Reset singleton client to ensure mock is used
+        ashby_client._client = None
 
         with patch('httpx.AsyncClient') as mock_client_class:
             # Mock the response
@@ -30,10 +32,11 @@ class TestAshbyErrorHandling:
             )
             mock_response.raise_for_status.side_effect = error
 
-            # Mock the async context manager
+            # Mock the client directly (not async context manager - client uses persistent instance)
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             # Should raise ValidationException (not SystemOperationException)
             with pytest.raises(ValidationException) as exc_info:
@@ -48,6 +51,8 @@ class TestAshbyErrorHandling:
     @pytest.mark.asyncio
     async def test_500_raises_system_exception(self):
         """Test 500 raises SystemOperationException (system error)"""
+        # Reset singleton client to ensure mock is used
+        ashby_client._client = None
 
         with patch('httpx.AsyncClient') as mock_client_class:
             # Mock the response
@@ -62,10 +67,11 @@ class TestAshbyErrorHandling:
             )
             mock_response.raise_for_status.side_effect = error
 
-            # Mock the async context manager
+            # Mock the client directly (not async context manager - client uses persistent instance)
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             # Should raise SystemOperationException (server error)
             with pytest.raises(SystemOperationException):
@@ -77,6 +83,8 @@ class TestAshbyErrorHandling:
     @pytest.mark.asyncio
     async def test_503_raises_system_exception(self):
         """Test 503 Service Unavailable raises SystemOperationException"""
+        # Reset singleton client to ensure mock is used
+        ashby_client._client = None
 
         with patch('httpx.AsyncClient') as mock_client_class:
             # Mock the response
@@ -91,10 +99,11 @@ class TestAshbyErrorHandling:
             )
             mock_response.raise_for_status.side_effect = error
 
-            # Mock the async context manager
+            # Mock the client directly (not async context manager - client uses persistent instance)
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             # Should raise SystemOperationException
             with pytest.raises(SystemOperationException):
@@ -106,6 +115,8 @@ class TestAshbyErrorHandling:
     @pytest.mark.asyncio
     async def test_successful_fetch(self):
         """Test successful job fetch with valid Ashby response"""
+        # Reset singleton client to ensure mock is used
+        ashby_client._client = None
 
         mock_html = '''
         <html>
@@ -145,10 +156,11 @@ class TestAshbyErrorHandling:
             mock_response.text = mock_html
             mock_response.raise_for_status = MagicMock()
 
-            # Mock the async context manager
+            # Mock the client directly (not async context manager - client uses persistent instance)
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             # Fetch jobs
             result = await ashby_client.fetch_jobs(
@@ -174,6 +186,8 @@ class TestAshbyErrorHandling:
     @pytest.mark.asyncio
     async def test_filters_unlisted_jobs(self):
         """Test that unlisted jobs are filtered out"""
+        # Reset singleton client to ensure mock is used
+        ashby_client._client = None
 
         mock_html = '''
         <html>
@@ -211,7 +225,8 @@ class TestAshbyErrorHandling:
 
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             result = await ashby_client.fetch_jobs(
                 "https://jobs.ashbyhq.com/test-company"
@@ -224,6 +239,8 @@ class TestAshbyErrorHandling:
     @pytest.mark.asyncio
     async def test_missing_app_data_raises_system_exception(self):
         """Test that missing window.__appData raises SystemOperationException"""
+        # Reset singleton client to ensure mock is used
+        ashby_client._client = None
 
         mock_html = '''
         <html>
@@ -239,7 +256,8 @@ class TestAshbyErrorHandling:
 
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             with pytest.raises(SystemOperationException) as exc_info:
                 await ashby_client.fetch_jobs(

@@ -10,9 +10,9 @@ from typing import Dict, List, Optional
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 
-from melting.core.exceptions import SystemOperationException
-from melting.core.infrastructure.logging import app_logger
-from melting.scrapers.career_page.models import ExtractedJob
+from core.exceptions import ScraperException
+from core.logging import logger
+from scrapers.career_page.models import ExtractedJob
 
 
 class JobExtractionJob(BaseModel):
@@ -54,7 +54,7 @@ async def extract_jobs_from_page_content(
         List of ExtractedJob with title + application_url (required) + optional fields
 
     Raises:
-        SystemOperationException: If extraction fails
+        ScraperException: If extraction fails
     """
     api_key = os.getenv("OPENAI_API_KEY")
     client = AsyncOpenAI(api_key=api_key)
@@ -66,7 +66,7 @@ async def extract_jobs_from_page_content(
     links_text = ""
     if page_content.get("links"):
         links_text = "\n".join(
-            f"- {link['text']}: {link['href']}"  # noqa: external scraper data
+            f"- {link['text']}: {link['href']}"
             for link in page_content["links"][:100]  # Limit to 100 links
         )
 
@@ -114,7 +114,7 @@ Links on page:
 
         # Handle refusal (if model refuses to extract)
         if response.choices[0].message.refusal:
-            app_logger.warning(f"OpenAI refused to extract jobs: {response.choices[0].message.refusal}")
+            logger.warning(f"OpenAI refused to extract jobs: {response.choices[0].message.refusal}")
             return []
 
         if not result:
@@ -133,8 +133,8 @@ Links on page:
             for job in result.jobs
         ]
 
-        app_logger.info(f"Extracted {len(extracted_jobs)} jobs from {company_name} career page")
+        logger.info(f"Extracted {len(extracted_jobs)} jobs from {company_name} career page")
         return extracted_jobs
 
     except Exception as e:
-        raise SystemOperationException("Failed to extract jobs from page content", e)
+        raise ScraperException("Failed to extract jobs from page content", e)

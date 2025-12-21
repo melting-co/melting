@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from playwright.async_api import Page
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
-from melting.core.infrastructure.logging import app_logger
+from core.logging import logger
 
 
 def slugify_company_name(name: str) -> List[str]:
@@ -128,19 +128,19 @@ async def find_company_profile(page: Page, company_name: str) -> Optional[str]:
                     return slug  # Found it!
                 except PlaywrightTimeoutError:
                     # Page exists but doesn't have "Visit Website" - not a company profile
-                    app_logger.debug(f"Slug {slug} exists but missing 'Visit Website' link")
+                    logger.debug(f"Slug {slug} exists but missing 'Visit Website' link")
                     continue
                 except Exception as e:
-                    app_logger.warning(f"Error checking company profile for slug {slug}: {e}")
+                    logger.warning(f"Error checking company profile for slug {slug}: {e}")
                     continue
 
         except PlaywrightTimeoutError:
             # URL timed out, try next variation
-            app_logger.debug(f"Timeout checking slug {slug}")
+            logger.debug(f"Timeout checking slug {slug}")
             continue
         except Exception as e:
             # Other error (network, etc.), try next variation
-            app_logger.debug(f"Error checking slug {slug}: {e}")
+            logger.debug(f"Error checking slug {slug}: {e}")
             continue
 
     return None
@@ -171,16 +171,16 @@ async def get_company_domain_from_profile(page: Page, slug: str) -> Optional[str
         """)
 
         if not website_url:
-            app_logger.debug(f"No website URL found for slug {slug}")
+            logger.debug(f"No website URL found for slug {slug}")
             return None
 
         return extract_domain_from_url(website_url)
 
     except PlaywrightTimeoutError:
-        app_logger.debug(f"Timeout extracting domain from profile {slug}")
+        logger.debug(f"Timeout extracting domain from profile {slug}")
         return None
     except Exception as e:
-        app_logger.warning(f"Error extracting domain from profile {slug}: {e}")
+        logger.warning(f"Error extracting domain from profile {slug}: {e}")
         return None
 
 

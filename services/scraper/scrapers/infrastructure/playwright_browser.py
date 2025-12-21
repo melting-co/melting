@@ -1,5 +1,10 @@
+"""
+Playwright browser lifecycle management.
+
+Simplified for GCE deployment - runs Chromium locally (no Browserless).
+"""
+
 import asyncio
-import os
 import time
 from typing import Dict, List, Optional
 
@@ -11,12 +16,8 @@ from playwright.async_api import (
     async_playwright,
 )
 
-from melting.core.exceptions import SystemOperationException
-from melting.core.infrastructure.logging import app_logger as logger
-
-# Browserless.io configuration
-BROWSERLESS_TOKEN = os.getenv("BROWSERLESS_TOKEN")
-BROWSERLESS_ENDPOINT = os.getenv("BROWSERLESS_ENDPOINT", "wss://production-sfo.browserless.io")
+from core.exceptions import ScraperException
+from core.logging import logger
 
 
 class PlaywrightBrowser:
@@ -39,8 +40,8 @@ class PlaywrightBrowser:
     def __init__(
         self,
         headless: bool = True,
-        browser_type: str = "chromium",  # 'chromium', 'firefox', 'webkit'
-        browser_timeout_ms: int = 120000,  # 2 min for Cloud Run cold starts
+        browser_type: str = "chromium",
+        browser_timeout_ms: int = 120000,
         page_timeout_ms: int = 30000,
         navigation_timeout_ms: int = 60000,
         rate_limit_seconds: float = 1.0,
@@ -75,7 +76,7 @@ class PlaywrightBrowser:
         # Internal state
         self._playwright: Optional[Playwright] = None
         self._browser: Optional[Browser] = None
-        self._contexts: List[BrowserContext] = []  # Track contexts for cleanup
+        self._contexts: List[BrowserContext] = []
         self._last_navigation_time: Optional[float] = None
 
     async def __aenter__(self) -> "PlaywrightBrowser":
@@ -87,16 +88,15 @@ class PlaywrightBrowser:
         # Select browser type
         browser_type = getattr(self._playwright, self.browser_type)
 
-        # Launch browser with timeout
-        # Chrome args required for running in containerized environments (Cloud Run, Docker)
+        # Launch browser locally (GCE VM has Chromium installed)
         self._browser = await browser_type.launch(
             headless=self.headless,
             timeout=self.browser_timeout_ms,
             args=[
-                "--no-sandbox",  # Required for non-root user in containers
-                "--disable-dev-shm-usage",  # Use /tmp instead of /dev/shm (limited in Docker)
-                "--disable-gpu",  # No GPU in Cloud Run
-                "--single-process",  # Reduce memory/startup overhead
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--disable-gpu",
+                "--single-process",
             ]
         )
 
@@ -152,7 +152,7 @@ class PlaywrightBrowser:
             user_agent=user_agent or self.user_agent,
             extra_http_headers=extra_http_headers or self.extra_http_headers,
             viewport=viewport or self.viewport,
-            ignore_https_errors=True,  # For scraping, accept self-signed certs
+            ignore_https_errors=True,
         )
 
         # Track context for cleanup
@@ -196,13 +196,10 @@ class PlaywrightBrowser:
             **kwargs: Additional arguments for page.goto()
 
         Raises:
-            SystemOperationException: If navigation fails
-
-        Example:
-            await browser.navigate_with_rate_limit(page, "https://example.com")
+            ScraperException: If navigation fails
         """
         await self.rate_limit()
         try:
             await page.goto(url, **kwargs)
         except Exception as e:
-            raise SystemOperationException("Failed to navigate to URL", e)
+            raise ScraperException("Failed to navigate to URL", e)
