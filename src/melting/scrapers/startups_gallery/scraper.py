@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
-from melting.core.dao.scraper_state_dao import scraper_state_dao
+from melting.core.dao.scraping_dao import scraping_dao
 from melting.core.infrastructure.logging import app_logger
 from melting.scrapers.infrastructure.page_extractor import extract_page_content
 from melting.scrapers.infrastructure.pagination_helpers import paginate_with_button
@@ -86,7 +86,7 @@ class StartupsGalleryScraper:
         app_logger.info(f"[{SCRAPER_NAME}] Starting incremental scrape")
 
         # 1. Get cutoff time from database
-        cutoff_time = await scraper_state_dao.get_cutoff_time(
+        cutoff_time = await scraping_dao.get_cutoff_time(
             SCRAPER_NAME,
             default_hours_ago=24
         )
@@ -97,7 +97,7 @@ class StartupsGalleryScraper:
         app_logger.info(f"[{SCRAPER_NAME}] Found {len(items)} items with domains")
 
         # 3. Update scraper state
-        await scraper_state_dao.update_last_run(
+        await scraping_dao.update_last_run(
             scraper_name=SCRAPER_NAME,
             items_processed=len(items),
             items_queued=len(items)

@@ -8,10 +8,9 @@ Add new scheduled tasks to JOBS list below.
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from melting.core.discovery.company_sourcing import company_sourcing
-from melting.core.discovery.job_discovery import job_discovery
 from melting.core.infrastructure.logging import app_logger
 from melting.core.outreach.inbox_monitoring import inbox_monitoring
+from melting.tasks import career_scraping, company_sourcing
 
 # Global scheduler instance
 _scheduler: AsyncIOScheduler | None = None
@@ -37,7 +36,7 @@ JOBS = [
     {
         "id": "nightly_career_scrape",
         "name": "Nightly Career Page Scrape",
-        "func": job_discovery.scrape_pending_companies,
+        "func": career_scraping.process_pending_career_scrapes,
         "trigger": CronTrigger(hour=2, minute=0),  # 2:00 AM nightly
     },
 ]

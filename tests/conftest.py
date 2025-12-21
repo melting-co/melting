@@ -81,7 +81,10 @@ async def test_user() -> User:
     Ensures user has admin privileges for admin endpoint tests.
     """
     from melting.core.auth.auth_manager import auth_manager
+    from melting.core.auth.auth_utils import generate_password_hash
     from melting.core.exceptions import ValidationException
+
+    expected_password = "TestPass123!"
 
     try:
         # Try to register new user
@@ -89,11 +92,18 @@ async def test_user() -> User:
         user = await auth_manager.register_user(
             username="testuser",
             email="test@example.com",
-            password="TestPass123!"
+            password=expected_password
         )
     except ValidationException:
-        # User already exists, just retrieve it
+        # User already exists - retrieve and reset password to known value
         user = await users_dao.get_by_username("testuser")
+
+        # Reset password to ensure it matches expected value
+        password_hash = generate_password_hash(expected_password)
+        await users_dao.update_password(user.id, password_hash)
+
+        # Reset failed login attempts in case account was locked
+        await users_dao.reset_failed_login(user.id)
 
     # Ensure testuser has admin privileges (needed for admin E2E tests)
     if not user.is_admin:

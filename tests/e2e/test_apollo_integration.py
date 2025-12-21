@@ -123,7 +123,7 @@ async def test_company_find_jobs(authenticated_client):
     """
     Test finding/scraping jobs for a company.
 
-    Uses the find-jobs endpoint which auto-discovers job boards and scrapes them.
+    Uses the jobs/discover endpoint which auto-discovers job boards and scrapes them.
     """
     # 1. Create company via Apollo flow
     company = await create_company_via_apollo(authenticated_client, "OpenAI")
@@ -135,7 +135,7 @@ async def test_company_find_jobs(authenticated_client):
 
     # 2. Find jobs for the company
     response = await authenticated_client.post(
-        f"/api/companies/{company_id}/find-jobs"
+        f"/api/companies/{company_id}/jobs/discover"
     )
 
     # Note: This may fail if job board scraping is disabled or rate-limited
@@ -192,7 +192,7 @@ async def test_find_contacts_for_company(authenticated_client):
     """
     Test finding contacts for a company via Apollo.
 
-    Uses find-contacts endpoint which searches Apollo and creates contacts.
+    Uses contacts/discover endpoint which searches Apollo and creates contacts.
     """
     # 1. Create company via Apollo flow
     company = await create_company_via_apollo(authenticated_client, "GitHub")
@@ -204,7 +204,7 @@ async def test_find_contacts_for_company(authenticated_client):
 
     # 2. Find contacts for the company
     response = await authenticated_client.post(
-        f"/api/companies/{company_id}/find-contacts"
+        f"/api/companies/{company_id}/contacts/discover"
     )
 
     # May fail if Apollo credits exhausted or API issues
@@ -234,7 +234,7 @@ async def test_enrich_existing_contact(authenticated_client):
 
     # 2. Find contacts first (to have a contact to enrich)
     find_response = await authenticated_client.post(
-        f"/api/companies/{company_id}/find-contacts"
+        f"/api/companies/{company_id}/contacts/discover"
     )
 
     if find_response.status_code != 200:
@@ -249,7 +249,7 @@ async def test_enrich_existing_contact(authenticated_client):
 
     # 3. Enrich the contact (uses 1 credit)
     response = await authenticated_client.post(
-        f"/api/contacts/{contact_id}/enrich-apollo",
+        f"/api/contacts/{contact_id}/enrich",
         json={
             "reveal_personal_emails": False,
             "reveal_phone_number": False
@@ -278,7 +278,7 @@ async def test_track_contact(authenticated_client):
     company_id = company["id"]
 
     find_response = await authenticated_client.post(
-        f"/api/companies/{company_id}/find-contacts"
+        f"/api/companies/{company_id}/contacts/discover"
     )
 
     if find_response.status_code != 200:
@@ -305,7 +305,7 @@ async def test_track_contact(authenticated_client):
     assert data["status"] == "success"
 
     # 3. Verify contact appears in tracked list
-    list_response = await authenticated_client.get("/api/contacts/tracked/list")
+    list_response = await authenticated_client.get("/api/contacts/tracked")
     assert list_response.status_code == 200
 
     tracked = list_response.json()["data"]
@@ -326,7 +326,7 @@ async def test_complete_contact_workflow(authenticated_client):
     company_id = company["id"]
 
     find_response = await authenticated_client.post(
-        f"/api/companies/{company_id}/find-contacts"
+        f"/api/companies/{company_id}/contacts/discover"
     )
 
     if find_response.status_code != 200:
@@ -347,15 +347,15 @@ async def test_complete_contact_workflow(authenticated_client):
     assert track_response.status_code == 200
 
     # 3. Update tracking status
-    # Valid statuses: researching, outreach_sent, responded, lead, not_interested
+    # Valid statuses: dead_lead, needs_reply, researching, waiting_for_response
     update_response = await authenticated_client.put(
         f"/api/contacts/{contact_id}/track",
-        json={"status": "outreach_sent", "notes": "Sent initial email"}
+        json={"status": "waiting_for_response", "notes": "Sent initial email"}
     )
     assert update_response.status_code == 200
 
     # 4. List tracked contacts
-    list_response = await authenticated_client.get("/api/contacts/tracked/list")
+    list_response = await authenticated_client.get("/api/contacts/tracked")
     assert list_response.status_code == 200
     tracked = list_response.json()["data"]
     assert isinstance(tracked, list)
@@ -395,7 +395,7 @@ async def test_credit_consumption_via_find_contacts(authenticated_client):
     """
     Test that finding contacts consumes Apollo credits.
 
-    Note: The find-contacts endpoint may or may not consume credits depending
+    Note: The contacts/discover endpoint may or may not consume credits depending
     on whether it just searches (free) or also enriches (1 credit each).
     """
     # 1. Get initial credits
@@ -412,7 +412,7 @@ async def test_credit_consumption_via_find_contacts(authenticated_client):
     company_id = company["id"]
 
     find_response = await authenticated_client.post(
-        f"/api/companies/{company_id}/find-contacts"
+        f"/api/companies/{company_id}/contacts/discover"
     )
 
     # 3. Check credits after (may or may not have changed)
@@ -446,7 +446,7 @@ async def test_credit_consumption_via_enrich(authenticated_client):
     company_id = company["id"]
 
     find_response = await authenticated_client.post(
-        f"/api/companies/{company_id}/find-contacts"
+        f"/api/companies/{company_id}/contacts/discover"
     )
 
     if find_response.status_code != 200:
@@ -475,7 +475,7 @@ async def test_credit_consumption_via_enrich(authenticated_client):
 
     # 3. Enrich the contact
     enrich_response = await authenticated_client.post(
-        f"/api/contacts/{contact_id}/enrich-apollo",
+        f"/api/contacts/{contact_id}/enrich",
         json={
             "reveal_personal_emails": False,
             "reveal_phone_number": False

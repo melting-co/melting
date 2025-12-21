@@ -230,17 +230,17 @@ class EmailService:
         company_id: Optional[str]
     ) -> None:
         """Update contact tracking status and trigger company pipeline advancement."""
-        from melting.core.pipeline.company_pipeline import company_pipeline
-        from melting.core.pipeline.contact_pipeline import contact_pipeline
+        from melting.core.outreach import outreach_manager
+        from melting.core.pipeline_manager import pipeline_manager
 
         # Use record_outreach to set both status AND last_contact_date
-        await contact_pipeline.record_outreach(
+        await outreach_manager.record_outreach(
             user_id=user_id,
             contact_id=contact_id
         )
 
         if company_id:
-            await company_pipeline.maybe_advance_status(user_id, company_id)
+            await pipeline_manager.maybe_advance_status(user_id, company_id)
 
     # ============================================
     # DRAFT MANAGEMENT

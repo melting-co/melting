@@ -14,12 +14,12 @@ from fastapi import APIRouter, Query
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
+from melting.api.response_handler import handle_exceptions
 from melting.connectors.gmail_client import gmail_client
 from melting.core.auth.auth_config import get_jwt_secret
 from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import AuthenticationException, ValidationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.response_handler import handle_exceptions
 from melting.core.users.user_manager import user_manager
 from melting.core.utils.encryption import encrypt_token
 

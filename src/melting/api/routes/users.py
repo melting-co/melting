@@ -1,12 +1,12 @@
-"""API routes for user information"""
+"""API routes for user information and dashboard"""
 from typing import Any, Dict
 
 from fastapi import APIRouter, Depends, File, UploadFile
 
+from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import ValidationException
-from melting.core.response_handler import handle_exceptions
 from melting.core.users.user_manager import user_manager
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -364,3 +364,5 @@ async def get_user_settings(
             "errors": errors
         }
     }
+
+

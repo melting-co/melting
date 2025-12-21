@@ -19,14 +19,22 @@ export const API_ENDPOINTS = {
   COMPANIES: {
     SEARCH: '/api/companies/search',
     APOLLO_SELECT: '/api/companies/apollo/select',
-    TRACKED: '/api/companies/tracked/list',
+    TRACKED: '/api/companies/tracked',
     TRACK: (id: string) => `/api/companies/${id}/track`,
     GET: (id: string) => `/api/companies/${id}`,
-    FIND_JOBS: (id: string) => `/api/companies/${id}/find-jobs`,
-    FIND_CONTACTS: (id: string) => `/api/companies/${id}/find-contacts`,
+    // Jobs and contacts nested under company
+    JOBS: (id: string) => `/api/companies/${id}/jobs`,
+    DISCOVER_JOBS: (id: string) => `/api/companies/${id}/jobs/discover`,
+    CONTACTS: (id: string) => `/api/companies/${id}/contacts`,
+    DISCOVER_CONTACTS: (id: string) => `/api/companies/${id}/contacts/discover`,
+    // Discovery pipeline (admin trigger)
+    DISCOVERY_RUN: '/api/companies/discovery/run',
+  },
+  REPORTS: {
+    DISCOVERY: (limit: number) => `/api/reports/discovery?limit=${limit}`,
   },
   JOBS: {
-    TRACKED: '/api/jobs/tracked/list',
+    TRACKED: '/api/jobs/tracked',
     TRACK: (id: string) => `/api/jobs/${id}/track`,
   },
   AGENTS: {
@@ -39,8 +47,8 @@ export const API_ENDPOINTS = {
     APPROVAL: '/api/agents/company/approval-response',
   },
   CONTACTS: {
-    ENRICH: (id: string) => `/api/contacts/${id}/enrich-apollo`,
-    TRACKED: '/api/contacts/tracked/list',
+    ENRICH: (id: string) => `/api/contacts/${id}/enrich`,
+    TRACKED: '/api/contacts/tracked',
     TRACK: (id: string) => `/api/contacts/${id}/track`,
   },
   USERS: {
@@ -49,6 +57,9 @@ export const API_ENDPOINTS = {
     RESUME_DOWNLOAD: '/api/users/resume/download',
     DETAILS: '/api/users/details',
     CONTEXT: '/api/users/context',
+  },
+  PIPELINE: {
+    STATS: '/api/pipeline/stats',
   },
   GMAIL: {
     AUTHORIZE: '/api/gmail/authorize',
@@ -63,8 +74,8 @@ export const API_ENDPOINTS = {
     SEND: '/api/messages/send',
     BATCH_SEND: '/api/messages/batch-send',
   },
-  DASHBOARD: {
-    STATS: '/api/dashboard/stats',
+  OUTREACH: {
+    REPORTS: (days: number = 7) => `/api/outreach/reports?days=${days}`,
   },
   ADMIN: {
     USERS: '/api/admin/users',
@@ -72,17 +83,10 @@ export const API_ENDPOINTS = {
     RESET_PASSWORD: (id: string) => `/api/admin/users/${id}/reset-password`,
     USAGE: '/api/admin/usage',
     USAGE_BY_USER: (service: string) => `/api/admin/usage/${service}/by-user`,
-    CAREER_SCRAPE: (companyId: string) => `/api/admin/career-scrape/${companyId}`,
+    SCRAPING: (companyId: string) => `/api/admin/scraping/${companyId}`,
   },
   USAGE: {
     ME: '/api/users/me/usage',
-  },
-  INTELLIGENCE: {
-    DAILY_REPORTS: (limit: number) => `/api/intelligence/daily-intelligence?limit=${limit}`,
-    RUN_PIPELINE: '/api/intelligence/daily-intelligence/run',
-  },
-  NOTIFICATIONS: {
-    DAILY_OUTREACH_REPORTS: (days: number = 7) => `/api/notifications/daily-outreach-reports?days=${days}`,
   },
   TEMPLATES: {
     LIST: '/api/templates',

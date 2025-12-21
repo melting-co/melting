@@ -40,7 +40,9 @@ class GlobalRateLimitMiddleware(BaseHTTPMiddleware):
         self._rate_limit_rules: List[Tuple[re.Pattern, int, int]] = [
             # Authentication endpoints - strictest (prevent brute force)
             (re.compile(r'^/api/auth/login$'), 3, 5),
-            (re.compile(r'^/api/auth/signup$'), 3, 5),
+            (re.compile(r'^/api/auth/register$'), 3, 5),
+            (re.compile(r'^/api/auth/forgot-password$'), 3, 5),  # Prevent email enumeration
+            (re.compile(r'^/api/auth/reset-password$'), 3, 5),   # Prevent token brute-force
             (re.compile(r'^/api/auth/logout$'), 10, 20),
             (re.compile(r'^/api/auth/session$'), 120, 240),  # High for UI polling
 

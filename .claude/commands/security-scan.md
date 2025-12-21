@@ -25,7 +25,7 @@ bandit -r src/ -ll
 semgrep --config .semgrep.yml src/
 
 # 4. Dependency CVE scan
-pip-audit
+pip-audit --skip-editable
 ```
 
 ## Custom Project Linters
@@ -87,10 +87,10 @@ Dependency vulnerability scanning:
 
 ```bash
 # Check for CVEs
-pip-audit
+pip-audit --skip-editable
 
 # With fix suggestions
-pip-audit --fix --dry-run
+pip-audit --skip-editable --fix --dry-run
 ```
 
 ## Analyzing Findings
@@ -132,7 +132,7 @@ For a comprehensive security review:
 ruff check src/ --select S
 bandit -r src/ -ll
 semgrep --config .semgrep.yml src/
-pip-audit
+pip-audit --skip-editable
 python scripts/linting/lint_sql_injection.py
 python scripts/linting/lint_claude_principles.py
 python scripts/linting/lint_dao_usage.py

@@ -14,7 +14,7 @@ export function useDashboardStats() {
     setError(null);
 
     try {
-      const response = await authenticatedFetch(API_ENDPOINTS.DASHBOARD.STATS);
+      const response = await authenticatedFetch(API_ENDPOINTS.PIPELINE.STATS);
       const data = await response.json();
 
       if (data.status === 'success' && data.data) {

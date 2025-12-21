@@ -15,7 +15,7 @@ export interface Job {
   title: string;
   location?: string;
   posted_at?: string;
-  url?: string;
+  application_url?: string;
   department?: string;
   employment_type?: string;
   experience_level?: string;
@@ -236,9 +236,9 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch }: 
                         onUpdateStatus={(s) => handleUpdateStatus(job.id, s as JobStatus)}
                         onUntrack={() => handleUntrack(job.id)}
                       />
-                      {job.url && (
+                      {job.application_url && (
                         <a
-                          href={job.url}
+                          href={job.application_url}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-accent hover:text-accent-hover transition-colors p-1"

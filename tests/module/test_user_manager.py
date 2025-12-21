@@ -404,3 +404,136 @@ class TestUserManagerUsageDetails:
             assert result["period"] == "day"
             # period_value should be in YYYY-MM-DD format
             assert len(result["period_value"]) == 10
+
+
+class TestUserManagerGetDashboardStats:
+    """Test get_dashboard_stats functionality"""
+
+    @pytest.mark.asyncio
+    async def test_get_dashboard_stats_success(self):
+        """Test getting dashboard stats returns aggregated data"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.pipeline_dao') as mock_dao:
+            mock_dao.get_companies_by_status = AsyncMock(return_value={
+                "researching": 5,
+                "applied": 3,
+                "interviewing": 2,
+            })
+            mock_dao.get_jobs_by_status = AsyncMock(return_value={
+                "interested": 10,
+                "applied": 5,
+            })
+            mock_dao.get_contacts_by_status = AsyncMock(return_value={
+                "researching": 8,
+                "waiting_for_response": 4,
+            })
+            mock_dao.get_messages_by_status = AsyncMock(return_value={
+                "sent": 15,
+                "draft": 3,
+            })
+            mock_dao.get_recent_activity = AsyncMock(return_value=[
+                {"type": "company", "action": "tracked", "name": "Acme Corp"},
+                {"type": "job", "action": "applied", "title": "Engineer"},
+            ])
+
+            result = await manager.get_dashboard_stats("user-123")
+
+            assert result["companies"]["total"] == 10
+            assert result["companies"]["by_status"]["researching"] == 5
+            assert result["jobs"]["total"] == 15
+            assert result["contacts"]["total"] == 12
+            assert result["messages"]["total"] == 18
+            assert len(result["recent_activity"]) == 2
+
+    @pytest.mark.asyncio
+    async def test_get_dashboard_stats_empty(self):
+        """Test getting dashboard stats for user with no activity"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.pipeline_dao') as mock_dao:
+            mock_dao.get_companies_by_status = AsyncMock(return_value={})
+            mock_dao.get_jobs_by_status = AsyncMock(return_value={})
+            mock_dao.get_contacts_by_status = AsyncMock(return_value={})
+            mock_dao.get_messages_by_status = AsyncMock(return_value={})
+            mock_dao.get_recent_activity = AsyncMock(return_value=[])
+
+            result = await manager.get_dashboard_stats("user-123")
+
+            assert result["companies"]["total"] == 0
+            assert result["jobs"]["total"] == 0
+            assert result["contacts"]["total"] == 0
+            assert result["messages"]["total"] == 0
+            assert result["recent_activity"] == []
+
+
+class TestUserManagerGetValidGmailCredentials:
+    """Test get_valid_gmail_credentials functionality"""
+
+    @pytest.mark.asyncio
+    async def test_get_valid_credentials_returns_cached(self):
+        """Test returns cached token when not expired"""
+        from datetime import datetime, timedelta
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao, \
+             patch('melting.core.users.user_manager.decrypt_token') as mock_decrypt:
+
+            # Token expires in 1 hour (still valid)
+            mock_dao.get_gmail_credentials = AsyncMock(return_value={
+                "access_token_encrypted": b"encrypted_token",
+                "refresh_token_encrypted": b"encrypted_refresh",
+                "expires_at": datetime.now() + timedelta(hours=1),
+                "gmail_email": "user@gmail.com",
+            })
+            mock_decrypt.return_value = "access_token_123"
+
+            access_token, email = await manager.get_valid_gmail_credentials("user-123")
+
+            assert access_token == "access_token_123"
+            assert email == "user@gmail.com"
+            mock_decrypt.assert_called_once_with(b"encrypted_token")
+
+    @pytest.mark.asyncio
+    async def test_get_valid_credentials_refreshes_expired(self):
+        """Test refreshes token when expired"""
+        from datetime import datetime, timedelta
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao, \
+             patch('melting.core.users.user_manager.decrypt_token') as mock_decrypt, \
+             patch('melting.core.users.user_manager.encrypt_token') as mock_encrypt, \
+             patch('melting.core.users.user_manager.gmail_client') as mock_gmail:
+
+            # Token expired 1 hour ago
+            mock_dao.get_gmail_credentials = AsyncMock(return_value={
+                "access_token_encrypted": b"old_encrypted",
+                "refresh_token_encrypted": b"refresh_encrypted",
+                "expires_at": datetime.now() - timedelta(hours=1),
+                "gmail_email": "user@gmail.com",
+            })
+            mock_decrypt.return_value = "old_refresh_token"
+            mock_gmail.refresh_access_token = AsyncMock(return_value={
+                "access_token": "new_access_token",
+                "expires_at": datetime.now() + timedelta(hours=1),
+            })
+            mock_encrypt.return_value = b"new_encrypted"
+            mock_dao.update_gmail_access_token = AsyncMock()
+
+            access_token, email = await manager.get_valid_gmail_credentials("user-123")
+
+            assert access_token == "new_access_token"
+            assert email == "user@gmail.com"
+            mock_gmail.refresh_access_token.assert_called_once()
+            mock_dao.update_gmail_access_token.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_get_valid_credentials_not_connected(self):
+        """Test raises ValidationException when Gmail not connected"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_gmail_credentials = AsyncMock(return_value=None)
+
+            with pytest.raises(ValidationException, match="Gmail not connected"):
+                await manager.get_valid_gmail_credentials("user-123")

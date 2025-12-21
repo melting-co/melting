@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.response_handler import handle_exceptions
+from melting.api.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 

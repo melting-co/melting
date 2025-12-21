@@ -6,11 +6,11 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.response_handler import handle_exceptions
 from melting.core.security.llm_sanitizer import sanitize_agent_message
 
 router = APIRouter(prefix="/api/agents/company", tags=["company-expert"])
@@ -99,8 +99,8 @@ async def company_expert_prompt(
     - complete: Final response with conversation_id
     - error: Error information
     """
-    from melting.core.pipeline import company_pipeline
-    from melting.core.repositories import company_repository
+    from melting.core.company import company_manager
+    from melting.core.pipeline_manager import pipeline_manager
 
     user_id = user.user_id
 
@@ -110,12 +110,12 @@ async def company_expert_prompt(
     # Validate company and auto-track if provided
     if request.company_id:
         # Verify company exists (raises if not found)
-        await company_repository.get(request.company_id)
+        await company_manager.get(request.company_id)
 
         # Check if user has this company tracked, auto-add if not
-        user_company = await company_pipeline.get_tracking_status(user_id, request.company_id)
-        if not user_company:
-            await company_pipeline.track(user_id, request.company_id, status="researching")
+        tracking = await pipeline_manager.get_company_tracking_status(user_id, request.company_id)
+        if not tracking:
+            await pipeline_manager.track_company(user_id, request.company_id, status="researching")
 
     return StreamingResponse(
         sse_generator(
@@ -203,8 +203,8 @@ async def create_conversation(
     # Load company context if provided
     company_context = None
     if request.company_id:
-        from melting.core.repositories import company_repository
-        company_context = await company_repository.get(request.company_id)
+        from melting.core.company import company_manager
+        company_context = await company_manager.get(request.company_id)
 
     # Return SSE stream with welcome (errors inside generator yield error events)
     async def welcome_sse_wrapper():

@@ -398,3 +398,92 @@ async def test_change_password_validates_strength():
                 current_password="OldSecurePass123!",
                 new_password="weak"
             )
+
+
+# ===========================================
+# Account Locking Tests
+# ===========================================
+
+def test_account_not_locked_under_max_attempts():
+    """Account should not be locked with fewer than MAX_LOGIN_ATTEMPTS"""
+    from melting.core.auth.auth_utils import is_account_locked, MAX_LOGIN_ATTEMPTS
+
+    # Under the limit - should NOT be locked
+    assert is_account_locked(MAX_LOGIN_ATTEMPTS - 1, None) is False
+    assert is_account_locked(0, None) is False
+    assert is_account_locked(1, None) is False
+
+
+def test_account_locked_at_max_attempts_with_future_lockout():
+    """Account should be locked at MAX_LOGIN_ATTEMPTS with future lockout time"""
+    from melting.core.auth.auth_utils import is_account_locked, MAX_LOGIN_ATTEMPTS
+
+    # Locked until 1 hour in the future (using naive datetime for DB compatibility)
+    locked_until = datetime.utcnow() + timedelta(hours=1)
+
+    assert is_account_locked(MAX_LOGIN_ATTEMPTS, locked_until) is True
+    assert is_account_locked(MAX_LOGIN_ATTEMPTS + 1, locked_until) is True
+
+
+def test_account_not_locked_after_lockout_expires():
+    """Account should not be locked after lockout time has passed"""
+    from melting.core.auth.auth_utils import is_account_locked, MAX_LOGIN_ATTEMPTS
+
+    # Locked until 1 hour AGO (expired)
+    locked_until = datetime.utcnow() - timedelta(hours=1)
+
+    assert is_account_locked(MAX_LOGIN_ATTEMPTS, locked_until) is False
+
+
+def test_account_not_locked_without_lockout_time():
+    """Account should not be locked if locked_until is None"""
+    from melting.core.auth.auth_utils import is_account_locked, MAX_LOGIN_ATTEMPTS
+
+    # At max attempts but no lockout time set
+    assert is_account_locked(MAX_LOGIN_ATTEMPTS, None) is False
+
+
+def test_calculate_lockout_time_is_future():
+    """calculate_lockout_time should return a time in the future"""
+    from melting.core.auth.auth_utils import calculate_lockout_time, LOCKOUT_DURATION_MINUTES
+
+    lockout_time = calculate_lockout_time()
+    now = datetime.utcnow()
+
+    # Should be approximately LOCKOUT_DURATION_MINUTES in the future
+    expected_min = now + timedelta(minutes=LOCKOUT_DURATION_MINUTES - 1)
+    expected_max = now + timedelta(minutes=LOCKOUT_DURATION_MINUTES + 1)
+
+    assert lockout_time > expected_min
+    assert lockout_time < expected_max
+
+
+@pytest.mark.asyncio
+async def test_login_blocked_when_account_locked():
+    """Login should fail when account is locked"""
+    from melting.core.auth.auth_utils import MAX_LOGIN_ATTEMPTS
+
+    # Mock user with account locked
+    locked_until = datetime.utcnow() + timedelta(hours=1)
+    mock_user = User(
+        id="test-user-id",
+        username="testuser",
+        email="test@example.com",
+        password_hash=generate_password_hash("TestPass123!"),
+        is_active=True,
+        failed_login_attempts=MAX_LOGIN_ATTEMPTS,
+        locked_until=locked_until,
+        created_at=datetime.now(),
+        updated_at=datetime.now()
+    )
+
+    with patch('melting.core.dao.users_dao') as mock_dao:
+        mock_dao.get_by_username = AsyncMock(return_value=mock_user)
+
+        # Login should return None for locked account
+        result = await auth_manager.login_user(
+            username="testuser",
+            password="TestPass123!"
+        )
+
+        assert result is None, "Login should fail for locked account"

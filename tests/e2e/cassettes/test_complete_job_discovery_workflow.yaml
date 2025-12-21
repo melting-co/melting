@@ -2,23 +2,23 @@ interactions:
 - request:
     body: ''
     headers:
-      accept:
+      Accept:
       - '*/*'
-      accept-encoding:
+      Accept-Encoding:
       - gzip, deflate, zstd
-      connection:
+      Connection:
       - keep-alive
-      content-length:
+      Content-Length:
       - '0'
-      host:
+      Host:
       - localhost:8001
-      user-agent:
+      User-Agent:
       - python-httpx/0.28.1
     method: POST
     uri: http://localhost:8001/api/companies/search?query=Microsoft&limit=5
   response:
     body:
-      string: '{"status":"success","data":[{"id":"4babf89b-a9a0-41d4-8cca-bbcc5f4ee36d","name":"Microsoft","website":"http://www.microsoft.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/69293b9eb4c22700012ff73b/picture","description":"Microsoft
+      string: '{"status":"success","data":[{"id":"dc2e1b6e-249e-43ee-b302-8889410bf0ca","name":"Microsoft","website":"http://www.microsoft.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/694287760a5d2400015dfa55/picture","description":"Microsoft
         is a leading American multinational computer technology corporation, founded
         on April 4, 1975, by Bill Gates and Paul Allen. Headquartered in Redmond,
         Washington, Microsoft initially gained prominence by providing the MS-DOS
@@ -33,49 +33,54 @@ interactions:
         individual consumers, enterprises, developers, and gamers, Microsoft generated
         over $211 billion in revenue in 2023, reflecting its substantial influence
         in the technology sector.","industry":"information technology & services","company_size":"228000","location":"Redmond,
-        Washington, United States","domain":"microsoft.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"62337760d02af100a5ca2468","revenue":null,"funding_stage":null,"funding_total":null,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:32:27.606266","created_at":"2025-12-01T19:32:27.605098","updated_at":"2025-12-01T19:32:37.065568","source":"local"}]}'
+        Washington, United States","domain":"microsoft.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"job_scrape_status":null,"job_scrape_attempts":0,"last_job_scrape_at":null,"apollo_organization_id":"62337760d02af100a5ca2468","revenue":null,"funding_stage":null,"funding_total":null,"phone":"+1
+        800-642-7676","technologies":[],"enriched_at":"2025-12-20T21:06:00.465183","created_at":"2025-12-21T02:06:00.299581","updated_at":"2025-12-21T02:06:09.750602","source":"local"}]}'
     headers:
       content-length:
-      - '1836'
+      - '1924'
       content-type:
       - application/json
       date:
-      - Tue, 02 Dec 2025 00:51:30 GMT
+      - Sun, 21 Dec 2025 02:07:22 GMT
       server:
       - uvicorn
+      x-request-id:
+      - 21d5bb7f-8907-4576-9a3c-060a5837b67d
     status:
       code: 200
       message: OK
 - request:
     body: ''
     headers:
-      accept:
+      Accept:
       - '*/*'
-      accept-encoding:
+      Accept-Encoding:
       - gzip, deflate, zstd
-      connection:
+      Connection:
       - keep-alive
-      content-length:
+      Content-Length:
       - '0'
-      host:
+      Host:
       - localhost:8001
-      user-agent:
+      User-Agent:
       - python-httpx/0.28.1
     method: POST
-    uri: http://localhost:8001/api/companies/4babf89b-a9a0-41d4-8cca-bbcc5f4ee36d/find-jobs
+    uri: http://localhost:8001/api/companies/dc2e1b6e-249e-43ee-b302-8889410bf0ca/jobs/discover
   response:
     body:
-      string: '{"status":"success","message":"No supported job board found. This company
-        does not use Greenhouse, Lever, or Ashby.","data":{"jobs":[],"count":0,"source":"none"}}'
+      string: '{"status":"success","message":"No standard job boards found. Queued
+        for career page scraping.","data":{"jobs":[],"count":0,"source":"queued_for_career_scrape"}}'
     headers:
       content-length:
-      - '162'
+      - '160'
       content-type:
       - application/json
       date:
-      - Tue, 02 Dec 2025 00:51:30 GMT
+      - Sun, 21 Dec 2025 02:07:22 GMT
       server:
       - uvicorn
+      x-request-id:
+      - e16cc943-857e-4611-b0ad-2f0bb08547de
     status:
       code: 200
       message: OK

@@ -1,9 +1,33 @@
 """Data Access Object for companies table"""
+import json
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.dao.models import Company
-from melting.core.utils.jsonb_utils import dict_to_jsonb
+from melting.core.utils.jsonb_utils import dict_to_jsonb, row_to_dict
+
+# Valid pipeline statuses for company tracking
+VALID_COMPANY_STATUSES = {
+    "researching",
+    "outreach_started",
+    "in_conversation",
+    "interviewing",
+    "offer",
+    "rejected",
+    "paused",
+}
+
+# Valid priority values
+VALID_PRIORITIES = {"low", "medium", "high"}
+
+# Map status to timestamp column
+STATUS_TIMESTAMP_MAP = {
+    "outreach_started": "outreach_started_at",
+    "in_conversation": "in_conversation_at",
+    "interviewing": "interviewing_at",
+    "offer": "closed_at",
+    "rejected": "closed_at",
+}
 
 
 class CompaniesDAO(BaseDAO):
@@ -307,6 +331,248 @@ class CompaniesDAO(BaseDAO):
             return row["job_scrape_attempts"] if row else 0
 
         return await self._execute_query(query, "Failed to increment job scrape attempts")
+
+    # ============================================
+    # USER-COMPANY TRACKING METHODS
+    # ============================================
+
+    async def track_company(self, user_id: str, company_id: str, status: str = "researching", notes: Optional[str] = None) -> Dict[str, Any]:
+        """Add or update user-company tracking relationship"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                INSERT INTO user_companies (user_id, company_id, status, notes)
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (user_id, company_id)
+                DO UPDATE SET
+                    status = EXCLUDED.status,
+                    notes = EXCLUDED.notes,
+                    updated_at = NOW()
+                RETURNING *
+                """,
+                user_id, company_id, status, notes
+            )
+            return row_to_dict(row)
+
+        return await self._execute_query(query, "Failed to track company")
+
+    async def untrack_company(self, user_id: str, company_id: str) -> bool:
+        """Remove user-company tracking relationship"""
+        async def query(conn):
+            result = await conn.execute(
+                "DELETE FROM user_companies WHERE user_id = $1 AND company_id = $2",
+                user_id, company_id
+            )
+            return result == "DELETE 1"
+
+        return await self._execute_query(query, "Failed to untrack company")
+
+    async def update_company_tracking(self, user_id: str, company_id: str, status: Optional[str] = None, notes: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Update user-company tracking status or notes"""
+        async def query(conn):
+            update_fields = []
+            values = [user_id, company_id]
+            param_num = 3
+
+            if status is not None:
+                update_fields.append(f"status = ${param_num}")
+                values.append(status)
+                param_num += 1
+
+            if notes is not None:
+                update_fields.append(f"notes = ${param_num}")
+                values.append(notes)
+                param_num += 1
+
+            if not update_fields:
+                # No fields to update
+                row = await conn.fetchrow(
+                    "SELECT * FROM user_companies WHERE user_id = $1 AND company_id = $2",
+                    user_id, company_id
+                )
+                return row_to_dict(row) if row else None
+
+            query_str = f"""
+                UPDATE user_companies
+                SET {', '.join(update_fields)}, updated_at = NOW()
+                WHERE user_id = $1 AND company_id = $2
+                RETURNING *
+            """
+
+            row = await conn.fetchrow(query_str, *values)
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update company tracking")
+
+    async def get_user_companies(self, user_id: str, status: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Get all companies user is tracking with full company details"""
+        async def query(conn):
+            base_query = """
+                SELECT
+                    c.id,
+                    c.name,
+                    c.domain,
+                    c.website,
+                    c.industry,
+                    c.company_size,
+                    c.location,
+                    c.description,
+                    c.logo_url,
+                    uc.status,
+                    uc.notes,
+                    uc.created_at as tracked_at
+                FROM user_companies uc
+                JOIN companies c ON c.id = uc.company_id
+                WHERE uc.user_id = $1
+            """
+            if status:
+                rows = await conn.fetch(
+                    base_query + " AND uc.status = $2 ORDER BY uc.created_at DESC",
+                    user_id, status
+                )
+            else:
+                rows = await conn.fetch(
+                    base_query + " ORDER BY uc.created_at DESC",
+                    user_id
+                )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch tracked companies")
+
+    async def get_company_tracking(self, user_id: str, company_id: str) -> Optional[Dict[str, Any]]:
+        """Get specific user-company tracking relationship"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM user_companies WHERE user_id = $1 AND company_id = $2",
+                user_id, company_id
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to fetch company tracking")
+
+    async def is_tracking_company(self, user_id: str, company_id: str) -> bool:
+        """Check if user is tracking a company"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT 1 FROM user_companies WHERE user_id = $1 AND company_id = $2",
+                user_id, company_id
+            )
+            return row is not None
+
+        return await self._execute_query(query, "Failed to check company tracking")
+
+    # ============================================
+    # COMPANY TRACKING - PIPELINE METHODS
+    # ============================================
+
+    async def update_company_status(
+        self,
+        user_id: str,
+        company_id: str,
+        status: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Update company pipeline status with automatic timestamp tracking.
+
+        Sets the appropriate timestamp column when status changes:
+        - outreach_started -> outreach_started_at
+        - in_conversation -> in_conversation_at
+        - interviewing -> interviewing_at
+        - offer/rejected -> closed_at
+        """
+        async def query(conn):
+            # Build the update query with timestamp if applicable
+            timestamp_col = STATUS_TIMESTAMP_MAP.get(status)
+
+            if timestamp_col:
+                row = await conn.fetchrow(
+                    f"""
+                    UPDATE user_companies
+                    SET status = $3,
+                        {timestamp_col} = COALESCE({timestamp_col}, NOW()),
+                        updated_at = NOW()
+                    WHERE user_id = $1 AND company_id = $2
+                    RETURNING *
+                    """,
+                    user_id, company_id, status
+                )
+            else:
+                row = await conn.fetchrow(
+                    """
+                    UPDATE user_companies
+                    SET status = $3, updated_at = NOW()
+                    WHERE user_id = $1 AND company_id = $2
+                    RETURNING *
+                    """,
+                    user_id, company_id, status
+                )
+
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update company status")
+
+    async def update_company_priority(
+        self,
+        user_id: str,
+        company_id: str,
+        priority: str
+    ) -> Optional[Dict[str, Any]]:
+        """Update company priority (low, medium, high)"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_companies
+                SET priority = $3, updated_at = NOW()
+                WHERE user_id = $1 AND company_id = $2
+                RETURNING *
+                """,
+                user_id, company_id, priority
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update company priority")
+
+    async def update_interested_jobs(
+        self,
+        user_id: str,
+        company_id: str,
+        job_ids: List[str]
+    ) -> Optional[Dict[str, Any]]:
+        """Update the list of jobs the user is interested in at this company"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_companies
+                SET interested_job_ids = $3::JSONB, updated_at = NOW()
+                WHERE user_id = $1 AND company_id = $2
+                RETURNING *
+                """,
+                user_id, company_id, json.dumps(job_ids)
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update interested jobs")
+
+    async def get_users_tracking_company(self, company_id: str) -> List[str]:
+        """
+        Get all user IDs tracking a specific company.
+
+        Used for sending notifications when jobs are discovered.
+
+        Args:
+            company_id: Company UUID
+
+        Returns:
+            List of user IDs (strings)
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                "SELECT user_id FROM user_companies WHERE company_id = $1",
+                company_id
+            )
+            return [str(row["user_id"]) for row in rows]
+
+        return await self._execute_query(query, "Failed to get users tracking company")
 
 
 # Global singleton instance

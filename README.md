@@ -26,15 +26,16 @@ cp .env.example .env  # Edit with your API keys
 src/melting/
 ├── core/                  # Business logic layer
 │   ├── auth/              # Authentication & sessions
-│   ├── repositories/      # Entity CRUD + validation (jobs, companies, contacts, messages, templates)
-│   ├── pipeline/          # User tracking state / CRM (job_pipeline, company_pipeline, contact_pipeline)
-│   ├── discovery/         # Discovery from external sources (job_discovery, contact_discovery, company_enrichment)
-│   ├── outreach/          # Communication workflows (email_service, inbox_monitoring, template_renderer)
-│   ├── users/             # User management (user_manager, onboarding_manager, document_service, dashboard_service)
-│   ├── admin/             # Internal admin tooling (admin_manager)
+│   ├── company/           # CompanyManager - company CRUD, enrichment, search, contact discovery/enrichment
+│   ├── pipeline_manager.py # PipelineManager - company/job/contact tracking, pipeline status
+│   ├── matching/          # MatchingManager - job-candidate matching and scoring
+│   ├── sourcing/          # SourcingManager - company discovery from external sources
+│   ├── outreach/          # OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring
+│   ├── users/             # UserManager - user context, resume, Gmail, dashboard stats
+│   ├── admin/             # AdminManager - user management & platform usage stats
 │   ├── usage_tracking/    # API usage tracking (Apollo, Gmail, LLM)
-│   ├── dao/               # Data access objects (all DB operations)
-│   ├── infrastructure/    # Technical plumbing (database, pool_manager, logging, rate_limiter, client_rate_limiter)
+│   ├── dao/               # Data access objects (13 DAOs for all DB operations)
+│   ├── infrastructure/    # Technical plumbing (database, pool_manager, logging, rate_limiter)
 │   ├── utils/             # Pure utilities (datetime, encryption, jsonb, resume_parser)
 │   └── security/          # Security utilities (LLM sanitizer)
 ├── api/
@@ -55,17 +56,19 @@ src/melting/
 |--------|-----------|---------|
 | `auth` | `/api/auth/*` | Login, logout, password reset, session management |
 | `applications` | `/api/applications/*` | User onboarding, application submission, admin review |
-| `companies` | `/api/companies/*` | Company search, tracking, enrichment |
+| `companies` | `/api/companies/*` | Company search, tracking, enrichment, discovery pipeline |
 | `jobs` | `/api/jobs/*` | Job tracking and management |
 | `contacts` | `/api/contacts/*` | Contact discovery and enrichment |
+| `pipeline` | `/api/pipeline/*` | Dashboard stats (companies, jobs, contacts, messages by status) |
+| `reports` | `/api/reports/*` | Discovery reports (daily intelligence) |
 | `messages` | `/api/messages/*` | Email drafting, sending, batch operations |
 | `templates` | `/api/templates/*` | Email template CRUD, preview, validation |
+| `outreach` | `/api/outreach/*` | Outreach reports (responses, follow-ups, dead leads) |
 | `agents` | `/api/agents/*` | AI company expert agent, conversations |
 | `gmail` | `/api/gmail/*` | Gmail OAuth and operations |
-| `users` | `/api/users/*` | User profile, settings, usage stats |
-| `admin` | `/api/admin/*` | Platform admin, user management |
-| `intelligence` | `/api/intelligence/*` | Daily intelligence reports |
-| `notifications` | `/api/notifications/*` | Notifications & daily outreach reports |
+| `users` | `/api/users/*` | User settings, resume, usage stats |
+| `admin` | `/api/admin/*` | Platform admin, user management, usage stats |
+| `admin/scraping` | `/api/admin/scraping/*` | Career page scraping operations |
 
 ## Documentation
 
@@ -135,7 +138,7 @@ Automated company discovery and outreach monitoring with three scheduled tasks:
 3. **Enrich** - Enriches via Apollo, discovers job board URLs (Greenhouse/Lever/Ashby)
 4. **Report** - Generates daily reports viewable in the Intelligence page
 
-**Implementation**: `core/discovery/company_sourcing.py` → scheduled via `tasks/scheduler.py`
+**Implementation**: `core/sourcing/sourcing_manager.py` + `scrapers/startups_gallery/` → scheduled via `tasks/scheduler.py`
 
 ### Morning: Inbox Monitoring (7:00 AM)
 Scans Gmail inboxes for contact responses and produces daily outreach reports:
@@ -153,20 +156,21 @@ For companies without standard job boards, an in-house career page scraper runs 
 3. **Extract** - OpenAI structured output extracts job listings (title, URL, location, etc.)
 4. **Persist** - Jobs saved to database, company status updated
 
-**Implementation**: `core/discovery/job_discovery.py` + `scrapers/career_page/` → scheduled via `tasks/scheduler.py`
+**Implementation**: `scrapers/career_page/` + `tasks/career_scraping.py` → scheduled via `tasks/scheduler.py`
 
 ### Manual Triggers
 - **Admin panel**: Search company → click "Scrape Career Page" to trigger immediately
-- **API**: `POST /api/admin/career-scrape/{company_id}` - Scrape single company
-- **API**: `POST /api/admin/scheduler/run-daily-intelligence` - Run full pipeline
+- **API**: `POST /api/admin/scraping/{company_id}` - Scrape single company
+- **API**: `POST /api/companies/discovery/run` - Run discovery pipeline
 
-**Adding new sources**: Create a scraper class in `scrapers/`, integrate with `company_sourcing.py`
+**Adding new sources**: Create a scraper class in `scrapers/`, integrate with `sourcing_manager.py`
 
 ## Architecture Principles
 
 - **Async everywhere** - All I/O uses async/await (asyncpg, httpx, aiofiles)
-- **Strict layering** - API routes → Core services → DAOs → Storage (never skip layers)
-- **Separation of concerns** - Repositories (CRUD), Pipeline (CRM state), Discovery (external APIs), Outreach (email workflows)
+- **Strict layering** - API routes → Core managers → DAOs → Storage (never skip layers)
+- **Manager pattern** - Domain managers (CompanyManager, PipelineManager, etc.) contain all business logic
+- **Centralized DAOs** - 13 DAOs in `core/dao/` handle all database operations
 - **Fail fast** - No fallbacks, no silent errors, no default values for missing config
 
 ## Key Commands

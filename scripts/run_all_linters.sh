@@ -122,7 +122,7 @@ echo ""
 
 run_check "Bandit" "bandit -r src/melting/ -c pyproject.toml -f txt"
 run_check "Semgrep" "run_semgrep" true
-run_check "pip-audit" "pip-audit --strict" true
+run_check "pip-audit" "pip-audit --strict --skip-editable" true
 run_check "Trivy" "run_trivy" true
 
 # ─────────────────────────────────────────────────

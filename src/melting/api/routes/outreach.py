@@ -1,0 +1,636 @@
+"""API routes for outreach: messages, templates, and outreach reports"""
+import asyncio
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel
+
+from melting.api.response_handler import handle_exceptions
+from melting.core.auth.request_context import RequestContext
+from melting.core.auth.user_context import get_current_user
+from melting.core.exceptions import ValidationException
+from melting.core.infrastructure.logging import app_logger
+from melting.core.outreach import outreach_manager, template_renderer
+from melting.core.outreach.template_manager import template_manager
+
+# Router handles multiple prefixes - mounted separately in main.py
+messages_router = APIRouter(prefix="/api/messages", tags=["messages"])
+templates_router = APIRouter(prefix="/api/templates", tags=["templates"])
+outreach_router = APIRouter(prefix="/api/outreach", tags=["outreach"])
+
+MAX_BATCH_SIZE = 10
+BATCH_SEND_DELAY_SECONDS = 0.5
+
+
+# ============================================
+# MESSAGE REQUEST MODELS
+# ============================================
+
+class UpdateMessageRequest(BaseModel):
+    subject: Optional[str] = None
+    body_text: Optional[str] = None
+    to_name: Optional[str] = None
+
+
+class BatchSendRequest(BaseModel):
+    message_ids: List[str]
+
+
+class SendMessageRequest(BaseModel):
+    """Request to send an email directly to a contact."""
+    contact_id: str
+    subject: str
+    body: str
+    company_id: Optional[str] = None
+    template_id: Optional[str] = None
+    gmail_thread_id: Optional[str] = None
+    received_message_id: Optional[str] = None
+
+
+# ============================================
+# TEMPLATE REQUEST MODELS
+# ============================================
+
+class CreateTemplateRequest(BaseModel):
+    name: str
+    subject_template: str
+    body_template: str
+    description: Optional[str] = None
+    category: str = "general"
+    is_system: bool = False
+
+
+class UpdateTemplateRequest(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    subject_template: Optional[str] = None
+    body_template: Optional[str] = None
+    category: Optional[str] = None
+
+
+class DuplicateTemplateRequest(BaseModel):
+    new_name: Optional[str] = None
+
+
+class PreviewTemplateRequest(BaseModel):
+    subject_template: str
+    body_template: str
+    contact_id: Optional[str] = None
+    company_id: Optional[str] = None
+    job_id: Optional[str] = None
+    use_sample_data: bool = False
+
+
+class PreviewExistingTemplateRequest(BaseModel):
+    contact_id: Optional[str] = None
+    company_id: Optional[str] = None
+    job_id: Optional[str] = None
+    use_sample_data: bool = False
+
+
+# ============================================
+# MESSAGE ENDPOINTS
+# ============================================
+
+@handle_exceptions()
+@messages_router.get("/company/{company_id}")
+async def list_messages_for_company(
+    company_id: str,
+    status: Optional[str] = None,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    List messages for a company (for Messages tab).
+
+    Args:
+        company_id: Company UUID
+        status: Optional filter ('draft', 'sent', 'failed')
+        limit: Maximum results
+        offset: Pagination offset
+
+    Returns:
+        {"status": "success", "data": {"messages": [...], "count": N}}
+    """
+    result = await outreach_manager.list_messages_for_company(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        status=status,
+        limit=limit,
+        offset=offset
+    )
+
+    return {
+        "status": "success",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@messages_router.post("/send")
+async def send_new_message(
+    request: SendMessageRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Send a new email directly to a contact.
+
+    Unlike /{message_id}/send which sends an existing draft, this endpoint
+    creates and sends a message in one step. Used for template-based sending
+    from the contact card.
+
+    Requires:
+        - Gmail to be connected
+        - Contact to have an email address
+
+    Returns:
+        {"status": "success", "data": {...}, "message": "Message sent"}
+    """
+    sent_message = await outreach_manager.send_message(
+        user_id=current_user.user_id,
+        contact_id=request.contact_id,
+        subject=request.subject,
+        body=request.body,
+        company_id=request.company_id,
+        template_id=request.template_id,
+        gmail_thread_id=request.gmail_thread_id,
+        received_message_id=request.received_message_id,
+    )
+
+    return {
+        "status": "success",
+        "data": sent_message,
+        "message": "Message sent"
+    }
+
+
+@handle_exceptions()
+@messages_router.get("/{message_id}")
+async def get_message(
+    message_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get a specific message by ID.
+
+    Returns:
+        {"status": "success", "data": {...}}
+    """
+    message = await outreach_manager.get_message(
+        user_id=current_user.user_id,
+        message_id=message_id
+    )
+
+    return {
+        "status": "success",
+        "data": message
+    }
+
+
+@handle_exceptions()
+@messages_router.put("/{message_id}")
+async def update_message(
+    message_id: str,
+    request: UpdateMessageRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Update a draft message.
+
+    Only draft messages can be edited.
+
+    Returns:
+        {"status": "success", "data": {...}}
+    """
+    update_data = {k: v for k, v in request.model_dump().items() if v is not None}
+
+    updated = await outreach_manager.update_draft(
+        user_id=current_user.user_id,
+        message_id=message_id,
+        data=update_data
+    )
+
+    return {
+        "status": "success",
+        "data": updated
+    }
+
+
+@handle_exceptions()
+@messages_router.delete("/{message_id}")
+async def delete_message(
+    message_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Delete a draft message.
+
+    Only draft messages can be deleted.
+
+    Returns:
+        {"status": "success", "message": "Draft deleted"}
+    """
+    await outreach_manager.delete_draft(
+        user_id=current_user.user_id,
+        message_id=message_id
+    )
+
+    return {
+        "status": "success",
+        "message": "Draft deleted"
+    }
+
+
+@handle_exceptions()
+@messages_router.post("/{message_id}/send")
+async def send_message(
+    message_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Send a draft message via Gmail.
+
+    Only draft messages can be sent. Requires Gmail to be connected.
+
+    Returns:
+        {"status": "success", "data": {...}, "message": "Message sent"}
+    """
+    sent_message = await outreach_manager.send_draft(
+        user_id=current_user.user_id,
+        message_id=message_id
+    )
+
+    return {
+        "status": "success",
+        "data": sent_message,
+        "message": "Message sent"
+    }
+
+
+@handle_exceptions()
+@messages_router.post("/batch-send")
+async def batch_send_messages(
+    request: BatchSendRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Send multiple draft messages via Gmail.
+
+    Sends up to 10 messages with a small delay between each to respect
+    Gmail rate limits. Returns results for each message (partial success possible).
+
+    Returns:
+        {"status": "success", "data": {"results": [...], "sent": N, "failed": N}}
+    """
+    if len(request.message_ids) > MAX_BATCH_SIZE:
+        raise ValidationException(f"Maximum {MAX_BATCH_SIZE} messages per batch")
+
+    if not request.message_ids:
+        raise ValidationException("No message IDs provided")
+
+    results = []
+    sent_count = 0
+    failed_count = 0
+
+    for i, message_id in enumerate(request.message_ids):
+        if i > 0:
+            await asyncio.sleep(BATCH_SEND_DELAY_SECONDS)
+
+        try:
+            sent_message = await outreach_manager.send_draft(
+                user_id=current_user.user_id,
+                message_id=message_id
+            )
+            results.append({
+                "message_id": message_id,
+                "status": "sent",
+                "data": sent_message
+            })
+            sent_count += 1
+        except Exception as e:
+            app_logger.error(f"Batch send failed for message {message_id}: {e}")
+            results.append({
+                "message_id": message_id,
+                "status": "failed",
+                "error": str(e)
+            })
+            failed_count += 1
+
+    return {
+        "status": "success",
+        "data": {
+            "results": results,
+            "sent": sent_count,
+            "failed": failed_count
+        }
+    }
+
+
+# ============================================
+# TEMPLATE LIST ENDPOINTS
+# ============================================
+
+@handle_exceptions()
+@templates_router.get("")
+async def list_templates(
+    category: Optional[str] = None,
+    favorites_only: bool = False,
+    search: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    List all templates for the current user with placeholders and categories.
+    Returns both user-created templates and system templates (excluding hidden).
+    """
+    result = await template_manager.list_all_for_user(
+        user_id=current_user.user_id,
+        category=category,
+        favorites_only=favorites_only,
+        search=search,
+        limit=limit,
+        offset=offset
+    )
+
+    placeholders = template_renderer.get_available_placeholders()
+    categories = template_manager.get_categories()
+
+    return {
+        "status": "success",
+        "data": {
+            **result,
+            "placeholders": placeholders,
+            "categories": categories
+        }
+    }
+
+
+# ============================================
+# TEMPLATE CRUD ENDPOINTS
+# ============================================
+
+@handle_exceptions()
+@templates_router.post("")
+async def create_template(
+    request: CreateTemplateRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Create a new template.
+    Admins can create platform templates by setting is_system=True.
+    """
+    template = await template_manager.create(
+        user_id=current_user.user_id,
+        name=request.name,
+        subject_template=request.subject_template,
+        body_template=request.body_template,
+        description=request.description,
+        category=request.category,
+        is_admin=current_user.is_admin,
+        create_as_system=request.is_system
+    )
+
+    return {
+        "status": "success",
+        "message": "Template created successfully",
+        "data": template
+    }
+
+
+@handle_exceptions()
+@templates_router.get("/{template_id}")
+async def get_template(
+    template_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Get a specific template by ID."""
+    template = await template_manager.get(template_id)
+
+    return {
+        "status": "success",
+        "data": template
+    }
+
+
+@handle_exceptions()
+@templates_router.put("/{template_id}")
+async def update_template(
+    template_id: str,
+    request: UpdateTemplateRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Update a template.
+    Users can update their own templates.
+    Admins can update system templates.
+    """
+    template = await template_manager.update(
+        user_id=current_user.user_id,
+        template_id=template_id,
+        is_admin=current_user.is_admin,
+        name=request.name,
+        description=request.description,
+        subject_template=request.subject_template,
+        body_template=request.body_template,
+        category=request.category
+    )
+
+    return {
+        "status": "success",
+        "message": "Template updated successfully",
+        "data": template
+    }
+
+
+@handle_exceptions()
+@templates_router.delete("/{template_id}")
+async def delete_template(
+    template_id: str,
+    response: Response,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Delete a user template or hide a system template.
+    - User templates: Actually deleted (soft delete)
+    - System templates: Hidden from user's view
+    """
+    result = await template_manager.delete_or_hide(
+        user_id=current_user.user_id,
+        template_id=template_id
+    )
+
+    if result["action"] == "deleted":
+        response.status_code = 204
+        return {
+            "status": "success",
+            "message": "Template deleted"
+        }
+    else:
+        return {
+            "status": "success",
+            "message": "Template hidden from your view",
+            "data": result
+        }
+
+
+# ============================================
+# TEMPLATE ACTIONS
+# ============================================
+
+@handle_exceptions()
+@templates_router.post("/{template_id}/duplicate")
+async def duplicate_template(
+    template_id: str,
+    request: DuplicateTemplateRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Duplicate a template into user's own templates."""
+    template = await template_manager.duplicate(
+        user_id=current_user.user_id,
+        template_id=template_id,
+        new_name=request.new_name
+    )
+
+    return {
+        "status": "success",
+        "message": "Template duplicated successfully",
+        "data": template
+    }
+
+
+@handle_exceptions()
+@templates_router.patch("/{template_id}/favorite")
+async def toggle_favorite(
+    template_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Toggle favorite status for a template."""
+    result = await template_manager.toggle_favorite(
+        user_id=current_user.user_id,
+        template_id=template_id
+    )
+
+    return {
+        "status": "success",
+        "message": "Favorite toggled" if result["is_favorite"] else "Unfavorited",
+        "data": result
+    }
+
+
+# ============================================
+# TEMPLATE PREVIEW ENDPOINTS
+# ============================================
+
+@handle_exceptions()
+@templates_router.post("/{template_id}/preview")
+async def preview_existing_template(
+    template_id: str,
+    request: PreviewExistingTemplateRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Preview an existing template with placeholder substitution.
+    Uses real data from contact/company/job or sample data.
+    """
+    template = await template_manager.get(template_id)
+
+    preview = await template_renderer.preview_template_content(
+        user_id=current_user.user_id,
+        subject_template=template["subject_template"],
+        body_template=template["body_template"],
+        contact_id=request.contact_id,
+        company_id=request.company_id,
+        job_id=request.job_id,
+        use_sample_data=request.use_sample_data
+    )
+
+    return {
+        "status": "success",
+        "data": {
+            "template_id": template_id,
+            "template_name": template["name"],
+            "subject": preview["subject"],
+            "body": preview["body"]
+        }
+    }
+
+
+@handle_exceptions()
+@templates_router.post("/preview")
+async def preview_template_content(
+    request: PreviewTemplateRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Preview template content directly (before saving).
+    Useful for "preview before save" functionality.
+    """
+    preview = await template_renderer.preview_template_content(
+        user_id=current_user.user_id,
+        subject_template=request.subject_template,
+        body_template=request.body_template,
+        contact_id=request.contact_id,
+        company_id=request.company_id,
+        job_id=request.job_id,
+        use_sample_data=request.use_sample_data
+    )
+
+    return {
+        "status": "success",
+        "data": preview
+    }
+
+
+# ============================================
+# TEMPLATE VALIDATION ENDPOINTS
+# ============================================
+
+@handle_exceptions()
+@templates_router.post("/validate")
+async def validate_template(
+    request: PreviewTemplateRequest
+) -> Dict[str, Any]:
+    """
+    Validate template placeholders without saving.
+    Returns validation result with any invalid placeholders.
+    """
+    result = template_renderer.validate_template_placeholders(
+        subject_template=request.subject_template,
+        body_template=request.body_template
+    )
+
+    return {
+        "status": "success",
+        "data": result
+    }
+
+
+# ============================================
+# OUTREACH REPORTS (was notifications)
+# ============================================
+
+@handle_exceptions()
+@outreach_router.get("/reports")
+async def get_outreach_reports(
+    days: int = Query(default=7, ge=1, le=30),
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get recent daily outreach report notifications for the current user.
+
+    Returns the last N days of daily outreach reports (default: 7 days).
+    Each report contains respondents, contacts needing follow-up, and dead leads.
+    """
+    reports = await outreach_manager.get_outreach_reports(
+        user_id=current_user.user_id,
+        days=days
+    )
+
+    return {
+        "status": "success",
+        "data": {
+            "reports": reports
+        }
+    }

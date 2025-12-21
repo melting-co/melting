@@ -37,7 +37,7 @@ export function useReports(limit: number = 7) {
     setError(null);
 
     try {
-      const response = await authenticatedFetch(API_ENDPOINTS.INTELLIGENCE.DAILY_REPORTS(limit));
+      const response = await authenticatedFetch(API_ENDPOINTS.REPORTS.DISCOVERY(limit));
       const result = await response.json();
 
       if (result.status === 'success' && result.data) {

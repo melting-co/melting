@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.dao.models import Job
-from melting.core.utils.jsonb_utils import dict_to_jsonb
+from melting.core.utils.jsonb_utils import dict_to_jsonb, row_to_dict
 
 
 class JobsDAO(BaseDAO):
@@ -301,7 +301,7 @@ class JobsDAO(BaseDAO):
     async def get_active_by_company_with_tracking(
         self,
         company_id: str,
-        user_id: str
+        user_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """
         Get all active jobs for a company with user tracking status.
@@ -312,26 +312,41 @@ class JobsDAO(BaseDAO):
 
         Args:
             company_id: Company UUID
-            user_id: User UUID (for tracking status)
+            user_id: User UUID (for tracking status). If None, returns is_tracked=False for all.
 
         Returns:
             List of job dicts with tracking fields
         """
         async def query(conn):
-            rows = await conn.fetch(
-                """
-                SELECT
-                    j.*,
-                    CASE WHEN uj.user_id IS NOT NULL THEN TRUE ELSE FALSE END as is_tracked,
-                    uj.status as tracking_status
-                FROM jobs j
-                LEFT JOIN user_jobs uj ON j.id = uj.job_id AND uj.user_id = $2
-                WHERE j.company_id = $1 AND j.is_active = TRUE
-                ORDER BY j.posted_date DESC NULLS LAST, j.created_at DESC
-                """,
-                company_id,
-                user_id
-            )
+            if user_id:
+                rows = await conn.fetch(
+                    """
+                    SELECT
+                        j.*,
+                        CASE WHEN uj.user_id IS NOT NULL THEN TRUE ELSE FALSE END as is_tracked,
+                        uj.status as tracking_status
+                    FROM jobs j
+                    LEFT JOIN user_jobs uj ON j.id = uj.job_id AND uj.user_id = $2
+                    WHERE j.company_id = $1 AND j.is_active = TRUE
+                    ORDER BY j.posted_date DESC NULLS LAST, j.created_at DESC
+                    """,
+                    company_id,
+                    user_id
+                )
+            else:
+                # No user - skip tracking join
+                rows = await conn.fetch(
+                    """
+                    SELECT
+                        j.*,
+                        FALSE as is_tracked,
+                        NULL as tracking_status
+                    FROM jobs j
+                    WHERE j.company_id = $1 AND j.is_active = TRUE
+                    ORDER BY j.posted_date DESC NULLS LAST, j.created_at DESC
+                    """,
+                    company_id
+                )
             return [dict(row) for row in rows]
 
         return await self._execute_query(query, "Failed to fetch jobs with tracking status")
@@ -449,6 +464,134 @@ class JobsDAO(BaseDAO):
             return [Job(**dict(row)) for row in rows]
 
         return await self._execute_query(query, "Failed to bulk insert jobs")
+
+    # ============================================
+    # USER-JOB TRACKING METHODS
+    # ============================================
+
+    async def track_job(self, user_id: str, job_id: str, status: str = "interested", notes: Optional[str] = None, applied_at: Optional[datetime] = None) -> Dict[str, Any]:
+        """Add or update user-job tracking relationship"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                INSERT INTO user_jobs (user_id, job_id, status, notes, applied_at)
+                VALUES ($1, $2, $3, $4, $5)
+                ON CONFLICT (user_id, job_id)
+                DO UPDATE SET
+                    status = EXCLUDED.status,
+                    notes = EXCLUDED.notes,
+                    applied_at = EXCLUDED.applied_at,
+                    updated_at = NOW()
+                RETURNING *
+                """,
+                user_id, job_id, status, notes, applied_at
+            )
+            return row_to_dict(row)
+
+        return await self._execute_query(query, "Failed to track job")
+
+    async def untrack_job(self, user_id: str, job_id: str) -> bool:
+        """Remove user-job tracking relationship"""
+        async def query(conn):
+            result = await conn.execute(
+                "DELETE FROM user_jobs WHERE user_id = $1 AND job_id = $2",
+                user_id, job_id
+            )
+            return result == "DELETE 1"
+
+        return await self._execute_query(query, "Failed to untrack job")
+
+    async def update_job_tracking(
+        self,
+        user_id: str,
+        job_id: str,
+        status: Optional[str] = None,
+        notes: Optional[str] = None,
+        applied_at: Optional[datetime] = None
+    ) -> Optional[Dict[str, Any]]:
+        """Update user-job tracking status, notes, or applied_at"""
+        async def query(conn):
+            update_fields = []
+            values = [user_id, job_id]
+            param_num = 3
+
+            if status is not None:
+                update_fields.append(f"status = ${param_num}")
+                values.append(status)
+                param_num += 1
+
+            if notes is not None:
+                update_fields.append(f"notes = ${param_num}")
+                values.append(notes)
+                param_num += 1
+
+            if applied_at is not None:
+                update_fields.append(f"applied_at = ${param_num}")
+                values.append(applied_at)
+                param_num += 1
+
+            if not update_fields:
+                # No fields to update
+                row = await conn.fetchrow(
+                    "SELECT * FROM user_jobs WHERE user_id = $1 AND job_id = $2",
+                    user_id, job_id
+                )
+                return row_to_dict(row) if row else None
+
+            query_str = f"""
+                UPDATE user_jobs
+                SET {', '.join(update_fields)}, updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+            """
+
+            row = await conn.fetchrow(query_str, *values)
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update job tracking")
+
+    async def get_user_jobs(self, user_id: str, status: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Get all jobs user is tracking, optionally filtered by status"""
+        async def query(conn):
+            if status:
+                rows = await conn.fetch(
+                    """
+                    SELECT * FROM user_jobs
+                    WHERE user_id = $1 AND status = $2
+                    ORDER BY created_at DESC
+                    """,
+                    user_id, status
+                )
+            else:
+                rows = await conn.fetch(
+                    "SELECT * FROM user_jobs WHERE user_id = $1 ORDER BY created_at DESC",
+                    user_id
+                )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch tracked jobs")
+
+    async def get_job_tracking(self, user_id: str, job_id: str) -> Optional[Dict[str, Any]]:
+        """Get specific user-job tracking relationship"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM user_jobs WHERE user_id = $1 AND job_id = $2",
+                user_id, job_id
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to fetch job tracking")
+
+    async def is_tracking_job(self, user_id: str, job_id: str) -> bool:
+        """Check if user is tracking a job"""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT 1 FROM user_jobs WHERE user_id = $1 AND job_id = $2",
+                user_id, job_id
+            )
+            return row is not None
+
+        return await self._execute_query(query, "Failed to check job tracking")
 
 
 # Global singleton instance

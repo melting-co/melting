@@ -56,7 +56,7 @@ jobs:
           python scripts/lint_claude_principles.py 2>&1 | tee logs/lint_claude_principles.log
 
       - name: Run pip-audit (non-blocking)
-        run: pip-audit 2>&1 | tee logs/pip_audit.log || true
+        run: pip-audit --skip-editable 2>&1 | tee logs/pip_audit.log || true
 
       - name: Upload lint logs
         if: always()
