@@ -1,4 +1,4 @@
-"""Applications Data Access Object"""
+"""Applications Data Access Object - Onboarding/waitlist system"""
 
 from typing import Any, Dict, List, Optional
 
@@ -6,7 +6,7 @@ from melting.core.dao.base_dao import BaseDAO
 
 
 class ApplicationsDAO(BaseDAO):
-    """Data access object for applications table (waitlist/invite system)"""
+    """Data access object for applications table (onboarding/waitlist system)"""
 
     async def create(
         self,

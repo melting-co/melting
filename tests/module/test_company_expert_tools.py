@@ -4,7 +4,7 @@ Tests all agent tools in isolation with mocked modules.
 Each tool should return {"status": "success"} or {"status": "failed"}.
 
 NOTE: The tools use local imports inside function bodies, so we patch
-the full module path (e.g., 'melting.core.discovery.job_discovery')
+the full module path (e.g., 'melting.core.company.company_manager')
 """
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
@@ -45,24 +45,27 @@ async def test_find_jobs_tool_success():
         "message": "Found 1 job"
     }
 
-    with patch('melting.core.discovery.job_discovery.job_discovery.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
-        mock_find.return_value = mock_result
+    with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
+        with patch('melting.core.company.company_manager.company_manager.get_jobs', new_callable=AsyncMock) as mock_find:
+            mock_uid.return_value = "user-123"
+            mock_find.return_value = mock_result
 
-        # Act
-        result = await find_jobs_tool.ainvoke({
-            "company_id": "company-123",
-            "limit": 10
-        })
+            # Act
+            result = await find_jobs_tool.ainvoke({
+                "company_id": "company-123",
+                "limit": 10
+            })
 
-        # Assert
-        assert result["status"] == "success"
-        assert result["count"] == 1
-        assert result["jobs"][0]["title"] == "Backend Engineer"
-        mock_find.assert_called_once_with(
-            company_id="company-123",
-            role_filter=None,
-            limit=10
-        )
+            # Assert
+            assert result["status"] == "success"
+            assert result["count"] == 1
+            assert result["jobs"][0]["title"] == "Backend Engineer"
+            mock_find.assert_called_once_with(
+                user_id="user-123",
+                company_id="company-123",
+                role_filter=None,
+                limit=10
+            )
 
 
 @pytest.mark.asyncio
@@ -75,59 +78,66 @@ async def test_find_jobs_tool_with_role_filter():
         "message": "No jobs found"
     }
 
-    with patch('melting.core.discovery.job_discovery.job_discovery.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
-        mock_find.return_value = mock_result
+    with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
+        with patch('melting.core.company.company_manager.company_manager.get_jobs', new_callable=AsyncMock) as mock_find:
+            mock_uid.return_value = "user-123"
+            mock_find.return_value = mock_result
 
-        # Act
-        result = await find_jobs_tool.ainvoke({
-            "company_id": "company-123",
-            "role_filter": "engineer",
-            "limit": 5
-        })
+            # Act
+            result = await find_jobs_tool.ainvoke({
+                "company_id": "company-123",
+                "role_filter": "engineer",
+                "limit": 5
+            })
 
-        # Assert
-        assert result["status"] == "success"
-        mock_find.assert_called_once_with(
-            company_id="company-123",
-            role_filter="engineer",
-            limit=5
-        )
+            # Assert
+            assert result["status"] == "success"
+            mock_find.assert_called_once_with(
+                user_id="user-123",
+                company_id="company-123",
+                role_filter="engineer",
+                limit=5
+            )
 
 
 @pytest.mark.asyncio
 async def test_find_jobs_tool_validation_error():
     """Test find_jobs returns failed status on validation error"""
     # Arrange
-    with patch('melting.core.discovery.job_discovery.job_discovery.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
-        mock_find.side_effect = ValidationException("Company not found")
+    with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
+        with patch('melting.core.company.company_manager.company_manager.get_jobs', new_callable=AsyncMock) as mock_find:
+            mock_uid.return_value = "user-123"
+            mock_find.side_effect = ValidationException("Company not found")
 
-        # Act
-        result = await find_jobs_tool.ainvoke({
-            "company_id": "invalid-id",
-            "limit": 10
-        })
+            # Act
+            result = await find_jobs_tool.ainvoke({
+                "company_id": "invalid-id",
+                "limit": 10
+            })
 
-        # Assert
-        assert result["status"] == "failed"
-        assert "Company not found" in result["message"]
+            # Assert
+            assert result["status"] == "failed"
+            assert "Company not found" in result["message"]
 
 
 @pytest.mark.asyncio
 async def test_find_jobs_tool_system_error():
     """Test find_jobs returns failed status on system error"""
     # Arrange
-    with patch('melting.core.discovery.job_discovery.job_discovery.find_jobs_for_company', new_callable=AsyncMock) as mock_find:
-        mock_find.side_effect = SystemOperationException("Database error")
+    with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
+        with patch('melting.core.company.company_manager.company_manager.get_jobs', new_callable=AsyncMock) as mock_find:
+            mock_uid.return_value = "user-123"
+            mock_find.side_effect = SystemOperationException("Database error")
 
-        # Act
-        result = await find_jobs_tool.ainvoke({
-            "company_id": "company-123",
-            "limit": 10
-        })
+            # Act
+            result = await find_jobs_tool.ainvoke({
+                "company_id": "company-123",
+                "limit": 10
+            })
 
-        # Assert
-        assert result["status"] == "failed"
-        assert "Failed to find jobs" in result["message"]
+            # Assert
+            assert result["status"] == "failed"
+            assert "Failed to find jobs" in result["message"]
 
 
 # =============================================================================
@@ -155,21 +165,23 @@ async def test_find_contacts_tool_success():
         "message": "Found 1 contact"
     }
 
-    with patch('melting.core.discovery.contact_discovery.contact_discovery.find_contacts_for_company', new_callable=AsyncMock) as mock_find:
-        mock_find.return_value = mock_result
+    with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
+        with patch('melting.core.company.company_manager.company_manager.get_contacts', new_callable=AsyncMock) as mock_find:
+            mock_uid.return_value = "user-123"
+            mock_find.return_value = mock_result
 
-        # Act
-        result = await find_contacts_tool.ainvoke({
-            "company_id": "company-123",
-            "limit": 50
-        })
+            # Act
+            result = await find_contacts_tool.ainvoke({
+                "company_id": "company-123",
+                "limit": 50
+            })
 
-        # Assert
-        assert result["status"] == "success"
-        assert result["count"] == 1
-        assert result["contacts"][0]["name"] == "John Doe"
-        assert result["contacts"][0]["has_email"] is True
-        assert result["contacts"][0]["enriched"] is True
+            # Assert
+            assert result["status"] == "success"
+            assert result["count"] == 1
+            assert result["contacts"][0]["name"] == "John Doe"
+            assert result["contacts"][0]["has_email"] is True
+            assert result["contacts"][0]["enriched"] is True
 
 
 @pytest.mark.asyncio
@@ -182,40 +194,45 @@ async def test_find_contacts_tool_with_title_filter():
         "message": "No contacts found"
     }
 
-    with patch('melting.core.discovery.contact_discovery.contact_discovery.find_contacts_for_company', new_callable=AsyncMock) as mock_find:
-        mock_find.return_value = mock_result
+    with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
+        with patch('melting.core.company.company_manager.company_manager.get_contacts', new_callable=AsyncMock) as mock_find:
+            mock_uid.return_value = "user-123"
+            mock_find.return_value = mock_result
 
-        # Act
-        result = await find_contacts_tool.ainvoke({
-            "company_id": "company-123",
-            "title_filter": "recruiter",
-            "limit": 10
-        })
+            # Act
+            result = await find_contacts_tool.ainvoke({
+                "company_id": "company-123",
+                "title_filter": "recruiter",
+                "limit": 10
+            })
 
-        # Assert
-        assert result["status"] == "success"
-        mock_find.assert_called_once_with(
-            company_id="company-123",
-            title_filter="recruiter",
-            limit=10
-        )
+            # Assert
+            assert result["status"] == "success"
+            mock_find.assert_called_once_with(
+                user_id="user-123",
+                company_id="company-123",
+                title_filter="recruiter",
+                limit=10
+            )
 
 
 @pytest.mark.asyncio
 async def test_find_contacts_tool_validation_error():
     """Test find_contacts handles validation errors"""
     # Arrange
-    with patch('melting.core.discovery.contact_discovery.contact_discovery.find_contacts_for_company', new_callable=AsyncMock) as mock_find:
-        mock_find.side_effect = ValidationException("Company not found")
+    with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
+        with patch('melting.core.company.company_manager.company_manager.get_contacts', new_callable=AsyncMock) as mock_find:
+            mock_uid.return_value = "user-123"
+            mock_find.side_effect = ValidationException("Company not found")
 
-        # Act
-        result = await find_contacts_tool.ainvoke({
-            "company_id": "invalid-id",
-            "limit": 50
-        })
+            # Act
+            result = await find_contacts_tool.ainvoke({
+                "company_id": "invalid-id",
+                "limit": 50
+            })
 
-        # Assert
-        assert result["status"] == "failed"
+            # Assert
+            assert result["status"] == "failed"
 
 
 # =============================================================================
@@ -243,7 +260,7 @@ async def test_enrich_contacts_tool_by_ids():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.discovery.contact_enrichment.contact_enrichment.enrich_contacts_batch', new_callable=AsyncMock) as mock_enrich:
+        with patch('melting.core.company.company_manager.company_manager.enrich_contacts_batch', new_callable=AsyncMock) as mock_enrich:
             mock_uid.return_value = "user-123"
             mock_enrich.return_value = mock_result
 
@@ -280,7 +297,7 @@ async def test_enrich_contacts_tool_by_names():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.discovery.contact_enrichment.contact_enrichment.enrich_contacts_batch', new_callable=AsyncMock) as mock_enrich:
+        with patch('melting.core.company.company_manager.company_manager.enrich_contacts_batch', new_callable=AsyncMock) as mock_enrich:
             mock_uid.return_value = "user-123"
             mock_enrich.return_value = mock_result
 
@@ -299,7 +316,7 @@ async def test_enrich_contacts_tool_validation_error():
     """Test enrich_contacts handles validation errors"""
     # Arrange
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.discovery.contact_enrichment.contact_enrichment.enrich_contacts_batch', new_callable=AsyncMock) as mock_enrich:
+        with patch('melting.core.company.company_manager.company_manager.enrich_contacts_batch', new_callable=AsyncMock) as mock_enrich:
             mock_uid.return_value = "user-123"
             mock_enrich.side_effect = ValidationException("Either contact_ids or contact_names is required")
 
@@ -335,7 +352,7 @@ async def test_get_company_profile_tool_success():
         "technologies": ["Python", "React"]
     }
 
-    with patch('melting.core.repositories.companies.company_repository.get', new_callable=AsyncMock) as mock_get:
+    with patch('melting.core.company.company_manager.company_manager.get', new_callable=AsyncMock) as mock_get:
         mock_get.return_value = mock_company
 
         # Act
@@ -354,11 +371,11 @@ async def test_get_company_profile_tool_not_found():
     """Test get_company_profile re-raises ValidationException for not found.
 
     NOTE: Unlike other tools, get_company_profile_tool re-raises ValidationException
-    (see company_expert_tools.py lines 353-354). This is intentional - the exception
+    (see company_expert_tools.py). This is intentional - the exception
     becomes an HTTP 400 error to the client.
     """
     # Arrange
-    with patch('melting.core.repositories.companies.company_repository.get', new_callable=AsyncMock) as mock_get:
+    with patch('melting.core.company.company_manager.company_manager.get', new_callable=AsyncMock) as mock_get:
         mock_get.side_effect = ValidationException("Company not found")
 
         # Act & Assert - ValidationException should bubble up (not return failed status)
@@ -372,7 +389,7 @@ async def test_get_company_profile_tool_not_found():
 async def test_get_company_profile_tool_system_error():
     """Test get_company_profile returns failed status on system error"""
     # Arrange
-    with patch('melting.core.repositories.companies.company_repository.get', new_callable=AsyncMock) as mock_get:
+    with patch('melting.core.company.company_manager.company_manager.get', new_callable=AsyncMock) as mock_get:
         mock_get.side_effect = SystemOperationException("Database connection failed")
 
         # Act
@@ -407,7 +424,7 @@ async def test_search_contacts_tool_by_name():
     ]
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.repositories.contacts.contact_repository.search_with_criteria', new_callable=AsyncMock) as mock_search:
+        with patch('melting.core.company.company_manager.company_manager.search_contacts', new_callable=AsyncMock) as mock_search:
             mock_uid.return_value = "user-123"
             mock_search.return_value = mock_results
 
@@ -433,7 +450,7 @@ async def test_search_contacts_tool_with_multiple_criteria():
     mock_results = []
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.repositories.contacts.contact_repository.search_with_criteria', new_callable=AsyncMock) as mock_search:
+        with patch('melting.core.company.company_manager.company_manager.search_contacts', new_callable=AsyncMock) as mock_search:
             mock_uid.return_value = "user-123"
             mock_search.return_value = mock_results
 
@@ -474,7 +491,7 @@ async def test_search_contacts_tool_with_exclude():
     ]
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.repositories.contacts.contact_repository.search_with_criteria', new_callable=AsyncMock) as mock_search:
+        with patch('melting.core.company.company_manager.company_manager.search_contacts', new_callable=AsyncMock) as mock_search:
             mock_uid.return_value = "user-123"
             mock_search.return_value = mock_results
 
@@ -502,7 +519,7 @@ async def test_search_contacts_tool_validation_error():
     """Test search_contacts handles validation errors"""
     # Arrange
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.repositories.contacts.contact_repository.search_with_criteria', new_callable=AsyncMock) as mock_search:
+        with patch('melting.core.company.company_manager.company_manager.search_contacts', new_callable=AsyncMock) as mock_search:
             mock_uid.return_value = "user-123"
             mock_search.side_effect = ValidationException("Invalid company_id")
 
@@ -660,7 +677,7 @@ async def test_send_email_tool_success():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.repositories.messages.message_repository.get', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.outreach.outreach_manager.outreach_manager.get_message', new_callable=AsyncMock) as mock_get:
             with patch('melting.core.outreach.email_service.email_service.send_email', new_callable=AsyncMock) as mock_send:
                 mock_uid.return_value = "user-123"
                 mock_get.return_value = mock_draft
@@ -684,7 +701,7 @@ async def test_send_email_tool_draft_not_found():
 
     # Arrange
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.repositories.messages.message_repository.get', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.outreach.outreach_manager.outreach_manager.get_message', new_callable=AsyncMock) as mock_get:
             mock_uid.return_value = "user-123"
             mock_get.side_effect = ResourceNotFoundException("Message not found")
 
@@ -709,7 +726,7 @@ async def test_send_email_tool_not_a_draft():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.repositories.messages.message_repository.get', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.outreach.outreach_manager.outreach_manager.get_message', new_callable=AsyncMock) as mock_get:
             mock_uid.return_value = "user-123"
             mock_get.return_value = mock_message
 
@@ -738,7 +755,7 @@ async def test_send_email_tool_validation_error():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.repositories.messages.message_repository.get', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.outreach.outreach_manager.outreach_manager.get_message', new_callable=AsyncMock) as mock_get:
             with patch('melting.core.outreach.email_service.email_service.send_email', new_callable=AsyncMock) as mock_send:
                 mock_uid.return_value = "user-123"
                 mock_get.return_value = mock_draft

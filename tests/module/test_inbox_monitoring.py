@@ -10,7 +10,7 @@ from melting.core.exceptions import ValidationException
 
 # Patch paths - patch where imports are USED, not where they're defined
 # Module-level imports in inbox_monitoring.py need to be patched there
-PATCH_CONTACT_PIPELINE = 'melting.core.outreach.inbox_monitoring.contact_pipeline'
+PATCH_OUTREACH_MANAGER = 'melting.core.outreach.inbox_monitoring.outreach_manager'
 PATCH_GMAIL_CLIENT = 'melting.core.outreach.inbox_monitoring.gmail_client'
 PATCH_DECRYPT_TOKEN = 'melting.core.outreach.inbox_monitoring.decrypt_token'
 # Local imports inside functions - patch at definition
@@ -97,13 +97,13 @@ class TestScanUserInbox:
     ):
         """Test scan with no contacts returns empty report"""
         with patch(PATCH_USERS_DAO) as mock_users_dao, \
-             patch(PATCH_CONTACT_PIPELINE) as mock_pipeline, \
+             patch(PATCH_OUTREACH_MANAGER) as mock_outreach, \
              patch(PATCH_DECRYPT_TOKEN) as mock_decrypt:
 
             mock_users_dao.get_gmail_credentials = AsyncMock(
                 return_value=mock_gmail_credentials
             )
-            mock_pipeline.get_contacts_to_monitor = AsyncMock(
+            mock_outreach.get_contacts_to_monitor = AsyncMock(
                 return_value={"waiting": [], "needs_reply": []}
             )
             mock_decrypt.return_value = "decrypted_token"
@@ -122,13 +122,13 @@ class TestScanUserInbox:
         """Test scan with no sent messages returns empty report"""
         with patch(PATCH_USERS_DAO) as mock_users_dao, \
              patch(PATCH_MESSAGES_DAO) as mock_messages_dao, \
-             patch(PATCH_CONTACT_PIPELINE) as mock_pipeline, \
+             patch(PATCH_OUTREACH_MANAGER) as mock_outreach, \
              patch(PATCH_DECRYPT_TOKEN) as mock_decrypt:
 
             mock_users_dao.get_gmail_credentials = AsyncMock(
                 return_value=mock_gmail_credentials
             )
-            mock_pipeline.get_contacts_to_monitor = AsyncMock(
+            mock_outreach.get_contacts_to_monitor = AsyncMock(
                 return_value=mock_contacts_to_monitor
             )
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
@@ -164,23 +164,23 @@ class TestScanUserInbox:
 
         with patch(PATCH_USERS_DAO) as mock_users_dao, \
              patch(PATCH_MESSAGES_DAO) as mock_messages_dao, \
-             patch(PATCH_CONTACT_PIPELINE) as mock_pipeline, \
+             patch(PATCH_OUTREACH_MANAGER) as mock_outreach, \
              patch(PATCH_GMAIL_CLIENT) as mock_gmail, \
              patch(PATCH_DECRYPT_TOKEN) as mock_decrypt:
 
             mock_users_dao.get_gmail_credentials = AsyncMock(
                 return_value=mock_gmail_credentials
             )
-            mock_pipeline.get_contacts_to_monitor = AsyncMock(
+            mock_outreach.get_contacts_to_monitor = AsyncMock(
                 return_value=mock_contacts_to_monitor
             )
-            mock_pipeline.get_contacts_needing_followup_by_days = AsyncMock(
+            mock_outreach.get_contacts_needing_followup_by_days = AsyncMock(
                 return_value=[]
             )
-            mock_pipeline.get_contacts_for_dead_lead = AsyncMock(
+            mock_outreach.get_contacts_for_dead_lead = AsyncMock(
                 return_value=[]
             )
-            mock_pipeline.mark_responded = AsyncMock(return_value="needs_reply")
+            mock_outreach.mark_responded = AsyncMock(return_value="needs_reply")
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
                 return_value=mock_sent_messages
             )
@@ -206,7 +206,7 @@ class TestScanUserInbox:
             assert result["respondents"][0]["new_status"] == "needs_reply"
 
             # Verify contact status was updated
-            mock_pipeline.mark_responded.assert_called_once_with(
+            mock_outreach.mark_responded.assert_called_once_with(
                 "test-user-id", "waiting-contact-1"
             )
 
@@ -234,20 +234,20 @@ class TestScanUserInbox:
 
         with patch(PATCH_USERS_DAO) as mock_users_dao, \
              patch(PATCH_MESSAGES_DAO) as mock_messages_dao, \
-             patch(PATCH_CONTACT_PIPELINE) as mock_pipeline, \
+             patch(PATCH_OUTREACH_MANAGER) as mock_outreach, \
              patch(PATCH_GMAIL_CLIENT) as mock_gmail, \
              patch(PATCH_DECRYPT_TOKEN) as mock_decrypt:
 
             mock_users_dao.get_gmail_credentials = AsyncMock(
                 return_value=mock_gmail_credentials
             )
-            mock_pipeline.get_contacts_to_monitor = AsyncMock(
+            mock_outreach.get_contacts_to_monitor = AsyncMock(
                 return_value=mock_contacts_to_monitor
             )
-            mock_pipeline.get_contacts_needing_followup_by_days = AsyncMock(
+            mock_outreach.get_contacts_needing_followup_by_days = AsyncMock(
                 return_value=[]
             )
-            mock_pipeline.get_contacts_for_dead_lead = AsyncMock(
+            mock_outreach.get_contacts_for_dead_lead = AsyncMock(
                 return_value=[]
             )
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
@@ -279,20 +279,20 @@ class TestScanUserInbox:
 
         with patch(PATCH_USERS_DAO) as mock_users_dao, \
              patch(PATCH_MESSAGES_DAO) as mock_messages_dao, \
-             patch(PATCH_CONTACT_PIPELINE) as mock_pipeline, \
+             patch(PATCH_OUTREACH_MANAGER) as mock_outreach, \
              patch(PATCH_GMAIL_CLIENT) as mock_gmail, \
              patch(PATCH_DECRYPT_TOKEN) as mock_decrypt:
 
             mock_users_dao.get_gmail_credentials = AsyncMock(
                 return_value=mock_gmail_credentials
             )
-            mock_pipeline.get_contacts_to_monitor = AsyncMock(
+            mock_outreach.get_contacts_to_monitor = AsyncMock(
                 return_value=mock_contacts_to_monitor
             )
-            mock_pipeline.get_contacts_needing_followup_by_days = AsyncMock(
+            mock_outreach.get_contacts_needing_followup_by_days = AsyncMock(
                 return_value=[]
             )
-            mock_pipeline.get_contacts_for_dead_lead = AsyncMock(
+            mock_outreach.get_contacts_for_dead_lead = AsyncMock(
                 return_value=[]
             )
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
@@ -330,20 +330,20 @@ class TestScanUserInbox:
 
         with patch(PATCH_USERS_DAO) as mock_users_dao, \
              patch(PATCH_MESSAGES_DAO) as mock_messages_dao, \
-             patch(PATCH_CONTACT_PIPELINE) as mock_pipeline, \
+             patch(PATCH_OUTREACH_MANAGER) as mock_outreach, \
              patch(PATCH_GMAIL_CLIENT) as mock_gmail, \
              patch(PATCH_DECRYPT_TOKEN) as mock_decrypt:
 
             mock_users_dao.get_gmail_credentials = AsyncMock(
                 return_value=mock_gmail_credentials
             )
-            mock_pipeline.get_contacts_to_monitor = AsyncMock(
+            mock_outreach.get_contacts_to_monitor = AsyncMock(
                 return_value=mock_contacts_to_monitor
             )
-            mock_pipeline.get_contacts_needing_followup_by_days = AsyncMock(
+            mock_outreach.get_contacts_needing_followup_by_days = AsyncMock(
                 return_value=need_followup_contacts
             )
-            mock_pipeline.get_contacts_for_dead_lead = AsyncMock(
+            mock_outreach.get_contacts_for_dead_lead = AsyncMock(
                 return_value=[]
             )
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
@@ -378,23 +378,23 @@ class TestScanUserInbox:
 
         with patch(PATCH_USERS_DAO) as mock_users_dao, \
              patch(PATCH_MESSAGES_DAO) as mock_messages_dao, \
-             patch(PATCH_CONTACT_PIPELINE) as mock_pipeline, \
+             patch(PATCH_OUTREACH_MANAGER) as mock_outreach, \
              patch(PATCH_GMAIL_CLIENT) as mock_gmail, \
              patch(PATCH_DECRYPT_TOKEN) as mock_decrypt:
 
             mock_users_dao.get_gmail_credentials = AsyncMock(
                 return_value=mock_gmail_credentials
             )
-            mock_pipeline.get_contacts_to_monitor = AsyncMock(
+            mock_outreach.get_contacts_to_monitor = AsyncMock(
                 return_value=mock_contacts_to_monitor
             )
-            mock_pipeline.get_contacts_needing_followup_by_days = AsyncMock(
+            mock_outreach.get_contacts_needing_followup_by_days = AsyncMock(
                 return_value=[]
             )
-            mock_pipeline.get_contacts_for_dead_lead = AsyncMock(
+            mock_outreach.get_contacts_for_dead_lead = AsyncMock(
                 return_value=dead_lead_contacts
             )
-            mock_pipeline.mark_dead_lead = AsyncMock(return_value=None)
+            mock_outreach.mark_dead_lead = AsyncMock(return_value=None)
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
                 return_value=mock_sent_messages
             )
@@ -408,7 +408,7 @@ class TestScanUserInbox:
             assert result["dead_leads"][0]["followup_count"] == 3
 
             # Verify mark_dead_lead was called
-            mock_pipeline.mark_dead_lead.assert_called_once_with(
+            mock_outreach.mark_dead_lead.assert_called_once_with(
                 "test-user-id", "waiting-contact-1"
             )
 
@@ -446,23 +446,23 @@ class TestScanUserInbox:
 
         with patch(PATCH_USERS_DAO) as mock_users_dao, \
              patch(PATCH_MESSAGES_DAO) as mock_messages_dao, \
-             patch(PATCH_CONTACT_PIPELINE) as mock_pipeline, \
+             patch(PATCH_OUTREACH_MANAGER) as mock_outreach, \
              patch(PATCH_GMAIL_CLIENT) as mock_gmail, \
              patch(PATCH_DECRYPT_TOKEN) as mock_decrypt:
 
             mock_users_dao.get_gmail_credentials = AsyncMock(
                 return_value=mock_gmail_credentials
             )
-            mock_pipeline.get_contacts_to_monitor = AsyncMock(
+            mock_outreach.get_contacts_to_monitor = AsyncMock(
                 return_value=mock_contacts_to_monitor
             )
-            mock_pipeline.get_contacts_needing_followup_by_days = AsyncMock(
+            mock_outreach.get_contacts_needing_followup_by_days = AsyncMock(
                 return_value=need_followup_contacts
             )
-            mock_pipeline.get_contacts_for_dead_lead = AsyncMock(
+            mock_outreach.get_contacts_for_dead_lead = AsyncMock(
                 return_value=[]
             )
-            mock_pipeline.mark_responded = AsyncMock(return_value="needs_reply")
+            mock_outreach.mark_responded = AsyncMock(return_value="needs_reply")
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
                 return_value=mock_sent_messages
             )
@@ -501,7 +501,7 @@ class TestScanUserInbox:
         }
 
         with patch(PATCH_USERS_DAO) as mock_users_dao, \
-             patch(PATCH_CONTACT_PIPELINE) as mock_pipeline, \
+             patch(PATCH_OUTREACH_MANAGER) as mock_outreach, \
              patch(PATCH_GMAIL_CLIENT) as mock_gmail, \
              patch(PATCH_DECRYPT_TOKEN) as mock_decrypt, \
              patch(PATCH_ENCRYPT_TOKEN) as mock_encrypt:
@@ -512,7 +512,7 @@ class TestScanUserInbox:
             mock_users_dao.update_gmail_access_token = AsyncMock(
                 return_value=None
             )
-            mock_pipeline.get_contacts_to_monitor = AsyncMock(
+            mock_outreach.get_contacts_to_monitor = AsyncMock(
                 return_value={"waiting": [], "needs_reply": []}
             )
             mock_gmail.refresh_access_token = AsyncMock(

@@ -19,7 +19,7 @@ FILE_EXCLUSIONS = {
     "isinstance_hasattr": [
         # Exception dispatcher - must check exception types to map to HTTP status codes
         # Also handles external library responses (OpenAI, FastMCP) with varying structures
-        "src/melting/core/response_handler.py",
+        "src/melting/api/response_handler.py",
         # Type-based serialization for database rows (UUID, datetime, date → JSON-safe types)
         "src/melting/core/utils/jsonb_utils.py",
     ],
@@ -32,7 +32,7 @@ FILE_EXCLUSIONS = {
         "src/melting/connectors/greenhouse_client.py",
         "src/melting/connectors/openai_client.py",
         # Response handler - safe_get() is intentionally a safe accessor utility
-        "src/melting/core/response_handler.py",
+        "src/melting/api/response_handler.py",
         # Config files - environment variable defaults are intentional
         "src/melting/core/auth/auth_config.py",
         "src/melting/api/servers/main.py",

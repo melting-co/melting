@@ -168,7 +168,7 @@ async def test_get_tracked_companies(authenticated_client):
 
     Note: Companies are auto-tracked when selected via Apollo flow.
     """
-    response = await authenticated_client.get("/api/companies/tracked/list")
+    response = await authenticated_client.get("/api/companies/tracked")
 
     assert response.status_code == 200
     data = response.json()
@@ -189,7 +189,7 @@ async def test_get_tracked_companies(authenticated_client):
 async def test_get_tracked_companies_filtered_by_status(authenticated_client):
     """Test filtering tracked companies by status"""
     response = await authenticated_client.get(
-        "/api/companies/tracked/list?status=researching"
+        "/api/companies/tracked?status=researching"
     )
 
     assert response.status_code == 200
@@ -265,7 +265,7 @@ async def test_complete_company_search_workflow(authenticated_client):
 
     # 4. Check tracked companies list (company is NOT auto-tracked)
     tracked_response = await authenticated_client.get(
-        "/api/companies/tracked/list"
+        "/api/companies/tracked"
     )
 
     assert tracked_response.status_code == 200

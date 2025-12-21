@@ -2,145 +2,120 @@ interactions:
 - request:
     body: ''
     headers:
-      accept:
+      Accept:
       - '*/*'
-      accept-encoding:
+      Accept-Encoding:
       - gzip, deflate, zstd
-      connection:
+      Connection:
       - keep-alive
-      content-length:
+      Content-Length:
       - '0'
-      host:
+      Host:
       - localhost:8001
-      user-agent:
+      User-Agent:
       - python-httpx/0.28.1
     method: POST
     uri: http://localhost:8001/api/companies/search?query=Notion&limit=5
   response:
     body:
-      string: '{"status":"success","data":[{"apollo_id":"5fcb03f6fdb896000178d8c9","name":"Notion","domain":"notion.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/6927f9f5ffa8f10001545d3b/picture","source":"apollo"},{"apollo_id":"5f458c9a060c090001846927","name":"Notion
-        Capital","domain":"notion.vc","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692b9c65623e400001d81352/picture","source":"apollo"},{"apollo_id":"55694d6673696416310e0000","name":"Notion
-        Press","domain":"notionpress.com","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/692ddf279cf0cf00012acfbc/picture","source":"apollo"},{"apollo_id":"56d4c693f3e5bb793300038d","name":"Automate.io
-        (acquired by Notion)","domain":"automate.io","industry":null,"employee_count":null,"city":null,"state":null,"country":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/6923001ead806e0001076205/picture","source":"apollo"}]}'
+      string: '{"status":"success","data":[{"id":"9e20a4ff-a0f7-438a-bad6-8e60cecd19aa","name":"Automate.io
+        (acquired by Notion)","website":"http://www.automate.io","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/6932b80218df550001f743b2/picture","description":"Automate.io
+        is a workflow automation and integration platform that helps businesses automate
+        repetitive tasks by connecting over 200 software applications. It offers an
+        easy-to-use interface for creating automated workflows, making it accessible
+        for users without extensive coding knowledge. The platform supports a variety
+        of popular apps, enabling teams to streamline operations and improve productivity.\n\nHeadquartered
+        in San Francisco, California, with a significant presence in Hyderabad, India,
+        Automate.io was acquired by Notion to enhance its ecosystem. This acquisition
+        allows Notion to build high-quality, native integrations and expand its automation
+        capabilities. Automate.io''s services include workflow automation, integration
+        platform as a service (iPaaS), and support for a wide range of applications,
+        catering to individual users, small to medium-sized businesses, and large
+        enterprises, including Fortune 500 companies. \n\nNow operating as part of
+        Notion, Automate.io continues to empower users by simplifying the connection
+        of multiple software tools to automate workflows effectively.","industry":"information
+        technology & services","company_size":"10","location":"San Francisco, California,
+        United States","domain":"automate.io","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"job_scrape_status":null,"job_scrape_attempts":0,"last_job_scrape_at":null,"apollo_organization_id":"56d4c693f3e5bb793300038d","revenue":null,"funding_stage":null,"funding_total":null,"phone":"+1
+        415-829-4257","technologies":[],"enriched_at":"2025-12-20T20:59:25.445790","created_at":"2025-12-21T01:59:25.305233","updated_at":"2025-12-21T01:59:25.446140","source":"local"}]}'
     headers:
       content-length:
-      - '1218'
+      - '2014'
       content-type:
       - application/json
       date:
-      - Tue, 02 Dec 2025 00:18:17 GMT
+      - Sun, 21 Dec 2025 02:10:44 GMT
       server:
       - uvicorn
-    status:
-      code: 200
-      message: OK
-- request:
-    body: '{"apollo_id":"5fcb03f6fdb896000178d8c9","domain":"notion.com"}'
-    headers:
-      accept:
-      - '*/*'
-      accept-encoding:
-      - gzip, deflate, zstd
-      connection:
-      - keep-alive
-      content-length:
-      - '62'
-      content-type:
-      - application/json
-      host:
-      - localhost:8001
-      user-agent:
-      - python-httpx/0.28.1
-    method: POST
-    uri: http://localhost:8001/api/companies/apollo/select
-  response:
-    body:
-      string: '{"status":"success","data":{"id":"fe3d3284-19b5-4b4f-9908-274c1e1bbb64","name":"Notion","website":"http://www.notion.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/6927f9f5ffa8f10001545d3b/picture","description":"Notion
-        is a productivity and collaboration software company founded in 2013 and based
-        in San Francisco, California. It offers an all-in-one workspace platform that
-        helps individuals and teams organize notes, tasks, projects, and knowledge
-        in a customizable way. Users can create pages, tables, lists, and boards,
-        allowing them to tailor their workflows without needing coding skills.\n\nThe
-        main product is a collaborative workspace that integrates various productivity
-        functions, including note-taking, project tracking, and knowledge management.
-        Notion also features an AI-powered assistant, Notion AI, which assists users
-        with writing and content improvement. Additionally, Notion Mail, an email
-        client launched in 2025, integrates with Notion AI to enhance email management.
-        The company serves a diverse audience, from individual users to large enterprises,
-        and has grown rapidly, reaching over 20 million users by 2021.","industry":"information
-        technology & services","company_size":"600","location":"San Francisco, California,
-        United States","domain":"notion.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"5fcb03f6fdb896000178d8c9","revenue":null,"funding_stage":null,"funding_total":371431394,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:18:18.639898","created_at":"2025-12-01T19:18:18.638627","updated_at":"2025-12-01T19:18:18.640033","source":"local"}}'
-    headers:
-      content-length:
-      - '1720'
-      content-type:
-      - application/json
-      date:
-      - Tue, 02 Dec 2025 00:18:17 GMT
-      server:
-      - uvicorn
+      x-request-id:
+      - bac8e2d2-6afc-4dad-bb1a-7cced33e4c30
     status:
       code: 200
       message: OK
 - request:
     body: ''
     headers:
-      accept:
+      Accept:
       - '*/*'
-      accept-encoding:
+      Accept-Encoding:
       - gzip, deflate, zstd
-      connection:
+      Connection:
       - keep-alive
-      host:
+      Host:
       - localhost:8001
-      user-agent:
+      User-Agent:
       - python-httpx/0.28.1
     method: GET
-    uri: http://localhost:8001/api/companies/fe3d3284-19b5-4b4f-9908-274c1e1bbb64
+    uri: http://localhost:8001/api/companies/9e20a4ff-a0f7-438a-bad6-8e60cecd19aa
   response:
     body:
-      string: '{"status":"success","data":{"id":"fe3d3284-19b5-4b4f-9908-274c1e1bbb64","name":"Notion","website":"http://www.notion.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/6927f9f5ffa8f10001545d3b/picture","description":"Notion
-        is a productivity and collaboration software company founded in 2013 and based
-        in San Francisco, California. It offers an all-in-one workspace platform that
-        helps individuals and teams organize notes, tasks, projects, and knowledge
-        in a customizable way. Users can create pages, tables, lists, and boards,
-        allowing them to tailor their workflows without needing coding skills.\n\nThe
-        main product is a collaborative workspace that integrates various productivity
-        functions, including note-taking, project tracking, and knowledge management.
-        Notion also features an AI-powered assistant, Notion AI, which assists users
-        with writing and content improvement. Additionally, Notion Mail, an email
-        client launched in 2025, integrates with Notion AI to enhance email management.
-        The company serves a diverse audience, from individual users to large enterprises,
-        and has grown rapidly, reaching over 20 million users by 2021.","industry":"information
-        technology & services","company_size":"600","location":"San Francisco, California,
-        United States","domain":"notion.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"5fcb03f6fdb896000178d8c9","revenue":null,"funding_stage":null,"funding_total":371431394,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:18:18.639898","created_at":"2025-12-01T19:18:18.638627","updated_at":"2025-12-01T19:18:18.640033","jobs":[],"contacts":[]}}'
+      string: '{"status":"success","data":{"id":"9e20a4ff-a0f7-438a-bad6-8e60cecd19aa","name":"Automate.io
+        (acquired by Notion)","website":"http://www.automate.io","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/6932b80218df550001f743b2/picture","description":"Automate.io
+        is a workflow automation and integration platform that helps businesses automate
+        repetitive tasks by connecting over 200 software applications. It offers an
+        easy-to-use interface for creating automated workflows, making it accessible
+        for users without extensive coding knowledge. The platform supports a variety
+        of popular apps, enabling teams to streamline operations and improve productivity.\n\nHeadquartered
+        in San Francisco, California, with a significant presence in Hyderabad, India,
+        Automate.io was acquired by Notion to enhance its ecosystem. This acquisition
+        allows Notion to build high-quality, native integrations and expand its automation
+        capabilities. Automate.io''s services include workflow automation, integration
+        platform as a service (iPaaS), and support for a wide range of applications,
+        catering to individual users, small to medium-sized businesses, and large
+        enterprises, including Fortune 500 companies. \n\nNow operating as part of
+        Notion, Automate.io continues to empower users by simplifying the connection
+        of multiple software tools to automate workflows effectively.","industry":"information
+        technology & services","company_size":"10","location":"San Francisco, California,
+        United States","domain":"automate.io","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"job_scrape_status":null,"job_scrape_attempts":0,"last_job_scrape_at":null,"apollo_organization_id":"56d4c693f3e5bb793300038d","revenue":null,"funding_stage":null,"funding_total":null,"phone":"+1
+        415-829-4257","technologies":[],"enriched_at":"2025-12-20T20:59:25.445790","created_at":"2025-12-21T01:59:25.305233","updated_at":"2025-12-21T01:59:25.446140","jobs":[],"contacts":[],"messages_count":0}}'
     headers:
       content-length:
-      - '1727'
+      - '2038'
       content-type:
       - application/json
       date:
-      - Tue, 02 Dec 2025 00:18:18 GMT
+      - Sun, 21 Dec 2025 02:10:44 GMT
       server:
       - uvicorn
+      x-request-id:
+      - ed266ebc-4eea-4ff6-a5ff-59e11b091b37
     status:
       code: 200
       message: OK
 - request:
     body: ''
     headers:
-      accept:
+      Accept:
       - '*/*'
-      accept-encoding:
+      Accept-Encoding:
       - gzip, deflate, zstd
-      connection:
+      Connection:
       - keep-alive
-      host:
+      Host:
       - localhost:8001
-      user-agent:
+      User-Agent:
       - python-httpx/0.28.1
     method: GET
-    uri: http://localhost:8001/api/companies/tracked/list
+    uri: http://localhost:8001/api/companies/tracked
   response:
     body:
       string: '{"status":"success","data":[]}'
@@ -150,55 +125,63 @@ interactions:
       content-type:
       - application/json
       date:
-      - Tue, 02 Dec 2025 00:18:18 GMT
+      - Sun, 21 Dec 2025 02:10:44 GMT
       server:
       - uvicorn
+      x-request-id:
+      - c8f86fed-d513-4cd5-a053-6db824a3fbc3
     status:
       code: 200
       message: OK
 - request:
     body: ''
     headers:
-      accept:
+      Accept:
       - '*/*'
-      accept-encoding:
+      Accept-Encoding:
       - gzip, deflate, zstd
-      connection:
+      Connection:
       - keep-alive
-      content-length:
+      Content-Length:
       - '0'
-      host:
+      Host:
       - localhost:8001
-      user-agent:
+      User-Agent:
       - python-httpx/0.28.1
     method: POST
     uri: http://localhost:8001/api/companies/search?query=Notion&limit=5
   response:
     body:
-      string: '{"status":"success","data":[{"id":"fe3d3284-19b5-4b4f-9908-274c1e1bbb64","name":"Notion","website":"http://www.notion.com","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/6927f9f5ffa8f10001545d3b/picture","description":"Notion
-        is a productivity and collaboration software company founded in 2013 and based
-        in San Francisco, California. It offers an all-in-one workspace platform that
-        helps individuals and teams organize notes, tasks, projects, and knowledge
-        in a customizable way. Users can create pages, tables, lists, and boards,
-        allowing them to tailor their workflows without needing coding skills.\n\nThe
-        main product is a collaborative workspace that integrates various productivity
-        functions, including note-taking, project tracking, and knowledge management.
-        Notion also features an AI-powered assistant, Notion AI, which assists users
-        with writing and content improvement. Additionally, Notion Mail, an email
-        client launched in 2025, integrates with Notion AI to enhance email management.
-        The company serves a diverse audience, from individual users to large enterprises,
-        and has grown rapidly, reaching over 20 million users by 2021.","industry":"information
-        technology & services","company_size":"600","location":"San Francisco, California,
-        United States","domain":"notion.com","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"apollo_organization_id":"5fcb03f6fdb896000178d8c9","revenue":null,"funding_stage":null,"funding_total":371431394,"phone":null,"technologies":[],"enriched_at":"2025-12-01T19:18:18.639898","created_at":"2025-12-01T19:18:18.638627","updated_at":"2025-12-01T19:18:18.640033","source":"local"}]}'
+      string: '{"status":"success","data":[{"id":"9e20a4ff-a0f7-438a-bad6-8e60cecd19aa","name":"Automate.io
+        (acquired by Notion)","website":"http://www.automate.io","career_page_url":null,"logo_url":"https://zenprospect-production.s3.amazonaws.com/uploads/pictures/6932b80218df550001f743b2/picture","description":"Automate.io
+        is a workflow automation and integration platform that helps businesses automate
+        repetitive tasks by connecting over 200 software applications. It offers an
+        easy-to-use interface for creating automated workflows, making it accessible
+        for users without extensive coding knowledge. The platform supports a variety
+        of popular apps, enabling teams to streamline operations and improve productivity.\n\nHeadquartered
+        in San Francisco, California, with a significant presence in Hyderabad, India,
+        Automate.io was acquired by Notion to enhance its ecosystem. This acquisition
+        allows Notion to build high-quality, native integrations and expand its automation
+        capabilities. Automate.io''s services include workflow automation, integration
+        platform as a service (iPaaS), and support for a wide range of applications,
+        catering to individual users, small to medium-sized businesses, and large
+        enterprises, including Fortune 500 companies. \n\nNow operating as part of
+        Notion, Automate.io continues to empower users by simplifying the connection
+        of multiple software tools to automate workflows effectively.","industry":"information
+        technology & services","company_size":"10","location":"San Francisco, California,
+        United States","domain":"automate.io","job_board_urls":{},"scraper_config":{},"scraper_last_error":null,"last_scraped_at":null,"job_scrape_status":null,"job_scrape_attempts":0,"last_job_scrape_at":null,"apollo_organization_id":"56d4c693f3e5bb793300038d","revenue":null,"funding_stage":null,"funding_total":null,"phone":"+1
+        415-829-4257","technologies":[],"enriched_at":"2025-12-20T20:59:25.445790","created_at":"2025-12-21T01:59:25.305233","updated_at":"2025-12-21T01:59:25.446140","source":"local"}]}'
     headers:
       content-length:
-      - '1722'
+      - '2014'
       content-type:
       - application/json
       date:
-      - Tue, 02 Dec 2025 00:21:24 GMT
+      - Sun, 21 Dec 2025 02:10:44 GMT
       server:
       - uvicorn
+      x-request-id:
+      - a165dd91-a5f3-4134-9695-7b6b6f49755a
     status:
       code: 200
       message: OK

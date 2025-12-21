@@ -92,7 +92,7 @@ export function CareerPageScraper() {
 
     try {
       const response = await authenticatedFetch(
-        API_ENDPOINTS.ADMIN.CAREER_SCRAPE(selectedCompany.id),
+        API_ENDPOINTS.ADMIN.SCRAPING(selectedCompany.id),
         { method: 'POST' }
       );
       const data = await response.json();

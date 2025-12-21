@@ -33,7 +33,7 @@ interface Job {
   seniority_level?: string;
   salary_min?: number;
   salary_max?: number;
-  url?: string;
+  application_url?: string;
   posted_at?: string;
 }
 
@@ -324,7 +324,7 @@ export function CompanyPreviewModal({
                   {visibleJobs.map((job) => (
                     <a
                       key={job.id}
-                      href={job.url}
+                      href={job.application_url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="block p-3 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors group"

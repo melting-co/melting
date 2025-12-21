@@ -18,7 +18,7 @@ export function useOutreachReports(days: number = 7) {
     setError(null);
 
     try {
-      const response = await authenticatedFetch(API_ENDPOINTS.NOTIFICATIONS.DAILY_OUTREACH_REPORTS(days));
+      const response = await authenticatedFetch(API_ENDPOINTS.OUTREACH.REPORTS(days));
       const result = await response.json();
 
       if (result.status === 'success' && result.data) {

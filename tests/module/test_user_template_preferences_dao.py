@@ -1,8 +1,8 @@
-"""Module tests for UserTemplatePreferencesDAO"""
+"""Module tests for user preference methods in TemplatesDAO"""
 
 import pytest
 import uuid
-from melting.core.dao.user_template_preferences_dao import user_template_preferences_dao
+from melting.core.dao.templates_dao import templates_dao
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ async def test_get_preference_not_set(clean_database, test_user_and_template):
     user_id = test_user_and_template["user_id"]
     template_id = test_user_and_template["template_id"]
 
-    pref = await user_template_preferences_dao.get_preference(user_id, template_id)
+    pref = await templates_dao.get_user_preference(user_id, template_id)
     assert pref is None
 
 
@@ -54,7 +54,7 @@ async def test_upsert_preference_create(clean_database, test_user_and_template):
     user_id = test_user_and_template["user_id"]
     template_id = test_user_and_template["template_id"]
 
-    pref = await user_template_preferences_dao.upsert_preference(
+    pref = await templates_dao.upsert_user_preference(
         user_id=user_id,
         template_id=template_id,
         is_favorite=True,
@@ -75,7 +75,7 @@ async def test_upsert_preference_update(clean_database, test_user_and_template):
     template_id = test_user_and_template["template_id"]
 
     # Create initial preference
-    await user_template_preferences_dao.upsert_preference(
+    await templates_dao.upsert_user_preference(
         user_id=user_id,
         template_id=template_id,
         is_favorite=False,
@@ -83,7 +83,7 @@ async def test_upsert_preference_update(clean_database, test_user_and_template):
     )
 
     # Update it
-    pref = await user_template_preferences_dao.upsert_preference(
+    pref = await templates_dao.upsert_user_preference(
         user_id=user_id,
         template_id=template_id,
         is_favorite=True
@@ -99,7 +99,7 @@ async def test_toggle_favorite_on(clean_database, test_user_and_template):
     user_id = test_user_and_template["user_id"]
     template_id = test_user_and_template["template_id"]
 
-    pref = await user_template_preferences_dao.toggle_favorite(user_id, template_id)
+    pref = await templates_dao.toggle_user_favorite(user_id, template_id)
 
     assert pref["is_favorite"] is True
 
@@ -111,10 +111,10 @@ async def test_toggle_favorite_off(clean_database, test_user_and_template):
     template_id = test_user_and_template["template_id"]
 
     # Set favorite on
-    await user_template_preferences_dao.toggle_favorite(user_id, template_id)
+    await templates_dao.toggle_user_favorite(user_id, template_id)
 
     # Toggle off
-    pref = await user_template_preferences_dao.toggle_favorite(user_id, template_id)
+    pref = await templates_dao.toggle_user_favorite(user_id, template_id)
 
     assert pref["is_favorite"] is False
 
@@ -126,15 +126,15 @@ async def test_toggle_favorite_multiple_times(clean_database, test_user_and_temp
     template_id = test_user_and_template["template_id"]
 
     # Toggle on
-    pref1 = await user_template_preferences_dao.toggle_favorite(user_id, template_id)
+    pref1 = await templates_dao.toggle_user_favorite(user_id, template_id)
     assert pref1["is_favorite"] is True
 
     # Toggle off
-    pref2 = await user_template_preferences_dao.toggle_favorite(user_id, template_id)
+    pref2 = await templates_dao.toggle_user_favorite(user_id, template_id)
     assert pref2["is_favorite"] is False
 
     # Toggle on again
-    pref3 = await user_template_preferences_dao.toggle_favorite(user_id, template_id)
+    pref3 = await templates_dao.toggle_user_favorite(user_id, template_id)
     assert pref3["is_favorite"] is True
 
 
@@ -144,7 +144,7 @@ async def test_set_hidden(clean_database, test_user_and_template):
     user_id = test_user_and_template["user_id"]
     template_id = test_user_and_template["template_id"]
 
-    pref = await user_template_preferences_dao.set_hidden(user_id, template_id, is_hidden=True)
+    pref = await templates_dao.set_user_hidden(user_id, template_id, is_hidden=True)
 
     assert pref["is_hidden"] is True
 
@@ -156,10 +156,10 @@ async def test_set_hidden_false(clean_database, test_user_and_template):
     template_id = test_user_and_template["template_id"]
 
     # Set hidden
-    await user_template_preferences_dao.set_hidden(user_id, template_id, is_hidden=True)
+    await templates_dao.set_user_hidden(user_id, template_id, is_hidden=True)
 
     # Unset hidden
-    pref = await user_template_preferences_dao.set_hidden(user_id, template_id, is_hidden=False)
+    pref = await templates_dao.set_user_hidden(user_id, template_id, is_hidden=False)
 
     assert pref["is_hidden"] is False
 
@@ -188,10 +188,10 @@ async def test_get_user_favorites(clean_database, test_user_and_template):
         await release_connection(managed_conn)
 
     # Favorite both templates
-    await user_template_preferences_dao.toggle_favorite(user_id, template_id)
-    await user_template_preferences_dao.toggle_favorite(user_id, template_id_2)
+    await templates_dao.toggle_user_favorite(user_id, template_id)
+    await templates_dao.toggle_user_favorite(user_id, template_id_2)
 
-    favorites = await user_template_preferences_dao.get_user_favorites(user_id)
+    favorites = await templates_dao.get_user_favorite_template_ids(user_id)
 
     assert template_id in favorites
     assert template_id_2 in favorites
@@ -202,7 +202,7 @@ async def test_get_user_favorites_empty(clean_database, test_user_and_template):
     """Test getting favorites when none set"""
     user_id = test_user_and_template["user_id"]
 
-    favorites = await user_template_preferences_dao.get_user_favorites(user_id)
+    favorites = await templates_dao.get_user_favorite_template_ids(user_id)
 
     assert favorites == []
 
@@ -214,9 +214,9 @@ async def test_get_user_hidden(clean_database, test_user_and_template):
     template_id = test_user_and_template["template_id"]
 
     # Hide the template
-    await user_template_preferences_dao.set_hidden(user_id, template_id, is_hidden=True)
+    await templates_dao.set_user_hidden(user_id, template_id, is_hidden=True)
 
-    hidden = await user_template_preferences_dao.get_user_hidden(user_id)
+    hidden = await templates_dao.get_user_hidden_template_ids(user_id)
 
     assert template_id in hidden
 
@@ -226,7 +226,7 @@ async def test_get_user_hidden_empty(clean_database, test_user_and_template):
     """Test getting hidden when none set"""
     user_id = test_user_and_template["user_id"]
 
-    hidden = await user_template_preferences_dao.get_user_hidden(user_id)
+    hidden = await templates_dao.get_user_hidden_template_ids(user_id)
 
     assert hidden == []
 
@@ -238,18 +238,18 @@ async def test_delete_preference(clean_database, test_user_and_template):
     template_id = test_user_and_template["template_id"]
 
     # Create preference
-    await user_template_preferences_dao.upsert_preference(
+    await templates_dao.upsert_user_preference(
         user_id=user_id,
         template_id=template_id,
         is_favorite=True
     )
 
     # Delete it
-    deleted = await user_template_preferences_dao.delete_preference(user_id, template_id)
+    deleted = await templates_dao.delete_user_preference(user_id, template_id)
     assert deleted is True
 
     # Should be gone
-    pref = await user_template_preferences_dao.get_preference(user_id, template_id)
+    pref = await templates_dao.get_user_preference(user_id, template_id)
     assert pref is None
 
 
@@ -259,7 +259,7 @@ async def test_delete_preference_not_exists(clean_database, test_user_and_templa
     user_id = test_user_and_template["user_id"]
     template_id = test_user_and_template["template_id"]
 
-    deleted = await user_template_preferences_dao.delete_preference(user_id, template_id)
+    deleted = await templates_dao.delete_user_preference(user_id, template_id)
     assert deleted is False
 
 
@@ -287,11 +287,11 @@ async def test_preference_isolation_between_users(clean_database, test_user_and_
         await release_connection(managed_conn)
 
     # User 1 favorites the template
-    await user_template_preferences_dao.toggle_favorite(user_id_1, template_id)
+    await templates_dao.toggle_user_favorite(user_id_1, template_id)
 
     # User 2 should not have it as favorite
-    favorites_1 = await user_template_preferences_dao.get_user_favorites(user_id_1)
-    favorites_2 = await user_template_preferences_dao.get_user_favorites(user_id_2)
+    favorites_1 = await templates_dao.get_user_favorite_template_ids(user_id_1)
+    favorites_2 = await templates_dao.get_user_favorite_template_ids(user_id_2)
 
     assert template_id in favorites_1
     assert template_id not in favorites_2

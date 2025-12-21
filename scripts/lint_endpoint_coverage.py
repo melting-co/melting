@@ -104,35 +104,50 @@ def extract_backend_endpoints(routes_dir: Path, main_file: Path) -> set:
             print(f"Warning: Could not parse {pyfile}: {e}", file=sys.stderr)
             continue
 
-        # Find router prefix from APIRouter(prefix="...")
-        router_prefix = ""
+        # Find ALL router definitions and their prefixes
+        # Maps router variable name -> prefix (e.g., "messages_router" -> "/api/messages")
+        router_prefixes = {}
+
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                if isinstance(node.func, ast.Name) and node.func.id == 'APIRouter':
-                    for keyword in node.keywords:
-                        if keyword.arg == 'prefix' and isinstance(keyword.value, ast.Constant):
-                            router_prefix = keyword.value.value
+            # Look for: router = APIRouter(prefix="...") or xxx_router = APIRouter(prefix="...")
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and isinstance(node.value, ast.Call):
+                        if isinstance(node.value.func, ast.Name) and node.value.func.id == 'APIRouter':
+                            router_name = target.id
+                            prefix = ""
+                            for keyword in node.value.keywords:
+                                if keyword.arg == 'prefix' and isinstance(keyword.value, ast.Constant):
+                                    prefix = keyword.value.value
+                            router_prefixes[router_name] = prefix
 
-        # If no prefix in file, check main.py for prefix
-        if not router_prefix and module_name in main_prefixes:
-            router_prefix = main_prefixes[module_name]
+        # For routers with no prefix in the file, check main.py for prefix
+        # This handles cases like auth.py where router = APIRouter() but main.py adds prefix
+        if module_name in main_prefixes:
+            for router_name, prefix in router_prefixes.items():
+                if not prefix:  # Router has no prefix defined in file
+                    router_prefixes[router_name] = main_prefixes[module_name]
 
-        # Find route decorators: @router.get("/path"), @router.post("/path"), etc.
+        # Find route decorators: @router.get("/path"), @xxx_router.post("/path"), etc.
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 for decorator in node.decorator_list:
-                    # Handle @router.get("/path") and @handle_exceptions() decorators
                     route_decorator = None
+                    router_name = None
 
                     if isinstance(decorator, ast.Call):
                         if isinstance(decorator.func, ast.Attribute):
                             if decorator.func.attr in ('get', 'post', 'put', 'delete', 'patch'):
                                 route_decorator = decorator
-                    elif isinstance(decorator, ast.Attribute):
-                        # Handle @router.get without () - though this is invalid, just in case
-                        pass
+                                # Get the router name (e.g., "router" from @router.get or "messages_router" from @messages_router.get)
+                                if isinstance(decorator.func.value, ast.Name):
+                                    router_name = decorator.func.value.id
 
-                    if route_decorator:
+                    if route_decorator and router_name:
+                        # Get prefix for this specific router
+                        # Router might not have a prefix (empty string is valid)
+                        router_prefix = router_prefixes[router_name] if router_name in router_prefixes else ""
+
                         # Extract path from first argument
                         if route_decorator.args and isinstance(route_decorator.args[0], ast.Constant):
                             path = route_decorator.args[0].value

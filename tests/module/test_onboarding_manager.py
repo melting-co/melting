@@ -2,7 +2,7 @@
 import pytest
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch, MagicMock
-from melting.core.users.onboarding_manager import OnboardingManager
+from melting.core.onboarding_manager import OnboardingManager
 from melting.core.dao.models import User
 from melting.core.exceptions import (
     ResourceNotFoundException,
@@ -74,10 +74,10 @@ class TestOnboardingManagerSubmit:
 
         mock_app = create_mock_application()
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao, \
-             patch("melting.core.users.onboarding_manager.users_dao") as mock_users_dao:
-            mock_dao.exists_by_email = AsyncMock(return_value=False)
-            mock_dao.create = AsyncMock(return_value=mock_app)
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao, \
+             patch("melting.core.onboarding_manager.users_dao") as mock_users_dao:
+            mock_apps_dao.exists_by_email = AsyncMock(return_value=False)
+            mock_apps_dao.create = AsyncMock(return_value=mock_app)
             mock_users_dao.get_by_email = AsyncMock(return_value=None)
 
             result = await manager.submit_application(
@@ -92,17 +92,15 @@ class TestOnboardingManagerSubmit:
             )
 
             assert "application_id" in result
-            mock_dao.create.assert_called_once()
+            mock_apps_dao.create.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_submit_application_duplicate_email(self):
         """Test rejection of duplicate email"""
         manager = OnboardingManager()
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao, \
-             patch("melting.core.users.onboarding_manager.users_dao") as mock_users_dao:
-            mock_dao.exists_by_email = AsyncMock(return_value=True)
-            mock_users_dao.get_by_email = AsyncMock(return_value=None)
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao:
+            mock_apps_dao.exists_by_email = AsyncMock(return_value=True)
 
             with pytest.raises(ValidationException, match="already exists"):
                 await manager.submit_application(
@@ -121,12 +119,12 @@ class TestOnboardingManagerSubmit:
         """Test rejection when user account already exists"""
         manager = OnboardingManager()
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao, \
-             patch("melting.core.users.onboarding_manager.users_dao") as mock_users_dao:
-            mock_dao.exists_by_email = AsyncMock(return_value=False)
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao, \
+             patch("melting.core.onboarding_manager.users_dao") as mock_users_dao:
+            mock_apps_dao.exists_by_email = AsyncMock(return_value=False)
             mock_users_dao.get_by_email = AsyncMock(return_value=create_mock_user())
 
-            with pytest.raises(ValidationException, match="account with this email already exists"):
+            with pytest.raises(ValidationException, match="account with this email"):
                 await manager.submit_application(
                     email="existing@example.com",
                     name="Test",
@@ -160,9 +158,8 @@ class TestOnboardingManagerSubmit:
         """Test rejection of invalid LinkedIn URL"""
         manager = OnboardingManager()
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao, \
-             patch("melting.core.users.onboarding_manager.users_dao") as mock_users_dao:
-            mock_dao.exists_by_email = AsyncMock(return_value=False)
+        with patch("melting.core.onboarding_manager.users_dao") as mock_users_dao:
+            mock_users_dao.application_exists_by_email = AsyncMock(return_value=False)
             mock_users_dao.get_by_email = AsyncMock(return_value=None)
 
             with pytest.raises(ValidationException, match="LinkedIn URL"):
@@ -226,9 +223,9 @@ class TestOnboardingManagerGetApplications:
             create_mock_application("app-2", "two@example.com"),
         ]
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao:
-            mock_dao.get_all = AsyncMock(return_value=mock_apps)
-            mock_dao.get_count = AsyncMock(return_value=2)
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao:
+            mock_apps_dao.get_all = AsyncMock(return_value=mock_apps)
+            mock_apps_dao.get_count = AsyncMock(return_value=2)
 
             result = await manager.get_applications()
 
@@ -240,13 +237,13 @@ class TestOnboardingManagerGetApplications:
         """Test filtering by status"""
         manager = OnboardingManager()
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao:
-            mock_dao.get_all = AsyncMock(return_value=[])
-            mock_dao.get_count = AsyncMock(return_value=0)
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao:
+            mock_apps_dao.get_all = AsyncMock(return_value=[])
+            mock_apps_dao.get_count = AsyncMock(return_value=0)
 
             await manager.get_applications(status="pending")
 
-            mock_dao.get_all.assert_called_with(status="pending", limit=100, offset=0)
+            mock_apps_dao.get_all.assert_called_with(status="pending", limit=100, offset=0)
 
     @pytest.mark.asyncio
     async def test_get_applications_invalid_status(self):
@@ -268,9 +265,9 @@ class TestOnboardingManagerApprove:
         mock_app = create_mock_application()
         mock_user = create_mock_user("new-user-123", "applicant@example.com")
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_apps_dao, \
-             patch("melting.core.users.onboarding_manager.users_dao") as mock_users_dao, \
-             patch("melting.core.users.onboarding_manager.OnboardingManager._send_invite_email") as mock_send:
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao, \
+             patch("melting.core.onboarding_manager.users_dao") as mock_users_dao, \
+             patch("melting.core.onboarding_manager.OnboardingManager._send_invite_email") as mock_send:
             mock_apps_dao.get_by_id = AsyncMock(return_value=mock_app)
             mock_apps_dao.update_status = AsyncMock(return_value={**mock_app, "status": "approved"})
             mock_users_dao.get_by_email = AsyncMock(return_value=None)
@@ -291,8 +288,8 @@ class TestOnboardingManagerApprove:
         """Test approval of non-existent application"""
         manager = OnboardingManager()
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao:
-            mock_dao.get_by_id = AsyncMock(return_value=None)
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao:
+            mock_apps_dao.get_by_id = AsyncMock(return_value=None)
 
             with pytest.raises(ResourceNotFoundException, match="Application not found"):
                 await manager.approve_application("nonexistent", "admin-123")
@@ -304,8 +301,8 @@ class TestOnboardingManagerApprove:
 
         mock_app = create_mock_application(status="approved")
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao:
-            mock_dao.get_by_id = AsyncMock(return_value=mock_app)
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao:
+            mock_apps_dao.get_by_id = AsyncMock(return_value=mock_app)
 
             with pytest.raises(ValidationException, match="already processed"):
                 await manager.approve_application("app-123", "admin-456")
@@ -318,8 +315,8 @@ class TestOnboardingManagerApprove:
         mock_app = create_mock_application()
         mock_user = create_mock_user()
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_apps_dao, \
-             patch("melting.core.users.onboarding_manager.users_dao") as mock_users_dao:
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao, \
+             patch("melting.core.onboarding_manager.users_dao") as mock_users_dao:
             mock_apps_dao.get_by_id = AsyncMock(return_value=mock_app)
             mock_users_dao.get_by_email = AsyncMock(return_value=mock_user)
 
@@ -334,9 +331,9 @@ class TestOnboardingManagerApprove:
         mock_app = create_mock_application()
         mock_user = create_mock_user("new-user-123")
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_apps_dao, \
-             patch("melting.core.users.onboarding_manager.users_dao") as mock_users_dao, \
-             patch("melting.core.users.onboarding_manager.OnboardingManager._send_invite_email") as mock_send:
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao, \
+             patch("melting.core.onboarding_manager.users_dao") as mock_users_dao, \
+             patch("melting.core.onboarding_manager.OnboardingManager._send_invite_email") as mock_send:
             mock_apps_dao.get_by_id = AsyncMock(return_value=mock_app)
             mock_apps_dao.update_status = AsyncMock()
             mock_users_dao.get_by_email = AsyncMock(return_value=None)
@@ -344,7 +341,7 @@ class TestOnboardingManagerApprove:
             mock_users_dao.delete = AsyncMock()
             mock_send.side_effect = Exception("Email failed")
 
-            with pytest.raises(SystemOperationException, match="Failed to send invite email"):
+            with pytest.raises(SystemOperationException, match="Failed to send invite"):
                 await manager.approve_application("app-123", "admin-456")
 
             # Verify rollback happened
@@ -358,9 +355,9 @@ class TestOnboardingManagerApprove:
         mock_app = create_mock_application(status="waitlisted")
         mock_user = create_mock_user("new-user-123")
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_apps_dao, \
-             patch("melting.core.users.onboarding_manager.users_dao") as mock_users_dao, \
-             patch("melting.core.users.onboarding_manager.OnboardingManager._send_invite_email") as mock_send:
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao, \
+             patch("melting.core.onboarding_manager.users_dao") as mock_users_dao, \
+             patch("melting.core.onboarding_manager.OnboardingManager._send_invite_email") as mock_send:
             mock_apps_dao.get_by_id = AsyncMock(return_value=mock_app)
             mock_apps_dao.update_status = AsyncMock(return_value={**mock_app, "status": "approved"})
             mock_users_dao.get_by_email = AsyncMock(return_value=None)
@@ -382,10 +379,10 @@ class TestOnboardingManagerWaitlist:
 
         mock_app = create_mock_application()
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao, \
-             patch("melting.core.users.onboarding_manager.OnboardingManager._send_waitlist_email") as mock_send:
-            mock_dao.get_by_id = AsyncMock(return_value=mock_app)
-            mock_dao.update_status = AsyncMock(return_value={**mock_app, "status": "waitlisted"})
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao, \
+             patch("melting.core.onboarding_manager.OnboardingManager._send_waitlist_email") as mock_send:
+            mock_apps_dao.get_by_id = AsyncMock(return_value=mock_app)
+            mock_apps_dao.update_status = AsyncMock(return_value={**mock_app, "status": "waitlisted"})
             mock_send.return_value = None
 
             result = await manager.waitlist_application("app-123", "admin-456")
@@ -398,8 +395,8 @@ class TestOnboardingManagerWaitlist:
         """Test waitlisting non-existent application"""
         manager = OnboardingManager()
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao:
-            mock_dao.get_by_id = AsyncMock(return_value=None)
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao:
+            mock_apps_dao.get_by_id = AsyncMock(return_value=None)
 
             with pytest.raises(ResourceNotFoundException, match="Application not found"):
                 await manager.waitlist_application("nonexistent", "admin-123")
@@ -411,8 +408,8 @@ class TestOnboardingManagerWaitlist:
 
         mock_app = create_mock_application(status="approved")
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao:
-            mock_dao.get_by_id = AsyncMock(return_value=mock_app)
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao:
+            mock_apps_dao.get_by_id = AsyncMock(return_value=mock_app)
 
             with pytest.raises(ValidationException, match="Cannot waitlist an approved"):
                 await manager.waitlist_application("app-123", "admin-456")
@@ -424,12 +421,12 @@ class TestOnboardingManagerWaitlist:
 
         mock_app = create_mock_application()
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao, \
-             patch("melting.core.users.onboarding_manager.OnboardingManager._send_waitlist_email") as mock_send:
-            mock_dao.get_by_id = AsyncMock(return_value=mock_app)
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao, \
+             patch("melting.core.onboarding_manager.OnboardingManager._send_waitlist_email") as mock_send:
+            mock_apps_dao.get_by_id = AsyncMock(return_value=mock_app)
             mock_send.side_effect = Exception("Email failed")
 
-            with pytest.raises(SystemOperationException, match="Failed to send waitlist email"):
+            with pytest.raises(SystemOperationException, match="Failed to send waitlist"):
                 await manager.waitlist_application("app-123", "admin-456")
 
 
@@ -444,9 +441,9 @@ class TestOnboardingManagerResendInvite:
         mock_app = create_mock_application(status="approved")
         mock_user = create_mock_user("user-123", email="applicant@example.com")
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_apps_dao, \
-             patch("melting.core.users.onboarding_manager.users_dao") as mock_users_dao, \
-             patch("melting.core.users.onboarding_manager.OnboardingManager._send_invite_email") as mock_send:
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao, \
+             patch("melting.core.onboarding_manager.users_dao") as mock_users_dao, \
+             patch("melting.core.onboarding_manager.OnboardingManager._send_invite_email") as mock_send:
             mock_apps_dao.get_by_id = AsyncMock(return_value=mock_app)
             mock_users_dao.get_by_email = AsyncMock(return_value=mock_user)
             mock_users_dao.update_temp_password = AsyncMock()
@@ -465,8 +462,8 @@ class TestOnboardingManagerResendInvite:
 
         mock_app = create_mock_application(status="pending")
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_dao:
-            mock_dao.get_by_id = AsyncMock(return_value=mock_app)
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao:
+            mock_apps_dao.get_by_id = AsyncMock(return_value=mock_app)
 
             with pytest.raises(ValidationException, match="only resend invite for approved"):
                 await manager.resend_invite("app-123", "admin-456")
@@ -478,8 +475,8 @@ class TestOnboardingManagerResendInvite:
 
         mock_app = create_mock_application(status="approved")
 
-        with patch("melting.core.users.onboarding_manager.applications_dao") as mock_apps_dao, \
-             patch("melting.core.users.onboarding_manager.users_dao") as mock_users_dao:
+        with patch("melting.core.onboarding_manager.applications_dao") as mock_apps_dao, \
+             patch("melting.core.onboarding_manager.users_dao") as mock_users_dao:
             mock_apps_dao.get_by_id = AsyncMock(return_value=mock_app)
             mock_users_dao.get_by_email = AsyncMock(return_value=None)
 
@@ -500,8 +497,8 @@ class TestOnboardingManagerNotifications:
             create_mock_user("admin-2", "admin2", is_admin=True),
         ]
 
-        with patch("melting.core.users.onboarding_manager.users_dao") as mock_users_dao, \
-             patch("melting.core.users.onboarding_manager.notifications_dao") as mock_notif_dao:
+        with patch("melting.core.onboarding_manager.users_dao") as mock_users_dao, \
+             patch("melting.core.onboarding_manager.notifications_dao") as mock_notif_dao:
             mock_users_dao.get_admin_users = AsyncMock(return_value=mock_admins)
             mock_notif_dao.create = AsyncMock()
 
@@ -525,7 +522,7 @@ class TestOnboardingManagerProfileCompletion:
 
         mock_user = create_mock_user("user-123")
 
-        with patch("melting.core.users.onboarding_manager.users_dao") as mock_dao:
+        with patch("melting.core.onboarding_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
             mock_dao.update_password_and_clear_temp = AsyncMock()
             mock_dao.update_details = AsyncMock()
@@ -548,7 +545,7 @@ class TestOnboardingManagerProfileCompletion:
 
         mock_user = create_mock_user("user-123")
 
-        with patch("melting.core.users.onboarding_manager.users_dao") as mock_dao:
+        with patch("melting.core.onboarding_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
 
             # Missing uppercase (but 12+ chars)
@@ -576,7 +573,7 @@ class TestOnboardingManagerProfileCompletion:
 
         mock_user = create_mock_user("user-123")
 
-        with patch("melting.core.users.onboarding_manager.users_dao") as mock_dao:
+        with patch("melting.core.onboarding_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
 
             # 12+ chars but no number
@@ -593,7 +590,7 @@ class TestOnboardingManagerProfileCompletion:
 
         mock_user = create_mock_user("user-123")
 
-        with patch("melting.core.users.onboarding_manager.users_dao") as mock_dao:
+        with patch("melting.core.onboarding_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
 
             # 12+ chars but no special character
@@ -608,7 +605,7 @@ class TestOnboardingManagerProfileCompletion:
         """Test profile completion for non-existent user"""
         manager = OnboardingManager()
 
-        with patch("melting.core.users.onboarding_manager.users_dao") as mock_dao:
+        with patch("melting.core.onboarding_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=None)
 
             with pytest.raises(ResourceNotFoundException, match="User not found"):

@@ -10,12 +10,10 @@ from typing import Any, Dict
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from melting.api.response_handler import handle_exceptions
 from melting.core.admin import get_admin_manager
 from melting.core.auth.auth_middleware import require_admin
 from melting.core.auth.request_context import RequestContext
-from melting.core.discovery.job_discovery import job_discovery
-from melting.core.repositories.companies import company_repository
-from melting.core.response_handler import handle_exceptions
 
 router = APIRouter(prefix="/api/admin")
 
@@ -231,73 +229,3 @@ async def get_usage_by_user(
     }
 
 
-# ============================================
-# CAREER PAGE SCRAPING
-# ============================================
-
-
-@handle_exceptions()
-@router.get("/career-scrape/pending")
-async def get_pending_career_scrapes(
-    user: RequestContext = Depends(require_admin)
-) -> Dict[str, Any]:
-    """Get companies pending career page scrape."""
-    companies = await company_repository.get_pending_career_scrapes()
-
-    return {
-        "status": "success",
-        "data": {
-            "companies": companies,
-            "total": len(companies)
-        }
-    }
-
-
-@handle_exceptions()
-@router.get("/career-scrape/failed")
-async def get_failed_career_scrapes(
-    user: RequestContext = Depends(require_admin)
-) -> Dict[str, Any]:
-    """Get companies that failed career page scraping."""
-    companies = await company_repository.get_failed_career_scrapes()
-
-    return {
-        "status": "success",
-        "data": {
-            "companies": companies,
-            "total": len(companies)
-        }
-    }
-
-
-@handle_exceptions()
-@router.get("/career-scrape/no-jobs")
-async def get_no_jobs_career_scrapes(
-    user: RequestContext = Depends(require_admin)
-) -> Dict[str, Any]:
-    """Get companies where scrape succeeded but found 0 jobs (may need review)."""
-    companies = await company_repository.get_no_jobs_career_scrapes()
-
-    return {
-        "status": "success",
-        "data": {
-            "companies": companies,
-            "total": len(companies)
-        }
-    }
-
-
-@handle_exceptions()
-@router.post("/career-scrape/{company_id}")
-async def run_career_scrape_for_company(
-    company_id: str,
-    user: RequestContext = Depends(require_admin)
-) -> Dict[str, Any]:
-    """Manually trigger career page scrape for a single company."""
-    result = await job_discovery.scrape_single_company(company_id)
-
-    return {
-        "status": "success",
-        "message": f"Scraped {result['jobs_found']} jobs from {result['company_name']}",
-        "data": result
-    }

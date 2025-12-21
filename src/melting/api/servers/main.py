@@ -420,36 +420,39 @@ async def health():
 
 from melting.api.routes import (
     admin,
+    admin_scraping,
     applications,
     auth,
     companies,
     company_expert,
-    contacts,
-    dashboard,
     frontend,
     gmail,
-    intelligence,
-    jobs,
-    messages,
-    notifications,
-    templates,
+    outreach,
+    pipeline,
+    reports,
     users,
 )
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(admin.router, tags=["Admin"])  # Prefix already in router definition
+app.include_router(admin_scraping.router, tags=["Admin - Scraping"])  # /api/admin/scraping/*
 app.include_router(applications.router, tags=["Applications"])  # Prefix already in router definition
-app.include_router(companies.router)  # Prefix already in router definition
-app.include_router(jobs.router)  # Prefix already in router definition
-app.include_router(contacts.router)  # Prefix already in router definition
-app.include_router(users.router)  # Prefix already in router definition
+app.include_router(pipeline.router, tags=["Pipeline"])  # /api/pipeline/*
+app.include_router(reports.router, tags=["Reports"])  # /api/reports/*
+
+# Companies module - includes companies, jobs, contacts routers (consolidated)
+app.include_router(companies.companies_router)  # /api/companies/*
+app.include_router(companies.jobs_router)  # /api/jobs/*
+app.include_router(companies.contacts_router)  # /api/contacts/*
+
+# Outreach module - includes messages, templates, outreach routers (consolidated)
+app.include_router(outreach.messages_router)  # /api/messages/*
+app.include_router(outreach.templates_router)  # /api/templates/*
+app.include_router(outreach.outreach_router)  # /api/outreach/*
+
+app.include_router(users.router)  # /api/users/* (user settings, resume, usage)
 app.include_router(gmail.router)  # Prefix already in router definition
 app.include_router(company_expert.router)  # Prefix already in router definition
-app.include_router(messages.router)  # Prefix already in router definition
-app.include_router(templates.router)  # Prefix already in router definition
-app.include_router(dashboard.router)  # Prefix already in router definition
-app.include_router(intelligence.router)  # Prefix already in router definition
-app.include_router(notifications.router)  # Prefix already in router definition
 app.include_router(frontend.router)  # Serve frontend index.html at /
 
 # Mount static files LAST (after all API routes)

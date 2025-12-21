@@ -258,7 +258,7 @@ async def execute_company_expert_prompt(
         - {"event": "complete", "data": {"conversation_id": "...", "content": "..."}}
         - {"event": "error", "data": {"error": "..."}}
     """
-    from melting.core.repositories import company_repository
+    from melting.core.company import company_manager
     from melting.core.users.user_manager import user_manager
 
     if manager is None:
@@ -267,7 +267,7 @@ async def execute_company_expert_prompt(
     # Fetch company context if company_id provided
     company_context = None
     if company_id:
-        company_context = await company_repository.get(company_id)
+        company_context = await company_manager.get(company_id)
 
     # Fetch user context (resume, preferences)
     user_context = await user_manager.get_user_context(user_id)

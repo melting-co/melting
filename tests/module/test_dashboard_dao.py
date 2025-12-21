@@ -1,4 +1,4 @@
-"""Module tests for DashboardDAO
+"""Module tests for PipelineDAO dashboard methods
 
 Integration tests that use clean_database fixture.
 Tests dashboard statistics aggregation across entities.
@@ -7,8 +7,8 @@ import pytest
 from datetime import datetime
 import uuid
 
-from melting.core.dao.dashboard_dao import dashboard_dao
-from melting.core.dao import users_dao, companies_dao, jobs_dao, contacts_dao
+from melting.core.dao import companies_dao, jobs_dao, contacts_dao
+from melting.core.dao.pipeline_dao import pipeline_dao
 from melting.core.dao.base_dao import BaseDAO
 
 
@@ -129,7 +129,7 @@ async def test_get_companies_by_status(dashboard_test_user_with_data):
     user_id = dashboard_test_user_with_data["user_id"]
 
     # Act
-    result = await dashboard_dao.get_companies_by_status(user_id)
+    result = await pipeline_dao.get_companies_by_status(user_id)
 
     # Assert - fixture creates 2 companies: one "researching", one "applied"
     assert isinstance(result, dict)
@@ -145,7 +145,7 @@ async def test_get_companies_by_status_empty(dashboard_test_user):
     user_id = str(dashboard_test_user.id)
 
     # Act
-    result = await dashboard_dao.get_companies_by_status(user_id)
+    result = await pipeline_dao.get_companies_by_status(user_id)
 
     # Assert
     assert result == {}
@@ -158,7 +158,7 @@ async def test_get_companies_by_status_returns_dict_with_int_values(dashboard_te
     user_id = dashboard_test_user_with_data["user_id"]
 
     # Act
-    result = await dashboard_dao.get_companies_by_status(user_id)
+    result = await pipeline_dao.get_companies_by_status(user_id)
 
     # Assert - verify types match Dict[str, int]
     for status, count in result.items():
@@ -178,7 +178,7 @@ async def test_get_jobs_by_status(dashboard_test_user_with_data):
     user_id = dashboard_test_user_with_data["user_id"]
 
     # Act
-    result = await dashboard_dao.get_jobs_by_status(user_id)
+    result = await pipeline_dao.get_jobs_by_status(user_id)
 
     # Assert - fixture creates 2 jobs: one "saved", one "applied"
     assert isinstance(result, dict)
@@ -194,7 +194,7 @@ async def test_get_jobs_by_status_empty(dashboard_test_user):
     user_id = str(dashboard_test_user.id)
 
     # Act
-    result = await dashboard_dao.get_jobs_by_status(user_id)
+    result = await pipeline_dao.get_jobs_by_status(user_id)
 
     # Assert
     assert result == {}
@@ -207,7 +207,7 @@ async def test_get_jobs_by_status_returns_dict_with_int_values(dashboard_test_us
     user_id = dashboard_test_user_with_data["user_id"]
 
     # Act
-    result = await dashboard_dao.get_jobs_by_status(user_id)
+    result = await pipeline_dao.get_jobs_by_status(user_id)
 
     # Assert - verify types match Dict[str, int]
     for status, count in result.items():
@@ -226,7 +226,7 @@ async def test_get_contacts_by_status(dashboard_test_user_with_data):
     user_id = dashboard_test_user_with_data["user_id"]
 
     # Act
-    result = await dashboard_dao.get_contacts_by_status(user_id)
+    result = await pipeline_dao.get_contacts_by_status(user_id)
 
     # Assert - fixture doesn't create contacts, so empty dict expected
     # If contacts were added to fixture, assert specific counts here
@@ -240,7 +240,7 @@ async def test_get_contacts_by_status_empty(dashboard_test_user):
     user_id = str(dashboard_test_user.id)
 
     # Act
-    result = await dashboard_dao.get_contacts_by_status(user_id)
+    result = await pipeline_dao.get_contacts_by_status(user_id)
 
     # Assert
     assert result == {}
@@ -261,7 +261,7 @@ async def test_get_contacts_by_status_with_data(dashboard_test_user):
     await test_setup_dao.link_user_contact(user_id, str(contact["id"]), "contacted")
 
     # Act
-    result = await dashboard_dao.get_contacts_by_status(user_id)
+    result = await pipeline_dao.get_contacts_by_status(user_id)
 
     # Assert
     assert result["contacted"] == 1
@@ -279,7 +279,7 @@ async def test_get_messages_by_status_empty(dashboard_test_user):
     user_id = str(dashboard_test_user.id)
 
     # Act
-    result = await dashboard_dao.get_messages_by_status(user_id)
+    result = await pipeline_dao.get_messages_by_status(user_id)
 
     # Assert
     assert result == {}
@@ -296,7 +296,7 @@ async def test_get_recent_activity(dashboard_test_user_with_data):
     user_id = dashboard_test_user_with_data["user_id"]
 
     # Act
-    result = await dashboard_dao.get_recent_activity(user_id, limit=10)
+    result = await pipeline_dao.get_recent_activity(user_id, limit=10)
 
     # Assert - should have activities from companies and jobs created in fixture
     assert isinstance(result, list)
@@ -331,7 +331,7 @@ async def test_get_recent_activity_respects_limit(dashboard_test_user_with_data)
     user_id = dashboard_test_user_with_data["user_id"]
 
     # Act
-    result = await dashboard_dao.get_recent_activity(user_id, limit=2)
+    result = await pipeline_dao.get_recent_activity(user_id, limit=2)
 
     # Assert
     assert len(result) <= 2
@@ -344,7 +344,7 @@ async def test_get_recent_activity_ordered_by_timestamp(dashboard_test_user_with
     user_id = dashboard_test_user_with_data["user_id"]
 
     # Act
-    result = await dashboard_dao.get_recent_activity(user_id, limit=10)
+    result = await pipeline_dao.get_recent_activity(user_id, limit=10)
 
     # Assert - verify descending order
     if len(result) >= 2:
@@ -364,7 +364,7 @@ async def test_get_recent_activity_empty(dashboard_test_user):
     user_id = str(dashboard_test_user.id)
 
     # Act
-    result = await dashboard_dao.get_recent_activity(user_id)
+    result = await pipeline_dao.get_recent_activity(user_id)
 
     # Assert
     assert result == []
@@ -377,7 +377,7 @@ async def test_get_recent_activity_default_limit(dashboard_test_user_with_data):
     user_id = dashboard_test_user_with_data["user_id"]
 
     # Act - call without limit parameter
-    result = await dashboard_dao.get_recent_activity(user_id)
+    result = await pipeline_dao.get_recent_activity(user_id)
 
     # Assert - should not exceed default limit
     assert len(result) <= 10

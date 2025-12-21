@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.26.0
--- Last Updated: 2025-12-17
+-- Schema Version: v0.27.0
+-- Last Updated: 2025-12-20
 --
 -- Version History:
+-- v0.27.0 - Backfill sources field in daily_intelligence_reports companies JSONB
 -- v0.26.0 - Add password reset token columns to users table
 -- v0.25.0 - Simplify contact tracking statuses to 4-state model (researching, waiting_for_response, needs_reply, dead_lead)
 -- v0.24.0 - Add handled column to email_messages for reply tracking
@@ -906,7 +907,7 @@ CREATE TRIGGER update_daily_intelligence_reports_updated_at
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.26.0', 'Add password reset token columns to users table')
+VALUES ('v0.27.0', 'Backfill sources field in daily_intelligence_reports companies JSONB')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

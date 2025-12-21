@@ -32,7 +32,7 @@ export function AdminPage({ onNavigate, activeTab }: AdminPageProps) {
   const handleRunDailyIntelligence = async () => {
     setPipelineRunning(true);
     try {
-      const response = await authenticatedFetch(API_ENDPOINTS.INTELLIGENCE.RUN_PIPELINE, {
+      const response = await authenticatedFetch(API_ENDPOINTS.COMPANIES.DISCOVERY_RUN, {
         method: 'POST',
       });
       const data = await response.json();

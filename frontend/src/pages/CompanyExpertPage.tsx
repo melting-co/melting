@@ -43,7 +43,7 @@ export function CompanyExpertPage({ companyId, highlightContactId, onBack }: Com
   const handleFindJobs = async () => {
     setJobsStatus('loading');
     try {
-      const response = await authenticatedFetch(API_ENDPOINTS.COMPANIES.FIND_JOBS(companyId), {
+      const response = await authenticatedFetch(API_ENDPOINTS.COMPANIES.DISCOVER_JOBS(companyId), {
         method: 'POST',
       });
 
@@ -75,7 +75,7 @@ export function CompanyExpertPage({ companyId, highlightContactId, onBack }: Com
   const handleFindContacts = async () => {
     setContactsStatus('loading');
     try {
-      const response = await authenticatedFetch(API_ENDPOINTS.COMPANIES.FIND_CONTACTS(companyId), {
+      const response = await authenticatedFetch(API_ENDPOINTS.COMPANIES.DISCOVER_CONTACTS(companyId), {
         method: 'POST',
       });
 

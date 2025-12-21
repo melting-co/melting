@@ -12,7 +12,6 @@ import bcrypt
 
 # Password requirements
 from melting.core.exceptions import SystemOperationException
-from melting.core.infrastructure.logging import app_logger
 
 MIN_PASSWORD_LENGTH = 12
 REQUIRE_UPPERCASE = True
@@ -111,26 +110,16 @@ def hash_reset_token(token: str) -> str:
 
 
 def is_account_locked(failed_attempts: int, locked_until: Optional[datetime]) -> bool:
-    """Check if an account is locked due to failed login attempts"""
-    # TODO: Account locking temporarily disabled due to timezone-aware/naive datetime comparison bug
-    # Bug: locked_until from DB is naive, but we compare with timezone.utc which is aware
-    # Fix needed: Ensure consistent datetime handling (all naive or all aware)
+    """
+    Check if an account is locked due to failed login attempts.
 
-    # Log when account locking would have triggered
+    Uses naive UTC datetimes for comparison since PostgreSQL TIMESTAMP columns
+    (without timezone) return naive datetimes via asyncpg.
+    """
     if failed_attempts >= MAX_LOGIN_ATTEMPTS:
-        if locked_until:
-            app_logger.warning(
-                f"[ACCOUNT-LOCK-DISABLED] Account would have been locked: "
-                f"failed_attempts={failed_attempts}, locked_until={locked_until}"
-            )
-
+        if locked_until and locked_until > datetime.utcnow():
+            return True
     return False
-
-    # Original code (disabled):
-    # if failed_attempts >= MAX_LOGIN_ATTEMPTS:
-    #     if locked_until and locked_until > datetime.now(timezone.utc):
-    #         return True
-    # return False
 
 
 def calculate_lockout_time() -> datetime:

@@ -2,10 +2,10 @@
 E2E tests for contact discovery and tracking workflow.
 
 Tests the P2 contact flow:
-1. User finds contacts for company (POST /api/companies/{id}/find-contacts)
+1. User finds contacts for company (POST /api/companies/{id}/contacts/discover)
 2. User tracks a contact (POST /api/contacts/{id}/track)
-3. User enriches contact (POST /api/contacts/{id}/enrich-apollo)
-4. User views tracked contacts (GET /api/contacts/tracked/list)
+3. User enriches contact (POST /api/contacts/{id}/enrich)
+4. User views tracked contacts (GET /api/contacts/tracked)
 
 Also tests:
 - Update contact tracking (PUT /api/contacts/{id}/track)
@@ -77,7 +77,7 @@ async def get_contact_for_company(authenticated_client, company_id: str):
     Returns the first contact or None if no contacts found.
     """
     find_response = await authenticated_client.post(
-        f"/api/companies/{company_id}/find-contacts"
+        f"/api/companies/{company_id}/contacts/discover"
     )
 
     if find_response.status_code != 200:
@@ -126,7 +126,7 @@ async def test_untrack_contact(authenticated_client):
     assert track_response.status_code == 200
 
     # 4. Verify contact is in tracked list
-    list_response = await authenticated_client.get("/api/contacts/tracked/list")
+    list_response = await authenticated_client.get("/api/contacts/tracked")
     tracked = list_response.json()["data"]
     tracked_ids = [c.get("contact_id") or c.get("id") for c in tracked]
     assert contact_id in tracked_ids, "Contact should be in tracked list"
@@ -141,7 +141,7 @@ async def test_untrack_contact(authenticated_client):
     assert data["status"] == "success"
 
     # 6. Verify contact is no longer in tracked list
-    final_list_response = await authenticated_client.get("/api/contacts/tracked/list")
+    final_list_response = await authenticated_client.get("/api/contacts/tracked")
     final_tracked = final_list_response.json()["data"]
     final_tracked_ids = [c.get("contact_id") or c.get("id") for c in final_tracked]
     assert contact_id not in final_tracked_ids, "Contact should not be in tracked list after untracking"
@@ -157,7 +157,7 @@ async def test_get_tracked_contacts(authenticated_client):
 
     Verifies the endpoint returns proper structure.
     """
-    response = await authenticated_client.get("/api/contacts/tracked/list")
+    response = await authenticated_client.get("/api/contacts/tracked")
 
     assert response.status_code == 200
     data = response.json()
@@ -168,7 +168,7 @@ async def test_get_tracked_contacts(authenticated_client):
 async def test_get_tracked_contacts_filtered_by_status(authenticated_client):
     """Test filtering tracked contacts by status"""
     response = await authenticated_client.get(
-        "/api/contacts/tracked/list?status=researching"
+        "/api/contacts/tracked?status=researching"
     )
 
     assert response.status_code == 200
@@ -200,7 +200,7 @@ async def test_complete_contact_discovery_workflow(authenticated_client):
 
     # 2. Find contacts for the company
     find_response = await authenticated_client.post(
-        f"/api/companies/{company_id}/find-contacts"
+        f"/api/companies/{company_id}/contacts/discover"
     )
 
     if find_response.status_code != 200:
@@ -226,7 +226,7 @@ async def test_complete_contact_discovery_workflow(authenticated_client):
     assert track_response.status_code == 200
 
     # 4. Verify contact appears in tracked list
-    list_response = await authenticated_client.get("/api/contacts/tracked/list")
+    list_response = await authenticated_client.get("/api/contacts/tracked")
     assert list_response.status_code == 200
     tracked = list_response.json()["data"]
 
@@ -239,19 +239,20 @@ async def test_complete_contact_discovery_workflow(authenticated_client):
     assert our_contact is not None, f"Tracked contact {contact_id} not found in list"
 
     # 5. Update tracking status (simulating outreach progress)
+    # Valid statuses: dead_lead, needs_reply, researching, waiting_for_response
     update_response = await authenticated_client.put(
         f"/api/contacts/{contact_id}/track",
         json={
-            "status": "outreach_sent",
+            "status": "waiting_for_response",
             "notes": "Sent initial LinkedIn message"
         }
     )
     assert update_response.status_code == 200
-    assert update_response.json()["data"]["status"] == "outreach_sent"
+    assert update_response.json()["data"]["status"] == "waiting_for_response"
 
     # 6. Filter by status
     filtered_response = await authenticated_client.get(
-        "/api/contacts/tracked/list?status=outreach_sent"
+        "/api/contacts/tracked?status=waiting_for_response"
     )
     assert filtered_response.status_code == 200
     filtered = filtered_response.json()["data"]
@@ -269,7 +270,7 @@ async def test_complete_contact_discovery_workflow(authenticated_client):
     assert untrack_response.status_code == 200
 
     # 8. Verify no longer tracked
-    final_list = await authenticated_client.get("/api/contacts/tracked/list")
+    final_list = await authenticated_client.get("/api/contacts/tracked")
     final_tracked = final_list.json()["data"]
 
     final_ids = [tc.get("contact_id") or tc.get("id") for tc in final_tracked]
@@ -293,7 +294,7 @@ async def test_contact_enrichment_workflow(authenticated_client):
 
     # 2. Find contacts
     find_response = await authenticated_client.post(
-        f"/api/companies/{company_id}/find-contacts"
+        f"/api/companies/{company_id}/contacts/discover"
     )
 
     if find_response.status_code != 200:
@@ -318,7 +319,7 @@ async def test_contact_enrichment_workflow(authenticated_client):
 
     # 3. Enrich the contact (uses 1 credit)
     enrich_response = await authenticated_client.post(
-        f"/api/contacts/{contact_id}/enrich-apollo",
+        f"/api/contacts/{contact_id}/enrich",
         json={
             "reveal_personal_emails": False,
             "reveal_phone_number": False
