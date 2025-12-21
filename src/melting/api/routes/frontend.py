@@ -30,6 +30,17 @@ async def serve_index():
     return await _serve_spa_index()
 
 
+@router.get("/favicon.ico")
+async def serve_favicon():
+    """Serve favicon - redirect to SVG logo"""
+    svg_path = os.path.join(BUILD_DIR, "melting-logo.svg")
+    if os.path.exists(svg_path):
+        return FileResponse(svg_path, media_type="image/svg+xml")
+    # Return 204 No Content if no favicon exists (suppresses browser errors)
+    from fastapi.responses import Response
+    return Response(status_code=204)
+
+
 @router.get("/reset-password")
 async def serve_reset_password():
     """Serve the React app for password reset route"""
