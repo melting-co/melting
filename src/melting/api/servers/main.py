@@ -431,6 +431,7 @@ from melting.api.routes import (
     pipeline,
     reports,
     users,
+    webhooks,
 )
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
@@ -453,6 +454,7 @@ app.include_router(outreach.outreach_router)  # /api/outreach/*
 app.include_router(users.router)  # /api/users/* (user settings, resume, usage)
 app.include_router(gmail.router)  # Prefix already in router definition
 app.include_router(company_expert.router)  # Prefix already in router definition
+app.include_router(webhooks.router)  # /api/webhooks/* (microservice callbacks)
 app.include_router(frontend.router)  # Serve frontend index.html at /
 
 # Mount static files LAST (after all API routes)

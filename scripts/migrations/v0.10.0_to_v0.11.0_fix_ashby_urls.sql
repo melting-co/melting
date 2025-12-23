@@ -1,10 +1,10 @@
 -- Migration: v0.10.0 to v0.11.0
--- Description: Fix Ashby job URLs that are missing the company slug
+-- Description: Fix Ashby job URLs + add scrape concurrency control
+-- Date: 2025-11-25
+
+-- Part 1: Fix Ashby job URLs that are missing the company slug
 -- The bug was that company_slug wasn't being injected into individual jobs during scraping
 -- This results in URLs like: https://jobs.ashbyhq.com//UUID instead of https://jobs.ashbyhq.com/company-slug/UUID
-
--- Fix Ashby URLs by extracting the company slug from the job_board_urls JSONB field
--- and inserting it into the application_url
 
 UPDATE jobs j
 SET application_url = REPLACE(
@@ -37,3 +37,12 @@ BEGIN
 
     RAISE NOTICE 'Remaining jobs with broken Ashby URLs: %', remaining_count;
 END $$;
+
+-- Part 2: Add scrape_started_at for concurrency control during job scraping
+-- Used to prevent duplicate concurrent scrapes of the same company
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS scrape_started_at TIMESTAMP;
+
+-- Update schema version
+INSERT INTO schema_version (version, description)
+VALUES ('v0.11.0', 'Fix Ashby URLs + add scrape_started_at for concurrency control')
+ON CONFLICT (version) DO NOTHING;

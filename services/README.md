@@ -17,6 +17,7 @@ A stateless HTTP service for web scraping using Playwright/Chromium.
 **Runs on:** GCE VM (`scraper-service` in `us-central1-a`)
 **Internal IP:** `10.128.0.2:8080`
 **Auth:** Bearer token (`SCRAPER_AUTH_TOKEN`)
+**GCP Console:** [Manage VM](https://console.cloud.google.com/compute/instances?project=melting-479219)
 
 #### Endpoints
 
@@ -26,10 +27,13 @@ A stateless HTTP service for web scraping using Playwright/Chromium.
 | `/health/status` | GET | Browser concurrency status (public) |
 | `/health/browser` | GET | Deep health check - launches browser (public) |
 | `/test-browser` | POST | Test browser launch and navigation |
-| `/scrape/career` | POST | Scrape a single company's career page |
+| `/scrape/career` | POST | Scrape a single company's career page (sync) |
 | `/scrape/career/batch` | POST | Scrape multiple companies' career pages |
 | `/scrape/gallery` | POST | Scrape startups.gallery for new companies |
 | `/scrape/website` | POST | Generic website scraping |
+| `/queue/career` | POST | Queue a career scrape job (async, returns job_id) |
+| `/queue/stats` | GET | Get job queue statistics |
+| `/queue/job/{job_id}` | GET | Get status of a specific job |
 
 #### Browser Concurrency
 
@@ -48,6 +52,48 @@ The service limits concurrent browser instances to prevent OOM errors:
     }
   }
   ```
+
+#### Job Queue (On-Demand Scraping)
+
+The scraper maintains a persistent SQLite job queue for async processing:
+
+**Flow:**
+1. Main app calls `POST /queue/career` with company details + webhook URL
+2. Job is enqueued (returns immediately with `job_id`)
+3. Background worker picks up job, processes with Playwright
+4. On completion, sends HMAC-signed webhook to main app
+5. Main app receives results via `/api/webhooks/scraper/career-result`
+
+**Queue Features:**
+- SQLite with WAL mode for concurrent access
+- Duplicate prevention per company (won't queue if pending/processing job exists)
+- Automatic retry with exponential backoff (max 3 retries)
+- Stale job recovery on restart (jobs stuck >5 min reset to pending)
+- Persisted to `/app/data/jobs.db` (mounted volume)
+
+**Monitor via `/queue/stats`:**
+```json
+{
+  "queue_stats": {
+    "pending": 0,
+    "processing": 1,
+    "completed": 15,
+    "failed": 2
+  },
+  "browser_concurrency": {
+    "active": 1,
+    "queued": 0,
+    "max": 2,
+    "available": 1
+  }
+}
+```
+
+**Environment Variables:**
+```bash
+WEBHOOK_SECRET=...          # HMAC secret for signing webhook payloads
+JOB_QUEUE_DB_PATH=/app/data/jobs.db  # Path to SQLite database (must be on persistent volume)
+```
 
 #### Deployment
 
@@ -87,7 +133,9 @@ services/scraper/
 │   ├── browser_manager.py  # Browser concurrency control (semaphore)
 │   ├── config.py           # Environment configuration
 │   ├── logging.py          # Logging setup
-│   └── exceptions.py       # Custom exceptions
+│   ├── exceptions.py       # Custom exceptions
+│   ├── job_queue.py        # SQLite job queue with WAL mode
+│   └── background_worker.py # Async worker for processing queued jobs
 ├── scrapers/
 │   ├── career_page/        # Career page scraper + LLM extraction
 │   ├── startups_gallery/   # startups.gallery scraper
@@ -108,7 +156,15 @@ The main Cloud Run application communicates with these services via HTTP:
 # src/melting/connectors/scraper_client.py
 from melting.connectors.scraper_client import scraper_client
 
-# Scrape a company's career page
+# Queue a career scrape (async, returns immediately)
+result = await scraper_client.queue_career_scrape(
+    company_id="uuid",
+    domain="stripe.com",
+    company_name="Stripe"
+)
+# Returns: {"job_id": "...", "is_duplicate": False}
+
+# Scrape a company's career page (sync, waits for result)
 result = await scraper_client.scrape_career(
     domain="stripe.com",
     company_name="Stripe"
@@ -122,6 +178,8 @@ items = await scraper_client.scrape_gallery(cutoff_time)
 ```
 SCRAPER_SERVICE_URL=http://10.128.0.2:8080
 SCRAPER_AUTH_TOKEN=dev-token
+SCRAPER_WEBHOOK_SECRET=...   # Must match WEBHOOK_SECRET on scraper
+MAIN_APP_URL=https://melting.live
 ```
 
 ---

@@ -72,6 +72,7 @@ services/                  # Standalone microservices (run on GCE VMs)
 | `users` | `/api/users/*` | User settings, resume, usage stats |
 | `admin` | `/api/admin/*` | Platform admin, user management, usage stats |
 | `admin/scraping` | `/api/admin/scraping/*` | Career page scraping operations |
+| `webhooks` | `/api/webhooks/*` | Microservice webhooks (scraper callbacks) |
 
 ## Documentation
 
@@ -153,14 +154,23 @@ Scans Gmail inboxes for contact responses and produces daily outreach reports:
 
 **Implementation**: `core/outreach/inbox_monitoring.py` → scheduled via `tasks/scheduler.py`
 
-### Nightly: Career Page Scraping (2:00 AM)
-For companies without standard job boards, an in-house career page scraper runs nightly:
-1. **Queue** - Companies without Greenhouse/Lever/Ashby URLs are marked `job_scrape_status='pending'`
-2. **Scrape** - Scraper microservice uses Playwright to navigate career pages, handles pagination
-3. **Extract** - OpenAI structured output extracts job listings (title, URL, location, etc.)
-4. **Persist** - Jobs saved to database, company status updated
+### Career Page Scraping (On-Demand + Nightly at 2:00 AM)
+For companies without standard job boards (Greenhouse/Lever/Ashby), career page scraping works in two modes:
 
-**Implementation**: `tasks/career_scraping.py` → `connectors/scraper_client.py` → scraper microservice → scheduled via `tasks/scheduler.py`
+**On-Demand** (user-triggered):
+1. **Trigger** - User clicks "Find Jobs" in the UI
+2. **Queue** - Main app calls scraper service, job queued in SQLite queue with `job_scrape_status='queued'`
+3. **Process** - Background worker picks up job, scrapes with Playwright, extracts with OpenAI
+4. **Callback** - Scraper sends webhook to main app with results (HMAC-signed)
+5. **Persist** - Main app saves jobs to database, updates company status
+
+**Nightly Batch** (2:00 AM):
+- Same flow but triggered by scheduler for companies needing refresh
+
+**Implementation**:
+- On-demand: `companies.py` route → `company_manager.py` → `scraper_client.py` → scraper microservice → webhook → `webhooks.py`
+- Nightly: `tasks/career_scraping.py` → same flow
+- Job queue: SQLite with WAL mode at `/app/data/jobs.db` on scraper VM
 
 ### Manual Triggers
 - **Admin panel**: Search company → click "Scrape Career Page" to trigger immediately
@@ -203,6 +213,8 @@ Scraper microservice:
 ```bash
 SCRAPER_SERVICE_URL=http://10.128.0.2:8080  # GCE VM internal IP
 SCRAPER_AUTH_TOKEN=your-token               # Auth token for scraper service
+SCRAPER_WEBHOOK_SECRET=your-secret          # HMAC secret for webhook verification
+MAIN_APP_URL=https://melting.live           # URL for scraper to send webhooks
 ```
 
 Optional usage limits:

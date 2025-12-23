@@ -5,6 +5,7 @@ Stateless browser automation service for web scraping.
 Runs on GCE VM with Playwright/Chromium.
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 
@@ -20,11 +21,15 @@ from core.browser_manager import (
     get_browser_status,
     MAX_CONCURRENT_BROWSERS,
 )
+from core.job_queue import job_queue
+from core.background_worker import background_worker
 from models import (
     CareerScrapeRequest,
     CareerBatchRequest,
     GalleryScrapeRequest,
     WebsiteScrapeRequest,
+    QueueCareerRequest,
+    QueueCareerResponse,
 )
 
 
@@ -34,11 +39,45 @@ from models import (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """App startup and shutdown."""
+    """App startup and shutdown with job queue and background worker."""
+    from contextlib import suppress
+
     logger.info("Scraper service starting...")
     logger.info(f"Environment: {config.ENVIRONMENT}")
     logger.info(f"Max concurrent browsers: {MAX_CONCURRENT_BROWSERS}")
+
+    # Initialize job queue
+    await job_queue.initialize()
+
+    # Recover any stale jobs from previous crash
+    recovered = await job_queue.recover_stale_jobs()
+    if recovered > 0:
+        logger.info(f"Recovered {recovered} stale jobs on startup")
+
+    # Start background worker
+    await background_worker.start()
+
+    # Schedule daily cleanup task
+    cleanup_task = None
+
+    async def cleanup_loop():
+        while True:
+            await asyncio.sleep(86400)  # 24 hours
+            deleted = await job_queue.cleanup_old_jobs(days=7)
+            if deleted > 0:
+                logger.info(f"Cleaned up {deleted} old jobs from queue")
+
+    cleanup_task = asyncio.create_task(cleanup_loop())
+
     yield
+
+    # Shutdown
+    if cleanup_task:
+        cleanup_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await cleanup_task
+
+    await background_worker.stop()
     logger.info("Scraper service shutting down...")
 
 
@@ -453,3 +492,88 @@ async def scrape_website(request: WebsiteScrapeRequest):
         except Exception as e:
             logger.error(f"Website scrape error: {e}", exc_info=True)
             raise ScraperException(f"Failed to scrape {request.url}", e)
+
+
+# =============================================================================
+# Job Queue Endpoints
+# =============================================================================
+
+@app.post("/queue/career", response_model=QueueCareerResponse)
+async def queue_career_scrape(request: QueueCareerRequest):
+    """
+    Queue a career page scrape for async processing.
+
+    Returns immediately with job_id. Results delivered via webhook.
+
+    Request:
+        {
+            "company_id": "abc123",
+            "domain": "stripe.com",
+            "company_name": "Stripe",
+            "career_page_url": "https://stripe.com/jobs",
+            "webhook_url": "https://api.melting.io/api/webhooks/scraper/job-complete"
+        }
+
+    Response:
+        {
+            "job_id": "uuid",
+            "status": "queued",
+            "is_duplicate": false
+        }
+    """
+    logger.info(f"Queueing career scrape for {request.company_name} ({request.company_id})")
+
+    result = await job_queue.enqueue(
+        job_type="career",
+        company_id=request.company_id,
+        payload={
+            "domain": request.domain,
+            "company_name": request.company_name,
+            "career_page_url": request.career_page_url,
+        },
+        webhook_url=request.webhook_url,
+    )
+
+    return QueueCareerResponse(
+        job_id=result["id"],
+        status="queued",
+        is_duplicate=result["is_duplicate"],
+    )
+
+
+@app.get("/queue/jobs/{job_id}")
+async def get_queue_job(job_id: str):
+    """Get status and details of a queued job."""
+    job = await job_queue.get_job(job_id)
+
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    return {
+        "status": "success",
+        "data": {
+            "id": job["id"],
+            "job_type": job["job_type"],
+            "company_id": job["company_id"],
+            "status": job["status"],
+            "created_at": job["created_at"],
+            "started_at": job["started_at"],
+            "completed_at": job["completed_at"],
+            "error": job["error"],
+            "retry_count": job["retry_count"],
+        }
+    }
+
+
+@app.get("/queue/stats")
+async def get_queue_stats():
+    """Get job queue statistics for monitoring."""
+    stats = await job_queue.get_queue_stats()
+
+    return {
+        "status": "success",
+        "data": {
+            "queue_stats": stats,
+            "browser_concurrency": get_browser_status(),
+        }
+    }

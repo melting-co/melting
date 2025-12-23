@@ -68,28 +68,24 @@ class E2ETestRunner:
         - 4 base jobs (Backend, Frontend, Full Stack, DevOps)
         - 3 base contacts (Alice, Bob, Carol)
         """
+        from melting.core.company import company_manager
+
         print("\n🔧 Setting up base test environment...")
 
-        # 1. Create base company
-        response = await self.authenticated_client.post(
-            f"{self.base_url}/api/companies",
-            json={
-                "name": self.base_company_name,
-                "website": "https://testco.com",
-                "domain": "testco.com",
-                "industry": "Technology"
-            }
+        # 1. Create base company (use manager directly - no HTTP endpoint for creation)
+        company = await company_manager.create(
+            name=self.base_company_name,
+            website="https://testco.com",
+            domain="testco.com",
+            industry="Technology"
         )
 
-        if response.status_code != 200:
-            raise RuntimeError(
-                f"Failed to create base company: {response.status_code} - {response.text}"
-            )
-
-        self.base_company_id = response.json()["data"]["id"]
+        self.base_company_id = company["id"]
         print(f"   ✓ Created base company: {self.base_company_id}")
 
-        # 2. Create sample jobs
+        # 2. Create sample jobs (use DAO directly - no HTTP endpoint for creation)
+        from melting.core.dao import jobs_dao
+
         job_titles = [
             "Backend Engineer",
             "Frontend Engineer",
@@ -98,28 +94,19 @@ class E2ETestRunner:
         ]
 
         for title in job_titles:
-            response = await self.authenticated_client.post(
-                f"{self.base_url}/api/jobs",
-                json={
-                    "company_id": self.base_company_id,
-                    "title": title,
-                    "application_url": f"https://testco.com/jobs/{title.lower().replace(' ', '-')}",
-                    "location": "Remote",
-                    "is_active": True
-                }
-            )
-
-            if response.status_code != 200:
-                raise RuntimeError(
-                    f"Failed to create job '{title}': {response.status_code} - {response.text}"
-                )
-
-            job_id = response.json()["data"]["id"]
-            self.base_jobs.append(job_id)
+            job = await jobs_dao.create({
+                "company_id": self.base_company_id,
+                "title": title,
+                "application_url": f"https://testco.com/jobs/{title.lower().replace(' ', '-')}",
+                "location": "Remote",
+            })
+            self.base_jobs.append(job.id)
 
         print(f"   ✓ Created {len(self.base_jobs)} base jobs")
 
-        # 3. Create sample contacts
+        # 3. Create sample contacts (use DAO directly - no HTTP endpoint for creation)
+        from melting.core.dao import contacts_dao
+
         try:
             contact_data = [
                 {"first_name": "Alice", "last_name": "Johnson", "email": "alice.johnson@testco.com"},
@@ -128,20 +115,14 @@ class E2ETestRunner:
             ]
 
             for contact in contact_data:
-                response = await self.authenticated_client.post(
-                    f"{self.base_url}/api/contacts",
-                    json={
-                        "company_id": self.base_company_id,
-                        "first_name": contact["first_name"],
-                        "last_name": contact["last_name"],
-                        "email": contact["email"],
-                        "title": "Hiring Manager"
-                    }
-                )
-
-                if response.status_code == 200:
-                    contact_id = response.json()["data"]["id"]
-                    self.base_contacts.append(contact_id)
+                created = await contacts_dao.create({
+                    "company_id": self.base_company_id,
+                    "first_name": contact["first_name"],
+                    "last_name": contact["last_name"],
+                    "email": contact["email"],
+                    "title": "Hiring Manager"
+                })
+                self.base_contacts.append(created.id)
 
             if self.base_contacts:
                 print(f"   ✓ Created {len(self.base_contacts)} base contacts")
@@ -264,7 +245,7 @@ class E2ETestRunner:
             **kwargs: Additional company fields
 
         Returns:
-            Company data dict from API response
+            Company data dict
 
         Example:
             company = await test_runner.create_test_company(
@@ -273,25 +254,14 @@ class E2ETestRunner:
             )
             company_id = company["id"]
         """
+        from melting.core.company import company_manager
         from tests.e2e.test_helpers import unique_name, unique_url
 
-        company_data = {
-            "name": unique_name(name),
-            "website": website or unique_url(name.lower().replace(" ", "") + ".com"),
+        return await company_manager.create(
+            name=unique_name(name),
+            website=website or unique_url(name.lower().replace(" ", "") + ".com"),
             **kwargs
-        }
-
-        response = await self.authenticated_client.post(
-            f"{self.base_url}/api/companies",
-            json=company_data
         )
-
-        if response.status_code != 200:
-            raise RuntimeError(
-                f"Failed to create company: {response.status_code} - {response.text}"
-            )
-
-        return response.json()["data"]
 
     async def create_test_job(
         self,
@@ -310,7 +280,7 @@ class E2ETestRunner:
             **kwargs: Additional job fields
 
         Returns:
-            Job data dict from API response
+            Job data dict
 
         Example:
             job = await test_runner.create_test_job(
@@ -320,26 +290,17 @@ class E2ETestRunner:
             )
             job_id = job["id"]
         """
+        from melting.core.dao import jobs_dao
         from tests.e2e.test_helpers import unique_url
 
-        job_data = {
+        job = await jobs_dao.create({
             "company_id": company_id,
             "title": title,
             "application_url": application_url or unique_url("example.com", f"/jobs/{title.lower().replace(' ', '-')}"),
             **kwargs
-        }
+        })
 
-        response = await self.authenticated_client.post(
-            f"{self.base_url}/api/jobs",
-            json=job_data
-        )
-
-        if response.status_code != 200:
-            raise RuntimeError(
-                f"Failed to create job: {response.status_code} - {response.text}"
-            )
-
-        return response.json()["data"]
+        return {"id": job.id, "title": job.title, "company_id": job.company_id}
 
     async def create_test_contact(
         self,
@@ -358,7 +319,7 @@ class E2ETestRunner:
             **kwargs: Additional contact fields
 
         Returns:
-            Contact data dict from API response
+            Contact data dict
 
         Example:
             contact = await test_runner.create_test_contact(
@@ -368,27 +329,18 @@ class E2ETestRunner:
             )
             contact_id = contact["id"]
         """
+        from melting.core.dao import contacts_dao
         from tests.e2e.test_helpers import unique_email
 
-        contact_data = {
+        contact = await contacts_dao.create({
             "company_id": company_id or self.base_company_id,
             "first_name": first_name,
             "last_name": last_name,
             "email": kwargs.pop("email", unique_email(f"{first_name.lower()}.{last_name.lower()}")),
             **kwargs
-        }
+        })
 
-        response = await self.authenticated_client.post(
-            f"{self.base_url}/api/contacts",
-            json=contact_data
-        )
-
-        if response.status_code != 200:
-            raise RuntimeError(
-                f"Failed to create contact: {response.status_code} - {response.text}"
-            )
-
-        return response.json()["data"]
+        return {"id": contact.id, "first_name": contact.first_name, "last_name": contact.last_name}
 
     # ==========================================
     # Helper methods for entity retrieval

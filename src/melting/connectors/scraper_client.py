@@ -238,6 +238,61 @@ class ScraperClient:
 
         return result["data"]
 
+    async def queue_career_scrape(
+        self,
+        company_id: str,
+        domain: str,
+        company_name: str,
+        career_page_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Queue a career scrape for async processing.
+
+        Results delivered via webhook to main app.
+
+        Args:
+            company_id: Company UUID
+            domain: Company domain (e.g., 'stripe.com')
+            company_name: Company name
+            career_page_url: Optional known career page URL
+
+        Returns:
+            {
+                "job_id": "uuid",
+                "status": "queued",
+                "is_duplicate": false
+            }
+
+        If is_duplicate=True, job_id refers to an existing pending/processing job.
+
+        Raises:
+            SystemOperationException: If queueing fails
+        """
+        from melting.core.config import Config
+
+        main_app_url = Config.get_main_app_url()
+        webhook_url = f"{main_app_url}/api/webhooks/scraper/job-complete"
+
+        app_logger.info(f"Queueing career scrape for {company_name} ({company_id})")
+
+        result = await self._request(
+            "POST",
+            "/queue/career",
+            json={
+                "company_id": company_id,
+                "domain": domain,
+                "company_name": company_name,
+                "career_page_url": career_page_url,
+                "webhook_url": webhook_url,
+            }
+        )
+
+        return {
+            "job_id": result["job_id"],
+            "status": result["status"],
+            "is_duplicate": result["is_duplicate"],
+        }
+
     # =========================================================================
     # Startups Gallery Scraping
     # =========================================================================

@@ -446,7 +446,8 @@ class ApiUsageDAO(BaseDAO):
             result = {
                 "apollo": {"units_used": 0, "request_count": 0, "operations": {}},
                 "gmail": {"units_used": 0, "request_count": 0, "operations": {}},
-                "openai": {"units_used": 0, "request_count": 0, "operations": {}}
+                "openai": {"units_used": 0, "request_count": 0, "operations": {}},
+                "career_scrape": {"units_used": 0, "request_count": 0, "operations": {}},
             }
 
             for row in rows:
@@ -570,7 +571,8 @@ class ApiUsageDAO(BaseDAO):
             result = {
                 "apollo": {"units_used": 0, "request_count": 0, "user_count": 0},
                 "gmail": {"units_used": 0, "request_count": 0, "user_count": 0},
-                "openai": {"units_used": 0, "request_count": 0, "user_count": 0}
+                "openai": {"units_used": 0, "request_count": 0, "user_count": 0},
+                "career_scrape": {"units_used": 0, "request_count": 0, "user_count": 0},
             }
 
             for row in rows:

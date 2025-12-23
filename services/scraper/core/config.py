@@ -23,5 +23,15 @@ class Config:
         # Server
         self.PORT = int(os.getenv("PORT", "8080"))
 
+        # Webhook secret for callback authentication
+        self.WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
+        if not self.WEBHOOK_SECRET and self.ENVIRONMENT not in ("development", "test"):
+            raise RuntimeError("WEBHOOK_SECRET environment variable is required in non-development environments")
+        if not self.WEBHOOK_SECRET:
+            self.WEBHOOK_SECRET = "dev-webhook-secret"
+
+        # Job queue database path
+        self.JOB_QUEUE_DB_PATH = os.getenv("JOB_QUEUE_DB_PATH", "/app/data/jobs.db")
+
 
 config = Config()

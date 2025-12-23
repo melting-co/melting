@@ -581,7 +581,7 @@ src/melting/
 │   └── scraper_client.py      # Scraper microservice client
 │
 ├── api/
-│   ├── routes/                # FastAPI endpoints (12 files, consolidated)
+│   ├── routes/                # FastAPI endpoints (13 files, consolidated)
 │   │   ├── admin.py           # Admin user management, usage stats
 │   │   ├── admin_scraping.py  # Admin scraping operations (/api/admin/scraping/*)
 │   │   ├── applications.py    # User onboarding & application review
@@ -593,7 +593,8 @@ src/melting/
 │   │   ├── outreach.py        # Messages + templates + outreach reports (multi-router)
 │   │   ├── pipeline.py        # Pipeline stats (/api/pipeline/stats)
 │   │   ├── reports.py         # Discovery reports (/api/reports/discovery)
-│   │   └── users.py           # User settings, resume, usage
+│   │   ├── users.py           # User settings, resume, usage
+│   │   └── webhooks.py        # Microservice webhooks (scraper callbacks)
 │   │
 │   └── servers/
 │       └── main.py            # FastAPI application
@@ -613,7 +614,9 @@ services/                      # Standalone microservices (run on GCE VMs)
     │   ├── browser_manager.py # Browser concurrency control (semaphore)
     │   ├── config.py          # Environment configuration
     │   ├── logging.py         # Logging setup
-    │   └── exceptions.py      # Custom exceptions
+    │   ├── exceptions.py      # Custom exceptions
+    │   ├── job_queue.py       # SQLite job queue with WAL mode
+    │   └── background_worker.py # Async worker for processing queued jobs
     └── scrapers/
         ├── career_page/       # Career page scraper + LLM extraction
         ├── startups_gallery/  # startups.gallery scraper
@@ -638,6 +641,8 @@ services/                      # Standalone microservices (run on GCE VMs)
   - Main app calls `connectors/scraper_client.py` which makes HTTP requests to the scraper service
   - Scraper service (`services/scraper/`) runs Playwright/Chromium for career page and gallery scraping
   - Required because Cloud Run's gVisor sandbox doesn't support Playwright
+  - **On-demand scraping**: User triggers → scraper queues job → background worker processes → webhook callback to main app
+  - Job queue uses SQLite with WAL mode for concurrent access, persisted to `/app/data/jobs.db`
   - See `services/README.md` for deployment and monitoring
 - **Tasks**: Scheduled background jobs in `tasks/` (uses APScheduler, runs within FastAPI lifespan)
   - `career_scraping.py` and `company_sourcing.py` call `scraper_client` to delegate to microservice

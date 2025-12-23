@@ -48,6 +48,14 @@ if [ -z "$OPENAI_API_KEY" ]; then
 fi
 DEPLOY_OPENAI_KEY="$OPENAI_API_KEY"
 
+# Check if WEBHOOK_SECRET is set locally
+if [ -z "$WEBHOOK_SECRET" ]; then
+    echo "ERROR: WEBHOOK_SECRET not set. Export it before deploying."
+    echo "  export WEBHOOK_SECRET=\$(openssl rand -hex 32)"
+    exit 1
+fi
+DEPLOY_WEBHOOK_SECRET="$WEBHOOK_SECRET"
+
 gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --command="
     echo 'Pulling latest image...'
     docker pull ${IMAGE_NAME}
@@ -61,9 +69,12 @@ gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --com
         --name scraper \
         --restart=always \
         -p 8080:8080 \
+        -v /app/data:/app/data \
         -e ENVIRONMENT=production \
         -e SCRAPER_AUTH_TOKEN=${DEPLOY_TOKEN} \
         -e OPENAI_API_KEY=${DEPLOY_OPENAI_KEY} \
+        -e WEBHOOK_SECRET=${DEPLOY_WEBHOOK_SECRET} \
+        -e JOB_QUEUE_DB_PATH=/app/data/jobs.db \
         ${IMAGE_NAME}
 
     echo 'Container started!'
