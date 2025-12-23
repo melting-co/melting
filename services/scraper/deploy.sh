@@ -23,14 +23,27 @@ echo "=========================================="
 echo "Deploying Scraper Service"
 echo "=========================================="
 
-# Step 1: Build and push image via Cloud Build
-echo ""
-echo "[1/3] Building image with Cloud Build..."
-gcloud builds submit --tag "${IMAGE_NAME}" --project="${PROJECT_ID}" .
+# =============================================================================
+# Auto-load secrets from .env and running container
+# =============================================================================
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENV_FILE="${SCRIPT_DIR}/../../.env"
 
-# Step 2: SSH to VM and pull/restart container
-echo ""
-echo "[2/3] Deploying to GCE VM..."
+# Source .env file if it exists
+if [ -f "$ENV_FILE" ]; then
+    echo "Loading secrets from .env..."
+    set -a  # Auto-export variables
+    source "$ENV_FILE"
+    set +a
+fi
+
+# Function to get secret from running container
+get_container_secret() {
+    local secret_name=$1
+    gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" \
+        --command="docker inspect scraper --format='{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep '^${secret_name}=' | cut -d= -f2" \
+        2>/dev/null || echo ""
+}
 
 # Check if SCRAPER_AUTH_TOKEN is set locally, otherwise use default
 if [ -z "$SCRAPER_AUTH_TOKEN" ]; then
@@ -40,21 +53,37 @@ else
     DEPLOY_TOKEN="$SCRAPER_AUTH_TOKEN"
 fi
 
-# Check if OPENAI_API_KEY is set locally
+# Check if OPENAI_API_KEY is set (from .env or environment)
 if [ -z "$OPENAI_API_KEY" ]; then
-    echo "ERROR: OPENAI_API_KEY not set. Export it before deploying."
-    echo "  export OPENAI_API_KEY=sk-..."
+    echo "ERROR: OPENAI_API_KEY not set in .env or environment."
     exit 1
 fi
 DEPLOY_OPENAI_KEY="$OPENAI_API_KEY"
+echo "OPENAI_API_KEY: loaded"
 
-# Check if WEBHOOK_SECRET is set locally
+# Check if WEBHOOK_SECRET is set, otherwise pull from running container
 if [ -z "$WEBHOOK_SECRET" ]; then
-    echo "ERROR: WEBHOOK_SECRET not set. Export it before deploying."
-    echo "  export WEBHOOK_SECRET=\$(openssl rand -hex 32)"
-    exit 1
+    echo "WEBHOOK_SECRET not set locally, pulling from running container..."
+    WEBHOOK_SECRET=$(get_container_secret "WEBHOOK_SECRET")
+    if [ -z "$WEBHOOK_SECRET" ]; then
+        echo "ERROR: WEBHOOK_SECRET not found in container. Generate one:"
+        echo "  export WEBHOOK_SECRET=\$(openssl rand -hex 32)"
+        exit 1
+    fi
+    echo "WEBHOOK_SECRET: loaded from container"
+else
+    echo "WEBHOOK_SECRET: loaded from environment"
 fi
 DEPLOY_WEBHOOK_SECRET="$WEBHOOK_SECRET"
+
+# Step 1: Build and push image via Cloud Build
+echo ""
+echo "[1/3] Building image with Cloud Build..."
+gcloud builds submit --tag "${IMAGE_NAME}" --project="${PROJECT_ID}" .
+
+# Step 2: SSH to VM and pull/restart container
+echo ""
+echo "[2/3] Deploying to GCE VM..."
 
 gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --command="
     echo 'Pulling latest image...'
