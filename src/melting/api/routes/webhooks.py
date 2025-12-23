@@ -12,9 +12,8 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
-from melting.core.infrastructure.logging import app_logger
 from melting.api.response_handler import handle_exceptions
-
+from melting.core.infrastructure.logging import app_logger
 
 router = APIRouter(prefix="/api/webhooks", tags=["Webhooks"])
 
@@ -37,7 +36,7 @@ def _get_webhook_secret() -> str:
         environment = os.getenv("ENVIRONMENT", "development").lower()
         if environment in ["production", "prod"]:
             raise RuntimeError("SCRAPER_WEBHOOK_SECRET is required in production")
-        secret = "dev-webhook-secret"
+        secret = "dev-webhook-secret"  # noqa: S105
     return secret
 
 

@@ -186,8 +186,8 @@ class StartupsGalleryScraper:
             if not event_date:
                 continue
 
-            # Filter by cutoff
-            if event_date <= cutoff_time:
+            # Filter by cutoff (compare dates only since parsed dates lack time precision)
+            if event_date.date() < cutoff_time.date():
                 continue
 
             seen_slugs.add(slug)
@@ -251,8 +251,8 @@ class StartupsGalleryScraper:
             if not posted_date:
                 continue
 
-            # Filter by cutoff
-            if posted_date <= cutoff_time:
+            # Filter by cutoff (compare dates only since parsed dates lack time precision)
+            if posted_date.date() < cutoff_time.date():
                 continue
 
             # Extract company name

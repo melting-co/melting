@@ -10,7 +10,7 @@ from apscheduler.triggers.cron import CronTrigger
 
 from melting.core.infrastructure.logging import app_logger
 from melting.core.outreach.inbox_monitoring import inbox_monitoring
-from melting.tasks import career_scraping, company_sourcing
+from melting.tasks import company_sourcing
 
 # Global scheduler instance
 _scheduler: AsyncIOScheduler | None = None
