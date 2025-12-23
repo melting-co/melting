@@ -7,15 +7,15 @@ import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
 from melting.connectors.lever_client import lever_client
-from melting.core.exceptions import ValidationException, SystemOperationException
+from melting.core.exceptions import SystemOperationException
 
 
 class TestLeverErrorHandling:
     """Test Lever client error classification"""
 
     @pytest.mark.asyncio
-    async def test_404_raises_validation_exception(self):
-        """Test 404 raises ValidationException (user error, not system error)"""
+    async def test_404_returns_empty_result(self):
+        """Test 404 returns empty result (company doesn't use Lever)"""
         # Reset singleton client to ensure mock is used
         lever_client._client = None
 
@@ -38,15 +38,16 @@ class TestLeverErrorHandling:
             mock_client.is_closed = False
             mock_client_class.return_value = mock_client
 
-            # Should raise ValidationException (not SystemOperationException)
-            with pytest.raises(ValidationException) as exc_info:
-                await lever_client.fetch_jobs(
-                    "https://jobs.lever.co/nonexistent",
-                    page=1
-                )
+            # Should return empty result (not raise exception)
+            result = await lever_client.fetch_jobs(
+                "https://jobs.lever.co/nonexistent",
+                page=1
+            )
 
-            assert "not found" in str(exc_info.value).lower()
-            assert "lever" in str(exc_info.value).lower()
+            assert result['total_jobs'] == 0
+            assert result['total_pages'] == 0
+            assert result['current_page'] == 1
+            assert result['jobs'] == []
 
     @pytest.mark.asyncio
     async def test_500_raises_system_exception(self):

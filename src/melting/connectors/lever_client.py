@@ -7,7 +7,7 @@ from typing import Dict, Optional
 
 import httpx
 
-from melting.core.exceptions import SystemOperationException, ValidationException
+from melting.core.exceptions import SystemOperationException
 from melting.core.infrastructure.client_rate_limiter import InMemoryRateLimiter
 from melting.core.infrastructure.logging import app_logger
 
@@ -51,8 +51,10 @@ class LeverClient:
                 - jobs: List of job dictionaries
 
         Raises:
-            ValidationException: If Lever board not found (404)
-            SystemOperationException: On HTTP errors or parsing failures
+            SystemOperationException: On HTTP errors (except 404) or parsing failures
+
+        Note:
+            Returns empty result on 404 (company doesn't use Lever)
         """
         await self._rate_limiter.acquire()
 
@@ -162,10 +164,13 @@ class LeverClient:
 
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
-                raise ValidationException(
-                    f"Lever job board not found at {lever_url}. "
-                    f"Please verify the URL is correct and the job board still exists."
-                )
+                app_logger.info(f"No Lever job board found at {lever_url}")
+                return {
+                    'total_jobs': 0,
+                    'total_pages': 0,
+                    'current_page': 1,
+                    'jobs': []
+                }
             elif e.response.status_code == 429:
                 # Rate limited - provide clear message with retry-after if available
                 retry_after = e.response.headers.get('Retry-After', 'unknown')
@@ -179,8 +184,6 @@ class LeverClient:
                 f"HTTP {e.response.status_code} error while fetching Lever jobs from {lever_url}",
                 e
             )
-        except ValidationException:
-            raise  # Re-raise validation exceptions (like 404)
         except SystemOperationException:
             raise  # Re-raise system exceptions
         except Exception as e:

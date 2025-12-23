@@ -8,7 +8,7 @@ from typing import Dict, Optional
 
 import httpx
 
-from melting.core.exceptions import SystemOperationException, ValidationException
+from melting.core.exceptions import SystemOperationException
 from melting.core.infrastructure.client_rate_limiter import InMemoryRateLimiter
 from melting.core.infrastructure.logging import app_logger
 
@@ -48,7 +48,10 @@ class GreenhouseClient:
                 - jobs: List of job dictionaries
 
         Raises:
-            SystemOperationException: On HTTP errors or parsing failures
+            SystemOperationException: On HTTP errors (except 404) or parsing failures
+
+        Note:
+            Returns empty result on 404 (company doesn't use Greenhouse)
         """
         await self._rate_limiter.acquire()
 
@@ -100,10 +103,13 @@ class GreenhouseClient:
 
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
-                raise ValidationException(
-                    f"Greenhouse job board not found at {greenhouse_url}. "
-                    f"Please verify the URL is correct and the job board still exists."
-                )
+                app_logger.info(f"No Greenhouse job board found at {greenhouse_url}")
+                return {
+                    'total_jobs': 0,
+                    'total_pages': 0,
+                    'current_page': page,
+                    'jobs': []
+                }
             elif e.response.status_code == 429:
                 # Rate limited - provide clear message with retry-after if available
                 retry_after = e.response.headers.get('Retry-After', 'unknown')
@@ -128,8 +134,6 @@ class GreenhouseClient:
                 f"Missing expected key: {e}. The API structure may have changed.",
                 e
             )
-        except ValidationException:
-            raise  # Re-raise validation exceptions (like 404)
         except SystemOperationException:
             raise  # Re-raise our own exceptions
         except Exception as e:
@@ -151,8 +155,10 @@ class GreenhouseClient:
                 - total_jobs: Total job count
 
         Raises:
-            ValidationException: If job board not found (404)
-            SystemOperationException: On HTTP errors or parsing failures
+            SystemOperationException: On HTTP errors (except 404) or parsing failures
+
+        Note:
+            Returns empty result on 404 (company doesn't use Greenhouse)
         """
         all_jobs = []
         first_page = await self.fetch_jobs(greenhouse_url, page=1)
