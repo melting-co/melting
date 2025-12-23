@@ -41,13 +41,16 @@ src/melting/
 ├── api/
 │   ├── routes/            # FastAPI endpoints
 │   └── servers/           # FastAPI application
-├── connectors/            # External API clients (Apollo, OpenAI, Gmail, ATS platforms)
+├── connectors/            # External API clients (Apollo, Gmail, ATS, scraper microservice)
 ├── agents/                # LangChain agents & tools
-├── scrapers/              # Web scrapers
-│   ├── career_page/       # In-house career page scraper (LLM-based extraction)
-│   ├── startups_gallery/  # startups.gallery scraper
-│   └── infrastructure/    # Shared scraping utilities (browser, pagination)
 └── tasks/                 # Scheduled background tasks (scheduler.py)
+
+services/                  # Standalone microservices (run on GCE VMs)
+└── scraper/               # Browser automation service (Playwright/Chromium)
+    ├── main.py            # FastAPI routes
+    ├── models.py          # Request/response models
+    ├── core/              # Infrastructure (config, logging, browser_manager)
+    └── scrapers/          # Career page & startups.gallery scrapers
 ```
 
 ### Key API Modules
@@ -69,6 +72,7 @@ src/melting/
 | `users` | `/api/users/*` | User settings, resume, usage stats |
 | `admin` | `/api/admin/*` | Platform admin, user management, usage stats |
 | `admin/scraping` | `/api/admin/scraping/*` | Career page scraping operations |
+| `webhooks` | `/api/webhooks/*` | Microservice webhooks (scraper callbacks) |
 
 ## Documentation
 
@@ -93,7 +97,7 @@ Uses **separate test database** (`melting_test`) - never touches dev data.
 
 **Debugging**: Check `logs/test_server.log` for test failures.
 
-## Third-Party APIs
+## Third-Party APIs & Services
 
 | Service | Purpose | Config |
 |---------|---------|--------|
@@ -102,6 +106,7 @@ Uses **separate test database** (`melting_test`) - never touches dev data.
 | **Anthropic** | Claude for AI tasks | `ANTHROPIC_API_KEY` |
 | **Gmail** | Email sending/tracking | OAuth credentials |
 | **GCS** | Resume storage | Google Cloud credentials |
+| **Scraper Service** | Browser automation (Playwright) | `SCRAPER_SERVICE_URL`, `SCRAPER_AUTH_TOKEN` |
 
 Job board integrations: **Greenhouse**, **Lever**, **Ashby** (no API keys needed).
 
@@ -133,12 +138,12 @@ The platform implements two types of rate limiting:
 Automated company discovery and outreach monitoring with three scheduled tasks:
 
 ### Morning: Company Sourcing (6:00 AM)
-1. **Scrape** - Scrapes external sources (startups.gallery news/jobs) for companies with recent funding or hiring activity
+1. **Scrape** - Calls scraper microservice to scrape startups.gallery for companies with recent funding or hiring activity
 2. **Deduplicate** - Matches by domain, prevents duplicates
 3. **Enrich** - Enriches via Apollo, discovers job board URLs (Greenhouse/Lever/Ashby)
 4. **Report** - Generates daily reports viewable in the Intelligence page
 
-**Implementation**: `core/sourcing/sourcing_manager.py` + `scrapers/startups_gallery/` → scheduled via `tasks/scheduler.py`
+**Implementation**: `core/sourcing/sourcing_manager.py` → `connectors/scraper_client.py` → scraper microservice → scheduled via `tasks/scheduler.py`
 
 ### Morning: Inbox Monitoring (7:00 AM)
 Scans Gmail inboxes for contact responses and produces daily outreach reports:
@@ -149,14 +154,23 @@ Scans Gmail inboxes for contact responses and produces daily outreach reports:
 
 **Implementation**: `core/outreach/inbox_monitoring.py` → scheduled via `tasks/scheduler.py`
 
-### Nightly: Career Page Scraping (2:00 AM)
-For companies without standard job boards, an in-house career page scraper runs nightly:
-1. **Queue** - Companies without Greenhouse/Lever/Ashby URLs are marked `job_scrape_status='pending'`
-2. **Scrape** - Playwright navigates career pages, handles pagination
-3. **Extract** - OpenAI structured output extracts job listings (title, URL, location, etc.)
-4. **Persist** - Jobs saved to database, company status updated
+### Career Page Scraping (On-Demand + Nightly at 2:00 AM)
+For companies without standard job boards (Greenhouse/Lever/Ashby), career page scraping works in two modes:
 
-**Implementation**: `scrapers/career_page/` + `tasks/career_scraping.py` → scheduled via `tasks/scheduler.py`
+**On-Demand** (user-triggered):
+1. **Trigger** - User clicks "Find Jobs" in the UI
+2. **Queue** - Main app calls scraper service, job queued in SQLite queue with `job_scrape_status='queued'`
+3. **Process** - Background worker picks up job, scrapes with Playwright, extracts with OpenAI
+4. **Callback** - Scraper sends webhook to main app with results (HMAC-signed)
+5. **Persist** - Main app saves jobs to database, updates company status
+
+**Nightly Batch** (2:00 AM):
+- Same flow but triggered by scheduler for companies needing refresh
+
+**Implementation**:
+- On-demand: `companies.py` route → `company_manager.py` → `scraper_client.py` → scraper microservice → webhook → `webhooks.py`
+- Nightly: `tasks/career_scraping.py` → same flow
+- Job queue: SQLite with WAL mode at `/app/data/jobs.db` on scraper VM
 
 ### Manual Triggers
 - **Admin panel**: Search company → click "Scrape Career Page" to trigger immediately
@@ -193,6 +207,14 @@ DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD  # PostgreSQL
 OPENAI_API_KEY          # For AI agents
 JWT_SECRET_KEY          # Auth tokens (generate: python -c "import secrets; print(secrets.token_urlsafe(32))")
 MELTING_MASTER_KEY      # Encryption (generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+```
+
+Scraper microservice:
+```bash
+SCRAPER_SERVICE_URL=http://10.128.0.2:8080  # GCE VM internal IP
+SCRAPER_AUTH_TOKEN=your-token               # Auth token for scraper service
+SCRAPER_WEBHOOK_SECRET=your-secret          # HMAC secret for webhook verification
+MAIN_APP_URL=https://melting.live           # URL for scraper to send webhooks
 ```
 
 Optional usage limits:

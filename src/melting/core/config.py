@@ -83,3 +83,19 @@ class Config:
     def is_development(cls) -> bool:
         """Check if running in development"""
         return cls.get_environment() == "development"
+
+    @classmethod
+    def get_scraper_webhook_secret(cls) -> str:
+        """Get webhook secret for scraper service callbacks."""
+        secret = os.getenv("SCRAPER_WEBHOOK_SECRET")
+        if not secret and cls.is_production():
+            raise RuntimeError("SCRAPER_WEBHOOK_SECRET is required in production")
+        return secret or "dev-webhook-secret"
+
+    @classmethod
+    def get_main_app_url(cls) -> str:
+        """Get the main app URL for webhook callbacks."""
+        url = os.getenv("MAIN_APP_URL")
+        if not url and cls.is_production():
+            raise RuntimeError("MAIN_APP_URL is required in production")
+        return url or "http://localhost:8000"

@@ -1,1 +1,0 @@
-# Startups Gallery scraper

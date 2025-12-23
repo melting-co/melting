@@ -28,6 +28,18 @@ export function ContextSidebar({
     .filter(Boolean)
     .join(', ');
 
+  // Check if a career scrape is currently in progress (queued or processing)
+  const isScrapeInProgress = company.job_scrape_status === 'queued' || company.job_scrape_status === 'processing';
+  const isJobsButtonDisabled = jobsStatus === 'loading' || isScrapeInProgress;
+
+  // Determine button text based on state
+  const getJobsButtonText = () => {
+    if (jobsStatus === 'loading') return 'Finding...';
+    if (company.job_scrape_status === 'queued') return 'Queued...';
+    if (company.job_scrape_status === 'processing') return 'Scraping...';
+    return 'Find Jobs';
+  };
+
   return (
     <div className="flex flex-col gap-4 h-full">
       {/* Company Info */}
@@ -116,10 +128,10 @@ export function ContextSidebar({
             size="sm"
             className="w-full gap-2"
             onClick={onFindJobs}
-            disabled={jobsStatus === 'loading'}
+            disabled={isJobsButtonDisabled}
           >
-            <MeltingSpinner status={jobsStatus} />
-            {jobsStatus === 'loading' ? 'Finding...' : 'Find Jobs'}
+            <MeltingSpinner status={isScrapeInProgress ? 'loading' : jobsStatus} />
+            {getJobsButtonText()}
           </Button>
         </CardContent>
       </Card>

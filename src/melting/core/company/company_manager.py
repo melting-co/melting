@@ -506,8 +506,6 @@ class CompanyManager:
         Tries job board APIs first (Greenhouse, Lever, Ashby),
         falls back to queuing for career page scraping.
         """
-        from melting.core.dao.companies_dao import companies_dao
-
         # Get job board URLs (may need discovery)
         job_board_urls = company.get("job_board_urls") or {}
         if not any(job_board_urls.values()):
@@ -525,36 +523,78 @@ class CompanyManager:
                     app_logger.warning(
                         f"Scrape timeout for company {company_id} ({platform})"
                     )
-                    # Queue for career page scraping
-                    await companies_dao.update(
-                        company_id, {"job_scrape_status": "pending"}
+                    return await self._queue_career_scrape_internal(
+                        company_id, company, "Scrape timed out"
                     )
-                    return {
-                        "source": "queued_for_career_scrape",
-                        "message": "Scrape timed out. Queued for career page scraping.",
-                    }
                 except SystemOperationException as e:
                     app_logger.warning(
                         f"ATS scrape failed for {company['name']} ({platform}): {e}"
                     )
-                    # Queue for career page scraping
-                    await companies_dao.update(
-                        company_id, {"job_scrape_status": "pending"}
+                    return await self._queue_career_scrape_internal(
+                        company_id, company, "ATS scrape failed"
                     )
-                    return {
-                        "source": "queued_for_career_scrape",
-                        "message": "ATS scrape failed. Queued for career page scraping.",
-                    }
 
         # No standard job boards found - queue for career page scraping
         app_logger.info(
             f"No standard job boards for {company['name']} (ID: {company_id}). "
             f"Queuing for career page scraping."
         )
-        await companies_dao.update(company_id, {"job_scrape_status": "pending"})
+        return await self._queue_career_scrape_internal(
+            company_id, company, "No standard job boards found"
+        )
+
+    async def _queue_career_scrape_internal(
+        self, company_id: str, company: Dict[str, Any], reason: str
+    ) -> Dict[str, Any]:
+        """
+        Queue a career scrape job with the scraper microservice.
+
+        Used internally by _discover_jobs when ATS APIs fail or aren't available.
+        """
+        from melting.connectors.scraper_client import scraper_client
+        from melting.core.auth.user_context import get_current_user_id
+        from melting.core.dao.api_usage_dao import api_usage_dao
+        from melting.core.dao.companies_dao import companies_dao
+
+        # Check if company has a domain (required for scraping)
+        if not company.get("domain"):
+            app_logger.warning(
+                f"Cannot queue scrape for company {company_id}: no domain"
+            )
+            return {
+                "source": "no_domain",
+                "message": "Company has no domain configured for career scraping.",
+            }
+
+        queue_result = await scraper_client.queue_career_scrape(
+            company_id=company_id,
+            domain=company["domain"],
+            company_name=company["name"],
+            career_page_url=company.get("career_page_url"),
+        )
+
+        await companies_dao.update(company_id, {
+            "job_scrape_status": "queued",
+            "scrape_job_id": queue_result["job_id"],
+        })
+
+        # Track usage (only for new scrapes, not duplicates)
+        user_id = get_current_user_id()
+        if user_id and not queue_result["is_duplicate"]:
+            await api_usage_dao.record_usage({
+                "user_id": user_id,
+                "service_type": "career_scrape",
+                "operation_type": "queue",
+                "units_used": 1,
+                "resource_type": "company",
+                "resource_id": company_id,
+            })
+
         return {
             "source": "queued_for_career_scrape",
-            "message": "No standard job boards found. Queued for career page scraping.",
+            "job_id": queue_result["job_id"],
+            "is_duplicate": queue_result["is_duplicate"],
+            "message": f"{reason}. Queued for career page scraping.",
         }
 
     async def _discover_job_board_urls(
@@ -1046,7 +1086,7 @@ class CompanyManager:
         self, company_id: str, company: Dict[str, Any]
     ) -> Dict[str, Any]:
         """
-        Scrape a company's career page using the Playwright-based scraper.
+        Scrape a company's career page via the scraper microservice.
 
         Args:
             company_id: Company UUID
@@ -1055,11 +1095,11 @@ class CompanyManager:
         Returns:
             Dict with jobs_found count and career_page_url
         """
-        from melting.scrapers.career_page import career_page_scraper
+        from melting.connectors.scraper_client import scraper_client
 
         company_name = company["name"]
 
-        result = await career_page_scraper.scrape_company(
+        result = await scraper_client.scrape_career(
             domain=company.get("domain"),
             company_name=company_name,
             career_page_url=company.get("career_page_url"),
@@ -1073,14 +1113,14 @@ class CompanyManager:
 
         return {
             "jobs_found": processing_result["jobs_found"],
-            "career_page_url": result.career_page_url,
+            "career_page_url": result["career_page_url"],
         }
 
     async def _process_career_scrape_result(
         self,
         company_id: str,
         company_name: str,
-        result: Any,  # CareerScrapeResult
+        result: Dict[str, Any],
     ) -> Dict[str, Any]:
         """
         Process scraped jobs - validation, persistence.
@@ -1088,7 +1128,7 @@ class CompanyManager:
         Args:
             company_id: Company ID
             company_name: Company name (for logging)
-            result: CareerScrapeResult from scraper
+            result: Dict from scraper service with jobs list
 
         Returns:
             Dict with jobs_found count
@@ -1097,17 +1137,17 @@ class CompanyManager:
         from melting.core.dao.jobs_dao import jobs_dao
 
         # Step 1: Validate jobs
-        valid_jobs = [job for job in result.jobs if self._is_valid_extracted_job(job)]
+        valid_jobs = [job for job in result["jobs"] if self._is_valid_extracted_job(job)]
 
         # Step 2: Persist via DAO
         if valid_jobs:
             jobs_data = [
                 {
                     "company_id": company_id,
-                    "title": job.title,
-                    "application_url": job.application_url,
-                    "location": job.location,
-                    "employment_type": job.employment_type,
+                    "title": job["title"],
+                    "application_url": job["application_url"],
+                    "location": job.get("location"),
+                    "employment_type": job.get("employment_type"),
                     "scraper_source": "career_page",
                 }
                 for job in valid_jobs
@@ -1141,7 +1181,7 @@ class CompanyManager:
         await companies_dao.update(
             company_id,
             {
-                "career_page_url": result.career_page_url,
+                "career_page_url": result["career_page_url"],
                 "job_scrape_status": scrape_status,
                 "last_job_scrape_at": datetime.now(timezone.utc),
             },
@@ -1151,18 +1191,20 @@ class CompanyManager:
 
         return {"jobs_found": len(valid_jobs)}
 
-    def _is_valid_extracted_job(self, job: Any) -> bool:
+    def _is_valid_extracted_job(self, job: Dict[str, Any]) -> bool:
         """Validate an extracted job has required fields."""
         from urllib.parse import urlparse
 
-        if not job.title or not job.title.strip():
+        title = job.get("title")
+        if not title or not title.strip():
             return False
 
-        if not job.application_url:
+        application_url = job.get("application_url")
+        if not application_url:
             return False
 
         try:
-            parsed = urlparse(job.application_url)
+            parsed = urlparse(application_url)
             if parsed.scheme not in ("http", "https"):
                 return False
             if not parsed.netloc:
@@ -1417,6 +1459,65 @@ class CompanyManager:
             "credits_used": len(enriched),
             "message": f"Enriched {len(enriched)} contacts",
         }
+
+    # =========================================================================
+    # WEBHOOK HANDLERS (Called by scraper service callbacks)
+    # =========================================================================
+
+    async def process_career_scrape_result(
+        self,
+        company_id: str,
+        jobs: Optional[List[Dict[str, Any]]],
+        ats_type: Optional[str],
+        career_page_url: Optional[str],
+    ) -> None:
+        """
+        Called by webhook when career scrape completes successfully.
+
+        Updates company with ats_type, career_page_url and upserts jobs.
+        """
+        from melting.core.dao.companies_dao import companies_dao
+        from melting.core.dao.jobs_dao import jobs_dao
+
+        company_update: Dict[str, Any] = {
+            "job_scrape_status": "completed",
+            "scrape_job_id": None,
+            "last_job_scrape_at": datetime.now(timezone.utc),
+        }
+        if ats_type:
+            company_update["ats_type"] = ats_type
+        if career_page_url:
+            company_update["career_page_url"] = career_page_url
+
+        await companies_dao.update(company_id, company_update)
+
+        if jobs:
+            jobs_with_company = [
+                {**job, "company_id": company_id, "scraper_source": ats_type or "career_page"}
+                for job in jobs
+            ]
+            await jobs_dao.bulk_upsert(jobs_with_company)
+
+            active_urls = [job["application_url"] for job in jobs if job.get("application_url")]
+            if active_urls:
+                await jobs_dao.deactivate_missing_jobs(company_id, active_urls)
+
+        app_logger.info(f"Processed career scrape for company {company_id}: {len(jobs or [])} jobs")
+
+    async def handle_career_scrape_failure(
+        self,
+        company_id: str,
+        error: Optional[str],
+    ) -> None:
+        """Called by webhook when career scrape fails."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        await companies_dao.update(company_id, {
+            "job_scrape_status": "failed",
+            "scrape_job_id": None,
+            "job_scrape_error": error,
+        })
+        app_logger.warning(f"Career scrape failed for company {company_id}: {error}")
 
 
 # Singleton instance

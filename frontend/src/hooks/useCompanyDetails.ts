@@ -83,6 +83,8 @@ export function useCompanyDetails(companyId: string): UseCompanyDetailsReturn {
     fetchCompany();
   }, [fetchCompany]);
 
+  // TODO: Add SSE subscription for real-time updates when scrape completes
+
   return {
     company,
     jobs,

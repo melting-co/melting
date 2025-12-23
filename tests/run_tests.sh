@@ -9,8 +9,8 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Set PYTHONPATH to include src directory
-export PYTHONPATH="$PROJECT_ROOT/src:$PYTHONPATH"
+# Set PYTHONPATH to include src directory and scraper microservice
+export PYTHONPATH="$PROJECT_ROOT/src:$PROJECT_ROOT/services/scraper:$PYTHONPATH"
 
 # Colors
 RED='\033[0;31m'
@@ -43,6 +43,7 @@ show_usage() {
     echo "Options:"
     echo "  --module             Run only module tests (fast, no server needed)"
     echo "  --e2e                Run only E2E tests (requires running server)"
+    echo "  --services           Run only microservice tests (scraper service)"
     echo "  --test TEST_NAME     Run specific test (e.g., test_auth_manager:test_login)"
     echo "  --coverage           Generate coverage report"
     echo "  --verbose            Show detailed output"
@@ -89,6 +90,10 @@ while [[ $# -gt 0 ]]; do
         --e2e)
             TEST_TYPE="e2e"
             E2E_SERVER_REQUIRED=true
+            shift
+            ;;
+        --services)
+            TEST_TYPE="services"
             shift
             ;;
         --test)
@@ -272,6 +277,8 @@ if [ -n "$SPECIFIC_TEST" ]; then
         TEST_DIR="tests/module"
     elif [ "$TEST_TYPE" = "e2e" ]; then
         TEST_DIR="tests/e2e"
+    elif [ "$TEST_TYPE" = "services" ]; then
+        TEST_DIR="tests/services/scraper"
     else
         # If no type specified, try both
         if [[ "$SPECIFIC_TEST" == *":"* ]]; then
@@ -303,6 +310,9 @@ elif [ "$TEST_TYPE" = "module" ]; then
 elif [ "$TEST_TYPE" = "e2e" ]; then
     print_info "Running E2E tests...\n"
     PYTEST_ARGS="$PYTEST_ARGS tests/e2e/"
+elif [ "$TEST_TYPE" = "services" ]; then
+    print_info "Running microservice tests...\n"
+    PYTEST_ARGS="$PYTEST_ARGS tests/services/"
 else
     print_info "Running all tests...\n"
     PYTEST_ARGS="$PYTEST_ARGS tests/"

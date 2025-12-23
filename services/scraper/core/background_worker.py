@@ -1,0 +1,158 @@
+"""
+Background Worker for Job Queue
+
+Polls the job queue and processes scrape jobs with browser concurrency limits.
+Sends results to main app via webhook with retry logic.
+"""
+
+import asyncio
+from typing import Optional
+
+import httpx
+
+from core.browser_manager import acquire_browser_slot
+from core.config import config
+from core.job_queue import job_queue, JobStatus
+from core.logging import logger
+
+
+class BackgroundWorker:
+    """Processes jobs from the queue with webhook delivery."""
+
+    POLL_INTERVAL = 2.0  # seconds
+    WEBHOOK_TIMEOUT = 30.0
+    WEBHOOK_RETRIES = 3
+    WEBHOOK_RETRY_BASE_DELAY = 5.0  # Exponential backoff base
+    JOB_TIMEOUT = 300.0  # 5 minutes max per job
+
+    def __init__(self):
+        self._running = False
+        self._task: Optional[asyncio.Task] = None
+
+    async def start(self) -> None:
+        """Start the background worker loop."""
+        if self._running:
+            return
+
+        self._running = True
+        self._task = asyncio.create_task(self._worker_loop())
+        logger.info("Background worker started")
+
+    async def stop(self) -> None:
+        """Stop the background worker gracefully."""
+        from contextlib import suppress
+
+        self._running = False
+        if self._task:
+            self._task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._task
+        logger.info("Background worker stopped")
+
+    async def _worker_loop(self) -> None:
+        """Poll queue and process jobs."""
+        while self._running:
+            try:
+                job = await job_queue.get_next_pending()
+
+                if job:
+                    await self._process_job(job)
+                else:
+                    await asyncio.sleep(self.POLL_INTERVAL)
+
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.error(f"Worker loop error: {e}", exc_info=True)
+                await asyncio.sleep(self.POLL_INTERVAL)
+
+    async def _process_job(self, job: dict) -> None:
+        """Process a single job with timeout protection."""
+        job_id = job["id"]
+        company_id = job["company_id"]
+
+        logger.info(f"Processing job {job_id} for company {company_id}")
+
+        await job_queue.mark_processing(job_id)
+
+        try:
+            async with asyncio.timeout(self.JOB_TIMEOUT):
+                result = await self._run_scrape(job)
+                await job_queue.mark_completed(job_id, result)
+                await self._send_webhook(job, result, success=True)
+
+        except asyncio.TimeoutError:
+            error_msg = f"Job timed out after {self.JOB_TIMEOUT} seconds"
+            await job_queue.mark_failed(job_id, error_msg)
+            await self._send_webhook(job, {"error": error_msg}, success=False)
+            logger.error(f"Job {job_id} timed out")
+
+        except Exception as e:
+            error_msg = str(e)
+            await job_queue.mark_failed(job_id, error_msg)
+            await self._send_webhook(job, {"error": error_msg}, success=False)
+            logger.error(f"Job {job_id} failed: {e}", exc_info=True)
+
+    async def _run_scrape(self, job: dict) -> dict:
+        """Execute the actual scrape operation."""
+        from scrapers.career_page.scraper import career_page_scraper
+
+        payload = job["payload"]
+
+        async with acquire_browser_slot():
+            result = await career_page_scraper.scrape_company(
+                domain=payload["domain"],
+                company_name=payload["company_name"],
+                career_page_url=payload.get("career_page_url"),
+            )
+
+            return {
+                "jobs": [j.model_dump() for j in result.jobs],
+                "career_page_url": result.career_page_url,
+            }
+
+    async def _send_webhook(self, job: dict, result: dict, success: bool) -> bool:
+        """POST result to main app with exponential backoff retry."""
+        job_id = job["id"]
+        webhook_url = job["webhook_url"]
+        company_id = job["company_id"]
+
+        payload = {
+            "job_id": job_id,
+            "company_id": company_id,
+            "status": "completed" if success else "failed",
+        }
+
+        if success:
+            payload["jobs"] = result.get("jobs")
+            payload["ats_type"] = result.get("ats_type")
+            payload["career_page_url"] = result.get("career_page_url")
+        else:
+            payload["error"] = result.get("error")
+
+        for attempt in range(self.WEBHOOK_RETRIES):
+            try:
+                async with httpx.AsyncClient(timeout=self.WEBHOOK_TIMEOUT) as client:
+                    response = await client.post(
+                        webhook_url,
+                        json=payload,
+                        headers={"Authorization": f"Bearer {config.WEBHOOK_SECRET}"},
+                    )
+                    response.raise_for_status()
+                    await job_queue.mark_webhook_sent(job_id, sent=True)
+                    logger.info(f"Webhook sent for job {job_id}")
+                    return True
+
+            except Exception as e:
+                logger.warning(f"Webhook attempt {attempt + 1} failed for job {job_id}: {e}")
+                if attempt < self.WEBHOOK_RETRIES - 1:
+                    delay = self.WEBHOOK_RETRY_BASE_DELAY * (2 ** attempt)
+                    await asyncio.sleep(delay)
+
+        await job_queue.mark_webhook_sent(job_id, sent=False)
+        logger.error(f"Webhook delivery failed for job {job_id} after {self.WEBHOOK_RETRIES} attempts")
+        return False
+
+
+# Singleton instance
+background_worker = BackgroundWorker()

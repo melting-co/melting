@@ -4,11 +4,11 @@ Handles fetching job listings from Ashby job boards.
 """
 import json
 import re
-from typing import Dict
+from typing import Dict, Optional
 
 import httpx
 
-from melting.core.exceptions import SystemOperationException, ValidationException
+from melting.core.exceptions import SystemOperationException
 from melting.core.infrastructure.client_rate_limiter import InMemoryRateLimiter
 from melting.core.infrastructure.logging import app_logger
 
@@ -22,6 +22,15 @@ class AshbyClient:
 
         # Thread-safe rate limiting (1 second min delay between requests)
         self._rate_limiter = InMemoryRateLimiter(min_delay_seconds=1.0)
+
+        # Persistent client for connection reuse
+        self._client: Optional[httpx.AsyncClient] = None
+
+    async def _get_client(self) -> httpx.AsyncClient:
+        """Get or create the persistent HTTP client."""
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(timeout=self.timeout)
+        return self._client
 
     async def fetch_jobs(self, ashby_url: str, page: int = 1) -> Dict:
         """
@@ -44,21 +53,23 @@ class AshbyClient:
                 - company_slug: Company slug extracted from URL (for building job URLs)
 
         Raises:
-            ValidationException: If Ashby board not found (404)
-            SystemOperationException: On HTTP errors or parsing failures
+            SystemOperationException: On HTTP errors (except 404) or parsing failures
+
+        Note:
+            Returns empty result on 404 (company doesn't use Ashby)
         """
         await self._rate_limiter.acquire()
 
         try:
             # Fetch HTML (Ashby doesn't paginate - all jobs in one response)
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.get(
-                    ashby_url,
-                    headers={'User-Agent': self.user_agent},
-                    follow_redirects=True
-                )
-                response.raise_for_status()
-                html = response.text
+            client = await self._get_client()
+            response = await client.get(
+                ashby_url,
+                headers={'User-Agent': self.user_agent},
+                follow_redirects=True
+            )
+            response.raise_for_status()
+            html = response.text
 
             # Extract JSON from window.__appData
             match = re.search(
@@ -102,10 +113,14 @@ class AshbyClient:
 
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
-                raise ValidationException(
-                    f"Ashby job board not found at {ashby_url}. "
-                    f"Please verify the URL is correct and the job board still exists."
-                )
+                app_logger.info(f"No Ashby job board found at {ashby_url}")
+                return {
+                    'total_jobs': 0,
+                    'total_pages': 0,
+                    'current_page': 1,
+                    'jobs': [],
+                    'company_slug': ''
+                }
             elif e.response.status_code == 429:
                 # Rate limited - provide clear message with retry-after if available
                 retry_after = e.response.headers.get('Retry-After', 'unknown')
@@ -130,8 +145,6 @@ class AshbyClient:
                 f"Missing expected key: {e}. The API structure may have changed.",
                 e
             )
-        except ValidationException:
-            raise  # Re-raise validation exceptions (like 404)
         except SystemOperationException:
             raise  # Re-raise our own exceptions
         except Exception as e:

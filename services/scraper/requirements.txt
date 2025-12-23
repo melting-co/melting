@@ -1,0 +1,23 @@
+# Scraper Service Dependencies
+
+# Web framework
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+
+# Browser automation
+playwright==1.49.1
+
+# HTTP client (for future use)
+httpx==0.28.1
+
+# LLM extraction
+openai==1.58.1
+
+# Data validation
+pydantic==2.10.4
+
+# Settings management
+pydantic-settings==2.7.0
+
+# Async SQLite for job queue
+aiosqlite==0.20.0

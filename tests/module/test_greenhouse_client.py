@@ -7,15 +7,17 @@ import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
 from melting.connectors.greenhouse_client import greenhouse_client
-from melting.core.exceptions import ValidationException, SystemOperationException
+from melting.core.exceptions import SystemOperationException
 
 
 class TestGreenhouseErrorHandling:
     """Test Greenhouse client error classification"""
 
     @pytest.mark.asyncio
-    async def test_404_raises_validation_exception(self):
-        """Test 404 raises ValidationException (user error, not system error)"""
+    async def test_404_returns_empty_result(self):
+        """Test 404 returns empty result (company doesn't use Greenhouse)"""
+        # Reset singleton client to ensure mock is used
+        greenhouse_client._client = None
 
         with patch('httpx.AsyncClient') as mock_client_class:
             # Mock the response
@@ -30,24 +32,28 @@ class TestGreenhouseErrorHandling:
             )
             mock_response.raise_for_status.side_effect = error
 
-            # Mock the async context manager
+            # Mock the client directly (not async context manager - client uses persistent instance)
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
-            # Should raise ValidationException (not SystemOperationException)
-            with pytest.raises(ValidationException) as exc_info:
-                await greenhouse_client.fetch_jobs(
-                    "https://job-boards.greenhouse.io/nonexistent",
-                    page=1
-                )
+            # Should return empty result (not raise exception)
+            result = await greenhouse_client.fetch_jobs(
+                "https://job-boards.greenhouse.io/nonexistent",
+                page=1
+            )
 
-            assert "not found" in str(exc_info.value).lower()
-            assert "greenhouse" in str(exc_info.value).lower()
+            assert result['total_jobs'] == 0
+            assert result['total_pages'] == 0
+            assert result['current_page'] == 1
+            assert result['jobs'] == []
 
     @pytest.mark.asyncio
     async def test_500_raises_system_exception(self):
         """Test 500 raises SystemOperationException (system error)"""
+        # Reset singleton client to ensure mock is used
+        greenhouse_client._client = None
 
         with patch('httpx.AsyncClient') as mock_client_class:
             # Mock the response
@@ -62,10 +68,11 @@ class TestGreenhouseErrorHandling:
             )
             mock_response.raise_for_status.side_effect = error
 
-            # Mock the async context manager
+            # Mock the client directly (not async context manager - client uses persistent instance)
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             # Should raise SystemOperationException (server error)
             with pytest.raises(SystemOperationException):
@@ -77,6 +84,8 @@ class TestGreenhouseErrorHandling:
     @pytest.mark.asyncio
     async def test_503_raises_system_exception(self):
         """Test 503 Service Unavailable raises SystemOperationException"""
+        # Reset singleton client to ensure mock is used
+        greenhouse_client._client = None
 
         with patch('httpx.AsyncClient') as mock_client_class:
             # Mock the response
@@ -91,10 +100,11 @@ class TestGreenhouseErrorHandling:
             )
             mock_response.raise_for_status.side_effect = error
 
-            # Mock the async context manager
+            # Mock the client directly (not async context manager - client uses persistent instance)
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             # Should raise SystemOperationException
             with pytest.raises(SystemOperationException):

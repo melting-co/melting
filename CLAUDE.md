@@ -577,10 +577,11 @@ src/melting/
 │   ├── gcs_client.py          # Google Cloud Storage
 │   ├── greenhouse_client.py   # Greenhouse job boards
 │   ├── lever_client.py        # Lever job boards
-│   └── ashby_client.py        # Ashby job boards
+│   ├── ashby_client.py        # Ashby job boards
+│   └── scraper_client.py      # Scraper microservice client
 │
 ├── api/
-│   ├── routes/                # FastAPI endpoints (12 files, consolidated)
+│   ├── routes/                # FastAPI endpoints (13 files, consolidated)
 │   │   ├── admin.py           # Admin user management, usage stats
 │   │   ├── admin_scraping.py  # Admin scraping operations (/api/admin/scraping/*)
 │   │   ├── applications.py    # User onboarding & application review
@@ -592,30 +593,34 @@ src/melting/
 │   │   ├── outreach.py        # Messages + templates + outreach reports (multi-router)
 │   │   ├── pipeline.py        # Pipeline stats (/api/pipeline/stats)
 │   │   ├── reports.py         # Discovery reports (/api/reports/discovery)
-│   │   └── users.py           # User settings, resume, usage
+│   │   ├── users.py           # User settings, resume, usage
+│   │   └── webhooks.py        # Microservice webhooks (scraper callbacks)
 │   │
 │   └── servers/
 │       └── main.py            # FastAPI application
 │
-├── scrapers/                  # Web scrapers
-│   ├── career_page/           # In-house career page scraper
-│   │   ├── scraper.py         # CareerPageScraper - Playwright-based scraping
-│   │   ├── llm_extractor.py   # OpenAI structured output for job extraction
-│   │   └── models.py          # Pydantic models (ExtractedJob, CareerScrapeResult)
-│   ├── startups_gallery/      # startups.gallery scraper
-│   │   ├── scraper.py         # Main scraper implementation
-│   │   └── utils.py           # Slug matching, domain extraction
-│   └── infrastructure/        # Shared scraping utilities
-│       ├── playwright_browser.py  # Browser lifecycle management
-│       ├── page_extractor.py      # Content extraction from pages
-│       └── pagination_helpers.py  # Pagination handling (load more, infinite scroll)
-│
 ├── tasks/                     # Scheduled background tasks
 │   ├── scheduler.py           # APScheduler setup and job definitions
-│   ├── career_scraping.py     # Career page scraping task
-│   └── company_sourcing.py    # Company sourcing task (startups.gallery)
+│   ├── career_scraping.py     # Career page scraping task (calls scraper microservice)
+│   └── company_sourcing.py    # Company sourcing task (calls scraper microservice)
 │
 └── __init__.py
+
+services/                      # Standalone microservices (run on GCE VMs)
+└── scraper/                   # Browser automation service
+    ├── main.py                # FastAPI routes
+    ├── models.py              # Pydantic request/response models
+    ├── core/
+    │   ├── browser_manager.py # Browser concurrency control (semaphore)
+    │   ├── config.py          # Environment configuration
+    │   ├── logging.py         # Logging setup
+    │   ├── exceptions.py      # Custom exceptions
+    │   ├── job_queue.py       # SQLite job queue with WAL mode
+    │   └── background_worker.py # Async worker for processing queued jobs
+    └── scrapers/
+        ├── career_page/       # Career page scraper + LLM extraction
+        ├── startups_gallery/  # startups.gallery scraper
+        └── infrastructure/    # Shared browser utilities (Playwright)
 ```
 
 **Key Architecture Notes:**
@@ -632,11 +637,15 @@ src/melting/
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
 - **Agents**: LangChain agents in `agents/` with tools and conversation management
 - **External Clients**: Job board and API clients are in `connectors/`
-- **Scrapers**: Web scrapers in `scrapers/`:
-  - `career_page/` = In-house LLM-based career page scraper (Playwright + OpenAI)
-  - `startups_gallery/` = External source scraper for company discovery
-  - `infrastructure/` = Shared utilities (browser lifecycle, page extraction, pagination)
+- **Scraper Microservice**: Browser automation runs on a separate GCE VM:
+  - Main app calls `connectors/scraper_client.py` which makes HTTP requests to the scraper service
+  - Scraper service (`services/scraper/`) runs Playwright/Chromium for career page and gallery scraping
+  - Required because Cloud Run's gVisor sandbox doesn't support Playwright
+  - **On-demand scraping**: User triggers → scraper queues job → background worker processes → webhook callback to main app
+  - Job queue uses SQLite with WAL mode for concurrent access, persisted to `/app/data/jobs.db`
+  - See `services/README.md` for deployment and monitoring
 - **Tasks**: Scheduled background jobs in `tasks/` (uses APScheduler, runs within FastAPI lifespan)
+  - `career_scraping.py` and `company_sourcing.py` call `scraper_client` to delegate to microservice
 - **Infrastructure vs Utils**:
   - `infrastructure/` = Technical plumbing (DB, logging, pooling, rate limiting)
   - `utils/` = Pure functions (no I/O, stateless)

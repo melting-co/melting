@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.27.0
--- Last Updated: 2025-12-20
+-- Schema Version: v0.28.0
+-- Last Updated: 2025-12-21
 --
 -- Version History:
+-- v0.28.0 - Add scrape_job_id, job_scrape_error columns for async career scraping
 -- v0.27.0 - Backfill sources field in daily_intelligence_reports companies JSONB
 -- v0.26.0 - Add password reset token columns to users table
 -- v0.25.0 - Simplify contact tracking statuses to 4-state model (researching, waiting_for_response, needs_reply, dead_lead)
@@ -173,6 +174,8 @@ CREATE TABLE companies (
     job_scrape_status VARCHAR(20) DEFAULT NULL,  -- 'pending', 'processing', 'complete', 'complete_no_jobs', 'failed'
     job_scrape_attempts INT DEFAULT 0,
     last_job_scrape_at TIMESTAMPTZ,
+    scrape_job_id TEXT,  -- ID of queued scrape job (if any)
+    job_scrape_error TEXT,  -- Error message from last failed scrape
 
     -- Apollo.io enrichment data
     apollo_organization_id VARCHAR(255),

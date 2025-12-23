@@ -7,15 +7,17 @@ import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
 from melting.connectors.lever_client import lever_client
-from melting.core.exceptions import ValidationException, SystemOperationException
+from melting.core.exceptions import SystemOperationException
 
 
 class TestLeverErrorHandling:
     """Test Lever client error classification"""
 
     @pytest.mark.asyncio
-    async def test_404_raises_validation_exception(self):
-        """Test 404 raises ValidationException (user error, not system error)"""
+    async def test_404_returns_empty_result(self):
+        """Test 404 returns empty result (company doesn't use Lever)"""
+        # Reset singleton client to ensure mock is used
+        lever_client._client = None
 
         with patch('httpx.AsyncClient') as mock_client_class:
             # Mock the response
@@ -30,24 +32,28 @@ class TestLeverErrorHandling:
             )
             mock_response.raise_for_status.side_effect = error
 
-            # Mock the async context manager
+            # Mock the client directly (not async context manager - client uses persistent instance)
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
-            # Should raise ValidationException (not SystemOperationException)
-            with pytest.raises(ValidationException) as exc_info:
-                await lever_client.fetch_jobs(
-                    "https://jobs.lever.co/nonexistent",
-                    page=1
-                )
+            # Should return empty result (not raise exception)
+            result = await lever_client.fetch_jobs(
+                "https://jobs.lever.co/nonexistent",
+                page=1
+            )
 
-            assert "not found" in str(exc_info.value).lower()
-            assert "lever" in str(exc_info.value).lower()
+            assert result['total_jobs'] == 0
+            assert result['total_pages'] == 0
+            assert result['current_page'] == 1
+            assert result['jobs'] == []
 
     @pytest.mark.asyncio
     async def test_500_raises_system_exception(self):
         """Test 500 raises SystemOperationException (system error)"""
+        # Reset singleton client to ensure mock is used
+        lever_client._client = None
 
         with patch('httpx.AsyncClient') as mock_client_class:
             # Mock the response
@@ -62,10 +68,11 @@ class TestLeverErrorHandling:
             )
             mock_response.raise_for_status.side_effect = error
 
-            # Mock the async context manager
+            # Mock the client directly (not async context manager - client uses persistent instance)
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             # Should raise SystemOperationException (server error)
             with pytest.raises(SystemOperationException):
@@ -77,6 +84,8 @@ class TestLeverErrorHandling:
     @pytest.mark.asyncio
     async def test_503_raises_system_exception(self):
         """Test 503 Service Unavailable raises SystemOperationException"""
+        # Reset singleton client to ensure mock is used
+        lever_client._client = None
 
         with patch('httpx.AsyncClient') as mock_client_class:
             # Mock the response
@@ -91,10 +100,11 @@ class TestLeverErrorHandling:
             )
             mock_response.raise_for_status.side_effect = error
 
-            # Mock the async context manager
+            # Mock the client directly (not async context manager - client uses persistent instance)
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             # Should raise SystemOperationException
             with pytest.raises(SystemOperationException):
@@ -110,6 +120,8 @@ class TestLeverHtmlParsing:
     @pytest.mark.asyncio
     async def test_successful_fetch_with_jobs(self):
         """Test successful fetching and parsing of Lever jobs"""
+        # Reset singleton client to ensure mock is used
+        lever_client._client = None
 
         # Sample Lever HTML with job postings (simplified from real data)
         mock_html = '''
@@ -158,10 +170,11 @@ class TestLeverHtmlParsing:
             mock_response.text = mock_html
             mock_response.raise_for_status = MagicMock()  # Does nothing on success
 
-            # Mock the async context manager
+            # Mock the client directly (not async context manager - client uses persistent instance)
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             # Fetch jobs
             result = await lever_client.fetch_jobs("https://jobs.lever.co/testcompany")
@@ -196,6 +209,8 @@ class TestLeverHtmlParsing:
     @pytest.mark.asyncio
     async def test_employment_type_normalization(self):
         """Test that employment types are normalized correctly"""
+        # Reset singleton client to ensure mock is used
+        lever_client._client = None
 
         mock_html = '''
         <div class="postings-group">
@@ -239,7 +254,8 @@ class TestLeverHtmlParsing:
 
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             result = await lever_client.fetch_jobs("https://jobs.lever.co/test")
 
@@ -251,6 +267,8 @@ class TestLeverHtmlParsing:
     @pytest.mark.asyncio
     async def test_empty_job_board(self):
         """Test handling of job board with no open positions"""
+        # Reset singleton client to ensure mock is used
+        lever_client._client = None
 
         mock_html = '''
         <html>
@@ -270,7 +288,8 @@ class TestLeverHtmlParsing:
 
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             result = await lever_client.fetch_jobs("https://jobs.lever.co/emptycompany")
 
@@ -281,6 +300,8 @@ class TestLeverHtmlParsing:
     @pytest.mark.asyncio
     async def test_page_parameter_ignored(self):
         """Test that page parameter is ignored (Lever doesn't paginate)"""
+        # Reset singleton client to ensure mock is used
+        lever_client._client = None
 
         mock_html = '<div class="postings-group"><div class="posting" data-qa-posting-id="test"><a class="posting-title" href="https://jobs.lever.co/test/test"><h5 data-qa="posting-name">Test Job</h5></a></div></div><div class="postings-group">'
 
@@ -292,7 +313,8 @@ class TestLeverHtmlParsing:
 
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client_class.return_value.__aenter__.return_value = mock_client
+            mock_client.is_closed = False
+            mock_client_class.return_value = mock_client
 
             # Fetch with page=5 - should still fetch page 1 (page param ignored)
             result = await lever_client.fetch_jobs("https://jobs.lever.co/test", page=5)

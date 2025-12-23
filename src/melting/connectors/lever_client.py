@@ -3,11 +3,11 @@ Lever job board HTTP client.
 Handles fetching job listings from Lever job boards (jobs.lever.co).
 """
 import re
-from typing import Dict
+from typing import Dict, Optional
 
 import httpx
 
-from melting.core.exceptions import SystemOperationException, ValidationException
+from melting.core.exceptions import SystemOperationException
 from melting.core.infrastructure.client_rate_limiter import InMemoryRateLimiter
 from melting.core.infrastructure.logging import app_logger
 
@@ -21,6 +21,15 @@ class LeverClient:
 
         # Thread-safe rate limiting (1 second min delay between requests)
         self._rate_limiter = InMemoryRateLimiter(min_delay_seconds=1.0)
+
+        # Persistent client for connection reuse
+        self._client: Optional[httpx.AsyncClient] = None
+
+    async def _get_client(self) -> httpx.AsyncClient:
+        """Get or create the persistent HTTP client."""
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(timeout=self.timeout)
+        return self._client
 
     async def fetch_jobs(self, lever_url: str, page: int = 1) -> Dict:
         """
@@ -42,21 +51,23 @@ class LeverClient:
                 - jobs: List of job dictionaries
 
         Raises:
-            ValidationException: If Lever board not found (404)
-            SystemOperationException: On HTTP errors or parsing failures
+            SystemOperationException: On HTTP errors (except 404) or parsing failures
+
+        Note:
+            Returns empty result on 404 (company doesn't use Lever)
         """
         await self._rate_limiter.acquire()
 
         try:
             # Fetch HTML (Lever doesn't paginate - all jobs in one response)
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.get(
-                    lever_url,
-                    headers={'User-Agent': self.user_agent},
-                    follow_redirects=True
-                )
-                response.raise_for_status()
-                html = response.text
+            client = await self._get_client()
+            response = await client.get(
+                lever_url,
+                headers={'User-Agent': self.user_agent},
+                follow_redirects=True
+            )
+            response.raise_for_status()
+            html = response.text
 
             # Extract jobs from HTML
             # Lever doesn't embed JSON - parse HTML directly
@@ -153,10 +164,13 @@ class LeverClient:
 
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
-                raise ValidationException(
-                    f"Lever job board not found at {lever_url}. "
-                    f"Please verify the URL is correct and the job board still exists."
-                )
+                app_logger.info(f"No Lever job board found at {lever_url}")
+                return {
+                    'total_jobs': 0,
+                    'total_pages': 0,
+                    'current_page': 1,
+                    'jobs': []
+                }
             elif e.response.status_code == 429:
                 # Rate limited - provide clear message with retry-after if available
                 retry_after = e.response.headers.get('Retry-After', 'unknown')
@@ -170,8 +184,6 @@ class LeverClient:
                 f"HTTP {e.response.status_code} error while fetching Lever jobs from {lever_url}",
                 e
             )
-        except ValidationException:
-            raise  # Re-raise validation exceptions (like 404)
         except SystemOperationException:
             raise  # Re-raise system exceptions
         except Exception as e:
