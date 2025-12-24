@@ -62,10 +62,11 @@ async def lifespan(app: FastAPI):
 
     async def cleanup_loop():
         while True:
-            await asyncio.sleep(86400)  # 24 hours
+            # Run cleanup immediately on startup, then every 24 hours
             deleted = await job_queue.cleanup_old_jobs(days=7)
             if deleted > 0:
                 logger.info(f"Cleaned up {deleted} old jobs from queue")
+            await asyncio.sleep(86400)  # 24 hours
 
     cleanup_task = asyncio.create_task(cleanup_loop())
 

@@ -23,7 +23,13 @@ class BackgroundWorker:
     WEBHOOK_TIMEOUT = 30.0
     WEBHOOK_RETRIES = 3
     WEBHOOK_RETRY_BASE_DELAY = 5.0  # Exponential backoff base
-    JOB_TIMEOUT = 300.0  # 5 minutes max per job
+
+    # Job-type specific timeouts
+    JOB_TIMEOUTS = {
+        "career": 180.0,   # 3 minutes for single company career scrape
+        "gallery": 600.0,  # 10 minutes for gallery scrape (many companies)
+    }
+    DEFAULT_TIMEOUT = 180.0  # Default to 3 minutes
 
     def __init__(self):
         self._running = False
@@ -66,23 +72,29 @@ class BackgroundWorker:
                 logger.error(f"Worker loop error: {e}", exc_info=True)
                 await asyncio.sleep(self.POLL_INTERVAL)
 
+    def _get_timeout(self, job_type: str) -> float:
+        """Get timeout for a job type."""
+        return self.JOB_TIMEOUTS.get(job_type, self.DEFAULT_TIMEOUT)
+
     async def _process_job(self, job: dict) -> None:
         """Process a single job with timeout protection."""
         job_id = job["id"]
         company_id = job["company_id"]
+        job_type = job.get("job_type", "career")
+        timeout = self._get_timeout(job_type)
 
-        logger.info(f"Processing job {job_id} for company {company_id}")
+        logger.info(f"Processing job {job_id} for company {company_id} (type={job_type}, timeout={timeout}s)")
 
         await job_queue.mark_processing(job_id)
 
         try:
-            async with asyncio.timeout(self.JOB_TIMEOUT):
+            async with asyncio.timeout(timeout):
                 result = await self._run_scrape(job)
                 await job_queue.mark_completed(job_id, result)
                 await self._send_webhook(job, result, success=True)
 
         except asyncio.TimeoutError:
-            error_msg = f"Job timed out after {self.JOB_TIMEOUT} seconds"
+            error_msg = f"Job timed out after {timeout} seconds"
             await job_queue.mark_failed(job_id, error_msg)
             await self._send_webhook(job, {"error": error_msg}, success=False)
             logger.error(f"Job {job_id} timed out")

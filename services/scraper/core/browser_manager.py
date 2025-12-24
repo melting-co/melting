@@ -58,6 +58,7 @@ async def acquire_browser_slot():
     global _active_browsers, _queued_requests
 
     semaphore = get_browser_semaphore()
+    acquired = False
 
     # Track queued requests
     _queued_requests += 1
@@ -67,6 +68,7 @@ async def acquire_browser_slot():
         async with semaphore:
             _queued_requests -= 1
             _active_browsers += 1
+            acquired = True
             logger.info(f"Browser slot acquired (active={_active_browsers}, queued={_queued_requests})")
             try:
                 yield
@@ -74,5 +76,7 @@ async def acquire_browser_slot():
                 _active_browsers -= 1
                 logger.info(f"Browser slot released (active={_active_browsers}, queued={_queued_requests})")
     except Exception:
-        _queued_requests -= 1
+        # Only decrement queued if we never acquired the semaphore
+        if not acquired:
+            _queued_requests -= 1
         raise

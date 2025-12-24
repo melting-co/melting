@@ -73,9 +73,19 @@ gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --com
     # Configure Docker to authenticate with GCR
     gcloud auth configure-docker --quiet
 
+    # Set up weekly Docker cleanup cron (every Sunday at 3am)
+    (crontab -l 2>/dev/null; echo '0 3 * * 0 docker image prune -a -f >> /var/log/docker-cleanup.log 2>&1') | crontab -
+
+    # Create data directory for job queue
+    sudo mkdir -p /app/data
+    sudo chown \$USER:\$USER /app/data
+
     echo ''
     echo 'Docker installed successfully!'
     docker --version
+    echo ''
+    echo 'Weekly Docker cleanup cron installed:'
+    crontab -l | grep docker
 "
 
 # Get VM IP

@@ -214,8 +214,8 @@ def extract_company_name_from_job_text(job_text: str) -> Optional[str]:
         if len(words) >= word_count:
             potential_company = ' '.join(words[-word_count:])
 
-            # Basic validation: company names usually start with capital letter
-            if potential_company and potential_company[0].isupper():
+            # Basic validation: company names usually start with capital letter or digit (e.g., "1Password", "3M")
+            if potential_company and (potential_company[0].isupper() or potential_company[0].isdigit()):
                 return potential_company
 
     return None
