@@ -236,3 +236,38 @@ async def get_queue_stats():
             "browser_concurrency": get_browser_status(),
         }
     }
+
+
+@router.get("/undelivered")
+async def get_undelivered_results(
+    since_hours: int = 24,
+    company_id: str = None,
+):
+    """
+    Get job results that weren't delivered via webhook.
+
+    Used by main app to recover results when webhook delivery failed.
+    Main app can poll this endpoint to find jobs that completed but
+    whose webhooks failed, then process the results manually.
+
+    Args:
+        since_hours: Only look at jobs completed within this many hours (default: 24)
+        company_id: Optional filter to specific company
+
+    Returns:
+        List of undelivered job results with full data
+    """
+    company_ids = [company_id] if company_id else None
+
+    jobs = await job_queue.get_undelivered_results(
+        since_hours=since_hours,
+        company_ids=company_ids,
+    )
+
+    return {
+        "status": "success",
+        "data": {
+            "count": len(jobs),
+            "jobs": jobs,
+        }
+    }

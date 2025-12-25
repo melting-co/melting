@@ -328,6 +328,62 @@ class JobQueue:
 
             return count
 
+    async def get_undelivered_results(
+        self,
+        since_hours: int = 24,
+        company_ids: Optional[list] = None,
+    ) -> list:
+        """
+        Get completed jobs where webhook delivery failed.
+
+        Used by main app to recover results that weren't delivered.
+
+        Args:
+            since_hours: Only look at jobs completed within this many hours
+            company_ids: Optional filter by specific company IDs
+
+        Returns:
+            List of job dicts with results
+        """
+        import json
+
+        async with aiosqlite.connect(self.db_path) as db:
+            db.row_factory = aiosqlite.Row
+
+            # Build query based on filters
+            query = """
+                SELECT id, job_type, company_id, status, result, error,
+                       created_at, completed_at, webhook_sent
+                FROM scrape_jobs
+                WHERE webhook_sent != 1
+                  AND status IN (?, ?)
+                  AND completed_at > datetime('now', ? || ' hours')
+            """
+            params = [
+                JobStatus.COMPLETED.value,
+                JobStatus.FAILED.value,
+                f"-{since_hours}",
+            ]
+
+            if company_ids:
+                placeholders = ",".join("?" * len(company_ids))
+                query += f" AND company_id IN ({placeholders})"
+                params.extend(company_ids)
+
+            query += " ORDER BY completed_at DESC"
+
+            async with db.execute(query, params) as cursor:
+                rows = await cursor.fetchall()
+
+                jobs = []
+                for row in rows:
+                    job = dict(row)
+                    if job["result"]:
+                        job["result"] = json.loads(job["result"])
+                    jobs.append(job)
+
+                return jobs
+
 
 # Singleton instance
 job_queue = JobQueue()

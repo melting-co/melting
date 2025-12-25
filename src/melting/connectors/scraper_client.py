@@ -236,6 +236,45 @@ class ScraperClient:
 
         return items
 
+    # =========================================================================
+    # Job Recovery
+    # =========================================================================
+
+    async def get_undelivered_results(
+        self,
+        since_hours: int = 24,
+        company_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get completed jobs whose webhook delivery failed.
+
+        Used to recover results when webhook was not delivered.
+
+        Args:
+            since_hours: Only look at jobs completed within this many hours
+            company_id: Optional filter to specific company
+
+        Returns:
+            List of job dicts with results
+
+        Raises:
+            SystemOperationException: If request fails
+        """
+        params = f"?since_hours={since_hours}"
+        if company_id:
+            params += f"&company_id={company_id}"
+
+        result = await self._request("GET", f"/queue/undelivered{params}")
+
+        if result["status"] != "success":
+            raise SystemOperationException(result.get("message", "Failed to get undelivered results"))
+
+        jobs = result["data"]["jobs"]
+        if jobs:
+            app_logger.info(f"Found {len(jobs)} undelivered job results")
+
+        return jobs
+
 
 # Singleton instance
 scraper_client = ScraperClient()
