@@ -161,7 +161,7 @@ async def find_jobs_tool(
 
     HANDLING RESPONSE SOURCES:
     - source="in_progress": A scrape is running. Tell user jobs are being discovered.
-    - source="queued_for_career_scrape": Scrape just queued. Tell user to check back shortly.
+    - source="queued": Scrape just queued. Tell user to check back shortly.
     - source="cache" with 0 jobs: No jobs yet. User can click 'Find Jobs' in UI.
     - source="cache" with jobs: Return the cached jobs.
     """
@@ -210,7 +210,7 @@ async def find_jobs_tool(
         # Enhance message for agent based on source
         if source == "in_progress":
             message = f"Jobs are being discovered. {message}"
-        elif source == "queued_for_career_scrape":
+        elif source == "queued":
             message = "Job discovery has been queued. Tell the user to check the Jobs tab in a moment."
 
         return {
