@@ -6,10 +6,14 @@ Handles:
 - Daily intelligence report retrieval
 """
 
+import asyncio
 from datetime import date
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Set, Tuple
 
 from melting.core.infrastructure.logging import app_logger
+
+# Poll interval when waiting for scrapes to complete
+POLL_INTERVAL_SECONDS = 10
 
 
 def _domains_match(domain1: str, domain2: str) -> Tuple[bool, str]:
@@ -103,7 +107,7 @@ class SourcingManager:
 
         # Process each company
         processed = []
-        total_jobs = 0
+        companies_pending_scrape: Set[str] = set()
 
         for domain, data in unique.items():
             try:
@@ -122,20 +126,18 @@ class SourcingManager:
                     except Exception as e:
                         app_logger.warning(f"Enrichment failed for {company.name}: {e}")
 
-                # Find jobs - use CompanyManager's job discovery
-                jobs_found = 0
+                # Queue job discovery (async - results arrive via webhook)
                 try:
-                    # find_jobs triggers discovery
-                    # We pass None for user_id since this is a background task with no user context
+                    # find_jobs queues a scrape with the microservice
                     result = await company_manager.find_jobs(
                         user_id=None,
                         company_id=company.id,
                     )
-                    jobs_found = result["count"]
+                    # Track companies that need scraping
+                    if result.get("source") in ("queued", "in_progress"):
+                        companies_pending_scrape.add(company.id)
                 except Exception as e:
-                    app_logger.debug(f"No jobs for {company.name}: {e}")
-
-                total_jobs += jobs_found
+                    app_logger.debug(f"Job discovery failed for {company.name}: {e}")
 
                 # Build sources list from input data
                 sources = []
@@ -150,12 +152,29 @@ class SourcingManager:
                         "sources": sources,
                         "is_new": is_new,
                         "enriched": enriched or company.enriched_at is not None,
-                        "jobs_count": jobs_found,
                     }
                 )
 
             except Exception as e:
                 app_logger.error(f"Failed to process {data['name']}: {e}")
+
+        # Wait for all pending scrapes to complete
+        if companies_pending_scrape:
+            app_logger.info(
+                f"Waiting for {len(companies_pending_scrape)} job scrapes to complete..."
+            )
+            await self._wait_for_scrapes(companies_pending_scrape)
+
+        # Get actual job counts for all processed companies
+        from melting.core.dao.jobs_dao import jobs_dao
+
+        total_jobs = 0
+        for company_data in processed:
+            company_id = company_data["company_id"]
+            jobs = await jobs_dao.get_active_by_company_with_tracking(company_id, user_id=None)
+            jobs_count = len(jobs)
+            company_data["jobs_count"] = jobs_count
+            total_jobs += jobs_count
 
         # Update daily report
         await intelligence_dao.create_or_update_report(
@@ -167,12 +186,47 @@ class SourcingManager:
             companies=processed,
         )
 
-        app_logger.info(f"Processed {len(processed)} companies, {total_jobs} jobs")
+        app_logger.info(f"Processed {len(processed)} companies, {total_jobs} jobs discovered")
 
         return {
             "companies_processed": len(processed),
             "jobs_discovered": total_jobs,
         }
+
+    async def _wait_for_scrapes(self, company_ids: Set[str]) -> None:
+        """
+        Wait for all job scrapes to complete.
+
+        Polls job_scrape_status for each company until all are in
+        a terminal state (completed or failed).
+
+        Args:
+            company_ids: Set of company UUIDs with pending scrapes
+        """
+        from melting.core.dao.companies_dao import companies_dao
+
+        pending = set(company_ids)
+
+        while pending:
+            still_pending = set()
+
+            for company_id in pending:
+                company = await companies_dao.get_by_id(company_id)
+                status = company.job_scrape_status if company else None
+
+                # Check if still in progress
+                if status in ("queued", "processing"):
+                    still_pending.add(company_id)
+
+            if still_pending:
+                app_logger.info(
+                    f"Still waiting for {len(still_pending)} scrapes to complete..."
+                )
+                await asyncio.sleep(POLL_INTERVAL_SECONDS)
+
+            pending = still_pending
+
+        app_logger.info("All job scrapes completed")
 
     async def _find_or_create_company(
         self, data: Dict[str, Any]
