@@ -148,96 +148,6 @@ class ScraperClient:
     # Career Scraping
     # =========================================================================
 
-    async def scrape_career(
-        self,
-        domain: str,
-        company_name: str,
-        career_page_url: Optional[str] = None
-    ) -> Dict[str, Any]:
-        """
-        Scrape a single company's career page.
-
-        Args:
-            domain: Company domain (e.g., 'stripe.com')
-            company_name: Company name
-            career_page_url: Optional known career page URL
-
-        Returns:
-            {
-                "career_page_url": "https://stripe.com/jobs",
-                "jobs": [...],
-                "raw_content_length": 45230
-            }
-
-        Raises:
-            SystemOperationException: If scrape fails
-        """
-        app_logger.info(f"Requesting career scrape for {company_name} ({domain})")
-
-        result = await self._request(
-            "POST",
-            "/scrape/career",
-            json={
-                "domain": domain,
-                "company_name": company_name,
-                "career_page_url": career_page_url
-            }
-        )
-
-        # Extract data from response
-        if result["status"] != "success":
-            raise SystemOperationException(result["message"])
-
-        return result["data"]
-
-    async def scrape_career_batch(
-        self,
-        companies: List[Dict[str, Any]]
-    ) -> Dict[str, Any]:
-        """
-        Scrape multiple companies' career pages.
-
-        The scraper service shares one browser across all companies for efficiency.
-
-        Args:
-            companies: List of company dicts with id, domain, name, career_page_url
-
-        Returns:
-            {
-                "results": [
-                    {"company_id": "abc", "status": "success", "jobs": [...], ...},
-                    {"company_id": "def", "status": "failed", "error": "..."}
-                ],
-                "summary": {"total": 2, "success": 1, "failed": 1}
-            }
-
-        Raises:
-            SystemOperationException: If request fails
-        """
-        app_logger.info(f"Requesting batch career scrape for {len(companies)} companies")
-
-        # Format companies for the scraper service API
-        formatted_companies = [
-            {
-                "id": c["id"],
-                "domain": c["domain"],
-                "name": c["name"],
-                "career_page_url": c.get("career_page_url")
-            }
-            for c in companies
-        ]
-
-        result = await self._request(
-            "POST",
-            "/scrape/career/batch",
-            json={"companies": formatted_companies}
-        )
-
-        if result["status"] != "success":
-            raise SystemOperationException(result["message"])
-
-        return result["data"]
-
     async def queue_career_scrape(
         self,
         company_id: str,
@@ -327,83 +237,43 @@ class ScraperClient:
         return items
 
     # =========================================================================
-    # Website Scraping
+    # Job Recovery
     # =========================================================================
 
-    async def scrape_website(
+    async def get_undelivered_results(
         self,
-        url: str,
-        extract_links: bool = True,
-        extract_text: bool = True
-    ) -> Dict[str, Any]:
+        since_hours: int = 24,
+        company_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         """
-        Scrape a website for SEO analysis.
+        Get completed jobs whose webhook delivery failed.
+
+        Used to recover results when webhook was not delivered.
 
         Args:
-            url: URL to scrape
-            extract_links: Include links in response
-            extract_text: Include text content in response
+            since_hours: Only look at jobs completed within this many hours
+            company_id: Optional filter to specific company
 
         Returns:
-            {
-                "url": "https://example.com",
-                "title": "Example Domain",
-                "text": "...",
-                "links": [...],
-                "html_length": 12345
-            }
+            List of job dicts with results
 
         Raises:
-            SystemOperationException: If scrape fails
+            SystemOperationException: If request fails
         """
-        app_logger.info(f"Requesting website scrape: {url}")
+        params = f"?since_hours={since_hours}"
+        if company_id:
+            params += f"&company_id={company_id}"
 
-        result = await self._request(
-            "POST",
-            "/scrape/website",
-            json={
-                "url": url,
-                "extract_links": extract_links,
-                "extract_text": extract_text
-            }
-        )
+        result = await self._request("GET", f"/queue/undelivered{params}")
 
         if result["status"] != "success":
             raise SystemOperationException(result["message"])
 
-        return result["data"]
+        jobs = result["data"]["jobs"]
+        if jobs:
+            app_logger.info(f"Found {len(jobs)} undelivered job results")
 
-    # =========================================================================
-    # Health Check
-    # =========================================================================
-
-    async def health_check(self) -> Dict[str, Any]:
-        """
-        Check scraper service health.
-
-        Returns:
-            {"status": "ok", "version": "1.0.0"}
-
-        Raises:
-            SystemOperationException: If health check fails
-        """
-        if not self.base_url:
-            return {"status": "not_configured", "message": "SCRAPER_SERVICE_URL not set"}
-
-        try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
-                response = await client.get(f"{self.base_url}/health")
-
-                if response.status_code == 200:
-                    return response.json()
-
-                return {
-                    "status": "unhealthy",
-                    "error": f"Status code {response.status_code}"
-                }
-
-        except Exception as e:
-            return {"status": "unhealthy", "error": str(e)}
+        return jobs
 
 
 # Singleton instance

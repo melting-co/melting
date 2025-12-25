@@ -7,6 +7,9 @@ Tests:
 - Failed scrape webhook processing
 """
 
+import hashlib
+import hmac
+import json
 import os
 
 import httpx
@@ -17,6 +20,21 @@ from .test_helpers import unique_name
 
 # Webhook secret for tests (matches conftest.py default)
 TEST_WEBHOOK_SECRET = os.getenv("SCRAPER_WEBHOOK_SECRET", "dev-webhook-secret")
+
+
+def sign_webhook_payload(payload: dict, secret: str = TEST_WEBHOOK_SECRET) -> str:
+    """Generate HMAC-SHA256 signature for webhook payload."""
+    payload_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    signature = hmac.new(secret.encode(), payload_bytes, hashlib.sha256).hexdigest()
+    return f"sha256={signature}"
+
+
+def webhook_headers(payload: dict, secret: str = TEST_WEBHOOK_SECRET) -> dict:
+    """Generate headers for webhook request with auth and signature."""
+    return {
+        "Authorization": f"Bearer {secret}",
+        "X-Webhook-Signature": sign_webhook_payload(payload, secret),
+    }
 
 
 @pytest.fixture
@@ -79,23 +97,27 @@ class TestSuccessfulScrapeWebhook:
         # Use the test runner's company
         company_id = test_runner.base_company_id
 
+        payload = {
+            "webhook_api_version": "1.0",
+            "job_id": "test-job-id",
+            "company_id": company_id,
+            "status": "completed",
+            "jobs": [
+                {
+                    "title": "Software Engineer",
+                    "application_url": f"https://example.com/job/{unique_name('job')}",
+                    "location": "San Francisco",
+                }
+            ],
+            "ats_type": "greenhouse_api",
+            "career_page_url": "https://example.com/careers",
+            "error": None,
+        }
+
         response = await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": "test-job-id",
-                "company_id": company_id,
-                "status": "completed",
-                "jobs": [
-                    {
-                        "title": "Software Engineer",
-                        "application_url": f"https://example.com/job/{unique_name('job')}",
-                        "location": "San Francisco",
-                    }
-                ],
-                "ats_type": "greenhouse",
-                "career_page_url": "https://example.com/careers",
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload,
+            headers=webhook_headers(payload),
         )
 
         assert response.status_code == 200
@@ -107,23 +129,27 @@ class TestSuccessfulScrapeWebhook:
         company_id = test_runner.base_company_id
         job_url = f"https://example.com/job/{unique_name('webhook-job')}"
 
+        payload = {
+            "webhook_api_version": "1.0",
+            "job_id": "test-job-id-2",
+            "company_id": company_id,
+            "status": "completed",
+            "jobs": [
+                {
+                    "title": "Backend Engineer",
+                    "application_url": job_url,
+                    "location": "Remote",
+                }
+            ],
+            "ats_type": "lever_api",
+            "career_page_url": "https://example.com/careers",
+            "error": None,
+        }
+
         response = await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": "test-job-id-2",
-                "company_id": company_id,
-                "status": "completed",
-                "jobs": [
-                    {
-                        "title": "Backend Engineer",
-                        "application_url": job_url,
-                        "location": "Remote",
-                    }
-                ],
-                "ats_type": "lever",
-                "career_page_url": "https://example.com/careers",
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload,
+            headers=webhook_headers(payload),
         )
 
         assert response.status_code == 200
@@ -143,17 +169,21 @@ class TestSuccessfulScrapeWebhook:
         """Webhook handles empty jobs list."""
         company_id = test_runner.base_company_id
 
+        payload = {
+            "webhook_api_version": "1.0",
+            "job_id": "test-job-id-empty",
+            "company_id": company_id,
+            "status": "completed",
+            "jobs": [],
+            "ats_type": None,
+            "career_page_url": None,
+            "error": None,
+        }
+
         response = await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": "test-job-id-empty",
-                "company_id": company_id,
-                "status": "completed",
-                "jobs": [],
-                "ats_type": None,
-                "career_page_url": None,
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload,
+            headers=webhook_headers(payload),
         )
 
         assert response.status_code == 200
@@ -168,15 +198,21 @@ class TestFailedScrapeWebhook:
         """Webhook handles failed scrape status."""
         company_id = test_runner.base_company_id
 
+        payload = {
+            "webhook_api_version": "1.0",
+            "job_id": "test-job-id-failed",
+            "company_id": company_id,
+            "status": "failed",
+            "jobs": [],
+            "ats_type": None,
+            "career_page_url": None,
+            "error": "Connection timeout after 30 seconds",
+        }
+
         response = await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": "test-job-id-failed",
-                "company_id": company_id,
-                "status": "failed",
-                "error": "Connection timeout after 30 seconds",
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload,
+            headers=webhook_headers(payload),
         )
 
         assert response.status_code == 200
@@ -187,15 +223,21 @@ class TestFailedScrapeWebhook:
         """Webhook handles failed status without error message."""
         company_id = test_runner.base_company_id
 
+        payload = {
+            "webhook_api_version": "1.0",
+            "job_id": "test-job-id-failed-no-error",
+            "company_id": company_id,
+            "status": "failed",
+            "jobs": [],
+            "ats_type": None,
+            "career_page_url": None,
+            "error": None,
+        }
+
         response = await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": "test-job-id-failed-no-error",
-                "company_id": company_id,
-                "status": "failed",
-                "error": None,
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload,
+            headers=webhook_headers(payload),
         )
 
         assert response.status_code == 200

@@ -33,14 +33,6 @@ JOBS = [
         "func": inbox_monitoring.run_daily_inbox_scan,
         "trigger": CronTrigger(hour=7, minute=0),  # 7:00 AM daily
     },
-    # DEPRECATED: Career scrapes are now on-demand via job queue
-    # See plans/scraping_service/on-demand/job-queue-implementation.md
-    # {
-    #     "id": "nightly_career_scrape",
-    #     "name": "Nightly Career Page Scrape",
-    #     "func": career_scraping.process_pending_career_scrapes,
-    #     "trigger": CronTrigger(hour=2, minute=0),  # 2:00 AM nightly
-    # },
 ]
 
 

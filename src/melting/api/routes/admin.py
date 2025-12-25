@@ -229,3 +229,150 @@ async def get_usage_by_user(
     }
 
 
+# ============================================
+# SCRAPING VISIBILITY
+# ============================================
+
+
+@handle_exceptions()
+@router.get("/scraping/problems")
+async def get_problematic_scrapes(
+    user: RequestContext = Depends(require_admin)
+) -> Dict[str, Any]:
+    """
+    Get companies with problematic scrape results (admin only).
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "failed": {
+                    "companies": [...],
+                    "total": 5
+                },
+                "no_jobs": {
+                    "companies": [...],
+                    "total": 12
+                }
+            }
+        }
+    """
+    admin_manager = get_admin_manager()
+    result = await admin_manager.get_problematic_scrapes()
+
+    return {
+        "status": "success",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@router.get("/scraping/undelivered")
+async def get_undelivered_scrape_results(
+    since_hours: int = 24,
+    user: RequestContext = Depends(require_admin)
+) -> Dict[str, Any]:
+    """
+    Get scraper job results that weren't delivered via webhook (admin only).
+
+    Used to diagnose and recover from webhook delivery failures.
+
+    Args:
+        since_hours: Look at jobs completed within this many hours (default: 24)
+
+    Returns:
+        List of undelivered job results with full data
+    """
+    from melting.connectors.scraper_client import scraper_client
+
+    if not scraper_client._is_configured():
+        return {
+            "status": "success",
+            "data": {
+                "message": "Scraper service not configured",
+                "count": 0,
+                "jobs": []
+            }
+        }
+
+    jobs = await scraper_client.get_undelivered_results(since_hours=since_hours)
+
+    return {
+        "status": "success",
+        "data": {
+            "count": len(jobs),
+            "jobs": jobs
+        }
+    }
+
+
+@handle_exceptions()
+@router.post("/scraping/recover")
+async def recover_undelivered_results(
+    user: RequestContext = Depends(require_admin)
+) -> Dict[str, Any]:
+    """
+    Manually recover undelivered scraper results (admin only).
+
+    Fetches all undelivered job results from scraper and processes them
+    as if the webhook had succeeded.
+    """
+    from melting.connectors.scraper_client import scraper_client
+    from melting.core.company.company_manager import company_manager
+
+    if not scraper_client._is_configured():
+        return {
+            "status": "success",
+            "data": {
+                "message": "Scraper service not configured",
+                "recovered": 0,
+                "failed": 0
+            }
+        }
+
+    jobs = await scraper_client.get_undelivered_results(since_hours=24)
+
+    if not jobs:
+        return {
+            "status": "success",
+            "data": {
+                "message": "No undelivered results to recover",
+                "recovered": 0,
+                "failed": 0
+            }
+        }
+
+    recovered = 0
+    failed = 0
+
+    for job in jobs:
+        company_id = job["company_id"]
+        status = job["status"]
+
+        try:
+            if status == "completed" and job.get("result"):
+                result = job["result"]
+                await company_manager.process_career_scrape_result(
+                    company_id=company_id,
+                    jobs=result.get("jobs"),
+                    ats_type=result.get("source"),
+                    career_page_url=result.get("career_page_url"),
+                )
+                recovered += 1
+            elif status == "failed":
+                await company_manager.handle_career_scrape_failure(
+                    company_id=company_id,
+                    error=job["error"],
+                )
+                recovered += 1
+        except Exception:
+            failed += 1
+
+    return {
+        "status": "success",
+        "data": {
+            "message": f"Recovered {recovered} results",
+            "recovered": recovered,
+            "failed": failed
+        }
+    }

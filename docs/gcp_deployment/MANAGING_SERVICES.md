@@ -175,7 +175,7 @@ Check concurrency - if `queued` is high, requests are waiting:
 gcloud compute ssh scraper-service --zone=us-central1-a --command="curl -s localhost:8080/health/status"
 ```
 
-If consistently queued, consider increasing `MAX_CONCURRENT_BROWSERS` in `services/scraper/core/browser_manager.py` (requires more VM memory).
+If consistently queued, consider increasing `MAX_CONCURRENT_BROWSERS` in `services/scraper/scrapers/infrastructure/browser_pool.py` (requires more VM memory).
 
 ---
 

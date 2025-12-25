@@ -108,6 +108,11 @@ gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --com
 
     echo 'Container started!'
     docker ps | grep scraper
+
+    echo 'Cleaning up old images...'
+    docker image prune -a -f
+    echo 'Disk usage after cleanup:'
+    df -h /
 "
 
 # Step 3: Get VM IP and test health

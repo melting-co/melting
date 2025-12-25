@@ -27,9 +27,6 @@ FILE_EXCLUSIONS = {
         # External API clients - we don't control the response schema
         "src/melting/connectors/gmail_client.py",
         "src/melting/connectors/apollo_client.py",
-        "src/melting/connectors/ashby_client.py",
-        "src/melting/connectors/lever_client.py",
-        "src/melting/connectors/greenhouse_client.py",
         "src/melting/connectors/openai_client.py",
         # Response handler - safe_get() is intentionally a safe accessor utility
         "src/melting/api/response_handler.py",

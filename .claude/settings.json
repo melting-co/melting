@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .claude/hooks/check_dao_access.py",
+            "command": "bash -c 'cd \"$(git rev-parse --show-toplevel)\" && python3 .claude/hooks/check_dao_access.py'",
             "timeout": 5
           }
         ]
@@ -18,22 +18,22 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .claude/hooks/check_fallback_patterns.py",
+            "command": "bash -c 'cd \"$(git rev-parse --show-toplevel)\" && python3 .claude/hooks/check_fallback_patterns.py'",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "python3 .claude/hooks/check_sql_safety.py",
+            "command": "bash -c 'cd \"$(git rev-parse --show-toplevel)\" && python3 .claude/hooks/check_sql_safety.py'",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "python3 .claude/hooks/check_verbose_comments.py",
+            "command": "bash -c 'cd \"$(git rev-parse --show-toplevel)\" && python3 .claude/hooks/check_verbose_comments.py'",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "python3 .claude/hooks/check_circular_deps.py",
+            "command": "bash -c 'cd \"$(git rev-parse --show-toplevel)\" && python3 .claude/hooks/check_circular_deps.py'",
             "timeout": 10
           }
         ]

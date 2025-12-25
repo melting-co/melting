@@ -118,13 +118,15 @@ class TestSourcingManagerProcessDiscoveredCompanies:
              patch("melting.connectors.apollo_client.apollo_client.search_organizations", new_callable=AsyncMock) as mock_search, \
              patch("melting.core.dao.companies_dao.companies_dao.create", new_callable=AsyncMock) as mock_create, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock) as mock_intel, \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.dao.jobs_dao.jobs_dao.get_active_by_company_with_tracking", new_callable=AsyncMock) as mock_get_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock):
 
             mock_get.return_value = None
             mock_search.return_value = []
             mock_create.return_value = mock_company
-            mock_jobs.return_value = {"count": 5}
+            mock_jobs.return_value = {"count": 0, "source": "cache"}  # source != queued, so no waiting
+            mock_get_jobs.return_value = [{"id": "job-1"}, {"id": "job-2"}, {"id": "job-3"}, {"id": "job-4"}, {"id": "job-5"}]
 
             result = await manager.process_discovered_companies([
                 {"name": "Acme Corp", "domain": "acme.com"}
@@ -141,11 +143,13 @@ class TestSourcingManagerProcessDiscoveredCompanies:
 
         with patch("melting.core.dao.companies_dao.companies_dao.get_by_domain", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock), \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.dao.jobs_dao.jobs_dao.get_active_by_company_with_tracking", new_callable=AsyncMock) as mock_get_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock):
 
             mock_get.return_value = mock_company
-            mock_jobs.return_value = {"count": 3}
+            mock_jobs.return_value = {"count": 0, "source": "cache"}
+            mock_get_jobs.return_value = [{"id": "job-1"}, {"id": "job-2"}, {"id": "job-3"}]
 
             result = await manager.process_discovered_companies([
                 {"name": "Acme Corp", "domain": "acme.com"}
@@ -162,11 +166,13 @@ class TestSourcingManagerProcessDiscoveredCompanies:
 
         with patch("melting.core.dao.companies_dao.companies_dao.get_by_domain", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock), \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.dao.jobs_dao.jobs_dao.get_active_by_company_with_tracking", new_callable=AsyncMock) as mock_get_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock):
 
             mock_get.return_value = mock_company
-            mock_jobs.return_value = {"count": 0}
+            mock_jobs.return_value = {"count": 0, "source": "cache"}
+            mock_get_jobs.return_value = []
 
             result = await manager.process_discovered_companies([
                 {"name": "Acme Corp 1", "domain": "acme.com"},
@@ -184,12 +190,14 @@ class TestSourcingManagerProcessDiscoveredCompanies:
 
         with patch("melting.core.dao.companies_dao.companies_dao.get_by_domain", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock), \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.dao.jobs_dao.jobs_dao.get_active_by_company_with_tracking", new_callable=AsyncMock) as mock_get_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock):
 
             # First company errors, second succeeds
             mock_get.side_effect = [Exception("API Error"), mock_company]
-            mock_jobs.return_value = {"count": 2}
+            mock_jobs.return_value = {"count": 0, "source": "cache"}
+            mock_get_jobs.return_value = [{"id": "job-1"}, {"id": "job-2"}]
 
             result = await manager.process_discovered_companies([
                 {"name": "Error Corp", "domain": "error.com"},
@@ -207,12 +215,14 @@ class TestSourcingManagerProcessDiscoveredCompanies:
 
         with patch("melting.core.dao.companies_dao.companies_dao.get_by_domain", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock) as mock_intel, \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.dao.jobs_dao.jobs_dao.get_active_by_company_with_tracking", new_callable=AsyncMock) as mock_get_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock):
 
             mock_get.return_value = mock_company
             mock_intel.side_effect = Exception("Enrichment failed")
-            mock_jobs.return_value = {"count": 1}
+            mock_jobs.return_value = {"count": 0, "source": "cache"}
+            mock_get_jobs.return_value = [{"id": "job-1"}]
 
             result = await manager.process_discovered_companies([
                 {"name": "Acme Corp", "domain": "acme.com"}
@@ -229,11 +239,13 @@ class TestSourcingManagerProcessDiscoveredCompanies:
 
         with patch("melting.core.dao.companies_dao.companies_dao.get_by_domain", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock), \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.dao.jobs_dao.jobs_dao.get_active_by_company_with_tracking", new_callable=AsyncMock) as mock_get_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock) as mock_report:
 
             mock_get.return_value = mock_company
-            mock_jobs.return_value = {"count": 5}
+            mock_jobs.return_value = {"count": 0, "source": "cache"}
+            mock_get_jobs.return_value = [{"id": "job-1"}, {"id": "job-2"}, {"id": "job-3"}, {"id": "job-4"}, {"id": "job-5"}]
 
             await manager.process_discovered_companies([
                 {"name": "Acme Corp", "domain": "acme.com"}
@@ -244,6 +256,7 @@ class TestSourcingManagerProcessDiscoveredCompanies:
             assert call_args[1]["report_date"] == date.today()
             assert call_args[1]["companies_scraped"] == 1
             assert call_args[1]["companies_matched"] == 1
+            assert call_args[1]["jobs_discovered"] == 5
 
 
 class TestSourcingManagerFindOrCreateCompany:

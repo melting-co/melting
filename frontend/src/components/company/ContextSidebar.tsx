@@ -1,4 +1,4 @@
-import { Building2, Briefcase, Users, MapPin, Globe } from 'lucide-react';
+import { Building2, Briefcase, Users, MapPin, Globe, Clock } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { MeltingSpinner, type MeltingStatus } from '@/components/shared/MeltingSpinner';
@@ -34,8 +34,8 @@ export function ContextSidebar({
 
   // Determine button text based on state
   const getJobsButtonText = () => {
-    if (jobsStatus === 'loading') return 'Finding...';
-    if (company.job_scrape_status === 'queued') return 'Queued...';
+    if (jobsStatus === 'loading') return 'Scraping...';
+    if (company.job_scrape_status === 'queued') return 'Scraping...';
     if (company.job_scrape_status === 'processing') return 'Scraping...';
     return 'Find Jobs';
   };
@@ -122,7 +122,7 @@ export function ContextSidebar({
             <span className="text-sm font-normal text-secondary">({jobsCount})</span>
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-2">
           <Button
             variant="secondary"
             size="sm"
@@ -133,6 +133,12 @@ export function ContextSidebar({
             <MeltingSpinner status={isScrapeInProgress ? 'loading' : jobsStatus} />
             {getJobsButtonText()}
           </Button>
+          {company.last_job_scrape_at && (
+            <p className="text-xs text-muted flex items-center gap-1 justify-center">
+              <Clock className="h-3 w-3" />
+              Last searched: {formatRelativeDate(company.last_job_scrape_at)}
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -147,7 +153,7 @@ export function ContextSidebar({
             <span className="text-sm font-normal text-secondary">({contactsCount})</span>
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-2">
           <Button
             variant="secondary"
             size="sm"
@@ -158,9 +164,27 @@ export function ContextSidebar({
             <MeltingSpinner status={contactsStatus} />
             {contactsStatus === 'loading' ? 'Finding...' : 'Find Contacts'}
           </Button>
+          {company.last_contacts_search_at && (
+            <p className="text-xs text-muted flex items-center gap-1 justify-center">
+              <Clock className="h-3 w-3" />
+              Last searched: {formatRelativeDate(company.last_contacts_search_at)}
+            </p>
+          )}
         </CardContent>
       </Card>
 
     </div>
   );
+}
+
+function formatRelativeDate(dateString: string): string {
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return `${diffDays} days ago`;
+  if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
+  return date.toLocaleDateString();
 }

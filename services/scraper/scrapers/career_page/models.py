@@ -26,4 +26,5 @@ class CareerScrapeResult(BaseModel):
     career_page_url: str
     jobs: List[ExtractedJob]
     raw_content_length: int
+    source: Optional[str] = None  # ashby_api, lever_api, greenhouse_api, or playwright
     error: Optional[str] = None

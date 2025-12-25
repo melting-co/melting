@@ -32,7 +32,7 @@ class TestProcessCareerScrapeResult:
                     company_id="company-123",
                     jobs=[],
                     ats_type="greenhouse",
-                    career_page_url="https://stripe.com/jobs",
+                    career_page_url="https://boards.greenhouse.io/stripe",
                 )
 
                 mock_companies.update.assert_called_once()
@@ -42,7 +42,9 @@ class TestProcessCareerScrapeResult:
                 assert update_data["job_scrape_status"] == "completed"
                 assert update_data["scrape_job_id"] is None
                 assert update_data["ats_type"] == "greenhouse"
-                assert update_data["career_page_url"] == "https://stripe.com/jobs"
+                # When ats_type is present, URL is saved as job_board_url
+                assert update_data["job_board_url"] == "https://boards.greenhouse.io/stripe"
+                assert "career_page_url" not in update_data
                 assert "last_job_scrape_at" in update_data
 
     @pytest.mark.asyncio
@@ -209,6 +211,7 @@ class TestHandleCareerScrapeFailure:
                 {
                     "job_scrape_status": "failed",
                     "scrape_job_id": None,
+                    "scrape_started_at": None,
                     "job_scrape_error": "Connection timeout",
                 },
             )

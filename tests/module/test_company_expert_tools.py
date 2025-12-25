@@ -41,6 +41,7 @@ async def test_find_jobs_tool_success():
                 "application_url": "https://company.com/jobs/1"
             }
         ],
+        "count": 1,
         "source": "cache",
         "message": "Found 1 job"
     }
@@ -63,41 +64,52 @@ async def test_find_jobs_tool_success():
             mock_find.assert_called_once_with(
                 user_id="user-123",
                 company_id="company-123",
-                role_filter=None,
-                limit=10
+                role_filter=None
             )
 
 
 @pytest.mark.asyncio
 async def test_find_jobs_tool_with_role_filter():
-    """Test find_jobs passes role_filter correctly"""
-    # Arrange
-    mock_result = {
+    """Test find_jobs passes role_filter correctly and triggers discovery when empty"""
+    # Arrange - first call returns empty cache, second call triggers discovery
+    cache_result = {
         "jobs": [],
-        "source": "database",
-        "message": "No jobs found"
+        "count": 0,
+    }
+    discovery_result = {
+        "jobs": [],
+        "count": 0,
+        "source": "queued",
+        "message": "Queued for job discovery"
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.company.company_manager.company_manager.get_jobs', new_callable=AsyncMock) as mock_find:
-            mock_uid.return_value = "user-123"
-            mock_find.return_value = mock_result
+        with patch('melting.core.company.company_manager.company_manager.get_jobs', new_callable=AsyncMock) as mock_get:
+            with patch('melting.core.company.company_manager.company_manager.find_jobs', new_callable=AsyncMock) as mock_find:
+                mock_uid.return_value = "user-123"
+                mock_get.return_value = cache_result
+                mock_find.return_value = discovery_result
 
-            # Act
-            result = await find_jobs_tool.ainvoke({
-                "company_id": "company-123",
-                "role_filter": "engineer",
-                "limit": 5
-            })
+                # Act
+                result = await find_jobs_tool.ainvoke({
+                    "company_id": "company-123",
+                    "role_filter": "engineer",
+                    "limit": 5
+                })
 
-            # Assert
-            assert result["status"] == "success"
-            mock_find.assert_called_once_with(
-                user_id="user-123",
-                company_id="company-123",
-                role_filter="engineer",
-                limit=5
-            )
+                # Assert
+                assert result["status"] == "success"
+                # get_jobs called first, then find_jobs
+                mock_get.assert_called_once_with(
+                    user_id="user-123",
+                    company_id="company-123",
+                    role_filter="engineer"
+                )
+                mock_find.assert_called_once_with(
+                    user_id="user-123",
+                    company_id="company-123",
+                    role_filter="engineer",
+                )
 
 
 @pytest.mark.asyncio
@@ -161,6 +173,7 @@ async def test_find_contacts_tool_success():
                 "enriched_at": "2024-01-01"
             }
         ],
+        "count": 1,
         "source": "database",
         "message": "Found 1 contact"
     }
@@ -186,34 +199,50 @@ async def test_find_contacts_tool_success():
 
 @pytest.mark.asyncio
 async def test_find_contacts_tool_with_title_filter():
-    """Test find_contacts passes title_filter correctly"""
-    # Arrange
-    mock_result = {
+    """Test find_contacts passes title_filter correctly and triggers discovery when empty"""
+    # Arrange - cache returns empty, triggers discovery
+    cache_result = {
         "contacts": [],
+        "count": 0,
         "source": "database",
+        "message": "No contacts found"
+    }
+    discovery_result = {
+        "contacts": [],
+        "count": 0,
+        "source": "apollo",
         "message": "No contacts found"
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.company.company_manager.company_manager.get_contacts', new_callable=AsyncMock) as mock_find:
-            mock_uid.return_value = "user-123"
-            mock_find.return_value = mock_result
+        with patch('melting.core.company.company_manager.company_manager.get_contacts', new_callable=AsyncMock) as mock_get:
+            with patch('melting.core.company.company_manager.company_manager.find_contacts', new_callable=AsyncMock) as mock_find:
+                mock_uid.return_value = "user-123"
+                mock_get.return_value = cache_result
+                mock_find.return_value = discovery_result
 
-            # Act
-            result = await find_contacts_tool.ainvoke({
-                "company_id": "company-123",
-                "title_filter": "recruiter",
-                "limit": 10
-            })
+                # Act
+                result = await find_contacts_tool.ainvoke({
+                    "company_id": "company-123",
+                    "title_filter": "recruiter",
+                    "limit": 10
+                })
 
-            # Assert
-            assert result["status"] == "success"
-            mock_find.assert_called_once_with(
-                user_id="user-123",
-                company_id="company-123",
-                title_filter="recruiter",
-                limit=10
-            )
+                # Assert
+                assert result["status"] == "success"
+                # get_contacts called first, then find_contacts since cache was empty
+                mock_get.assert_called_once_with(
+                    user_id="user-123",
+                    company_id="company-123",
+                    title_filter="recruiter",
+                    limit=10
+                )
+                mock_find.assert_called_once_with(
+                    user_id="user-123",
+                    company_id="company-123",
+                    title_filter="recruiter",
+                    limit=10,
+                )
 
 
 @pytest.mark.asyncio

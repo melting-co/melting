@@ -76,21 +76,29 @@ class Company(BaseModel):
     company_size: Optional[str] = None
     location: Optional[str] = None
     domain: Optional[str] = None
-    job_board_urls: Dict[str, Any] = {}
-    scraper_config: Dict[str, Any] = {}
-    scraper_last_error: Optional[str] = None
 
-    @field_validator('job_board_urls', 'scraper_config', 'technologies', mode='before')
+    # Job board URL (simplified from JSONB to string)
+    job_board_url: Optional[str] = None  # e.g. "https://jobs.ashbyhq.com/eliseai"
+
+    @field_validator('technologies', mode='before')
     @classmethod
     def parse_jsonb_fields(cls, v):
         """Convert JSON string from DB to dict/list if needed"""
         return jsonb_to_dict(v)
-    last_scraped_at: Optional[datetime] = None
 
     # Career page scraping fields
-    job_scrape_status: Optional[str] = None  # 'pending', 'processing', 'complete', 'complete_no_jobs', 'failed'
+    job_scrape_status: Optional[str] = None  # 'queued', 'processing', 'complete', 'complete_no_jobs', 'failed'
     job_scrape_attempts: int = 0
     last_job_scrape_at: Optional[datetime] = None
+    scrape_job_id: Optional[str] = None  # ID of queued scrape job (if any)
+    scrape_started_at: Optional[datetime] = None  # When current scrape started (for lock timeout)
+    job_scrape_error: Optional[str] = None  # Error message from last failed scrape
+
+    # Contacts search fields (mirrors jobs pattern)
+    contacts_search_status: Optional[str] = None  # 'queued', 'complete', 'failed'
+    last_contacts_search_at: Optional[datetime] = None
+    contacts_search_started_at: Optional[datetime] = None  # lock
+    contacts_search_error: Optional[str] = None
 
     # Apollo.io enrichment fields
     apollo_organization_id: Optional[str] = None

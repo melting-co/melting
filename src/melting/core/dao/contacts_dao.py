@@ -435,7 +435,7 @@ class ContactsDAO(BaseDAO):
         self,
         company_id: str,
         created_after: Optional[datetime] = None,
-        limit: int = 100,
+        limit: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
         """
         Get contacts at a company.
@@ -443,13 +443,13 @@ class ContactsDAO(BaseDAO):
         Args:
             company_id: Company UUID
             created_after: Optional filter for contacts created after this date
-            limit: Maximum results
+            limit: Maximum results (None = no limit)
 
         Returns:
             List of contact dicts
         """
         async def query(conn):
-            if created_after:
+            if created_after and limit:
                 rows = await conn.fetch(
                     """
                     SELECT * FROM contacts
@@ -461,7 +461,17 @@ class ContactsDAO(BaseDAO):
                     created_after,
                     limit,
                 )
-            else:
+            elif created_after:
+                rows = await conn.fetch(
+                    """
+                    SELECT * FROM contacts
+                    WHERE company_id = $1 AND created_at >= $2
+                    ORDER BY created_at DESC
+                    """,
+                    company_id,
+                    created_after,
+                )
+            elif limit:
                 rows = await conn.fetch(
                     """
                     SELECT * FROM contacts
@@ -471,6 +481,15 @@ class ContactsDAO(BaseDAO):
                     """,
                     company_id,
                     limit,
+                )
+            else:
+                rows = await conn.fetch(
+                    """
+                    SELECT * FROM contacts
+                    WHERE company_id = $1
+                    ORDER BY created_at DESC
+                    """,
+                    company_id,
                 )
             return [row_to_dict(row) for row in rows]
 

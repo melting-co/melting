@@ -40,11 +40,12 @@ interface ContactsListProps {
   onContactEnriched?: (contact: Contact) => void;
   onRefetch?: () => void;
   highlightContactId?: string | null;
+  lastContactsSearchAt?: string;
 }
 
 type ViewTab = 'all' | 'my';
 
-export function ContactsList({ contacts, companyId, companyName, isLoading, onFindContacts, onContactEnriched, onRefetch, highlightContactId }: ContactsListProps) {
+export function ContactsList({ contacts, companyId, companyName, isLoading, onFindContacts, onContactEnriched, onRefetch, highlightContactId, lastContactsSearchAt }: ContactsListProps) {
   const [activeTab, setActiveTab] = useState<ViewTab>('all');
   const [sendEmailContact, setSendEmailContact] = useState<Contact | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -181,6 +182,22 @@ export function ContactsList({ contacts, companyId, companyName, isLoading, onFi
           )}
         </button>
       </div>
+
+      {/* Last searched info */}
+      {lastContactsSearchAt && (
+        <div className="flex items-center justify-between text-xs text-muted">
+          <span className="flex items-center gap-1">
+            <Clock className="h-3 w-3" />
+            Last searched: {formatRelativeDate(lastContactsSearchAt)}
+          </span>
+          <button
+            onClick={onFindContacts}
+            className="text-accent hover:text-accent-hover transition-colors"
+          >
+            Refresh
+          </button>
+        </div>
+      )}
 
       {/* Filter bar */}
       {baseContacts.length > 0 && (
@@ -575,4 +592,16 @@ function calculateDaysSinceActivity(lastActivityDate: string | undefined): numbe
   const diffMs = now.getTime() - lastDate.getTime();
   const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
   return diffDays;
+}
+
+function formatRelativeDate(dateString: string): string {
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return `${diffDays} days ago`;
+  if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
+  return date.toLocaleDateString();
 }

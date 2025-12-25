@@ -18,7 +18,7 @@ def create_mock_company(
     industry: str = "Technology",
     enriched_at: datetime = None,
     apollo_organization_id: str = None,
-    job_board_urls: dict = None,
+    job_board_url: str = None,
     scrape_started_at: datetime = None,
     contacts_search_started_at: datetime = None,
 ) -> MagicMock:
@@ -32,7 +32,7 @@ def create_mock_company(
     company.industry = industry
     company.enriched_at = enriched_at
     company.apollo_organization_id = apollo_organization_id
-    company.job_board_urls = job_board_urls
+    company.job_board_url = job_board_url
     company.scrape_started_at = scrape_started_at
     company.contacts_search_started_at = contacts_search_started_at
     company.model_dump = MagicMock(return_value={
@@ -44,7 +44,7 @@ def create_mock_company(
         "industry": industry,
         "enriched_at": enriched_at,
         "apollo_organization_id": apollo_organization_id,
-        "job_board_urls": job_board_urls,
+        "job_board_url": job_board_url,
         "scrape_started_at": scrape_started_at,
         "contacts_search_started_at": contacts_search_started_at,
     })
@@ -325,139 +325,139 @@ class TestCompanyManagerEnrichContactsBatch:
 
 
 class TestCompanyManagerGetJobs:
-    """Test get_jobs functionality"""
+    """Test get_jobs functionality (fetches from DB cache only)"""
 
     @pytest.mark.asyncio
     async def test_get_jobs_from_cache(self):
-        """Test getting jobs from cache when fresh jobs exist"""
+        """Test getting jobs from cache when jobs exist"""
         manager = CompanyManager()
-        mock_company = create_mock_company()
-        mock_job = MagicMock()
-        mock_job.model_dump = MagicMock(return_value={
+
+        # get_active_by_company_with_tracking returns dicts with tracking info
+        mock_job_dict = {
             "id": "job-123",
             "title": "Software Engineer",
             "company_id": "company-123",
-        })
-        mock_job.scraped_at = datetime.now()
+            "scraped_at": datetime.now(),
+            "is_tracked": False,
+            "tracking_status": None,
+        }
 
-        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
-             patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao:
-
-            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jobs_dao.search = AsyncMock(return_value=[mock_job])
-            mock_jobs_dao.get_user_jobs = AsyncMock(return_value=[])
+        with patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao:
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(return_value=[mock_job_dict])
 
             result = await manager.get_jobs(
                 user_id="user-123",
                 company_id="company-123",
-                refresh=False,
             )
 
-            assert result["source"] == "cache"
             assert result["count"] == 1
             assert len(result["jobs"]) == 1
 
     @pytest.mark.asyncio
-    async def test_get_jobs_empty_cache_no_refresh(self):
-        """Test getting jobs when cache is empty and refresh=False"""
+    async def test_get_jobs_empty_cache(self):
+        """Test getting jobs when cache is empty returns empty list"""
         manager = CompanyManager()
-        mock_company = create_mock_company()
 
-        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
-             patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao:
-
-            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jobs_dao.search = AsyncMock(return_value=[])
+        with patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao:
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(return_value=[])
 
             result = await manager.get_jobs(
                 user_id="user-123",
                 company_id="company-123",
-                refresh=False,
             )
 
-            assert result["source"] == "cache"
             assert result["count"] == 0
-            assert result["message"] == "No jobs found in database"
+            assert result["jobs"] == []
 
     @pytest.mark.asyncio
-    async def test_get_jobs_company_not_found(self):
-        """Test getting jobs for non-existent company raises ResourceNotFoundException"""
+    async def test_get_jobs_with_role_filter(self):
+        """Test getting jobs with role filter"""
         manager = CompanyManager()
 
-        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-            mock_dao.get_by_id = AsyncMock(return_value=None)
+        mock_jobs = [
+            {"id": "job-1", "title": "Software Engineer"},
+            {"id": "job-2", "title": "Product Manager"},
+            {"id": "job-3", "title": "Senior Engineer"},
+        ]
 
-            with pytest.raises(ResourceNotFoundException, match="Company not found"):
-                await manager.get_jobs(
-                    user_id="user-123",
-                    company_id="nonexistent",
-                )
+        with patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao:
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(return_value=mock_jobs)
+
+            result = await manager.get_jobs(
+                user_id="user-123",
+                company_id="company-123",
+                role_filter="engineer",
+            )
+
+            # Should only return jobs with "engineer" in title
+            assert result["count"] == 2
+            assert all("Engineer" in j["title"] for j in result["jobs"])
 
 
 class TestCompanyManagerGetContacts:
-    """Test get_contacts functionality"""
+    """Test get_contacts functionality (fetches from DB cache only)"""
 
     @pytest.mark.asyncio
     async def test_get_contacts_from_cache(self):
-        """Test getting contacts from cache when fresh contacts exist"""
+        """Test getting contacts from cache when contacts exist"""
         manager = CompanyManager()
-        mock_company = create_mock_company()
         mock_contacts = [
-            {"id": "contact-1", "first_name": "John", "last_name": "Doe", "created_at": datetime.now()},
-            {"id": "contact-2", "first_name": "Jane", "last_name": "Smith", "created_at": datetime.now()},
+            {"id": "contact-1", "first_name": "John", "last_name": "Doe", "title": "Engineer", "created_at": datetime.now()},
+            {"id": "contact-2", "first_name": "Jane", "last_name": "Smith", "title": "Recruiter", "created_at": datetime.now()},
         ]
 
-        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
-             patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao:
-
-            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+        with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao:
             mock_contacts_dao.get_by_company = AsyncMock(return_value=mock_contacts)
             mock_contacts_dao.get_user_contacts = AsyncMock(return_value=[])
 
             result = await manager.get_contacts(
                 user_id="user-123",
                 company_id="company-123",
-                refresh=False,
             )
 
-            assert result["source"] == "cache"
             assert result["count"] == 2
+            assert len(result["contacts"]) == 2
 
     @pytest.mark.asyncio
-    async def test_get_contacts_empty_cache_no_refresh(self):
-        """Test getting contacts when cache is empty and refresh=False"""
+    async def test_get_contacts_empty_cache(self):
+        """Test getting contacts when cache is empty returns empty list"""
         manager = CompanyManager()
-        mock_company = create_mock_company()
 
-        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
-             patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao:
-
-            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+        with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao:
             mock_contacts_dao.get_by_company = AsyncMock(return_value=[])
+            mock_contacts_dao.get_user_contacts = AsyncMock(return_value=[])
 
             result = await manager.get_contacts(
                 user_id="user-123",
                 company_id="company-123",
-                refresh=False,
             )
 
-            assert result["source"] == "cache"
             assert result["count"] == 0
-            assert result["message"] == "No contacts found in database"
+            assert result["contacts"] == []
 
     @pytest.mark.asyncio
-    async def test_get_contacts_company_not_found(self):
-        """Test getting contacts for non-existent company raises ResourceNotFoundException"""
+    async def test_get_contacts_with_title_filter(self):
+        """Test getting contacts with title filter"""
         manager = CompanyManager()
+        mock_contacts = [
+            {"id": "contact-1", "first_name": "John", "last_name": "Doe", "title": "Software Engineer"},
+            {"id": "contact-2", "first_name": "Jane", "last_name": "Smith", "title": "Recruiter"},
+            {"id": "contact-3", "first_name": "Bob", "last_name": "Jones", "title": "Senior Engineer"},
+        ]
 
-        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-            mock_dao.get_by_id = AsyncMock(return_value=None)
+        with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao:
+            mock_contacts_dao.get_by_company = AsyncMock(return_value=mock_contacts)
+            mock_contacts_dao.get_user_contacts = AsyncMock(return_value=[])
 
-            with pytest.raises(ResourceNotFoundException, match="Company not found"):
-                await manager.get_contacts(
-                    user_id="user-123",
-                    company_id="nonexistent",
-                )
+            result = await manager.get_contacts(
+                user_id="user-123",
+                company_id="company-123",
+                title_filter="engineer",
+            )
+
+            # Should only return contacts with "engineer" in title
+            assert result["count"] == 2
+            assert all("Engineer" in c["title"] for c in result["contacts"])
 
 
 class TestCompanyManagerGetIntel:
