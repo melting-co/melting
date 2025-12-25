@@ -60,6 +60,7 @@ guides/
 scripts/*.sh
 scripts/*.py
 !scripts/create_database.sql
+!scripts/run_migrations.py
 !scripts/migrations/
 
 # CI/CD configs
