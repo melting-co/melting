@@ -11,7 +11,7 @@ import json
 import os
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions

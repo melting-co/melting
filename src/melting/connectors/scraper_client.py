@@ -267,7 +267,7 @@ class ScraperClient:
         result = await self._request("GET", f"/queue/undelivered{params}")
 
         if result["status"] != "success":
-            raise SystemOperationException(result.get("message", "Failed to get undelivered results"))
+            raise SystemOperationException(result["message"])
 
         jobs = result["data"]["jobs"]
         if jobs:

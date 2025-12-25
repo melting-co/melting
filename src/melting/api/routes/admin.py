@@ -362,7 +362,7 @@ async def recover_undelivered_results(
             elif status == "failed":
                 await company_manager.handle_career_scrape_failure(
                     company_id=company_id,
-                    error=job.get("error", "Unknown error"),
+                    error=job["error"],
                 )
                 recovered += 1
         except Exception:
