@@ -98,10 +98,10 @@ class AuthManager:
         self, username: str, password: str
     ) -> Optional[Dict[str, Any]]:
         """
-        Log in a user with username and password
+        Log in a user with username/email and password
 
         Args:
-            username: Username
+            username: Username or email address
             password: User password
 
         Returns:
@@ -117,8 +117,11 @@ class AuthManager:
             # Get user with password info via DAO (returns User model)
             from melting.core.dao import users_dao
 
-            
             user = await users_dao.get_by_username(username)
+
+            # If not found by username, try by email
+            if not user:
+                user = await users_dao.get_by_email(username.strip().lower())
 
             if not user:
                 app_logger.warning(f"User '{username}' not found")

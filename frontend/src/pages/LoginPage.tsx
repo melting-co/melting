@@ -57,9 +57,9 @@ export function LoginPage({ onBackToLanding, onForgotPassword }: LoginPageProps)
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <Input
-              label="Username"
+              label="Username or email"
               type="text"
-              placeholder="Enter your username"
+              placeholder="Enter your username or email"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               disabled={isLoading}

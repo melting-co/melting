@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.29.0
+-- Schema Version: v0.30.0
 -- Last Updated: 2024-12-24
 --
 -- Version History:
+-- v0.30.0 - Cleanup company tracking: remove legacy fields, simplify job_board_urls to job_board_url, add contacts tracking fields
 -- v0.29.0 - Add partial index for scrape lock lookups
 -- v0.28.0 - Add scrape_job_id, job_scrape_error columns for async career scraping
 -- v0.27.0 - Backfill sources field in daily_intelligence_reports companies JSONB
@@ -162,21 +163,23 @@ CREATE TABLE companies (
     company_size VARCHAR(50),
     location VARCHAR(255),
 
-    -- Domain and scraping metadata
+    -- Domain and job board
     domain VARCHAR(255),
-    job_board_urls JSONB DEFAULT '{}'::JSONB,  -- Greenhouse, Lever, Ashby URLs
-    scraper_config JSONB DEFAULT '{}'::JSONB,
-    scraper_last_error TEXT,
-    last_scraped_at TIMESTAMP,
-    scrape_started_at TIMESTAMP,  -- For concurrency control during scraping
-    contacts_search_started_at TIMESTAMP,  -- For concurrency control during contact search
+    job_board_url VARCHAR(500),  -- ATS URL (e.g., https://jobs.ashbyhq.com/company)
 
-    -- Career page scraping (in-house scraper for non-ATS companies)
+    -- Career page scraping
+    scrape_started_at TIMESTAMP,  -- For concurrency control during scraping
     job_scrape_status VARCHAR(20) DEFAULT NULL,  -- 'pending', 'processing', 'complete', 'complete_no_jobs', 'failed'
     job_scrape_attempts INT DEFAULT 0,
     last_job_scrape_at TIMESTAMPTZ,
     scrape_job_id TEXT,  -- ID of queued scrape job (if any)
     job_scrape_error TEXT,  -- Error message from last failed scrape
+
+    -- Contacts search tracking (mirrors jobs pattern)
+    contacts_search_started_at TIMESTAMP,  -- For concurrency control during contact search
+    contacts_search_status VARCHAR(50),  -- 'queued', 'complete', 'failed'
+    last_contacts_search_at TIMESTAMPTZ,
+    contacts_search_error TEXT,
 
     -- Apollo.io enrichment data
     apollo_organization_id VARCHAR(255),
@@ -345,12 +348,11 @@ CREATE TABLE user_contacts (
 CREATE INDEX idx_companies_name ON companies(name);
 CREATE INDEX idx_companies_website ON companies(website);
 CREATE INDEX idx_companies_domain ON companies(domain);
-CREATE INDEX idx_companies_last_scraped ON companies(last_scraped_at);
-CREATE INDEX idx_companies_job_board_urls_gin ON companies USING GIN (job_board_urls);
 CREATE INDEX idx_companies_apollo_org_id ON companies(apollo_organization_id);
 CREATE INDEX idx_companies_enriched_at ON companies(enriched_at);
 CREATE INDEX idx_companies_job_scrape_status ON companies(job_scrape_status);
 CREATE INDEX idx_companies_scrape_lock ON companies(scrape_started_at) WHERE scrape_job_id IS NOT NULL;
+CREATE INDEX idx_companies_contacts_search_status ON companies(contacts_search_status) WHERE contacts_search_status IS NOT NULL;
 
 -- Indexes for jobs
 CREATE INDEX idx_jobs_company_id ON jobs(company_id);

@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useToast } from '@/contexts/ToastContext';
 import { AdminUsageSection } from '@/components/admin/AdminUsageSection';
 import { ApplicationsSection } from '@/components/admin/ApplicationsSection';
+import { ScrapingProblemsSection } from '@/components/admin/ScrapingProblemsSection';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { AdminUser } from '@/types/admin';
 
@@ -165,6 +166,10 @@ export function AdminPage({ onNavigate, activeTab }: AdminPageProps) {
 
         <div className="mb-8">
           <AdminUsageSection />
+        </div>
+
+        <div className="mb-8">
+          <ScrapingProblemsSection />
         </div>
 
         {loading && (

@@ -105,50 +105,18 @@ async def test_update_company(clean_database):
 
 
 @pytest.mark.asyncio
-async def test_update_job_board_urls(clean_database):
-    """Test updating job board URLs for a company"""
+async def test_update_job_board_url(clean_database):
+    """Test updating job board URL for a company"""
     # Create company
     company = await companies_dao.create({
         "name": "Test Company",
         "website": "https://test.com"
     })
 
-    # Update job board URLs
-    job_board_urls = {
-        "greenhouse": "https://job-boards.greenhouse.io/testcompany",
-        "lever": "https://jobs.lever.co/testcompany",
-        "ashby": "https://jobs.ashbyhq.com/testcompany",
-        "careers_page": "https://test.com/careers"
-    }
-    await companies_dao.update_job_board_urls(company.id, job_board_urls)
+    # Update job board URL
+    job_board_url = "https://jobs.ashbyhq.com/testcompany"
+    await companies_dao.update(company.id, {"job_board_url": job_board_url})
 
-    # Fetch company and verify URLs
+    # Fetch company and verify URL
     updated_company = await companies_dao.get_by_id(company.id)
-    assert updated_company.job_board_urls is not None
-    assert updated_company.job_board_urls["greenhouse"] == "https://job-boards.greenhouse.io/testcompany"
-    assert updated_company.job_board_urls["lever"] == "https://jobs.lever.co/testcompany"
-    assert updated_company.job_board_urls["ashby"] == "https://jobs.ashbyhq.com/testcompany"
-    assert updated_company.job_board_urls["careers_page"] == "https://test.com/careers"
-
-
-@pytest.mark.asyncio
-async def test_update_partial_job_board_urls(clean_database):
-    """Test updating with partial job board URLs (only Greenhouse)"""
-    # Create company
-    company = await companies_dao.create({
-        "name": "Test Company",
-        "website": "https://test.com"
-    })
-
-    # Update with only Greenhouse URL
-    job_board_urls = {
-        "greenhouse": "https://job-boards.greenhouse.io/testcompany"
-    }
-    await companies_dao.update_job_board_urls(company.id, job_board_urls)
-
-    # Fetch company and verify
-    updated_company = await companies_dao.get_by_id(company.id)
-    assert updated_company.job_board_urls is not None
-    assert updated_company.job_board_urls["greenhouse"] == "https://job-boards.greenhouse.io/testcompany"
-    assert "lever" not in updated_company.job_board_urls
-    assert "ashby" not in updated_company.job_board_urls
+    assert updated_company.job_board_url == "https://jobs.ashbyhq.com/testcompany"

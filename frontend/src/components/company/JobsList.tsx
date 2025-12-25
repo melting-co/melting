@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Briefcase, MapPin, Calendar, ExternalLink, Search } from 'lucide-react';
+import { Briefcase, MapPin, Calendar, ExternalLink, Search, Clock } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { StatusBadge, type JobStatus } from '@/components/shared/StatusBadge';
@@ -31,11 +31,12 @@ interface JobsListProps {
   isLoading: boolean;
   onFindJobs: () => void;
   onRefetch?: () => void;
+  lastJobScrapeAt?: string;
 }
 
 type ViewTab = 'all' | 'my';
 
-export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch }: JobsListProps) {
+export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, lastJobScrapeAt }: JobsListProps) {
   const [activeTab, setActiveTab] = useState<ViewTab>('all');
   const {
     trackJob,
@@ -136,6 +137,22 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch }: 
           )}
         </button>
       </div>
+
+      {/* Last searched info */}
+      {lastJobScrapeAt && (
+        <div className="flex items-center justify-between text-xs text-muted">
+          <span className="flex items-center gap-1">
+            <Clock className="h-3 w-3" />
+            Last searched: {formatDate(lastJobScrapeAt)}
+          </span>
+          <button
+            onClick={onFindJobs}
+            className="text-accent hover:text-accent-hover transition-colors"
+          >
+            Refresh
+          </button>
+        </div>
+      )}
 
       {/* Filter bar */}
       {baseJobs.length > 0 && (

@@ -65,6 +65,20 @@ class TestDetectJobBoard:
         assert job_board == "greenhouse"
         assert slug == "company"
 
+    def test_detect_greenhouse_embed_url(self):
+        """Greenhouse embed URL extracts slug from 'for' query param."""
+        url = "https://job-boards.greenhouse.io/embed/job_board?for=chronograph&validityToken=abc123"
+        job_board, slug = detect_job_board(url)
+        assert job_board == "greenhouse"
+        assert slug == "chronograph"
+
+    def test_detect_greenhouse_embed_url_without_for_param(self):
+        """Greenhouse embed URL without 'for' param returns None."""
+        url = "https://job-boards.greenhouse.io/embed/job_board?validityToken=abc123"
+        job_board, slug = detect_job_board(url)
+        assert job_board is None
+        assert slug is None
+
     # Non-job-board URLs
     def test_custom_career_page_not_detected(self):
         """Custom career page is not detected as job board."""
@@ -142,6 +156,8 @@ class TestRoundTrip:
         ("https://jobs.lever.co/prismic", "https://jobs.lever.co/prismic"),
         ("https://boards.greenhouse.io/olipop", "https://job-boards.greenhouse.io/olipop"),
         ("https://job-boards.greenhouse.io/figma", "https://job-boards.greenhouse.io/figma"),
+        # Embed URL normalizes to standard format
+        ("https://job-boards.greenhouse.io/embed/job_board?for=chronograph", "https://job-boards.greenhouse.io/chronograph"),
     ])
     def test_detect_then_build_produces_canonical(self, original_url, expected_canonical):
         """Detecting then building produces canonical URL."""

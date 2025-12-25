@@ -7,7 +7,7 @@ Used by background_worker to determine if a URL is a known job board
 """
 
 from typing import Optional, Tuple
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 
 def detect_job_board(url: str) -> Tuple[Optional[str], Optional[str]]:
@@ -25,6 +25,7 @@ def detect_job_board(url: str) -> Tuple[Optional[str], Optional[str]]:
         "https://jobs.lever.co/notion" -> ("lever", "notion")
         "https://boards.greenhouse.io/figma" -> ("greenhouse", "figma")
         "https://job-boards.greenhouse.io/figma" -> ("greenhouse", "figma")
+        "https://job-boards.greenhouse.io/embed/job_board?for=chronograph" -> ("greenhouse", "chronograph")
         "https://stripe.com/jobs" -> (None, None)
     """
     if not url:
@@ -37,20 +38,32 @@ def detect_job_board(url: str) -> Tuple[Optional[str], Optional[str]]:
     # Extract first path segment as slug
     slug = path.split("/")[0] if path else None
 
-    if not slug:
-        return (None, None)
-
     # Ashby: jobs.ashbyhq.com/{slug}
     if "ashbyhq.com" in host:
+        if not slug:
+            return (None, None)
         return ("ashby", slug)
 
     # Lever: jobs.lever.co/{slug}
     if "lever.co" in host:
+        if not slug:
+            return (None, None)
         return ("lever", slug)
 
-    # Greenhouse: boards.greenhouse.io/{slug} or job-boards.greenhouse.io/{slug}
+    # Greenhouse: multiple URL formats
+    # - Standard: boards.greenhouse.io/{slug} or job-boards.greenhouse.io/{slug}
+    # - Embed: job-boards.greenhouse.io/embed/job_board?for={slug}
     if "greenhouse.io" in host:
-        return ("greenhouse", slug)
+        # Check for embed URL format: /embed/job_board?for={slug}
+        if slug == "embed":
+            params = parse_qs(parsed.query)
+            if "for" in params and params["for"]:
+                return ("greenhouse", params["for"][0])
+            return (None, None)
+        # Standard URL format: /{slug}
+        if slug:
+            return ("greenhouse", slug)
+        return (None, None)
 
     return (None, None)
 

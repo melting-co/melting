@@ -72,6 +72,7 @@ export function CompanyCenter({
             isLoading={isLoadingJobs}
             onFindJobs={onFindJobs}
             onRefetch={onRefetch}
+            lastJobScrapeAt={company.last_job_scrape_at}
           />
         </TabsContent>
 
@@ -84,6 +85,7 @@ export function CompanyCenter({
             onFindContacts={onFindContacts}
             onRefetch={onRefetch}
             highlightContactId={highlightContactId}
+            lastContactsSearchAt={company.last_contacts_search_at}
           />
         </TabsContent>
 

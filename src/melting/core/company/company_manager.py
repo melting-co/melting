@@ -309,7 +309,6 @@ class CompanyManager:
         user_id: str,
         company_id: str,
         title_filter: Optional[str] = None,
-        limit: int = 50,
     ) -> Dict[str, Any]:
         """
         Get contacts from DB cache only.
@@ -319,7 +318,7 @@ class CompanyManager:
         """
         from melting.core.dao.contacts_dao import contacts_dao
 
-        contacts = await contacts_dao.get_by_company(company_id, limit=limit)
+        contacts = await contacts_dao.get_by_company(company_id)
 
         if title_filter:
             filter_lower = title_filter.lower()
@@ -340,7 +339,6 @@ class CompanyManager:
         user_id: str,
         company_id: str,
         title_filter: Optional[str] = None,
-        limit: int = 50,
     ) -> Dict[str, Any]:
         """
         Find contacts at a company by triggering Apollo discovery.
@@ -349,7 +347,6 @@ class CompanyManager:
             user_id: User UUID
             company_id: Company UUID
             title_filter: Optional title filter
-            limit: Max contacts to return
 
         Returns:
             {
@@ -373,7 +370,7 @@ class CompanyManager:
                     f"Contact search in progress for {company_id}, waiting..."
                 )
                 await asyncio.sleep(5)
-                contacts = await contacts_dao.get_by_company(company_id, limit=limit)
+                contacts = await contacts_dao.get_by_company(company_id)
                 contacts_with_tracking = await self._with_user_contact_tracking(
                     user_id, contacts
                 )
@@ -384,9 +381,12 @@ class CompanyManager:
                     "message": "Another search was in progress",
                 }
 
-        # Mark search started
+        # Mark search started with status
         await companies_dao.update(
-            company_id, {"contacts_search_started_at": datetime.utcnow()}
+            company_id, {
+                "contacts_search_started_at": datetime.utcnow(),
+                "contacts_search_status": "queued",
+            }
         )
 
         try:
@@ -394,7 +394,7 @@ class CompanyManager:
             discovery_result = await self._discover_contacts(company_id, company)
 
             # Get contacts with tracking status
-            contacts = await contacts_dao.get_by_company(company_id, limit=limit)
+            contacts = await contacts_dao.get_by_company(company_id)
 
             # Apply title filter if provided
             if title_filter:
@@ -409,6 +409,16 @@ class CompanyManager:
                 user_id, contacts
             )
 
+            # Mark search complete
+            await companies_dao.update(
+                company_id, {
+                    "contacts_search_started_at": None,
+                    "contacts_search_status": "complete",
+                    "last_contacts_search_at": datetime.utcnow(),
+                    "contacts_search_error": None,
+                }
+            )
+
             return {
                 "contacts": contacts_with_tracking,
                 "count": len(contacts_with_tracking),
@@ -417,10 +427,16 @@ class CompanyManager:
                 "message": discovery_result["message"],
             }
 
-        finally:
+        except Exception as e:
+            # Mark search failed
             await companies_dao.update(
-                company_id, {"contacts_search_started_at": None}
+                company_id, {
+                    "contacts_search_started_at": None,
+                    "contacts_search_status": "failed",
+                    "contacts_search_error": str(e),
+                }
             )
+            raise
 
     # =========================================================================
     # INTEL (ENRICHMENT)
@@ -1037,7 +1053,7 @@ class CompanyManager:
         """
         Called by webhook when career scrape completes successfully.
 
-        Updates company with ats_type, career_page_url and upserts jobs.
+        Updates company with ats_type, career_page_url/job_board_url and upserts jobs.
         Also publishes SSE event to notify frontend.
         """
         from melting.api.routes.companies import publish_job_event
@@ -1052,7 +1068,11 @@ class CompanyManager:
         }
         if ats_type:
             company_update["ats_type"] = ats_type
-        if career_page_url:
+            # When ATS is detected, career_page_url is the job board URL
+            if career_page_url:
+                company_update["job_board_url"] = career_page_url
+        elif career_page_url:
+            # Custom career page (no ATS) - store as career_page_url only
             company_update["career_page_url"] = career_page_url
 
         await companies_dao.update(company_id, company_update)

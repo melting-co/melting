@@ -18,7 +18,7 @@ def create_mock_company(
     industry: str = "Technology",
     enriched_at: datetime = None,
     apollo_organization_id: str = None,
-    job_board_urls: dict = None,
+    job_board_url: str = None,
     scrape_started_at: datetime = None,
     contacts_search_started_at: datetime = None,
 ) -> MagicMock:
@@ -32,7 +32,7 @@ def create_mock_company(
     company.industry = industry
     company.enriched_at = enriched_at
     company.apollo_organization_id = apollo_organization_id
-    company.job_board_urls = job_board_urls
+    company.job_board_url = job_board_url
     company.scrape_started_at = scrape_started_at
     company.contacts_search_started_at = contacts_search_started_at
     company.model_dump = MagicMock(return_value={
@@ -44,7 +44,7 @@ def create_mock_company(
         "industry": industry,
         "enriched_at": enriched_at,
         "apollo_organization_id": apollo_organization_id,
-        "job_board_urls": job_board_urls,
+        "job_board_url": job_board_url,
         "scrape_started_at": scrape_started_at,
         "contacts_search_started_at": contacts_search_started_at,
     })

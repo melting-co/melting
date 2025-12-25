@@ -308,6 +308,28 @@ class AdminManager:
             "users": users
         }
 
+    # ============================================
+    # SCRAPING VISIBILITY
+    # ============================================
+
+    async def get_problematic_scrapes(self) -> Dict[str, Any]:
+        """Get companies with problematic scrape results (failed or no jobs found)."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        failed = await companies_dao.get_by_job_scrape_status("failed")
+        no_jobs = await companies_dao.get_by_job_scrape_status("complete_no_jobs")
+
+        return {
+            "failed": {
+                "companies": failed,
+                "total": len(failed)
+            },
+            "no_jobs": {
+                "companies": no_jobs,
+                "total": len(no_jobs)
+            }
+        }
+
 
 # Global singleton instance
 admin_manager = AdminManager()

@@ -18,6 +18,7 @@ export interface Company {
 }
 
 export type JobScrapeStatus = 'queued' | 'processing' | 'completed' | 'complete' | 'complete_no_jobs' | 'failed';
+export type ContactsSearchStatus = 'queued' | 'complete' | 'failed';
 
 export interface TrackedCompany extends Omit<Company, 'source'> {
   id: string;            // Always present for tracked companies
@@ -27,6 +28,9 @@ export interface TrackedCompany extends Omit<Company, 'source'> {
   source: 'local';       // Always local for tracked companies
   messages_count?: number; // Count of messages for tab badge
   job_scrape_status?: JobScrapeStatus; // Career scrape status (queued, processing, completed, etc.)
+  last_job_scrape_at?: string; // When jobs were last fetched
+  last_contacts_search_at?: string; // When contacts were last searched
+  contacts_search_status?: ContactsSearchStatus; // Contacts search status
 }
 
 export type CompanyStatus = 'researching' | 'outreach_started' | 'in_conversation' | 'interviewing' | 'offer' | 'rejected' | 'paused';

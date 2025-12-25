@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.dao.models import Company
-from melting.core.utils.jsonb_utils import dict_to_jsonb, row_to_dict
+from melting.core.utils.jsonb_utils import row_to_dict
 
 # Valid pipeline statuses for company tracking
 VALID_COMPANY_STATUSES = {
@@ -70,9 +70,9 @@ class CompaniesDAO(BaseDAO):
                 """
                 INSERT INTO companies (
                     name, website, domain, career_page_url, description,
-                    industry, company_size, location, logo_url, scraper_config
+                    industry, company_size, location, logo_url
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                 RETURNING *
                 """,
                 data["name"],
@@ -84,7 +84,6 @@ class CompaniesDAO(BaseDAO):
                 data.get("company_size"),
                 data.get("location"),
                 data.get("logo_url"),
-                dict_to_jsonb(data.get("scraper_config"))
             )
             return Company(**dict(row))
 
@@ -106,21 +105,25 @@ class CompaniesDAO(BaseDAO):
                     industry = COALESCE($7, industry),
                     company_size = COALESCE($8, company_size),
                     location = COALESCE($9, location),
-                    last_scraped_at = COALESCE($10, last_scraped_at),
-                    apollo_organization_id = COALESCE($11, apollo_organization_id),
-                    revenue = COALESCE($12, revenue),
-                    funding_stage = COALESCE($13, funding_stage),
-                    funding_total = COALESCE($14, funding_total),
-                    phone = COALESCE($15, phone),
-                    technologies = COALESCE($16::jsonb, technologies),
-                    enriched_at = COALESCE($17, enriched_at),
-                    logo_url = COALESCE($18, logo_url),
+                    apollo_organization_id = COALESCE($10, apollo_organization_id),
+                    revenue = COALESCE($11, revenue),
+                    funding_stage = COALESCE($12, funding_stage),
+                    funding_total = COALESCE($13, funding_total),
+                    phone = COALESCE($14, phone),
+                    technologies = COALESCE($15::jsonb, technologies),
+                    enriched_at = COALESCE($16, enriched_at),
+                    logo_url = COALESCE($17, logo_url),
+                    job_board_url = COALESCE($18, job_board_url),
                     job_scrape_status = COALESCE($19, job_scrape_status),
                     job_scrape_attempts = COALESCE($20, job_scrape_attempts),
                     last_job_scrape_at = COALESCE($21, last_job_scrape_at),
                     scrape_job_id = CASE WHEN $22 THEN $23 ELSE scrape_job_id END,
                     scrape_started_at = CASE WHEN $24 THEN $25 ELSE scrape_started_at END,
-                    job_scrape_error = COALESCE($26, job_scrape_error)
+                    job_scrape_error = COALESCE($26, job_scrape_error),
+                    contacts_search_status = COALESCE($27, contacts_search_status),
+                    last_contacts_search_at = COALESCE($28, last_contacts_search_at),
+                    contacts_search_started_at = CASE WHEN $29 THEN $30 ELSE contacts_search_started_at END,
+                    contacts_search_error = COALESCE($31, contacts_search_error)
                 WHERE id = $1
                 RETURNING *
                 """,
@@ -133,7 +136,6 @@ class CompaniesDAO(BaseDAO):
                 data.get("industry"),
                 data.get("company_size"),
                 data.get("location"),
-                data.get("last_scraped_at"),
                 data.get("apollo_organization_id"),
                 data.get("revenue"),
                 data.get("funding_stage"),
@@ -142,6 +144,7 @@ class CompaniesDAO(BaseDAO):
                 to_jsonb(data.get("technologies")),
                 data.get("enriched_at"),
                 data.get("logo_url"),
+                data.get("job_board_url"),
                 data.get("job_scrape_status"),
                 data.get("job_scrape_attempts"),
                 data.get("last_job_scrape_at"),
@@ -150,6 +153,11 @@ class CompaniesDAO(BaseDAO):
                 "scrape_started_at" in data,  # $24: flag to update
                 data.get("scrape_started_at"),  # $25: value (can be None)
                 data.get("job_scrape_error"),
+                data.get("contacts_search_status"),
+                data.get("last_contacts_search_at"),
+                "contacts_search_started_at" in data,  # $29: flag to update
+                data.get("contacts_search_started_at"),  # $30: value (can be None)
+                data.get("contacts_search_error"),
             )
             return Company(**dict(row)) if row else None
 
@@ -249,44 +257,6 @@ class CompaniesDAO(BaseDAO):
             error_message="Failed to upsert company domain"
         )
 
-    async def update_job_board_urls(
-        self,
-        company_id: str,
-        job_board_urls: Dict[str, str]
-    ) -> None:
-        """
-        Update job board URLs for a company.
-
-        Stores URLs for various job board platforms (Greenhouse, Lever, Ashby, etc.)
-        in a JSONB column for flexible querying.
-
-        Args:
-            company_id: Company ID
-            job_board_urls: Dict with job board URLs, e.g.:
-                {
-                    "greenhouse": "https://job-boards.greenhouse.io/company",
-                    "lever": "https://jobs.lever.co/company",
-                    "ashby": "https://jobs.ashbyhq.com/company",
-                    "careers_page": "https://company.com/careers"
-                }
-
-        Raises:
-            SystemOperationException: If database operation fails
-        """
-        async def query(conn):
-            await conn.execute(
-                """
-                UPDATE companies
-                SET job_board_urls = $2,
-                    updated_at = NOW()
-                WHERE id = $1
-                """,
-                company_id,
-                dict_to_jsonb(job_board_urls)
-            )
-
-        await self._execute_query(query, "Failed to update job board URLs")
-
     # ============================================
     # CAREER PAGE SCRAPING METHODS
     # ============================================
@@ -305,10 +275,11 @@ class CompaniesDAO(BaseDAO):
             rows = await conn.fetch(
                 """
                 SELECT id, name, domain, website, career_page_url,
-                       job_scrape_status, job_scrape_attempts, last_job_scrape_at
+                       job_scrape_status, job_scrape_attempts, last_job_scrape_at,
+                       job_scrape_error
                 FROM companies
                 WHERE job_scrape_status = $1
-                ORDER BY created_at ASC
+                ORDER BY last_job_scrape_at DESC NULLS LAST
                 """,
                 status
             )
@@ -417,19 +388,16 @@ class CompaniesDAO(BaseDAO):
         )
 
     async def clear_scrape_lock(self, company_id: str) -> None:
-        """Clear scrape lock and update last_scraped_at timestamp."""
-        from datetime import datetime, timezone
-
+        """Clear scrape lock."""
         async def query(conn):
             await conn.execute(
                 """
                 UPDATE companies
                 SET scrape_job_id = NULL,
-                    scrape_started_at = NULL,
-                    last_scraped_at = $1
-                WHERE id = $2
+                    scrape_started_at = NULL
+                WHERE id = $1
                 """,
-                datetime.now(timezone.utc), company_id
+                company_id
             )
 
         await self._execute_query(query, f"Failed to clear scrape lock for {company_id}")

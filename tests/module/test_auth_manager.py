@@ -184,6 +184,8 @@ async def test_login_nonexistent_user():
     with patch('melting.core.dao.users_dao') as mock_dao:
         # Mock get_by_username to return None (user not found)
         mock_dao.get_by_username = AsyncMock(return_value=None)
+        # Mock get_by_email to return None (also not found by email)
+        mock_dao.get_by_email = AsyncMock(return_value=None)
 
         result = await auth_manager.login_user(
             username="nonexistent",
@@ -193,8 +195,9 @@ async def test_login_nonexistent_user():
         # login_user returns None on failure
         assert result is None
 
-        # Verify DAO was called
+        # Verify DAO was called - tries username first, then email
         mock_dao.get_by_username.assert_called_once_with("nonexistent")
+        mock_dao.get_by_email.assert_called_once_with("nonexistent")
 
 
 # ===========================================

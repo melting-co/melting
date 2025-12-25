@@ -227,3 +227,40 @@ async def get_usage_by_user(
         "status": "success",
         "data": usage_by_user
     }
+
+
+# ============================================
+# SCRAPING VISIBILITY
+# ============================================
+
+
+@handle_exceptions()
+@router.get("/scraping/problems")
+async def get_problematic_scrapes(
+    user: RequestContext = Depends(require_admin)
+) -> Dict[str, Any]:
+    """
+    Get companies with problematic scrape results (admin only).
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "failed": {
+                    "companies": [...],
+                    "total": 5
+                },
+                "no_jobs": {
+                    "companies": [...],
+                    "total": 12
+                }
+            }
+        }
+    """
+    admin_manager = get_admin_manager()
+    result = await admin_manager.get_problematic_scrapes()
+
+    return {
+        "status": "success",
+        "data": result
+    }

@@ -42,10 +42,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Install system dependencies
+# - postgresql-client: psql and pg_isready for migrations
 # - libpq-dev: PostgreSQL client libraries
 # - libxml2/libxslt: Required by lxml (web scraping)
 # - Playwright dependencies for headless browser
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    postgresql-client \
     libpq-dev \
     libxml2-dev \
     libxslt1-dev \
@@ -82,6 +84,7 @@ RUN playwright install chromium --with-deps
 COPY src/ ./src/
 COPY scripts/create_database.sql ./scripts/
 COPY scripts/migrations/ ./scripts/migrations/
+COPY scripts/run_migrations.py ./scripts/
 
 # Copy built frontend from stage 1
 COPY --from=frontend-builder /app/frontend/build ./frontend/build
@@ -89,10 +92,17 @@ COPY --from=frontend-builder /app/frontend/build ./frontend/build
 # Create logs directory
 RUN mkdir -p /app/logs
 
+# Copy entrypoint script for automatic migrations
+COPY devops/docker-entrypoint.sh /app/
+RUN chmod +x /app/docker-entrypoint.sh
+
 # Create non-root user for security
 RUN useradd --create-home --shell /bin/bash appuser && \
     chown -R appuser:appuser /app /app/.playwright
 USER appuser
+
+# Set entrypoint to run migrations before starting app
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
 
 # Health check endpoint
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
