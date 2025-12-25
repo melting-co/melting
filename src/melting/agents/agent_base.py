@@ -7,14 +7,12 @@ Based on datalynx patterns for consistency.
 
 import asyncio
 import json
-import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, AsyncGenerator, Dict, List, Optional
 
 import aiofiles
-from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_openai import ChatOpenAI
+from langchain_core.messages import SystemMessage
 
 from melting.agents.conversation_manager import (
     ConversationMessage,
@@ -23,7 +21,11 @@ from melting.agents.conversation_manager import (
 from melting.core.auth.user_context import get_current_user_id
 from melting.core.exceptions import SystemOperationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
+from melting.core.llm import (
+    LLMMessage,
+    MeltingChatModel,
+    get_llm_manager,
+)
 
 
 async def load_system_prompt(
@@ -238,43 +240,31 @@ async def execute_agent_node(
     # Debug: log messages being sent
     app_logger.info(f"[{context_label}] Agent node - sending {len(messages_copy)} messages to LLM")
 
-    # Create LLM with tools
-    llm = ChatOpenAI(
+    # Get user_id for quota/tracking (MeltingChatModel will use this via get_current_user_id)
+    user_id = get_current_user_id()
+    if not user_id:
+        raise SystemOperationException("No user context available for agent execution")
+
+    # Create MeltingChatModel with tools bound
+    # This wrapper enables proper LangGraph streaming events (on_chat_model_stream)
+    # while using LLMManager internally for quota, rate limiting, and tracking
+    chat_model = MeltingChatModel(
         model="gpt-4o",
         temperature=0.3,
-        api_key=os.getenv("OPENAI_API_KEY"),
-        stream_usage=True  # Include token usage in streaming responses
+        context_label=context_label,
     )
-    llm_with_tools = llm.bind_tools(tools)
+    model_with_tools = chat_model.bind_tools(tools, tool_choice="auto")
 
-    # Get response with updated messages
+    # Invoke the model - LangGraph will detect this and emit streaming events
     try:
-        response = await llm_with_tools.ainvoke(messages_copy)
-        state["messages"].append(response)
+        ai_message = await model_with_tools.ainvoke(messages_copy)
+        state["messages"].append(ai_message)
 
-        # Track LLM usage (fire-and-forget)
-        user_id = get_current_user_id()
-        if user_id and hasattr(response, 'usage_metadata') and response.usage_metadata:
-            usage = response.usage_metadata
-            asyncio.create_task(
-                llm_usage_tracker.track_usage(
-                    operation_type='agent_chat',
-                    units_used=usage['total_tokens'],
-                    user_id=user_id,
-                    resource_type='conversation',
-                    metadata={
-                        'model': 'gpt-4o',
-                        'prompt_tokens': usage['input_tokens'],
-                        'completion_tokens': usage['output_tokens'],
-                        'context_label': context_label
-                    }
-                )
-            )
-    except BaseException as e:
-        # Catch EVERYTHING including CancelledError
-        if isinstance(e, asyncio.CancelledError):
-            app_logger.warning(f"[{context_label}] Agent task cancelled: {e}")
-        # Re-raise to let LangGraph handle it
+    except asyncio.CancelledError as e:
+        app_logger.warning(f"[{context_label}] Agent task cancelled: {e}")
+        raise
+    except Exception as e:
+        app_logger.error(f"[{context_label}] Agent LLM call failed: {e}")
         raise
 
     return state
@@ -301,44 +291,28 @@ async def generate_welcome_message_sse(
         SSE events: token, final_message, complete, error
     """
     try:
-        # Create LLM for welcome message generation
-        llm = ChatOpenAI(
+        # Get user_id for quota/tracking
+        user_id = get_current_user_id()
+        if not user_id:
+            raise SystemOperationException("No user context available for welcome message")
+
+        # Generate welcome message via LLMManager (handles quota, rate limiting, tracking)
+        # Note: Despite the "sse" name, the LLM call is non-streaming.
+        # The function yields SSE events after receiving the complete response.
+        llm_manager = get_llm_manager()
+        response = await llm_manager.chat(
+            user_id=user_id,
+            messages=[
+                LLMMessage(role="system", content=system_prompt),
+                LLMMessage(role="user", content="Generate the welcome message"),
+            ],
             model="gpt-4o",
             temperature=0.7,
-            api_key=os.getenv("OPENAI_API_KEY"),
-            stream_usage=True  # Include token usage in responses
+            context_label=context_label,
         )
 
-        # Create messages for chat completion
-        messages = [
-            SystemMessage(content=system_prompt),
-            HumanMessage(content="Generate the welcome message")
-        ]
-
-        response = await llm.ainvoke(messages)
-
-        # Track LLM usage (fire-and-forget)
-        user_id = get_current_user_id()
-        if user_id and hasattr(response, 'usage_metadata') and response.usage_metadata:
-            usage = response.usage_metadata
-            asyncio.create_task(
-                llm_usage_tracker.track_usage(
-                    operation_type='agent_welcome',
-                    units_used=usage['total_tokens'],
-                    user_id=user_id,
-                    resource_type='conversation',
-                    resource_id=conversation_id,
-                    metadata={
-                        'model': 'gpt-4o',
-                        'prompt_tokens': usage['input_tokens'],
-                        'completion_tokens': usage['output_tokens'],
-                        'agent_type': agent_type
-                    }
-                )
-            )
-
-        if response and response.content:
-            welcome_content = response.content.strip()
+        if response and response.message.content:
+            welcome_content = response.message.content.strip()
 
             # Store the welcome message
             timestamp = datetime.now(timezone.utc)

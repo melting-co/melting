@@ -27,9 +27,19 @@ export function MessageList({ messages, isStreaming }: MessageListProps) {
       ref={containerRef}
       className="flex-1 overflow-y-auto px-4 py-4 space-y-4"
     >
-      {messages.map((message, index) => (
-        <ChatMessage key={index} message={message} />
-      ))}
+      {messages.map((message, index) => {
+        // Animate the last assistant message (TypewriterText handles animation state internally)
+        const isLastMessage = index === messages.length - 1;
+        const shouldAnimate = isLastMessage && message.role === 'assistant';
+
+        return (
+          <ChatMessage
+            key={index}
+            message={message}
+            animate={shouldAnimate}
+          />
+        );
+      })}
 
       {/* Streaming indicator */}
       {isStreaming && messages[messages.length - 1]?.role !== 'assistant' && (
