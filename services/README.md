@@ -114,19 +114,136 @@ export OPENAI_API_KEY=sk-...
 
 #### Local Development
 
+**Quick start with `run_local.sh`:**
 ```bash
 cd services/scraper
 
-# Install dependencies
+# One-time setup
+python -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+playwright install chromium
+cp .env.example .env  # Edit with your OPENAI_API_KEY
+
+# Run the service
+./run_local.sh                  # Runs on port 8001 (default)
+./run_local.sh --debug-logs     # With debug logging
+./run_local.sh --port 8002      # Custom port
+```
+
+**Manual setup:**
+```bash
+cd services/scraper
 pip install -r requirements.txt
 playwright install chromium
 
-# Run locally
 ENVIRONMENT=development \
 SCRAPER_AUTH_TOKEN=dev-token \
 OPENAI_API_KEY=sk-... \
-uvicorn main:app --reload --port 8080
+uvicorn main:app --reload --port 8001
 ```
+
+---
+
+## Running Main App + Microservice Locally
+
+To run the full stack locally (main app + scraper microservice), you need two terminals with matching configuration.
+
+### Step 1: Configure Environment Variables
+
+Both services need matching auth tokens and webhook secrets:
+
+**Main app `.env` (project root):**
+```bash
+# Point to local scraper instead of production VM
+SCRAPER_SERVICE_URL=http://localhost:8001
+SCRAPER_AUTH_TOKEN=dev-token
+SCRAPER_WEBHOOK_SECRET=dev-webhook-secret
+
+# Webhook callback URL (defaults to localhost:8000 in development)
+# MAIN_APP_URL=http://localhost:8000  # Optional, this is the default
+```
+
+**Scraper service `.env` (services/scraper/):**
+```bash
+ENVIRONMENT=development
+SCRAPER_AUTH_TOKEN=dev-token           # Must match main app
+WEBHOOK_SECRET=dev-webhook-secret      # Must match SCRAPER_WEBHOOK_SECRET
+OPENAI_API_KEY=sk-your-key-here
+JOB_QUEUE_DB_PATH=./jobs.db
+PORT=8001
+```
+
+### Step 2: Start Both Services
+
+**Terminal 1 - Scraper microservice:**
+```bash
+cd services/scraper
+./run_local.sh
+# Runs on http://localhost:8001
+```
+
+**Terminal 2 - Main app:**
+```bash
+./scripts/run_dev_server.sh
+# Runs on http://localhost:8000
+```
+
+### Step 3: Verify Integration
+
+1. Check scraper is running: `curl http://localhost:8001/health/status`
+2. Open the app at `http://localhost:5173` (Vite frontend)
+3. Navigate to a company and click "Refresh Jobs"
+4. Watch Terminal 1 for scraper logs, Terminal 2 for main app logs
+
+### How It Works
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│ Browser (localhost:5173)                                            │
+│   └── Click "Refresh Jobs"                                          │
+│           ↓                                                         │
+├─────────────────────────────────────────────────────────────────────┤
+│ Main App (localhost:8000)                                           │
+│   └── POST /api/companies/{id}/jobs/refresh                         │
+│           ↓ scraper_client.queue_career_scrape()                    │
+│           ↓                                                         │
+├─────────────────────────────────────────────────────────────────────┤
+│ Scraper Service (localhost:8001)                                    │
+│   └── POST /queue/career → Returns job_id immediately               │
+│           ↓ Background worker processes job                         │
+│           ↓ Uses ATS API or Playwright                              │
+│           ↓                                                         │
+│   └── POST localhost:8000/api/webhooks/scraper/job-complete         │
+│           ↓ (HMAC-signed webhook)                                   │
+├─────────────────────────────────────────────────────────────────────┤
+│ Main App (localhost:8000)                                           │
+│   └── Receives webhook, updates database                            │
+│   └── Publishes SSE event                                           │
+│           ↓                                                         │
+├─────────────────────────────────────────────────────────────────────┤
+│ Browser (localhost:5173)                                            │
+│   └── SSE subscription receives "jobs_updated" event                │
+│   └── UI refreshes to show new jobs                                 │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### Troubleshooting Local Development
+
+**"Scraper service not configured" error:**
+- Ensure `SCRAPER_SERVICE_URL` and `SCRAPER_AUTH_TOKEN` are set in main app `.env`
+- Verify scraper is running: `curl http://localhost:8001/health`
+
+**"Webhook signature verification failed" error:**
+- Ensure `WEBHOOK_SECRET` in scraper `.env` matches `SCRAPER_WEBHOOK_SECRET` in main app `.env`
+
+**Jobs not appearing after scrape:**
+- Check scraper logs for errors
+- Verify webhook callback URL: main app should log "Received scraper webhook"
+- Check main app logs for database errors
+
+**Browser timeout in scraper:**
+- Ensure Playwright chromium is installed: `playwright install chromium`
+- Check system resources (browser needs ~500MB RAM)
 
 #### Architecture
 
