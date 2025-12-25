@@ -1,5 +1,4 @@
 import json
-import uuid
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Type, TypeVar, Union
 
 from pydantic import BaseModel
@@ -301,6 +300,17 @@ def convert_langchain_to_llm_messages(messages: List[Any]) -> List[LLMMessage]:
     Returns:
         List of LLMMessage instances
     """
+    llm_messages = []
+
+    for msg in messages:
+        llm_msg = _convert_single_langchain_message(msg)
+        llm_messages.append(llm_msg)
+
+    return llm_messages
+
+
+def _convert_single_langchain_message(msg: Any) -> LLMMessage:
+    """Convert a single LangChain message to LLMMessage format."""
     from langchain_core.messages import (
         AIMessage,
         HumanMessage,
@@ -308,49 +318,47 @@ def convert_langchain_to_llm_messages(messages: List[Any]) -> List[LLMMessage]:
         ToolMessage,
     )
 
-    llm_messages = []
+    # SystemMessage -> system role
+    if type(msg) is SystemMessage:
+        return LLMMessage(role="system", content=msg.content)
 
-    for msg in messages:
-        if isinstance(msg, SystemMessage):  # noqa:ignore - exhaustive type dispatch
-            llm_messages.append(LLMMessage(role="system", content=msg.content))
-        elif isinstance(msg, HumanMessage):
-            llm_messages.append(LLMMessage(role="user", content=msg.content))
-        elif isinstance(msg, AIMessage):
-            tool_calls = []
-            if hasattr(msg, "tool_calls") and msg.tool_calls:
-                for tc in msg.tool_calls:
-                    tool_calls.append(
-                        {
-                            "id": tc["id"],
-                            "type": "function",
-                            "function": {
-                                "name": tc["name"],
-                                "arguments": json.dumps(tc["args"]),
-                            },
-                        }
-                    )
+    # HumanMessage -> user role
+    if type(msg) is HumanMessage:
+        return LLMMessage(role="user", content=msg.content)
 
-            llm_messages.append(
-                LLMMessage(
-                    role="assistant",
-                    content=msg.content or "",
-                    tool_calls=tool_calls if tool_calls else None,
+    # AIMessage -> assistant role (with optional tool_calls)
+    if type(msg) is AIMessage:
+        tool_calls = []
+        if msg.tool_calls:
+            for tc in msg.tool_calls:
+                tool_calls.append(
+                    {
+                        "id": tc["id"],
+                        "type": "function",
+                        "function": {
+                            "name": tc["name"],
+                            "arguments": json.dumps(tc["args"]),
+                        },
+                    }
                 )
-            )
-        elif isinstance(msg, ToolMessage):
-            tool_name = getattr(msg, "name", None)
-            llm_messages.append(
-                LLMMessage(
-                    role="tool",
-                    content=msg.content,
-                    tool_call_id=msg.tool_call_id,
-                    name=tool_name,
-                )
-            )
-        else:
-            raise SystemOperationException(f"Unknown message type: {type(msg)}")
 
-    return llm_messages
+        return LLMMessage(
+            role="assistant",
+            content=msg.content or "",
+            tool_calls=tool_calls if tool_calls else None,
+        )
+
+    # ToolMessage -> tool role (with tool_call_id)
+    if type(msg) is ToolMessage:
+        return LLMMessage(
+            role="tool",
+            content=msg.content,
+            tool_call_id=msg.tool_call_id,
+            name=msg.name,
+        )
+
+    # Unknown type - fail fast
+    raise SystemOperationException(f"Unknown message type: {type(msg)}")
 
 
 def convert_llm_to_langchain_response(response: LLMResponse) -> Any:
@@ -405,30 +413,39 @@ def convert_tools_to_openai_format(tools: List[Any]) -> List[dict]:
     Returns:
         List of OpenAI-format tool definitions
     """
-    from langchain_core.tools import BaseTool
-
     openai_tools = []
 
     for tool in tools:
-        if isinstance(tool, BaseTool):  # noqa:ignore - exhaustive type dispatch
-            if not hasattr(tool, "args_schema") or not tool.args_schema:
-                raise SystemOperationException(
-                    f"Tool '{tool.name}' missing args_schema"
-                )
-            tool_def = {
-                "type": "function",
-                "function": {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "parameters": tool.args_schema.model_json_schema(),
-                },
-            }
-            openai_tools.append(tool_def)
-        elif isinstance(tool, dict):
-            openai_tools.append(tool)
-        else:
-            raise SystemOperationException(
-                f"Unknown tool type: {type(tool)}. Expected BaseTool or dict."
-            )
+        tool_def = _convert_single_tool(tool)
+        openai_tools.append(tool_def)
 
     return openai_tools
+
+
+def _convert_single_tool(tool: Any) -> dict:
+    """Convert a single tool to OpenAI format."""
+    from langchain_core.tools import BaseTool
+
+    # Already in dict format - pass through
+    if type(tool) is dict:
+        return tool
+
+    # LangChain BaseTool - convert to OpenAI format
+    if isinstance(tool, BaseTool):
+        if not tool.args_schema:
+            raise SystemOperationException(
+                f"Tool '{tool.name}' missing args_schema"
+            )
+        return {
+            "type": "function",
+            "function": {
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": tool.args_schema.model_json_schema(),
+            },
+        }
+
+    # Unknown type - fail fast
+    raise SystemOperationException(
+        f"Unknown tool type: {type(tool)}. Expected BaseTool or dict."
+    )

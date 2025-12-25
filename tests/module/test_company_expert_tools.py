@@ -225,7 +225,6 @@ async def test_find_contacts_tool_with_title_filter():
                 result = await find_contacts_tool.ainvoke({
                     "company_id": "company-123",
                     "title_filter": "recruiter",
-                    "limit": 10
                 })
 
                 # Assert
@@ -235,13 +234,11 @@ async def test_find_contacts_tool_with_title_filter():
                     user_id="user-123",
                     company_id="company-123",
                     title_filter="recruiter",
-                    limit=10
                 )
                 mock_find.assert_called_once_with(
                     user_id="user-123",
                     company_id="company-123",
                     title_filter="recruiter",
-                    limit=10,
                 )
 
 

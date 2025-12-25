@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { User, Bot, ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Message, ToolCall } from '@/types/agent';
 
 interface ChatMessageProps {
   message: Message;
+  animate?: boolean;
 }
 
-export function ChatMessage({ message }: ChatMessageProps) {
+export function ChatMessage({ message, animate = false }: ChatMessageProps) {
   const isUser = message.role === 'user';
   const hasContent = message.content && message.content.trim().length > 0;
   const hasToolCalls = message.tool_calls && message.tool_calls.length > 0;
@@ -64,7 +65,7 @@ export function ChatMessage({ message }: ChatMessageProps) {
                 : 'bg-elevated text-primary'
             )}
           >
-            <MessageContent content={message.content} isUser={isUser} />
+            <MessageContent content={message.content} isUser={isUser} animate={animate} />
           </div>
         )}
 
@@ -84,11 +85,17 @@ export function ChatMessage({ message }: ChatMessageProps) {
 interface MessageContentProps {
   content: string;
   isUser: boolean;
+  animate?: boolean;
 }
 
-function MessageContent({ content, isUser }: MessageContentProps) {
+function MessageContent({ content, isUser, animate = false }: MessageContentProps) {
   if (isUser) {
     return <span className="whitespace-pre-wrap">{content}</span>;
+  }
+
+  // Use typewriter effect for animated assistant messages
+  if (animate) {
+    return <TypewriterText content={content} speed={10} />;
   }
 
   // Simple markdown-like rendering for assistant messages
@@ -121,6 +128,55 @@ function MessageContent({ content, isUser }: MessageContentProps) {
         );
       })}
     </div>
+  );
+}
+
+interface TypewriterTextProps {
+  content: string;
+  speed?: number; // ms per character
+}
+
+function TypewriterText({ content, speed = 10 }: TypewriterTextProps) {
+  const [displayedLength, setDisplayedLength] = useState(0);
+  const [isAnimating, setIsAnimating] = useState(true);
+  const contentRef = useRef(content);
+
+  // Track if this is new content we should animate
+  useEffect(() => {
+    if (content !== contentRef.current) {
+      // Content changed - if it grew, continue animating from where we were
+      // If it's completely new (reset), start from 0
+      if (!content.startsWith(contentRef.current)) {
+        setDisplayedLength(0);
+      }
+      contentRef.current = content;
+      setIsAnimating(true);
+    }
+  }, [content]);
+
+  useEffect(() => {
+    if (isAnimating && displayedLength < content.length) {
+      const timer = setTimeout(() => {
+        // Reveal multiple characters at once for faster feel
+        const charsToAdd = Math.min(3, content.length - displayedLength);
+        setDisplayedLength((prev) => prev + charsToAdd);
+      }, speed);
+      return () => clearTimeout(timer);
+    } else if (displayedLength >= content.length) {
+      setIsAnimating(false);
+    }
+  }, [content, displayedLength, speed, isAnimating]);
+
+  const displayedContent = content.slice(0, displayedLength);
+
+  // Simple rendering for typewriter (no markdown during animation)
+  return (
+    <span className="whitespace-pre-wrap">
+      {displayedContent}
+      {isAnimating && displayedLength < content.length && (
+        <span className="animate-pulse">▊</span>
+      )}
+    </span>
   );
 }
 

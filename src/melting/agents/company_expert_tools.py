@@ -50,7 +50,6 @@ class FindContactsInput(BaseModel):
         default=None,
         description="Optional filter for job title (e.g., 'engineer', 'recruiter')"
     )
-    limit: int = Field(default=50, description="Maximum number of contacts to return")
 
 
 class EnrichContactsInput(BaseModel):
@@ -232,7 +231,6 @@ async def find_jobs_tool(
 async def find_contacts_tool(
     company_id: str,
     title_filter: Optional[str] = None,
-    limit: int = 50
 ) -> Dict[str, Any]:
     """
     Find contacts (employees) at a company.
@@ -254,7 +252,6 @@ async def find_contacts_tool(
             user_id=user_id,
             company_id=company_id,
             title_filter=title_filter,
-            limit=limit
         )
 
         # If no contacts found, trigger discovery
@@ -263,7 +260,6 @@ async def find_contacts_tool(
                 user_id=user_id,
                 company_id=company_id,
                 title_filter=title_filter,
-                limit=limit,
             )
 
         # Simplify contact data for agent
