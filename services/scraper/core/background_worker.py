@@ -7,6 +7,9 @@ Sends results to main app via webhook with retry logic.
 """
 
 import asyncio
+import hashlib
+import hmac
+import json
 from typing import Optional
 
 import httpx
@@ -15,6 +18,27 @@ from core.config import config
 from core.job_queue import job_queue, JobStatus
 from core.jobs import fetch_jobs
 from core.logging import logger
+
+
+def _sign_payload(payload: dict, secret: str) -> str:
+    """
+    Generate HMAC-SHA256 signature for webhook payload.
+
+    Args:
+        payload: The JSON payload to sign
+        secret: The webhook secret key
+
+    Returns:
+        Signature string in format "sha256={hex_digest}"
+    """
+    # Use sorted keys for consistent serialization
+    payload_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    signature = hmac.new(
+        secret.encode(),
+        payload_bytes,
+        hashlib.sha256
+    ).hexdigest()
+    return f"sha256={signature}"
 
 
 class BackgroundWorker:
@@ -112,18 +136,20 @@ class BackgroundWorker:
         webhook_url = job["webhook_url"]
         company_id = job["company_id"]
 
+        # Always include all fields for consistent HMAC signature verification
+        # Fields must match the Pydantic model on the receiving end
         payload = {
             "job_id": job_id,
             "company_id": company_id,
             "status": "completed" if success else "failed",
+            "jobs": result.get("jobs") if success else None,
+            "career_page_url": result.get("career_page_url") if success else None,
+            "ats_type": result.get("source") if success else None,  # ashby_api, lever_api, greenhouse_api, or playwright
+            "error": result.get("error") if not success else None,
         }
 
-        if success:
-            payload["jobs"] = result.get("jobs")
-            payload["career_page_url"] = result.get("career_page_url")
-            payload["ats_type"] = result.get("source")  # ashby_api, lever_api, greenhouse_api, or playwright
-        else:
-            payload["error"] = result.get("error")
+        # Generate HMAC signature for payload verification
+        signature = _sign_payload(payload, config.WEBHOOK_SECRET)
 
         for attempt in range(self.WEBHOOK_RETRIES):
             try:
@@ -131,7 +157,10 @@ class BackgroundWorker:
                     response = await client.post(
                         webhook_url,
                         json=payload,
-                        headers={"Authorization": f"Bearer {config.WEBHOOK_SECRET}"},
+                        headers={
+                            "Authorization": f"Bearer {config.WEBHOOK_SECRET}",
+                            "X-Webhook-Signature": signature,
+                        },
                     )
                     response.raise_for_status()
                     await job_queue.mark_webhook_sent(job_id, sent=True)

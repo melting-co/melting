@@ -82,7 +82,8 @@ app = FastAPI(
 # Middleware Stack
 # =============================================================================
 
-# CORS - Allow requests from main app
+# CORS - Allow requests from main app only
+# Tightened to specific methods/headers for security
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -91,8 +92,8 @@ app.add_middleware(
         "https://melting.live",       # Production frontend
     ],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 

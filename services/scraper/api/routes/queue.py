@@ -4,6 +4,12 @@ Job Queue Routes
 Endpoints for managing async scraping jobs.
 """
 
+import functools
+import ipaddress
+import os
+from typing import Callable
+from urllib.parse import urlparse
+
 from fastapi import APIRouter, HTTPException
 
 from core.browser_manager import get_browser_status
@@ -14,7 +20,141 @@ from models import QueueCareerRequest, QueueCareerResponse
 router = APIRouter(prefix="/queue", tags=["Queue"])
 
 
+# =============================================================================
+# Webhook URL Validation (SSRF Prevention)
+# =============================================================================
+
+
+def _get_allowed_webhook_hosts() -> set:
+    """
+    Get the set of allowed webhook hostnames.
+
+    Uses ALLOWED_WEBHOOK_HOSTS env var (comma-separated) with sensible defaults.
+    """
+    env_hosts = os.getenv("ALLOWED_WEBHOOK_HOSTS", "")
+    if env_hosts:
+        return {h.strip().lower() for h in env_hosts.split(",") if h.strip()}
+
+    # Defaults for development and production
+    return {
+        "localhost",
+        "127.0.0.1",
+        "melting.live",
+        "api.melting.live",
+    }
+
+
+def _is_valid_ip(hostname: str) -> bool:
+    """Check if hostname is a valid IP address."""
+    try:
+        ipaddress.ip_address(hostname)
+        return True
+    except ValueError:
+        return False
+
+
+def _is_private_ip(hostname: str) -> bool:
+    """Check if hostname is a private/reserved IP address."""
+    ip = ipaddress.ip_address(hostname)
+    return ip.is_private or ip.is_loopback or ip.is_reserved
+
+
+def _validate_webhook_url(url: str) -> bool:
+    """
+    Validate webhook URL against allowlist to prevent SSRF attacks.
+
+    Args:
+        url: The webhook URL to validate
+
+    Returns:
+        True if URL is allowed, False otherwise
+    """
+    if not url:
+        return False
+
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return False
+
+    # Must be HTTP or HTTPS
+    if parsed.scheme not in ("http", "https"):
+        return False
+
+    hostname = parsed.hostname
+    if not hostname:
+        return False
+
+    hostname = hostname.lower()
+    allowed_hosts = _get_allowed_webhook_hosts()
+
+    # Check exact match
+    if hostname in allowed_hosts:
+        return True
+
+    # Check if subdomain of allowed host
+    for allowed in allowed_hosts:
+        if hostname.endswith(f".{allowed}"):
+            return True
+
+    # Reject private IPs (except explicitly allowed localhost)
+    if hostname not in ("localhost", "127.0.0.1"):
+        if _is_valid_ip(hostname) and _is_private_ip(hostname):
+            logger.warning(f"Rejected webhook URL with private IP: {hostname}")
+            return False
+
+    # Not in allowlist
+    logger.warning(f"Rejected webhook URL with non-allowed host: {hostname}")
+    return False
+
+
+def validate_webhook_url(webhook_url_field: str = "webhook_url") -> Callable:
+    """
+    Decorator to validate webhook URL in request body.
+
+    Prevents SSRF attacks by ensuring webhook URLs are in an allowlist.
+
+    Args:
+        webhook_url_field: Name of the field containing the webhook URL
+
+    Usage:
+        @router.post("/endpoint")
+        @validate_webhook_url()
+        async def handler(request: MyRequest):
+            ...
+    """
+    def decorator(func: Callable) -> Callable:
+        @functools.wraps(func)
+        async def wrapper(*args, **kwargs):
+            # Find the request object in kwargs
+            request = kwargs.get("request")
+            if request is None:
+                # Check positional args
+                for arg in args:
+                    if hasattr(arg, webhook_url_field):
+                        request = arg
+                        break
+
+            if request is not None:
+                webhook_url = getattr(request, webhook_url_field, None)
+                if webhook_url and not _validate_webhook_url(webhook_url):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Invalid webhook URL. Must be an allowed host."
+                    )
+
+            return await func(*args, **kwargs)
+        return wrapper
+    return decorator
+
+
+# =============================================================================
+# Endpoints
+# =============================================================================
+
+
 @router.post("/career", response_model=QueueCareerResponse)
+@validate_webhook_url()
 async def queue_career_scrape(request: QueueCareerRequest):
     """
     Queue a career page scrape for async processing.
@@ -36,6 +176,9 @@ async def queue_career_scrape(request: QueueCareerRequest):
             "status": "queued",
             "is_duplicate": false
         }
+
+    Security:
+        webhook_url validated against allowlist (SSRF prevention).
     """
     logger.info(f"Queueing career scrape for {request.company_name} ({request.company_id})")
 

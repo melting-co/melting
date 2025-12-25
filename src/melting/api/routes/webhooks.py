@@ -5,11 +5,13 @@ These endpoints are called by external services (like the scraper) to deliver
 async results back to the main application.
 """
 
+import hashlib
 import hmac
+import json
 import os
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
@@ -52,19 +54,60 @@ def _verify_webhook_secret(authorization: str) -> None:
         raise HTTPException(status_code=401, detail="Invalid webhook secret")
 
 
+def _verify_signature(payload: dict, signature: str, secret: str) -> bool:
+    """
+    Verify HMAC-SHA256 signature of webhook payload.
+
+    Args:
+        payload: The parsed JSON payload
+        signature: The signature from X-Webhook-Signature header (format: sha256=...)
+        secret: The webhook secret key
+
+    Returns:
+        True if signature is valid, False otherwise
+    """
+    if not signature or not signature.startswith("sha256="):
+        return False
+
+    # Recreate the payload bytes the same way the sender does
+    payload_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    expected = hmac.new(
+        secret.encode(),
+        payload_bytes,
+        hashlib.sha256
+    ).hexdigest()
+
+    # Constant-time comparison to prevent timing attacks
+    return hmac.compare_digest(f"sha256={expected}", signature)
+
+
 @router.post("/scraper/job-complete")
 @handle_exceptions()
 async def handle_scraper_job_complete(
     payload: ScrapeJobWebhookPayload,
     authorization: str = Header(...),
+    x_webhook_signature: Optional[str] = Header(None, alias="X-Webhook-Signature"),
 ):
     """
     Handle scraper job completion webhook.
 
     Called by the scraper service when a queued career scrape completes.
     Updates company with scraped jobs or failure status.
+
+    Security:
+        - Verifies Bearer token for authentication
+        - Verifies HMAC-SHA256 signature for payload integrity
     """
     _verify_webhook_secret(authorization)
+
+    # Verify payload signature
+    secret = _get_webhook_secret()
+    if not _verify_signature(payload.model_dump(), x_webhook_signature, secret):
+        app_logger.warning(
+            f"Invalid webhook signature for job {payload.job_id}, "
+            f"company {payload.company_id}"
+        )
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
 
     app_logger.info(
         f"Received scraper webhook: job_id={payload.job_id}, "
