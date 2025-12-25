@@ -69,6 +69,12 @@ function AppContent() {
       return;
     }
 
+    // Handle login URL (from invite emails)
+    if (path === '/login') {
+      setAuthView('login');
+      return;
+    }
+
     if (tab === 'settings') {
       setNavState({ activeTab: 'settings', selectedCompanyId: null, highlightContactId: null });
       // Clean up URL parameters
