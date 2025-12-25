@@ -1,9 +1,13 @@
 """API routes for companies, jobs, contacts, and discovery"""
 import asyncio
+import json
+import time
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
@@ -20,6 +24,69 @@ from melting.tasks import company_sourcing
 companies_router = APIRouter(prefix="/api/companies", tags=["companies"])
 jobs_router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 contacts_router = APIRouter(prefix="/api/contacts", tags=["contacts"])
+
+
+# ============================================
+# SSE STATE MANAGEMENT
+# ============================================
+
+@dataclass
+class SSEState:
+    """
+    SSE state for a company's job scrape events.
+
+    Stores both the event queue and last event for race condition handling
+    (when webhook arrives before client connects).
+    """
+    queue: asyncio.Queue = field(default_factory=asyncio.Queue)
+    last_event: Optional[dict] = None
+    last_event_time: float = field(default_factory=time.time)  # Set to now to prevent immediate cleanup
+    created_at: float = field(default_factory=time.time)
+
+    def is_last_event_valid(self, ttl_seconds: float = 60.0) -> bool:
+        """Check if last event is still valid (within TTL)."""
+        if self.last_event is None:
+            return False
+        return (time.time() - self.last_event_time) < ttl_seconds
+
+
+# Global SSE state storage
+_sse_states: Dict[str, SSEState] = {}
+_sse_lock = asyncio.Lock()
+
+# Cleanup stale states older than 5 minutes
+STALE_STATE_TTL_SECONDS = 300
+
+
+async def _get_sse_state(company_id: str) -> SSEState:
+    """Get or create SSE state for a company."""
+    async with _sse_lock:
+        # Cleanup stale states while we have the lock
+        now = time.time()
+        stale_keys = [
+            k for k, v in _sse_states.items()
+            if v.queue.empty() and (now - v.last_event_time) > STALE_STATE_TTL_SECONDS
+        ]
+        for k in stale_keys:
+            del _sse_states[k]
+
+        if company_id not in _sse_states:
+            _sse_states[company_id] = SSEState()
+        return _sse_states[company_id]
+
+
+async def publish_job_event(company_id: str, event: dict) -> None:
+    """
+    Publish event to SSE subscribers.
+
+    Called by company_manager when scrape completes.
+    Also stores the event so late-connecting clients can receive it.
+    """
+    state = await _get_sse_state(company_id)
+    state.last_event = event
+    state.last_event_time = time.time()
+    await state.queue.put(event)
+    app_logger.info(f"Published SSE event for company {company_id}: {event.get('status')}")
 
 
 # ============================================
@@ -198,8 +265,8 @@ async def get_company(
     user_id = current_user.user_id
 
     company = await company_manager.get(company_id)
-    jobs_result = await company_manager.get_jobs(user_id, company_id, refresh=False)
-    contacts_result = await company_manager.get_contacts(user_id, company_id, refresh=False)
+    jobs_result = await company_manager.get_jobs(user_id, company_id)
+    contacts_result = await company_manager.get_contacts(user_id, company_id)
     messages_count = await outreach_manager.get_messages_count(user_id, company_id)
 
     return {
@@ -285,7 +352,6 @@ async def get_company_jobs(
     result = await company_manager.get_jobs(
         user_id=current_user.user_id,
         company_id=company_id,
-        refresh=False
     )
 
     return {
@@ -293,7 +359,6 @@ async def get_company_jobs(
         "data": {
             "jobs": result["jobs"],
             "count": result["count"],
-            "source": result["source"],
         }
     }
 
@@ -305,18 +370,13 @@ async def discover_company_jobs(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
-    Discover jobs for a company (auto-discovers job boards and scrapes them).
+    Discover jobs for a company (triggers scraper microservice).
 
-    This is the "smart" endpoint that:
-    1. Checks if jobs already exist in the database
-    2. If not, discovers job board URLs using AI
-    3. Scrapes the discovered job boards
-    4. Returns all jobs
+    Queues a scrape request. Results arrive via webhook and SSE.
     """
-    result = await company_manager.get_jobs(
+    result = await company_manager.find_jobs(
         user_id=current_user.user_id,
         company_id=company_id,
-        refresh=True
     )
 
     return {
@@ -330,6 +390,64 @@ async def discover_company_jobs(
     }
 
 
+@companies_router.get("/{company_id}/jobs/events")
+async def job_scrape_events(company_id: str, request: Request):
+    """
+    SSE endpoint for job scrape completion events.
+
+    Frontend subscribes when scrape is in progress (status=queued).
+    Receives event when scrape completes or fails.
+
+    Event format:
+        - Success: {"status": "success", "job_count": 15}
+        - Failure: {"status": "failed", "error": "No career page found"}
+
+    Handles race condition: if webhook arrived before client connected,
+    immediately returns the cached last event (if within TTL).
+    """
+    state = await _get_sse_state(company_id)
+    app_logger.info(f"SSE connection opened for company {company_id}, last_event_valid={state.is_last_event_valid()}")
+
+    async def event_generator():
+        # Check if we missed the event (race condition handling)
+        if state.is_last_event_valid():
+            event = state.last_event
+            app_logger.info(f"SSE returning cached event for {company_id}: {event}")
+            yield f"event: job_scrape\ndata: {json.dumps(event)}\n\n"
+            if event.get("status") in ("success", "failed"):
+                return
+
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+
+                try:
+                    # Wait for event with timeout
+                    event = await asyncio.wait_for(state.queue.get(), timeout=30)
+                    yield f"event: job_scrape\ndata: {json.dumps(event)}\n\n"
+
+                    # After receiving completion event, close connection
+                    if event.get("status") in ("success", "failed"):
+                        break
+
+                except asyncio.TimeoutError:
+                    # Send keepalive comment
+                    yield ": keepalive\n\n"
+        except asyncio.CancelledError:  # noqa: ignore principle linter - SSE client disconnect is expected
+            app_logger.debug(f"SSE client disconnected for company {company_id}")
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # Disable nginx buffering
+        }
+    )
+
+
 @handle_exceptions()
 @companies_router.get("/{company_id}/contacts")
 async def get_company_contacts(
@@ -340,7 +458,6 @@ async def get_company_contacts(
     result = await company_manager.get_contacts(
         user_id=current_user.user_id,
         company_id=company_id,
-        refresh=False
     )
 
     return {
@@ -348,7 +465,6 @@ async def get_company_contacts(
         "data": {
             "contacts": result["contacts"],
             "count": result["count"],
-            "source": result["source"],
         }
     }
 
@@ -362,16 +478,11 @@ async def discover_company_contacts(
     """
     Discover contacts for a company via Apollo.
 
-    This is the "smart" endpoint that:
-    1. Checks if contacts already exist in the database
-    2. If not, searches Apollo for people at the company
-    3. Creates contacts in the database
-    4. Returns all contacts
+    Searches Apollo for people at the company and creates contacts.
     """
-    result = await company_manager.get_contacts(
+    result = await company_manager.find_contacts(
         user_id=current_user.user_id,
         company_id=company_id,
-        refresh=True
     )
 
     return {

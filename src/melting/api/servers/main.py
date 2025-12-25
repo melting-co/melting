@@ -420,7 +420,6 @@ async def health():
 
 from melting.api.routes import (
     admin,
-    admin_scraping,
     applications,
     auth,
     companies,
@@ -436,7 +435,6 @@ from melting.api.routes import (
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(admin.router, tags=["Admin"])  # Prefix already in router definition
-app.include_router(admin_scraping.router, tags=["Admin - Scraping"])  # /api/admin/scraping/*
 app.include_router(applications.router, tags=["Applications"])  # Prefix already in router definition
 app.include_router(pipeline.router, tags=["Pipeline"])  # /api/pipeline/*
 app.include_router(reports.router, tags=["Reports"])  # /api/reports/*

@@ -209,6 +209,7 @@ class TestHandleCareerScrapeFailure:
                 {
                     "job_scrape_status": "failed",
                     "scrape_job_id": None,
+                    "scrape_started_at": None,
                     "job_scrape_error": "Connection timeout",
                 },
             )

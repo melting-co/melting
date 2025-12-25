@@ -46,11 +46,12 @@ src/melting/
 └── tasks/                 # Scheduled background tasks (scheduler.py)
 
 services/                  # Standalone microservices (run on GCE VMs)
-└── scraper/               # Browser automation service (Playwright/Chromium)
-    ├── main.py            # FastAPI routes
-    ├── models.py          # Request/response models
-    ├── core/              # Infrastructure (config, logging, browser_manager)
-    └── scrapers/          # Career page & startups.gallery scrapers
+└── scraper/               # Job discovery service (smart routing: API or Playwright)
+    ├── main.py            # FastAPI application
+    ├── api/routes/        # Health, queue, and scraping endpoints
+    ├── connectors/        # ATS API clients (Greenhouse, Lever, Ashby)
+    ├── core/              # Job queue, browser pool, smart routing
+    └── scrapers/          # Career page (Playwright + LLM) & startups.gallery
 ```
 
 ### Key API Modules
@@ -71,7 +72,6 @@ services/                  # Standalone microservices (run on GCE VMs)
 | `gmail` | `/api/gmail/*` | Gmail OAuth and operations |
 | `users` | `/api/users/*` | User settings, resume, usage stats |
 | `admin` | `/api/admin/*` | Platform admin, user management, usage stats |
-| `admin/scraping` | `/api/admin/scraping/*` | Career page scraping operations |
 | `webhooks` | `/api/webhooks/*` | Microservice webhooks (scraper callbacks) |
 
 ## Documentation
@@ -108,7 +108,7 @@ Uses **separate test database** (`melting_test`) - never touches dev data.
 | **GCS** | Resume storage | Google Cloud credentials |
 | **Scraper Service** | Browser automation (Playwright) | `SCRAPER_SERVICE_URL`, `SCRAPER_AUTH_TOKEN` |
 
-Job board integrations: **Greenhouse**, **Lever**, **Ashby** (no API keys needed).
+Job board integrations: **Greenhouse**, **Lever**, **Ashby** (handled by scraper microservice, no API keys needed).
 
 ## Rate Limiting
 
@@ -128,10 +128,10 @@ The platform implements two types of rate limiting:
 | Client | Rate Limit | Pattern |
 |--------|-----------|---------|
 | Apollo | 50 req/min | Sliding window |
-| Greenhouse | 1 sec between requests | Min delay |
-| Lever | 1 sec between requests | Min delay |
-| Ashby | 1 sec between requests | Min delay |
 | Gmail | 20/min per-user + 500/min platform | Hybrid |
+| ATS APIs* | 1 sec between requests | Min delay |
+
+*ATS rate limiting (Greenhouse, Lever, Ashby) is handled by the scraper microservice.
 
 ## Daily Intelligence Pipeline
 
@@ -155,14 +155,17 @@ Scans Gmail inboxes for contact responses and produces daily outreach reports:
 **Implementation**: `core/outreach/inbox_monitoring.py` → scheduled via `tasks/scheduler.py`
 
 ### Career Page Scraping (On-Demand + Nightly at 2:00 AM)
-For companies without standard job boards (Greenhouse/Lever/Ashby), career page scraping works in two modes:
+Job discovery uses smart routing to choose the fastest method:
 
 **On-Demand** (user-triggered):
-1. **Trigger** - User clicks "Find Jobs" in the UI
-2. **Queue** - Main app calls scraper service, job queued in SQLite queue with `job_scrape_status='queued'`
-3. **Process** - Background worker picks up job, scrapes with Playwright, extracts with OpenAI
+1. **Trigger** - User clicks "Find Jobs" in UI or agent calls `find_jobs` tool
+2. **Queue** - Main app calls scraper service, job queued with `job_scrape_status='queued'`
+3. **Smart Route** - Microservice detects job board type:
+   - Greenhouse/Lever/Ashby URLs → uses ATS APIs (fast, no browser)
+   - ATS redirects to custom page → falls back to Playwright
+   - Custom career pages → Playwright + LLM extraction
 4. **Callback** - Scraper sends webhook to main app with results (HMAC-signed)
-5. **Persist** - Main app saves jobs to database, updates company status
+5. **Notify** - SSE pushes real-time update to frontend, toast shows "Found X jobs"
 
 **Nightly Batch** (2:00 AM):
 - Same flow but triggered by scheduler for companies needing refresh
@@ -174,7 +177,6 @@ For companies without standard job boards (Greenhouse/Lever/Ashby), career page 
 
 ### Manual Triggers
 - **Admin panel**: Search company → click "Scrape Career Page" to trigger immediately
-- **API**: `POST /api/admin/scraping/{company_id}` - Scrape single company
 - **API**: `POST /api/companies/discovery/run` - Run discovery pipeline
 
 **Adding new sources**: Create a scraper class in `scrapers/`, integrate with `sourcing_manager.py`

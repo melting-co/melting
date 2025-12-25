@@ -25,6 +25,7 @@ export const API_ENDPOINTS = {
     // Jobs and contacts nested under company
     JOBS: (id: string) => `/api/companies/${id}/jobs`,
     DISCOVER_JOBS: (id: string) => `/api/companies/${id}/jobs/discover`,
+    JOB_EVENTS: (id: string) => `/api/companies/${id}/jobs/events`,
     CONTACTS: (id: string) => `/api/companies/${id}/contacts`,
     DISCOVER_CONTACTS: (id: string) => `/api/companies/${id}/contacts/discover`,
     // Discovery pipeline (admin trigger)
@@ -83,7 +84,6 @@ export const API_ENDPOINTS = {
     RESET_PASSWORD: (id: string) => `/api/admin/users/${id}/reset-password`,
     USAGE: '/api/admin/usage',
     USAGE_BY_USER: (service: string) => `/api/admin/usage/${service}/by-user`,
-    SCRAPING: (companyId: string) => `/api/admin/scraping/${companyId}`,
   },
   USAGE: {
     ME: '/api/users/me/usage',

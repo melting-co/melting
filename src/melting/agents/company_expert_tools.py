@@ -152,12 +152,18 @@ async def find_jobs_tool(
     """
     Find open job positions at a company.
 
-    This tool will automatically discover and scrape jobs if none exist in the database.
+    This tool checks cached jobs and may trigger job discovery if needed.
 
     Use this tool when the user asks about:
     - Job openings at a company
     - Available positions
     - Roles they can apply for
+
+    HANDLING RESPONSE SOURCES:
+    - source="in_progress": A scrape is running. Tell user jobs are being discovered.
+    - source="queued_for_career_scrape": Scrape just queued. Tell user to check back shortly.
+    - source="cache" with 0 jobs: No jobs yet. User can click 'Find Jobs' in UI.
+    - source="cache" with jobs: Return the cached jobs.
     """
     from melting.core.auth.user_context import get_current_user_id
     from melting.core.company import company_manager
@@ -167,18 +173,29 @@ async def find_jobs_tool(
         result = await company_manager.get_jobs(
             user_id=user_id,
             company_id=company_id,
-            role_filter=role_filter,
-            limit=limit
+            role_filter=role_filter
         )
 
+        # If no jobs found, trigger discovery
+        if result["count"] == 0:
+            result = await company_manager.find_jobs(
+                user_id=user_id,
+                company_id=company_id,
+                role_filter=role_filter,
+            )
+
         jobs = result["jobs"]
+
+        # Apply limit since get_jobs doesn't support it
+        if len(jobs) > limit:
+            jobs = jobs[:limit]
 
         # Simplify job data for agent
         simplified_jobs = [
             {
                 "id": job["id"],
                 "title": job["title"],
-                "location": job.get("location", "Not specified"),  # noqa: ignore principle linter  # user-facing display
+                "location": job.get("location") or "Not specified",
                 "role_type": job.get("role_type"),
                 "seniority_level": job.get("seniority_level"),
                 "remote_policy": job.get("remote_policy"),
@@ -187,12 +204,21 @@ async def find_jobs_tool(
             for job in jobs
         ]
 
+        source = result.get("source")
+        message = result.get("message")
+
+        # Enhance message for agent based on source
+        if source == "in_progress":
+            message = f"Jobs are being discovered. {message}"
+        elif source == "queued_for_career_scrape":
+            message = "Job discovery has been queued. Tell the user to check the Jobs tab in a moment."
+
         return {
             "status": "success",
             "jobs": simplified_jobs,
             "count": len(simplified_jobs),
-            "source": result.get("source"),
-            "message": result.get("message", f"Found {len(simplified_jobs)} open position(s)")  # noqa: ignore principle linter  # fallback message
+            "source": source,
+            "message": message
         }
 
     except ValidationException as e:
@@ -230,6 +256,15 @@ async def find_contacts_tool(
             title_filter=title_filter,
             limit=limit
         )
+
+        # If no contacts found, trigger discovery
+        if result["count"] == 0:
+            result = await company_manager.find_contacts(
+                user_id=user_id,
+                company_id=company_id,
+                title_filter=title_filter,
+                limit=limit,
+            )
 
         # Simplify contact data for agent
         simplified_contacts = [

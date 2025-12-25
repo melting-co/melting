@@ -12,7 +12,7 @@ PROJECT_ID="melting-479219"
 REGION="us-central1"
 ZONE="${REGION}-a"
 VM_NAME="scraper-service"
-MACHINE_TYPE="e2-medium"  # 2 vCPU, 4GB RAM
+MACHINE_TYPE="e2-standard-4"  # 4 vCPU, 16GB RAM (supports 4 concurrent browsers)
 
 echo "=========================================="
 echo "Setting up GCE Infrastructure"

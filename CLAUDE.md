@@ -481,8 +481,7 @@ async def get_job(id: str):
 src/melting/
 ├── core/
 │   ├── company/               # Company domain manager
-│   │   ├── company_manager.py     # Company CRUD, enrichment, search, contacts
-│   │   └── job_board_discovery.py # Job board URL pattern matching
+│   │   └── company_manager.py     # Company CRUD, enrichment, search, contacts, job discovery
 │   │
 │   ├── pipeline_manager.py    # User's job search pipeline tracking
 │   │
@@ -575,15 +574,11 @@ src/melting/
 │   ├── apollo_client.py       # Apollo.io API
 │   ├── gmail_client.py        # Gmail API
 │   ├── gcs_client.py          # Google Cloud Storage
-│   ├── greenhouse_client.py   # Greenhouse job boards
-│   ├── lever_client.py        # Lever job boards
-│   ├── ashby_client.py        # Ashby job boards
-│   └── scraper_client.py      # Scraper microservice client
+│   └── scraper_client.py      # Scraper microservice client (queues jobs, receives webhooks)
 │
 ├── api/
-│   ├── routes/                # FastAPI endpoints (13 files, consolidated)
+│   ├── routes/                # FastAPI endpoints (12 files, consolidated)
 │   │   ├── admin.py           # Admin user management, usage stats
-│   │   ├── admin_scraping.py  # Admin scraping operations (/api/admin/scraping/*)
 │   │   ├── applications.py    # User onboarding & application review
 │   │   ├── auth.py            # Authentication (login, register, password reset)
 │   │   ├── companies.py       # Companies + jobs + contacts (multi-router)
@@ -607,20 +602,29 @@ src/melting/
 └── __init__.py
 
 services/                      # Standalone microservices (run on GCE VMs)
-└── scraper/                   # Browser automation service
-    ├── main.py                # FastAPI routes
+└── scraper/                   # Browser automation + job board API service
+    ├── main.py                # FastAPI application setup
     ├── models.py              # Pydantic request/response models
+    ├── api/routes/            # FastAPI endpoints
+    │   ├── health.py          # Health check endpoints
+    │   ├── queue.py           # Job queue endpoints (/queue/career)
+    │   └── scraping.py        # Direct scraping endpoints
+    ├── connectors/            # ATS API clients (moved from main app)
+    │   ├── greenhouse_client.py  # Greenhouse API + redirect detection
+    │   ├── lever_client.py       # Lever API + redirect detection
+    │   └── ashby_client.py       # Ashby API + redirect detection
     ├── core/
-    │   ├── browser_manager.py # Browser concurrency control (semaphore)
-    │   ├── config.py          # Environment configuration
-    │   ├── logging.py         # Logging setup
-    │   ├── exceptions.py      # Custom exceptions
-    │   ├── job_queue.py       # SQLite job queue with WAL mode
-    │   └── background_worker.py # Async worker for processing queued jobs
+    │   ├── browser_manager.py    # Playwright browser pool (4 concurrent)
+    │   ├── job_queue.py          # SQLite job queue with WAL mode
+    │   ├── background_worker.py  # Async worker for queued jobs
+    │   ├── health.py             # System health monitoring
+    │   ├── rate_limiter.py       # Rate limiting for ATS APIs
+    │   └── jobs/
+    │       ├── job_fetcher.py    # Smart routing: API vs Playwright
+    │       └── job_board_router.py  # Detects job board type from URL
     └── scrapers/
-        ├── career_page/       # Career page scraper + LLM extraction
-        ├── startups_gallery/  # startups.gallery scraper
-        └── infrastructure/    # Shared browser utilities (Playwright)
+        ├── career_page/          # Playwright + LLM extraction
+        └── startups_gallery/     # startups.gallery scraper
 ```
 
 **Key Architecture Notes:**
@@ -636,13 +640,15 @@ services/                      # Standalone microservices (run on GCE VMs)
   - `outreach/` = OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
 - **Agents**: LangChain agents in `agents/` with tools and conversation management
-- **External Clients**: Job board and API clients are in `connectors/`
-- **Scraper Microservice**: Browser automation runs on a separate GCE VM:
-  - Main app calls `connectors/scraper_client.py` which makes HTTP requests to the scraper service
-  - Scraper service (`services/scraper/`) runs Playwright/Chromium for career page and gallery scraping
-  - Required because Cloud Run's gVisor sandbox doesn't support Playwright
-  - **On-demand scraping**: User triggers → scraper queues job → background worker processes → webhook callback to main app
-  - Job queue uses SQLite with WAL mode for concurrent access, persisted to `/app/data/jobs.db`
+- **External Clients**: API clients in `connectors/` (Apollo, Gmail, GCS, scraper)
+- **Scraper Microservice**: Job discovery runs on a separate GCE VM (`e2-standard-4`):
+  - Main app calls `connectors/scraper_client.py` → queues job → webhook callback with results
+  - **Smart routing**: Microservice detects job board type and routes appropriately:
+    - Greenhouse/Lever/Ashby URLs → uses ATS APIs (fast, no browser needed)
+    - ATS redirects to custom page → falls back to Playwright
+    - Custom career pages → Playwright + LLM extraction
+  - **Real-time updates**: SSE endpoint at `/api/companies/{id}/jobs/events` for live job notifications
+  - Job queue uses SQLite with WAL mode, persisted to `/app/data/jobs.db`
   - See `services/README.md` for deployment and monitoring
 - **Tasks**: Scheduled background jobs in `tasks/` (uses APScheduler, runs within FastAPI lifespan)
   - `career_scraping.py` and `company_sourcing.py` call `scraper_client` to delegate to microservice
@@ -652,8 +658,8 @@ services/                      # Standalone microservices (run on GCE VMs)
 - **Rate Limiting**: Two systems exist:
   - `rate_limiter.py` = Inbound (protects our API via middleware)
   - `client_rate_limiter.py` = Outbound (protects us from third-party API limits)
-  - All connectors (Apollo, Gmail, ATS clients) use `InMemoryRateLimiter` or `PerUserRateLimiter`
-  - Always call `await rate_limiter.acquire()` before making HTTP requests
+  - Main app connectors (Apollo, Gmail) use `InMemoryRateLimiter` or `PerUserRateLimiter`
+  - Scraper microservice has its own rate limiter for ATS APIs (Greenhouse, Lever, Ashby)
 
 ## Testing Strategy
 

@@ -23,9 +23,9 @@ from core.browser_manager import (
 class TestBrowserSemaphore:
     """Test semaphore creation and behavior."""
 
-    def test_max_concurrent_browsers_is_2(self):
-        """Verify default concurrency limit."""
-        assert MAX_CONCURRENT_BROWSERS == 2
+    def test_max_concurrent_browsers_is_4(self):
+        """Verify default concurrency limit (upgraded for e2-standard-4)."""
+        assert MAX_CONCURRENT_BROWSERS == 4
 
     @pytest.mark.asyncio
     async def test_semaphore_is_created_lazily(self):

@@ -1,7 +1,8 @@
 """
 Background Worker for Job Queue
 
-Polls the job queue and processes scrape jobs with browser concurrency limits.
+Polls the job queue and processes scrape jobs.
+Delegates job fetching to job_fetcher (smart routing).
 Sends results to main app via webhook with retry logic.
 """
 
@@ -10,9 +11,9 @@ from typing import Optional
 
 import httpx
 
-from core.browser_manager import acquire_browser_slot
 from core.config import config
 from core.job_queue import job_queue, JobStatus
+from core.jobs import fetch_jobs
 from core.logging import logger
 
 
@@ -89,7 +90,7 @@ class BackgroundWorker:
 
         try:
             async with asyncio.timeout(timeout):
-                result = await self._run_scrape(job)
+                result = await fetch_jobs(job["payload"])
                 await job_queue.mark_completed(job_id, result)
                 await self._send_webhook(job, result, success=True)
 
@@ -105,24 +106,6 @@ class BackgroundWorker:
             await self._send_webhook(job, {"error": error_msg}, success=False)
             logger.error(f"Job {job_id} failed: {e}", exc_info=True)
 
-    async def _run_scrape(self, job: dict) -> dict:
-        """Execute the actual scrape operation."""
-        from scrapers.career_page.scraper import career_page_scraper
-
-        payload = job["payload"]
-
-        async with acquire_browser_slot():
-            result = await career_page_scraper.scrape_company(
-                domain=payload["domain"],
-                company_name=payload["company_name"],
-                career_page_url=payload.get("career_page_url"),
-            )
-
-            return {
-                "jobs": [j.model_dump() for j in result.jobs],
-                "career_page_url": result.career_page_url,
-            }
-
     async def _send_webhook(self, job: dict, result: dict, success: bool) -> bool:
         """POST result to main app with exponential backoff retry."""
         job_id = job["id"]
@@ -137,8 +120,8 @@ class BackgroundWorker:
 
         if success:
             payload["jobs"] = result.get("jobs")
-            payload["ats_type"] = result.get("ats_type")
             payload["career_page_url"] = result.get("career_page_url")
+            payload["ats_type"] = result.get("source")  # ashby_api, lever_api, greenhouse_api, or playwright
         else:
             payload["error"] = result.get("error")
 

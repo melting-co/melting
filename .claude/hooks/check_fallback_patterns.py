@@ -24,9 +24,6 @@ FILE_EXCLUSIONS = {
     "dict_get": [
         "gmail_client.py",
         "apollo_client.py",
-        "ashby_client.py",
-        "lever_client.py",
-        "greenhouse_client.py",
         "openai_client.py",
         "response_handler.py",
         "auth_config.py",

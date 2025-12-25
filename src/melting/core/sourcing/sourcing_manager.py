@@ -125,12 +125,11 @@ class SourcingManager:
                 # Find jobs - use CompanyManager's job discovery
                 jobs_found = 0
                 try:
-                    # Get jobs triggers discovery if needed
+                    # find_jobs triggers discovery
                     # We pass None for user_id since this is a background task with no user context
-                    result = await company_manager.get_jobs(
+                    result = await company_manager.find_jobs(
                         user_id=None,
                         company_id=company.id,
-                        refresh=True,
                     )
                     jobs_found = result["count"]
                 except Exception as e:

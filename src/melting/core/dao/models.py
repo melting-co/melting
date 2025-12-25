@@ -88,9 +88,12 @@ class Company(BaseModel):
     last_scraped_at: Optional[datetime] = None
 
     # Career page scraping fields
-    job_scrape_status: Optional[str] = None  # 'pending', 'processing', 'complete', 'complete_no_jobs', 'failed'
+    job_scrape_status: Optional[str] = None  # 'queued', 'processing', 'complete', 'complete_no_jobs', 'failed'
     job_scrape_attempts: int = 0
     last_job_scrape_at: Optional[datetime] = None
+    scrape_job_id: Optional[str] = None  # ID of queued scrape job (if any)
+    scrape_started_at: Optional[datetime] = None  # When current scrape started (for lock timeout)
+    job_scrape_error: Optional[str] = None  # Error message from last failed scrape
 
     # Apollo.io enrichment fields
     apollo_organization_id: Optional[str] = None

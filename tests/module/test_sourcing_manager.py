@@ -118,7 +118,7 @@ class TestSourcingManagerProcessDiscoveredCompanies:
              patch("melting.connectors.apollo_client.apollo_client.search_organizations", new_callable=AsyncMock) as mock_search, \
              patch("melting.core.dao.companies_dao.companies_dao.create", new_callable=AsyncMock) as mock_create, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock) as mock_intel, \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock):
 
             mock_get.return_value = None
@@ -141,7 +141,7 @@ class TestSourcingManagerProcessDiscoveredCompanies:
 
         with patch("melting.core.dao.companies_dao.companies_dao.get_by_domain", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock), \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock):
 
             mock_get.return_value = mock_company
@@ -162,7 +162,7 @@ class TestSourcingManagerProcessDiscoveredCompanies:
 
         with patch("melting.core.dao.companies_dao.companies_dao.get_by_domain", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock), \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock):
 
             mock_get.return_value = mock_company
@@ -184,7 +184,7 @@ class TestSourcingManagerProcessDiscoveredCompanies:
 
         with patch("melting.core.dao.companies_dao.companies_dao.get_by_domain", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock), \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock):
 
             # First company errors, second succeeds
@@ -207,7 +207,7 @@ class TestSourcingManagerProcessDiscoveredCompanies:
 
         with patch("melting.core.dao.companies_dao.companies_dao.get_by_domain", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock) as mock_intel, \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock):
 
             mock_get.return_value = mock_company
@@ -229,7 +229,7 @@ class TestSourcingManagerProcessDiscoveredCompanies:
 
         with patch("melting.core.dao.companies_dao.companies_dao.get_by_domain", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.company.company_manager.company_manager.get_intel", new_callable=AsyncMock), \
-             patch("melting.core.company.company_manager.company_manager.get_jobs", new_callable=AsyncMock) as mock_jobs, \
+             patch("melting.core.company.company_manager.company_manager.find_jobs", new_callable=AsyncMock) as mock_jobs, \
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock) as mock_report:
 
             mock_get.return_value = mock_company

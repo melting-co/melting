@@ -34,8 +34,8 @@ export function ContextSidebar({
 
   // Determine button text based on state
   const getJobsButtonText = () => {
-    if (jobsStatus === 'loading') return 'Finding...';
-    if (company.job_scrape_status === 'queued') return 'Queued...';
+    if (jobsStatus === 'loading') return 'Scraping...';
+    if (company.job_scrape_status === 'queued') return 'Scraping...';
     if (company.job_scrape_status === 'processing') return 'Scraping...';
     return 'Find Jobs';
   };

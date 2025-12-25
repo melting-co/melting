@@ -12,8 +12,8 @@ from typing import Optional
 from core.logging import logger
 
 
-# Maximum concurrent browser instances (e2-medium has 4GB RAM, each browser ~500MB)
-MAX_CONCURRENT_BROWSERS = 2
+# Maximum concurrent browser instances (e2-standard-4 has 16GB RAM, each browser ~500MB)
+MAX_CONCURRENT_BROWSERS = 4
 
 # Global semaphore to limit browser instances
 _browser_semaphore: Optional[asyncio.Semaphore] = None

@@ -9,7 +9,6 @@ Tests:
 """
 
 import asyncio
-from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -17,12 +16,6 @@ import httpx
 
 from core.background_worker import BackgroundWorker
 from core.job_queue import JobQueue, JobStatus
-
-
-@asynccontextmanager
-async def mock_browser_slot():
-    """Mock async context manager for acquire_browser_slot."""
-    yield
 
 
 class TestBackgroundWorkerProcessJob:
@@ -49,23 +42,20 @@ class TestBackgroundWorkerProcessJob:
         # Create worker and mock dependencies
         worker = BackgroundWorker()
 
-        # Mock the scraper result
-        mock_scrape_result = MagicMock()
-        mock_scrape_result.jobs = [MagicMock(model_dump=lambda: {"title": "Engineer"})]
-        mock_scrape_result.ats_type = "greenhouse"
-        mock_scrape_result.career_page_url = "https://stripe.com/jobs"
+        # Mock fetch_jobs result (now used by background_worker)
+        mock_fetch_result = {
+            "jobs": [{"title": "Engineer"}],
+            "source": "greenhouse_api",
+            "career_page_url": "https://stripe.com/jobs",
+        }
 
         with patch("core.background_worker.job_queue", job_queue_db):
             with patch(
-                "core.background_worker.acquire_browser_slot",
-                mock_browser_slot,
+                "core.background_worker.fetch_jobs",
+                new_callable=AsyncMock,
+                return_value=mock_fetch_result,
             ):
-                with patch(
-                    "scrapers.career_page.scraper.career_page_scraper.scrape_company",
-                    new_callable=AsyncMock,
-                    return_value=mock_scrape_result,
-                ):
-                    with patch("httpx.AsyncClient") as mock_client_class:
+                with patch("httpx.AsyncClient") as mock_client_class:
                         # Mock successful webhook response
                         mock_response = MagicMock()
                         mock_response.raise_for_status = MagicMock()
@@ -95,32 +85,28 @@ class TestBackgroundWorkerProcessJob:
         job = await job_queue_db.get_next_pending()
 
         worker = BackgroundWorker()
-        # Set very short timeout for testing
-        worker.JOB_TIMEOUT = 0.01
+        # Set very short timeout for testing (override the career job timeout)
+        worker.JOB_TIMEOUTS["career"] = 0.01
 
-        async def slow_scrape(*args, **kwargs):
+        async def slow_fetch(*args, **kwargs):
             await asyncio.sleep(1)
-            return MagicMock()
+            return {"jobs": [], "source": "playwright", "career_page_url": None}
 
         with patch("core.background_worker.job_queue", job_queue_db):
             with patch(
-                "core.background_worker.acquire_browser_slot",
-                mock_browser_slot,
+                "core.background_worker.fetch_jobs",
+                side_effect=slow_fetch,
             ):
-                with patch(
-                    "scrapers.career_page.scraper.career_page_scraper.scrape_company",
-                    side_effect=slow_scrape,
-                ):
-                    with patch("httpx.AsyncClient") as mock_client_class:
-                        mock_response = MagicMock()
-                        mock_response.raise_for_status = MagicMock()
-                        mock_client = AsyncMock()
-                        mock_client.post = AsyncMock(return_value=mock_response)
-                        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-                        mock_client.__aexit__ = AsyncMock()
-                        mock_client_class.return_value = mock_client
+                with patch("httpx.AsyncClient") as mock_client_class:
+                    mock_response = MagicMock()
+                    mock_response.raise_for_status = MagicMock()
+                    mock_client = AsyncMock()
+                    mock_client.post = AsyncMock(return_value=mock_response)
+                    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+                    mock_client.__aexit__ = AsyncMock()
+                    mock_client_class.return_value = mock_client
 
-                        await worker._process_job(job)
+                    await worker._process_job(job)
 
         updated_job = await job_queue_db.get_job(job_id)
         assert updated_job["status"] == JobStatus.FAILED.value
@@ -282,7 +268,7 @@ class TestWebhookPayload:
                     job,
                     {
                         "jobs": [{"title": "Engineer"}],
-                        "ats_type": "greenhouse",
+                        "source": "greenhouse_api",
                         "career_page_url": "https://stripe.com/jobs",
                     },
                     success=True,
@@ -291,7 +277,7 @@ class TestWebhookPayload:
         assert captured_payload["status"] == "completed"
         assert captured_payload["company_id"] == "company-123"
         assert captured_payload["jobs"] == [{"title": "Engineer"}]
-        assert captured_payload["ats_type"] == "greenhouse"
+        assert captured_payload["ats_type"] == "greenhouse_api"
         assert captured_payload["career_page_url"] == "https://stripe.com/jobs"
 
     @pytest.mark.asyncio

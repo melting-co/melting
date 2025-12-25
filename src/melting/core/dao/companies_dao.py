@@ -117,7 +117,10 @@ class CompaniesDAO(BaseDAO):
                     logo_url = COALESCE($18, logo_url),
                     job_scrape_status = COALESCE($19, job_scrape_status),
                     job_scrape_attempts = COALESCE($20, job_scrape_attempts),
-                    last_job_scrape_at = COALESCE($21, last_job_scrape_at)
+                    last_job_scrape_at = COALESCE($21, last_job_scrape_at),
+                    scrape_job_id = CASE WHEN $22 THEN $23 ELSE scrape_job_id END,
+                    scrape_started_at = CASE WHEN $24 THEN $25 ELSE scrape_started_at END,
+                    job_scrape_error = COALESCE($26, job_scrape_error)
                 WHERE id = $1
                 RETURNING *
                 """,
@@ -141,7 +144,12 @@ class CompaniesDAO(BaseDAO):
                 data.get("logo_url"),
                 data.get("job_scrape_status"),
                 data.get("job_scrape_attempts"),
-                data.get("last_job_scrape_at")
+                data.get("last_job_scrape_at"),
+                "scrape_job_id" in data,  # $22: flag to update
+                data.get("scrape_job_id"),  # $23: value (can be None)
+                "scrape_started_at" in data,  # $24: flag to update
+                data.get("scrape_started_at"),  # $25: value (can be None)
+                data.get("job_scrape_error"),
             )
             return Company(**dict(row)) if row else None
 
@@ -331,6 +339,100 @@ class CompaniesDAO(BaseDAO):
             return row["job_scrape_attempts"] if row else 0
 
         return await self._execute_query(query, "Failed to increment job scrape attempts")
+
+    async def try_acquire_scrape_lock(
+        self,
+        company_id: str,
+        job_id: str,
+        lock_timeout_minutes: int = 10
+    ) -> tuple[bool, Optional[str]]:
+        """
+        Atomically check and acquire scrape lock.
+
+        Uses SELECT FOR UPDATE to prevent race conditions when multiple
+        users request jobs for the same company simultaneously.
+
+        Args:
+            company_id: Company UUID
+            job_id: Unique job ID to store as the lock holder
+            lock_timeout_minutes: How long before a lock is considered stale
+
+        Returns:
+            (acquired: bool, existing_job_id: Optional[str])
+            - (True, None) if lock acquired successfully
+            - (False, "existing-job-id") if already locked by another request
+            - (False, None) if stale lock was cleared (caller should retry)
+        """
+        from datetime import datetime, timedelta, timezone
+
+        async def txn(conn):
+            # SELECT FOR UPDATE to lock the row
+            row = await conn.fetchrow(
+                """
+                SELECT scrape_job_id, scrape_started_at
+                FROM companies
+                WHERE id = $1
+                FOR UPDATE
+                """,
+                company_id
+            )
+
+            if not row:
+                from melting.core.exceptions import ResourceNotFoundException
+                raise ResourceNotFoundException(f"Company {company_id} not found")
+
+            if row["scrape_job_id"]:
+                # Check if lock is stale
+                if row["scrape_started_at"]:
+                    age = datetime.now(timezone.utc) - row["scrape_started_at"].replace(tzinfo=timezone.utc)
+                    if age > timedelta(minutes=lock_timeout_minutes):
+                        # Clear stale lock
+                        await conn.execute(
+                            """
+                            UPDATE companies
+                            SET scrape_job_id = NULL, scrape_started_at = NULL
+                            WHERE id = $1
+                            """,
+                            company_id
+                        )
+                        return (False, None)  # Cleared stale lock, caller should retry
+
+                # Lock is active
+                return (False, row["scrape_job_id"])
+
+            # Acquire lock
+            await conn.execute(
+                """
+                UPDATE companies
+                SET scrape_job_id = $1, scrape_started_at = $2
+                WHERE id = $3
+                """,
+                job_id, datetime.now(timezone.utc), company_id
+            )
+            return (True, None)
+
+        return await self._execute_in_transaction(
+            txn,
+            f"Failed to acquire scrape lock for {company_id}"
+        )
+
+    async def clear_scrape_lock(self, company_id: str) -> None:
+        """Clear scrape lock and update last_scraped_at timestamp."""
+        from datetime import datetime, timezone
+
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE companies
+                SET scrape_job_id = NULL,
+                    scrape_started_at = NULL,
+                    last_scraped_at = $1
+                WHERE id = $2
+                """,
+                datetime.now(timezone.utc), company_id
+            )
+
+        await self._execute_query(query, f"Failed to clear scrape lock for {company_id}")
 
     # ============================================
     # USER-COMPANY TRACKING METHODS

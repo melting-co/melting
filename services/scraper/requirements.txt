@@ -21,3 +21,6 @@ pydantic-settings==2.7.0
 
 # Async SQLite for job queue
 aiosqlite==0.20.0
+
+# System monitoring
+psutil==6.1.1

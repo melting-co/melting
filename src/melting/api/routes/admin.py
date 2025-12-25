@@ -227,5 +227,3 @@ async def get_usage_by_user(
         "status": "success",
         "data": usage_by_user
     }
-
-

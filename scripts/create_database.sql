@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.28.0
--- Last Updated: 2025-12-21
+-- Schema Version: v0.29.0
+-- Last Updated: 2024-12-24
 --
 -- Version History:
+-- v0.29.0 - Add partial index for scrape lock lookups
 -- v0.28.0 - Add scrape_job_id, job_scrape_error columns for async career scraping
 -- v0.27.0 - Backfill sources field in daily_intelligence_reports companies JSONB
 -- v0.26.0 - Add password reset token columns to users table
@@ -349,6 +350,7 @@ CREATE INDEX idx_companies_job_board_urls_gin ON companies USING GIN (job_board_
 CREATE INDEX idx_companies_apollo_org_id ON companies(apollo_organization_id);
 CREATE INDEX idx_companies_enriched_at ON companies(enriched_at);
 CREATE INDEX idx_companies_job_scrape_status ON companies(job_scrape_status);
+CREATE INDEX idx_companies_scrape_lock ON companies(scrape_started_at) WHERE scrape_job_id IS NOT NULL;
 
 -- Indexes for jobs
 CREATE INDEX idx_jobs_company_id ON jobs(company_id);

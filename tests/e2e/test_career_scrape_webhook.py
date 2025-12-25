@@ -92,7 +92,7 @@ class TestSuccessfulScrapeWebhook:
                         "location": "San Francisco",
                     }
                 ],
-                "ats_type": "greenhouse",
+                "source": "greenhouse_api",
                 "career_page_url": "https://example.com/careers",
             },
             headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
@@ -120,7 +120,7 @@ class TestSuccessfulScrapeWebhook:
                         "location": "Remote",
                     }
                 ],
-                "ats_type": "lever",
+                "source": "lever_api",
                 "career_page_url": "https://example.com/careers",
             },
             headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
@@ -150,7 +150,7 @@ class TestSuccessfulScrapeWebhook:
                 "company_id": company_id,
                 "status": "completed",
                 "jobs": [],
-                "ats_type": None,
+                "source": None,
                 "career_page_url": None,
             },
             headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},

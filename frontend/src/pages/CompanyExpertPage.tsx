@@ -39,6 +39,44 @@ export function CompanyExpertPage({ companyId, highlightContactId, onBack }: Com
   const [jobsStatus, setJobsStatus] = useState<MeltingStatus>('idle');
   const [contactsStatus, setContactsStatus] = useState<MeltingStatus>('idle');
 
+  // Subscribe to SSE for job scrape events
+  const subscribeToJobEvents = () => {
+    // EventSource automatically includes cookies for same-origin requests
+    const eventSource = new EventSource(API_ENDPOINTS.COMPANIES.JOB_EVENTS(companyId));
+
+    // Use addEventListener for named events (event: job_scrape)
+    eventSource.addEventListener('job_scrape', (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.status === 'success') {
+          setJobsStatus('success');
+          toast({
+            title: `Found ${data.job_count} jobs`,
+            variant: 'default',
+          });
+          refetch();
+          setTimeout(() => setJobsStatus('idle'), 2000);
+        } else if (data.status === 'failed') {
+          setJobsStatus('error');
+          toast({
+            title: 'Error',
+            description: data.error || 'Failed to find jobs',
+            variant: 'error',
+          });
+          setTimeout(() => setJobsStatus('idle'), 2000);
+        }
+        eventSource.close();
+      } catch {
+        // Ignore parse errors
+      }
+    });
+
+    eventSource.onerror = () => {
+      eventSource.close();
+      // Don't show error - could just be connection timeout
+    };
+  };
+
   // Find jobs - calls the smart endpoint that auto-discovers job boards
   const handleFindJobs = async () => {
     setJobsStatus('loading');
@@ -52,13 +90,26 @@ export function CompanyExpertPage({ companyId, highlightContactId, onBack }: Com
       }
 
       const data = await response.json();
-      setJobsStatus('success');
-      toast({
-        title: data.message || 'Jobs found',
-        variant: 'default',
-      });
-      refetch(); // Refresh the jobs list
-      setTimeout(() => setJobsStatus('idle'), 2000);
+
+      // Check if scrape was queued (async) vs completed immediately (cache hit)
+      if (data.data?.source === 'queued_for_career_scrape' || data.data?.source === 'in_progress') {
+        // Subscribe to SSE for completion event
+        subscribeToJobEvents();
+        toast({
+          title: 'Finding jobs...',
+          description: 'This may take a minute',
+          variant: 'default',
+        });
+      } else {
+        // Completed immediately (cache hit or sync scrape)
+        setJobsStatus('success');
+        toast({
+          title: data.message || 'Jobs found',
+          variant: 'default',
+        });
+        refetch();
+        setTimeout(() => setJobsStatus('idle'), 2000);
+      }
     } catch (err) {
       setJobsStatus('error');
       const message = err instanceof Error ? err.message : 'Failed to find jobs';
