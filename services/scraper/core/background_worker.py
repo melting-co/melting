@@ -18,6 +18,7 @@ from core.config import config
 from core.job_queue import job_queue, JobStatus
 from core.jobs import fetch_jobs
 from core.logging import logger
+from models import WEBHOOK_API_VERSION
 
 
 def _sign_payload(payload: dict, secret: str) -> str:
@@ -139,6 +140,7 @@ class BackgroundWorker:
         # Always include all fields for consistent HMAC signature verification
         # Fields must match the Pydantic model on the receiving end
         payload = {
+            "webhook_api_version": WEBHOOK_API_VERSION,
             "job_id": job_id,
             "company_id": company_id,
             "status": "completed" if success else "failed",

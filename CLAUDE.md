@@ -614,7 +614,7 @@ services/                      # Standalone microservices (run on GCE VMs)
     │   ├── lever_client.py       # Lever API + redirect detection
     │   └── ashby_client.py       # Ashby API + redirect detection
     ├── core/
-    │   ├── browser_manager.py    # Playwright browser pool (4 concurrent)
+    │   └── ...                    # Queue, worker, config, health, logging
     │   ├── job_queue.py          # SQLite job queue with WAL mode
     │   ├── background_worker.py  # Async worker for queued jobs
     │   ├── health.py             # System health monitoring

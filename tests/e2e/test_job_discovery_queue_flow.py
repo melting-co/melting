@@ -10,6 +10,9 @@ which is complex. These tests focus on the webhook handler which is the critical
 integration point.
 """
 
+import hashlib
+import hmac
+import json
 import os
 
 import pytest
@@ -19,6 +22,21 @@ from .test_helpers import unique_name, unique_url
 
 # Webhook secret for tests (matches conftest.py default)
 TEST_WEBHOOK_SECRET = os.getenv("SCRAPER_WEBHOOK_SECRET", "dev-webhook-secret")
+
+
+def sign_webhook_payload(payload: dict, secret: str = TEST_WEBHOOK_SECRET) -> str:
+    """Generate HMAC-SHA256 signature for webhook payload."""
+    payload_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    signature = hmac.new(secret.encode(), payload_bytes, hashlib.sha256).hexdigest()
+    return f"sha256={signature}"
+
+
+def webhook_headers(payload: dict, secret: str = TEST_WEBHOOK_SECRET) -> dict:
+    """Generate headers for webhook request with auth and signature."""
+    return {
+        "Authorization": f"Bearer {secret}",
+        "X-Webhook-Signature": sign_webhook_payload(payload, secret),
+    }
 
 
 class TestWebhookCreatesJobs:
@@ -40,29 +58,32 @@ class TestWebhookCreatesJobs:
         job_url_2 = unique_url("webhookjobsco.com", "/jobs/pm-1")
 
         # Simulate webhook from microservice
+        payload = {
+            "webhook_api_version": "1.0",
+            "job_id": f"webhook-job-{unique_name('id')}",
+            "company_id": company_id,
+            "status": "completed",
+            "jobs": [
+                {
+                    "title": "Senior Engineer",
+                    "application_url": job_url_1,
+                    "location": "Remote",
+                    "department": "Engineering",
+                },
+                {
+                    "title": "Product Manager",
+                    "application_url": job_url_2,
+                    "location": "San Francisco",
+                },
+            ],
+            "ats_type": "greenhouse_api",
+            "career_page_url": "https://webhookjobsco.com/careers",
+            "error": None,
+        }
         webhook_response = await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": f"webhook-job-{unique_name('id')}",
-                "company_id": company_id,
-                "status": "completed",
-                "jobs": [
-                    {
-                        "title": "Senior Engineer",
-                        "application_url": job_url_1,
-                        "location": "Remote",
-                        "department": "Engineering",
-                    },
-                    {
-                        "title": "Product Manager",
-                        "application_url": job_url_2,
-                        "location": "San Francisco",
-                    },
-                ],
-                "source": "greenhouse_api",
-                "career_page_url": "https://webhookjobsco.com/careers",
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload,
+            headers=webhook_headers(payload),
         )
 
         assert webhook_response.status_code == 200
@@ -92,22 +113,25 @@ class TestWebhookCreatesJobs:
         company_id = company["id"]
 
         # Simulate successful webhook with jobs
+        payload = {
+            "webhook_api_version": "1.0",
+            "job_id": f"status-job-{unique_name('id')}",
+            "company_id": company_id,
+            "status": "completed",
+            "jobs": [
+                {
+                    "title": "Test Job",
+                    "application_url": unique_url("statuscompleteco.com", "/jobs/1"),
+                }
+            ],
+            "ats_type": "lever_api",
+            "career_page_url": "https://statuscompleteco.com/careers",
+            "error": None,
+        }
         await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": f"status-job-{unique_name('id')}",
-                "company_id": company_id,
-                "status": "completed",
-                "jobs": [
-                    {
-                        "title": "Test Job",
-                        "application_url": unique_url("statuscompleteco.com", "/jobs/1"),
-                    }
-                ],
-                "source": "lever_api",
-                "career_page_url": "https://statuscompleteco.com/careers",
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload,
+            headers=webhook_headers(payload),
         )
 
         # Verify company status was updated
@@ -133,17 +157,20 @@ class TestWebhookCreatesJobs:
 
         career_url = "https://careersurlco.com/careers"
 
+        payload = {
+            "webhook_api_version": "1.0",
+            "job_id": f"career-url-job-{unique_name('id')}",
+            "company_id": company_id,
+            "status": "completed",
+            "jobs": [],
+            "ats_type": None,  # No ATS, custom career page - URL stored as career_page_url
+            "career_page_url": career_url,
+            "error": None,
+        }
         await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": f"career-url-job-{unique_name('id')}",
-                "company_id": company_id,
-                "status": "completed",
-                "jobs": [],
-                "source": "playwright",
-                "career_page_url": career_url,
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload,
+            headers=webhook_headers(payload),
         )
 
         company_response = await test_runner.authenticated_client.get(
@@ -168,15 +195,20 @@ class TestWebhookHandlesFailure:
         )
         company_id = company["id"]
 
+        payload = {
+            "webhook_api_version": "1.0",
+            "job_id": f"failed-job-{unique_name('id')}",
+            "company_id": company_id,
+            "status": "failed",
+            "jobs": [],
+            "ats_type": None,
+            "career_page_url": None,
+            "error": "Connection timeout after 30 seconds",
+        }
         await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": f"failed-job-{unique_name('id')}",
-                "company_id": company_id,
-                "status": "failed",
-                "error": "Connection timeout after 30 seconds",
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload,
+            headers=webhook_headers(payload),
         )
 
         company_response = await test_runner.authenticated_client.get(
@@ -199,15 +231,20 @@ class TestWebhookHandlesFailure:
 
         error_msg = "Browser crashed during scrape"
 
+        payload = {
+            "webhook_api_version": "1.0",
+            "job_id": f"error-job-{unique_name('id')}",
+            "company_id": company_id,
+            "status": "failed",
+            "jobs": [],
+            "ats_type": None,
+            "career_page_url": None,
+            "error": error_msg,
+        }
         await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": f"error-job-{unique_name('id')}",
-                "company_id": company_id,
-                "status": "failed",
-                "error": error_msg,
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload,
+            headers=webhook_headers(payload),
         )
 
         company_response = await test_runner.authenticated_client.get(
@@ -235,41 +272,47 @@ class TestWebhookJobDeduplication:
         job_url = unique_url("dedupeco.com", "/jobs/unique-job")
 
         # First webhook
+        payload1 = {
+            "webhook_api_version": "1.0",
+            "job_id": f"dedupe-job-1-{unique_name('id')}",
+            "company_id": company_id,
+            "status": "completed",
+            "jobs": [
+                {
+                    "title": "Engineer v1",
+                    "application_url": job_url,
+                }
+            ],
+            "ats_type": "ashby_api",
+            "career_page_url": None,
+            "error": None,
+        }
         await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": f"dedupe-job-1-{unique_name('id')}",
-                "company_id": company_id,
-                "status": "completed",
-                "jobs": [
-                    {
-                        "title": "Engineer v1",
-                        "application_url": job_url,
-                    }
-                ],
-                "source": "ashby_api",
-                "career_page_url": None,
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload1,
+            headers=webhook_headers(payload1),
         )
 
         # Second webhook with same URL (should update, not duplicate)
+        payload2 = {
+            "webhook_api_version": "1.0",
+            "job_id": f"dedupe-job-2-{unique_name('id')}",
+            "company_id": company_id,
+            "status": "completed",
+            "jobs": [
+                {
+                    "title": "Engineer v2",  # Updated title
+                    "application_url": job_url,
+                }
+            ],
+            "ats_type": "ashby_api",
+            "career_page_url": None,
+            "error": None,
+        }
         await http_client.post(
             "/api/webhooks/scraper/job-complete",
-            json={
-                "job_id": f"dedupe-job-2-{unique_name('id')}",
-                "company_id": company_id,
-                "status": "completed",
-                "jobs": [
-                    {
-                        "title": "Engineer v2",  # Updated title
-                        "application_url": job_url,
-                    }
-                ],
-                "source": "ashby_api",
-                "career_page_url": None,
-            },
-            headers={"Authorization": f"Bearer {TEST_WEBHOOK_SECRET}"},
+            json=payload2,
+            headers=webhook_headers(payload2),
         )
 
         # Should only have one job with that URL

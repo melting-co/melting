@@ -7,7 +7,7 @@ Used by /health/detailed endpoint for monitoring dashboards.
 
 import psutil
 
-from core.browser_manager import get_browser_status
+from scrapers.infrastructure import browser_pool
 
 
 def get_system_health() -> dict:
@@ -27,7 +27,7 @@ def get_system_health() -> dict:
         "memory_percent": round(memory.percent, 1),
         "memory_available_gb": round(memory.available / (1024**3), 2),
         "cpu_percent": round(psutil.cpu_percent(), 1),
-        "browser_slots": get_browser_status(),
+        "browser_slots": browser_pool.get_status(),
     }
 
 

@@ -7,7 +7,7 @@ Public endpoints for monitoring service health.
 from fastapi import APIRouter, HTTPException
 from playwright.async_api import async_playwright
 
-from core.browser_manager import acquire_browser_slot, get_browser_status
+from scrapers.infrastructure import browser_pool
 from core.health import get_system_health, is_healthy
 from core.job_queue import job_queue
 from core.logging import logger
@@ -30,7 +30,7 @@ async def health_status():
     """
     return {
         "status": "ok",
-        "browser_concurrency": get_browser_status()
+        "browser_concurrency": browser_pool.get_status()
     }
 
 
@@ -42,7 +42,7 @@ async def health_browser():
     This is slower (~2-3 seconds) but proves Playwright works.
     Respects browser concurrency limits.
     """
-    async with acquire_browser_slot():
+    async with browser_pool.acquire():
         try:
             async with async_playwright() as p:
                 browser = await p.chromium.launch(

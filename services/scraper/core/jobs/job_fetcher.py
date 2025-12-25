@@ -11,13 +11,11 @@ This keeps the background_worker focused on queue management and webhook deliver
 import re
 from typing import List, Optional, Tuple
 
-from connectors.ashby_client import ashby_client
-from connectors.greenhouse_client import greenhouse_client
-from connectors.lever_client import lever_client
-from core.browser_manager import acquire_browser_slot
 from core.logging import logger
+from scrapers.infrastructure import browser_pool
 
-from .job_board_router import build_job_board_url, detect_job_board
+from .ats_clients import ats_registry
+from .job_board_router import detect_job_board
 
 
 def _generate_company_slugs(company_name: str, domain: Optional[str] = None) -> List[str]:
@@ -76,50 +74,18 @@ async def _discover_via_api(
     """
     Discover ATS by trying API endpoints directly.
 
-    Tries each ATS API with generated slugs. Returns on first success with jobs.
+    Uses the ATS registry to try all registered ATS clients with generated slugs.
+    Returns on first success with jobs.
 
     Args:
         company_name: Company name for slug generation
         domain: Optional company domain for slug generation
+
+    Returns:
+        Tuple of (ats_type, career_url, normalized_jobs) or None if not found
     """
     slugs = _generate_company_slugs(company_name, domain)
-    logger.info(f"API discovery for {company_name} with slugs: {slugs}")
-
-    # Try each slug against each ATS API
-    # Order: Ashby > Lever > Greenhouse (arbitrary, could be optimized)
-    for slug in slugs:
-        # Try Ashby
-        ashby_url = build_job_board_url("ashby", slug)
-        try:
-            result = await ashby_client.fetch_jobs(ashby_url)
-            if result["total_jobs"] > 0:
-                logger.info(f"API discovery found Ashby for {company_name}: {ashby_url} ({result['total_jobs']} jobs)")
-                return ("ashby", ashby_url, result["jobs"])
-        except Exception as e:
-            logger.debug(f"Ashby API failed for {slug}: {e}")
-
-        # Try Lever
-        lever_url = build_job_board_url("lever", slug)
-        try:
-            result = await lever_client.fetch_jobs(lever_url)
-            if result["total_jobs"] > 0:
-                logger.info(f"API discovery found Lever for {company_name}: {lever_url} ({result['total_jobs']} jobs)")
-                return ("lever", lever_url, result["jobs"])
-        except Exception as e:
-            logger.debug(f"Lever API failed for {slug}: {e}")
-
-        # Try Greenhouse
-        greenhouse_url = build_job_board_url("greenhouse", slug)
-        try:
-            result = await greenhouse_client.fetch_all_jobs(greenhouse_url)
-            if result["total_jobs"] > 0:
-                logger.info(f"API discovery found Greenhouse for {company_name}: {greenhouse_url} ({result['total_jobs']} jobs)")
-                return ("greenhouse", greenhouse_url, result["jobs"])
-        except Exception as e:
-            logger.debug(f"Greenhouse API failed for {slug}: {e}")
-
-    logger.info(f"API discovery found no ATS for {company_name}")
-    return None
+    return await ats_registry.discover_jobs(slugs, domain)
 
 
 async def fetch_jobs(payload: dict) -> dict:
@@ -162,16 +128,8 @@ async def fetch_jobs(payload: dict) -> dict:
         discovered = await _discover_via_api(company_name, domain)
 
         if discovered:
-            ats_type, career_url, jobs = discovered
-            # Normalize jobs and return - we already have the data!
-            if ats_type == "ashby":
-                job_board, slug = detect_job_board(career_url)
-                normalized_jobs = _normalize_ashby_jobs(jobs, slug)
-            elif ats_type == "lever":
-                normalized_jobs = _normalize_lever_jobs(jobs)
-            elif ats_type == "greenhouse":
-                normalized_jobs = _normalize_greenhouse_jobs(jobs)
-
+            ats_type, career_url, normalized_jobs = discovered
+            # Registry already normalized the jobs
             return {
                 "jobs": normalized_jobs,
                 "career_page_url": career_url,
@@ -208,38 +166,21 @@ async def _fetch_from_api(
         Standardized result dict with jobs list
     """
     try:
-        if job_board == "ashby":
-            url = build_job_board_url("ashby", slug)
-            result = await ashby_client.fetch_jobs(url)
+        result = await ats_registry.fetch_from_known_ats(job_board, slug)
 
-        elif job_board == "lever":
-            url = build_job_board_url("lever", slug)
-            result = await lever_client.fetch_jobs(url)
-
-        elif job_board == "greenhouse":
-            url = build_job_board_url("greenhouse", slug)
-            result = await greenhouse_client.fetch_all_jobs(url)
-
-        else:
+        if result is None:
             raise ValueError(f"Unknown job board: {job_board}")
+
+        url, jobs, redirected_to = result
 
         # Check if ATS redirected to a different domain (company doesn't use this ATS)
         # Fall back to browser scraping with the redirect URL
-        if result.get("redirected_to"):
-            redirect_url = result["redirected_to"]
+        if redirected_to:
             logger.info(
-                f"{job_board} URL redirected to {redirect_url} - "
+                f"{job_board} URL redirected to {redirected_to} - "
                 f"falling back to browser scraping"
             )
-            return await _scrape_with_browser(domain, company_name, redirect_url)
-
-        # Normalize jobs based on job board type
-        if job_board == "ashby":
-            jobs = _normalize_ashby_jobs(result["jobs"], slug)
-        elif job_board == "lever":
-            jobs = _normalize_lever_jobs(result["jobs"])
-        elif job_board == "greenhouse":
-            jobs = _normalize_greenhouse_jobs(result["jobs"])
+            return await _scrape_with_browser(domain, company_name, redirected_to)
 
         logger.info(f"Fetched {len(jobs)} jobs via {job_board} API")
 
@@ -267,12 +208,13 @@ async def _scrape_with_browser(
     """
     from scrapers.career_page.scraper import career_page_scraper
 
-    async with acquire_browser_slot():
+    async with browser_pool.acquire() as browser:
         logger.info(f"Using Playwright for {company_name}")
 
-        result = await career_page_scraper.scrape_company(
+        result = await career_page_scraper.scrape_with_browser(
             domain=domain,
             company_name=company_name,
+            browser=browser,
             career_page_url=career_page_url,
         )
 
@@ -281,56 +223,3 @@ async def _scrape_with_browser(
             "career_page_url": result.career_page_url,
             "source": "playwright",
         }
-
-
-def _normalize_ashby_jobs(jobs: list, slug: str) -> list:
-    """Normalize Ashby job format to standard format."""
-    normalized = []
-    for job in jobs:
-        location = job.get("location")
-        if isinstance(location, dict):
-            location = location.get("name")
-
-        normalized.append({
-            "title": job.get("title"),
-            "application_url": job.get("hostedUrl") or f"https://jobs.ashbyhq.com/{slug}/{job.get('id')}",
-            "location": location,
-            "department": job.get("department"),
-            "employment_type": job.get("employmentType"),
-            "remote_status": None,
-        })
-    return normalized
-
-
-def _normalize_lever_jobs(jobs: list) -> list:
-    """Normalize Lever job format to standard format."""
-    return [
-        {
-            "title": job.get("title"),
-            "application_url": job.get("absolute_url"),
-            "location": job.get("location"),
-            "department": job.get("department"),
-            "employment_type": job.get("employment_type"),
-            "remote_status": job.get("workplace_type"),
-        }
-        for job in jobs
-    ]
-
-
-def _normalize_greenhouse_jobs(jobs: list) -> list:
-    """Normalize Greenhouse job format to standard format."""
-    normalized = []
-    for job in jobs:
-        # Greenhouse API returns location as {"name": "Remote"}
-        location = job["location"]
-        location_name = location["name"] if location else None
-
-        normalized.append({
-            "title": job["title"],
-            "application_url": job["absolute_url"],
-            "location": location_name,
-            "department": None,  # Not in API response
-            "employment_type": None,
-            "remote_status": None,
-        })
-    return normalized

@@ -274,11 +274,13 @@ class TestWebhookPayload:
                     success=True,
                 )
 
+        assert captured_payload["webhook_api_version"] == "1.0"
         assert captured_payload["status"] == "completed"
         assert captured_payload["company_id"] == "company-123"
         assert captured_payload["jobs"] == [{"title": "Engineer"}]
         assert captured_payload["ats_type"] == "greenhouse_api"
         assert captured_payload["career_page_url"] == "https://stripe.com/jobs"
+        assert captured_payload["error"] is None
 
     @pytest.mark.asyncio
     async def test_failure_payload_includes_error(
@@ -317,7 +319,11 @@ class TestWebhookPayload:
                     success=False,
                 )
 
+        assert captured_payload["webhook_api_version"] == "1.0"
         assert captured_payload["status"] == "failed"
         assert captured_payload["company_id"] == "company-123"
         assert captured_payload["error"] == "Connection timeout"
-        assert "jobs" not in captured_payload
+        # For failures, jobs/ats_type/career_page_url are None (but present)
+        assert captured_payload["jobs"] is None
+        assert captured_payload["ats_type"] is None
+        assert captured_payload["career_page_url"] is None

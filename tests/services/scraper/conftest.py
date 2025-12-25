@@ -41,19 +41,19 @@ def scraper_test_env():
 
 
 @pytest.fixture(autouse=True)
-def reset_browser_manager_state():
-    """Reset browser manager global state before each test."""
-    from core import browser_manager
+def reset_browser_pool_state():
+    """Reset browser pool global state before each test."""
+    from scrapers.infrastructure import browser_pool
 
     # Reset global state
-    browser_manager._browser_semaphore = None
-    browser_manager._active_browsers = 0
-    browser_manager._queued_requests = 0
+    browser_pool._semaphore = None
+    browser_pool._active = 0
+    browser_pool._queued = 0
     yield
     # Clean up after test
-    browser_manager._browser_semaphore = None
-    browser_manager._active_browsers = 0
-    browser_manager._queued_requests = 0
+    browser_pool._semaphore = None
+    browser_pool._active = 0
+    browser_pool._queued = 0
 
 
 @pytest.fixture

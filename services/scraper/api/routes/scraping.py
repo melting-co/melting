@@ -8,7 +8,7 @@ Career scraping is handled via the job queue (/queue/career).
 from fastapi import APIRouter, HTTPException
 from playwright.async_api import async_playwright
 
-from core.browser_manager import acquire_browser_slot
+from scrapers.infrastructure import browser_pool
 from core.exceptions import ScraperException
 from core.logging import logger
 from models import GalleryScrapeRequest
@@ -39,7 +39,7 @@ async def scrape_gallery(request: GalleryScrapeRequest):
 
     logger.info(f"Scraping startups.gallery with cutoff: {request.cutoff_time}")
 
-    async with acquire_browser_slot():
+    async with browser_pool.acquire() as browser:
         try:
             items = await startups_gallery_scraper.scrape(request.cutoff_time)
 
@@ -73,7 +73,7 @@ async def test_browser():
     """
     logger.info("Testing browser launch and navigation...")
 
-    async with acquire_browser_slot():
+    async with browser_pool.acquire():
         try:
             async with async_playwright() as p:
                 browser = await p.chromium.launch(

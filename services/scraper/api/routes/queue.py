@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException
 
-from core.browser_manager import get_browser_status
+from scrapers.infrastructure import browser_pool
 from core.job_queue import job_queue
 from core.logging import logger
 from models import QueueCareerRequest, QueueCareerResponse
@@ -233,7 +233,7 @@ async def get_queue_stats():
         "status": "success",
         "data": {
             "queue_stats": stats,
-            "browser_concurrency": get_browser_status(),
+            "browser_concurrency": browser_pool.get_status(),
         }
     }
 

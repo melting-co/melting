@@ -41,7 +41,7 @@ A smart job discovery service with API-first routing. Uses ATS APIs (Greenhouse,
 #### Browser Concurrency
 
 The service limits concurrent browser instances to prevent OOM errors:
-- **Max concurrent browsers:** 4 (configurable in `core/browser_manager.py`)
+- **Max concurrent browsers:** 4 (configurable in `scrapers/infrastructure/browser_pool.py`)
 - Only used for custom career pages (ATS APIs don't need browsers)
 - Requests queue automatically when limit is reached
 - Monitor via `/health/status`:
@@ -260,7 +260,6 @@ services/scraper/
 │   ├── lever_client.py       # Lever API + redirect detection
 │   └── ashby_client.py       # Ashby API + redirect detection
 ├── core/
-│   ├── browser_manager.py  # Playwright browser pool (4 concurrent)
 │   ├── job_queue.py        # SQLite job queue with WAL mode
 │   ├── background_worker.py # Async worker for queued jobs
 │   ├── health.py           # System health monitoring
@@ -269,6 +268,9 @@ services/scraper/
 │       ├── job_fetcher.py    # Smart routing: API vs Playwright
 │       └── job_board_router.py  # Detects job board type from URL
 ├── scrapers/
+│   ├── infrastructure/
+│   │   ├── browser_pool.py   # Browser pool (semaphore + lifecycle)
+│   │   └── playwright_browser.py  # Low-level browser management
 │   ├── career_page/        # Playwright + LLM extraction
 │   └── startups_gallery/   # startups.gallery scraper
 ├── deploy.sh               # Deployment script

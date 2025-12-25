@@ -12,6 +12,15 @@ from pydantic import BaseModel
 
 
 # =============================================================================
+# Webhook API Version
+# =============================================================================
+
+# Increment minor version for backward-compatible changes (new optional fields)
+# Increment major version for breaking changes (removed fields, type changes)
+WEBHOOK_API_VERSION = "1.0"
+
+
+# =============================================================================
 # Scraping Request Models
 # =============================================================================
 
@@ -68,6 +77,7 @@ class QueueCareerResponse(BaseModel):
 
 class ScrapeJobWebhookPayload(BaseModel):
     """Payload sent to main app when scrape completes."""
+    webhook_api_version: str = WEBHOOK_API_VERSION
     job_id: str
     company_id: str
     status: Literal["completed", "failed"]

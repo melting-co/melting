@@ -54,7 +54,7 @@ class CareerPageScraper:
             CareerScrapeResult with jobs and metadata
         """
         async with PlaywrightBrowser(headless=True) as browser:
-            return await self._scrape_with_browser(domain, company_name, browser, career_page_url)
+            return await self.scrape_with_browser(domain, company_name, browser, career_page_url)
 
     async def scrape_batch(
         self,
@@ -77,7 +77,7 @@ class CareerPageScraper:
         async with PlaywrightBrowser(headless=True) as browser:
             for company in companies:
                 try:
-                    result = await self._scrape_with_browser(
+                    result = await self.scrape_with_browser(
                         domain=company['domain'],
                         company_name=company['name'],
                         browser=browser,
@@ -87,7 +87,7 @@ class CareerPageScraper:
                 except Exception as e:
                     yield (company, e)
 
-    async def _scrape_with_browser(
+    async def scrape_with_browser(
         self,
         domain: str,
         company_name: str,
@@ -95,7 +95,10 @@ class CareerPageScraper:
         career_page_url: Optional[str] = None,
     ) -> CareerScrapeResult:
         """
-        Core scraping logic with browser provided externally.
+        Scrape a company's career page using an externally managed browser.
+
+        Use this method when you have your own browser instance (e.g., from browser_pool).
+        For standalone scraping, use scrape_company() instead.
 
         Args:
             domain: Company domain (for homepage fallback)

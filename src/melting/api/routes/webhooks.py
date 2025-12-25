@@ -22,6 +22,7 @@ router = APIRouter(prefix="/api/webhooks", tags=["Webhooks"])
 
 class ScrapeJobWebhookPayload(BaseModel):
     """Payload sent by scraper service when job completes."""
+    webhook_api_version: str = "1.0"
     job_id: str
     company_id: str
     status: Literal["completed", "failed"]

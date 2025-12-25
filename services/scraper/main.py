@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from core.config import config
 from core.logging import logger
 from core.exceptions import ScraperException
-from core.browser_manager import MAX_CONCURRENT_BROWSERS
+from scrapers.infrastructure.browser_pool import MAX_CONCURRENT_BROWSERS
 from core.job_queue import job_queue
 from core.background_worker import background_worker
 
