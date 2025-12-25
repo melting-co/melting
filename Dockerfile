@@ -93,7 +93,7 @@ COPY --from=frontend-builder /app/frontend/build ./frontend/build
 RUN mkdir -p /app/logs
 
 # Copy entrypoint script for automatic migrations
-COPY devops/docker-entrypoint.sh /app/
+COPY docker-entrypoint.sh /app/
 RUN chmod +x /app/docker-entrypoint.sh
 
 # Create non-root user for security
