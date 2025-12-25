@@ -33,6 +33,7 @@ src/melting/
 │   ├── outreach/          # OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring
 │   ├── users/             # UserManager - user context, resume, Gmail, dashboard stats
 │   ├── admin/             # AdminManager - user management & platform usage stats
+│   ├── llm/               # LLM abstraction (LLMManager, providers, LangChain wrapper)
 │   ├── usage_tracking/    # API usage tracking (Apollo, Gmail, LLM)
 │   ├── dao/               # Data access objects (13 DAOs for all DB operations)
 │   ├── infrastructure/    # Technical plumbing (database, pool_manager, logging, rate_limiter)
@@ -80,6 +81,7 @@ services/                  # Standalone microservices (run on GCE VMs)
 |----------|---------|
 | `CLAUDE.md` | Architecture principles, coding standards, layer boundaries |
 | `guides/` | Implementation guides (DAO, API endpoints, agents, exceptions, testing) |
+| `src/melting/core/llm/README.md` | LLM abstraction layer documentation |
 | `src/melting/core/users/README.md` | Users domain documentation |
 | `docs/` | Feature docs (Apollo integration, scraping, CI pipeline, roadmap) |
 

@@ -521,6 +521,11 @@ src/melting/
 │   ├── security/              # Security utilities
 │   │   └── llm_sanitizer.py   # Prompt injection protection
 │   │
+│   ├── llm/                   # LLM abstraction layer
+│   │   ├── llm_manager.py         # Unified interface with quota, rate limiting, tracking
+│   │   ├── langchain_wrapper.py   # MeltingChatModel for LangGraph compatibility
+│   │   └── providers/             # Provider implementations (OpenAI, future: Anthropic)
+│   │
 │   ├── usage_tracking/        # API usage tracking & quotas
 │   │   ├── base_usage_tracker.py      # Base class with shared CRUD
 │   │   ├── apollo_usage_tracker.py    # Apollo (monthly quotas)
@@ -640,6 +645,11 @@ services/                      # Standalone microservices (run on GCE VMs)
   - `outreach/` = OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
 - **Agents**: LangChain agents in `agents/` with tools and conversation management
+- **LLM Abstraction**: All LLM calls go through `core/llm/`:
+  - `LLMManager` provides quota checking, rate limiting, usage tracking
+  - `MeltingChatModel` wraps LLMManager for LangGraph streaming compatibility
+  - `providers/` contains provider implementations (OpenAI, future: Anthropic)
+  - See `src/melting/core/llm/README.md` for full documentation
 - **External Clients**: API clients in `connectors/` (Apollo, Gmail, GCS, scraper)
 - **Scraper Microservice**: Job discovery runs on a separate GCE VM (`e2-standard-4`):
   - Main app calls `connectors/scraper_client.py` → queues job → webhook callback with results
