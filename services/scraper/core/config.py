@@ -1,34 +1,71 @@
 """
 Configuration for the scraper service.
 
-Loads settings from environment variables.
+Loads settings from environment variables, with GCP Secret Manager fallback in production.
 """
 
 import os
 
 
+def _get_secret(secret_name: str, required: bool = True) -> str:
+    """
+    Get secret from environment variable, or GCP Secret Manager in production.
+
+    In production on GCE, the VM's service account can access Secret Manager directly.
+
+    Args:
+        secret_name: Name of the secret (env var name and Secret Manager secret name)
+        required: If True, raises RuntimeError if secret not found in production
+
+    Returns:
+        Secret value
+
+    Raises:
+        RuntimeError: If required secret not found in production
+    """
+    # First check environment variable
+    value = os.getenv(secret_name)
+    if value:
+        return value
+
+    # In production, try GCP Secret Manager
+    environment = os.getenv("ENVIRONMENT", "development")
+    if environment == "production":
+        from google.cloud import secretmanager
+
+        client = secretmanager.SecretManagerServiceClient()
+        project_id = "melting-479219"
+        name = f"projects/{project_id}/secrets/{secret_name}/versions/latest"
+        response = client.access_secret_version(request={"name": name})
+        return response.payload.data.decode("UTF-8")
+
+    # In development, return empty string for optional secrets
+    if required:
+        raise RuntimeError(f"{secret_name} not found in environment (required in production)")
+
+    return ""
+
+
 class Config:
-    """Simple config from environment variables."""
+    """Simple config from environment variables with Secret Manager fallback."""
 
     def __init__(self):
         self.ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
         self.LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
-        # Auth
-        self.SCRAPER_AUTH_TOKEN = os.getenv("SCRAPER_AUTH_TOKEN", "dev-token")
-
-        # OpenAI (for LLM extraction)
-        self.OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+        # Auth - pull from Secret Manager in production
+        if self.ENVIRONMENT == "production":
+            self.SCRAPER_AUTH_TOKEN = _get_secret("SCRAPER_AUTH_TOKEN")
+            self.OPENAI_API_KEY = _get_secret("OPENAI_API_KEY")
+            self.WEBHOOK_SECRET = _get_secret("SCRAPER_WEBHOOK_SECRET")
+        else:
+            # Development defaults
+            self.SCRAPER_AUTH_TOKEN = os.getenv("SCRAPER_AUTH_TOKEN", "dev-token")
+            self.OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+            self.WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "dev-webhook-secret")
 
         # Server
         self.PORT = int(os.getenv("PORT", "8080"))
-
-        # Webhook secret for callback authentication
-        self.WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
-        if not self.WEBHOOK_SECRET and self.ENVIRONMENT not in ("development", "test"):
-            raise RuntimeError("WEBHOOK_SECRET environment variable is required in non-development environments")
-        if not self.WEBHOOK_SECRET:
-            self.WEBHOOK_SECRET = "dev-webhook-secret"
 
         # Job queue database path
         self.JOB_QUEUE_DB_PATH = os.getenv("JOB_QUEUE_DB_PATH", "/app/data/jobs.db")
