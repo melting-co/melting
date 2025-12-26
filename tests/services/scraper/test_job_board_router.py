@@ -110,6 +110,31 @@ class TestDetectJobBoard:
         assert job_board is None
         assert slug is None
 
+    # Dover URLs
+    def test_detect_dover_jobs_url(self):
+        """Standard Dover jobs URL is detected."""
+        job_board, slug = detect_job_board("https://app.dover.com/jobs/tinyfish")
+        assert job_board == "dover"
+        assert slug == "tinyfish"
+
+    def test_detect_dover_apply_url(self):
+        """Dover apply URL extracts slug correctly."""
+        job_board, slug = detect_job_board("https://app.dover.com/apply/tinyfish/abc123")
+        assert job_board == "dover"
+        assert slug == "tinyfish"
+
+    def test_detect_dover_without_path(self):
+        """Dover URL without path returns None."""
+        job_board, slug = detect_job_board("https://app.dover.com/")
+        assert job_board is None
+        assert slug is None
+
+    def test_detect_dover_root_only(self):
+        """Dover root URL without jobs/apply path returns None."""
+        job_board, slug = detect_job_board("https://app.dover.com/settings")
+        assert job_board is None
+        assert slug is None
+
     # Non-job-board URLs
     def test_custom_career_page_not_detected(self):
         """Custom career page is not detected as job board."""
@@ -178,6 +203,11 @@ class TestBuildJobBoardUrl:
         url = build_job_board_url("yc", "agave")
         assert url == "https://www.ycombinator.com/companies/agave/jobs"
 
+    def test_build_dover_url(self):
+        """Builds correct Dover URL."""
+        url = build_job_board_url("dover", "tinyfish")
+        assert url == "https://app.dover.com/jobs/tinyfish"
+
     def test_unknown_job_board_raises(self):
         """Unknown job board type raises ValueError."""
         with pytest.raises(ValueError, match="Unknown job board type"):
@@ -197,6 +227,9 @@ class TestRoundTrip:
         # YC URLs
         ("https://www.ycombinator.com/companies/agave/jobs", "https://www.ycombinator.com/companies/agave/jobs"),
         ("https://ycombinator.com/companies/kapa-ai/jobs", "https://www.ycombinator.com/companies/kapa-ai/jobs"),
+        # Dover URLs
+        ("https://app.dover.com/jobs/tinyfish", "https://app.dover.com/jobs/tinyfish"),
+        ("https://app.dover.com/apply/tinyfish/job123", "https://app.dover.com/jobs/tinyfish"),
     ])
     def test_detect_then_build_produces_canonical(self, original_url, expected_canonical):
         """Detecting then building produces canonical URL."""

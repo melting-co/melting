@@ -5,9 +5,10 @@ Adapters that wrap existing ATS connectors to implement the ATSClient interface.
 These allow the registry to work with existing client implementations.
 """
 
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from connectors.ashby_client import ashby_client
+from connectors.dover_client import dover_client
 from connectors.greenhouse_client import greenhouse_client
 from connectors.lever_client import lever_client
 from connectors.yc_client import yc_client
@@ -150,6 +151,65 @@ class YCATSClient(ATSClient):
         return normalized
 
 
+class DoverATSClient(ATSClient):
+    """Dover ATS client adapter."""
+
+    @property
+    def name(self) -> str:
+        return "dover"
+
+    def build_url(self, slug: str) -> str:
+        return f"https://app.dover.com/jobs/{slug}"
+
+    async def fetch_jobs(self, url: str) -> Dict:
+        return await dover_client.fetch_jobs(url)
+
+    def normalize_jobs(self, jobs: List[dict], slug: str) -> List[dict]:
+        """Normalize Dover job format to standard format."""
+        normalized = []
+        for job in jobs:
+            # Build location string from locations array
+            locations = job.get("locations", [])
+            location_str = self._format_locations(locations)
+
+            # Extract remote status from location_type
+            remote_status = self._get_remote_status(locations)
+
+            normalized.append({
+                "title": job["title"],
+                "application_url": f"https://app.dover.com/apply/{slug}/{job['id']}/",
+                "location": location_str,
+                "department": job.get("department"),  # Attached by _flatten_job_groups
+                "employment_type": None,
+                "remote_status": remote_status,
+            })
+        return normalized
+
+    def _format_locations(self, locations: List[dict]) -> Optional[str]:
+        """Format locations array into display string."""
+        # e.g., "Palo Alto, CA; Remote"
+        parts = []
+        for loc in locations:
+            name = loc.get("name", "")
+            loc_type = loc.get("location_type", "")
+            if loc_type == "REMOTE":
+                parts.append("Remote")
+            elif name:
+                parts.append(name)
+        return "; ".join(parts) if parts else None
+
+    def _get_remote_status(self, locations: List[dict]) -> Optional[str]:
+        """Extract remote status from locations."""
+        types = {loc.get("location_type") for loc in locations}
+        if "REMOTE" in types:
+            return "Remote"
+        if "HYBRID" in types:
+            return "Hybrid"
+        if "IN_OFFICE" in types:
+            return "On-site"
+        return None
+
+
 def create_default_registry():
     """
     Create and populate the default ATS registry.
@@ -164,6 +224,7 @@ def create_default_registry():
     registry.register(LeverATSClient())
     registry.register(GreenhouseATSClient())
     registry.register(YCATSClient())
+    registry.register(DoverATSClient())
     return registry
 
 

@@ -74,6 +74,14 @@ def detect_job_board(url: str) -> Tuple[Optional[str], Optional[str]]:
             return ("yc", path_parts[1])
         return (None, None)
 
+    # Dover: app.dover.com/jobs/{slug} or app.dover.com/apply/{slug}
+    if "dover.com" in host:
+        path_parts = path.split("/")
+        # Path format: jobs/{slug} or apply/{slug}
+        if len(path_parts) >= 2 and path_parts[0] in ("jobs", "apply"):
+            return ("dover", path_parts[1])
+        return (None, None)
+
     return (None, None)
 
 
@@ -99,5 +107,7 @@ def build_job_board_url(job_board: str, slug: str) -> str:
         return f"https://job-boards.greenhouse.io/{slug}"
     elif job_board == "yc":
         return f"https://www.ycombinator.com/companies/{slug}/jobs"
+    elif job_board == "dover":
+        return f"https://app.dover.com/jobs/{slug}"
     else:
         raise ValueError(f"Unknown job board type: {job_board}")

@@ -333,6 +333,232 @@ class TestYCClient:
         assert result["jobs"] == []
 
 
+class TestDoverClient:
+    """Test Dover REST API client."""
+
+    @pytest.mark.asyncio
+    async def test_fetches_jobs_from_api(self):
+        """Dover client fetches jobs from REST API with 2-step process."""
+        from connectors.dover_client import DoverClient
+
+        client = DoverClient()
+
+        # Mock company info response
+        company_response = MockResponse(
+            status_code=200,
+            json_data={
+                "id": "abc-123",
+                "slug": "tinyfish",
+                "primary_domain": "tinyfish.ai"
+            }
+        )
+
+        # Mock job groups response
+        jobs_response = MockResponse(
+            status_code=200,
+            json_data=[{
+                "name": "Engineering",
+                "jobs": [
+                    {
+                        "id": "job-1",
+                        "title": "Software Engineer",
+                        "locations": [{"location_type": "REMOTE", "name": "United States"}],
+                        "is_published": True
+                    },
+                    {
+                        "id": "job-2",
+                        "title": "Draft Job",
+                        "locations": [],
+                        "is_published": False  # Should be filtered out
+                    }
+                ]
+            }]
+        )
+
+        with patch.object(client, "_get_client") as mock_get_client:
+            mock_http_client = AsyncMock()
+            # Return different responses for different URLs
+            mock_http_client.get = AsyncMock(side_effect=[company_response, jobs_response])
+            mock_get_client.return_value = mock_http_client
+
+            result = await client.fetch_jobs("https://app.dover.com/jobs/tinyfish")
+
+        # Only published jobs returned
+        assert result["total_jobs"] == 1
+        assert len(result["jobs"]) == 1
+        assert result["jobs"][0]["title"] == "Software Engineer"
+        assert result["jobs"][0]["department"] == "Engineering"  # From group name
+        assert result["company_website"] == "tinyfish.ai"
+
+    @pytest.mark.asyncio
+    async def test_404_returns_empty(self):
+        """Dover 404 returns empty result, not error."""
+        from connectors.dover_client import DoverClient
+
+        client = DoverClient()
+
+        mock_response = MockResponse(status_code=404)
+        mock_response.raise_for_status = MagicMock(
+            side_effect=httpx.HTTPStatusError("404", request=MagicMock(), response=mock_response)
+        )
+
+        with patch.object(client, "_get_client") as mock_get_client:
+            mock_http_client = AsyncMock()
+            mock_http_client.get = AsyncMock(return_value=mock_response)
+            mock_get_client.return_value = mock_http_client
+
+            result = await client.fetch_jobs("https://app.dover.com/jobs/nonexistent")
+
+        assert result["total_jobs"] == 0
+        assert result["jobs"] == []
+
+    @pytest.mark.asyncio
+    async def test_filters_unpublished_jobs(self):
+        """Dover client filters out jobs where is_published is False."""
+        from connectors.dover_client import DoverClient
+
+        client = DoverClient()
+
+        company_response = MockResponse(
+            status_code=200,
+            json_data={"id": "abc-123", "slug": "test", "primary_domain": "test.com"}
+        )
+
+        jobs_response = MockResponse(
+            status_code=200,
+            json_data=[{
+                "name": "Engineering",
+                "jobs": [
+                    {"id": "1", "title": "Published", "locations": [], "is_published": True},
+                    {"id": "2", "title": "Draft", "locations": [], "is_published": False},
+                    {"id": "3", "title": "Also Published", "locations": [], "is_published": True},
+                ]
+            }]
+        )
+
+        with patch.object(client, "_get_client") as mock_get_client:
+            mock_http_client = AsyncMock()
+            mock_http_client.get = AsyncMock(side_effect=[company_response, jobs_response])
+            mock_get_client.return_value = mock_http_client
+
+            result = await client.fetch_jobs("https://app.dover.com/jobs/test")
+
+        assert result["total_jobs"] == 2
+        titles = [j["title"] for j in result["jobs"]]
+        assert "Published" in titles
+        assert "Also Published" in titles
+        assert "Draft" not in titles
+
+    @pytest.mark.asyncio
+    async def test_ungrouped_department_is_none(self):
+        """Jobs in 'Ungrouped' group have department=None."""
+        from connectors.dover_client import DoverClient
+
+        client = DoverClient()
+
+        company_response = MockResponse(
+            status_code=200,
+            json_data={"id": "abc-123", "slug": "test", "primary_domain": "test.com"}
+        )
+
+        jobs_response = MockResponse(
+            status_code=200,
+            json_data=[{
+                "name": "Ungrouped",
+                "jobs": [
+                    {"id": "1", "title": "Test Job", "locations": [], "is_published": True}
+                ]
+            }]
+        )
+
+        with patch.object(client, "_get_client") as mock_get_client:
+            mock_http_client = AsyncMock()
+            mock_http_client.get = AsyncMock(side_effect=[company_response, jobs_response])
+            mock_get_client.return_value = mock_http_client
+
+            result = await client.fetch_jobs("https://app.dover.com/jobs/test")
+
+        assert result["jobs"][0]["department"] is None
+
+
+class TestDoverATSClientNormalization:
+    """Test DoverATSClient normalize_jobs method."""
+
+    def test_normalize_jobs_basic(self):
+        """Normalizes Dover job format to standard format."""
+        from core.jobs.ats_clients import DoverATSClient
+
+        client = DoverATSClient()
+        jobs = [{
+            "id": "job-123",
+            "title": "Software Engineer",
+            "department": "Engineering",
+            "locations": [{"location_type": "IN_OFFICE", "name": "San Francisco, CA"}],
+        }]
+
+        normalized = client.normalize_jobs(jobs, "tinyfish")
+
+        assert len(normalized) == 1
+        assert normalized[0]["title"] == "Software Engineer"
+        assert normalized[0]["application_url"] == "https://app.dover.com/apply/tinyfish/job-123/"
+        assert normalized[0]["location"] == "San Francisco, CA"
+        assert normalized[0]["department"] == "Engineering"
+        assert normalized[0]["remote_status"] == "On-site"
+
+    def test_normalize_jobs_remote(self):
+        """Remote location is formatted correctly."""
+        from core.jobs.ats_clients import DoverATSClient
+
+        client = DoverATSClient()
+        jobs = [{
+            "id": "job-1",
+            "title": "Remote Engineer",
+            "department": None,
+            "locations": [{"location_type": "REMOTE", "name": "United States"}],
+        }]
+
+        normalized = client.normalize_jobs(jobs, "test")
+
+        assert normalized[0]["location"] == "Remote"
+        assert normalized[0]["remote_status"] == "Remote"
+
+    def test_normalize_jobs_hybrid(self):
+        """Hybrid location is formatted correctly."""
+        from core.jobs.ats_clients import DoverATSClient
+
+        client = DoverATSClient()
+        jobs = [{
+            "id": "job-1",
+            "title": "Hybrid Role",
+            "department": None,
+            "locations": [{"location_type": "HYBRID", "name": "New York, NY"}],
+        }]
+
+        normalized = client.normalize_jobs(jobs, "test")
+
+        assert normalized[0]["location"] == "New York, NY"
+        assert normalized[0]["remote_status"] == "Hybrid"
+
+    def test_normalize_jobs_multiple_locations(self):
+        """Multiple locations are joined with semicolon."""
+        from core.jobs.ats_clients import DoverATSClient
+
+        client = DoverATSClient()
+        jobs = [{
+            "id": "job-1",
+            "title": "Multi-location",
+            "department": None,
+            "locations": [
+                {"location_type": "IN_OFFICE", "name": "SF"},
+                {"location_type": "REMOTE", "name": ""},
+            ],
+        }]
+
+        normalized = client.normalize_jobs(jobs, "test")
+
+        assert normalized[0]["location"] == "SF; Remote"
+
+
 class TestATSRegistryDomainVerification:
     """Test domain verification in ATS registry discovery."""
 
