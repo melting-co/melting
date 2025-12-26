@@ -12,7 +12,7 @@ Some functionality cannot run in Cloud Run's gVisor sandbox environment. Playwri
 
 ### `scraper/` - Job Discovery Service
 
-A smart job discovery service with API-first routing. Uses ATS APIs (Greenhouse, Lever, Ashby) when available, falls back to Playwright/Chromium for custom career pages.
+A smart job discovery service with API-first routing. Uses ATS APIs (Greenhouse, Lever, Ashby) and YC job board scraping when available, falls back to Playwright/Chromium for custom career pages.
 
 **Runs on:** GCE VM (`scraper-service` in `us-central1-a`, `e2-standard-4`)
 **Internal IP:** `10.128.0.2:8080`
@@ -33,10 +33,11 @@ A smart job discovery service with API-first routing. Uses ATS APIs (Greenhouse,
 | `/queue/job/{job_id}` | GET | Get status of a specific job |
 
 **Smart Routing:** When `/queue/career` is called, the service:
-1. Detects if the career page URL is a known job board (Greenhouse, Lever, Ashby)
-2. Uses ATS API if available (fast, no browser needed)
+1. Detects if the career page URL is a known job board (Greenhouse, Lever, Ashby, YC)
+2. Uses ATS API or HTTP scraping if available (fast, no browser needed)
 3. Falls back to Playwright + LLM extraction for custom career pages
 4. Handles ATS redirects gracefully (e.g., Greenhouse → custom page)
+5. For slug-based discovery, uses domain verification to resolve collisions (prefers verified matches)
 
 #### Browser Concurrency
 
@@ -258,15 +259,18 @@ services/scraper/
 ├── connectors/             # ATS API clients
 │   ├── greenhouse_client.py  # Greenhouse API + redirect detection
 │   ├── lever_client.py       # Lever API + redirect detection
-│   └── ashby_client.py       # Ashby API + redirect detection
+│   ├── ashby_client.py       # Ashby API + redirect detection
+│   └── yc_client.py          # YC job board (HTML scraping, extracts embedded JSON)
 ├── core/
 │   ├── job_queue.py        # SQLite job queue with WAL mode
 │   ├── background_worker.py # Async worker for queued jobs
 │   ├── health.py           # System health monitoring
 │   ├── rate_limiter.py     # Rate limiting for ATS APIs
 │   └── jobs/
-│       ├── job_fetcher.py    # Smart routing: API vs Playwright
-│       └── job_board_router.py  # Detects job board type from URL
+│       ├── job_fetcher.py      # Smart routing: API vs Playwright
+│       ├── job_board_router.py # Detects job board type from URL (Ashby, Lever, Greenhouse, YC)
+│       ├── ats_registry.py     # Pluggable ATS client registry with domain verification
+│       └── ats_clients.py      # ATS client adapters (normalize job formats)
 ├── scrapers/
 │   ├── infrastructure/
 │   │   ├── browser_pool.py   # Browser pool (semaphore + lifecycle)
