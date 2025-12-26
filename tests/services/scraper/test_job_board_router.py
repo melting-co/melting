@@ -79,6 +79,37 @@ class TestDetectJobBoard:
         assert job_board is None
         assert slug is None
 
+    # Y Combinator URLs
+    def test_detect_yc_standard(self):
+        """Standard YC URL is detected."""
+        job_board, slug = detect_job_board("https://www.ycombinator.com/companies/agave/jobs")
+        assert job_board == "yc"
+        assert slug == "agave"
+
+    def test_detect_yc_without_www(self):
+        """YC URL without www is detected."""
+        job_board, slug = detect_job_board("https://ycombinator.com/companies/kapa-ai/jobs")
+        assert job_board == "yc"
+        assert slug == "kapa-ai"
+
+    def test_detect_yc_workatastartup(self):
+        """workatastartup.com URL is detected as YC."""
+        job_board, slug = detect_job_board("https://www.workatastartup.com/companies/sante/jobs")
+        assert job_board == "yc"
+        assert slug == "sante"
+
+    def test_detect_yc_without_jobs_path(self):
+        """YC URL without /jobs suffix still extracts slug."""
+        job_board, slug = detect_job_board("https://www.ycombinator.com/companies/agave")
+        assert job_board == "yc"
+        assert slug == "agave"
+
+    def test_detect_yc_root_not_detected(self):
+        """YC root URL is not detected as job board."""
+        job_board, slug = detect_job_board("https://www.ycombinator.com/companies")
+        assert job_board is None
+        assert slug is None
+
     # Non-job-board URLs
     def test_custom_career_page_not_detected(self):
         """Custom career page is not detected as job board."""
@@ -142,6 +173,11 @@ class TestBuildJobBoardUrl:
         url = build_job_board_url("greenhouse", "figma")
         assert url == "https://job-boards.greenhouse.io/figma"
 
+    def test_build_yc_url(self):
+        """Builds correct YC URL."""
+        url = build_job_board_url("yc", "agave")
+        assert url == "https://www.ycombinator.com/companies/agave/jobs"
+
     def test_unknown_job_board_raises(self):
         """Unknown job board type raises ValueError."""
         with pytest.raises(ValueError, match="Unknown job board type"):
@@ -158,6 +194,9 @@ class TestRoundTrip:
         ("https://job-boards.greenhouse.io/figma", "https://job-boards.greenhouse.io/figma"),
         # Embed URL normalizes to standard format
         ("https://job-boards.greenhouse.io/embed/job_board?for=chronograph", "https://job-boards.greenhouse.io/chronograph"),
+        # YC URLs
+        ("https://www.ycombinator.com/companies/agave/jobs", "https://www.ycombinator.com/companies/agave/jobs"),
+        ("https://ycombinator.com/companies/kapa-ai/jobs", "https://www.ycombinator.com/companies/kapa-ai/jobs"),
     ])
     def test_detect_then_build_produces_canonical(self, original_url, expected_canonical):
         """Detecting then building produces canonical URL."""

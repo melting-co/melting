@@ -10,6 +10,7 @@ from typing import Dict, List
 from connectors.ashby_client import ashby_client
 from connectors.greenhouse_client import greenhouse_client
 from connectors.lever_client import lever_client
+from connectors.yc_client import yc_client
 
 from .ats_registry import ATSClient
 
@@ -106,6 +107,49 @@ class GreenhouseATSClient(ATSClient):
         return normalized
 
 
+class YCATSClient(ATSClient):
+    """Y Combinator ATS client adapter."""
+
+    @property
+    def name(self) -> str:
+        return "yc"
+
+    def build_url(self, slug: str) -> str:
+        return f"https://www.ycombinator.com/companies/{slug}/jobs"
+
+    async def fetch_jobs(self, url: str) -> Dict:
+        return await yc_client.fetch_jobs(url)
+
+    def normalize_jobs(self, jobs: List[dict], slug: str) -> List[dict]:
+        """Normalize YC job format to standard format."""
+        normalized = []
+        for job in jobs:
+            # Build scraper_metadata with YC-specific fields
+            # Uses existing scraper_metadata JSONB column in jobs table
+            scraper_metadata = {}
+            if job.get("salaryRange"):
+                scraper_metadata["salary_range"] = job["salaryRange"]
+            if job.get("equityRange"):
+                scraper_metadata["equity_range"] = job["equityRange"]
+            if job.get("visa"):
+                scraper_metadata["visa_sponsorship"] = job["visa"]
+            if job.get("minExperience"):
+                scraper_metadata["min_experience"] = job["minExperience"]
+            if job.get("skills"):
+                scraper_metadata["skills"] = job["skills"]
+
+            normalized.append({
+                "title": job["title"],
+                "application_url": f"https://www.ycombinator.com{job['url']}",
+                "location": job.get("location"),
+                "department": job.get("prettyRole"),
+                "employment_type": job.get("type"),
+                "remote_status": None,
+                "scraper_metadata": scraper_metadata if scraper_metadata else None,
+            })
+        return normalized
+
+
 def create_default_registry():
     """
     Create and populate the default ATS registry.
@@ -119,6 +163,7 @@ def create_default_registry():
     registry.register(AshbyATSClient())
     registry.register(LeverATSClient())
     registry.register(GreenhouseATSClient())
+    registry.register(YCATSClient())
     return registry
 
 

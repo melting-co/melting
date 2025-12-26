@@ -1,10 +1,12 @@
 """
-Unit tests for ATS clients (Ashby, Lever, Greenhouse)
+Unit tests for ATS clients (Ashby, Lever, Greenhouse, YC)
 
 Tests:
 - Successful job fetching from REST APIs
 - 404 handling (company doesn't use that ATS)
 - Rate limiting
+- YC JSON extraction from HTML
+- Domain verification in discovery
 """
 
 import json
@@ -223,3 +225,155 @@ class TestGreenhouseClient:
 
         assert result["total_jobs"] == 0
         assert result["jobs"] == []
+
+
+class TestYCClient:
+    """Test YC HTML scraping client."""
+
+    @pytest.mark.asyncio
+    async def test_fetches_jobs_from_html(self):
+        """YC client extracts jobs from embedded JSON in HTML."""
+        from connectors.yc_client import YCClient
+
+        client = YCClient()
+
+        # Mock HTML response with embedded JSON (like YC's actual format)
+        embedded_data = {
+            "component": "WaasShowJobsPage",
+            "props": {
+                "company": {
+                    "name": "Agave",
+                    "slug": "agave",
+                    "website": "https://www.useagave.com",
+                },
+                "jobPostings": [
+                    {
+                        "title": "Software Engineer",
+                        "url": "/companies/agave/jobs/123",
+                        "location": "San Francisco",
+                        "type": "Full-time",
+                        "prettyRole": "Engineering",
+                        "salaryRange": "$130K - $180K",
+                    },
+                    {
+                        "title": "Product Manager",
+                        "url": "/companies/agave/jobs/456",
+                        "location": "Remote",
+                        "type": "Full-time",
+                        "prettyRole": "Product",
+                    },
+                ],
+            },
+        }
+        # HTML-escape the JSON like YC does
+        import html as html_module
+        escaped_json = html_module.escape(json.dumps(embedded_data))
+        html_content = f'<div id="page" data-page="{escaped_json}"></div>'
+
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.text = html_content
+        mock_response.raise_for_status = MagicMock()
+
+        with patch.object(client, "_get_client") as mock_get_client:
+            mock_http_client = AsyncMock()
+            mock_http_client.get = AsyncMock(return_value=mock_response)
+            mock_get_client.return_value = mock_http_client
+
+            result = await client.fetch_jobs("https://www.ycombinator.com/companies/agave/jobs")
+
+        assert result["total_jobs"] == 2
+        assert len(result["jobs"]) == 2
+        assert result["company_website"] == "https://www.useagave.com"
+        assert result["jobs"][0]["title"] == "Software Engineer"
+
+    @pytest.mark.asyncio
+    async def test_404_returns_empty(self):
+        """YC 404 returns empty result, not error."""
+        from connectors.yc_client import YCClient
+
+        client = YCClient()
+
+        mock_response = MagicMock()
+        mock_response.status_code = 404
+        mock_response.raise_for_status = MagicMock(
+            side_effect=httpx.HTTPStatusError("404", request=MagicMock(), response=mock_response)
+        )
+
+        with patch.object(client, "_get_client") as mock_get_client:
+            mock_http_client = AsyncMock()
+            mock_http_client.get = AsyncMock(return_value=mock_response)
+            mock_get_client.return_value = mock_http_client
+
+            result = await client.fetch_jobs("https://www.ycombinator.com/companies/nonexistent/jobs")
+
+        assert result["total_jobs"] == 0
+        assert result["jobs"] == []
+
+    @pytest.mark.asyncio
+    async def test_no_data_page_returns_empty(self):
+        """YC page without data-page attribute returns empty result."""
+        from connectors.yc_client import YCClient
+
+        client = YCClient()
+
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.text = "<html><body>No job data here</body></html>"
+        mock_response.raise_for_status = MagicMock()
+
+        with patch.object(client, "_get_client") as mock_get_client:
+            mock_http_client = AsyncMock()
+            mock_http_client.get = AsyncMock(return_value=mock_response)
+            mock_get_client.return_value = mock_http_client
+
+            result = await client.fetch_jobs("https://www.ycombinator.com/companies/agave/jobs")
+
+        assert result["total_jobs"] == 0
+        assert result["jobs"] == []
+
+
+class TestATSRegistryDomainVerification:
+    """Test domain verification in ATS registry discovery."""
+
+    def test_domains_match_exact(self):
+        """Exact domain match returns True."""
+        from core.jobs.ats_registry import ATSRegistry
+
+        registry = ATSRegistry()
+        assert registry._domains_match("useagave.com", "https://www.useagave.com") is True
+
+    def test_domains_match_without_www(self):
+        """Domain match works without www prefix."""
+        from core.jobs.ats_registry import ATSRegistry
+
+        registry = ATSRegistry()
+        assert registry._domains_match("useagave.com", "https://useagave.com") is True
+
+    def test_domains_match_partial(self):
+        """Partial domain match (subdomain) returns True."""
+        from core.jobs.ats_registry import ATSRegistry
+
+        registry = ATSRegistry()
+        assert registry._domains_match("agave.com", "https://www.useagave.com") is True
+
+    def test_domains_no_match(self):
+        """Non-matching domains return False."""
+        from core.jobs.ats_registry import ATSRegistry
+
+        registry = ATSRegistry()
+        assert registry._domains_match("stripe.com", "https://www.useagave.com") is False
+
+    def test_domains_match_none_expected(self):
+        """None expected domain returns False."""
+        from core.jobs.ats_registry import ATSRegistry
+
+        registry = ATSRegistry()
+        assert registry._domains_match(None, "https://www.useagave.com") is False
+
+    def test_domains_match_none_website(self):
+        """None company website returns False."""
+        from core.jobs.ats_registry import ATSRegistry
+
+        registry = ATSRegistry()
+        assert registry._domains_match("useagave.com", None) is False

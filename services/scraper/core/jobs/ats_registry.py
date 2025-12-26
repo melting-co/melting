@@ -108,6 +108,19 @@ class ATSRegistry:
         """List all registered ATS names."""
         return list(self._clients.keys())
 
+    def _domains_match(self, expected_domain: str, company_website: str) -> bool:
+        """Check if company website matches expected domain."""
+        if not expected_domain or not company_website:
+            return False
+        # Normalize: extract domain from URL, lowercase, strip www
+        expected = expected_domain.lower().replace("www.", "")
+        website = company_website.lower()
+        # Handle full URLs
+        if "://" in website:
+            website = website.split("://")[1]
+        website = website.split("/")[0].replace("www.", "")
+        return expected == website or expected in website or website in expected
+
     async def discover_jobs(
         self,
         slugs: List[str],
@@ -116,11 +129,11 @@ class ATSRegistry:
         """
         Try all registered ATS clients to discover jobs.
 
-        Iterates through slugs and ATS clients, returning on first match.
+        Tries all ATS for each slug, preferring verified domain matches.
 
         Args:
             slugs: List of possible company slugs to try
-            domain: Company domain (for logging)
+            domain: Company domain (for domain verification)
 
         Returns:
             Tuple of (ats_name, url, normalized_jobs) or None if not found
@@ -128,23 +141,41 @@ class ATSRegistry:
         logger.info(f"ATS discovery for domain={domain} with slugs: {slugs}")
 
         for slug in slugs:
+            candidates = []  # (name, url, jobs, is_verified)
+
             for name, client in self._clients.items():
                 url = client.build_url(slug)
                 try:
                     result = await client.fetch_jobs(url)
 
-                    # Check if ATS returned jobs
                     if result["total_jobs"] > 0:
                         jobs = client.normalize_jobs(result["jobs"], slug)
+                        company_website = result.get("company_website")
+                        is_verified = self._domains_match(domain, company_website)
+
                         logger.info(
-                            f"ATS discovery found {name} for slug={slug}: "
-                            f"{url} ({len(jobs)} jobs)"
+                            f"ATS discovery: {name} slug={slug} has {len(jobs)} jobs "
+                            f"(verified={is_verified})"
                         )
-                        return (name, url, jobs)
+                        candidates.append((name, url, jobs, is_verified))
 
                 except Exception as e:
                     logger.debug(f"{name} API failed for {slug}: {e}")
                     continue
+
+            # Pick best candidate: verified match wins, otherwise most jobs
+            if candidates:
+                verified = [c for c in candidates if c[3]]
+                if verified:
+                    name, url, jobs, _ = verified[0]
+                    logger.info(f"ATS discovery: using verified match {name}")
+                    return (name, url, jobs)
+
+                # No verified match - pick highest job count
+                best = max(candidates, key=lambda c: len(c[2]))
+                name, url, jobs, _ = best
+                logger.info(f"ATS discovery: using {name} (most jobs: {len(jobs)})")
+                return (name, url, jobs)
 
         logger.info(f"ATS discovery found no match for domain={domain}")
         return None
