@@ -88,7 +88,7 @@ gcloud compute ssh scraper-service --zone=us-central1-a --command="docker logs s
 ### Deploy
 
 ```bash
-source .env && cd services/scraper && ./deploy.sh
+cd services/scraper && ./deploy.sh
 ```
 
 ### Restart Container
