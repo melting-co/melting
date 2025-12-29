@@ -34,6 +34,12 @@ class YCClient:
             self._client = httpx.AsyncClient(timeout=self.timeout)
         return self._client
 
+    async def close(self) -> None:
+        """Close the HTTP client connection."""
+        if self._client and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
+
     def _extract_company_slug(self, yc_url: str) -> str:
         """Extract company slug from YC URL."""
         # https://www.ycombinator.com/companies/agave/jobs -> agave
@@ -122,6 +128,124 @@ class YCClient:
                 f"Failed to fetch jobs from YC for {company_slug}",
                 e,
             )
+
+    def _format_job_content(self, data: Dict) -> str:
+        """
+        Format YC JSON-LD data into structured content for LLM extraction.
+
+        Includes all available metadata fields that the LLM can parse.
+        """
+        sections = []
+
+        # Salary from baseSalary (Schema.org MonetaryAmount)
+        base_salary = data.get("baseSalary")
+        if isinstance(base_salary, dict):
+            value = base_salary.get("value", {})
+            if isinstance(value, dict):
+                min_val = value.get("minValue")
+                max_val = value.get("maxValue")
+                currency = base_salary.get("currency", "USD")
+                if min_val and max_val:
+                    sections.append(f"Salary: ${min_val:,} - ${max_val:,} {currency}")
+                elif min_val:
+                    sections.append(f"Salary: ${min_val:,}+ {currency}")
+
+        # Employment type
+        emp_type = data.get("employmentType")
+        if emp_type:
+            formatted_type = emp_type.replace("_", " ").title()
+            sections.append(f"Employment Type: {formatted_type}")
+
+        # Remote policy (jobLocationType: "TELECOMMUTE" means remote available)
+        location_type = data.get("jobLocationType")
+        if location_type == "TELECOMMUTE":
+            sections.append("Remote: Available")
+
+        # Location
+        location = None
+        job_locations = data.get('jobLocation', [])
+        if isinstance(job_locations, list) and job_locations:
+            address = job_locations[0].get('address', {})
+            if isinstance(address, dict):
+                locality = address.get('addressLocality')
+                region = address.get('addressRegion')
+                if locality and region:
+                    location = f"{locality}, {region}"
+                elif locality:
+                    location = locality
+        if location:
+            sections.append(f"Location: {location}")
+
+        # Experience requirements
+        experience = data.get("experienceRequirements")
+        if experience:
+            sections.append(f"Experience: {experience}")
+
+        # Skills
+        skills = data.get("skills")
+        if skills:
+            if isinstance(skills, list):
+                sections.append(f"Skills: {', '.join(skills)}")
+            else:
+                sections.append(f"Skills: {skills}")
+
+        # Benefits
+        benefits = data.get("jobBenefits")
+        if benefits:
+            sections.append(f"Benefits: {benefits}")
+
+        # Main description (contains visa sponsorship, equity, and full details)
+        description = data.get("description", "")
+        if description:
+            sections.append(f"\nJob Description:\n{description}")
+
+        return "\n".join(sections)
+
+    async def fetch_job_content(self, job_url: str) -> Dict:
+        """
+        Fetch job content via HTTP - no browser needed.
+
+        YC embeds job data as JSON-LD (Schema.org JobPosting) for SEO.
+        Extracts all available metadata including salary, experience,
+        remote policy, skills, and benefits.
+        """
+        await self._rate_limiter.acquire()
+
+        client = await self._get_client()
+        response = await client.get(
+            job_url,
+            headers={"User-Agent": self.user_agent},
+            follow_redirects=True,
+        )
+        response.raise_for_status()
+
+        html_text = response.text
+
+        # Find application/ld+json script tag
+        match = re.search(r'<script type="application/ld\+json">(.*?)</script>', html_text, re.DOTALL)
+        if not match:
+            raise ScraperException(f"No ld+json found in YC page: {job_url}")
+
+        data = json.loads(match.group(1))
+
+        # Extract location from array structure (YC uses array, not single object)
+        location = None
+        job_locations = data.get('jobLocation', [])
+        if isinstance(job_locations, list) and job_locations:
+            address = job_locations[0].get('address', {})
+            if isinstance(address, dict):
+                location = address.get('addressLocality')
+
+        # Format content with all available metadata
+        content = self._format_job_content(data)
+
+        return {
+            "content": content,
+            "content_type": "html",
+            "title": data.get("title"),
+            "location": location,
+            "company": data.get("hiringOrganization", {}).get("name"),
+        }
 
 
 # Singleton instance

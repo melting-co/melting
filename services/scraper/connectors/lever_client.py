@@ -2,7 +2,9 @@
 Lever job board HTTP client.
 Fetches job listings from Lever's public JSON API.
 """
+import json
 import os
+import re
 from typing import Dict, Optional
 from urllib.parse import urlparse
 
@@ -35,6 +37,12 @@ class LeverClient:
         if self._client is None or self._client.is_closed:
             self._client = httpx.AsyncClient(timeout=self.timeout)
         return self._client
+
+    async def close(self) -> None:
+        """Close the HTTP client connection."""
+        if self._client and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     def _extract_company_slug(self, lever_url: str) -> str:
         """Extract company slug from Lever URL."""
@@ -136,6 +144,47 @@ class LeverClient:
                 f"Failed to fetch jobs from Lever API for {company_slug}",
                 e,
             )
+
+    async def fetch_job_content(self, job_url: str) -> Dict:
+        """
+        Fetch job content via HTTP - no browser needed.
+
+        Lever embeds job data as JSON-LD (Schema.org JobPosting) for SEO.
+        """
+        await self._rate_limiter.acquire()
+
+        client = await self._get_client()
+        response = await client.get(
+            job_url,
+            headers={"User-Agent": self.user_agent},
+            follow_redirects=True,
+        )
+        response.raise_for_status()
+
+        html = response.text
+
+        # Find application/ld+json script tag
+        match = re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.DOTALL)
+        if not match:
+            raise ScraperException(f"No ld+json found in Lever page: {job_url}")
+
+        data = json.loads(match.group(1))
+
+        # Extract location from nested structure
+        location = None
+        job_location = data.get('jobLocation', {})
+        if isinstance(job_location, dict):
+            address = job_location.get('address', {})
+            if isinstance(address, dict):
+                location = address.get('addressLocality')
+
+        return {
+            "content": data.get("description", ""),
+            "content_type": "html",
+            "title": data.get("title"),
+            "location": location,
+            "company": data.get("hiringOrganization", {}).get("name"),
+        }
 
 
 # Singleton instance

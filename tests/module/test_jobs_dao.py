@@ -265,3 +265,141 @@ async def test_external_id_deduplication(test_company):
     })
     assert job2.external_id == "12345"
     assert job2.scraper_source == "lever"
+
+
+# ============================================
+# JOB ENRICHMENT TESTS
+# ============================================
+
+
+@pytest.mark.asyncio
+async def test_start_enrichment_success(test_company, test_user):
+    """Test atomically starting job enrichment"""
+    job = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Engineer",
+        "application_url": "https://test.com/jobs/enrich1"
+    })
+
+    # Should succeed on first call
+    started = await jobs_dao.start_enrichment(job.id, test_user.id)
+    assert started is True
+
+    # Verify status was updated
+    updated_job = await jobs_dao.get_by_id(job.id)
+    assert updated_job.enrichment_status == "in_progress"
+    assert updated_job.enrichment_started_at is not None
+    assert updated_job.enrichment_requested_by == test_user.id
+
+
+@pytest.mark.asyncio
+async def test_start_enrichment_already_in_progress(test_company, test_user):
+    """Test that concurrent enrichment attempts are rejected"""
+    job = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Engineer",
+        "application_url": "https://test.com/jobs/enrich2"
+    })
+
+    # First call succeeds
+    started1 = await jobs_dao.start_enrichment(job.id, test_user.id)
+    assert started1 is True
+
+    # Second call should fail (already in progress)
+    started2 = await jobs_dao.start_enrichment(job.id, test_user.id)
+    assert started2 is False
+
+
+@pytest.mark.asyncio
+async def test_start_enrichment_retry_after_failure(test_company, test_user):
+    """Test that enrichment can be retried after failure"""
+    job = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Engineer",
+        "application_url": "https://test.com/jobs/enrich3"
+    })
+
+    # Start enrichment
+    await jobs_dao.start_enrichment(job.id, test_user.id)
+
+    # Mark as failed
+    await jobs_dao.fail_enrichment(job.id, "Test error")
+
+    # Should be able to retry
+    started = await jobs_dao.start_enrichment(job.id, test_user.id)
+    assert started is True
+
+    # Verify status was reset
+    updated_job = await jobs_dao.get_by_id(job.id)
+    assert updated_job.enrichment_status == "in_progress"
+    assert updated_job.enrichment_error is None
+
+
+@pytest.mark.asyncio
+async def test_complete_enrichment(test_company, test_user):
+    """Test completing job enrichment with extracted details"""
+    job = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Engineer",
+        "application_url": "https://test.com/jobs/enrich4"
+    })
+
+    await jobs_dao.start_enrichment(job.id, test_user.id)
+
+    # Complete with job details
+    job_details = {
+        "description": "Build amazing products",
+        "requirements": ["Python", "FastAPI", "PostgreSQL"],
+        "salary": {"min": 150000, "max": 200000, "currency": "USD"},
+        "experience_years": {"min": 3, "max": 7},
+        "additional_data": {"remote_policy": "Hybrid", "equity": True}
+    }
+
+    updated_job = await jobs_dao.complete_enrichment(job.id, job_details)
+
+    assert updated_job.enrichment_status == "completed"
+    assert updated_job.job_details is not None
+    assert updated_job.job_details["description"] == "Build amazing products"
+    assert len(updated_job.job_details["requirements"]) == 3
+    assert updated_job.job_details["salary"]["min"] == 150000
+    assert updated_job.job_details_scraped_at is not None
+    assert updated_job.enrichment_error is None
+
+
+@pytest.mark.asyncio
+async def test_fail_enrichment(test_company, test_user):
+    """Test marking job enrichment as failed"""
+    job = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Engineer",
+        "application_url": "https://test.com/jobs/enrich5"
+    })
+
+    await jobs_dao.start_enrichment(job.id, test_user.id)
+
+    # Fail with error message
+    updated_job = await jobs_dao.fail_enrichment(job.id, "LLM extraction failed")
+
+    assert updated_job.enrichment_status == "failed"
+    assert updated_job.enrichment_error == "LLM extraction failed"
+
+
+@pytest.mark.asyncio
+async def test_get_enrichment_requested_by(test_company, test_user):
+    """Test retrieving the user who requested enrichment"""
+    job = await jobs_dao.create({
+        "company_id": test_company.id,
+        "title": "Engineer",
+        "application_url": "https://test.com/jobs/enrich6"
+    })
+
+    # Before enrichment starts, should return None
+    user_id = await jobs_dao.get_enrichment_requested_by(job.id)
+    assert user_id is None
+
+    # Start enrichment
+    await jobs_dao.start_enrichment(job.id, test_user.id)
+
+    # Should return the user who requested enrichment
+    user_id = await jobs_dao.get_enrichment_requested_by(job.id)
+    assert user_id == test_user.id

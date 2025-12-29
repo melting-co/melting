@@ -35,22 +35,23 @@ class TestSmartRouting:
             "career_page_url": "https://jobs.ashbyhq.com/ramp",
         }
 
-        # Mock registry to return jobs via API
-        mock_jobs = [{"title": "Engineer", "application_url": "https://..."}]
+        # Mock the ashby_client
+        mock_result = {
+            "jobs": [{"title": "Engineer", "hostedUrl": "https://jobs.ashbyhq.com/ramp/123"}],
+            "total_jobs": 1,
+        }
 
-        with patch("core.jobs.job_fetcher.ats_registry") as mock_registry:
-            mock_registry.fetch_from_known_ats = AsyncMock(
-                return_value=("https://jobs.ashbyhq.com/ramp", mock_jobs, None)
-            )
+        mock_fetch_jobs = AsyncMock(return_value=mock_result)
 
+        with patch("connectors.ashby_client.ashby_client.fetch_jobs", mock_fetch_jobs):
             with patch("scrapers.infrastructure.browser_pool.browser_pool.acquire", mock_browser_acquire):
                 result = await fetch_jobs(payload)
 
         # Verify API was called
-        mock_registry.fetch_from_known_ats.assert_called_once_with("ashby", "ramp")
+        mock_fetch_jobs.assert_called_once()
 
         # Verify result
-        assert result["source"] == "ashby_api"
+        assert result["source"] == "ashby"
         assert len(result["jobs"]) == 1
 
     @pytest.mark.asyncio
@@ -64,18 +65,19 @@ class TestSmartRouting:
             "career_page_url": "https://jobs.lever.co/prismic",
         }
 
-        mock_jobs = [{"title": "Designer", "application_url": "https://..."}]
+        mock_result = {
+            "jobs": [{"title": "Designer", "absolute_url": "https://jobs.lever.co/prismic/123"}],
+            "total_jobs": 1,
+        }
 
-        with patch("core.jobs.job_fetcher.ats_registry") as mock_registry:
-            mock_registry.fetch_from_known_ats = AsyncMock(
-                return_value=("https://jobs.lever.co/prismic", mock_jobs, None)
-            )
+        mock_fetch_jobs = AsyncMock(return_value=mock_result)
 
+        with patch("connectors.lever_client.lever_client.fetch_jobs", mock_fetch_jobs):
             with patch("scrapers.infrastructure.browser_pool.browser_pool.acquire", mock_browser_acquire):
                 result = await fetch_jobs(payload)
 
-        mock_registry.fetch_from_known_ats.assert_called_once_with("lever", "prismic")
-        assert result["source"] == "lever_api"
+        mock_fetch_jobs.assert_called_once()
+        assert result["source"] == "lever"
 
     @pytest.mark.asyncio
     async def test_greenhouse_url_uses_api_not_browser(self):
@@ -88,18 +90,19 @@ class TestSmartRouting:
             "career_page_url": "https://job-boards.greenhouse.io/olipop",
         }
 
-        mock_jobs = [{"title": "Manager", "application_url": "https://..."}]
+        mock_result = {
+            "jobs": [{"title": "Manager", "absolute_url": "https://...", "location": {"name": "NY"}}],
+            "total_jobs": 1,
+        }
 
-        with patch("core.jobs.job_fetcher.ats_registry") as mock_registry:
-            mock_registry.fetch_from_known_ats = AsyncMock(
-                return_value=("https://job-boards.greenhouse.io/olipop", mock_jobs, None)
-            )
+        mock_fetch_all_jobs = AsyncMock(return_value=mock_result)
 
+        with patch("connectors.greenhouse_client.greenhouse_client.fetch_all_jobs", mock_fetch_all_jobs):
             with patch("scrapers.infrastructure.browser_pool.browser_pool.acquire", mock_browser_acquire):
                 result = await fetch_jobs(payload)
 
-        mock_registry.fetch_from_known_ats.assert_called_once_with("greenhouse", "olipop")
-        assert result["source"] == "greenhouse_api"
+        mock_fetch_all_jobs.assert_called_once()
+        assert result["source"] == "greenhouse"
 
     @pytest.mark.asyncio
     async def test_custom_url_uses_browser(self):
@@ -136,7 +139,7 @@ class TestSmartRouting:
                 result = await fetch_jobs(payload)
 
         assert browser_acquired is True
-        assert result["source"] == "playwright"
+        assert result["source"] == "company_site"
 
     @pytest.mark.asyncio
     async def test_no_career_url_api_discovery_success(self):
@@ -149,12 +152,6 @@ class TestSmartRouting:
             # No career_page_url - triggers API discovery
         }
 
-        # Mock registry discover_jobs to return found jobs
-        mock_jobs = [
-            {"title": "Engineer", "application_url": "https://jobs.ashbyhq.com/ditto/123"},
-            {"title": "Designer", "application_url": "https://jobs.ashbyhq.com/ditto/456"},
-        ]
-
         browser_acquired = False
 
         @asynccontextmanager
@@ -163,18 +160,24 @@ class TestSmartRouting:
             browser_acquired = True
             yield MagicMock()
 
-        with patch("core.jobs.job_fetcher.ats_registry") as mock_registry:
-            mock_registry.discover_jobs = AsyncMock(
-                return_value=("ashby", "https://jobs.ashbyhq.com/ditto", mock_jobs)
-            )
+        # Mock _discover_via_api to return found jobs
+        mock_discovered = (
+            "ashby",
+            "https://jobs.ashbyhq.com/ditto",
+            [
+                {"title": "Engineer", "application_url": "https://jobs.ashbyhq.com/ditto/123"},
+                {"title": "Designer", "application_url": "https://jobs.ashbyhq.com/ditto/456"},
+            ],
+        )
 
+        with patch("core.jobs.job_fetcher._discover_via_api", new_callable=AsyncMock, return_value=mock_discovered):
             with patch("core.jobs.job_fetcher.browser_pool") as mock_pool:
                 mock_pool.acquire = track_browser_acquire
                 result = await fetch_jobs(payload)
 
         # API discovery found Ashby - no browser needed
         assert browser_acquired is False
-        assert result["source"] == "ashby_api"
+        assert result["source"] == "ashby"
         assert len(result["jobs"]) == 2
         assert result["career_page_url"] == "https://jobs.ashbyhq.com/ditto"
 
@@ -201,10 +204,8 @@ class TestSmartRouting:
             browser_acquired = True
             yield MagicMock()
 
-        with patch("core.jobs.job_fetcher.ats_registry") as mock_registry:
-            # Discovery returns None - no ATS found
-            mock_registry.discover_jobs = AsyncMock(return_value=None)
-
+        # Discovery returns None - no ATS found
+        with patch("core.jobs.job_fetcher._discover_via_api", new_callable=AsyncMock, return_value=None):
             with patch("core.jobs.job_fetcher.browser_pool") as mock_pool:
                 mock_pool.acquire = track_browser_acquire
 
@@ -216,7 +217,7 @@ class TestSmartRouting:
                     result = await fetch_jobs(payload)
 
         assert browser_acquired is True
-        assert result["source"] == "playwright"
+        assert result["source"] == "company_site"
 
 
 class TestRedirectFallback:
@@ -255,12 +256,16 @@ class TestRedirectFallback:
             scrape_url_used = career_page_url
             return mock_scrape_result
 
-        with patch("core.jobs.job_fetcher.ats_registry") as mock_registry:
-            # Greenhouse returns redirect
-            mock_registry.fetch_from_known_ats = AsyncMock(
-                return_value=("https://job-boards.greenhouse.io/figma", [], "https://www.figma.com/careers/")
-            )
+        # Greenhouse returns redirect
+        mock_result = {
+            "jobs": [],
+            "total_jobs": 0,
+            "redirected_to": "https://www.figma.com/careers/",
+        }
 
+        mock_fetch_all_jobs = AsyncMock(return_value=mock_result)
+
+        with patch("connectors.greenhouse_client.greenhouse_client.fetch_all_jobs", mock_fetch_all_jobs):
             with patch("core.jobs.job_fetcher.browser_pool") as mock_pool:
                 mock_pool.acquire = track_browser_acquire
 
@@ -275,7 +280,7 @@ class TestRedirectFallback:
         assert scrape_url_used == "https://www.figma.com/careers/"
 
         # Verify result
-        assert result["source"] == "playwright"
+        assert result["source"] == "company_site"
         assert len(result["jobs"]) == 2
         assert result["career_page_url"] == "https://www.figma.com/careers/"
 
@@ -305,12 +310,16 @@ class TestRedirectFallback:
             scrape_url_used = career_page_url
             return mock_scrape_result
 
-        with patch("core.jobs.job_fetcher.ats_registry") as mock_registry:
-            # Ashby returns redirect
-            mock_registry.fetch_from_known_ats = AsyncMock(
-                return_value=("https://jobs.ashbyhq.com/company", [], "https://company.com/careers/")
-            )
+        # Ashby returns redirect
+        mock_result = {
+            "jobs": [],
+            "total_jobs": 0,
+            "redirected_to": "https://company.com/careers/",
+        }
 
+        mock_fetch_jobs = AsyncMock(return_value=mock_result)
+
+        with patch("connectors.ashby_client.ashby_client.fetch_jobs", mock_fetch_jobs):
             with patch("core.jobs.job_fetcher.browser_pool") as mock_pool:
                 mock_pool.acquire = mock_acquire
 
@@ -321,7 +330,7 @@ class TestRedirectFallback:
                     result = await fetch_jobs(payload)
 
         assert scrape_url_used == "https://company.com/careers/"
-        assert result["source"] == "playwright"
+        assert result["source"] == "company_site"
 
     @pytest.mark.asyncio
     async def test_lever_redirect_falls_back_to_browser(self):
@@ -349,12 +358,16 @@ class TestRedirectFallback:
             scrape_url_used = career_page_url
             return mock_scrape_result
 
-        with patch("core.jobs.job_fetcher.ats_registry") as mock_registry:
-            # Lever returns redirect
-            mock_registry.fetch_from_known_ats = AsyncMock(
-                return_value=("https://jobs.lever.co/startup", [], "https://startup.io/jobs/")
-            )
+        # Lever returns redirect
+        mock_result = {
+            "jobs": [],
+            "total_jobs": 0,
+            "redirected_to": "https://startup.io/jobs/",
+        }
 
+        mock_fetch_jobs = AsyncMock(return_value=mock_result)
+
+        with patch("connectors.lever_client.lever_client.fetch_jobs", mock_fetch_jobs):
             with patch("core.jobs.job_fetcher.browser_pool") as mock_pool:
                 mock_pool.acquire = mock_acquire
 
@@ -365,7 +378,7 @@ class TestRedirectFallback:
                     result = await fetch_jobs(payload)
 
         assert scrape_url_used == "https://startup.io/jobs/"
-        assert result["source"] == "playwright"
+        assert result["source"] == "company_site"
 
 
 class TestSlugGeneration:
@@ -407,9 +420,7 @@ class TestJobNormalization:
 
     def test_ashby_jobs_normalized(self):
         """Ashby jobs are normalized to standard format."""
-        from core.jobs.ats_clients import AshbyATSClient
-
-        client = AshbyATSClient()
+        from core.jobs.job_fetcher import _normalize_ashby_jobs
 
         ashby_jobs = [
             {
@@ -427,7 +438,7 @@ class TestJobNormalization:
             },
         ]
 
-        normalized = client.normalize_jobs(ashby_jobs, "ramp")
+        normalized = _normalize_ashby_jobs(ashby_jobs, "ramp")
 
         assert len(normalized) == 2
 
@@ -444,9 +455,7 @@ class TestJobNormalization:
 
     def test_lever_jobs_normalized(self):
         """Lever jobs are normalized to standard format."""
-        from core.jobs.ats_clients import LeverATSClient
-
-        client = LeverATSClient()
+        from core.jobs.job_fetcher import _normalize_lever_jobs
 
         lever_jobs = [
             {
@@ -459,7 +468,7 @@ class TestJobNormalization:
             },
         ]
 
-        normalized = client.normalize_jobs(lever_jobs, "company")
+        normalized = _normalize_lever_jobs(lever_jobs, "company")
 
         assert len(normalized) == 1
         assert normalized[0]["title"] == "Product Manager"
@@ -469,9 +478,7 @@ class TestJobNormalization:
 
     def test_greenhouse_jobs_normalized(self):
         """Greenhouse jobs are normalized to standard format."""
-        from core.jobs.ats_clients import GreenhouseATSClient
-
-        client = GreenhouseATSClient()
+        from core.jobs.job_fetcher import _normalize_greenhouse_jobs
 
         # Greenhouse API returns jobs in this format
         greenhouse_jobs = [
@@ -487,7 +494,7 @@ class TestJobNormalization:
             },
         ]
 
-        normalized = client.normalize_jobs(greenhouse_jobs, "company")
+        normalized = _normalize_greenhouse_jobs(greenhouse_jobs, "company")
 
         assert len(normalized) == 2
 

@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CompanyOverview } from './CompanyOverview';
-import { JobsList, type Job } from './JobsList';
+import { JobsList } from './JobsList';
 import { ContactsList, type Contact } from './ContactsList';
 import { MessagesList } from './MessagesList';
-import type { TrackedCompany } from '@/types/company';
+import type { TrackedCompany, Job } from '@/types/company';
 
 interface CompanyCenterProps {
   company: TrackedCompany;

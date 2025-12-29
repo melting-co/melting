@@ -2,7 +2,9 @@
 Greenhouse job board HTTP client.
 Fetches job listings from Greenhouse's public REST API.
 """
+import json
 import os
+import re
 from typing import Dict, Optional
 from urllib.parse import urlparse
 
@@ -35,6 +37,12 @@ class GreenhouseClient:
         if self._client is None or self._client.is_closed:
             self._client = httpx.AsyncClient(timeout=self.timeout)
         return self._client
+
+    async def close(self) -> None:
+        """Close the HTTP client connection."""
+        if self._client and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     def _extract_company_slug(self, greenhouse_url: str) -> str:
         """Extract company slug from Greenhouse URL."""
@@ -116,6 +124,51 @@ class GreenhouseClient:
                 f"Failed to fetch jobs from Greenhouse API for {company_slug}",
                 e,
             )
+
+    async def fetch_job_content(self, job_url: str) -> Dict:
+        """
+        Fetch job content via HTTP - no browser needed.
+
+        Greenhouse embeds job data as JSON in window.__remixContext (Remix SSR).
+        """
+        await self._rate_limiter.acquire()
+
+        client = await self._get_client()
+        response = await client.get(
+            job_url,
+            headers={"User-Agent": self.user_agent},
+            follow_redirects=True,
+        )
+        response.raise_for_status()
+
+        html = response.text
+
+        # Find window.__remixContext = {...};
+        match = re.search(r'window\.__remixContext\s*=\s*(\{.*?\});\s*</script>', html, re.DOTALL)
+        if not match:
+            raise ScraperException(f"No __remixContext found in Greenhouse page: {job_url}")
+
+        data = json.loads(match.group(1))
+
+        # Navigate to job post data
+        job_post = data['state']['loaderData']['routes/$url_token_.jobs_.$job_post_id']['jobPost']
+
+        # Combine introduction + content + conclusion for full description
+        full_content = ""
+        if job_post.get("introduction"):
+            full_content += job_post["introduction"] + "\n\n"
+        if job_post.get("content"):
+            full_content += job_post["content"]
+        if job_post.get("conclusion"):
+            full_content += "\n\n" + job_post["conclusion"]
+
+        return {
+            "content": full_content,
+            "content_type": "html",
+            "title": job_post.get("title"),
+            "location": job_post.get("job_post_location"),
+            "company": job_post.get("company_name"),
+        }
 
 
 # Singleton instance

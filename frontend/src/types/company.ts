@@ -34,3 +34,56 @@ export interface TrackedCompany extends Omit<Company, 'source'> {
 }
 
 export type CompanyStatus = 'researching' | 'outreach_started' | 'in_conversation' | 'interviewing' | 'offer' | 'rejected' | 'paused';
+
+// Job enrichment types
+export type EnrichmentStatus = 'in_progress' | 'completed' | 'failed';
+
+export interface JobSalary {
+  min?: number;
+  max?: number;
+  currency?: string;
+}
+
+export interface JobExperienceYears {
+  min?: number;
+  max?: number;
+}
+
+export interface JobAdditionalData {
+  skills?: string[];
+  benefits?: string[];
+  education?: string;
+  equity?: boolean;
+  remote_policy?: string;
+  company_funding?: string;
+  employment_type?: string;
+  visa_sponsorship?: boolean;
+  team_size?: string;
+}
+
+export interface JobDetails {
+  description?: string;
+  requirements?: string[];
+  salary?: JobSalary;
+  experience_years?: JobExperienceYears;
+  additional_data?: JobAdditionalData;
+}
+
+export interface Job {
+  id: string;
+  title: string;
+  location?: string;
+  posted_at?: string;
+  application_url?: string;
+  department?: string;
+  employment_type?: string;
+  experience_level?: string;
+  salary_range?: string;
+  is_active?: boolean;
+  is_tracked?: boolean;
+  tracking_status?: string;
+  // Enrichment fields
+  job_details?: JobDetails;
+  enrichment_status?: EnrichmentStatus;
+  enrichment_error?: string;
+}

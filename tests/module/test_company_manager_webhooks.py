@@ -187,7 +187,7 @@ class TestProcessCareerScrapeResult:
                 )
 
                 upserted_jobs = mock_jobs.bulk_upsert.call_args[0][0]
-                assert upserted_jobs[0]["scraper_source"] == "career_page"
+                assert upserted_jobs[0]["scraper_source"] == "company_site"
 
 
 class TestHandleCareerScrapeFailure:

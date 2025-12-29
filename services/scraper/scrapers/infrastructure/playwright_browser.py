@@ -15,6 +15,7 @@ from playwright.async_api import (
     Playwright,
     async_playwright,
 )
+from playwright_stealth import stealth_async
 
 from core.exceptions import ScraperException
 from core.logging import logger
@@ -160,6 +161,9 @@ class PlaywrightBrowser:
 
         # Create page from context
         page = await context.new_page()
+
+        # Apply stealth to avoid bot detection (hides webdriver, etc.)
+        await stealth_async(page)
 
         # Set default timeouts
         page.set_default_timeout(self.page_timeout_ms)

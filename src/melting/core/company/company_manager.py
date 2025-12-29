@@ -1079,7 +1079,7 @@ class CompanyManager:
 
         if jobs:
             jobs_with_company = [
-                {**job, "company_id": company_id, "scraper_source": ats_type or "career_page"}
+                {**job, "company_id": company_id, "scraper_source": ats_type or "company_site"}
                 for job in jobs
             ]
             await jobs_dao.bulk_upsert(jobs_with_company)
@@ -1121,6 +1121,211 @@ class CompanyManager:
         await publish_job_event(company_id, {
             "status": "failed",
             "error": error or "Scrape failed",
+        })
+
+
+    # =========================================================================
+    # JOB ENRICHMENT (Job Detail Extraction)
+    # =========================================================================
+
+    async def enrich_job(
+        self,
+        job_id: str,
+        user_id: str,
+    ) -> Dict[str, Any]:
+        """
+        Trigger job detail enrichment.
+
+        1. Checks if job exists and is enrichable
+        2. Atomically starts enrichment (prevents duplicates)
+        3. Queues scrape to microservice
+        4. Returns job data with updated status
+
+        Args:
+            job_id: Job UUID
+            user_id: User triggering enrichment
+
+        Returns:
+            Dict with job data and enrichment status:
+            - If already completed: returns job with job_details
+            - If started: returns job with enrichment_status='in_progress'
+            - If already in progress: returns job with current status
+
+        Raises:
+            ResourceNotFoundException: If job not found
+        """
+        from melting.connectors.scraper_client import scraper_client
+        from melting.core.dao.jobs_dao import jobs_dao
+
+        # Get job
+        job = await jobs_dao.get_by_id(job_id)
+        if not job:
+            raise ResourceNotFoundException("Job not found")
+
+        job_dict = job.model_dump()
+
+        # If already enriched, return immediately
+        if job.enrichment_status == "completed" and job.job_details:
+            app_logger.info(f"Job {job_id} already enriched, returning cached data")
+            return {
+                "job": job_dict,
+                "enrichment_queued": False,
+                "message": "Job already enriched",
+            }
+
+        # Try to atomically start enrichment (stores user_id for later LLM quota tracking)
+        started = await jobs_dao.start_enrichment(job_id, user_id)
+
+        if not started:
+            # Enrichment already in progress (and not stale)
+            app_logger.info(f"Job {job_id} enrichment already in progress")
+            # Refresh job to get current status
+            job = await jobs_dao.get_by_id(job_id)
+            return {
+                "job": job.model_dump() if job else job_dict,
+                "enrichment_queued": False,
+                "message": "Enrichment already in progress",
+            }
+
+        # Queue to scraper microservice
+        # Note: user_id is stored in jobs table, not passed to scraper
+        try:
+            await scraper_client.queue_job_detail_scrape(
+                job_id=job_id,
+                application_url=job.application_url,
+                scraper_source=job.scraper_source,
+            )
+
+            app_logger.info(f"Queued job detail scrape for job {job_id}")
+
+            # Refresh job to get updated status
+            job = await jobs_dao.get_by_id(job_id)
+
+            return {
+                "job": job.model_dump() if job else job_dict,
+                "enrichment_queued": True,
+                "message": "Enrichment queued. Subscribe to SSE for updates.",
+            }
+
+        except Exception as e:
+            # Queue failed, mark enrichment as failed
+            app_logger.error(f"Failed to queue job detail scrape for {job_id}: {e}")
+            await jobs_dao.fail_enrichment(job_id, "Failed to queue scrape request")
+            raise
+
+    async def process_job_detail_result(
+        self,
+        job_id: str,
+        raw_content: str,
+        scraper_source: Optional[str] = None,
+    ) -> None:
+        """
+        Called by webhook when job detail scrape completes successfully.
+
+        For known ATS sources (ashby, greenhouse, lever, yc, dover), extracts
+        structured data directly from the content. For playwright/custom pages,
+        uses LLM extraction.
+
+        Looks up user_id from jobs.enrichment_requested_by (stored when enrichment was queued).
+        Increments user's jobs_enriched count.
+        Publishes SSE event to notify frontend.
+
+        Args:
+            job_id: Job UUID
+            raw_content: Raw job page content from scraper
+            scraper_source: Source identifier (e.g., "ashby", "greenhouse", "playwright")
+        """
+        from melting.api.routes.companies import publish_job_enrich_event
+        from melting.core.dao.jobs_dao import jobs_dao
+        from melting.core.dao.users_dao import users_dao
+        from melting.core.job_extractor import extract_job_details
+
+        # Look up user_id from jobs table (stored when enrichment was queued)
+        user_id = await jobs_dao.get_enrichment_requested_by(job_id)
+        if not user_id:
+            app_logger.error(f"No enrichment_requested_by found for job {job_id}")
+            await jobs_dao.fail_enrichment(job_id, "No user_id found for enrichment request")
+            await publish_job_enrich_event(job_id, {
+                "status": "failed",
+                "error": "No user_id found for enrichment request",
+            })
+            return
+
+        try:
+            # Extract structured data (via LLM for playwright, direct parsing for known ATS)
+            app_logger.info(
+                f"Calling extract_job_details for job {job_id}, "
+                f"content length: {len(raw_content)}, source: {scraper_source}"
+            )
+            job_details = await extract_job_details(
+                raw_content=raw_content,
+                user_id=user_id,
+                scraper_source=scraper_source,
+            )
+            app_logger.info(f"extract_job_details completed for job {job_id}")
+
+            # Update job with extracted details
+            updated_job = await jobs_dao.complete_enrichment(
+                job_id=job_id,
+                job_details=job_details
+            )
+
+            # Increment user's enrichment count
+            await users_dao.increment_jobs_enriched(user_id)
+
+            app_logger.info(f"Job detail extraction complete for job {job_id}")
+
+            # Notify frontend via SSE
+            await publish_job_enrich_event(job_id, {
+                "status": "success",
+                "job": updated_job.model_dump() if updated_job else None,
+            })
+
+        except Exception as e:
+            # LLM extraction failed
+            app_logger.error(f"Job detail extraction failed for job {job_id}: {e}")
+            await jobs_dao.fail_enrichment(
+                job_id=job_id,
+                error="Failed to extract job details"
+            )
+
+            # Notify frontend via SSE
+            await publish_job_enrich_event(job_id, {
+                "status": "failed",
+                "error": "Failed to extract job details",
+            })
+            raise
+
+    async def handle_job_detail_failure(
+        self,
+        job_id: str,
+        error: Optional[str],
+    ) -> None:
+        """
+        Called by webhook when job detail scrape fails.
+
+        Updates job enrichment_status to failed.
+        Publishes SSE event to notify frontend.
+
+        Args:
+            job_id: Job UUID
+            error: Error message from scraper
+        """
+        from melting.api.routes.companies import publish_job_enrich_event
+        from melting.core.dao.jobs_dao import jobs_dao
+
+        error_msg = error or "Scraper failed to fetch job content"
+
+        await jobs_dao.fail_enrichment(
+            job_id=job_id,
+            error=error_msg
+        )
+        app_logger.warning(f"Job detail scrape failed for job {job_id}: {error}")
+
+        # Notify frontend via SSE
+        await publish_job_enrich_event(job_id, {
+            "status": "failed",
+            "error": error_msg,
         })
 
 

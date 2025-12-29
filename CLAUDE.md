@@ -614,10 +614,12 @@ services/                      # Standalone microservices (run on GCE VMs)
     │   ├── health.py          # Health check endpoints
     │   ├── queue.py           # Job queue endpoints (/queue/career)
     │   └── scraping.py        # Direct scraping endpoints
-    ├── connectors/            # ATS API clients (moved from main app)
+    ├── connectors/            # ATS API clients (extract jobs + metadata)
     │   ├── greenhouse_client.py  # Greenhouse API + redirect detection
     │   ├── lever_client.py       # Lever API + redirect detection
-    │   └── ashby_client.py       # Ashby API + redirect detection
+    │   ├── ashby_client.py       # Ashby API + metadata (salary, remote, benefits)
+    │   ├── dover_client.py       # Dover API + metadata (salary, equity, visa)
+    │   └── yc_client.py          # YC job board + metadata (salary, experience, skills)
     ├── core/
     │   └── ...                    # Queue, worker, config, health, logging
     │   ├── job_queue.py          # SQLite job queue with WAL mode
@@ -654,9 +656,10 @@ services/                      # Standalone microservices (run on GCE VMs)
 - **Scraper Microservice**: Job discovery runs on a separate GCE VM (`e2-standard-4`):
   - Main app calls `connectors/scraper_client.py` → queues job → webhook callback with results
   - **Smart routing**: Microservice detects job board type and routes appropriately:
-    - Greenhouse/Lever/Ashby URLs → uses ATS APIs (fast, no browser needed)
+    - Greenhouse/Lever/Ashby/Dover/YC URLs → uses ATS APIs (fast, no browser needed)
     - ATS redirects to custom page → falls back to Playwright
     - Custom career pages → Playwright + LLM extraction
+    - ATS clients extract rich metadata (salary, remote policy, equity, visa, benefits) for job enrichment
   - **Real-time updates**: SSE endpoint at `/api/companies/{id}/jobs/events` for live job notifications
   - Job queue uses SQLite with WAL mode, persisted to `/app/data/jobs.db`
   - See `services/README.md` for deployment and monitoring
@@ -669,7 +672,7 @@ services/                      # Standalone microservices (run on GCE VMs)
   - `rate_limiter.py` = Inbound (protects our API via middleware)
   - `client_rate_limiter.py` = Outbound (protects us from third-party API limits)
   - Main app connectors (Apollo, Gmail) use `InMemoryRateLimiter` or `PerUserRateLimiter`
-  - Scraper microservice has its own rate limiter for ATS APIs (Greenhouse, Lever, Ashby)
+  - Scraper microservice has its own rate limiter for ATS APIs (Greenhouse, Lever, Ashby, Dover, YC)
 
 ## Testing Strategy
 

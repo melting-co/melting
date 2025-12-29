@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 from scrapers.infrastructure import browser_pool
 from core.job_queue import job_queue
 from core.logging import logger
-from models import QueueCareerRequest, QueueCareerResponse
+from models import QueueCareerRequest, QueueCareerResponse, QueueJobDetailRequest, QueueJobDetailResponse
 
 router = APIRouter(prefix="/queue", tags=["Queue"])
 
@@ -195,6 +195,55 @@ async def queue_career_scrape(request: QueueCareerRequest):
 
     return QueueCareerResponse(
         job_id=result["id"],
+        status="queued",
+        is_duplicate=result["is_duplicate"],
+    )
+
+
+@router.post("/job-detail", response_model=QueueJobDetailResponse)
+@validate_webhook_url()
+async def queue_job_detail_scrape(request: QueueJobDetailRequest):
+    """
+    Queue an individual job detail scrape for async processing.
+
+    Fetches the full job description/content from the application URL.
+    Returns immediately with queue_job_id. Results delivered via webhook.
+
+    Request:
+        {
+            "job_id": "melting-job-uuid",
+            "application_url": "https://jobs.lever.co/company/job-id",
+            "scraper_source": "lever",
+            "webhook_url": "https://api.melting.io/api/webhooks/scraper/job-detail-complete"
+        }
+
+    Response:
+        {
+            "queue_job_id": "queue-uuid",
+            "job_id": "melting-job-uuid",
+            "status": "queued",
+            "is_duplicate": false
+        }
+
+    Security:
+        webhook_url validated against allowlist (SSRF prevention).
+    """
+    logger.info(f"Queueing job detail scrape for job {request.job_id} ({request.application_url})")
+
+    result = await job_queue.enqueue(
+        job_type="job_detail",
+        company_id=request.job_id,  # Use job_id as the "company_id" for deduplication
+        payload={
+            "job_id": request.job_id,
+            "application_url": request.application_url,
+            "scraper_source": request.scraper_source,
+        },
+        webhook_url=request.webhook_url,
+    )
+
+    return QueueJobDetailResponse(
+        queue_job_id=result["id"],
+        job_id=request.job_id,
         status="queued",
         is_duplicate=result["is_duplicate"],
     )

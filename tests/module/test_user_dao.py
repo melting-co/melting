@@ -161,3 +161,34 @@ async def test_password_reset_token_replacement(clean_database):
 
 
 # Note: username_exists and email_exists methods not yet implemented in DAO
+
+
+# ===========================================
+# Job Enrichment Tracking Tests
+# ===========================================
+
+@pytest.mark.asyncio
+async def test_increment_jobs_enriched(clean_database):
+    """Test incrementing the jobs_enriched counter"""
+    # Create a user
+    user = await users_dao.create({
+        "username": "enrichuser",
+        "email": "enrich@example.com",
+        "password_hash": generate_password_hash("TestPass123!"),
+        "is_active": True
+    })
+
+    # Initial count should be 0
+    assert user.jobs_enriched == 0
+
+    # Increment once
+    new_count = await users_dao.increment_jobs_enriched(user.id)
+    assert new_count == 1
+
+    # Increment again
+    new_count = await users_dao.increment_jobs_enriched(user.id)
+    assert new_count == 2
+
+    # Verify via get
+    updated_user = await users_dao.get_by_id(user.id)
+    assert updated_user.jobs_enriched == 2

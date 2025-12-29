@@ -151,7 +151,9 @@ class TestWebhookDelivery:
                 mock_client_class.return_value = mock_client
 
                 success = await worker._send_webhook(
-                    job, {"jobs": []}, success=True
+                    job,
+                    {"jobs": [], "career_page_url": None, "source": "playwright"},
+                    success=True,
                 )
 
         assert success is True
@@ -186,7 +188,9 @@ class TestWebhookDelivery:
                 mock_client_class.return_value = mock_client
 
                 success = await worker._send_webhook(
-                    job, {"jobs": []}, success=True
+                    job,
+                    {"jobs": [], "career_page_url": None, "source": "playwright"},
+                    success=True,
                 )
 
         assert success is False

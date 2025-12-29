@@ -190,13 +190,19 @@ services/scraper/
 └── scrapers/            # Scraper implementations
 ```
 
-### Environment Variables
+### Secrets
 
-| Variable | Description |
-|----------|-------------|
+In production, secrets are loaded directly from GCP Secret Manager at startup (see `core/config.py`):
+
+| Secret | Description |
+|--------|-------------|
 | `SCRAPER_AUTH_TOKEN` | Token for authenticating requests |
 | `OPENAI_API_KEY` | For LLM-based job extraction |
-| `ENVIRONMENT` | `production` or `development` |
+| `SCRAPER_WEBHOOK_SECRET` | For authenticating webhook callbacks |
+
+The VM's service account has `roles/secretmanager.secretAccessor` to access these secrets.
+
+In development, these can be set via environment variables or `.env` file.
 
 ### Network Security
 - **No public IP** - Only accessible from within VPC

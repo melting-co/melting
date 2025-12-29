@@ -283,7 +283,7 @@ class TestWebhookJobDeduplication:
                     "application_url": job_url,
                 }
             ],
-            "ats_type": "ashby_api",
+            "ats_type": "ashby",
             "career_page_url": None,
             "error": None,
         }
@@ -305,7 +305,7 @@ class TestWebhookJobDeduplication:
                     "application_url": job_url,
                 }
             ],
-            "ats_type": "ashby_api",
+            "ats_type": "ashby",
             "career_page_url": None,
             "error": None,
         }

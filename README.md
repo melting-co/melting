@@ -50,7 +50,7 @@ services/                  # Standalone microservices (run on GCE VMs)
 └── scraper/               # Job discovery service (smart routing: API or Playwright)
     ├── main.py            # FastAPI application
     ├── api/routes/        # Health, queue, and scraping endpoints
-    ├── connectors/        # ATS API clients (Greenhouse, Lever, Ashby)
+    ├── connectors/        # ATS API clients (Greenhouse, Lever, Ashby, Dover, YC)
     ├── core/              # Job queue, browser pool, smart routing
     └── scrapers/          # Career page (Playwright + LLM) & startups.gallery
 ```
@@ -110,7 +110,7 @@ Uses **separate test database** (`melting_test`) - never touches dev data.
 | **GCS** | Resume storage | Google Cloud credentials |
 | **Scraper Service** | Browser automation (Playwright) | `SCRAPER_SERVICE_URL`, `SCRAPER_AUTH_TOKEN` |
 
-Job board integrations: **Greenhouse**, **Lever**, **Ashby** (handled by scraper microservice, no API keys needed).
+Job board integrations: **Greenhouse**, **Lever**, **Ashby**, **Dover**, **YC** (handled by scraper microservice, no API keys needed).
 
 ## Rate Limiting
 
@@ -133,7 +133,7 @@ The platform implements two types of rate limiting:
 | Gmail | 20/min per-user + 500/min platform | Hybrid |
 | ATS APIs* | 1 sec between requests | Min delay |
 
-*ATS rate limiting (Greenhouse, Lever, Ashby) is handled by the scraper microservice.
+*ATS rate limiting (Greenhouse, Lever, Ashby, Dover, YC) is handled by the scraper microservice.
 
 ## Daily Intelligence Pipeline
 
@@ -163,7 +163,7 @@ Job discovery uses smart routing to choose the fastest method:
 1. **Trigger** - User clicks "Find Jobs" in UI or agent calls `find_jobs` tool
 2. **Queue** - Main app calls scraper service, job queued with `job_scrape_status='queued'`
 3. **Smart Route** - Microservice detects job board type:
-   - Greenhouse/Lever/Ashby URLs → uses ATS APIs (fast, no browser)
+   - Greenhouse/Lever/Ashby/Dover/YC URLs → uses ATS APIs (fast, no browser)
    - ATS redirects to custom page → falls back to Playwright
    - Custom career pages → Playwright + LLM extraction
 4. **Callback** - Scraper sends webhook to main app with results (HMAC-signed)

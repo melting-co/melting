@@ -2,6 +2,7 @@
 Ashby job board HTTP client.
 Fetches job listings from Ashby's public REST API.
 """
+import json
 import os
 from typing import Dict, Optional
 from urllib.parse import urlparse
@@ -35,6 +36,12 @@ class AshbyClient:
         if self._client is None or self._client.is_closed:
             self._client = httpx.AsyncClient(timeout=self.timeout)
         return self._client
+
+    async def close(self) -> None:
+        """Close the HTTP client connection."""
+        if self._client and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     def _extract_company_slug(self, ashby_url: str) -> str:
         """Extract company slug from Ashby URL."""
@@ -123,6 +130,107 @@ class AshbyClient:
                 f"Failed to fetch jobs from Ashby API for {company_slug}",
                 e,
             )
+
+    def _format_job_content(self, posting: Dict) -> str:
+        """
+        Format Ashby posting data into structured content for LLM extraction.
+
+        Includes all available metadata fields that the LLM can parse.
+        """
+        sections = []
+
+        # Compensation (e.g., "$120K – $150K • Offers Equity")
+        comp_summary = posting.get("compensationTierSummary")
+        if comp_summary:
+            sections.append(f"Compensation: {comp_summary}")
+
+        # Employment type (e.g., "FULL_TIME" -> "Full-time")
+        emp_type = posting.get("employmentType")
+        if emp_type:
+            formatted_type = emp_type.replace("_", "-").title()
+            sections.append(f"Employment Type: {formatted_type}")
+
+        # Department
+        dept = posting.get("departmentName")
+        if dept:
+            sections.append(f"Department: {dept}")
+
+        # Location
+        location = posting.get("locationName")
+        if location:
+            sections.append(f"Location: {location}")
+
+        # Remote policy (workplaceType: "Hybrid", "Remote", "On-site" or isRemote)
+        workplace = posting.get("workplaceType")
+        is_remote = posting.get("isRemote")
+        if workplace:
+            sections.append(f"Work Type: {workplace}")
+        elif is_remote is not None:
+            sections.append(f"Remote: {'Yes' if is_remote else 'No'}")
+
+        # Benefits/compensation philosophy
+        benefits = posting.get("compensationPhilosophyPlainText")
+        if benefits:
+            sections.append(f"Benefits: {benefits}")
+
+        # Add main description
+        description = posting.get("descriptionPlainText", "")
+        if description:
+            sections.append(f"\nJob Description:\n{description}")
+
+        return "\n".join(sections)
+
+    async def fetch_job_content(self, job_url: str) -> Dict:
+        """
+        Fetch job content via HTTP - no browser needed.
+
+        Ashby embeds job data as JSON in window.__appData.
+        Extracts all available metadata including compensation, benefits,
+        employment type, department, and remote policy.
+        """
+        await self._rate_limiter.acquire()
+
+        client = await self._get_client()
+        response = await client.get(
+            job_url,
+            headers={"User-Agent": self.user_agent},
+            follow_redirects=True,
+        )
+        response.raise_for_status()
+
+        html = response.text
+
+        # Find window.__appData = {...}
+        start_idx = html.find('window.__appData = ')
+        if start_idx == -1:
+            raise ScraperException(f"No __appData found in Ashby page: {job_url}")
+
+        json_start = start_idx + len('window.__appData = ')
+
+        # Parse JSON by counting braces (handles nested objects)
+        depth = 0
+        json_end = json_start
+        for i, c in enumerate(html[json_start:], json_start):
+            if c == '{':
+                depth += 1
+            elif c == '}':
+                depth -= 1
+                if depth == 0:
+                    json_end = i + 1
+                    break
+
+        data = json.loads(html[json_start:json_end])
+        posting = data.get('posting', {})
+
+        # Format content with all available metadata
+        content = self._format_job_content(posting)
+
+        return {
+            "content": content,
+            "content_type": "text",
+            "title": posting.get("title"),
+            "location": posting.get("locationName"),
+        }
 
 
 # Singleton instance

@@ -2,10 +2,13 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.30.0
--- Last Updated: 2024-12-24
+-- Schema Version: v0.33.0
+-- Last Updated: 2024-12-28
 --
 -- Version History:
+-- v0.33.0 - Normalize scraper_source values to standard set (greenhouse, lever, ashby, yc, dover, company_site)
+-- v0.32.0 - Add enrichment_requested_by column to jobs table for tracking who triggered enrichment
+-- v0.31.0 - Add job enrichment columns for individual job listing scraping
 -- v0.30.0 - Cleanup company tracking: remove legacy fields, simplify job_board_urls to job_board_url, add contacts tracking fields
 -- v0.29.0 - Add partial index for scrape lock lookups
 -- v0.28.0 - Add scrape_job_id, job_scrape_error columns for async career scraping
@@ -104,6 +107,9 @@ CREATE TABLE users (
     -- Password reset tokens (self-service password reset)
     password_reset_token_hash VARCHAR(64),
     password_reset_token_expires_at TIMESTAMP,
+
+    -- Job enrichment stats
+    jobs_enriched INTEGER DEFAULT 0,
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -262,7 +268,7 @@ CREATE TABLE jobs (
     posted_date TIMESTAMP,
 
     -- Scraper metadata
-    scraper_source VARCHAR(50),  -- greenhouse, lever, ashby, generic
+    scraper_source VARCHAR(50),  -- greenhouse, lever, ashby, yc, dover, company_site
     external_id VARCHAR(255),  -- External job ID from source platform
     scraper_metadata JSONB DEFAULT '{}'::JSONB,
     raw_data JSONB,  -- Full scraper response for debugging
@@ -271,6 +277,14 @@ CREATE TABLE jobs (
     -- Job lifecycle status
     is_active BOOLEAN DEFAULT TRUE,
     deactivated_at TIMESTAMP,
+
+    -- Job enrichment (individual job detail scraping)
+    job_details JSONB,                  -- Structured extraction results from LLM
+    job_details_scraped_at TIMESTAMP,   -- When the job details were scraped/enriched
+    enrichment_status VARCHAR(20),      -- null | 'in_progress' | 'completed' | 'failed'
+    enrichment_started_at TIMESTAMP,    -- When enrichment was queued (for timeout detection)
+    enrichment_requested_by UUID REFERENCES users(id) ON DELETE SET NULL,  -- User who triggered enrichment
+    enrichment_error TEXT,              -- Error message if enrichment failed
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -364,6 +378,8 @@ CREATE INDEX idx_jobs_posted_date ON jobs(posted_date DESC);
 CREATE INDEX idx_jobs_scraped_at ON jobs(scraped_at DESC);
 CREATE UNIQUE INDEX idx_jobs_external_id_scraper_source ON jobs(external_id, scraper_source) WHERE external_id IS NOT NULL;
 CREATE INDEX idx_jobs_company_scraper_source ON jobs(company_id, scraper_source);
+CREATE INDEX idx_jobs_enrichment_status ON jobs(enrichment_status) WHERE enrichment_status IS NOT NULL;
+CREATE INDEX idx_jobs_enrichment_started ON jobs(enrichment_started_at) WHERE enrichment_status = 'in_progress';
 
 -- Full-text search indexes
 CREATE INDEX idx_jobs_title_fts ON jobs USING gin(to_tsvector('english', title));
@@ -914,7 +930,7 @@ CREATE TRIGGER update_daily_intelligence_reports_updated_at
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.27.0', 'Backfill sources field in daily_intelligence_reports companies JSONB')
+VALUES ('v0.33.0', 'Normalize scraper_source values to standard set')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

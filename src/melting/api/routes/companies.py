@@ -90,6 +90,46 @@ async def publish_job_event(company_id: str, event: dict) -> None:
 
 
 # ============================================
+# SSE STATE MANAGEMENT - JOB ENRICHMENT
+# ============================================
+
+# Separate storage for job enrichment events (keyed by job_id)
+_job_enrich_sse_states: Dict[str, SSEState] = {}
+_job_enrich_sse_lock = asyncio.Lock()
+
+
+async def _get_job_enrich_sse_state(job_id: str) -> SSEState:
+    """Get or create SSE state for job enrichment."""
+    async with _job_enrich_sse_lock:
+        # Cleanup stale states while we have the lock
+        now = time.time()
+        stale_keys = [
+            k for k, v in _job_enrich_sse_states.items()
+            if v.queue.empty() and (now - v.last_event_time) > STALE_STATE_TTL_SECONDS
+        ]
+        for k in stale_keys:
+            del _job_enrich_sse_states[k]
+
+        if job_id not in _job_enrich_sse_states:
+            _job_enrich_sse_states[job_id] = SSEState()
+        return _job_enrich_sse_states[job_id]
+
+
+async def publish_job_enrich_event(job_id: str, event: dict) -> None:
+    """
+    Publish job enrichment event to SSE subscribers.
+
+    Called by company_manager when job enrichment completes or fails.
+    Also stores the event so late-connecting clients can receive it.
+    """
+    state = await _get_job_enrich_sse_state(job_id)
+    state.last_event = event
+    state.last_event_time = time.time()
+    await state.queue.put(event)
+    app_logger.info(f"Published job enrich SSE event for job {job_id}: {event.get('status')}")
+
+
+# ============================================
 # REQUEST MODELS - COMPANIES
 # ============================================
 
@@ -413,7 +453,7 @@ async def job_scrape_events(company_id: str, request: Request):
         if state.is_last_event_valid():
             event = state.last_event
             app_logger.info(f"SSE returning cached event for {company_id}: {event}")
-            yield f"event: job_scrape\ndata: {json.dumps(event)}\n\n"
+            yield f"event: job_scrape\ndata: {json.dumps(event, default=str)}\n\n"
             if event.get("status") in ("success", "failed"):
                 return
 
@@ -425,7 +465,7 @@ async def job_scrape_events(company_id: str, request: Request):
                 try:
                     # Wait for event with timeout
                     event = await asyncio.wait_for(state.queue.get(), timeout=30)
-                    yield f"event: job_scrape\ndata: {json.dumps(event)}\n\n"
+                    yield f"event: job_scrape\ndata: {json.dumps(event, default=str)}\n\n"
 
                     # After receiving completion event, close connection
                     if event.get("status") in ("success", "failed"):
@@ -584,6 +624,97 @@ async def update_job_tracking(
         "message": "Job tracking updated successfully",
         "data": tracking
     }
+
+
+@handle_exceptions()
+@jobs_router.post("/{job_id}/enrich")
+async def enrich_job(
+    job_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Trigger job detail enrichment via LLM extraction.
+
+    Queues a scrape request. Subscribe to SSE endpoint for completion.
+
+    Flow:
+    1. If already enriched: returns job with job_details immediately
+    2. If enrichment in progress: returns current status
+    3. If new: queues scrape, returns job with enrichment_status='in_progress'
+
+    Use GET /api/jobs/{job_id}/enrich/events for real-time updates.
+    """
+    result = await company_manager.enrich_job(
+        job_id=job_id,
+        user_id=current_user.user_id,
+    )
+
+    return {
+        "status": "success",
+        "message": result["message"],
+        "data": {
+            "job": result["job"],
+            "enrichment_queued": result["enrichment_queued"],
+        }
+    }
+
+
+@jobs_router.get("/{job_id}/enrich/events")
+async def job_enrich_events(job_id: str, request: Request):
+    """
+    SSE endpoint for job enrichment completion events.
+
+    Frontend subscribes when enrichment is in progress.
+    Receives event when enrichment completes or fails.
+
+    Event format:
+        - Success: {"status": "success", "job": {...}}
+        - Failure: {"status": "failed", "error": "..."}
+
+    Handles race condition: if webhook arrived before client connected,
+    immediately returns the cached last event (if within TTL).
+    """
+    state = await _get_job_enrich_sse_state(job_id)
+    app_logger.info(f"SSE connection opened for job enrich {job_id}, last_event_valid={state.is_last_event_valid()}")
+
+    async def event_generator():
+        # Check if we missed the event (race condition handling)
+        if state.is_last_event_valid():
+            event = state.last_event
+            app_logger.info(f"SSE returning cached event for job enrich {job_id}: {event.get('status')}")
+            yield f"event: job_enrich\ndata: {json.dumps(event, default=str)}\n\n"
+            if event.get("status") in ("success", "failed"):
+                return
+
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+
+                try:
+                    # Wait for event with timeout
+                    event = await asyncio.wait_for(state.queue.get(), timeout=30)
+                    yield f"event: job_enrich\ndata: {json.dumps(event, default=str)}\n\n"
+
+                    # After receiving completion event, close connection
+                    if event.get("status") in ("success", "failed"):
+                        break
+
+                except asyncio.TimeoutError:
+                    # Send keepalive comment
+                    yield ": keepalive\n\n"
+        except asyncio.CancelledError:  # noqa: ignore principle linter - SSE client disconnect is expected
+            app_logger.debug(f"SSE client disconnected for job enrich {job_id}")
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # Disable nginx buffering
+        }
+    )
 
 
 # ============================================

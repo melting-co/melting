@@ -481,14 +481,13 @@ class TestDoverClient:
         assert result["jobs"][0]["department"] is None
 
 
-class TestDoverATSClientNormalization:
-    """Test DoverATSClient normalize_jobs method."""
+class TestDoverJobNormalization:
+    """Test Dover job normalization in job_fetcher."""
 
     def test_normalize_jobs_basic(self):
         """Normalizes Dover job format to standard format."""
-        from core.jobs.ats_clients import DoverATSClient
+        from core.jobs.job_fetcher import _normalize_dover_jobs
 
-        client = DoverATSClient()
         jobs = [{
             "id": "job-123",
             "title": "Software Engineer",
@@ -496,7 +495,7 @@ class TestDoverATSClientNormalization:
             "locations": [{"location_type": "IN_OFFICE", "name": "San Francisco, CA"}],
         }]
 
-        normalized = client.normalize_jobs(jobs, "tinyfish")
+        normalized = _normalize_dover_jobs(jobs, "tinyfish")
 
         assert len(normalized) == 1
         assert normalized[0]["title"] == "Software Engineer"
@@ -507,9 +506,8 @@ class TestDoverATSClientNormalization:
 
     def test_normalize_jobs_remote(self):
         """Remote location is formatted correctly."""
-        from core.jobs.ats_clients import DoverATSClient
+        from core.jobs.job_fetcher import _normalize_dover_jobs
 
-        client = DoverATSClient()
         jobs = [{
             "id": "job-1",
             "title": "Remote Engineer",
@@ -517,16 +515,15 @@ class TestDoverATSClientNormalization:
             "locations": [{"location_type": "REMOTE", "name": "United States"}],
         }]
 
-        normalized = client.normalize_jobs(jobs, "test")
+        normalized = _normalize_dover_jobs(jobs, "test")
 
         assert normalized[0]["location"] == "Remote"
         assert normalized[0]["remote_status"] == "Remote"
 
     def test_normalize_jobs_hybrid(self):
         """Hybrid location is formatted correctly."""
-        from core.jobs.ats_clients import DoverATSClient
+        from core.jobs.job_fetcher import _normalize_dover_jobs
 
-        client = DoverATSClient()
         jobs = [{
             "id": "job-1",
             "title": "Hybrid Role",
@@ -534,16 +531,15 @@ class TestDoverATSClientNormalization:
             "locations": [{"location_type": "HYBRID", "name": "New York, NY"}],
         }]
 
-        normalized = client.normalize_jobs(jobs, "test")
+        normalized = _normalize_dover_jobs(jobs, "test")
 
         assert normalized[0]["location"] == "New York, NY"
         assert normalized[0]["remote_status"] == "Hybrid"
 
     def test_normalize_jobs_multiple_locations(self):
         """Multiple locations are joined with semicolon."""
-        from core.jobs.ats_clients import DoverATSClient
+        from core.jobs.job_fetcher import _normalize_dover_jobs
 
-        client = DoverATSClient()
         jobs = [{
             "id": "job-1",
             "title": "Multi-location",
@@ -554,52 +550,46 @@ class TestDoverATSClientNormalization:
             ],
         }]
 
-        normalized = client.normalize_jobs(jobs, "test")
+        normalized = _normalize_dover_jobs(jobs, "test")
 
         assert normalized[0]["location"] == "SF; Remote"
 
 
-class TestATSRegistryDomainVerification:
-    """Test domain verification in ATS registry discovery."""
+class TestDomainMatching:
+    """Test domain verification in job_fetcher discovery."""
 
     def test_domains_match_exact(self):
         """Exact domain match returns True."""
-        from core.jobs.ats_registry import ATSRegistry
+        from core.jobs.job_fetcher import _domains_match
 
-        registry = ATSRegistry()
-        assert registry._domains_match("useagave.com", "https://www.useagave.com") is True
+        assert _domains_match("useagave.com", "https://www.useagave.com") is True
 
     def test_domains_match_without_www(self):
         """Domain match works without www prefix."""
-        from core.jobs.ats_registry import ATSRegistry
+        from core.jobs.job_fetcher import _domains_match
 
-        registry = ATSRegistry()
-        assert registry._domains_match("useagave.com", "https://useagave.com") is True
+        assert _domains_match("useagave.com", "https://useagave.com") is True
 
     def test_domains_match_partial(self):
         """Partial domain match (subdomain) returns True."""
-        from core.jobs.ats_registry import ATSRegistry
+        from core.jobs.job_fetcher import _domains_match
 
-        registry = ATSRegistry()
-        assert registry._domains_match("agave.com", "https://www.useagave.com") is True
+        assert _domains_match("agave.com", "https://www.useagave.com") is True
 
     def test_domains_no_match(self):
         """Non-matching domains return False."""
-        from core.jobs.ats_registry import ATSRegistry
+        from core.jobs.job_fetcher import _domains_match
 
-        registry = ATSRegistry()
-        assert registry._domains_match("stripe.com", "https://www.useagave.com") is False
+        assert _domains_match("stripe.com", "https://www.useagave.com") is False
 
     def test_domains_match_none_expected(self):
         """None expected domain returns False."""
-        from core.jobs.ats_registry import ATSRegistry
+        from core.jobs.job_fetcher import _domains_match
 
-        registry = ATSRegistry()
-        assert registry._domains_match(None, "https://www.useagave.com") is False
+        assert _domains_match(None, "https://www.useagave.com") is False
 
     def test_domains_match_none_website(self):
         """None company website returns False."""
-        from core.jobs.ats_registry import ATSRegistry
+        from core.jobs.job_fetcher import _domains_match
 
-        registry = ATSRegistry()
-        assert registry._domains_match("useagave.com", None) is False
+        assert _domains_match("useagave.com", None) is False

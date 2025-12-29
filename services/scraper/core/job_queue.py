@@ -6,23 +6,17 @@ Uses aiosqlite for async operations.
 """
 
 import asyncio
+import json
 import os
 import uuid
 from datetime import datetime
-from enum import Enum
 from pathlib import Path
 from typing import Optional
 
 import aiosqlite
 
 from core.logging import logger
-
-
-class JobStatus(str, Enum):
-    PENDING = "pending"
-    PROCESSING = "processing"
-    COMPLETED = "completed"
-    FAILED = "failed"
+from models import JobStatus
 
 
 SCHEMA = """
@@ -84,8 +78,6 @@ class JobQueue:
         Returns:
             {id, job_type, company_id, status, is_duplicate}
         """
-        import json
-
         # Check for existing pending/processing job for same company
         existing = await self._get_pending_job_for_company(company_id)
         if existing:

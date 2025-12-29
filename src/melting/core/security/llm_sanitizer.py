@@ -230,6 +230,60 @@ def sanitize_stored_preference(value: str, pref_name: str) -> str:
     )
 
 
+def sanitize_scraped_content(
+    content: str,
+    field_name: str = "content",
+    max_size: int = MAX_MESSAGE_SIZE
+) -> str:
+    """
+    Sanitize scraped web content before including in LLM prompts.
+
+    This is a lighter sanitizer for content scraped from websites (e.g., job
+    descriptions). Unlike user input, scraped content may legitimately contain
+    phrases like "You are now a Senior Engineer..." or "### Requirements".
+
+    Only checks for:
+    - Size limits (prevent resource exhaustion)
+
+    Strips (does not reject):
+    - Hidden/zero-width characters (websites use these for formatting)
+    - Control characters (invalid content)
+
+    Does NOT check for injection patterns - those are meant for user-provided
+    messages to agents, not scraped web content.
+
+    Args:
+        content: The scraped content to sanitize
+        field_name: Name of the field (for error messages)
+        max_size: Maximum allowed size in characters
+
+    Returns:
+        Sanitized content with hidden/control characters removed
+
+    Raises:
+        ValidationException: If content exceeds size limit or is wrong type
+    """
+    if not content:
+        return content
+
+    if not isinstance(content, str):
+        raise ValidationException(f"{field_name} must be a string")
+
+    # Strip hidden/zero-width characters (websites use these for formatting/copy protection)
+    content = HIDDEN_CHAR_PATTERN.sub('', content)
+
+    # Strip control characters (except newline, tab, carriage return)
+    content = CONTROL_CHAR_PATTERN.sub('', content)
+
+    # Size check - prevent resource exhaustion (check after stripping)
+    if len(content) > max_size:
+        raise ValidationException(
+            f"{field_name} exceeds maximum length of {max_size:,} characters"
+        )
+
+    return content
+
+
 def check_content_safety(content: str) -> Tuple[bool, str]:
     """
     Non-throwing version - check if content is safe without raising.
