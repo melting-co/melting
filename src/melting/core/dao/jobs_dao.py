@@ -89,7 +89,7 @@ class JobsDAO(BaseDAO):
                 """,
                 job_ids
             )
-            return [dict(row) for row in rows]
+            return [row_to_dict(row) for row in rows]
 
         return await self._execute_query(query, "Failed to fetch jobs by IDs")
 
@@ -347,7 +347,7 @@ class JobsDAO(BaseDAO):
                     """,
                     company_id
                 )
-            return [dict(row) for row in rows]
+            return [row_to_dict(row) for row in rows]
 
         return await self._execute_query(query, "Failed to fetch jobs with tracking status")
 
@@ -592,6 +592,152 @@ class JobsDAO(BaseDAO):
             return row is not None
 
         return await self._execute_query(query, "Failed to check job tracking")
+
+
+    # ============================================
+    # JOB ENRICHMENT METHODS
+    # ============================================
+
+    async def start_enrichment(self, job_id: str, user_id: str) -> bool:
+        """
+        Atomically start job enrichment if not already in progress.
+
+        Uses atomic UPDATE with WHERE clause to prevent race conditions.
+        Only succeeds if enrichment_status is NULL or 'failed'.
+
+        Also handles stale enrichments: if enrichment_started_at > 5 min ago
+        and status is still 'in_progress', we consider it stale and reset.
+
+        Args:
+            job_id: Job UUID
+            user_id: User who triggered enrichment (for LLM quota tracking)
+
+        Returns:
+            True if successfully started (or was stale and reset)
+            False if enrichment already in progress
+
+        Note: Does not raise on race condition - returns False instead.
+        """
+        async def query(conn):
+            # Try to atomically claim the job for enrichment
+            # Allow starting if:
+            # 1. enrichment_status is NULL (never started)
+            # 2. enrichment_status is 'failed' (retry after failure)
+            # 3. enrichment_status is 'in_progress' but started > 5 min ago (stale)
+            result = await conn.execute(
+                """
+                UPDATE jobs
+                SET enrichment_status = 'in_progress',
+                    enrichment_started_at = NOW(),
+                    enrichment_requested_by = $2,
+                    enrichment_error = NULL,
+                    updated_at = NOW()
+                WHERE id = $1
+                  AND (
+                      enrichment_status IS NULL
+                      OR enrichment_status = 'failed'
+                      OR (
+                          enrichment_status = 'in_progress'
+                          AND enrichment_started_at < NOW() - INTERVAL '5 minutes'
+                      )
+                  )
+                """,
+                job_id,
+                user_id
+            )
+            return result == "UPDATE 1"
+
+        return await self._execute_query(query, "Failed to start job enrichment")
+
+    async def complete_enrichment(
+        self,
+        job_id: str,
+        job_details: Dict[str, Any]
+    ) -> Optional[Job]:
+        """
+        Mark job enrichment as completed with extracted details.
+
+        Args:
+            job_id: Job UUID
+            job_details: Extracted job details dict
+
+        Returns:
+            Updated Job model or None if job not found
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE jobs
+                SET job_details = $2,
+                    job_details_scraped_at = NOW(),
+                    enrichment_status = 'completed',
+                    enrichment_error = NULL,
+                    updated_at = NOW()
+                WHERE id = $1
+                RETURNING *
+                """,
+                job_id,
+                dict_to_jsonb(job_details)
+            )
+            return Job(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to complete job enrichment")
+
+    async def fail_enrichment(self, job_id: str, error: str) -> Optional[Job]:
+        """
+        Mark job enrichment as failed with error message.
+
+        Args:
+            job_id: Job UUID
+            error: Error message describing the failure
+
+        Returns:
+            Updated Job model or None if job not found
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE jobs
+                SET enrichment_status = 'failed',
+                    enrichment_error = $2,
+                    updated_at = NOW()
+                WHERE id = $1
+                RETURNING *
+                """,
+                job_id,
+                error
+            )
+            return Job(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to mark job enrichment as failed")
+
+    async def get_enrichment_requested_by(self, job_id: str) -> Optional[str]:
+        """
+        Get the user_id of who requested enrichment for a job.
+
+        Used by webhook handler to look up the user for LLM quota tracking
+        when the scraper service returns results.
+
+        Args:
+            job_id: Job UUID
+
+        Returns:
+            User ID string or None if not found
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT enrichment_requested_by
+                FROM jobs
+                WHERE id = $1
+                """,
+                job_id
+            )
+            if row and row['enrichment_requested_by']:
+                return str(row['enrichment_requested_by'])
+            return None
+
+        return await self._execute_query(query, "Failed to get enrichment_requested_by")
 
 
 # Global singleton instance

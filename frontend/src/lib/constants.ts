@@ -37,6 +37,8 @@ export const API_ENDPOINTS = {
   JOBS: {
     TRACKED: '/api/jobs/tracked',
     TRACK: (id: string) => `/api/jobs/${id}/track`,
+    ENRICH: (id: string) => `/api/jobs/${id}/enrich`,
+    ENRICH_EVENTS: (id: string) => `/api/jobs/${id}/enrich/events`,
   },
   AGENTS: {
     PROMPT: '/api/agents/company/prompt',

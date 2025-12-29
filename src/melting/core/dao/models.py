@@ -44,6 +44,9 @@ class User(BaseModel):
     resume_file_name: Optional[str] = None
     resume_uploaded_at: Optional[datetime] = None
 
+    # Job enrichment stats
+    jobs_enriched: int = 0
+
     # Timestamps
     created_at: datetime
     updated_at: datetime
@@ -154,7 +157,7 @@ class Job(BaseModel):
     scraper_metadata: Dict[str, Any] = {}
     raw_data: Optional[Dict[str, Any]] = None
 
-    @field_validator('scraper_metadata', 'raw_data', mode='before')
+    @field_validator('scraper_metadata', 'raw_data', 'job_details', mode='before')
     @classmethod
     def parse_jsonb_fields(cls, v):
         """Convert JSON string from DB to dict if needed"""
@@ -163,6 +166,23 @@ class Job(BaseModel):
     scraped_at: Optional[datetime] = None
     is_active: bool = True
     deactivated_at: Optional[datetime] = None
+
+    # Job enrichment fields
+    job_details: Optional[Dict[str, Any]] = None
+    job_details_scraped_at: Optional[datetime] = None
+    enrichment_status: Optional[str] = None  # null | 'in_progress' | 'completed' | 'failed'
+    enrichment_started_at: Optional[datetime] = None
+    enrichment_requested_by: Optional[str] = None  # User who triggered enrichment
+    enrichment_error: Optional[str] = None
+
+    @field_validator('enrichment_requested_by', mode='before')
+    @classmethod
+    def convert_enrichment_user_uuid(cls, v):
+        """Convert UUID to string if needed"""
+        if isinstance(v, UUID):
+            return str(v)
+        return v
+
     created_at: datetime
     updated_at: datetime
 

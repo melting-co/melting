@@ -689,5 +689,37 @@ class UsersDAO(BaseDAO):
         return await self._execute_query(query, "Failed to get users with Gmail connected")
 
 
+    # ============================================
+    # JOB ENRICHMENT TRACKING
+    # ============================================
+
+    async def increment_jobs_enriched(self, user_id: str) -> int:
+        """
+        Increment the jobs_enriched counter for a user.
+
+        Called when a job enrichment completes successfully.
+
+        Args:
+            user_id: User UUID
+
+        Returns:
+            New jobs_enriched count
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE users
+                SET jobs_enriched = jobs_enriched + 1,
+                    updated_at = NOW()
+                WHERE id = $1
+                RETURNING jobs_enriched
+                """,
+                user_id
+            )
+            return row["jobs_enriched"] if row else 0
+
+        return await self._execute_query(query, "Failed to increment jobs enriched count")
+
+
 # Global singleton instance
 users_dao = UsersDAO()

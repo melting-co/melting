@@ -17,6 +17,9 @@ from pydantic import BaseModel
 from melting.api.response_handler import handle_exceptions
 from melting.core.infrastructure.logging import app_logger
 
+# Content size limit for job detail webhooks (100KB)
+MAX_JOB_CONTENT_SIZE = 100_000
+
 router = APIRouter(prefix="/api/webhooks", tags=["Webhooks"])
 
 
@@ -29,6 +32,18 @@ class ScrapeJobWebhookPayload(BaseModel):
     jobs: Optional[List[dict]] = None
     ats_type: Optional[str] = None
     career_page_url: Optional[str] = None
+    error: Optional[str] = None
+
+
+class JobDetailWebhookPayload(BaseModel):
+    """Payload sent by scraper service when job detail scrape completes."""
+    webhook_api_version: str = "1.0"
+    queue_job_id: str  # Scraper's internal queue ID
+    job_id: str        # Melting job UUID
+    status: Literal["completed", "failed"]
+    raw_content: Optional[str] = None  # Raw job description content
+    content_type: Optional[Literal["markdown", "html", "text"]] = None
+    scraper_source: Optional[str] = None  # Which source was used
     error: Optional[str] = None
 
 
@@ -136,5 +151,82 @@ async def handle_scraper_job_complete(
         app_logger.warning(
             f"Career scrape failed for company {payload.company_id}: {payload.error}"
         )
+
+    return {"status": "success"}
+
+
+@router.post("/scraper/job-detail-complete")
+@handle_exceptions()
+async def handle_job_detail_complete(
+    payload: JobDetailWebhookPayload,
+    authorization: str = Header(...),
+    x_webhook_signature: Optional[str] = Header(None, alias="X-Webhook-Signature"),
+):
+    """
+    Handle job detail scrape completion webhook.
+
+    Called by the scraper service when a queued job detail scrape completes.
+    Extracts structured data via LLM and updates the job record.
+
+    Security:
+        - Verifies Bearer token for authentication
+        - Verifies HMAC-SHA256 signature for payload integrity
+    """
+    _verify_webhook_secret(authorization)
+
+    # Verify payload signature
+    secret = _get_webhook_secret()
+    if not _verify_signature(payload.model_dump(), x_webhook_signature, secret):
+        app_logger.warning(
+            f"Invalid webhook signature for job detail {payload.job_id}"
+        )
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
+
+    app_logger.info(
+        f"Received job detail webhook: job_id={payload.job_id}, status={payload.status}"
+    )
+
+    from melting.core.company.company_manager import company_manager
+
+    if payload.status == "failed":
+        # Scraper failed to fetch content
+        await company_manager.handle_job_detail_failure(
+            job_id=payload.job_id,
+            error=payload.error,
+        )
+        return {"status": "success"}
+
+    # Validate we have content
+    if not payload.raw_content:
+        await company_manager.handle_job_detail_failure(
+            job_id=payload.job_id,
+            error="Scraper returned empty content",
+        )
+        app_logger.warning(f"Job detail scrape returned empty content for job {payload.job_id}")
+        return {"status": "success"}
+
+    # Check content size
+    if len(payload.raw_content) > MAX_JOB_CONTENT_SIZE:
+        await company_manager.handle_job_detail_failure(
+            job_id=payload.job_id,
+            error=f"Content exceeds maximum size ({len(payload.raw_content):,} > {MAX_JOB_CONTENT_SIZE:,} bytes)",
+        )
+        app_logger.warning(
+            f"Job detail content too large for job {payload.job_id}: "
+            f"{len(payload.raw_content):,} bytes"
+        )
+        return {"status": "success"}
+
+    # Extract structured data and update job
+    # Note: user_id is looked up from jobs.enrichment_requested_by in the manager
+    try:
+        await company_manager.process_job_detail_result(
+            job_id=payload.job_id,
+            raw_content=payload.raw_content,
+            scraper_source=payload.scraper_source,
+        )
+    except Exception as e:
+        # Extraction failed - already marked as failed in manager
+        app_logger.error(f"Job detail extraction failed for job {payload.job_id}: {e}")
 
     return {"status": "success"}

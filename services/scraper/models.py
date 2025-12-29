@@ -85,3 +85,36 @@ class ScrapeJobWebhookPayload(BaseModel):
     ats_type: Optional[str] = None
     career_page_url: Optional[str] = None
     error: Optional[str] = None
+
+
+# =============================================================================
+# Job Detail Scraping Models
+# =============================================================================
+
+
+class QueueJobDetailRequest(BaseModel):
+    """Request to queue a job detail scrape."""
+    job_id: str  # Melting job UUID (passed through to webhook)
+    application_url: str  # URL to scrape for job details
+    scraper_source: Optional[str] = None  # 'greenhouse', 'lever', 'ashby', 'yc', 'dover', 'company_site'
+    webhook_url: str
+
+
+class QueueJobDetailResponse(BaseModel):
+    """Response after queueing a job detail scrape."""
+    queue_job_id: str  # Internal queue job ID
+    job_id: str  # Melting job UUID (passthrough)
+    status: str
+    is_duplicate: bool
+
+
+class JobDetailWebhookPayload(BaseModel):
+    """Payload sent to main app when job detail scrape completes."""
+    webhook_api_version: str = WEBHOOK_API_VERSION
+    queue_job_id: str  # Internal queue job ID
+    job_id: str  # Melting job UUID
+    status: Literal["completed", "failed"]
+    raw_content: Optional[str] = None  # Raw job description content
+    content_type: Optional[Literal["markdown", "html", "text"]] = None
+    scraper_source: Optional[str] = None  # Which source was used
+    error: Optional[str] = None

@@ -5,7 +5,8 @@ Fetches jobs from Dover career pages (app.dover.com) via their public REST API.
 """
 
 import os
-from typing import Dict, List, Optional
+import re
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpx
@@ -130,6 +131,179 @@ class DoverClient:
         except Exception as e:
             raise ScraperException(
                 f"Failed to fetch jobs from Dover for {slug}",
+                e,
+            )
+
+    def _extract_job_id_from_url(self, job_url: str) -> Tuple[str, str]:
+        """
+        Extract company slug and job ID from Dover job URL.
+
+        Handles formats:
+        - https://app.dover.com/apply/{company_slug}/{job_id}/
+
+        Returns:
+            Tuple of (company_slug, job_id)
+        """
+        parsed = urlparse(job_url)
+        path = parsed.path.strip("/")
+
+        # Expected format: apply/{company}/{job_id}
+        match = re.match(r"apply/([^/]+)/([^/]+)", path)
+        if match:
+            return match.group(1), match.group(2)
+
+        raise ScraperException(f"Could not extract job ID from Dover URL: {job_url}")
+
+    def _format_job_content(self, data: Dict) -> str:
+        """
+        Format Dover API data into structured content for LLM extraction.
+
+        Includes all available metadata fields that the LLM can parse.
+        """
+        sections = []
+
+        # Compensation
+        comp = data.get("compensation")
+        if comp:
+            lower = comp.get("lower_bound")
+            upper = comp.get("upper_bound")
+            currency = comp.get("currency_code", "USD")
+            if lower and upper:
+                sections.append(f"Salary: ${lower:,} - ${upper:,} {currency}")
+            elif lower:
+                sections.append(f"Salary: ${lower:,}+ {currency}")
+
+            # Equity
+            equity_lower = comp.get("equity_lower_bound")
+            equity_upper = comp.get("equity_upper_bound")
+            if equity_lower and equity_upper:
+                sections.append(f"Equity: {equity_lower}% - {equity_upper}%")
+            elif equity_lower:
+                sections.append(f"Equity: {equity_lower}%+")
+
+            # Employment type (FULL_TIME -> Full-Time)
+            emp_type = comp.get("employment_type")
+            if emp_type:
+                formatted_type = emp_type.replace("_", "-").title()
+                sections.append(f"Employment Type: {formatted_type}")
+
+        # Location and remote policy from locations array
+        locations = data.get("locations", [])
+        location_parts = []
+        remote_types = set()
+        for loc in locations:
+            name = loc.get("name", "")
+            loc_type = loc.get("location_type", "")
+            if loc_type:
+                remote_types.add(loc_type)
+            if loc_type == "REMOTE":
+                location_parts.append(f"Remote ({name})" if name else "Remote")
+            elif name:
+                location_parts.append(name)
+
+        if location_parts:
+            sections.append(f"Location: {'; '.join(location_parts)}")
+
+        # Work type summary
+        if "REMOTE" in remote_types and "HYBRID" in remote_types:
+            sections.append("Work Type: Remote or Hybrid")
+        elif "REMOTE" in remote_types:
+            sections.append("Work Type: Remote")
+        elif "HYBRID" in remote_types:
+            sections.append("Work Type: Hybrid")
+        elif "ON_SITE" in remote_types:
+            sections.append("Work Type: On-site")
+
+        # Visa support
+        visa_support = data.get("visa_support")
+        if visa_support is not None:
+            sections.append(f"Visa Sponsorship: {'Yes' if visa_support else 'No'}")
+
+        # Main description
+        description = data.get("user_provided_description", "")
+        if description:
+            sections.append(f"\nJob Description:\n{description}")
+
+        return "\n".join(sections)
+
+    async def fetch_job_content(self, job_url: str) -> Dict:
+        """
+        Fetch detailed job content from Dover API.
+
+        Uses Dover's job detail API to get full job description.
+        Extracts all available metadata including salary, equity,
+        employment type, remote policy, and visa sponsorship.
+
+        Args:
+            job_url: Full Dover job URL (e.g., 'https://app.dover.com/apply/company/job_id/')
+
+        Returns:
+            Dict with:
+                - content: Formatted job content with metadata
+                - content_type: 'html'
+                - title: Job title
+                - location: Job location
+
+        Raises:
+            ScraperException: On HTTP errors or parsing failures
+        """
+        await self._rate_limiter.acquire()
+
+        company_slug, job_id = self._extract_job_id_from_url(job_url)
+
+        try:
+            client = await self._get_client()
+            headers = {"User-Agent": self.user_agent}
+
+            # Get job detail from Dover's public application portal API
+            # Note: /job/{id} requires auth, /inbound/application-portal-job/{id} is public
+            response = await client.get(
+                f"{self.BASE_URL}/inbound/application-portal-job/{job_id}",
+                headers=headers,
+            )
+            response.raise_for_status()
+
+            data = response.json()
+
+            # Format content with all available metadata
+            content = self._format_job_content(data)
+
+            # Build location string from locations array (for return value)
+            locations = data.get("locations", [])
+            location_parts = []
+            for loc in locations:
+                name = loc.get("name", "")
+                loc_type = loc.get("location_type", "")
+                if loc_type == "REMOTE":
+                    location_parts.append("Remote")
+                elif name:
+                    location_parts.append(name)
+            location = "; ".join(location_parts) if location_parts else None
+
+            logger.info(f"Fetched job content from Dover API: {job_url}")
+
+            return {
+                "content": content,
+                "content_type": "html",
+                "title": data.get("title"),
+                "location": location,
+                "company": data.get("client_name"),
+            }
+
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                raise ScraperException(f"Job not found at {job_url}")
+            elif e.response.status_code == 429:
+                raise ScraperException(f"Rate limited by Dover API", e)
+            raise ScraperException(
+                f"HTTP {e.response.status_code} error fetching Dover job from {job_url}",
+                e,
+            )
+        except ScraperException:
+            raise
+        except Exception as e:
+            raise ScraperException(
+                f"Failed to fetch job content from Dover: {job_url}",
                 e,
             )
 

@@ -204,6 +204,68 @@ class ScraperClient:
         }
 
     # =========================================================================
+    # Job Detail Scraping
+    # =========================================================================
+
+    async def queue_job_detail_scrape(
+        self,
+        job_id: str,
+        application_url: str,
+        scraper_source: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Queue a job detail scrape for async processing.
+
+        Scraper fetches raw job page content and sends via webhook.
+        Main app then extracts structured data via LLM.
+
+        Note: user_id is stored in jobs.enrichment_requested_by column,
+        not passed to scraper. Webhook handler looks it up when needed.
+
+        Args:
+            job_id: Melting job UUID
+            application_url: Job listing URL to scrape
+            scraper_source: Optional hint for routing (e.g., 'greenhouse', 'lever')
+
+        Returns:
+            {
+                "queue_job_id": "uuid",  # Scraper's internal queue ID
+                "job_id": "uuid",        # Passthrough of melting job ID
+                "status": "queued",
+                "is_duplicate": false
+            }
+
+        If is_duplicate=True, queue_job_id refers to an existing pending/processing job.
+
+        Raises:
+            SystemOperationException: If queueing fails
+        """
+        from melting.core.config import Config
+
+        main_app_url = Config.get_main_app_url()
+        webhook_url = f"{main_app_url}/api/webhooks/scraper/job-detail-complete"
+
+        app_logger.info(f"Queueing job detail scrape for job {job_id}")
+
+        result = await self._request(
+            "POST",
+            "/queue/job-detail",
+            json={
+                "job_id": job_id,
+                "application_url": application_url,
+                "scraper_source": scraper_source,
+                "webhook_url": webhook_url,
+            }
+        )
+
+        return {
+            "queue_job_id": result["queue_job_id"],
+            "job_id": result["job_id"],
+            "status": result["status"],
+            "is_duplicate": result["is_duplicate"],
+        }
+
+    # =========================================================================
     # Startups Gallery Scraping
     # =========================================================================
 

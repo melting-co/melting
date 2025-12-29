@@ -1,8 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
-import type { TrackedCompany } from '@/types/company';
-import type { Job } from '@/components/company/JobsList';
+import type { TrackedCompany, Job } from '@/types/company';
 import type { Contact } from '@/components/company/ContactsList';
 
 interface UseCompanyDetailsReturn {
