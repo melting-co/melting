@@ -109,7 +109,8 @@ dev = [
     "bandit>=1.7.5",
     "pip-audit>=2.6.1",
     "aiosqlite>=0.20.0",  # For scraper service tests
-    "playwright-stealth>=1.0.6",  # For scraper service tests
+    "playwright-stealth==1.0.6",  # For scraper service tests (pinned - v2.0 has breaking API changes)
+    "setuptools>=70.0.0",  # Required by playwright-stealth for pkg_resources
 ]
 
 [tool.setuptools.packages.find]

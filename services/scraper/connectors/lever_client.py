@@ -38,6 +38,12 @@ class LeverClient:
             self._client = httpx.AsyncClient(timeout=self.timeout)
         return self._client
 
+    async def close(self) -> None:
+        """Close the HTTP client connection."""
+        if self._client and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
+
     def _extract_company_slug(self, lever_url: str) -> str:
         """Extract company slug from Lever URL."""
         # https://jobs.lever.co/duffel -> duffel

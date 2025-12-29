@@ -13,12 +13,13 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from core.config import config
-from core.logging import logger
-from core.exceptions import ScraperException
-from scrapers.infrastructure.browser_pool import MAX_CONCURRENT_BROWSERS
-from core.job_queue import job_queue
+from connectors import close_all_clients
 from core.background_worker import background_worker
+from core.config import config
+from core.exceptions import ScraperException
+from core.job_queue import job_queue
+from core.logging import logger
+from scrapers.infrastructure.browser_pool import MAX_CONCURRENT_BROWSERS
 
 
 # =============================================================================
@@ -61,13 +62,17 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown
+    logger.info("Scraper service shutting down...")
+
     if cleanup_task:
         cleanup_task.cancel()
         with suppress(asyncio.CancelledError):
             await cleanup_task
 
     await background_worker.stop()
-    logger.info("Scraper service shutting down...")
+    await close_all_clients()
+
+    logger.info("Scraper service shutdown complete")
 
 
 app = FastAPI(
