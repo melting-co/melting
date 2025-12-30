@@ -20,9 +20,13 @@ async def test_check_quota_available_success():
             "units_used": 50, "request_count": 5, "period": "month", "period_value": "2025-01"
         })
 
-        # Should pass - plenty of credits left
-        result = await tracker.check_quota_available(10, "test-user-id")
-        assert result is True
+        # Mock users_dao.get_by_id to return non-admin user
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
+
+            # Should pass - plenty of credits left
+            result = await tracker.check_quota_available(10, "test-user-id")
+            assert result is True
 
 
 @pytest.mark.asyncio
@@ -40,9 +44,13 @@ async def test_check_quota_global_limit_exceeded():
             "units_used": 50, "request_count": 50, "period": "month", "period_value": "2025-01"
         })
 
-        # Should fail - global limit exceeded
-        with pytest.raises(ValidationException, match="Apollo credits exhausted for organization"):
-            await tracker.check_quota_available(10, "test-user-id")
+        # Mock users_dao.get_by_id to return non-admin user
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
+
+            # Should fail - global limit exceeded
+            with pytest.raises(ValidationException, match="Apollo credits exhausted for organization"):
+                await tracker.check_quota_available(10, "test-user-id")
 
 
 @pytest.mark.asyncio
@@ -60,9 +68,13 @@ async def test_check_quota_user_limit_exceeded():
             "units_used": 195, "request_count": 195, "period": "month", "period_value": "2025-01"
         })
 
-        # Should fail - user quota exceeded
-        with pytest.raises(ValidationException, match="Your Apollo credit quota exhausted"):
-            await tracker.check_quota_available(10, "test-user-id")
+        # Mock users_dao.get_by_id to return non-admin user
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
+
+            # Should fail - user quota exceeded
+            with pytest.raises(ValidationException, match="Your Apollo credit quota exhausted"):
+                await tracker.check_quota_available(10, "test-user-id")
 
 
 @pytest.mark.asyncio
@@ -80,13 +92,17 @@ async def test_check_quota_exactly_at_limit():
             "units_used": 40, "request_count": 40, "period": "month", "period_value": "2025-01"
         })
 
-        # 1 credit needed, 1 available - should pass
-        result = await tracker.check_quota_available(1, "test-user-id")
-        assert result is True
+        # Mock users_dao.get_by_id to return non-admin user
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
 
-        # 2 credits needed, 1 available - should fail
-        with pytest.raises(ValidationException, match="Apollo credits exhausted"):
-            await tracker.check_quota_available(2, "test-user-id")
+            # 1 credit needed, 1 available - should pass
+            result = await tracker.check_quota_available(1, "test-user-id")
+            assert result is True
+
+            # 2 credits needed, 1 available - should fail
+            with pytest.raises(ValidationException, match="Apollo credits exhausted"):
+                await tracker.check_quota_available(2, "test-user-id")
 
 
 @pytest.mark.asyncio
@@ -104,13 +120,16 @@ async def test_check_quota_warning_global():
             "units_used": 50, "request_count": 50, "period": "month", "period_value": "2025-01"
         })
 
-        with patch('melting.core.usage_tracking.apollo_usage_tracker.app_logger') as mock_logger:
-            await tracker.check_quota_available(5, "test-user-id")
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
 
-            # Should log warning
-            mock_logger.warning.assert_called()
-            call_args = str(mock_logger.warning.call_args)
-            assert "Global Apollo credits running low" in call_args
+            with patch('melting.core.usage_tracking.apollo_usage_tracker.app_logger') as mock_logger:
+                await tracker.check_quota_available(5, "test-user-id")
+
+                # Should log warning
+                mock_logger.warning.assert_called()
+                call_args = str(mock_logger.warning.call_args)
+                assert "Global Apollo credits running low" in call_args
 
 
 @pytest.mark.asyncio
@@ -128,13 +147,16 @@ async def test_check_quota_warning_user():
             "units_used": 170, "request_count": 170, "period": "month", "period_value": "2025-01"
         })
 
-        with patch('melting.core.usage_tracking.apollo_usage_tracker.app_logger') as mock_logger:
-            await tracker.check_quota_available(5, "test-user-id")
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
 
-            # Should log warning
-            mock_logger.warning.assert_called()
-            call_args = str(mock_logger.warning.call_args)
-            assert "approaching quota" in call_args
+            with patch('melting.core.usage_tracking.apollo_usage_tracker.app_logger') as mock_logger:
+                await tracker.check_quota_available(5, "test-user-id")
+
+                # Should log warning
+                mock_logger.warning.assert_called()
+                call_args = str(mock_logger.warning.call_args)
+                assert "approaching quota" in call_args
 
 
 @pytest.mark.asyncio
@@ -304,10 +326,14 @@ async def test_check_quota_with_bulk_operation():
             "units_used": 190, "request_count": 190, "period": "month", "period_value": "2025-01"
         })
 
-        # Bulk operation needing 5 credits - should pass
-        result = await tracker.check_quota_available(5, "test-user-id")
-        assert result is True
+        # Mock users_dao.get_by_id to return non-admin user
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
 
-        # Bulk operation needing 15 credits - should fail (user quota)
-        with pytest.raises(ValidationException, match="Your Apollo credit quota exhausted"):
-            await tracker.check_quota_available(15, "test-user-id")
+            # Bulk operation needing 5 credits - should pass
+            result = await tracker.check_quota_available(5, "test-user-id")
+            assert result is True
+
+            # Bulk operation needing 15 credits - should fail (user quota)
+            with pytest.raises(ValidationException, match="Your Apollo credit quota exhausted"):
+                await tracker.check_quota_available(15, "test-user-id")

@@ -30,9 +30,13 @@ async def test_check_quota_available_success():
             "units_used": 5000, "request_count": 5, "period": "day", "period_value": "2025-01-15"
         })
 
-        # Should pass - plenty of tokens left
-        result = await tracker.check_quota_available(1000, "test-user-id")
-        assert result is True
+        # Mock users_dao.get_by_id to return non-admin user
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
+
+            # Should pass - plenty of tokens left
+            result = await tracker.check_quota_available(1000, "test-user-id")
+            assert result is True
 
 
 @pytest.mark.asyncio
@@ -50,9 +54,13 @@ async def test_check_quota_global_limit_exceeded():
             "units_used": 5000, "request_count": 5, "period": "day", "period_value": "2025-01-15"
         })
 
-        # Should fail - global limit exceeded (need 1000, only 500 available)
-        with pytest.raises(ValidationException, match="LLM token budget exhausted for organization"):
-            await tracker.check_quota_available(1000, "test-user-id")
+        # Mock users_dao.get_by_id to return non-admin user
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
+
+            # Should fail - global limit exceeded (need 1000, only 500 available)
+            with pytest.raises(ValidationException, match="LLM token budget exhausted for organization"):
+                await tracker.check_quota_available(1000, "test-user-id")
 
 
 @pytest.mark.asyncio
@@ -70,9 +78,13 @@ async def test_check_quota_user_limit_exceeded():
             "units_used": 19500, "request_count": 20, "period": "day", "period_value": "2025-01-15"
         })
 
-        # Should fail - user quota exceeded (need 1000, only 500 available)
-        with pytest.raises(ValidationException, match="Your daily LLM token quota exhausted"):
-            await tracker.check_quota_available(1000, "test-user-id")
+        # Mock users_dao.get_by_id to return non-admin user
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
+
+            # Should fail - user quota exceeded (need 1000, only 500 available)
+            with pytest.raises(ValidationException, match="Your daily LLM token quota exhausted"):
+                await tracker.check_quota_available(1000, "test-user-id")
 
 
 @pytest.mark.asyncio
@@ -90,13 +102,17 @@ async def test_check_quota_exactly_at_limit():
             "units_used": 4000, "request_count": 40, "period": "day", "period_value": "2025-01-15"
         })
 
-        # 100 tokens needed, 100 available - should pass
-        result = await tracker.check_quota_available(100, "test-user-id")
-        assert result is True
+        # Mock users_dao.get_by_id to return non-admin user
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
 
-        # 101 tokens needed, 100 available - should fail
-        with pytest.raises(ValidationException, match="LLM token budget exhausted"):
-            await tracker.check_quota_available(101, "test-user-id")
+            # 100 tokens needed, 100 available - should pass
+            result = await tracker.check_quota_available(100, "test-user-id")
+            assert result is True
+
+            # 101 tokens needed, 100 available - should fail
+            with pytest.raises(ValidationException, match="LLM token budget exhausted"):
+                await tracker.check_quota_available(101, "test-user-id")
 
 
 @pytest.mark.asyncio
@@ -114,13 +130,16 @@ async def test_check_quota_warning_global():
             "units_used": 5000, "request_count": 50, "period": "day", "period_value": "2025-01-15"
         })
 
-        with patch('melting.core.usage_tracking.llm_usage_tracker.app_logger') as mock_logger:
-            await tracker.check_quota_available(100, "test-user-id")
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
 
-            # Should log warning
-            mock_logger.warning.assert_called()
-            call_args = str(mock_logger.warning.call_args)
-            assert "Global LLM tokens running low" in call_args
+            with patch('melting.core.usage_tracking.llm_usage_tracker.app_logger') as mock_logger:
+                await tracker.check_quota_available(100, "test-user-id")
+
+                # Should log warning
+                mock_logger.warning.assert_called()
+                call_args = str(mock_logger.warning.call_args)
+                assert "Global LLM tokens running low" in call_args
 
 
 @pytest.mark.asyncio
@@ -138,13 +157,16 @@ async def test_check_quota_warning_user():
             "units_used": 17000, "request_count": 170, "period": "day", "period_value": "2025-01-15"
         })
 
-        with patch('melting.core.usage_tracking.llm_usage_tracker.app_logger') as mock_logger:
-            await tracker.check_quota_available(100, "test-user-id")
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
 
-            # Should log warning
-            mock_logger.warning.assert_called()
-            call_args = str(mock_logger.warning.call_args)
-            assert "approaching daily LLM quota" in call_args
+            with patch('melting.core.usage_tracking.llm_usage_tracker.app_logger') as mock_logger:
+                await tracker.check_quota_available(100, "test-user-id")
+
+                # Should log warning
+                mock_logger.warning.assert_called()
+                call_args = str(mock_logger.warning.call_args)
+                assert "approaching daily LLM quota" in call_args
 
 
 @pytest.mark.asyncio
@@ -326,8 +348,12 @@ async def test_uses_day_period_not_month():
             "units_used": 0, "request_count": 0, "period": "day", "period_value": "2025-01-15"
         })
 
-        await tracker.check_quota_available(100, "test-user-id")
+        # Mock users_dao.get_by_id to return non-admin user
+        with patch('melting.core.dao.users_dao.users_dao') as mock_users_dao:
+            mock_users_dao.get_by_id = AsyncMock(return_value=None)
 
-        # Verify 'day' period was used
-        tracker.get_total_usage.assert_called_once_with(period='day')
-        tracker.get_user_usage.assert_called_once_with("test-user-id", period='day')
+            await tracker.check_quota_available(100, "test-user-id")
+
+            # Verify 'day' period was used
+            tracker.get_total_usage.assert_called_once_with(period='day')
+            tracker.get_user_usage.assert_called_once_with("test-user-id", period='day')

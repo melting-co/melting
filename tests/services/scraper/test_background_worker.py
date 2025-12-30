@@ -209,16 +209,20 @@ class TestWorkerLifecycle:
 
         # Worker should not be running initially
         assert worker._running is False
-        assert worker._task is None
+        assert worker._fast_tasks == []
+        assert worker._slow_tasks == []
 
         # Start the worker
         await worker.start()
         assert worker._running is True
-        assert worker._task is not None
+        assert len(worker._fast_tasks) == worker.FAST_WORKER_COUNT
+        assert len(worker._slow_tasks) == worker.SLOW_WORKER_COUNT
 
         # Stop the worker
         await worker.stop()
         assert worker._running is False
+        assert worker._fast_tasks == []
+        assert worker._slow_tasks == []
 
     @pytest.mark.asyncio
     async def test_worker_start_is_idempotent(self):
@@ -226,10 +230,12 @@ class TestWorkerLifecycle:
         worker = BackgroundWorker()
 
         await worker.start()
-        first_task = worker._task
+        first_fast_tasks = worker._fast_tasks.copy()
+        first_slow_tasks = worker._slow_tasks.copy()
 
         await worker.start()  # Should be no-op
-        assert worker._task is first_task
+        assert worker._fast_tasks == first_fast_tasks
+        assert worker._slow_tasks == first_slow_tasks
 
         await worker.stop()
 
