@@ -87,3 +87,36 @@ export interface Job {
   enrichment_status?: EnrichmentStatus;
   enrichment_error?: string;
 }
+
+// =============================================================================
+// Company Research Report Types
+// =============================================================================
+
+export interface ResearchKeyFacts {
+  founded?: string;
+  headquarters?: string;
+  team_size?: string;
+  funding_total?: string;
+  funding_stage?: string;
+  key_customers?: string[];
+  industry?: string;
+}
+
+export interface CompanyResearchReport {
+  executive_summary: string;
+  key_facts: ResearchKeyFacts;
+  leadership: string;
+  products_technology: string;
+  funding_investors: string;
+  customers_use_cases: string;
+  market_competition: string;
+  culture: string;
+  strategic_outlook: string;
+  sources: string[];
+}
+
+export interface CompanyResearchResponse {
+  report: CompanyResearchReport | null;
+  generated_at: string | null;
+  is_stale: boolean;
+}

@@ -1328,6 +1328,138 @@ class CompanyManager:
             "error": error_msg,
         })
 
+    # =========================================================================
+    # COMPANY RESEARCH (Claude Web Search)
+    # =========================================================================
+
+    async def get_research_report(self, company_id: str) -> Dict[str, Any]:
+        """
+        Get existing research report for a company.
+
+        Args:
+            company_id: Company UUID
+
+        Returns:
+            {
+                "report": {...} or None,
+                "generated_at": datetime or None,
+                "is_stale": bool  # True if older than 7 days
+            }
+        """
+        from datetime import timedelta
+
+        from melting.core.dao.companies_dao import companies_dao
+
+        if not company_id or not company_id.strip():
+            raise ValidationException("Company ID is required")
+
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        report = company.research_report
+        generated_at = company.research_report_generated_at
+
+        is_stale = False
+        if generated_at:
+            gen_at = generated_at
+            if gen_at.tzinfo is None:
+                gen_at = gen_at.replace(tzinfo=timezone.utc)
+            age = datetime.now(timezone.utc) - gen_at
+            is_stale = age > timedelta(days=7)
+
+        return {
+            "report": report,
+            "generated_at": generated_at,
+            "is_stale": is_stale,
+        }
+
+    async def generate_research_report(self, company_id: str) -> Dict[str, Any]:
+        """
+        Generate a research report for a company using Claude web search.
+
+        If a fresh report exists (< 7 days old), returns the cached report.
+        Otherwise generates a new report.
+
+        Uses atomic DB check to prevent concurrent generation for same company.
+
+        Args:
+            company_id: Company UUID
+
+        Returns:
+            {
+                "report": {...},
+                "generated_at": datetime,
+                "is_stale": False,
+                "cached": bool  # True if returned from cache
+            }
+
+        Raises:
+            ValidationException: If generation already in progress
+        """
+        from datetime import timedelta
+
+        from melting.core.company.research_service import company_research_service
+        from melting.core.dao.companies_dao import companies_dao
+
+        if not company_id or not company_id.strip():
+            raise ValidationException("Company ID is required")
+
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        # Check freshness - return cached if still fresh
+        if company.research_report and company.research_report_generated_at:
+            gen_at = company.research_report_generated_at
+            if gen_at.tzinfo is None:
+                gen_at = gen_at.replace(tzinfo=timezone.utc)
+            age = datetime.now(timezone.utc) - gen_at
+            if age <= timedelta(days=7):
+                return {
+                    "report": company.research_report,
+                    "generated_at": company.research_report_generated_at,
+                    "is_stale": False,
+                    "cached": True,
+                }
+
+        # Atomically check and set status to 'generating' - prevents concurrent generation
+        started = await companies_dao.set_research_status(company_id, "generating")
+        if not started:
+            raise ValidationException("Research generation already in progress")
+
+        try:
+            # Generate new report
+            app_logger.info(f"Generating research report for company: {company.name}")
+
+            report = await company_research_service.generate(
+                company_name=company.name,
+                company_domain=company.domain,
+                company_website=company.website,
+            )
+
+            # Store in database (also sets status to 'completed')
+            generated_at = datetime.now(timezone.utc)
+            await companies_dao.update_research_report(
+                company_id=company_id,
+                research_report=report,
+                research_report_generated_at=generated_at,
+                status="completed",
+            )
+
+            app_logger.info(f"Generated research report for company {company.name}")
+        except Exception:
+            # Mark as failed so user can retry
+            await companies_dao.set_research_status(company_id, "failed")
+            raise
+
+        return {
+            "report": report,
+            "generated_at": generated_at,
+            "is_stale": False,
+            "cached": False,
+        }
+
 
 # Singleton instance
 company_manager = CompanyManager()

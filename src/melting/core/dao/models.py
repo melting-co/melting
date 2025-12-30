@@ -83,7 +83,7 @@ class Company(BaseModel):
     # Job board URL (simplified from JSONB to string)
     job_board_url: Optional[str] = None  # e.g. "https://jobs.ashbyhq.com/eliseai"
 
-    @field_validator('technologies', mode='before')
+    @field_validator('technologies', 'research_report', mode='before')
     @classmethod
     def parse_jsonb_fields(cls, v):
         """Convert JSON string from DB to dict/list if needed"""
@@ -111,6 +111,10 @@ class Company(BaseModel):
     phone: Optional[str] = None
     technologies: List[str] = []  # Tech stack (JSONB array)
     enriched_at: Optional[datetime] = None
+
+    # Company research report (Claude web search)
+    research_report: Optional[Dict[str, Any]] = None  # Structured report sections
+    research_report_generated_at: Optional[datetime] = None
 
     created_at: datetime
     updated_at: datetime

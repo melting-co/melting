@@ -644,6 +644,66 @@ class CompaniesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get users tracking company")
 
+    # ============================================
+    # COMPANY RESEARCH REPORT METHODS
+    # ============================================
+
+    async def update_research_report(
+        self,
+        company_id: str,
+        research_report: Dict[str, Any],
+        research_report_generated_at: Any,
+        status: str = "completed",
+    ) -> None:
+        """
+        Update company research report.
+
+        Args:
+            company_id: Company UUID
+            research_report: Structured report as dict (will be stored as JSONB)
+            research_report_generated_at: Timestamp when report was generated
+            status: Research status ('completed', 'failed')
+        """
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE companies
+                SET research_report = $2::JSONB,
+                    research_report_generated_at = $3,
+                    research_status = $4
+                WHERE id = $1
+                """,
+                company_id,
+                json.dumps(research_report),
+                research_report_generated_at,
+                status,
+            )
+
+        await self._execute_query(query, "Failed to update research report")
+
+    async def set_research_status(self, company_id: str, status: Optional[str]) -> bool:
+        """
+        Set research status. Returns True if status was set (not already generating).
+
+        Uses atomic check-and-set to prevent race conditions.
+        """
+        async def query(conn):
+            # Atomic: only update if not already 'generating'
+            result = await conn.execute(
+                """
+                UPDATE companies
+                SET research_status = $2
+                WHERE id = $1
+                AND (research_status IS NULL OR research_status != 'generating')
+                """,
+                company_id,
+                status,
+            )
+            # Returns "UPDATE N" where N is rows affected
+            return result == "UPDATE 1"
+
+        return await self._execute_query(query, "Failed to set research status")
+
 
 # Global singleton instance
 companies_dao = CompaniesDAO()

@@ -130,6 +130,46 @@ async def publish_job_enrich_event(job_id: str, event: dict) -> None:
 
 
 # ============================================
+# SSE STATE MANAGEMENT - COMPANY RESEARCH
+# ============================================
+
+# Separate storage for research events (keyed by company_id)
+_research_sse_states: Dict[str, SSEState] = {}
+_research_sse_lock = asyncio.Lock()
+
+
+async def _get_research_sse_state(company_id: str) -> SSEState:
+    """Get or create SSE state for company research."""
+    async with _research_sse_lock:
+        # Cleanup stale states while we have the lock
+        now = time.time()
+        stale_keys = [
+            k for k, v in _research_sse_states.items()
+            if v.queue.empty() and (now - v.last_event_time) > STALE_STATE_TTL_SECONDS
+        ]
+        for k in stale_keys:
+            del _research_sse_states[k]
+
+        if company_id not in _research_sse_states:
+            _research_sse_states[company_id] = SSEState()
+        return _research_sse_states[company_id]
+
+
+async def publish_research_event(company_id: str, event: dict) -> None:
+    """
+    Publish research event to SSE subscribers.
+
+    Called when research generation completes or fails.
+    Also stores the event so late-connecting clients can receive it.
+    """
+    state = await _get_research_sse_state(company_id)
+    state.last_event = event
+    state.last_event_time = time.time()
+    await state.queue.put(event)
+    app_logger.info(f"Published research SSE event for company {company_id}: {event.get('status')}")
+
+
+# ============================================
 # REQUEST MODELS - COMPANIES
 # ============================================
 
@@ -534,6 +574,132 @@ async def discover_company_contacts(
             "source": result["source"],
         }
     }
+
+
+@handle_exceptions()
+@companies_router.get("/{company_id}/research")
+async def get_company_research(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get existing research report for a company.
+
+    Returns the structured report with sections, generated_at timestamp,
+    and staleness indicator (is_stale=True if older than 7 days).
+    """
+    result = await company_manager.get_research_report(company_id)
+
+    return {
+        "status": "success",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@companies_router.post("/{company_id}/research")
+async def generate_company_research(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Start generating a research report for a company using Claude web search.
+
+    Returns immediately with status "generating". Subscribe to the SSE endpoint
+    at GET /{company_id}/research/events to receive the report when ready.
+
+    If a fresh report exists (< 7 days old), returns the cached report immediately.
+    """
+    # Check for cached fresh report first
+    cached = await company_manager.get_research_report(company_id)
+    has_report = "report" in cached and cached["report"]
+    is_fresh = "is_stale" in cached and not cached["is_stale"]
+    if has_report and is_fresh:
+        return {
+            "status": "success",
+            "data": cached
+        }
+
+    # Start background task for generation
+    async def generate_and_publish():
+        try:
+            result = await company_manager.generate_research_report(company_id)
+            await publish_research_event(company_id, {
+                "status": "success",
+                "data": result
+            })
+        except Exception as e:
+            app_logger.error(f"Research generation failed for {company_id}: {e}")
+            await publish_research_event(company_id, {
+                "status": "failed",
+                "error": str(e)
+            })
+
+    asyncio.create_task(generate_and_publish())
+
+    return {
+        "status": "success",
+        "message": "Research generation started",
+        "data": {"generating": True}
+    }
+
+
+@companies_router.get("/{company_id}/research/events")
+async def research_events(company_id: str, request: Request):
+    """
+    SSE endpoint for research report generation events.
+
+    Frontend subscribes when generation is started.
+    Receives event when research completes or fails.
+
+    Event format:
+        - Success: {"status": "success", "data": {...report...}}
+        - Failure: {"status": "failed", "error": "Error message"}
+
+    Handles race condition: if generation completed before client connected,
+    immediately returns the cached last event (if within TTL).
+    """
+    state = await _get_research_sse_state(company_id)
+    app_logger.info(f"SSE connection opened for research {company_id}, last_event_valid={state.is_last_event_valid()}")
+
+    async def event_generator():
+        # Check if we missed the event (race condition handling)
+        if state.is_last_event_valid():
+            event = state.last_event
+            app_logger.info(f"SSE returning cached research event for {company_id}: {event.get('status')}")
+            yield f"event: research\ndata: {json.dumps(event, default=str)}\n\n"
+            if event.get("status") in ("success", "failed"):
+                return
+
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+
+                try:
+                    # Wait for event with timeout
+                    event = await asyncio.wait_for(state.queue.get(), timeout=30)
+                    yield f"event: research\ndata: {json.dumps(event, default=str)}\n\n"
+
+                    # After receiving completion event, close connection
+                    if event.get("status") in ("success", "failed"):
+                        break
+
+                except asyncio.TimeoutError:
+                    # Send keepalive comment
+                    yield ": keepalive\n\n"
+        except asyncio.CancelledError:  # noqa: SSE client disconnect is expected
+            app_logger.debug(f"SSE client disconnected for research {company_id}")
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # Disable nginx buffering
+        }
+    )
 
 
 # ============================================

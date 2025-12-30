@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.33.0
--- Last Updated: 2024-12-28
+-- Schema Version: v0.34.0
+-- Last Updated: 2024-12-29
 --
 -- Version History:
+-- v0.34.0 - Add company research report columns for Claude web search
 -- v0.33.0 - Normalize scraper_source values to standard set (greenhouse, lever, ashby, yc, dover, company_site)
 -- v0.32.0 - Add enrichment_requested_by column to jobs table for tracking who triggered enrichment
 -- v0.31.0 - Add job enrichment columns for individual job listing scraping
@@ -195,6 +196,11 @@ CREATE TABLE companies (
     phone VARCHAR(50),
     technologies JSONB DEFAULT '[]'::JSONB,
     enriched_at TIMESTAMP,
+
+    -- Company research report (Claude web search)
+    research_report JSONB,                   -- Structured report sections
+    research_report_generated_at TIMESTAMPTZ,  -- For 7-day freshness check
+    research_status VARCHAR(20) DEFAULT NULL,  -- 'generating', 'completed', 'failed'
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -930,7 +936,7 @@ CREATE TRIGGER update_daily_intelligence_reports_updated_at
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.33.0', 'Normalize scraper_source values to standard set')
+VALUES ('v0.34.0', 'Add company research report columns for Claude web search')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

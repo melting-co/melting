@@ -1,3 +1,4 @@
+import asyncio
 import os
 from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar, Union
 
@@ -20,11 +21,32 @@ class OpenAIProvider(LLMProvider):
         if not self.api_key:
             raise ValidationException("OPENAI_API_KEY not configured")
 
-        self.client = AsyncOpenAI(
-            api_key=self.api_key,
-            timeout=httpx.Timeout(60.0, connect=10.0),
-        )
+        self._client: Optional[AsyncOpenAI] = None
+        self._client_loop: Optional[asyncio.AbstractEventLoop] = None
         self.default_model = default_model
+
+    @property
+    def client(self) -> AsyncOpenAI:
+        """
+        Lazy-initialize client, recreating if event loop changed.
+
+        This handles server hot-reloads where the event loop changes
+        but the singleton provider persists.
+        """
+        try:
+            current_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            current_loop = None
+
+        # Recreate client if loop changed or client doesn't exist
+        if self._client is None or self._client_loop != current_loop:
+            self._client = AsyncOpenAI(
+                api_key=self.api_key,
+                timeout=httpx.Timeout(60.0, connect=10.0),
+            )
+            self._client_loop = current_loop
+
+        return self._client
 
     async def chat_completion(
         self,

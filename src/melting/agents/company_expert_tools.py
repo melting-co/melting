@@ -138,6 +138,17 @@ class SendEmailInput(BaseModel):
     )
 
 
+class GetCompanyResearchInput(BaseModel):
+    """Input schema for get_company_research tool"""
+    company_id: str = Field(description="UUID of the company to get research for")
+    sections: Optional[List[str]] = Field(
+        default=None,
+        description="Optional list of specific sections to return. If omitted, returns full report. "
+                    "Available sections: executive_summary, key_facts, leadership, products_technology, "
+                    "funding_investors, customers_use_cases, market_competition, culture, strategic_outlook, sources"
+    )
+
+
 # =============================================================================
 # Tool Implementations
 # =============================================================================
@@ -608,6 +619,96 @@ async def send_email_tool(draft_id: str) -> Dict[str, Any]:
         return {"status": "failed", "message": "Failed to send email"}
 
 
+@tool("get_company_research", args_schema=GetCompanyResearchInput)
+async def get_company_research_tool(
+    company_id: str,
+    sections: Optional[List[str]] = None
+) -> Dict[str, Any]:
+    """
+    Get company research report with detailed information.
+
+    This tool retrieves an AI-generated research report containing comprehensive
+    company information gathered from web sources. Use this when answering
+    questions about a company's background, leadership, funding, culture, etc.
+
+    WHEN TO USE:
+    - User asks about company funding, investors, funding rounds
+    - User asks about leadership, founders, executives
+    - User asks about company culture, values, work environment
+    - User asks about products, technology stack, what they build
+    - User asks about customers, use cases, case studies
+    - User asks about competitors, market position
+    - User wants a comprehensive overview of a company
+
+    SECTIONS:
+    - executive_summary: Brief 2-3 sentence overview
+    - key_facts: Structured data (founded, HQ, team size, funding, industry)
+    - leadership: Founder and executive backgrounds
+    - products_technology: What they build, tech stack, differentiators
+    - funding_investors: Funding history, rounds, investors
+    - customers_use_cases: Notable customers, case studies
+    - market_competition: Competitors, market positioning
+    - culture: Company values, work environment
+    - strategic_outlook: Growth plans, challenges, opportunities
+    - sources: URLs used for research
+
+    Use the sections parameter to request only what you need. For example:
+    - Funding question → sections=["funding_investors", "key_facts"]
+    - Culture question → sections=["culture"]
+    - General overview → omit sections (returns full report)
+
+    HANDLING RESPONSES:
+    - has_report=true: Report is available, use the data
+    - has_report=false: No report exists yet. Tell user they can generate one
+      from the company page or ask you to research the company.
+    - is_stale=true: Report exists but is older than 7 days. Data may be outdated.
+    """
+    from melting.core.company import company_manager
+
+    try:
+        result = await company_manager.get_research_report(company_id)
+
+        report = result.get("report")
+        has_report = report is not None
+
+        if not has_report:
+            return {
+                "status": "success",
+                "has_report": False,
+                "message": "No research report exists for this company yet. "
+                           "The user can generate one from the company page, "
+                           "or you can offer to research the company for them."
+            }
+
+        # Filter to requested sections if specified
+        if sections:
+            valid_sections = {
+                "executive_summary", "key_facts", "leadership", "products_technology",
+                "funding_investors", "customers_use_cases", "market_competition",
+                "culture", "strategic_outlook", "sources"
+            }
+            filtered_report = {}
+            for section in sections:
+                if section in valid_sections and section in report:
+                    filtered_report[section] = report[section]
+            report = filtered_report
+
+        return {
+            "status": "success",
+            "has_report": True,
+            "report": report,
+            "generated_at": result["generated_at"],
+            "is_stale": result["is_stale"],
+            "message": "Research report retrieved successfully"
+        }
+
+    except ValidationException as e:
+        return {"status": "failed", "message": str(e)}
+    except Exception as e:
+        app_logger.error(f"get_company_research_tool failed: {e}", exc_info=True)
+        return {"status": "failed", "message": "Failed to get company research"}
+
+
 # =============================================================================
 # Tool Registry
 # =============================================================================
@@ -619,6 +720,7 @@ def get_company_expert_tools() -> List:
         find_contacts_tool,
         enrich_contacts_tool,
         get_company_profile_tool,
+        get_company_research_tool,
         search_contacts_tool,
         draft_email_tool,
         send_email_tool,

@@ -28,6 +28,10 @@ export const API_ENDPOINTS = {
     JOB_EVENTS: (id: string) => `/api/companies/${id}/jobs/events`,
     CONTACTS: (id: string) => `/api/companies/${id}/contacts`,
     DISCOVER_CONTACTS: (id: string) => `/api/companies/${id}/contacts/discover`,
+    // Research reports
+    RESEARCH: (id: string) => `/api/companies/${id}/research`,
+    GENERATE_RESEARCH: (id: string) => `/api/companies/${id}/research`,
+    RESEARCH_EVENTS: (id: string) => `/api/companies/${id}/research/events`,
     // Discovery pipeline (admin trigger)
     DISCOVERY_RUN: '/api/companies/discovery/run',
   },

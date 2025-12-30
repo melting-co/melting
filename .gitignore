@@ -27,3 +27,4 @@ scripts/migrate-data-to-prod.sh
 node_modules/
 *.tsbuildinfo
 *.egg-info/
+.DS_Store

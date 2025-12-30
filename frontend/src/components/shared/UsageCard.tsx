@@ -22,7 +22,7 @@ const SERVICE_CONFIG: Record<
 > = {
   apollo: { label: 'Apollo', icon: Search, unitLabel: 'credits' },
   gmail: { label: 'Gmail', icon: Mail, unitLabel: 'calls' },
-  openai: { label: 'OpenAI', icon: Bot, unitLabel: 'tokens' },
+  openai: { label: 'LLM', icon: Bot, unitLabel: 'tokens' },
 };
 
 export function UsageCard({
