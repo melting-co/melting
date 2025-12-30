@@ -4,10 +4,11 @@ News/Blog Crawler
 Discovers and crawls company news/blog pages to extract articles.
 
 This is the main entry point for news discovery crawls. It:
-1. Finds the blog/news page for a company domain
-2. Extracts article links from the listing
-3. Crawls each article for title and content preview
-4. Returns structured NewsArticle results
+1. Tries sitemap-based discovery first (fast, reliable)
+2. Falls back to subdomain/path probing if sitemap fails
+3. Extracts article links from the listing
+4. Crawls each article for title and content preview
+5. Returns structured NewsArticle results
 
 Note: This module was refactored from general BFS site crawling to focused
 news/blog discovery. The old crawl_site() function has been replaced with
@@ -23,6 +24,7 @@ from scrapers.site_crawl.blog_crawler import (
 )
 from scrapers.site_crawl.config import site_crawl_semaphore
 from scrapers.site_crawl.models import NewsCrawlResult
+from scrapers.site_crawl.sitemap_discovery import discover_listing_from_sitemap
 
 
 def _build_browser_config() -> BrowserConfig:
@@ -43,10 +45,12 @@ async def crawl_news(
     """
     Discover and crawl company news/blog articles.
 
-    1. Find blog page via subdomain/path probing
-    2. Extract article links from listing
-    3. Crawl each article for title + content preview
-    4. Return structured article list
+    Strategy:
+    1. Try sitemap-based discovery to find the listing page (fast, no browser)
+    2. If sitemap fails, fall back to subdomain/path probing
+    3. Extract article links from the listing page
+    4. Fetch article content for title + content preview
+    5. Return structured article list
 
     Args:
         domain: Company domain (e.g., "stripe.com")
@@ -61,12 +65,16 @@ async def crawl_news(
     # Acquire semaphore to limit concurrent crawls
     async with site_crawl_semaphore:
         try:
+            # Step 1: Try sitemap-based discovery to find listing page
+            blog_url = await discover_listing_from_sitemap(domain)
+
             browser_config = _build_browser_config()
 
             async with AsyncWebCrawler(config=browser_config) as crawler:
-                # Step 1: Find blog page
-                logger.info(f"Finding blog page for {domain}...")
-                blog_url = await find_blog_page(crawler, domain)
+                # Step 2: If sitemap didn't find listing, fall back to probing
+                if not blog_url:
+                    logger.info(f"Sitemap discovery failed, probing for {domain}...")
+                    blog_url = await find_blog_page(crawler, domain)
 
                 if not blog_url:
                     logger.warning(f"No blog page found for {domain}")
@@ -78,7 +86,7 @@ async def crawl_news(
 
                 logger.info(f"Found blog at: {blog_url}")
 
-                # Step 2: Extract and crawl articles
+                # Step 3: Extract and crawl articles from listing page
                 logger.info(f"Extracting articles from {blog_url}...")
                 articles = await extract_articles_from_listing(
                     crawler, blog_url, domain, max_articles

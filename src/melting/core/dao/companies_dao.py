@@ -737,11 +737,16 @@ class CompaniesDAO(BaseDAO):
         from datetime import datetime
 
         async def query(conn):
-            # Parse published_date if provided
+            # Parse published_date if provided (accepts ISO format or YYYY-MM-DD)
             pub_date = None
             if published_date:
                 try:
-                    pub_date = datetime.strptime(published_date, "%Y-%m-%d").date()
+                    # Handle ISO format: 2025-12-01T08:00:00+00:00
+                    date_str = published_date
+                    if "T" in date_str:
+                        # Extract just the date portion from ISO format
+                        date_str = date_str.split("T")[0]
+                    pub_date = datetime.strptime(date_str, "%Y-%m-%d").date()
                 except ValueError:
                     app_logger.warning(f"Failed to parse article date: {published_date}")
                     pub_date = None

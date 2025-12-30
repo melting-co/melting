@@ -502,6 +502,21 @@ class CompanyManager:
                 "message": "Company has no domain configured for job discovery",
             }
 
+        # Check if job discovery already in progress
+        if company.get("job_scrape_status") in ("queued", "processing"):
+            app_logger.info(f"Job discovery already in progress for {company['name']} (ID: {company_id})")
+            jobs = await jobs_dao.get_active_by_company_with_tracking(company_id, user_id)
+            if role_filter:
+                filter_lower = role_filter.lower()
+                jobs = [j for j in jobs if filter_lower in j["title"].lower()]
+            return {
+                "jobs": jobs,
+                "count": len(jobs),
+                "source": "in_progress",
+                "is_duplicate": True,
+                "message": "Job discovery already in progress. Results will appear shortly.",
+            }
+
         # Set scrape lock
         await companies_dao.update(company_id, {"scrape_started_at": datetime.utcnow()})
 
@@ -521,8 +536,8 @@ class CompanyManager:
                 "scrape_job_id": queue_result["job_id"],
             })
 
-            # Track usage (only for new scrapes)
-            if user_id and not queue_result["is_duplicate"]:
+            # Track usage
+            if user_id:
                 await api_usage_dao.record_usage({
                     "user_id": user_id,
                     "service_type": "career_scrape",
@@ -544,7 +559,6 @@ class CompanyManager:
                 "count": len(jobs),
                 "source": "queued",
                 "job_id": queue_result["job_id"],
-                "is_duplicate": queue_result["is_duplicate"],
                 "message": "Queued for job discovery. Results will appear shortly.",
             }
 
@@ -1486,6 +1500,11 @@ class CompanyManager:
 
         company = await self.get(company_id)
         articles = await companies_dao.get_news_articles(company_id, limit=limit)
+
+        # Ensure each article has a summary (fall back to raw content if LLM summary failed)
+        for article in articles:
+            if not article.get("summary"):
+                article["summary"] = article.get("summary_raw") or ""
 
         # Format timestamp for frontend
         last_updated = company.get("news_last_updated_at")

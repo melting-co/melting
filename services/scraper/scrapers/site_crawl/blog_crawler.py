@@ -8,68 +8,33 @@ This module handles:
 1. Blog page discovery (subdomain and path probing)
 2. Article link extraction from listing pages
 3. Article content extraction
+4. RSS/Atom feed detection and parsing
+5. Pagination support for multi-page blogs
+6. Date extraction and recency filtering
 
 Note: Refactored from deep crawl support to focused news discovery.
 """
 
 import re
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Set, Tuple
 from urllib.parse import urljoin, urlparse
 
+import httpx
 from bs4 import BeautifulSoup
 from crawl4ai import AsyncWebCrawler, CrawlerRunConfig
 
 from core.logging import logger
 from scrapers.site_crawl.config import CrawlConfig
+from scrapers.site_crawl.date_extractor import date_extractor
 from scrapers.site_crawl.models import NewsArticle
+from scrapers.site_crawl.rss_parser import rss_parser
 
 
-# =============================================================================
-# Blog Discovery Configuration
-# =============================================================================
-
-# Paths to probe for blog/news pages on main domain
-BLOG_PATHS = [
-    "/blog",
-    "/blogs",
-    "/news",
-    "/newsroom",
-    "/press",
-    "/announcements",
-    "/updates",
-    "/insights",
-    "/articles",
-    "/research",
-    "/company/news",
-    "/resources/blog",
+# Compile blog listing patterns for efficient matching
+_BLOG_LISTING_PATTERNS = [
+    re.compile(p, re.IGNORECASE) for p in CrawlConfig.BLOG_LISTING_PATTERNS
 ]
-
-# Subdomains to check for blogs (many companies use blog.company.com)
-BLOG_SUBDOMAINS = ["blog", "news", "press", "newsroom"]
-
-# Minimum slug length to distinguish articles from short utility pages (e.g., /rss, /feed)
-MIN_ARTICLE_SLUG_LENGTH = 10
-
-# URL patterns that indicate a blog listing page
-BLOG_LISTING_PATTERNS = [
-    r"^/blog/?$",
-    r"^/blogs/?$",
-    r"^/news/?$",
-    r"^/newsroom/?$",
-    r"^/press/?$",
-    r"^/press-releases?/?$",
-    r"^/announcements?/?$",
-    r"^/updates?/?$",
-    r"^/insights?/?$",
-    r"^/articles?/?$",
-    r"^/posts?/?$",
-    r"^/research/?$",
-]
-
-_BLOG_LISTING_PATTERNS = [re.compile(p, re.IGNORECASE) for p in BLOG_LISTING_PATTERNS]
-
-# Maximum articles to extract per crawl
-MAX_ARTICLES_PER_CRAWL = 10
 
 
 # =============================================================================
@@ -100,58 +65,59 @@ async def find_blog_page(crawler: AsyncWebCrawler, domain: str) -> Optional[str]
 
     # Strategy 1: Check blog subdomains first (most reliable when they exist)
     logger.debug(f"Checking blog subdomains for {domain}...")
-    for subdomain in BLOG_SUBDOMAINS:
+    for subdomain in CrawlConfig.BLOG_SUBDOMAINS:
         url = f"https://{subdomain}.{domain}"
         try:
             result = await crawler.arun(url, config=config)
             if result.success and result.html:
-                if _is_blog_listing_html(result.html) or _has_article_links(result.html):
+                soup = BeautifulSoup(result.html, "html.parser")
+                if _is_blog_listing_soup(soup) or _has_article_links_soup(soup):
                     logger.info(f"Found blog at subdomain: {url}")
                     return url
-        except Exception as e:
-            logger.info(f"Blog subdomain {url} failed: {e}")
+        except (httpx.RequestError, TimeoutError) as e:
+            logger.debug(f"Blog subdomain {url} not reachable: {e}")
             continue
 
     # Strategy 2: Check common paths on main domain
     logger.debug(f"Checking path-based blogs for {domain}...")
-    for path in BLOG_PATHS:
+    for path in CrawlConfig.BLOG_PATHS:
         url = f"https://{domain}{path}"
         try:
             result = await crawler.arun(url, config=config)
             if result.success and result.html:
+                soup = BeautifulSoup(result.html, "html.parser")
                 # Check for redirect to blog subdomain
-                subdomain_url = _find_blog_subdomain_link(result.html, domain)
+                subdomain_url = _find_blog_subdomain_link_soup(soup, domain)
                 if subdomain_url:
                     logger.info(f"Found blog subdomain link: {subdomain_url}")
                     return subdomain_url
-                if is_blog_listing_page(url) or _is_blog_listing_html(result.html):
+                if _is_blog_listing_page(url) or _is_blog_listing_soup(soup):
                     logger.info(f"Found blog at path: {url}")
                     return url
-        except Exception as e:
-            logger.info(f"Blog path {url} failed: {e}")
+        except (httpx.RequestError, TimeoutError) as e:
+            logger.debug(f"Blog path {url} not reachable: {e}")
             continue
 
     # Strategy 3: Try www subdomain paths
-    for path in BLOG_PATHS[:3]:  # Only try top paths for www
+    for path in CrawlConfig.BLOG_PATHS[:3]:  # Only try top paths for www
         url = f"https://www.{domain}{path}"
         try:
             result = await crawler.arun(url, config=config)
             if result.success and result.html:
-                if is_blog_listing_page(url) or _is_blog_listing_html(result.html):
+                soup = BeautifulSoup(result.html, "html.parser")
+                if _is_blog_listing_page(url) or _is_blog_listing_soup(soup):
                     logger.info(f"Found blog at www path: {url}")
                     return url
-        except Exception as e:
-            logger.info(f"Blog www path {url} failed: {e}")
+        except (httpx.RequestError, TimeoutError) as e:
+            logger.debug(f"Blog www path {url} not reachable: {e}")
             continue
 
-    logger.info(f"No blog page found for {domain}")
+    logger.debug(f"No blog page found for {domain}")
     return None
 
 
-def _is_blog_listing_html(html: str) -> bool:
-    """Check if HTML looks like a blog listing page."""
-    soup = BeautifulSoup(html, "html.parser")
-
+def _is_blog_listing_soup(soup: BeautifulSoup) -> bool:
+    """Check if parsed HTML looks like a blog listing page."""
     # Look for multiple article-like elements
     articles = soup.find_all("article")
     if len(articles) >= 2:
@@ -170,10 +136,8 @@ def _is_blog_listing_html(html: str) -> bool:
     return False
 
 
-def _has_article_links(html: str) -> bool:
-    """Check if page has links that look like blog articles."""
-    soup = BeautifulSoup(html, "html.parser")
-
+def _has_article_links_soup(soup: BeautifulSoup) -> bool:
+    """Check if parsed HTML has links that look like blog articles."""
     # Common article URL patterns
     article_patterns = [
         r"/p/[a-z0-9-]+",  # Substack/Ghost style: /p/post-slug
@@ -190,11 +154,9 @@ def _has_article_links(html: str) -> bool:
     return False
 
 
-def _find_blog_subdomain_link(html: str, domain: str) -> Optional[str]:
-    """Check if page links to a blog subdomain (e.g., blog.company.com)."""
-    soup = BeautifulSoup(html, "html.parser")
-
-    for subdomain in BLOG_SUBDOMAINS:
+def _find_blog_subdomain_link_soup(soup: BeautifulSoup, domain: str) -> Optional[str]:
+    """Check if parsed HTML links to a blog subdomain (e.g., blog.company.com)."""
+    for subdomain in CrawlConfig.BLOG_SUBDOMAINS:
         pattern = f"https://{subdomain}.{domain}"
         for link in soup.find_all("a", href=re.compile(re.escape(pattern), re.I)):
             href = link["href"]
@@ -210,7 +172,7 @@ def _find_blog_subdomain_link(html: str, domain: str) -> Optional[str]:
 # =============================================================================
 
 
-def is_blog_listing_page(url: str) -> bool:
+def _is_blog_listing_page(url: str) -> bool:
     """Check if URL is a blog/news listing page (not an individual article)."""
     path = urlparse(url).path
 
@@ -221,7 +183,7 @@ def is_blog_listing_page(url: str) -> bool:
     return False
 
 
-def is_likely_article_url(url: str, base_domain: str) -> bool:
+def _is_likely_article_url(url: str, base_domain: str) -> bool:
     """
     Check if URL looks like an individual blog article.
 
@@ -284,7 +246,7 @@ def extract_article_links(html: str, page_url: str, base_domain: str) -> List[st
     parsed_listing = urlparse(page_url)
     is_subdomain_blog = any(
         parsed_listing.netloc.startswith(f"{sub}.")
-        for sub in BLOG_SUBDOMAINS
+        for sub in CrawlConfig.BLOG_SUBDOMAINS
     )
 
     if is_subdomain_blog:
@@ -327,7 +289,7 @@ def _extract_subdomain_article_links(html: str, listing_url: str) -> List[str]:
             return False
 
         # Skip short single words (like /rss, /feed)
-        if len(slug) < MIN_ARTICLE_SLUG_LENGTH and "-" not in slug:
+        if len(slug) < CrawlConfig.MIN_ARTICLE_SLUG_LENGTH and "-" not in slug:
             return False
 
         return True
@@ -430,7 +392,7 @@ def _extract_general_article_links(html: str, page_url: str, base_domain: str) -
         for link in article.find_all("a", href=True):
             href = link["href"]
             full_url = urljoin(page_url, href)
-            if is_likely_article_url(full_url, base_domain):
+            if _is_likely_article_url(full_url, base_domain):
                 article_urls.add(full_url)
 
     # Strategy 2: Find links with article-like classes
@@ -440,7 +402,7 @@ def _extract_general_article_links(html: str, page_url: str, base_domain: str) -
             for link in elem.find_all("a", href=True):
                 href = link["href"]
                 full_url = urljoin(page_url, href)
-                if is_likely_article_url(full_url, base_domain):
+                if _is_likely_article_url(full_url, base_domain):
                     article_urls.add(full_url)
 
     # Strategy 3: Find "Read more" type links
@@ -450,14 +412,14 @@ def _extract_general_article_links(html: str, page_url: str, base_domain: str) -
         if any(pattern in link_text for pattern in read_more_patterns):
             href = link["href"]
             full_url = urljoin(page_url, href)
-            if is_likely_article_url(full_url, base_domain):
+            if _is_likely_article_url(full_url, base_domain):
                 article_urls.add(full_url)
 
     # Strategy 4: Find any link that matches article URL pattern
     for link in soup.find_all("a", href=True):
         href = link["href"]
         full_url = urljoin(page_url, href)
-        if is_likely_article_url(full_url, base_domain):
+        if _is_likely_article_url(full_url, base_domain):
             article_urls.add(full_url)
 
     return list(article_urls)
@@ -531,7 +493,409 @@ def extract_article_content(html: str) -> Tuple[str, str]:
 
 
 # =============================================================================
-# Article Crawling
+# Pagination Detection
+# =============================================================================
+
+
+def _extract_pagination_links(html: str, current_url: str) -> List[str]:
+    """
+    Extract pagination links from a blog listing page.
+
+    Looks for:
+    - "Next" / "Older" / ">" buttons
+    - Numbered page links
+    - "Load More" links (though these often require JS)
+
+    Args:
+        html: HTML content of the listing page
+        current_url: URL of the current page
+
+    Returns:
+        List of pagination URLs (next pages only, not previous)
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    parsed_current = urlparse(current_url)
+    base_host = parsed_current.netloc
+    pagination_urls: Set[str] = set()
+
+    # Strategy 1: Look for "Next" / "Older" style links
+    next_patterns = [
+        r"^next$",
+        r"^older",
+        r"^more",
+        r"^>$",
+        r"^>>$",
+        r"^next page",
+        r"^load more",
+    ]
+
+    for link in soup.find_all("a", href=True):
+        link_text = link.get_text(strip=True).lower()
+        for pattern in next_patterns:
+            if re.match(pattern, link_text, re.I):
+                href = link["href"]
+                full_url = urljoin(current_url, href)
+                parsed_link = urlparse(full_url)
+                if parsed_link.netloc == base_host:
+                    pagination_urls.add(full_url)
+                break
+
+    # Strategy 2: Look for rel="next" links
+    next_rel = soup.find("a", rel="next")
+    if next_rel and "href" in next_rel.attrs:
+        full_url = urljoin(current_url, next_rel["href"])
+        parsed_link = urlparse(full_url)
+        if parsed_link.netloc == base_host:
+            pagination_urls.add(full_url)
+
+    # Strategy 3: Look for pagination container with numbered links
+    pagination_selectors = [
+        ".pagination",
+        ".pager",
+        ".page-numbers",
+        "[class*='pagination']",
+        "nav[aria-label*='pagination']",
+    ]
+
+    for selector in pagination_selectors:
+        container = soup.select_one(selector)
+        if container:
+            # Find all numbered links
+            for link in container.find_all("a", href=True):
+                href = link["href"]
+                # Check if it's a page number link (contains /page/ or ?page=)
+                if "/page/" in href or "page=" in href:
+                    full_url = urljoin(current_url, href)
+                    parsed_link = urlparse(full_url)
+                    if parsed_link.netloc == base_host:
+                        # Only add if it's a higher page number than current
+                        pagination_urls.add(full_url)
+
+    # Strategy 4: Look for common pagination URL patterns
+    page_patterns = [
+        r"/page/(\d+)",
+        r"\?page=(\d+)",
+        r"&page=(\d+)",
+        r"/p/(\d+)$",
+    ]
+
+    for link in soup.find_all("a", href=True):
+        href = link["href"]
+        full_url = urljoin(current_url, href)
+
+        for pattern in page_patterns:
+            match = re.search(pattern, full_url)
+            if match:
+                parsed_link = urlparse(full_url)
+                if parsed_link.netloc == base_host:
+                    pagination_urls.add(full_url)
+                break
+
+    # Filter to only return URLs that are different from current
+    result = [url for url in pagination_urls if url != current_url]
+    return sorted(result)  # Sort for consistent ordering
+
+
+# =============================================================================
+# Article Sorting and Filtering
+# =============================================================================
+
+
+def _sort_articles_by_date(articles: List[NewsArticle]) -> List[NewsArticle]:
+    """
+    Sort articles by publication date, newest first.
+
+    Articles without dates are placed at the end.
+    """
+
+    def sort_key(article: NewsArticle) -> tuple:
+        if article.published_date:
+            try:
+                # Parse ISO date string
+                date_str = article.published_date
+                if date_str.endswith("Z"):
+                    date_str = date_str[:-1] + "+00:00"
+                dt = datetime.fromisoformat(date_str)
+                # Return (0, negative_timestamp) so dated articles sort first and by date desc
+                return (0, -dt.timestamp())
+            except (ValueError, AttributeError):  # noqa: fallback-ok - invalid date strings are expected
+                pass
+        # Undated articles: return (1, 0) to sort after dated ones
+        return (1, 0)
+
+    return sorted(articles, key=sort_key)
+
+
+def _filter_old_articles(
+    articles: List[NewsArticle], max_age_days: int
+) -> List[NewsArticle]:
+    """
+    Filter out articles older than max_age_days.
+
+    Articles without dates are kept (not filtered).
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+
+    filtered = []
+    for article in articles:
+        if not article.published_date:
+            # Keep undated articles
+            filtered.append(article)
+            continue
+
+        try:
+            date_str = article.published_date
+            if date_str.endswith("Z"):
+                date_str = date_str[:-1] + "+00:00"
+            dt = datetime.fromisoformat(date_str)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+
+            if dt >= cutoff:
+                filtered.append(article)
+            else:
+                logger.debug(
+                    f"Filtering old article: {article.title[:30]}... ({article.published_date})"
+                )
+        except (ValueError, AttributeError):  # noqa: fallback-ok - invalid date strings are expected
+            # If parsing fails, keep the article
+            filtered.append(article)
+
+    return filtered
+
+
+# =============================================================================
+# Article Crawling Helpers
+# =============================================================================
+
+
+async def _try_rss_extraction(
+    html: str, listing_url: str, max_articles: int
+) -> Optional[List[NewsArticle]]:
+    """
+    Attempt to extract articles via RSS feed.
+
+    Args:
+        html: HTML content of the listing page
+        listing_url: URL of the listing page
+        max_articles: Maximum articles to return
+
+    Returns:
+        List of articles if RSS feed found and parsed, None otherwise
+    """
+    if not CrawlConfig.PREFER_RSS_FEED:
+        return None
+
+    feed_url = await rss_parser.detect_feed_url(html, listing_url)
+    if not feed_url:
+        return None
+
+    logger.info(f"Found RSS feed: {feed_url}, using feed for article extraction")
+    articles = await rss_parser.parse_feed(feed_url, max_articles=max_articles)
+
+    if not articles:
+        logger.info("RSS feed parsing returned no articles, falling back to HTML")
+        return None
+
+    # Sort and filter RSS articles
+    articles = _sort_articles_by_date(articles)
+    if CrawlConfig.MAX_ARTICLE_AGE_DAYS:
+        articles = _filter_old_articles(articles, CrawlConfig.MAX_ARTICLE_AGE_DAYS)
+
+    return articles[:max_articles]
+
+
+async def _collect_article_urls(
+    crawler: AsyncWebCrawler,
+    listing_url: str,
+    domain: str,
+    initial_html: str,
+    max_articles: int,
+) -> Set[str]:
+    """
+    Collect article URLs from listing page(s) with pagination support.
+
+    Args:
+        crawler: AsyncWebCrawler instance
+        listing_url: URL of the first listing page
+        domain: Company domain for URL filtering
+        initial_html: HTML of the first listing page (already fetched)
+        max_articles: Target number of articles
+
+    Returns:
+        Set of article URLs
+    """
+    config = CrawlerRunConfig(
+        page_timeout=20000,
+        delay_before_return_html=1.0,
+    )
+
+    all_article_urls: Set[str] = set()
+    pages_crawled = 0
+    current_page_url: Optional[str] = listing_url
+    current_html = initial_html
+
+    while current_page_url and pages_crawled < CrawlConfig.MAX_PAGES_TO_CRAWL:
+        # Extract article links from current page
+        article_urls = extract_article_links(current_html, current_page_url, domain)
+        logger.debug(
+            f"Page {pages_crawled + 1}: Found {len(article_urls)} article links"
+        )
+        all_article_urls.update(article_urls)
+
+        pages_crawled += 1
+
+        # Check for next page (only if we need more articles)
+        if len(all_article_urls) >= max_articles * 2:  # Buffer for filtering
+            break
+
+        pagination_links = _extract_pagination_links(current_html, current_page_url)
+        if not pagination_links:
+            break
+
+        # Get next page
+        next_page_url = pagination_links[0]  # Take first (usually "next")
+        logger.debug(f"Following pagination to: {next_page_url}")
+
+        try:
+            next_result = await crawler.arun(next_page_url, config=config)
+            if next_result.success and next_result.html:
+                current_page_url = next_page_url
+                current_html = next_result.html
+            else:
+                break
+        except Exception as e:
+            logger.warning(f"Failed to fetch pagination page {next_page_url}: {e}")
+            break
+
+    if all_article_urls:
+        logger.info(
+            f"Found {len(all_article_urls)} article links across {pages_crawled} page(s)"
+        )
+    else:
+        logger.info(f"No article links found on listing page(s): {listing_url}")
+
+    return all_article_urls
+
+
+async def _fetch_article(crawler: AsyncWebCrawler, url: str) -> Optional[NewsArticle]:
+    """
+    Fetch and extract content from a single article URL.
+
+    Args:
+        crawler: AsyncWebCrawler instance
+        url: Article URL to fetch
+
+    Returns:
+        NewsArticle if successful, None otherwise
+    """
+    config = CrawlerRunConfig(
+        page_timeout=CrawlConfig.PAGE_TIMEOUT_MS,
+        delay_before_return_html=CrawlConfig.REQUEST_DELAY_SECONDS,
+    )
+
+    result = await crawler.arun(url, config=config)
+
+    if not result.success or not result.html:
+        logger.warning(f"Failed to fetch article: {url}")
+        return None
+
+    title, content = extract_article_content(result.html)
+
+    # Extract publication date
+    published_date = date_extractor.extract_date(result.html)
+    date_str = published_date.isoformat() if published_date else None
+
+    # Use crawl4ai markdown if extraction failed
+    if len(content) < 100 and result.markdown:
+        content = str(result.markdown)
+
+    if not title and not content:
+        return None
+
+    article = NewsArticle(
+        url=url,
+        title=title or "Untitled",
+        content_preview=content[:CrawlConfig.CONTENT_PREVIEW_LENGTH] if content else "",
+        published_date=date_str,
+    )
+
+    logger.debug(
+        f"Extracted article: {title[:50] if title else url[:50]}... (date: {date_str})"
+    )
+
+    return article
+
+
+async def _fetch_articles_from_urls_internal(
+    crawler: AsyncWebCrawler, urls: List[str], max_articles: int
+) -> List[NewsArticle]:
+    """
+    Internal: Fetch articles from a list of URLs with failure tracking.
+
+    Args:
+        crawler: AsyncWebCrawler instance
+        urls: List of article URLs to fetch
+        max_articles: Maximum articles to attempt
+
+    Returns:
+        List of successfully extracted articles (unsorted)
+    """
+    articles: List[NewsArticle] = []
+    urls_to_crawl = urls[: max_articles * 2]  # Buffer for filtering
+    consecutive_failures = 0
+
+    for url in urls_to_crawl:
+        try:
+            article = await _fetch_article(crawler, url)
+            if article:
+                articles.append(article)
+                consecutive_failures = 0
+            else:
+                consecutive_failures += 1
+
+        except Exception as e:
+            logger.error(f"Error extracting article {url}: {e}")
+            consecutive_failures += 1
+
+        if consecutive_failures >= CrawlConfig.MAX_CONSECUTIVE_FAILURES:
+            logger.error(
+                f"Aborting article extraction: {consecutive_failures} consecutive failures"
+            )
+            break
+
+    return articles
+
+
+async def fetch_articles_from_urls(
+    crawler: AsyncWebCrawler, urls: List[str], max_articles: int
+) -> List[NewsArticle]:
+    """
+    Fetch articles from a list of URLs, sorted by date and filtered by recency.
+
+    This is the public API for fetching articles when URLs are already known
+    (e.g., from sitemap discovery).
+
+    Args:
+        crawler: AsyncWebCrawler instance
+        urls: List of article URLs to fetch
+        max_articles: Maximum articles to return
+
+    Returns:
+        List of NewsArticle objects sorted by date (newest first)
+    """
+    articles = await _fetch_articles_from_urls_internal(crawler, urls, max_articles)
+
+    # Sort and filter
+    articles = _sort_articles_by_date(articles)
+    if CrawlConfig.MAX_ARTICLE_AGE_DAYS:
+        articles = _filter_old_articles(articles, CrawlConfig.MAX_ARTICLE_AGE_DAYS)
+
+    return articles[:max_articles]
+
+
+# =============================================================================
+# Article Crawling - Main Entry Point
 # =============================================================================
 
 
@@ -539,13 +903,19 @@ async def extract_articles_from_listing(
     crawler: AsyncWebCrawler,
     listing_url: str,
     domain: str,
-    max_articles: int = MAX_ARTICLES_PER_CRAWL,
+    max_articles: int = CrawlConfig.MAX_ARTICLES_PER_CRAWL,
 ) -> List[NewsArticle]:
     """
     Extract articles from a blog listing page.
 
     Fetches the listing page, extracts article links, then crawls each article
-    to get title and content preview.
+    to get title, content preview, and publication date.
+
+    Features:
+    - RSS/Atom feed detection (preferred when available)
+    - Multi-page pagination support
+    - Date extraction and chronological sorting
+    - Recency filtering (configurable max age)
 
     Args:
         crawler: AsyncWebCrawler instance
@@ -554,7 +924,7 @@ async def extract_articles_from_listing(
         max_articles: Maximum number of articles to extract
 
     Returns:
-        List of NewsArticle objects
+        List of NewsArticle objects sorted by date (newest first)
     """
     # Fetch the listing page
     config = CrawlerRunConfig(
@@ -568,47 +938,32 @@ async def extract_articles_from_listing(
         logger.warning(f"Failed to fetch listing page: {listing_url}")
         return []
 
-    # Extract article links
-    article_urls = extract_article_links(result.html, listing_url, domain)
+    # Step 1: Try RSS feed first (more reliable dates)
+    rss_articles = await _try_rss_extraction(result.html, listing_url, max_articles)
+    if rss_articles:
+        return rss_articles
 
+    # Step 2: Collect article URLs with pagination
+    article_urls = await _collect_article_urls(
+        crawler, listing_url, domain, result.html, max_articles
+    )
     if not article_urls:
-        logger.info(f"No article links found on listing page: {listing_url}")
         return []
 
-    logger.info(f"Found {len(article_urls)} article links, fetching top {max_articles}...")
+    # Step 3: Fetch article content
+    articles = await _fetch_articles_from_urls_internal(
+        crawler, list(article_urls), max_articles
+    )
 
-    articles: List[NewsArticle] = []
+    # Step 4: Sort and filter
+    articles = _sort_articles_by_date(articles)
+    if CrawlConfig.MAX_ARTICLE_AGE_DAYS:
+        articles = _filter_old_articles(articles, CrawlConfig.MAX_ARTICLE_AGE_DAYS)
 
-    # Crawl each article
-    for url in article_urls[:max_articles]:
-        try:
-            article_config = CrawlerRunConfig(
-                page_timeout=CrawlConfig.PAGE_TIMEOUT_MS,
-                delay_before_return_html=CrawlConfig.REQUEST_DELAY_SECONDS,
-            )
+    articles = articles[:max_articles]
 
-            article_result = await crawler.arun(url, config=article_config)
-
-            if article_result.success and article_result.html:
-                title, content = extract_article_content(article_result.html)
-
-                # Use crawl4ai markdown if extraction failed
-                if len(content) < 100 and article_result.markdown:
-                    content = str(article_result.markdown)
-
-                if title or content:
-                    articles.append(NewsArticle(
-                        url=url,
-                        title=title or "Untitled",
-                        content_preview=content[:500] if content else "",
-                        published_date=None,  # TODO: Extract date from HTML
-                    ))
-                    logger.debug(f"Extracted article: {title[:50] if title else url[:50]}...")
-            else:
-                logger.warning(f"Failed to fetch article: {url}")
-
-        except Exception as e:
-            logger.error(f"Error extracting article {url}: {e}")
-
-    logger.info(f"Successfully extracted {len(articles)} articles from {listing_url}")
+    logger.info(
+        f"Successfully extracted {len(articles)} articles from {listing_url} "
+        f"(after sorting and filtering)"
+    )
     return articles

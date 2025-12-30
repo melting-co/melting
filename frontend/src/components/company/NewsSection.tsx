@@ -49,7 +49,9 @@ export function NewsSection({ companyId, companyName }: NewsSectionProps) {
     );
   }
 
-  if (error) {
+  // Only show error-only state when there are no articles to display
+  // If articles exist, we'll show them with an inline error notice instead
+  if (error && articles.length === 0) {
     return (
       <Card>
         <CardContent className="py-8">
@@ -184,6 +186,12 @@ export function NewsSection({ companyId, companyName }: NewsSectionProps) {
       </button>
       {isExpanded && (
         <CardContent className="pt-0 pb-4">
+          {error && (
+            <div className="mb-3 p-2 rounded-md bg-warning/10 border border-warning/20 flex items-center gap-2 text-warning text-xs">
+              <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
           <div className="space-y-3">
             {articles.map((article) => (
               <ArticleCard key={article.id} article={article} />

@@ -78,10 +78,10 @@ class JobQueue:
         Returns:
             {id, job_type, company_id, status, is_duplicate}
         """
-        # Check for existing pending/processing job for same company
-        existing = await self._get_pending_job_for_company(company_id)
+        # Check for existing pending/processing job for same company AND job type
+        existing = await self._get_pending_job_for_company(company_id, job_type)
         if existing:
-            logger.info(f"Duplicate job prevented for company {company_id}, returning existing job {existing['id']}")
+            logger.info(f"Duplicate {job_type} job prevented for company {company_id}, returning existing job {existing['id']}")
             return {
                 "id": existing["id"],
                 "job_type": existing["job_type"],
@@ -115,19 +115,19 @@ class JobQueue:
             "is_duplicate": False,
         }
 
-    async def _get_pending_job_for_company(self, company_id: str) -> Optional[dict]:
-        """Check if company already has a pending/processing job."""
+    async def _get_pending_job_for_company(self, company_id: str, job_type: str) -> Optional[dict]:
+        """Check if company already has a pending/processing job of the same type."""
         async with aiosqlite.connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             async with db.execute(
                 """
                 SELECT id, job_type, company_id, status
                 FROM scrape_jobs
-                WHERE company_id = ? AND status IN (?, ?)
+                WHERE company_id = ? AND job_type = ? AND status IN (?, ?)
                 ORDER BY created_at DESC
                 LIMIT 1
                 """,
-                (company_id, JobStatus.PENDING.value, JobStatus.PROCESSING.value),
+                (company_id, job_type, JobStatus.PENDING.value, JobStatus.PROCESSING.value),
             ) as cursor:
                 row = await cursor.fetchone()
                 return dict(row) if row else None
