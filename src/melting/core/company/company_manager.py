@@ -9,7 +9,7 @@ Consolidates:
 """
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from melting.core.exceptions import (
@@ -1459,6 +1459,360 @@ class CompanyManager:
             "is_stale": False,
             "cached": False,
         }
+
+    # =========================================================================
+    # COMPANY NEWS (Blog/News Discovery)
+    # =========================================================================
+
+    async def get_news(self, company_id: str, limit: int = 10) -> Dict[str, Any]:
+        """
+        Get cached news articles for a company.
+
+        Args:
+            company_id: Company UUID
+            limit: Maximum articles to return
+
+        Returns:
+            {
+                "articles": [...],
+                "count": int,
+                "blog_url": str or None,
+                "news_status": str or None,
+                "news_error": str or None,
+                "news_last_updated_at": str or None
+            }
+        """
+        from melting.core.dao.companies_dao import companies_dao
+
+        company = await self.get(company_id)
+        articles = await companies_dao.get_news_articles(company_id, limit=limit)
+
+        # Format timestamp for frontend
+        last_updated = company.get("news_last_updated_at")
+        if last_updated:
+            last_updated = last_updated.isoformat() if hasattr(last_updated, 'isoformat') else str(last_updated)
+
+        return {
+            "articles": articles,
+            "count": len(articles),
+            "blog_url": company.get("blog_url"),
+            "news_status": company.get("news_status"),
+            "news_error": company.get("news_error"),
+            "news_last_updated_at": last_updated,
+        }
+
+    async def queue_news_discovery(self, company_id: str) -> Dict[str, Any]:
+        """
+        Queue news/blog discovery for a company.
+
+        Args:
+            company_id: Company UUID
+
+        Returns:
+            {
+                "status": "queued" | "in_progress" | "no_domain" | "cooldown",
+                "job_id": str (if queued),
+                "message": str
+            }
+        """
+        from melting.connectors.scraper_client import scraper_client
+        from melting.core.dao.companies_dao import companies_dao
+
+        company = await self.get(company_id)
+
+        # Check if company has domain
+        if not company.get("domain"):
+            return {
+                "status": "no_domain",
+                "message": "Company has no domain configured for news discovery",
+            }
+
+        # Check if news discovery already in progress
+        if company.get("news_status") == "processing":
+            return {
+                "status": "in_progress",
+                "message": "News discovery already in progress",
+            }
+
+        # Check freshness - don't re-discover if recently completed (24 hour cooldown)
+        if company.get("news_last_updated_at"):
+            last_updated = company["news_last_updated_at"]
+            if last_updated.tzinfo is None:
+                last_updated = last_updated.replace(tzinfo=timezone.utc)
+            age = datetime.now(timezone.utc) - last_updated
+            if age <= timedelta(hours=24):
+                return {
+                    "status": "cooldown",
+                    "message": "News was recently discovered. Try again tomorrow.",
+                }
+
+        # Get current user for LLM billing when webhook processes results
+        from melting.core.auth.user_context import get_current_user_id
+        user_id = get_current_user_id()
+
+        # Mark as processing and store requesting user_id
+        await companies_dao.update_news_status(
+            company_id, status="processing", requested_by_user_id=user_id
+        )
+
+        try:
+            # Queue with scraper microservice
+            app_logger.info(f"Queueing news discovery for {company['name']} (ID: {company_id})")
+            queue_result = await scraper_client.queue_site_crawl(
+                company_id=company_id,
+                domain=company["domain"],
+            )
+
+            return {
+                "status": "queued",
+                "job_id": queue_result["job_id"],
+                "is_duplicate": queue_result["is_duplicate"],
+                "message": "News discovery queued. Results will arrive via SSE.",
+            }
+
+        except Exception as e:
+            # Clear status on failure
+            await companies_dao.update_news_status(
+                company_id, status="failed", error=str(e)
+            )
+            raise
+
+    async def process_news_crawl_result(
+        self,
+        company_id: str,
+        blog_url: Optional[str],
+        articles: List[Dict[str, Any]],
+    ) -> None:
+        """
+        Called by webhook when news crawl completes successfully.
+
+        Summarizes articles with LLM and stores in DB.
+        Publishes SSE event to notify frontend.
+
+        Args:
+            company_id: Company UUID
+            blog_url: Discovered blog URL
+            articles: List of article dicts from scraper
+        """
+        from melting.core.dao.companies_dao import companies_dao
+
+        # Get the user who initiated the request for LLM billing
+        company = await self.get(company_id)
+        requesting_user_id = company.get("news_requested_by_user_id")
+
+        for article in articles:
+            # Try LLM summary, fallback to raw content preview
+            summary = await self._summarize_article(
+                article["title"],
+                article["content_preview"],
+                user_id=requesting_user_id,
+            )
+
+            await companies_dao.upsert_news_article(
+                company_id=company_id,
+                url=article["url"],
+                title=article["title"],
+                summary=summary,
+                summary_raw=article["content_preview"][:500] if article.get("content_preview") else None,
+                published_date=article.get("published_date"),
+            )
+
+        # Update company status
+        await companies_dao.update_news_status(
+            company_id=company_id,
+            status="completed",
+            blog_url=blog_url,
+        )
+
+        app_logger.info(f"Processed news crawl for company {company_id}: {len(articles)} articles")
+
+        # Publish SSE event
+        from melting.api.routes.companies import publish_news_event
+        await publish_news_event(company_id, {
+            "status": "completed",
+            "article_count": len(articles),
+        })
+
+    async def handle_news_crawl_failure(
+        self,
+        company_id: str,
+        error: Optional[str],
+    ) -> None:
+        """
+        Called by webhook when news crawl fails.
+
+        Updates status and publishes SSE event.
+
+        Args:
+            company_id: Company UUID
+            error: Error reason (e.g., 'no_blog_found', 'no_articles_found')
+        """
+        from melting.core.dao.companies_dao import companies_dao
+
+        # Update company status
+        await companies_dao.update_news_status(
+            company_id=company_id,
+            status="failed",
+            error=error,
+        )
+
+        # Record failure for admin tracking
+        company = await self.get(company_id)
+        if company.get("domain"):
+            await companies_dao.record_news_discovery_failure(
+                company_id=company_id,
+                domain=company["domain"],
+                error_reason=error or "unknown",
+            )
+
+        app_logger.warning(f"News crawl failed for company {company_id}: {error}")
+
+        # Publish SSE event
+        from melting.api.routes.companies import publish_news_event
+        await publish_news_event(company_id, {
+            "status": "failed",
+            "error": error or "News discovery failed",
+        })
+
+    async def _summarize_article(
+        self, title: str, content: str, user_id: Optional[str]
+    ) -> Optional[str]:
+        """
+        Generate 4-5 sentence summary using cheap LLM model.
+
+        Returns None if summarization fails (caller should use summary_raw fallback).
+
+        Args:
+            title: Article title
+            content: Article content preview
+            user_id: User ID for LLM billing/quota tracking
+
+        Returns:
+            Summary string or None if summarization fails
+        """
+        from melting.core.llm.llm_manager import LLMMessage, get_llm_manager
+
+        if not content or len(content.strip()) < 50:
+            return None
+
+        if not user_id:
+            app_logger.warning(f"No user_id for article summarization, skipping LLM: {title}")
+            return None
+
+        try:
+            llm_manager = get_llm_manager()
+            response = await llm_manager.chat(
+                user_id=user_id,
+                messages=[
+                    LLMMessage(
+                        role="user",
+                        content=f"""Summarize this article in 4-5 sentences for a job seeker researching this company:
+
+Title: {title}
+Content: {content[:2000]}""",
+                    )
+                ],
+                model="gpt-4o-mini",
+                context_label="NEWS_SUMMARY",
+            )
+            return response.message.content
+        except Exception as e:
+            app_logger.warning(f"LLM summarization failed for article '{title}': {e}")
+            return None
+
+    # =========================================================================
+    # ADMIN: NEWS DISCOVERY FAILURES
+    # =========================================================================
+
+    async def get_news_discovery_failures(
+        self,
+        limit: int = 100,
+        include_resolved: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Get news discovery failures for admin review.
+
+        Args:
+            limit: Maximum number of failures to return
+            include_resolved: If True, include resolved failures
+
+        Returns:
+            {
+                "failures": [...],
+                "total": int
+            }
+        """
+        from melting.core.dao.companies_dao import companies_dao
+
+        failures = await companies_dao.get_news_discovery_failures(
+            limit=limit,
+            include_resolved=include_resolved,
+        )
+
+        return {
+            "failures": failures,
+            "total": len(failures),
+        }
+
+    async def resolve_news_discovery_failure(
+        self,
+        company_id: str,
+        blog_url_override: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Mark a news discovery failure as resolved.
+
+        If blog_url_override is provided, sets it on the company and marks
+        news_status as 'completed'.
+
+        Args:
+            company_id: Company UUID
+            blog_url_override: Optional manual blog URL to set
+
+        Returns:
+            {"resolved": True, "blog_url_set": bool}
+        """
+        from melting.core.dao.companies_dao import companies_dao
+
+        await companies_dao.resolve_news_discovery_failure(
+            company_id=company_id,
+            blog_url_override=blog_url_override,
+        )
+
+        app_logger.info(
+            f"Resolved news discovery failure for company {company_id}"
+            + (f" with blog_url={blog_url_override}" if blog_url_override else "")
+        )
+
+        return {
+            "resolved": True,
+            "blog_url_set": blog_url_override is not None,
+        }
+
+    async def retry_news_discovery(self, company_id: str) -> Dict[str, Any]:
+        """
+        Clear failure record and re-queue news discovery.
+
+        Args:
+            company_id: Company UUID
+
+        Returns:
+            Result from queue_news_discovery
+        """
+        from melting.core.dao.companies_dao import companies_dao
+
+        # Delete the failure record so it can be retried
+        await companies_dao.delete_news_discovery_failure(company_id)
+
+        # Clear the company's failed status
+        await companies_dao.update_news_status(
+            company_id=company_id,
+            status=None,  # Reset status
+            error=None,
+        )
+
+        # Re-queue discovery
+        return await self.queue_news_discovery(company_id)
 
 
 # Singleton instance

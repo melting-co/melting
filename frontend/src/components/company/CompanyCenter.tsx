@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CompanyOverview } from './CompanyOverview';
 import { CompanyResearchReport } from './CompanyResearchReport';
+import { NewsSection } from './NewsSection';
 import { JobsList } from './JobsList';
 import { ContactsList, type Contact } from './ContactsList';
 import { MessagesList } from './MessagesList';
@@ -66,6 +67,7 @@ export function CompanyCenter({
           <div className="space-y-6">
             <CompanyOverview company={company} />
             <CompanyResearchReport companyId={companyId} companyName={company.name} />
+            <NewsSection companyId={companyId} companyName={company.name} />
           </div>
         </TabsContent>
 

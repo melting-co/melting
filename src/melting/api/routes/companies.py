@@ -170,6 +170,46 @@ async def publish_research_event(company_id: str, event: dict) -> None:
 
 
 # ============================================
+# SSE STATE MANAGEMENT - NEWS DISCOVERY
+# ============================================
+
+# Separate storage for news discovery events (keyed by company_id)
+_news_sse_states: Dict[str, SSEState] = {}
+_news_sse_lock = asyncio.Lock()
+
+
+async def _get_news_sse_state(company_id: str) -> SSEState:
+    """Get or create SSE state for news discovery."""
+    async with _news_sse_lock:
+        # Cleanup stale states while we have the lock
+        now = time.time()
+        stale_keys = [
+            k for k, v in _news_sse_states.items()
+            if v.queue.empty() and (now - v.last_event_time) > STALE_STATE_TTL_SECONDS
+        ]
+        for k in stale_keys:
+            del _news_sse_states[k]
+
+        if company_id not in _news_sse_states:
+            _news_sse_states[company_id] = SSEState()
+        return _news_sse_states[company_id]
+
+
+async def publish_news_event(company_id: str, event: dict) -> None:
+    """
+    Publish news discovery event to SSE subscribers.
+
+    Called when news discovery completes or fails.
+    Also stores the event so late-connecting clients can receive it.
+    """
+    state = await _get_news_sse_state(company_id)
+    state.last_event = event
+    state.last_event_time = time.time()
+    await state.queue.put(event)
+    app_logger.info(f"Published news SSE event for company {company_id}: {event.get('status')}")
+
+
+# ============================================
 # REQUEST MODELS - COMPANIES
 # ============================================
 
@@ -690,6 +730,111 @@ async def research_events(company_id: str, request: Request):
                     yield ": keepalive\n\n"
         except asyncio.CancelledError:  # noqa: SSE client disconnect is expected
             app_logger.debug(f"SSE client disconnected for research {company_id}")
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # Disable nginx buffering
+        }
+    )
+
+
+# ============================================
+# COMPANY NEWS ROUTES
+# ============================================
+
+@handle_exceptions()
+@companies_router.get("/{company_id}/news")
+async def get_company_news(
+    company_id: str,
+    limit: int = Query(10, ge=1, le=50),
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get cached news articles for a company.
+
+    Returns articles with summaries, blog URL, and discovery status.
+    """
+    result = await company_manager.get_news(company_id, limit=limit)
+
+    return {
+        "status": "success",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@companies_router.post("/{company_id}/news/discover")
+async def discover_company_news(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Trigger news/blog discovery for a company.
+
+    Queues a crawl request. Subscribe to SSE endpoint for completion.
+    """
+    result = await company_manager.queue_news_discovery(company_id)
+
+    return {
+        "status": "success",
+        "message": result["message"],
+        "data": {
+            "discovery_status": result["status"],
+            "job_id": result.get("job_id"),
+        }
+    }
+
+
+@companies_router.get("/{company_id}/news/events")
+async def news_discovery_events(company_id: str, request: Request):
+    """
+    SSE endpoint for news discovery completion events.
+
+    Frontend subscribes when discovery is in progress.
+    Receives event when discovery completes or fails.
+
+    Event format:
+        - Success: {"status": "completed", "article_count": 5}
+        - Failure: {"status": "failed", "error": "No blog found"}
+
+    Handles race condition: if webhook arrived before client connected,
+    immediately returns the cached last event (if within TTL).
+    """
+    state = await _get_news_sse_state(company_id)
+    app_logger.info(f"SSE connection opened for news {company_id}, last_event_valid={state.is_last_event_valid()}")
+
+    async def event_generator():
+        # Check if we missed the event (race condition handling)
+        if state.is_last_event_valid():
+            event = state.last_event
+            app_logger.info(f"SSE returning cached news event for {company_id}: {event.get('status')}")
+            yield f"event: news_discovery\ndata: {json.dumps(event, default=str)}\n\n"
+            if event.get("status") in ("completed", "failed"):
+                return
+
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+
+                try:
+                    # Wait for event with timeout
+                    event = await asyncio.wait_for(state.queue.get(), timeout=30)
+                    yield f"event: news_discovery\ndata: {json.dumps(event, default=str)}\n\n"
+
+                    # After receiving completion event, close connection
+                    if event.get("status") in ("completed", "failed"):
+                        break
+
+                except asyncio.TimeoutError:
+                    # Send keepalive comment
+                    yield ": keepalive\n\n"
+        except asyncio.CancelledError:  # noqa: SSE client disconnect is expected
+            app_logger.debug(f"SSE client disconnected for news {company_id}")
 
     return StreamingResponse(
         event_generator(),

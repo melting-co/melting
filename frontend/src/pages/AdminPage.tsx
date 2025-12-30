@@ -9,6 +9,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { AdminUsageSection } from '@/components/admin/AdminUsageSection';
 import { ApplicationsSection } from '@/components/admin/ApplicationsSection';
 import { ScrapingProblemsSection } from '@/components/admin/ScrapingProblemsSection';
+import { NewsFailuresSection } from '@/components/admin/NewsFailuresSection';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { AdminUser } from '@/types/admin';
 
@@ -170,6 +171,10 @@ export function AdminPage({ onNavigate, activeTab }: AdminPageProps) {
 
         <div className="mb-8">
           <ScrapingProblemsSection />
+        </div>
+
+        <div className="mb-8">
+          <NewsFailuresSection />
         </div>
 
         {loading && (

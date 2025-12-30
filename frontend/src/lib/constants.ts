@@ -32,6 +32,10 @@ export const API_ENDPOINTS = {
     RESEARCH: (id: string) => `/api/companies/${id}/research`,
     GENERATE_RESEARCH: (id: string) => `/api/companies/${id}/research`,
     RESEARCH_EVENTS: (id: string) => `/api/companies/${id}/research/events`,
+    // News discovery
+    NEWS: (id: string) => `/api/companies/${id}/news`,
+    DISCOVER_NEWS: (id: string) => `/api/companies/${id}/news/discover`,
+    NEWS_EVENTS: (id: string) => `/api/companies/${id}/news/events`,
     // Discovery pipeline (admin trigger)
     DISCOVERY_RUN: '/api/companies/discovery/run',
   },
@@ -91,6 +95,9 @@ export const API_ENDPOINTS = {
     USAGE: '/api/admin/usage',
     USAGE_BY_USER: (service: string) => `/api/admin/usage/${service}/by-user`,
     SCRAPING_PROBLEMS: '/api/admin/scraping/problems',
+    NEWS_FAILURES: '/api/admin/news-failures',
+    NEWS_FAILURE_RESOLVE: (companyId: string) => `/api/admin/news-failures/${companyId}/resolve`,
+    NEWS_FAILURE_RETRY: (companyId: string) => `/api/admin/news-failures/${companyId}/retry`,
   },
   USAGE: {
     ME: '/api/users/me/usage',

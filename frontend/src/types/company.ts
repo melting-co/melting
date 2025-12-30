@@ -120,3 +120,26 @@ export interface CompanyResearchResponse {
   generated_at: string | null;
   is_stale: boolean;
 }
+
+// =============================================================================
+// Company News Types
+// =============================================================================
+
+export type NewsStatus = 'processing' | 'completed' | 'failed' | null;
+
+export interface NewsArticle {
+  id: string;
+  title: string;
+  url: string;
+  summary: string;
+  published_date: string | null;
+}
+
+export interface CompanyNewsResponse {
+  articles: NewsArticle[];
+  count: number;
+  blog_url: string | null;
+  news_status: NewsStatus;
+  news_error: string | null;
+  news_last_updated_at: string | null;
+}

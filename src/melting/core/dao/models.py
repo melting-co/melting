@@ -115,6 +115,22 @@ class Company(BaseModel):
     # Company research report (Claude web search)
     research_report: Optional[Dict[str, Any]] = None  # Structured report sections
     research_report_generated_at: Optional[datetime] = None
+    research_status: Optional[str] = None  # 'generating', 'completed', 'failed'
+
+    # News/blog discovery
+    news_status: Optional[str] = None  # 'processing', 'completed', 'failed'
+    news_last_updated_at: Optional[datetime] = None
+    news_error: Optional[str] = None
+    blog_url: Optional[str] = None
+    news_requested_by_user_id: Optional[str] = None  # User who initiated discovery (for LLM billing)
+
+    @field_validator('news_requested_by_user_id', mode='before')
+    @classmethod
+    def convert_news_user_uuid(cls, v):
+        """Convert UUID to string if needed"""
+        if isinstance(v, UUID):
+            return str(v)
+        return v
 
     created_at: datetime
     updated_at: datetime

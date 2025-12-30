@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.dao.models import Company
+from melting.core.infrastructure.logging import app_logger
 from melting.core.utils.jsonb_utils import row_to_dict
 
 # Valid pipeline statuses for company tracking
@@ -703,6 +704,320 @@ class CompaniesDAO(BaseDAO):
             return result == "UPDATE 1"
 
         return await self._execute_query(query, "Failed to set research status")
+
+    # ============================================
+    # COMPANY NEWS METHODS
+    # ============================================
+
+    async def upsert_news_article(
+        self,
+        company_id: str,
+        url: str,
+        title: str,
+        summary: Optional[str] = None,
+        summary_raw: Optional[str] = None,
+        published_date: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Insert or update a news article.
+
+        Uses ON CONFLICT to update if article URL already exists for company.
+
+        Args:
+            company_id: Company UUID
+            url: Article URL (unique per company)
+            title: Article title
+            summary: LLM-generated summary
+            summary_raw: Raw content preview (fallback if LLM fails)
+            published_date: Publication date (YYYY-MM-DD format or None)
+
+        Returns:
+            The created/updated article record
+        """
+        from datetime import datetime
+
+        async def query(conn):
+            # Parse published_date if provided
+            pub_date = None
+            if published_date:
+                try:
+                    pub_date = datetime.strptime(published_date, "%Y-%m-%d").date()
+                except ValueError:
+                    app_logger.warning(f"Failed to parse article date: {published_date}")
+                    pub_date = None
+
+            row = await conn.fetchrow(
+                """
+                INSERT INTO company_news (company_id, url, title, summary, summary_raw, published_date)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                ON CONFLICT (company_id, url)
+                DO UPDATE SET
+                    title = EXCLUDED.title,
+                    summary = COALESCE(EXCLUDED.summary, company_news.summary),
+                    summary_raw = COALESCE(EXCLUDED.summary_raw, company_news.summary_raw),
+                    published_date = COALESCE(EXCLUDED.published_date, company_news.published_date)
+                RETURNING *
+                """,
+                company_id, url, title, summary, summary_raw, pub_date
+            )
+            return row_to_dict(row)
+
+        return await self._execute_query(query, "Failed to upsert news article")
+
+    async def get_news_articles(
+        self,
+        company_id: str,
+        limit: int = 10,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get news articles for a company.
+
+        Args:
+            company_id: Company UUID
+            limit: Maximum number of articles to return
+
+        Returns:
+            List of article dicts, ordered by published_date DESC (newest first)
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT id, company_id, url, title, published_date, summary, summary_raw, discovered_at
+                FROM company_news
+                WHERE company_id = $1
+                ORDER BY published_date DESC NULLS LAST, discovered_at DESC
+                LIMIT $2
+                """,
+                company_id, limit
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get news articles")
+
+    async def update_news_status(
+        self,
+        company_id: str,
+        status: str,
+        blog_url: Optional[str] = None,
+        error: Optional[str] = None,
+        requested_by_user_id: Optional[str] = None,
+    ) -> None:
+        """
+        Update company news discovery status.
+
+        Args:
+            company_id: Company UUID
+            status: 'processing', 'completed', 'failed'
+            blog_url: Discovered blog URL (set on success)
+            error: Error message (set on failure)
+            requested_by_user_id: User who initiated the request (set when status='processing')
+        """
+        from datetime import datetime, timezone
+
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE companies
+                SET news_status = $2,
+                    news_last_updated_at = $3,
+                    blog_url = COALESCE($4, blog_url),
+                    news_error = $5,
+                    news_requested_by_user_id = COALESCE($6, news_requested_by_user_id)
+                WHERE id = $1
+                """,
+                company_id,
+                status,
+                datetime.now(timezone.utc),
+                blog_url,
+                error,
+                requested_by_user_id,
+            )
+
+        await self._execute_query(query, "Failed to update news status")
+
+    async def delete_old_news(self, days: int = 90) -> int:
+        """
+        Delete news articles older than N days.
+
+        Args:
+            days: Delete articles older than this many days
+
+        Returns:
+            Number of articles deleted
+        """
+        async def query(conn):
+            result = await conn.execute(
+                """
+                DELETE FROM company_news
+                WHERE discovered_at < NOW() - INTERVAL '1 day' * $1
+                """,
+                days
+            )
+            # Result is "DELETE N" where N is rows affected
+            return int(result.split()[-1])
+
+        return await self._execute_query(query, "Failed to delete old news")
+
+    async def record_news_discovery_failure(
+        self,
+        company_id: str,
+        domain: str,
+        error_reason: str,
+        attempted_paths: Optional[List[str]] = None,
+    ) -> None:
+        """
+        Record a news discovery failure for admin tracking.
+
+        Uses ON CONFLICT to update if failure already exists for company.
+
+        Args:
+            company_id: Company UUID
+            domain: Company domain that was crawled
+            error_reason: 'no_blog_found', 'no_articles_found', 'crawl_failed'
+            attempted_paths: List of paths that were tried
+        """
+        async def query(conn):
+            await conn.execute(
+                """
+                INSERT INTO news_discovery_failures (company_id, domain, error_reason, attempted_paths)
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (company_id)
+                DO UPDATE SET
+                    domain = EXCLUDED.domain,
+                    error_reason = EXCLUDED.error_reason,
+                    attempted_paths = EXCLUDED.attempted_paths,
+                    created_at = NOW(),
+                    resolved_at = NULL
+                """,
+                company_id, domain, error_reason, attempted_paths or []
+            )
+
+        await self._execute_query(query, "Failed to record news discovery failure")
+
+    async def get_news_discovery_failures(
+        self,
+        limit: int = 100,
+        include_resolved: bool = False,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get news discovery failures for admin review.
+
+        Args:
+            limit: Maximum number of failures to return
+            include_resolved: If True, include resolved failures
+
+        Returns:
+            List of failure records with company info (name, domain)
+        """
+        async def query(conn):
+            if include_resolved:
+                rows = await conn.fetch(
+                    """
+                    SELECT
+                        f.id,
+                        f.company_id,
+                        f.domain,
+                        f.error_reason,
+                        f.attempted_paths,
+                        f.created_at,
+                        f.resolved_at,
+                        c.name as company_name,
+                        c.blog_url
+                    FROM news_discovery_failures f
+                    JOIN companies c ON c.id = f.company_id
+                    ORDER BY f.created_at DESC
+                    LIMIT $1
+                    """,
+                    limit
+                )
+            else:
+                rows = await conn.fetch(
+                    """
+                    SELECT
+                        f.id,
+                        f.company_id,
+                        f.domain,
+                        f.error_reason,
+                        f.attempted_paths,
+                        f.created_at,
+                        f.resolved_at,
+                        c.name as company_name,
+                        c.blog_url
+                    FROM news_discovery_failures f
+                    JOIN companies c ON c.id = f.company_id
+                    WHERE f.resolved_at IS NULL
+                    ORDER BY f.created_at DESC
+                    LIMIT $1
+                    """,
+                    limit
+                )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get news discovery failures")
+
+    async def resolve_news_discovery_failure(
+        self,
+        company_id: str,
+        blog_url_override: Optional[str] = None,
+    ) -> None:
+        """
+        Mark a news discovery failure as resolved.
+
+        Optionally sets a manual blog_url on the company if admin provides one.
+
+        Args:
+            company_id: Company UUID
+            blog_url_override: If provided, set this as the company's blog_url
+        """
+        from datetime import datetime, timezone
+
+        async def query(conn):
+            # Mark failure as resolved
+            await conn.execute(
+                """
+                UPDATE news_discovery_failures
+                SET resolved_at = $2
+                WHERE company_id = $1
+                """,
+                company_id,
+                datetime.now(timezone.utc),
+            )
+
+            # If admin provided a blog URL, update the company
+            if blog_url_override:
+                await conn.execute(
+                    """
+                    UPDATE companies
+                    SET blog_url = $2,
+                        news_status = 'completed',
+                        news_error = NULL,
+                        news_last_updated_at = $3
+                    WHERE id = $1
+                    """,
+                    company_id,
+                    blog_url_override,
+                    datetime.now(timezone.utc),
+                )
+
+        await self._execute_query(query, "Failed to resolve news discovery failure")
+
+    async def delete_news_discovery_failure(self, company_id: str) -> None:
+        """
+        Delete a news discovery failure record (for retry).
+
+        Args:
+            company_id: Company UUID
+        """
+        async def query(conn):
+            await conn.execute(
+                """
+                DELETE FROM news_discovery_failures
+                WHERE company_id = $1
+                """,
+                company_id,
+            )
+
+        await self._execute_query(query, "Failed to delete news discovery failure")
 
 
 # Global singleton instance

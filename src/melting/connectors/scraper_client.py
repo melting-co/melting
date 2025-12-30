@@ -266,6 +266,60 @@ class ScraperClient:
         }
 
     # =========================================================================
+    # Site Crawl (News/Blog Discovery)
+    # =========================================================================
+
+    async def queue_site_crawl(
+        self,
+        company_id: str,
+        domain: str,
+    ) -> Dict[str, Any]:
+        """
+        Queue a news/blog discovery crawl for a company.
+
+        Discovers the company blog and extracts recent articles.
+        Results delivered via webhook.
+
+        Args:
+            company_id: Company UUID
+            domain: Company domain (e.g., "stripe.com")
+
+        Returns:
+            {
+                "job_id": "uuid",
+                "status": "queued",
+                "is_duplicate": false
+            }
+
+        If is_duplicate=True, job_id refers to an existing pending/processing job.
+
+        Raises:
+            SystemOperationException: If queueing fails
+        """
+        from melting.core.config import Config
+
+        main_app_url = Config.get_main_app_url()
+        webhook_url = f"{main_app_url}/api/webhooks/scraper/site-crawl-complete"
+
+        app_logger.info(f"Queueing news discovery for company {company_id}: {domain}")
+
+        result = await self._request(
+            "POST",
+            "/queue/site-crawl",
+            json={
+                "company_id": company_id,
+                "domain": domain,
+                "webhook_url": webhook_url,
+            }
+        )
+
+        return {
+            "job_id": result["job_id"],
+            "status": result["status"],
+            "is_duplicate": result["is_duplicate"],
+        }
+
+    # =========================================================================
     # Startups Gallery Scraping
     # =========================================================================
 

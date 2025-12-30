@@ -118,3 +118,54 @@ class JobDetailWebhookPayload(BaseModel):
     content_type: Optional[Literal["markdown", "html", "text"]] = None
     scraper_source: Optional[str] = None  # Which source was used
     error: Optional[str] = None
+
+
+# =============================================================================
+# Site Crawl Models (News/Blog Discovery)
+# =============================================================================
+
+
+class QueueSiteCrawlRequest(BaseModel):
+    """Request to queue a news/blog discovery crawl."""
+    company_id: str
+    domain: str  # Company domain (e.g., "stripe.com")
+    webhook_url: str  # Main app webhook to receive results
+
+
+class QueueSiteCrawlResponse(BaseModel):
+    """Response after queueing a site crawl."""
+    job_id: str
+    status: str
+    is_duplicate: bool = False
+
+
+class NewsArticlePayload(BaseModel):
+    """A discovered news/blog article in webhook payload."""
+    url: str
+    title: str
+    content_preview: str  # First 500 chars of article content
+    published_date: Optional[str] = None
+
+
+class SiteCrawlWebhookPayload(BaseModel):
+    """Payload sent to main app when news discovery completes."""
+    webhook_api_version: str = WEBHOOK_API_VERSION
+    job_id: str  # Queue job ID
+    company_id: str
+    status: Literal["completed", "failed"]
+    blog_url: Optional[str] = None  # Discovered blog URL
+    articles: List[NewsArticlePayload] = []  # Discovered articles
+    error: Optional[str] = None
+
+
+# =============================================================================
+# Job Types
+# =============================================================================
+
+
+class JobType(str, Enum):
+    """Types of scraping jobs."""
+    CAREER = "career"           # Career page scraping (fast, ~30s)
+    JOB_DETAIL = "job_detail"   # Individual job detail fetch (fast, ~60s)
+    GALLERY = "gallery"         # Startups.gallery scrape (slow, ~10min)
+    SITE_CRAWL = "site_crawl"   # News/blog discovery (slow, ~1-3min)

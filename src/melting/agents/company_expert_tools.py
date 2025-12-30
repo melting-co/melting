@@ -149,6 +149,17 @@ class GetCompanyResearchInput(BaseModel):
     )
 
 
+class GetCompanyNewsInput(BaseModel):
+    """Input schema for get_company_news tool"""
+    company_id: str = Field(description="UUID of the company to get news for")
+    limit: int = Field(
+        default=10,
+        ge=1,
+        le=50,
+        description="Maximum number of articles to return (1-50)"
+    )
+
+
 # =============================================================================
 # Tool Implementations
 # =============================================================================
@@ -709,6 +720,85 @@ async def get_company_research_tool(
         return {"status": "failed", "message": "Failed to get company research"}
 
 
+@tool("get_company_news", args_schema=GetCompanyNewsInput)
+async def get_company_news_tool(
+    company_id: str,
+    limit: int = 10
+) -> Dict[str, Any]:
+    """
+    Get recent news and blog articles from a company.
+
+    This tool retrieves news articles discovered from the company's blog.
+    Articles include titles, summaries, and publication dates.
+
+    WHEN TO USE:
+    - User asks about recent company news or announcements
+    - User wants to know what the company has been up to lately
+    - User asks about company blog posts or updates
+    - User wants talking points for an interview or outreach
+
+    HANDLING RESPONSES:
+    - has_news=true: Articles are available, use them to answer
+    - has_news=false with news_status="completed": Discovery ran but found nothing
+    - has_news=false with news_status=None: No discovery has been run yet.
+      Tell user they can discover news from the company page.
+    - has_news=false with news_status="processing": Discovery is in progress.
+      Tell user to check back shortly.
+    """
+    from melting.core.company import company_manager
+
+    try:
+        result = await company_manager.get_news(company_id, limit=limit)
+
+        articles = result["articles"]
+        has_news = len(articles) > 0
+
+        # Simplify article data for agent
+        simplified_articles = [
+            {
+                "title": a["title"],
+                "url": a["url"],
+                "summary": a.get("summary") or a.get("summary_raw"),
+                "published_date": a.get("published_date"),
+            }
+            for a in articles
+        ]
+
+        if not has_news:
+            news_status = result.get("news_status")
+            if news_status == "processing":
+                message = "News discovery is in progress. Check back shortly."
+            elif news_status == "completed":
+                message = "News discovery ran but no articles were found for this company."
+            elif news_status == "failed":
+                message = f"News discovery failed: {result['news_error']}"
+            else:
+                message = ("No news articles found. The user can discover news from the "
+                           "company page by clicking 'Discover News'.")
+
+            return {
+                "status": "success",
+                "has_news": False,
+                "news_status": news_status,
+                "message": message
+            }
+
+        return {
+            "status": "success",
+            "has_news": True,
+            "articles": simplified_articles,
+            "count": len(simplified_articles),
+            "blog_url": result.get("blog_url"),
+            "message": f"Found {len(simplified_articles)} news article(s)"
+        }
+
+    except ValidationException as e:
+        return {"status": "failed", "message": str(e)}
+    except Exception as e:
+        app_logger.error(f"get_company_news_tool failed: {e}", exc_info=True)
+        return {"status": "failed", "message": "Failed to get company news"}
+
+
 # =============================================================================
 # Tool Registry
 # =============================================================================
@@ -721,6 +811,7 @@ def get_company_expert_tools() -> List:
         enrich_contacts_tool,
         get_company_profile_tool,
         get_company_research_tool,
+        get_company_news_tool,
         search_contacts_tool,
         draft_email_tool,
         send_email_tool,

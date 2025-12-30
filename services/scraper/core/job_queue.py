@@ -132,21 +132,73 @@ class JobQueue:
                 row = await cursor.fetchone()
                 return dict(row) if row else None
 
-    async def get_next_pending(self) -> Optional[dict]:
-        """Get the oldest pending job (FIFO)."""
+    async def get_next_pending(self, job_types: Optional[list] = None) -> Optional[dict]:
+        """
+        Atomically claim the oldest pending job (FIFO).
+
+        This method SELECT + UPDATE in a single transaction to prevent
+        race conditions when multiple workers poll the queue.
+
+        Args:
+            job_types: Optional list of job types to filter. If None, returns any pending job.
+
+        Returns:
+            Job dict with status already set to 'processing', or None if no jobs available.
+        """
         import json
+
+        started_at = datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')
 
         async with self._lock:
             async with aiosqlite.connect(self.db_path) as db:
                 db.row_factory = aiosqlite.Row
-                async with db.execute(
+
+                # Build the SELECT query
+                if job_types:
+                    placeholders = ",".join("?" * len(job_types))
+                    select_query = f"""
+                        SELECT id FROM scrape_jobs
+                        WHERE status = ? AND job_type IN ({placeholders})
+                        ORDER BY created_at ASC
+                        LIMIT 1
                     """
-                    SELECT * FROM scrape_jobs
-                    WHERE status = ?
-                    ORDER BY created_at ASC
-                    LIMIT 1
+                    select_params = [JobStatus.PENDING.value] + job_types
+                else:
+                    select_query = """
+                        SELECT id FROM scrape_jobs
+                        WHERE status = ?
+                        ORDER BY created_at ASC
+                        LIMIT 1
+                    """
+                    select_params = [JobStatus.PENDING.value]
+
+                # Find the job
+                async with db.execute(select_query, select_params) as cursor:
+                    row = await cursor.fetchone()
+                    if not row:
+                        return None
+                    job_id = row["id"]
+
+                # Atomically claim it by updating status
+                await db.execute(
+                    """
+                    UPDATE scrape_jobs
+                    SET status = ?, started_at = ?
+                    WHERE id = ? AND status = ?
                     """,
-                    (JobStatus.PENDING.value,),
+                    (JobStatus.PROCESSING.value, started_at, job_id, JobStatus.PENDING.value),
+                )
+                await db.commit()
+
+                # Verify we claimed it (another worker might have beaten us)
+                if db.total_changes == 0:
+                    # Someone else claimed it, try again
+                    return None
+
+                # Fetch the full job data
+                async with db.execute(
+                    "SELECT * FROM scrape_jobs WHERE id = ?",
+                    (job_id,),
                 ) as cursor:
                     row = await cursor.fetchone()
                     if not row:
