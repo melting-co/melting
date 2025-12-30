@@ -26,7 +26,7 @@ cp .env.example .env  # Edit with your API keys
 src/melting/
 ├── core/                  # Business logic layer
 │   ├── auth/              # Authentication & sessions
-│   ├── company/           # CompanyManager - company CRUD, enrichment, search, contact discovery/enrichment
+│   ├── company/           # CompanyManager - company CRUD, enrichment, search, contact discovery, research reports
 │   ├── pipeline_manager.py # PipelineManager - company/job/contact tracking, pipeline status
 │   ├── matching/          # MatchingManager - job-candidate matching and scoring
 │   ├── sourcing/          # SourcingManager - company discovery from external sources
@@ -61,7 +61,7 @@ services/                  # Standalone microservices (run on GCE VMs)
 |--------|-----------|---------|
 | `auth` | `/api/auth/*` | Login, logout, password reset, session management |
 | `applications` | `/api/applications/*` | User onboarding, application submission, admin review |
-| `companies` | `/api/companies/*` | Company search, tracking, enrichment, discovery pipeline |
+| `companies` | `/api/companies/*` | Company search, tracking, enrichment, discovery pipeline, research reports |
 | `jobs` | `/api/jobs/*` | Job tracking and management |
 | `contacts` | `/api/contacts/*` | Contact discovery and enrichment |
 | `pipeline` | `/api/pipeline/*` | Dashboard stats (companies, jobs, contacts, messages by status) |
@@ -105,7 +105,7 @@ Uses **separate test database** (`melting_test`) - never touches dev data.
 |---------|---------|--------|
 | **Apollo.io** | Company enrichment, contact discovery | `APOLLO_API_KEY` |
 | **OpenAI** | GPT-4 for agents, text generation | `OPENAI_API_KEY` |
-| **Anthropic** | Claude for AI tasks | `ANTHROPIC_API_KEY` |
+| **Anthropic** | Claude for company research (web search) | `ANTHROPIC_API_KEY` |
 | **Gmail** | Email sending/tracking | OAuth credentials |
 | **GCS** | Resume storage | Google Cloud credentials |
 | **Scraper Service** | Browser automation (Playwright) | `SCRAPER_SERVICE_URL`, `SCRAPER_AUTH_TOKEN` |

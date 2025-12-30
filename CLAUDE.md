@@ -481,7 +481,8 @@ async def get_job(id: str):
 src/melting/
 ├── core/
 │   ├── company/               # Company domain manager
-│   │   └── company_manager.py     # Company CRUD, enrichment, search, contacts, job discovery
+│   │   ├── company_manager.py     # Company CRUD, enrichment, search, contacts, job discovery, research
+│   │   └── research_service.py    # Company research reports using Claude web search
 │   │
 │   ├── pipeline_manager.py    # User's job search pipeline tracking
 │   │
@@ -524,13 +525,13 @@ src/melting/
 │   ├── llm/                   # LLM abstraction layer
 │   │   ├── llm_manager.py         # Unified interface with quota, rate limiting, tracking
 │   │   ├── langchain_wrapper.py   # MeltingChatModel for LangGraph compatibility
-│   │   └── providers/             # Provider implementations (OpenAI, future: Anthropic)
+│   │   └── providers/             # Provider implementations (OpenAI, Anthropic)
 │   │
 │   ├── usage_tracking/        # API usage tracking & quotas
 │   │   ├── base_usage_tracker.py      # Base class with shared CRUD
-│   │   ├── apollo_usage_tracker.py    # Apollo (monthly quotas)
+│   │   ├── apollo_usage_tracker.py    # Apollo (monthly quotas, admin unlimited)
 │   │   ├── gmail_usage_tracker.py     # Gmail (no quotas, visibility only)
-│   │   └── llm_usage_tracker.py       # LLM/OpenAI (daily quotas)
+│   │   └── llm_usage_tracker.py       # LLM (daily quotas, admin unlimited)
 │   │
 │   ├── dao/                   # Centralized data access layer (13 DAOs)
 │   │   ├── base_dao.py
