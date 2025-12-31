@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Sparkles,
   Search,
+  TrendingUp,
 } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -42,8 +43,10 @@ interface CompanyRowProps {
     domain: string;
     sources: string[];
     logo_url?: string;
-    is_new?: boolean;
     jobs_count?: number;
+    funding_amount?: string;
+    funding_round?: string;
+    event_date?: string;
   };
   onClick: () => void;
   isTracked: boolean;
@@ -70,11 +73,6 @@ function CompanyRow({ company, onClick, isTracked }: CompanyRowProps) {
         <div className="min-w-0">
           <div className="font-medium text-sm flex items-center gap-2">
             <span className="truncate">{company.name}</span>
-            {company.is_new && (
-              <Badge className="text-[10px] px-1.5 py-0.5 bg-amber-500/20 text-amber-500 hover:bg-amber-500/20 border border-amber-500/30">
-                New
-              </Badge>
-            )}
             {isTracked && (
               <Badge variant="success" className="text-[10px] px-1.5 py-0">
                 Tracked
@@ -86,7 +84,18 @@ function CompanyRow({ company, onClick, isTracked }: CompanyRowProps) {
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-3 shrink-0">
+        {/* Funding info */}
+        {company.funding_amount && (
+          <span className="flex items-center gap-1 text-xs text-emerald-500">
+            <TrendingUp className="h-3 w-3" />
+            ${company.funding_amount}
+            {company.funding_round && (
+              <span className="text-muted-foreground">· {company.funding_round}</span>
+            )}
+          </span>
+        )}
+        {/* Jobs count */}
         {company.jobs_count !== undefined && company.jobs_count > 0 && (
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
             <Briefcase className="h-3 w-3" />
@@ -108,12 +117,14 @@ interface ReportCardProps {
     domain: string;
     sources: string[];
     logo_url?: string;
-    is_new?: boolean;
     jobs_count?: number;
+    funding_amount?: string;
+    funding_round?: string;
+    event_date?: string;
   }) => void;
 }
 
-type FilterType = 'all' | 'new' | 'has_jobs';
+type FilterType = 'all' | 'has_jobs' | 'funded';
 
 function ReportCard({ report, isTracked, onCompanyClick }: ReportCardProps) {
   const [expanded, setExpanded] = useState(false);
@@ -123,15 +134,22 @@ function ReportCard({ report, isTracked, onCompanyClick }: ReportCardProps) {
   const filteredCompanies = report.companies
     .filter((company) => {
       // Apply filter
-      if (filter === 'new' && !company.is_new) return false;
       if (filter === 'has_jobs' && (!company.jobs_count || company.jobs_count === 0)) return false;
+      if (filter === 'funded' && !company.funding_amount) return false;
       return true;
     })
     .filter(
       (company) =>
         company.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         company.domain.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    )
+    .sort((a, b) => {
+      // Sort by event_date (most recent first) when funded filter is active
+      if (filter === 'funded' && a.event_date && b.event_date) {
+        return new Date(b.event_date).getTime() - new Date(a.event_date).getTime();
+      }
+      return 0;
+    });
 
   // Parse report date as local to avoid UTC shift
   const [year, month, day] = report.report_date.split('-') as [string, string, string];
@@ -211,16 +229,6 @@ function ReportCard({ report, isTracked, onCompanyClick }: ReportCardProps) {
                       All
                     </button>
                     <button
-                      onClick={(e) => { e.stopPropagation(); setFilter('new'); }}
-                      className={`px-2 py-0.5 text-xs rounded-full transition-colors ${
-                        filter === 'new'
-                          ? 'bg-amber-500/20 text-amber-500'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                      }`}
-                    >
-                      New ({report.companies.filter(c => c.is_new).length})
-                    </button>
-                    <button
                       onClick={(e) => { e.stopPropagation(); setFilter('has_jobs'); }}
                       className={`px-2 py-0.5 text-xs rounded-full transition-colors ${
                         filter === 'has_jobs'
@@ -229,6 +237,16 @@ function ReportCard({ report, isTracked, onCompanyClick }: ReportCardProps) {
                       }`}
                     >
                       Hiring
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setFilter('funded'); }}
+                      className={`px-2 py-0.5 text-xs rounded-full transition-colors ${
+                        filter === 'funded'
+                          ? 'bg-emerald-500/20 text-emerald-500'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                      }`}
+                    >
+                      Funded ({report.companies.filter(c => c.funding_amount).length})
                     </button>
                   </div>
                 </div>
@@ -297,8 +315,10 @@ export function ReportsPage({
     domain: string;
     sources: string[];
     logo_url?: string;
-    is_new?: boolean;
     jobs_count?: number;
+    funding_amount?: string;
+    funding_round?: string;
+    event_date?: string;
   } | null>(null);
 
   const handleCompanyClick = useCallback(
@@ -308,8 +328,10 @@ export function ReportsPage({
       domain: string;
       sources: string[];
       logo_url?: string;
-      is_new?: boolean;
       jobs_count?: number;
+      funding_amount?: string;
+      funding_round?: string;
+      event_date?: string;
     }) => {
       setSelectedCompany(company);
     },

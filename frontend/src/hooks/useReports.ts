@@ -15,8 +15,10 @@ export interface DailyReport {
     domain: string;
     sources: string[];
     logo_url?: string;
-    is_new?: boolean;
     jobs_count?: number;
+    funding_amount?: string;
+    funding_round?: string;
+    event_date?: string;
   }>;
   created_at: string;
 }

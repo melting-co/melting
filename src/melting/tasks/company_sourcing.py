@@ -25,7 +25,7 @@ async def run_daily_sourcing() -> Dict[str, Any]:
     3. Process via SourcingManager (dedupe, enrich, find jobs)
     4. Update last run time in scraping_dao
 
-    Called by scheduler at 6:00 AM daily.
+    Called by scheduler at 6:00 AM daily. (UTC)
 
     Returns:
         Stats dict with companies_processed and jobs_discovered
@@ -55,12 +55,18 @@ async def run_daily_sourcing() -> Dict[str, Any]:
     # Step 3: Process discovered companies via SourcingManager
     result = await sourcing_manager.process_discovered_companies(companies)
 
-    # Step 4: Update last run time
-    await scraping_dao.update_last_run(
-        "startups_gallery",
-        items_processed=len(companies),
-        items_queued=result["companies_processed"]
-    )
+    # Step 4: Update last run time - ONLY if items were found
+    if len(companies) > 0:
+        await scraping_dao.update_last_run(
+            "startups_gallery",
+            items_processed=len(companies),
+            items_queued=result["companies_processed"]
+        )
+        app_logger.info("Updated scraper state with new cutoff time")
+    else:
+        app_logger.warning(
+            "No items found - NOT advancing cutoff time to avoid missing future items"
+        )
 
     app_logger.info("=" * 60)
     app_logger.info(
