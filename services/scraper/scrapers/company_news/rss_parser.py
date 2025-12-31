@@ -16,10 +16,10 @@ import feedparser
 import httpx
 from bs4 import BeautifulSoup
 
-from core.logging import logger
-from scrapers.site_crawl.config import CrawlConfig
-from scrapers.site_crawl.date_extractor import parse_iso_date
-from scrapers.site_crawl.models import NewsArticle
+from core.infrastructure.logging import logger
+from scrapers.company_news.config import CrawlConfig
+from scrapers.company_news.date_extractor import parse_iso_date
+from scrapers.company_news.models import NewsArticle
 
 
 # Common feed paths to probe if no link is found in HTML

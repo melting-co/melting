@@ -7,7 +7,7 @@ Used by /health/detailed endpoint for monitoring dashboards.
 
 import psutil
 
-from scrapers.infrastructure import browser_pool
+from scrapers.playwright import browser_pool
 
 
 def get_system_health() -> dict:

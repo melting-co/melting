@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from playwright.async_api import Page
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
-from core.logging import logger
+from core.infrastructure.logging import logger
 
 
 def slugify_company_name(name: str) -> List[str]:

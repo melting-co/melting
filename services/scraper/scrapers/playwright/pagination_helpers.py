@@ -6,9 +6,9 @@ from typing import Any, Dict, List
 
 from playwright.async_api import Page, TimeoutError
 
-from core.exceptions import ScraperException
-from core.logging import logger
-from scrapers.infrastructure.page_extractor import extract_page_content
+from core.infrastructure.exceptions import ScraperException
+from core.infrastructure.logging import logger
+from scrapers.playwright.page_extractor import extract_page_content
 
 
 async def paginate_with_button(

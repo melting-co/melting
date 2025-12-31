@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from crawl4ai import AsyncUrlSeeder, SeedingConfig
 
-from core.logging import logger
+from core.infrastructure.logging import logger
 
 
 # URL patterns that indicate blog/news content

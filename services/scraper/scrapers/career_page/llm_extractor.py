@@ -10,8 +10,8 @@ from typing import Dict, List, Optional
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 
-from core.exceptions import ScraperException
-from core.logging import logger
+from core.infrastructure.exceptions import ScraperException
+from core.infrastructure.logging import logger
 from scrapers.career_page.models import ExtractedJob
 
 

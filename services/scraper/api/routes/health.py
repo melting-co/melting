@@ -7,10 +7,10 @@ Public endpoints for monitoring service health.
 from fastapi import APIRouter, HTTPException
 from playwright.async_api import async_playwright
 
-from scrapers.infrastructure import browser_pool
-from core.health import get_system_health, is_healthy
-from core.job_queue import job_queue
-from core.logging import logger
+from core.infrastructure.health import get_system_health, is_healthy
+from core.infrastructure.logging import logger
+from core.queue.job_queue import job_queue
+from scrapers.playwright import browser_pool
 
 router = APIRouter(prefix="/health", tags=["Health"])
 

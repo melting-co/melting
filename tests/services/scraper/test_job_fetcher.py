@@ -27,7 +27,7 @@ class TestSmartRouting:
     @pytest.mark.asyncio
     async def test_ashby_url_uses_api_not_browser(self):
         """Ashby URL routes to API client, not browser."""
-        from core.jobs.job_fetcher import fetch_jobs
+        from core.job_fetching.job_fetcher import fetch_company_jobs
 
         payload = {
             "domain": "ramp.com",
@@ -44,8 +44,8 @@ class TestSmartRouting:
         mock_fetch_jobs = AsyncMock(return_value=mock_result)
 
         with patch("connectors.ashby_client.ashby_client.fetch_jobs", mock_fetch_jobs):
-            with patch("scrapers.infrastructure.browser_pool.browser_pool.acquire", mock_browser_acquire):
-                result = await fetch_jobs(payload)
+            with patch("scrapers.playwright.browser_pool.browser_pool.acquire", mock_browser_acquire):
+                result = await fetch_company_jobs(payload)
 
         # Verify API was called
         mock_fetch_jobs.assert_called_once()
@@ -57,7 +57,7 @@ class TestSmartRouting:
     @pytest.mark.asyncio
     async def test_lever_url_uses_api_not_browser(self):
         """Lever URL routes to API client, not browser."""
-        from core.jobs.job_fetcher import fetch_jobs
+        from core.job_fetching.job_fetcher import fetch_company_jobs
 
         payload = {
             "domain": "prismic.io",
@@ -73,8 +73,8 @@ class TestSmartRouting:
         mock_fetch_jobs = AsyncMock(return_value=mock_result)
 
         with patch("connectors.lever_client.lever_client.fetch_jobs", mock_fetch_jobs):
-            with patch("scrapers.infrastructure.browser_pool.browser_pool.acquire", mock_browser_acquire):
-                result = await fetch_jobs(payload)
+            with patch("scrapers.playwright.browser_pool.browser_pool.acquire", mock_browser_acquire):
+                result = await fetch_company_jobs(payload)
 
         mock_fetch_jobs.assert_called_once()
         assert result["source"] == "lever"
@@ -82,7 +82,7 @@ class TestSmartRouting:
     @pytest.mark.asyncio
     async def test_greenhouse_url_uses_api_not_browser(self):
         """Greenhouse URL routes to API client, not browser."""
-        from core.jobs.job_fetcher import fetch_jobs
+        from core.job_fetching.job_fetcher import fetch_company_jobs
 
         payload = {
             "domain": "olipop.com",
@@ -98,8 +98,8 @@ class TestSmartRouting:
         mock_fetch_all_jobs = AsyncMock(return_value=mock_result)
 
         with patch("connectors.greenhouse_client.greenhouse_client.fetch_all_jobs", mock_fetch_all_jobs):
-            with patch("scrapers.infrastructure.browser_pool.browser_pool.acquire", mock_browser_acquire):
-                result = await fetch_jobs(payload)
+            with patch("scrapers.playwright.browser_pool.browser_pool.acquire", mock_browser_acquire):
+                result = await fetch_company_jobs(payload)
 
         mock_fetch_all_jobs.assert_called_once()
         assert result["source"] == "greenhouse"
@@ -107,7 +107,7 @@ class TestSmartRouting:
     @pytest.mark.asyncio
     async def test_custom_url_uses_browser(self):
         """Custom career page URL uses Playwright browser."""
-        from core.jobs.job_fetcher import fetch_jobs
+        from core.job_fetching.job_fetcher import fetch_company_jobs
 
         payload = {
             "domain": "stripe.com",
@@ -128,7 +128,7 @@ class TestSmartRouting:
             mock_browser = MagicMock()
             yield mock_browser
 
-        with patch("core.jobs.job_fetcher.browser_pool") as mock_pool:
+        with patch("core.job_fetching.job_fetcher.browser_pool") as mock_pool:
             mock_pool.acquire = track_browser_acquire
 
             with patch(
@@ -136,7 +136,7 @@ class TestSmartRouting:
                 new_callable=AsyncMock,
                 return_value=mock_scrape_result,
             ):
-                result = await fetch_jobs(payload)
+                result = await fetch_company_jobs(payload)
 
         assert browser_acquired is True
         assert result["source"] == "company_site"
@@ -144,7 +144,7 @@ class TestSmartRouting:
     @pytest.mark.asyncio
     async def test_no_career_url_api_discovery_success(self):
         """No career URL triggers API discovery - returns jobs if ATS found."""
-        from core.jobs.job_fetcher import fetch_jobs
+        from core.job_fetching.job_fetcher import fetch_company_jobs
 
         payload = {
             "domain": "ditto.com",
@@ -170,10 +170,10 @@ class TestSmartRouting:
             ],
         )
 
-        with patch("core.jobs.job_fetcher._discover_via_api", new_callable=AsyncMock, return_value=mock_discovered):
-            with patch("core.jobs.job_fetcher.browser_pool") as mock_pool:
+        with patch("core.job_fetching.job_fetcher._discover_via_api", new_callable=AsyncMock, return_value=mock_discovered):
+            with patch("core.job_fetching.job_fetcher.browser_pool") as mock_pool:
                 mock_pool.acquire = track_browser_acquire
-                result = await fetch_jobs(payload)
+                result = await fetch_company_jobs(payload)
 
         # API discovery found Ashby - no browser needed
         assert browser_acquired is False
@@ -184,7 +184,7 @@ class TestSmartRouting:
     @pytest.mark.asyncio
     async def test_no_career_url_api_discovery_fails_uses_browser(self):
         """No career URL + API discovery fails -> falls back to browser."""
-        from core.jobs.job_fetcher import fetch_jobs
+        from core.job_fetching.job_fetcher import fetch_company_jobs
 
         payload = {
             "domain": "newcompany.com",
@@ -205,8 +205,8 @@ class TestSmartRouting:
             yield MagicMock()
 
         # Discovery returns None - no ATS found
-        with patch("core.jobs.job_fetcher._discover_via_api", new_callable=AsyncMock, return_value=None):
-            with patch("core.jobs.job_fetcher.browser_pool") as mock_pool:
+        with patch("core.job_fetching.job_fetcher._discover_via_api", new_callable=AsyncMock, return_value=None):
+            with patch("core.job_fetching.job_fetcher.browser_pool") as mock_pool:
                 mock_pool.acquire = track_browser_acquire
 
                 with patch(
@@ -214,7 +214,7 @@ class TestSmartRouting:
                     new_callable=AsyncMock,
                     return_value=mock_scrape_result,
                 ):
-                    result = await fetch_jobs(payload)
+                    result = await fetch_company_jobs(payload)
 
         assert browser_acquired is True
         assert result["source"] == "company_site"
@@ -226,7 +226,7 @@ class TestRedirectFallback:
     @pytest.mark.asyncio
     async def test_greenhouse_redirect_falls_back_to_browser(self):
         """Greenhouse redirect triggers browser fallback."""
-        from core.jobs.job_fetcher import fetch_jobs
+        from core.job_fetching.job_fetcher import fetch_company_jobs
 
         payload = {
             "domain": "figma.com",
@@ -266,14 +266,14 @@ class TestRedirectFallback:
         mock_fetch_all_jobs = AsyncMock(return_value=mock_result)
 
         with patch("connectors.greenhouse_client.greenhouse_client.fetch_all_jobs", mock_fetch_all_jobs):
-            with patch("core.jobs.job_fetcher.browser_pool") as mock_pool:
+            with patch("core.job_fetching.job_fetcher.browser_pool") as mock_pool:
                 mock_pool.acquire = track_browser_acquire
 
                 with patch(
                     "scrapers.career_page.scraper.career_page_scraper.scrape_with_browser",
                     side_effect=mock_scrape_with_browser,
                 ):
-                    result = await fetch_jobs(payload)
+                    result = await fetch_company_jobs(payload)
 
         # Verify browser was used with redirect URL
         assert browser_acquired is True
@@ -287,7 +287,7 @@ class TestRedirectFallback:
     @pytest.mark.asyncio
     async def test_ashby_redirect_falls_back_to_browser(self):
         """Ashby redirect triggers browser fallback."""
-        from core.jobs.job_fetcher import fetch_jobs
+        from core.job_fetching.job_fetcher import fetch_company_jobs
 
         payload = {
             "domain": "company.com",
@@ -320,14 +320,14 @@ class TestRedirectFallback:
         mock_fetch_jobs = AsyncMock(return_value=mock_result)
 
         with patch("connectors.ashby_client.ashby_client.fetch_jobs", mock_fetch_jobs):
-            with patch("core.jobs.job_fetcher.browser_pool") as mock_pool:
+            with patch("core.job_fetching.job_fetcher.browser_pool") as mock_pool:
                 mock_pool.acquire = mock_acquire
 
                 with patch(
                     "scrapers.career_page.scraper.career_page_scraper.scrape_with_browser",
                     side_effect=mock_scrape_with_browser,
                 ):
-                    result = await fetch_jobs(payload)
+                    result = await fetch_company_jobs(payload)
 
         assert scrape_url_used == "https://company.com/careers/"
         assert result["source"] == "company_site"
@@ -335,7 +335,7 @@ class TestRedirectFallback:
     @pytest.mark.asyncio
     async def test_lever_redirect_falls_back_to_browser(self):
         """Lever redirect triggers browser fallback."""
-        from core.jobs.job_fetcher import fetch_jobs
+        from core.job_fetching.job_fetcher import fetch_company_jobs
 
         payload = {
             "domain": "startup.io",
@@ -368,14 +368,14 @@ class TestRedirectFallback:
         mock_fetch_jobs = AsyncMock(return_value=mock_result)
 
         with patch("connectors.lever_client.lever_client.fetch_jobs", mock_fetch_jobs):
-            with patch("core.jobs.job_fetcher.browser_pool") as mock_pool:
+            with patch("core.job_fetching.job_fetcher.browser_pool") as mock_pool:
                 mock_pool.acquire = mock_acquire
 
                 with patch(
                     "scrapers.career_page.scraper.career_page_scraper.scrape_with_browser",
                     side_effect=mock_scrape_with_browser,
                 ):
-                    result = await fetch_jobs(payload)
+                    result = await fetch_company_jobs(payload)
 
         assert scrape_url_used == "https://startup.io/jobs/"
         assert result["source"] == "company_site"
@@ -386,7 +386,7 @@ class TestSlugGeneration:
 
     def test_basic_slug_generation(self):
         """Basic company names generate correct slugs."""
-        from core.jobs.job_fetcher import _generate_company_slugs
+        from core.job_fetching.job_fetcher import _generate_company_slugs
 
         # Simple company name
         slugs = _generate_company_slugs("Ditto")
@@ -400,7 +400,7 @@ class TestSlugGeneration:
 
     def test_slug_from_domain(self):
         """Domain is used for slug generation."""
-        from core.jobs.job_fetcher import _generate_company_slugs
+        from core.job_fetching.job_fetcher import _generate_company_slugs
 
         slugs = _generate_company_slugs("Bluefish", domain="bluefishai.com")
         assert "bluefish" in slugs
@@ -408,7 +408,7 @@ class TestSlugGeneration:
 
     def test_camelcase_slug_generation(self):
         """CamelCase company names get split slugs."""
-        from core.jobs.job_fetcher import _generate_company_slugs
+        from core.job_fetching.job_fetcher import _generate_company_slugs
 
         slugs = _generate_company_slugs("LilaSciences")
         assert "lilasciences" in slugs
@@ -420,7 +420,7 @@ class TestJobNormalization:
 
     def test_ashby_jobs_normalized(self):
         """Ashby jobs are normalized to standard format."""
-        from core.jobs.job_fetcher import _normalize_ashby_jobs
+        from core.job_fetching.job_fetcher import _normalize_ashby_jobs
 
         ashby_jobs = [
             {
@@ -455,7 +455,7 @@ class TestJobNormalization:
 
     def test_lever_jobs_normalized(self):
         """Lever jobs are normalized to standard format."""
-        from core.jobs.job_fetcher import _normalize_lever_jobs
+        from core.job_fetching.job_fetcher import _normalize_lever_jobs
 
         lever_jobs = [
             {
@@ -478,7 +478,7 @@ class TestJobNormalization:
 
     def test_greenhouse_jobs_normalized(self):
         """Greenhouse jobs are normalized to standard format."""
-        from core.jobs.job_fetcher import _normalize_greenhouse_jobs
+        from core.job_fetching.job_fetcher import _normalize_greenhouse_jobs
 
         # Greenhouse API returns jobs in this format
         greenhouse_jobs = [

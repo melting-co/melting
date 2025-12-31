@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 
 from playwright.async_api import Page
 
-from core.logging import logger
+from core.infrastructure.logging import logger
 
 
 async def extract_page_content(

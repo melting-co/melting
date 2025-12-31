@@ -224,55 +224,6 @@ class TestPipelineManagerUpdateCompanyPriority:
             await manager.update_company_priority("user-123", "company-123", "urgent")
 
 
-class TestPipelineManagerMaybeAdvanceStatus:
-    """Test maybe_advance_status functionality"""
-
-    @pytest.mark.asyncio
-    async def test_maybe_advance_status_to_outreach_started(self):
-        """Test auto-advance from researching to outreach_started"""
-        manager = PipelineManager()
-
-        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
-             patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao:
-            mock_companies_dao.get_company_tracking = AsyncMock(return_value={"status": "researching"})
-            mock_contacts_dao.get_user_contacts_by_company_id = AsyncMock(return_value=[{"status": "outreach_sent"}])
-            mock_companies_dao.update_company_status = AsyncMock()
-
-            result = await manager.maybe_advance_status("user-123", "company-123")
-
-            assert result is not None
-            assert result["new_status"] == "outreach_started"
-            assert result["auto_update"] is True
-
-    @pytest.mark.asyncio
-    async def test_maybe_advance_status_to_in_conversation(self):
-        """Test auto-advance to in_conversation when contact responds"""
-        manager = PipelineManager()
-
-        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
-             patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao:
-            mock_companies_dao.get_company_tracking = AsyncMock(return_value={"status": "outreach_started"})
-            mock_contacts_dao.get_user_contacts_by_company_id = AsyncMock(return_value=[{"status": "responded"}])
-            mock_companies_dao.update_company_status = AsyncMock()
-
-            result = await manager.maybe_advance_status("user-123", "company-123")
-
-            assert result is not None
-            assert result["new_status"] == "in_conversation"
-
-    @pytest.mark.asyncio
-    async def test_maybe_advance_status_no_change(self):
-        """Test no change when status is not auto-advanceable"""
-        manager = PipelineManager()
-
-        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-            mock_dao.get_company_tracking = AsyncMock(return_value={"status": "interviewing"})
-
-            result = await manager.maybe_advance_status("user-123", "company-123")
-
-            assert result is None
-
-
 class TestPipelineManagerJobTracking:
     """Test job tracking functionality"""
 

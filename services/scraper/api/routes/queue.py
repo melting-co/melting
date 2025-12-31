@@ -12,11 +12,10 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException
 
-from scrapers.infrastructure import browser_pool
-from core.job_queue import job_queue
-from core.logging import logger
-from models import (
-    JobType,
+from core.infrastructure.logging import logger
+from core.queue.job_queue import job_queue
+from scrapers.playwright import browser_pool
+from api.models import (
     QueueCareerRequest,
     QueueCareerResponse,
     QueueJobDetailRequest,
@@ -24,6 +23,7 @@ from models import (
     QueueSiteCrawlRequest,
     QueueSiteCrawlResponse,
 )
+from core.models import JobType
 
 router = APIRouter(prefix="/queue", tags=["Queue"])
 

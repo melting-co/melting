@@ -20,12 +20,12 @@ from typing import Optional
 
 import httpx
 
-from core.config import config
-from core.job_queue import job_queue
-from core.jobs import fetch_jobs
-from core.jobs.job_detail_fetcher import fetch_job_content
-from core.logging import logger
-from models import JobType, WEBHOOK_API_VERSION
+from core.infrastructure.config import config
+from core.infrastructure.logging import logger
+from core.job_fetching import fetch_company_jobs, fetch_job_content
+from core.queue.job_queue import job_queue
+from api.models import WEBHOOK_API_VERSION
+from core.models import JobType
 
 
 def _sign_payload(payload: dict, secret: str) -> str:
@@ -190,8 +190,8 @@ class BackgroundWorker:
                 elif job_type == JobType.SITE_CRAWL.value:
                     result = await self._process_site_crawl(job)
                 else:
-                    # career and gallery jobs use fetch_jobs
-                    result = await fetch_jobs(job["payload"])
+                    # career and gallery jobs use fetch_company_jobs
+                    result = await fetch_company_jobs(job["payload"])
 
                 await job_queue.mark_completed(job_id, result)
                 await self._send_webhook(job, result, success=True)
@@ -227,7 +227,7 @@ class BackgroundWorker:
 
         Discovers the company blog and extracts recent articles.
         """
-        from scrapers.site_crawl import crawl_news
+        from scrapers.company_news import crawl_news
 
         payload = job["payload"]
         company_id = job["company_id"]

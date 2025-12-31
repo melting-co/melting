@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from core.job_queue import JobQueue, JobStatus
+from core.queue.job_queue import JobQueue, JobStatus
 
 
 class TestJobQueueEnqueue:

@@ -18,7 +18,7 @@ from typing import Optional
 
 from bs4 import BeautifulSoup
 
-from core.logging import logger
+from core.infrastructure.logging import logger
 
 
 def parse_iso_date(date_str: str) -> Optional[datetime]:

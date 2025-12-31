@@ -1,18 +1,22 @@
 """
-Blog/News Discovery Crawler
+Company News Crawler
 
-Discovers blog and news pages on company websites, extracts article links,
-and crawls individual articles for content extraction.
+Discovers and crawls company news/blog pages to extract articles.
 
-This module handles:
-1. Blog page discovery (subdomain and path probing)
-2. Article link extraction from listing pages
-3. Article content extraction
-4. RSS/Atom feed detection and parsing
-5. Pagination support for multi-page blogs
-6. Date extraction and recency filtering
+This module handles the complete news discovery workflow:
+1. Sitemap-based discovery (fast, no browser needed)
+2. Subdomain/path probing fallback
+3. Blog page discovery
+4. Article link extraction from listing pages
+5. Article content extraction with date parsing
+6. RSS/Atom feed detection and parsing
+7. Pagination support for multi-page blogs
+8. Date extraction and recency filtering
 
-Note: Refactored from deep crawl support to focused news discovery.
+Public API:
+- crawl_news(): Main entry point for news discovery
+- extract_articles_from_listing(): Extract articles from a known listing page
+- find_blog_page(): Discover blog page via probing
 """
 
 import re
@@ -22,19 +26,120 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
-from crawl4ai import AsyncWebCrawler, CrawlerRunConfig
+from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
 
-from core.logging import logger
-from scrapers.site_crawl.config import CrawlConfig
-from scrapers.site_crawl.date_extractor import date_extractor
-from scrapers.site_crawl.models import NewsArticle
-from scrapers.site_crawl.rss_parser import rss_parser
+from core.infrastructure.logging import logger
+from scrapers.company_news.config import CrawlConfig, site_crawl_semaphore
+from scrapers.company_news.date_extractor import date_extractor
+from scrapers.company_news.models import NewsArticle, NewsCrawlResult
+from scrapers.company_news.rss_parser import rss_parser
+from scrapers.company_news.sitemap_discovery import discover_listing_from_sitemap
 
 
 # Compile blog listing patterns for efficient matching
 _BLOG_LISTING_PATTERNS = [
     re.compile(p, re.IGNORECASE) for p in CrawlConfig.BLOG_LISTING_PATTERNS
 ]
+
+
+# =============================================================================
+# Main Entry Point
+# =============================================================================
+
+
+def _build_browser_config() -> BrowserConfig:
+    """Build browser configuration for crawl4ai."""
+    return BrowserConfig(
+        browser_type="chromium",
+        headless=True,
+        viewport_width=1280,
+        viewport_height=720,
+    )
+
+
+async def crawl_news(
+    domain: str,
+    company_id: str,
+    max_articles: int = 10,
+) -> NewsCrawlResult:
+    """
+    Discover and crawl company news/blog articles.
+
+    Strategy:
+    1. Try sitemap-based discovery to find the listing page (fast, no browser)
+    2. If sitemap fails, fall back to subdomain/path probing
+    3. Extract article links from the listing page
+    4. Fetch article content for title + content preview
+    5. Return structured article list
+
+    Args:
+        domain: Company domain (e.g., "stripe.com")
+        company_id: Company ID for tracking
+        max_articles: Maximum articles to return (default 10)
+
+    Returns:
+        NewsCrawlResult with blog_url and articles
+    """
+    logger.info(f"Starting news crawl for company {company_id}: {domain}")
+
+    # Acquire semaphore to limit concurrent crawls
+    async with site_crawl_semaphore:
+        try:
+            # Step 1: Try sitemap-based discovery to find listing page
+            blog_url = await discover_listing_from_sitemap(domain)
+
+            browser_config = _build_browser_config()
+
+            async with AsyncWebCrawler(config=browser_config) as crawler:
+                # Step 2: If sitemap didn't find listing, fall back to probing
+                if not blog_url:
+                    logger.info(f"Sitemap discovery failed, probing for {domain}...")
+                    blog_url = await find_blog_page(crawler, domain)
+
+                if not blog_url:
+                    logger.warning(f"No blog page found for {domain}")
+                    return NewsCrawlResult(
+                        company_id=company_id,
+                        status="failed",
+                        error="no_blog_found",
+                    )
+
+                logger.info(f"Found blog at: {blog_url}")
+
+                # Step 3: Extract and crawl articles from listing page
+                logger.info(f"Extracting articles from {blog_url}...")
+                articles = await extract_articles_from_listing(
+                    crawler, blog_url, domain, max_articles
+                )
+
+                if not articles:
+                    logger.warning(f"No articles found on blog: {blog_url}")
+                    return NewsCrawlResult(
+                        company_id=company_id,
+                        status="failed",
+                        blog_url=blog_url,
+                        error="no_articles_found",
+                    )
+
+                logger.info(
+                    f"Completed news crawl for company {company_id}: "
+                    f"{len(articles)} articles from {blog_url}"
+                )
+
+                return NewsCrawlResult(
+                    company_id=company_id,
+                    status="completed",
+                    blog_url=blog_url,
+                    articles=articles,
+                )
+
+        except Exception as e:
+            logger.error(f"News crawl failed for {domain}: {e}", exc_info=True)
+            return NewsCrawlResult(
+                company_id=company_id,
+                status="failed",
+                error=str(e),
+            )
 
 
 # =============================================================================

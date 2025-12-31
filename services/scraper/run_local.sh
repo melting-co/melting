@@ -170,4 +170,4 @@ print_color $YELLOW "   Press Ctrl+C to stop"
 print_color $GREEN "=================================================="
 
 # Run uvicorn with reload for development
-exec uvicorn main:app --host 0.0.0.0 --port $PORT --reload
+exec uvicorn api.servers.main:app --host 0.0.0.0 --port $PORT --reload

@@ -14,12 +14,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from connectors import close_all_clients
-from core.background_worker import background_worker
-from core.config import config
-from core.exceptions import ScraperException
-from core.job_queue import job_queue
-from core.logging import logger
-from scrapers.infrastructure.browser_pool import MAX_CONCURRENT_BROWSERS
+from core.infrastructure.config import config
+from core.infrastructure.exceptions import ScraperException
+from core.infrastructure.logging import logger
+from core.queue.job_queue import job_queue
+from core.queue.worker import background_worker
+from scrapers.playwright.browser_pool import MAX_CONCURRENT_BROWSERS
 
 
 # =============================================================================

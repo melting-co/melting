@@ -15,8 +15,8 @@ from typing import Optional
 
 import aiosqlite
 
-from core.logging import logger
-from models import JobStatus
+from core.infrastructure.logging import logger
+from core.models import JobStatus
 
 
 SCHEMA = """

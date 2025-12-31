@@ -185,8 +185,8 @@ class CompanyManager:
             apollo_results = await self._search_apollo(query, limit)
             # Add Apollo results that aren't already in local results (by domain)
             for ar in apollo_results:
-                domain = ar.get("domain", "").lower()
-                if domain and domain not in local_domains:
+                domain = ar["domain"].lower()
+                if domain not in local_domains:
                     results.append(ar)
                     local_domains.add(domain)
             app_logger.info(f"Combined search '{query}' found {len(results)} total results")

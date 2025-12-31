@@ -43,7 +43,7 @@ def scraper_test_env():
 @pytest.fixture(autouse=True)
 def reset_browser_pool_state():
     """Reset browser pool global state before each test."""
-    from scrapers.infrastructure import browser_pool
+    from scrapers.playwright import browser_pool
 
     # Reset global state
     browser_pool._semaphore = None
@@ -64,7 +64,7 @@ async def job_queue_db(tmp_path):
     Yields a JobQueue instance with a fresh database.
     Cleans up the database file after the test.
     """
-    from core.job_queue import JobQueue
+    from core.queue.job_queue import JobQueue
 
     # Create a temporary database file
     db_path = tmp_path / "test_jobs.db"

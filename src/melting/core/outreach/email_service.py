@@ -156,9 +156,9 @@ class EmailService:
             await messages_dao.mark_as_handled(received_message_id, user_id)
             app_logger.info(f"Marked received message as handled: {received_message_id}")
 
-        # Update contact status and trigger company tracking auto-update
+        # Update contact status
         if contact_id:
-            await self._update_contact_and_company_status(user_id, contact_id, company_id)
+            await self._update_contact_status(user_id, contact_id)
 
         return message
 
@@ -223,24 +223,18 @@ class EmailService:
             template_id=template_id
         )
 
-    async def _update_contact_and_company_status(
+    async def _update_contact_status(
         self,
         user_id: str,
-        contact_id: str,
-        company_id: Optional[str]
+        contact_id: str
     ) -> None:
-        """Update contact tracking status and trigger company pipeline advancement."""
+        """Update contact tracking status after sending email."""
         from melting.core.outreach import outreach_manager
-        from melting.core.pipeline_manager import pipeline_manager
 
-        # Use record_outreach to set both status AND last_contact_date
         await outreach_manager.record_outreach(
             user_id=user_id,
             contact_id=contact_id
         )
-
-        if company_id:
-            await pipeline_manager.maybe_advance_status(user_id, company_id)
 
     # ============================================
     # DRAFT MANAGEMENT

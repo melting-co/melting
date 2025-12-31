@@ -16,10 +16,10 @@ from typing import Any, Dict, List, Optional
 
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
-from core.logging import logger
-from scrapers.infrastructure.page_extractor import extract_page_content
-from scrapers.infrastructure.pagination_helpers import paginate_with_button
-from scrapers.infrastructure.playwright_browser import PlaywrightBrowser
+from core.infrastructure.logging import logger
+from scrapers.playwright.page_extractor import extract_page_content
+from scrapers.playwright.pagination_helpers import paginate_with_button
+from scrapers.playwright.playwright_browser import PlaywrightBrowser
 from scrapers.startups_gallery.utils import (
     extract_company_name_from_job_text,
     find_company_profile,
