@@ -31,15 +31,7 @@ class SourcingManager:
     # =========================================================================
 
     async def get_reports(self, limit: int) -> Dict[str, Any]:
-        """
-        Get daily intelligence reports.
-
-        Args:
-            limit: Max number of reports to return
-
-        Returns:
-            Dict with reports list and total_count
-        """
+        """limit: Max number of reports to return"""
         from melting.core.dao.intelligence_dao import intelligence_dao
 
         total_count = await intelligence_dao.count_reports()
@@ -59,18 +51,13 @@ class SourcingManager:
         self, companies: List[Dict[str, Any]]
     ) -> Dict[str, Any]:
         """
-        Process a batch of discovered companies.
+        Process a batch of discovered companies for daily intel report .
 
         For each company:
         1. Deduplicate by domain
         2. Find or create in database
         3. Enrich from Apollo
         4. Discover jobs
-
-        Updates the daily intelligence report.
-
-        Args:
-            companies: List of company dicts with 'name' and 'domain' keys
 
         Returns:
             Stats dict with companies_processed and jobs_discovered
@@ -84,7 +71,6 @@ class SourcingManager:
         unique = {c["domain"]: c for c in reversed(companies)}
         app_logger.info(f"Unique companies: {len(unique)}")
 
-        # Process each company
         processed = []
         companies_pending_scrape: Set[str] = set()
 
@@ -110,18 +96,26 @@ class SourcingManager:
                 if data.get("source"):
                     sources.append(data["source"])
 
-                processed.append(
-                    {
-                        "company_id": company["id"],
-                        "name": company["name"],
-                        "domain": domain,
-                        "sources": sources,
-                        "enriched": company.get("enriched_at") is not None,
-                    }
-                )
+                # Build company data with funding/hiring details
+                company_data = {
+                    "company_id": company["id"],
+                    "name": company["name"],
+                    "domain": domain,
+                    "sources": sources,
+                    "enriched": company.get("enriched_at") is not None,
+                }
+
+                # Pass through funding info if available (from startups_gallery_news)
+                if data.get("funding_amount"):
+                    company_data["funding_amount"] = data["funding_amount"]
+                if data.get("funding_round"):
+                    company_data["funding_round"] = data["funding_round"]
+                if data.get("event_date"):
+                    company_data["event_date"] = data["event_date"]
+
+                processed.append(company_data)
 
             except ValidationException:
-                # Apollo couldn't find the company - skip it
                 app_logger.info(f"Skipping {data['name']} ({domain}): not found in Apollo")
             except Exception as e:
                 app_logger.error(f"Failed to process {data['name']}: {e}")
@@ -133,7 +127,6 @@ class SourcingManager:
             )
             await self._wait_for_scrapes(companies_pending_scrape)
 
-        # Get actual job counts for all processed companies
         from melting.core.dao.jobs_dao import jobs_dao
 
         total_jobs = 0
@@ -144,7 +137,6 @@ class SourcingManager:
             company_data["jobs_count"] = jobs_count
             total_jobs += jobs_count
 
-        # Update daily report
         await intelligence_dao.create_or_update_report(
             report_date=date.today(),
             companies_scraped=len(unique),

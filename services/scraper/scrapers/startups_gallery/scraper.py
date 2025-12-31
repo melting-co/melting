@@ -111,12 +111,6 @@ class StartupsGalleryScraper:
     async def _scrape_items(self, cutoff_time: datetime) -> List[Dict[str, Any]]:
         """
         Scrape news and jobs pages for items newer than cutoff.
-
-        Extracts domains while browser is open for efficiency.
-
-        Args:
-            cutoff_time: Only return items newer than this time
-
         Returns:
             List of items with name, slug, domain, source, event_date
         """
@@ -129,7 +123,8 @@ class StartupsGalleryScraper:
 
             all_items = news_items + jobs_items
             logger.info(
-                f"[{SCRAPER_NAME}] News: {len(news_items)}, Jobs: {len(jobs_items)}"
+                f"[{SCRAPER_NAME}] Found {len(news_items)} companies from funding news, "
+                f"{len(jobs_items)} companies from job postings"
             )
 
             # Extract domains while browser is still open
@@ -147,7 +142,7 @@ class StartupsGalleryScraper:
                 await asyncio.sleep(1.0)
 
             logger.info(
-                f"[{SCRAPER_NAME}] {len(items_with_domains)}/{len(all_items)} items with domains"
+                f"[{SCRAPER_NAME}] Extracted domains for {len(items_with_domains)}/{len(all_items)} companies"
             )
 
             return items_with_domains
@@ -161,14 +156,28 @@ class StartupsGalleryScraper:
         Scrape news page for funding announcements.
 
         News page has direct links to company profiles (/companies/{slug}).
+        Note: This is a Framer site that renders content client-side via JavaScript.
         """
         await page.goto("https://startups.gallery/news", wait_until='networkidle')
-        logger.debug(f"[{SCRAPER_NAME}] Loaded news page")
+        logger.debug(f"[{SCRAPER_NAME}] Loaded news page, waiting for JS rendering...")
+
+        try:
+            await page.wait_for_selector('a[href*="/companies/"]', timeout=30000)
+            await asyncio.sleep(2)
+            logger.debug(f"[{SCRAPER_NAME}] News page content rendered")
+        except PlaywrightTimeoutError:
+            logger.warning(f"[{SCRAPER_NAME}] No company links found on news page (timeout after 30s)")
+            return []
 
         content = await extract_page_content(page, include_links=True)
 
+        company_links = [l for l in content['links'] if '/companies/' in l['href']]
+        logger.info(f"[{SCRAPER_NAME}] News page: found {len(company_links)} company links")
+
         items = []
         seen_slugs = set()
+        filtered_by_cutoff = 0
+        most_recent_date = None
 
         for link in content['links']:
             if '/companies/' not in link['href']:
@@ -180,14 +189,18 @@ class StartupsGalleryScraper:
 
             company_name = link['text']
 
-            # Find date in surrounding text
             event_date = self._find_date_for_company(content['text'], company_name)
 
             if not event_date:
                 continue
 
+            # Track most recent date for diagnostics
+            if most_recent_date is None or event_date.date() > most_recent_date:
+                most_recent_date = event_date.date()
+
             # Filter by cutoff (compare dates only since parsed dates lack time precision)
             if event_date.date() < cutoff_time.date():
+                filtered_by_cutoff += 1
                 continue
 
             seen_slugs.add(slug)
@@ -206,6 +219,12 @@ class StartupsGalleryScraper:
 
             logger.debug(f"[{SCRAPER_NAME}] News: {company_name} ({event_date.date()})")
 
+        logger.info(
+            f"[{SCRAPER_NAME}] News results: {len(items)} unique companies with funding >= {cutoff_time.date()}, "
+            f"{filtered_by_cutoff} older companies filtered out, "
+            f"most recent funding date on page: {most_recent_date}"
+        )
+
         return items
 
     async def _scrape_jobs_page(
@@ -213,19 +232,17 @@ class StartupsGalleryScraper:
         page,
         cutoff_time: datetime
     ) -> List[Dict[str, Any]]:
-        """
-        Scrape jobs page for job postings.
-
-        Jobs page requires slug matching to find company profiles.
-        """
+        """Scrape jobs page to find companies with new job postings."""
         await page.goto("https://startups.gallery/jobs", wait_until='networkidle')
-        logger.debug(f"[{SCRAPER_NAME}] Loaded jobs page")
+        logger.debug(f"[{SCRAPER_NAME}] Loaded jobs page, waiting for JS rendering...")
 
-        # Wait for jobs to load
         try:
-            await page.wait_for_selector('h2', timeout=10000)
+            await page.wait_for_selector('h2', timeout=30000)
+            # Additional wait to ensure all job content is fully rendered
+            await asyncio.sleep(2)
+            logger.debug(f"[{SCRAPER_NAME}] Jobs page content rendered")
         except PlaywrightTimeoutError:
-            logger.warning(f"[{SCRAPER_NAME}] No jobs found on page (timeout waiting for h2)")
+            logger.warning(f"[{SCRAPER_NAME}] No jobs found on page (timeout waiting for h2 after 30s)")
             return []
         except Exception as e:
             logger.error(f"[{SCRAPER_NAME}] Failed to load jobs page: {e}", exc_info=True)
@@ -236,8 +253,15 @@ class StartupsGalleryScraper:
 
         content = await extract_page_content(page, include_links=True)
 
+        # Count job listings for diagnostics
+        job_links = [l for l in content['links'] if ' · Posted on ' in l['text']]
+        logger.info(f"[{SCRAPER_NAME}] Jobs page: found {len(job_links)} job listings")
+
         items = []
         seen_names = set()
+        filtered_by_cutoff = 0
+        no_profile_found = 0
+        most_recent_date = None
 
         for link in content['links']:
             text = link['text']
@@ -251,8 +275,13 @@ class StartupsGalleryScraper:
             if not posted_date:
                 continue
 
-            # Filter by cutoff (compare dates only since parsed dates lack time precision)
+            # Track most recent date for diagnostics
+            if most_recent_date is None or posted_date.date() > most_recent_date:
+                most_recent_date = posted_date.date()
+
+            # Filter by cutoff 
             if posted_date.date() < cutoff_time.date():
+                filtered_by_cutoff += 1
                 continue
 
             # Extract company name
@@ -264,6 +293,7 @@ class StartupsGalleryScraper:
             slug = await find_company_profile(page, company_name)
             if not slug:
                 logger.debug(f"[{SCRAPER_NAME}] No profile found for: {company_name}")
+                no_profile_found += 1
                 continue
 
             seen_names.add(company_name)
@@ -279,6 +309,14 @@ class StartupsGalleryScraper:
 
             # Rate limiting between profile lookups
             await asyncio.sleep(0.5)
+
+        # Log diagnostics
+        logger.info(
+            f"[{SCRAPER_NAME}] Jobs results: {len(items)} unique companies hiring (jobs posted >= {cutoff_time.date()}), "
+            f"{filtered_by_cutoff} older jobs filtered out, "
+            f"{no_profile_found} companies skipped (no profile found), "
+            f"most recent job posting: {most_recent_date}"
+        )
 
         return items
 
