@@ -10,7 +10,6 @@ from apscheduler.triggers.cron import CronTrigger
 
 from melting.core.infrastructure.logging import app_logger
 from melting.core.outreach.inbox_monitoring import inbox_monitoring
-from melting.tasks import company_sourcing
 
 # Global scheduler instance
 _scheduler: AsyncIOScheduler | None = None
@@ -21,12 +20,8 @@ _scheduler: AsyncIOScheduler | None = None
 # =============================================================================
 
 JOBS = [
-    {
-        "id": "daily_intelligence",
-        "name": "Daily Intelligence Pipeline",
-        "func": company_sourcing.run_daily_sourcing,
-        "trigger": CronTrigger(hour=6, minute=0),  # 6:00 AM daily
-    },
+    # NOTE: daily_intelligence (company sourcing) runs locally via local_gallery_scraper.py
+    # because startups.gallery blocks GCE datacenter IPs
     {
         "id": "inbox_monitoring",
         "name": "Daily Inbox Response Monitoring",

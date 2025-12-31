@@ -6,7 +6,8 @@ Simplified for GCE deployment - runs Chromium locally (no Browserless).
 
 import asyncio
 import time
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 from playwright.async_api import (
     Browser,
@@ -17,6 +18,7 @@ from playwright.async_api import (
 )
 from playwright_stealth import stealth_async
 
+from core.infrastructure.config import config
 from core.infrastructure.exceptions import ScraperException
 from core.infrastructure.logging import logger
 
@@ -48,7 +50,8 @@ class PlaywrightBrowser:
         rate_limit_seconds: float = 1.0,
         user_agent: Optional[str] = None,
         viewport: Optional[Dict[str, int]] = None,
-        extra_http_headers: Optional[Dict[str, str]] = None
+        extra_http_headers: Optional[Dict[str, str]] = None,
+        proxy_url: Optional[str] = None
     ):
         """
         Initialize browser configuration.
@@ -63,6 +66,7 @@ class PlaywrightBrowser:
             user_agent: Custom user agent string (None = browser default)
             viewport: Viewport size {'width': 1920, 'height': 1080}
             extra_http_headers: Default headers for all requests
+            proxy_url: Residential proxy URL (http://user:pass@host:port)
         """
         self.headless = headless
         self.browser_type = browser_type
@@ -74,11 +78,38 @@ class PlaywrightBrowser:
         self.viewport = viewport or {"width": 1920, "height": 1080}
         self.extra_http_headers = extra_http_headers or {}
 
+        # Use proxy from config if available (set to "disabled" to skip)
+        effective_proxy_url = proxy_url or config.RESIDENTIAL_PROXY_URL
+        if effective_proxy_url and effective_proxy_url != "disabled":
+            self.proxy_config = self._parse_proxy_url(effective_proxy_url)
+        else:
+            self.proxy_config = None
+
         # Internal state
         self._playwright: Optional[Playwright] = None
         self._browser: Optional[Browser] = None
         self._contexts: List[BrowserContext] = []
         self._last_navigation_time: Optional[float] = None
+
+        if self.proxy_config:
+            logger.info(f"Proxy configured: {self.proxy_config['server']}")
+
+    def _parse_proxy_url(self, proxy_url: str) -> Dict[str, Any]:
+        """
+        Parse proxy URL into Playwright proxy config.
+
+        Args:
+            proxy_url: URL in format http://user:pass@host:port
+
+        Returns:
+            Playwright proxy config dict
+        """
+        parsed = urlparse(proxy_url)
+        return {
+            "server": f"{parsed.scheme}://{parsed.hostname}:{parsed.port}",
+            "username": parsed.username,
+            "password": parsed.password,
+        }
 
     async def __aenter__(self) -> "PlaywrightBrowser":
         """Start Playwright and launch browser."""
@@ -154,6 +185,7 @@ class PlaywrightBrowser:
             extra_http_headers=extra_http_headers or self.extra_http_headers,
             viewport=viewport or self.viewport,
             ignore_https_errors=True,
+            proxy=self.proxy_config,
         )
 
         # Track context for cleanup
