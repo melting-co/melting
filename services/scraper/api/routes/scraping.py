@@ -8,10 +8,10 @@ Career scraping is handled via the job queue (/queue/career).
 from fastapi import APIRouter, HTTPException
 from playwright.async_api import async_playwright
 
-from scrapers.infrastructure import browser_pool
-from core.exceptions import ScraperException
-from core.logging import logger
-from models import GalleryScrapeRequest
+from core.infrastructure.exceptions import ScraperException
+from core.infrastructure.logging import logger
+from scrapers.playwright import browser_pool
+from api.models import GalleryScrapeRequest
 
 router = APIRouter(prefix="/scrape", tags=["Scraping"])
 

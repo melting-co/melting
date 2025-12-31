@@ -70,8 +70,8 @@ class OutreachManager:
         )
 
         # Get counts for UI badges
-        drafts_count = sum(1 for m in messages if m["status"] == "draft")
-        sent_count = sum(1 for m in messages if m["status"] == "sent")
+        drafts_count = sum(1 for m in messages if m.status == "draft")
+        sent_count = sum(1 for m in messages if m.status == "sent")
 
         return {
             "messages": messages,
@@ -141,7 +141,7 @@ class OutreachManager:
             raise ValidationException("Message ID is required")
 
         message = await messages_dao.get_by_id(message_id)
-        if not message or message["user_id"] != user_id:
+        if not message or message.user_id != user_id:
             raise ResourceNotFoundException("Message not found")
 
         return message
@@ -297,18 +297,18 @@ class OutreachManager:
         # Get and validate draft
         draft = await self.get_message(user_id, message_id)
 
-        if draft["status"] != "draft":
+        if draft.status != "draft":
             raise ValidationException("Message is not a draft")
 
         # Send using email service
         return await email_service.send_email(
             user_id=user_id,
-            to_email=draft["to_email"],
-            subject=draft["subject"],
-            body=draft["body_text"],
-            contact_id=draft.get("contact_id"),
-            company_id=draft.get("company_id"),
-            template_id=draft.get("template_id"),
+            to_email=draft.to_email,
+            subject=draft.subject,
+            body=draft.body_text,
+            contact_id=draft.contact_id,
+            company_id=draft.company_id,
+            template_id=draft.template_id,
             draft_id=message_id,
         )
 
@@ -447,14 +447,14 @@ class OutreachManager:
             user_id=user_id, company_id=company_id, limit=1000
         )
 
-        drafts = [m for m in messages if m["status"] == "draft"]
-        sent = [m for m in messages if m["status"] == "sent"]
-        received = [m for m in messages if m["direction"] == "received"]
+        drafts = [m for m in messages if m.status == "draft"]
+        sent = [m for m in messages if m.status == "sent"]
+        received = [m for m in messages if m.direction == "received"]
 
         # Get recommended templates (system templates visible to user)
         templates = await templates_dao.get_system_templates(user_id)
-        cold_templates = [t for t in templates if t["category"] == "cold_outreach"]
-        followup_templates = [t for t in templates if t["category"] == "followup"]
+        cold_templates = [t for t in templates if t.category == "cold_outreach"]
+        followup_templates = [t for t in templates if t.category == "followup"]
 
         # Determine recommended templates based on status
         recommended_templates = []

@@ -1,13 +1,9 @@
 """API routes for companies, jobs, contacts, and discovery"""
 import asyncio
-import json
-import time
-from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
@@ -16,6 +12,7 @@ from melting.core.auth.user_context import get_current_user
 from melting.core.company import company_manager
 from melting.core.exceptions import AuthorizationException
 from melting.core.infrastructure.logging import app_logger
+from melting.core.infrastructure.sse import SSEChannel
 from melting.core.outreach import outreach_manager
 from melting.core.pipeline_manager import pipeline_manager
 from melting.tasks import company_sourcing
@@ -27,106 +24,34 @@ contacts_router = APIRouter(prefix="/api/contacts", tags=["contacts"])
 
 
 # ============================================
-# SSE STATE MANAGEMENT
+# SSE CHANNELS
 # ============================================
 
-@dataclass
-class SSEState:
-    """
-    SSE state for a company's job scrape events.
-
-    Stores both the event queue and last event for race condition handling
-    (when webhook arrives before client connects).
-    """
-    queue: asyncio.Queue = field(default_factory=asyncio.Queue)
-    last_event: Optional[dict] = None
-    last_event_time: float = field(default_factory=time.time)  # Set to now to prevent immediate cleanup
-    created_at: float = field(default_factory=time.time)
-
-    def is_last_event_valid(self, ttl_seconds: float = 60.0) -> bool:
-        """Check if last event is still valid (within TTL)."""
-        if self.last_event is None:
-            return False
-        return (time.time() - self.last_event_time) < ttl_seconds
+job_scrape_channel = SSEChannel("job_scrape")
+job_enrich_channel = SSEChannel("job_enrich")
+research_channel = SSEChannel("research")
+news_channel = SSEChannel("news_discovery", completion_statuses={"completed", "failed"})
 
 
-# Global SSE state storage
-_sse_states: Dict[str, SSEState] = {}
-_sse_lock = asyncio.Lock()
-
-# Cleanup stale states older than 5 minutes
-STALE_STATE_TTL_SECONDS = 300
-
-
-async def _get_sse_state(company_id: str) -> SSEState:
-    """Get or create SSE state for a company."""
-    async with _sse_lock:
-        # Cleanup stale states while we have the lock
-        now = time.time()
-        stale_keys = [
-            k for k, v in _sse_states.items()
-            if v.queue.empty() and (now - v.last_event_time) > STALE_STATE_TTL_SECONDS
-        ]
-        for k in stale_keys:
-            del _sse_states[k]
-
-        if company_id not in _sse_states:
-            _sse_states[company_id] = SSEState()
-        return _sse_states[company_id]
-
-
+# Public publish functions (called by webhooks/managers)
 async def publish_job_event(company_id: str, event: dict) -> None:
-    """
-    Publish event to SSE subscribers.
-
-    Called by company_manager when scrape completes.
-    Also stores the event so late-connecting clients can receive it.
-    """
-    state = await _get_sse_state(company_id)
-    state.last_event = event
-    state.last_event_time = time.time()
-    await state.queue.put(event)
-    app_logger.info(f"Published SSE event for company {company_id}: {event.get('status')}")
-
-
-# ============================================
-# SSE STATE MANAGEMENT - JOB ENRICHMENT
-# ============================================
-
-# Separate storage for job enrichment events (keyed by job_id)
-_job_enrich_sse_states: Dict[str, SSEState] = {}
-_job_enrich_sse_lock = asyncio.Lock()
-
-
-async def _get_job_enrich_sse_state(job_id: str) -> SSEState:
-    """Get or create SSE state for job enrichment."""
-    async with _job_enrich_sse_lock:
-        # Cleanup stale states while we have the lock
-        now = time.time()
-        stale_keys = [
-            k for k, v in _job_enrich_sse_states.items()
-            if v.queue.empty() and (now - v.last_event_time) > STALE_STATE_TTL_SECONDS
-        ]
-        for k in stale_keys:
-            del _job_enrich_sse_states[k]
-
-        if job_id not in _job_enrich_sse_states:
-            _job_enrich_sse_states[job_id] = SSEState()
-        return _job_enrich_sse_states[job_id]
+    """Publish job scrape event to SSE subscribers."""
+    await job_scrape_channel.publish(company_id, event)
 
 
 async def publish_job_enrich_event(job_id: str, event: dict) -> None:
-    """
-    Publish job enrichment event to SSE subscribers.
+    """Publish job enrichment event to SSE subscribers."""
+    await job_enrich_channel.publish(job_id, event)
 
-    Called by company_manager when job enrichment completes or fails.
-    Also stores the event so late-connecting clients can receive it.
-    """
-    state = await _get_job_enrich_sse_state(job_id)
-    state.last_event = event
-    state.last_event_time = time.time()
-    await state.queue.put(event)
-    app_logger.info(f"Published job enrich SSE event for job {job_id}: {event.get('status')}")
+
+async def publish_research_event(company_id: str, event: dict) -> None:
+    """Publish research event to SSE subscribers."""
+    await research_channel.publish(company_id, event)
+
+
+async def publish_news_event(company_id: str, event: dict) -> None:
+    """Publish news discovery event to SSE subscribers."""
+    await news_channel.publish(company_id, event)
 
 
 # ============================================
@@ -195,16 +120,16 @@ class EnrichContactRequest(BaseModel):
 @companies_router.post("/search")
 async def search_companies(
     query: str = Query(..., min_length=1),
-    limit: int = Query(20, ge=1, le=100)
+    limit: int = Query(20, ge=1, le=100),
+    include_apollo: bool = Query(False, description="Search Apollo if no local results")
 ) -> Dict[str, Any]:
     """
-    Search companies by name with Apollo fallback.
+    Search companies by name.
 
-    1. Searches local DB first
-    2. If no results, searches Apollo API
-    3. Returns results with 'source' field ('local' or 'apollo')
+    - include_apollo=false (default): Local DB only (use for typeahead)
+    - include_apollo=true: Falls back to Apollo API (use on Enter/Search button)
     """
-    companies = await company_manager.search(query, limit=limit, include_apollo=True)
+    companies = await company_manager.search(query, limit=limit, include_apollo=include_apollo)
 
     return {
         "status": "success",
@@ -218,33 +143,10 @@ async def select_apollo_company(
     request: SelectApolloCompanyRequest,
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
-    """
-    Select an Apollo search result, enrich it, and save to local DB.
-
-    Args:
-        apollo_id: Apollo organization ID from search results
-        domain: Company domain (e.g., 'stripe.com')
-
-    Returns:
-        Enriched company saved to local DB
-    """
-    existing = await company_manager.get_by_domain(request.domain)
-    if existing:
-        existing["source"] = "local"
-        return {"status": "success", "data": existing}
-
-    company = await company_manager.create(
-        name=request.domain,
-        domain=request.domain,
-        apollo_organization_id=request.apollo_id,
-    )
-    enriched = await company_manager.get_intel(current_user.user_id, company["id"])
-    enriched["source"] = "local"
-
-    return {
-        "status": "success",
-        "data": enriched
-    }
+    """Select a company by domain - returns existing or creates with Apollo enrichment."""
+    company = await company_manager.create(request.domain)
+    company["source"] = "local"
+    return {"status": "success", "data": company}
 
 
 @handle_exceptions()
@@ -304,10 +206,12 @@ async def get_company(
     """Get company by ID with jobs and contacts (includes user tracking status)"""
     user_id = current_user.user_id
 
-    company = await company_manager.get(company_id)
-    jobs_result = await company_manager.get_jobs(user_id, company_id)
-    contacts_result = await company_manager.get_contacts(user_id, company_id)
-    messages_count = await outreach_manager.get_messages_count(user_id, company_id)
+    company, jobs_result, contacts_result, messages_count = await asyncio.gather(
+        company_manager.get(company_id),
+        company_manager.get_jobs(user_id, company_id),
+        company_manager.get_contacts(user_id, company_id),
+        outreach_manager.get_messages_count(user_id, company_id),
+    )
 
     return {
         "status": "success",
@@ -432,60 +336,8 @@ async def discover_company_jobs(
 
 @companies_router.get("/{company_id}/jobs/events")
 async def job_scrape_events(company_id: str, request: Request):
-    """
-    SSE endpoint for job scrape completion events.
-
-    Frontend subscribes when scrape is in progress (status=queued).
-    Receives event when scrape completes or fails.
-
-    Event format:
-        - Success: {"status": "success", "job_count": 15}
-        - Failure: {"status": "failed", "error": "No career page found"}
-
-    Handles race condition: if webhook arrived before client connected,
-    immediately returns the cached last event (if within TTL).
-    """
-    state = await _get_sse_state(company_id)
-    app_logger.info(f"SSE connection opened for company {company_id}, last_event_valid={state.is_last_event_valid()}")
-
-    async def event_generator():
-        # Check if we missed the event (race condition handling)
-        if state.is_last_event_valid():
-            event = state.last_event
-            app_logger.info(f"SSE returning cached event for {company_id}: {event}")
-            yield f"event: job_scrape\ndata: {json.dumps(event, default=str)}\n\n"
-            if event.get("status") in ("success", "failed"):
-                return
-
-        try:
-            while True:
-                if await request.is_disconnected():
-                    break
-
-                try:
-                    # Wait for event with timeout
-                    event = await asyncio.wait_for(state.queue.get(), timeout=30)
-                    yield f"event: job_scrape\ndata: {json.dumps(event, default=str)}\n\n"
-
-                    # After receiving completion event, close connection
-                    if event.get("status") in ("success", "failed"):
-                        break
-
-                except asyncio.TimeoutError:
-                    # Send keepalive comment
-                    yield ": keepalive\n\n"
-        except asyncio.CancelledError:  # noqa: ignore principle linter - SSE client disconnect is expected
-            app_logger.debug(f"SSE client disconnected for company {company_id}")
-
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",  # Disable nginx buffering
-        }
-    )
+    """SSE endpoint for job scrape completion events."""
+    return job_scrape_channel.create_response(company_id, request)
 
 
 @handle_exceptions()
@@ -534,6 +386,133 @@ async def discover_company_contacts(
             "source": result["source"],
         }
     }
+
+
+@handle_exceptions()
+@companies_router.get("/{company_id}/research")
+async def get_company_research(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get existing research report for a company.
+
+    Returns the structured report with sections, generated_at timestamp,
+    and staleness indicator (is_stale=True if older than 7 days).
+    """
+    result = await company_manager.get_research_report(company_id)
+
+    return {
+        "status": "success",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@companies_router.post("/{company_id}/research")
+async def generate_company_research(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Start generating a research report for a company using Claude web search.
+
+    Returns immediately with status "generating". Subscribe to the SSE endpoint
+    at GET /{company_id}/research/events to receive the report when ready.
+
+    If a fresh report exists (< 7 days old), returns the cached report immediately.
+    """
+    # Check for cached fresh report first
+    cached = await company_manager.get_research_report(company_id)
+    has_report = "report" in cached and cached["report"]
+    is_fresh = "is_stale" in cached and not cached["is_stale"]
+    if has_report and is_fresh:
+        return {
+            "status": "success",
+            "data": cached
+        }
+
+    # Start background task for generation
+    async def generate_and_publish():
+        try:
+            result = await company_manager.generate_research_report(company_id)
+            await publish_research_event(company_id, {
+                "status": "success",
+                "data": result
+            })
+        except Exception as e:
+            app_logger.error(f"Research generation failed for {company_id}: {e}")
+            await publish_research_event(company_id, {
+                "status": "failed",
+                "error": str(e)
+            })
+
+    asyncio.create_task(generate_and_publish())
+
+    return {
+        "status": "success",
+        "message": "Research generation started",
+        "data": {"generating": True}
+    }
+
+
+@companies_router.get("/{company_id}/research/events")
+async def research_events(company_id: str, request: Request):
+    """SSE endpoint for research report generation events."""
+    return research_channel.create_response(company_id, request)
+
+
+# ============================================
+# COMPANY NEWS ROUTES
+# ============================================
+
+@handle_exceptions()
+@companies_router.get("/{company_id}/news")
+async def get_company_news(
+    company_id: str,
+    limit: int = Query(10, ge=1, le=50),
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get cached news articles for a company.
+
+    Returns articles with summaries, blog URL, and discovery status.
+    """
+    result = await company_manager.get_news(company_id, limit=limit)
+
+    return {
+        "status": "success",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@companies_router.post("/{company_id}/news/discover")
+async def discover_company_news(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Trigger news/blog discovery for a company.
+
+    Queues a crawl request. Subscribe to SSE endpoint for completion.
+    """
+    result = await company_manager.queue_news_discovery(company_id)
+
+    return {
+        "status": "success",
+        "message": result["message"],
+        "data": {
+            "discovery_status": result["status"],
+            "job_id": result.get("job_id"),
+        }
+    }
+
+
+@companies_router.get("/{company_id}/news/events")
+async def news_discovery_events(company_id: str, request: Request):
+    """SSE endpoint for news discovery completion events."""
+    return news_channel.create_response(company_id, request)
 
 
 # ============================================
@@ -661,60 +640,8 @@ async def enrich_job(
 
 @jobs_router.get("/{job_id}/enrich/events")
 async def job_enrich_events(job_id: str, request: Request):
-    """
-    SSE endpoint for job enrichment completion events.
-
-    Frontend subscribes when enrichment is in progress.
-    Receives event when enrichment completes or fails.
-
-    Event format:
-        - Success: {"status": "success", "job": {...}}
-        - Failure: {"status": "failed", "error": "..."}
-
-    Handles race condition: if webhook arrived before client connected,
-    immediately returns the cached last event (if within TTL).
-    """
-    state = await _get_job_enrich_sse_state(job_id)
-    app_logger.info(f"SSE connection opened for job enrich {job_id}, last_event_valid={state.is_last_event_valid()}")
-
-    async def event_generator():
-        # Check if we missed the event (race condition handling)
-        if state.is_last_event_valid():
-            event = state.last_event
-            app_logger.info(f"SSE returning cached event for job enrich {job_id}: {event.get('status')}")
-            yield f"event: job_enrich\ndata: {json.dumps(event, default=str)}\n\n"
-            if event.get("status") in ("success", "failed"):
-                return
-
-        try:
-            while True:
-                if await request.is_disconnected():
-                    break
-
-                try:
-                    # Wait for event with timeout
-                    event = await asyncio.wait_for(state.queue.get(), timeout=30)
-                    yield f"event: job_enrich\ndata: {json.dumps(event, default=str)}\n\n"
-
-                    # After receiving completion event, close connection
-                    if event.get("status") in ("success", "failed"):
-                        break
-
-                except asyncio.TimeoutError:
-                    # Send keepalive comment
-                    yield ": keepalive\n\n"
-        except asyncio.CancelledError:  # noqa: ignore principle linter - SSE client disconnect is expected
-            app_logger.debug(f"SSE client disconnected for job enrich {job_id}")
-
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",  # Disable nginx buffering
-        }
-    )
+    """SSE endpoint for job enrichment completion events."""
+    return job_enrich_channel.create_response(job_id, request)
 
 
 # ============================================

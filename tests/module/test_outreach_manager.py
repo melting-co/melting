@@ -3,6 +3,7 @@ import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 from melting.core.outreach.outreach_manager import OutreachManager
+from melting.core.dao.models import Message, Template
 from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
@@ -41,19 +42,45 @@ def create_mock_message(
     user_id: str = "user-123",
     status: str = "draft",
     direction: str = "sent",
-) -> dict:
-    """Create a mock message dict for testing"""
-    return {
-        "id": message_id,
-        "user_id": user_id,
-        "status": status,
-        "direction": direction,
-        "subject": "Test Subject",
-        "body_text": "Test body",
-        "to_email": "contact@company.com",
-        "contact_id": "contact-123",
-        "company_id": "company-123",
-    }
+) -> Message:
+    """Create a mock Message model object for testing"""
+    now = datetime.now()
+    return Message(
+        id=message_id,
+        user_id=user_id,
+        status=status,
+        direction=direction,
+        subject="Test Subject",
+        body_text="Test body",
+        from_email="user@test.com",
+        to_email="contact@company.com",
+        contact_id="contact-123",
+        company_id="company-123",
+        created_at=now,
+        updated_at=now,
+    )
+
+
+def create_mock_template(
+    template_id: str = "template-123",
+    name: str = "Test Template",
+    category: str = "outreach",
+) -> Template:
+    """Create a mock Template model object for testing"""
+    now = datetime.now()
+    return Template(
+        id=template_id,
+        name=name,
+        subject_template="Hello {{contact.first_name}}",
+        body_template="Hi there",
+        category=category,
+        is_system=True,
+        is_favorite=False,
+        user_id=None,
+        is_active=True,
+        created_at=now,
+        updated_at=now,
+    )
 
 
 class TestOutreachManagerFindMessages:
@@ -105,7 +132,7 @@ class TestOutreachManagerGetMessage:
 
             result = await manager.get_message("user-123", "message-123")
 
-            assert result["id"] == "message-123"
+            assert result.id == "message-123"
 
     @pytest.mark.asyncio
     async def test_get_message_not_found(self):
@@ -530,8 +557,8 @@ class TestOutreachManagerGetOutreachStrategy:
                 create_mock_message(status="sent"),
             ])
             mock_templates_dao.get_system_templates = AsyncMock(return_value=[
-                {"id": "t1", "category": "cold_outreach", "name": "Intro"},
-                {"id": "t2", "category": "followup", "name": "Follow-up"},
+                create_mock_template(template_id="t1", category="cold_outreach", name="Intro"),
+                create_mock_template(template_id="t2", category="followup", name="Follow-up"),
             ])
             # For find_best_contacts
             mock_user = create_mock_user()
@@ -581,8 +608,8 @@ class TestOutreachManagerGetOutreachStrategy:
             mock_companies_dao.get_company_tracking = AsyncMock(return_value=None)
             mock_messages_dao.list_messages_for_company = AsyncMock(return_value=[])  # No messages
             mock_templates_dao.get_system_templates = AsyncMock(return_value=[
-                {"id": "t1", "category": "cold_outreach", "name": "Cold Intro"},
-                {"id": "t2", "category": "followup", "name": "Follow-up"},
+                create_mock_template(template_id="t1", category="cold_outreach", name="Cold Intro"),
+                create_mock_template(template_id="t2", category="followup", name="Follow-up"),
             ])
             mock_user = create_mock_user()
             mock_users_dao.get_by_id = AsyncMock(return_value=mock_user)
@@ -593,7 +620,7 @@ class TestOutreachManagerGetOutreachStrategy:
 
             # Should recommend cold templates since no messages sent
             assert len(result["recommended_templates"]) == 1
-            assert result["recommended_templates"][0]["category"] == "cold_outreach"
+            assert result["recommended_templates"][0].category == "cold_outreach"
 
 
 class TestOutreachManagerContactsNeedingFollowup:

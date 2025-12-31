@@ -12,10 +12,18 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException
 
-from scrapers.infrastructure import browser_pool
-from core.job_queue import job_queue
-from core.logging import logger
-from models import QueueCareerRequest, QueueCareerResponse, QueueJobDetailRequest, QueueJobDetailResponse
+from core.infrastructure.logging import logger
+from core.queue.job_queue import job_queue
+from scrapers.playwright import browser_pool
+from api.models import (
+    QueueCareerRequest,
+    QueueCareerResponse,
+    QueueJobDetailRequest,
+    QueueJobDetailResponse,
+    QueueSiteCrawlRequest,
+    QueueSiteCrawlResponse,
+)
+from core.models import JobType
 
 router = APIRouter(prefix="/queue", tags=["Queue"])
 
@@ -244,6 +252,50 @@ async def queue_job_detail_scrape(request: QueueJobDetailRequest):
     return QueueJobDetailResponse(
         queue_job_id=result["id"],
         job_id=request.job_id,
+        status="queued",
+        is_duplicate=result["is_duplicate"],
+    )
+
+
+@router.post("/site-crawl", response_model=QueueSiteCrawlResponse)
+@validate_webhook_url()
+async def queue_site_crawl(request: QueueSiteCrawlRequest):
+    """
+    Queue a site crawl for company intelligence.
+
+    Discovers and crawls company news/blog articles.
+    This is a slow operation (~1-3 minutes) and runs on a separate worker.
+
+    Request:
+        {
+            "company_id": "abc123",
+            "domain": "linear.app",
+            "webhook_url": "https://api.melting.io/api/webhooks/scraper/site-crawl-complete"
+        }
+
+    Response:
+        {
+            "job_id": "uuid",
+            "status": "queued",
+            "is_duplicate": false
+        }
+
+    Security:
+        webhook_url validated against allowlist (SSRF prevention).
+    """
+    logger.info(f"Queueing site crawl for company {request.company_id}: {request.domain}")
+
+    result = await job_queue.enqueue(
+        job_type=JobType.SITE_CRAWL.value,
+        company_id=request.company_id,
+        payload={
+            "domain": request.domain,
+        },
+        webhook_url=request.webhook_url,
+    )
+
+    return QueueSiteCrawlResponse(
+        job_id=result["id"],
         status="queued",
         is_duplicate=result["is_duplicate"],
     )

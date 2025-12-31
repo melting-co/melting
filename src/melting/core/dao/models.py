@@ -2,8 +2,8 @@
 Pydantic models for Melting
 These models provide type safety and automatic type conversion (e.g., UUID → str)
 """
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Set
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -83,7 +83,7 @@ class Company(BaseModel):
     # Job board URL (simplified from JSONB to string)
     job_board_url: Optional[str] = None  # e.g. "https://jobs.ashbyhq.com/eliseai"
 
-    @field_validator('technologies', mode='before')
+    @field_validator('technologies', 'research_report', mode='before')
     @classmethod
     def parse_jsonb_fields(cls, v):
         """Convert JSON string from DB to dict/list if needed"""
@@ -112,11 +112,66 @@ class Company(BaseModel):
     technologies: List[str] = []  # Tech stack (JSONB array)
     enriched_at: Optional[datetime] = None
 
+    # Company research report (Claude web search)
+    research_report: Optional[Dict[str, Any]] = None  # Structured report sections
+    research_report_generated_at: Optional[datetime] = None
+    research_status: Optional[str] = None  # 'generating', 'completed', 'failed'
+
+    # News/blog discovery
+    news_status: Optional[str] = None  # 'processing', 'completed', 'failed'
+    news_last_updated_at: Optional[datetime] = None
+    news_error: Optional[str] = None
+    blog_url: Optional[str] = None
+    news_requested_by_user_id: Optional[str] = None  # User who initiated discovery (for LLM billing)
+
+    @field_validator('news_requested_by_user_id', mode='before')
+    @classmethod
+    def convert_news_user_uuid(cls, v):
+        """Convert UUID to string if needed"""
+        if isinstance(v, UUID):
+            return str(v)
+        return v
+
     created_at: datetime
     updated_at: datetime
 
     class Config:
         from_attributes = True
+
+    # =========================================================================
+    # BUSINESS METHODS
+    # =========================================================================
+
+    def is_scrape_in_progress(self, timeout_seconds: int = 60) -> bool:
+        """Check if a job scrape is currently in progress for this company."""
+        if not self.scrape_started_at:
+            return False
+        elapsed = (datetime.now(timezone.utc).replace(tzinfo=None) - self.scrape_started_at).total_seconds()
+        return elapsed < timeout_seconds
+
+    def is_contacts_search_in_progress(self, timeout_seconds: int = 60) -> bool:
+        """Check if a contacts search is currently in progress for this company."""
+        if not self.contacts_search_started_at:
+            return False
+        elapsed = (datetime.now(timezone.utc).replace(tzinfo=None) - self.contacts_search_started_at).total_seconds()
+        return elapsed < timeout_seconds
+
+    def is_enrichment_stale(self, days: int = 30) -> bool:
+        """Check if company enrichment data is stale (older than N days)."""
+        if not self.enriched_at:
+            return True
+        age = (datetime.now(timezone.utc).replace(tzinfo=None) - self.enriched_at).days
+        return age > days
+
+    def is_research_stale(self, days: int = 7) -> bool:
+        """Check if research report is stale (older than N days)."""
+        if not self.research_report_generated_at:
+            return True
+        gen_at = self.research_report_generated_at
+        if gen_at.tzinfo is None:
+            gen_at = gen_at.replace(tzinfo=timezone.utc)
+        age = datetime.now(timezone.utc) - gen_at
+        return age.days > days
 
 
 class Job(BaseModel):
@@ -188,3 +243,159 @@ class Job(BaseModel):
 
     class Config:
         from_attributes = True
+
+    # =========================================================================
+    # BUSINESS METHODS
+    # =========================================================================
+
+    def is_fresh(self, days: int = 7) -> bool:
+        """Check if job listing is fresh (scraped within N days)."""
+        if not self.scraped_at:
+            return False
+        age = (datetime.now(timezone.utc).replace(tzinfo=None) - self.scraped_at).days
+        return age <= days
+
+    def is_enrichment_in_progress(self, timeout_seconds: int = 300) -> bool:
+        """Check if job enrichment is currently in progress."""
+        if self.enrichment_status != "in_progress":
+            return False
+        if not self.enrichment_started_at:
+            return False
+        elapsed = (datetime.now(timezone.utc).replace(tzinfo=None) - self.enrichment_started_at).total_seconds()
+        return elapsed < timeout_seconds
+
+    def is_enriched(self) -> bool:
+        """Check if job has been enriched with detailed information."""
+        return self.enrichment_status == "completed" and self.job_details is not None
+
+    def has_salary_info(self) -> bool:
+        """Check if job has salary information."""
+        return self.salary_min is not None or self.salary_max is not None
+
+
+class Message(BaseModel):
+    """
+    Message model - matches email_messages table schema
+    """
+    id: str
+
+    @field_validator('id', 'user_id', 'contact_id', 'company_id', mode='before')
+    @classmethod
+    def convert_uuid_to_str(cls, v):
+        """Convert UUID to string if needed"""
+        if v is None:
+            return v
+        if isinstance(v, UUID):
+            return str(v)
+        return v
+
+    user_id: str
+    contact_id: Optional[str] = None
+    company_id: Optional[str] = None
+
+    # Email content
+    from_email: str
+    to_email: str
+    to_name: Optional[str] = None
+    subject: str
+    body_text: str
+
+    # Gmail tracking
+    gmail_message_id: Optional[str] = None
+    gmail_thread_id: Optional[str] = None
+
+    # Status and type
+    direction: str  # 'sent' or 'received'
+    status: Optional[str] = "sent"  # 'draft', 'sent', 'failed'
+    message_type: Optional[str] = None  # 'cold_outreach', 'followup', 'thank_you'
+    handled: bool = False  # For received messages: TRUE when user has replied
+
+    # Template tracking
+    template_id: Optional[str] = None
+
+    # Timestamps
+    sent_at: Optional[datetime] = None
+    received_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+    # =========================================================================
+    # BUSINESS METHODS
+    # =========================================================================
+
+    def is_draft(self) -> bool:
+        """Check if message is a draft."""
+        return self.status == "draft"
+
+    def is_sent(self) -> bool:
+        """Check if message has been sent."""
+        return self.status == "sent"
+
+    def is_received(self) -> bool:
+        """Check if message was received (not sent by user)."""
+        return self.direction == "received"
+
+    def is_outbound(self) -> bool:
+        """Check if message was sent by user."""
+        return self.direction == "sent"
+
+    def needs_reply(self) -> bool:
+        """Check if received message needs a reply (not yet handled)."""
+        return self.is_received() and not self.handled
+
+
+class Template(BaseModel):
+    """
+    Template model - matches email_templates table schema
+    """
+    id: str  # 'cold_outreach' for system, UUID string for user templates
+
+    @field_validator('user_id', mode='before')
+    @classmethod
+    def convert_uuid_to_str(cls, v):
+        """Convert UUID to string if needed"""
+        if v is None:
+            return v
+        if isinstance(v, UUID):
+            return str(v)
+        return v
+
+    user_id: Optional[str] = None  # NULL = system template, set = user template
+    name: str
+    description: Optional[str] = None
+    subject_template: str
+    body_template: str
+    category: Optional[str] = None  # 'outreach', 'followup', 'thank_you', 'general'
+    is_active: bool = True
+
+    # Computed fields (set by DAO, not from DB)
+    is_system: bool = False  # True if user_id is None
+    is_favorite: bool = False  # From user_template_preferences join
+
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+    # =========================================================================
+    # BUSINESS METHODS
+    # =========================================================================
+
+    def is_user_template(self) -> bool:
+        """Check if this is a user-created template (not system)."""
+        return self.user_id is not None
+
+    def get_variables(self) -> Set[str]:
+        """
+        Extract placeholder variables from subject and body templates.
+        Returns set of variable names like {'contact_name', 'company_name'}.
+        """
+        import re
+        pattern = r'\{(\w+)\}'
+        subject_vars = set(re.findall(pattern, self.subject_template))
+        body_vars = set(re.findall(pattern, self.body_template))
+        return subject_vars | body_vars

@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
+from melting.core.dao.models import Template
 from melting.core.utils.jsonb_utils import row_to_dict
 
 # Allowed template categories
@@ -18,7 +19,7 @@ class TemplatesDAO(BaseDAO):
     # READ METHODS
     # ============================================
 
-    async def get_by_id(self, template_id: str) -> Optional[Dict[str, Any]]:
+    async def get_by_id(self, template_id: str) -> Optional[Template]:
         """
         Get template by ID.
 
@@ -26,7 +27,7 @@ class TemplatesDAO(BaseDAO):
             template_id: Template ID (e.g., 'cold_outreach' or UUID string)
 
         Returns:
-            Template dict or None if not found
+            Template model or None if not found
         """
         async def query(conn):
             row = await conn.fetchrow(
@@ -39,9 +40,10 @@ class TemplatesDAO(BaseDAO):
                 template_id
             )
             if row:
-                result = row_to_dict(row)
-                result["is_system"] = result["user_id"] is None
-                return result
+                data = dict(row)
+                data["is_system"] = data["user_id"] is None
+                data["is_favorite"] = False  # Not from a join, default to False
+                return Template(**data)
             return None
 
         return await self._execute_query(query, "Failed to fetch template")
@@ -49,7 +51,7 @@ class TemplatesDAO(BaseDAO):
     async def get_all_templates(
         self,
         category: Optional[str] = None
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Template]:
         """
         Get all active system templates, optionally filtered by category.
         For user-specific queries with preferences, use get_user_templates() or get_system_templates().
@@ -58,7 +60,7 @@ class TemplatesDAO(BaseDAO):
             category: Optional category filter ('outreach', 'followup', 'thank_you', 'general')
 
         Returns:
-            List of template dicts
+            List of Template models
         """
         async def query(conn):
             if category:
@@ -84,9 +86,10 @@ class TemplatesDAO(BaseDAO):
                 )
             results = []
             for row in rows:
-                result = row_to_dict(row)
-                result["is_system"] = True
-                results.append(result)
+                data = dict(row)
+                data["is_system"] = True
+                data["is_favorite"] = False
+                results.append(Template(**data))
             return results
 
         return await self._execute_query(query, "Failed to fetch templates")
@@ -98,7 +101,7 @@ class TemplatesDAO(BaseDAO):
         search: Optional[str] = None,
         limit: int = 50,
         offset: int = 0
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Template]:
         """
         Get user's own templates with optional filters.
 
@@ -110,7 +113,7 @@ class TemplatesDAO(BaseDAO):
             offset: Pagination offset
 
         Returns:
-            List of template dicts sorted by updated_at DESC
+            List of Template models sorted by updated_at DESC
         """
         async def query(conn):
             # Use separate queries based on filter combinations to avoid dynamic SQL
@@ -182,9 +185,9 @@ class TemplatesDAO(BaseDAO):
 
             results = []
             for row in rows:
-                result = row_to_dict(row)
-                result["is_system"] = False
-                results.append(result)
+                data = dict(row)
+                data["is_system"] = False
+                results.append(Template(**data))
             return results
 
         return await self._execute_query(query, "Failed to fetch user templates")
@@ -196,7 +199,7 @@ class TemplatesDAO(BaseDAO):
         search: Optional[str] = None,
         limit: int = 50,
         offset: int = 0
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Template]:
         """
         Get system templates excluding hidden ones for the user.
 
@@ -208,7 +211,7 @@ class TemplatesDAO(BaseDAO):
             offset: Pagination offset
 
         Returns:
-            List of template dicts sorted by favorites first, then name ASC
+            List of Template models sorted by favorites first, then name ASC
         """
         async def query(conn):
             # Use separate queries based on filter combinations to avoid dynamic SQL
@@ -285,9 +288,9 @@ class TemplatesDAO(BaseDAO):
 
             results = []
             for row in rows:
-                result = row_to_dict(row)
-                result["is_system"] = True
-                results.append(result)
+                data = dict(row)
+                data["is_system"] = True
+                results.append(Template(**data))
             return results
 
         return await self._execute_query(query, "Failed to fetch system templates")
@@ -349,7 +352,7 @@ class TemplatesDAO(BaseDAO):
         body_template: str,
         description: Optional[str] = None,
         category: str = "general"
-    ) -> Dict[str, Any]:
+    ) -> Template:
         """
         Create a new user template.
 
@@ -362,7 +365,7 @@ class TemplatesDAO(BaseDAO):
             category: Template category (defaults to 'general')
 
         Returns:
-            Created template dict
+            Created Template model
         """
         template_id = str(uuid.uuid4())
         now = datetime.now()
@@ -379,10 +382,10 @@ class TemplatesDAO(BaseDAO):
                 template_id, user_id, name, description, subject_template,
                 body_template, category, now
             )
-            result = row_to_dict(row)
-            result["is_system"] = False
-            result["is_favorite"] = False
-            return result
+            data = dict(row)
+            data["is_system"] = False
+            data["is_favorite"] = False
+            return Template(**data)
 
         return await self._execute_query(query, "Failed to create template")
 
@@ -399,7 +402,7 @@ class TemplatesDAO(BaseDAO):
         subject_template: Optional[str] = None,
         body_template: Optional[str] = None,
         category: Optional[str] = None
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[Template]:
         """
         Update a template. Updates all provided fields.
 
@@ -413,7 +416,7 @@ class TemplatesDAO(BaseDAO):
             category: Optional new category
 
         Returns:
-            Updated template dict or None if not found/not authorized
+            Updated Template model or None if not found/not authorized
         """
         now = datetime.now()
 
@@ -456,9 +459,10 @@ class TemplatesDAO(BaseDAO):
                 )
 
             if row:
-                result = row_to_dict(row)
-                result["is_system"] = result["user_id"] is None
-                return result
+                data = dict(row)
+                data["is_system"] = data["user_id"] is None
+                data["is_favorite"] = False  # Not from join, default to False
+                return Template(**data)
             return None
 
         return await self._execute_query(query, "Failed to update template")
@@ -501,7 +505,7 @@ class TemplatesDAO(BaseDAO):
         template_id: str,
         user_id: str,
         new_name: Optional[str] = None
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[Template]:
         """
         Duplicate a template into user's own templates.
         Uses transaction to prevent race conditions on name generation.
@@ -512,7 +516,8 @@ class TemplatesDAO(BaseDAO):
             new_name: Optional custom name (auto-generates if not provided)
 
         Returns:
-            New template dict or None if source not found
+            New Template model or None if source not found.
+            Returns string "NAME_COLLISION_ERROR" if all name variants are taken.
         """
         async def transaction(conn):
             # Get source template
@@ -570,10 +575,10 @@ class TemplatesDAO(BaseDAO):
                 new_id, user_id, final_name, source["description"], source["subject_template"],
                 source["body_template"], source["category"], now
             )
-            result = row_to_dict(row)
-            result["is_system"] = False
-            result["is_favorite"] = False
-            return result
+            data = dict(row)
+            data["is_system"] = False
+            data["is_favorite"] = False
+            return Template(**data)
 
         return await self._execute_in_transaction(transaction, "Failed to duplicate template")
 

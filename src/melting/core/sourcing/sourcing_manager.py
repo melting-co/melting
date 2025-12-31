@@ -8,34 +8,13 @@ Handles:
 
 import asyncio
 from datetime import date
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, List, Set
 
+from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
 
 # Poll interval when waiting for scrapes to complete
 POLL_INTERVAL_SECONDS = 10
-
-
-def _domains_match(domain1: str, domain2: str) -> Tuple[bool, str]:
-    """
-    Check if two domains match (exact or fuzzy).
-
-    Returns:
-        (match: bool, match_type: 'exact', 'fuzzy', or 'none')
-    """
-    d1 = domain1.replace("www.", "").lower()
-    d2 = domain2.replace("www.", "").lower()
-
-    if d1 == d2:
-        return (True, "exact")
-
-    root1 = d1.split(".")[0]
-    root2 = d2.split(".")[0]
-
-    if root1 == root2 and root1:
-        return (True, "fuzzy")
-
-    return (False, "none")
 
 
 class SourcingManager:
@@ -111,33 +90,20 @@ class SourcingManager:
 
         for domain, data in unique.items():
             try:
-                # Find or create company
-                company, is_new = await self._find_or_create_company(data)
-
-                # Enrich via get_intel (handles caching internally)
-                enriched = False
-                if not company.enriched_at:
-                    try:
-                        await company_manager.get_intel(
-                            user_id=None,
-                            company_id=company.id,
-                        )
-                        enriched = True
-                    except Exception as e:
-                        app_logger.warning(f"Enrichment failed for {company.name}: {e}")
+                # Get or create company (includes Apollo enrichment)
+                company = await company_manager.create(domain)
 
                 # Queue job discovery (async - results arrive via webhook)
                 try:
-                    # find_jobs queues a scrape with the microservice
                     result = await company_manager.find_jobs(
                         user_id=None,
-                        company_id=company.id,
+                        company_id=company["id"],
                     )
                     # Track companies that need scraping
                     if result.get("source") in ("queued", "in_progress"):
-                        companies_pending_scrape.add(company.id)
+                        companies_pending_scrape.add(company["id"])
                 except Exception as e:
-                    app_logger.debug(f"Job discovery failed for {company.name}: {e}")
+                    app_logger.debug(f"Job discovery failed for {company['name']}: {e}")
 
                 # Build sources list from input data
                 sources = []
@@ -146,15 +112,17 @@ class SourcingManager:
 
                 processed.append(
                     {
-                        "company_id": company.id,
-                        "name": company.name,
+                        "company_id": company["id"],
+                        "name": company["name"],
                         "domain": domain,
                         "sources": sources,
-                        "is_new": is_new,
-                        "enriched": enriched or company.enriched_at is not None,
+                        "enriched": company.get("enriched_at") is not None,
                     }
                 )
 
+            except ValidationException:
+                # Apollo couldn't find the company - skip it
+                app_logger.info(f"Skipping {data['name']} ({domain}): not found in Apollo")
             except Exception as e:
                 app_logger.error(f"Failed to process {data['name']}: {e}")
 
@@ -228,50 +196,6 @@ class SourcingManager:
 
         app_logger.info("All job scrapes completed")
 
-    async def _find_or_create_company(
-        self, data: Dict[str, Any]
-    ) -> Tuple[Any, bool]:
-        """
-        Find existing company by domain or create new one.
-
-        Returns:
-            Tuple of (company, is_new)
-        """
-        from melting.connectors.apollo_client import apollo_client
-        from melting.core.dao.companies_dao import companies_dao
-
-        name = data["name"]
-        domain = data["domain"]
-
-        # Check cache
-        existing = await companies_dao.get_by_domain(domain)
-        if existing:
-            app_logger.debug(f"Cache hit: {name}")
-            return existing, False
-
-        # Search Apollo for org ID
-        apollo_org_id = None
-        try:
-            results = await apollo_client.search_organizations(query=name, limit=5)
-            for result in results:
-                is_match, _ = _domains_match(domain, result["domain"])
-                if is_match:
-                    apollo_org_id = result["apollo_id"]
-                    break
-        except Exception as e:
-            app_logger.warning(f"Apollo search failed for {name}: {e}")
-
-        # Create company
-        company = await companies_dao.create(
-            {
-                "name": name,
-                "domain": domain,
-                "apollo_organization_id": apollo_org_id,
-            }
-        )
-        app_logger.info(f"Created: {name}")
-
-        return company, True
 
 
 # Singleton instance

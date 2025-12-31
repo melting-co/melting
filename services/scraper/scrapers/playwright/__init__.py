@@ -1,4 +1,4 @@
-# Infrastructure package
+# Playwright browser infrastructure
 from .browser_pool import BrowserPool, browser_pool
 from .playwright_browser import PlaywrightBrowser
 

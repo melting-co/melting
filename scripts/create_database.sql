@@ -2,10 +2,12 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.33.0
--- Last Updated: 2024-12-28
+-- Schema Version: v0.35.0
+-- Last Updated: 2024-12-30
 --
 -- Version History:
+-- v0.35.0 - Add company news discovery tables and columns
+-- v0.34.0 - Add company research report columns for Claude web search
 -- v0.33.0 - Normalize scraper_source values to standard set (greenhouse, lever, ashby, yc, dover, company_site)
 -- v0.32.0 - Add enrichment_requested_by column to jobs table for tracking who triggered enrichment
 -- v0.31.0 - Add job enrichment columns for individual job listing scraping
@@ -195,6 +197,18 @@ CREATE TABLE companies (
     phone VARCHAR(50),
     technologies JSONB DEFAULT '[]'::JSONB,
     enriched_at TIMESTAMP,
+
+    -- Company research report (Claude web search)
+    research_report JSONB,                   -- Structured report sections
+    research_report_generated_at TIMESTAMPTZ,  -- For 7-day freshness check
+    research_status VARCHAR(20) DEFAULT NULL,  -- 'generating', 'completed', 'failed'
+
+    -- News/blog discovery
+    news_status VARCHAR(20) DEFAULT NULL,    -- 'processing', 'completed', 'failed'
+    news_last_updated_at TIMESTAMPTZ,
+    news_error TEXT,
+    blog_url TEXT,                           -- Discovered blog URL
+    news_requested_by_user_id UUID,          -- User who initiated news discovery (for LLM billing)
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -925,12 +939,54 @@ CREATE TRIGGER update_daily_intelligence_reports_updated_at
     EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================
+-- COMPANY NEWS DISCOVERY
+-- ============================================
+
+-- Company news articles discovered from blog/news pages
+CREATE TABLE company_news (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    published_date DATE,
+    summary TEXT,              -- LLM-generated summary (~200 chars)
+    summary_raw TEXT,          -- First 500 chars fallback if LLM fails
+    discovered_at TIMESTAMPTZ DEFAULT NOW(),
+
+    UNIQUE(company_id, url)    -- Prevent duplicate articles
+);
+
+-- Index for fetching news by company
+CREATE INDEX idx_company_news_company ON company_news(company_id);
+
+-- Index for ordering by date within company
+CREATE INDEX idx_company_news_date ON company_news(company_id, published_date DESC);
+
+-- News discovery failures for admin tracking
+CREATE TABLE news_discovery_failures (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    domain TEXT NOT NULL,
+    error_reason TEXT,  -- 'no_blog_found', 'crawl_failed', 'no_articles'
+    attempted_paths TEXT[],  -- Paths we tried during discovery
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    resolved_at TIMESTAMPTZ,  -- Admin marks as resolved after fixing
+
+    UNIQUE(company_id)  -- One failure record per company
+);
+
+-- Index for admin dashboard queries (unresolved failures)
+CREATE INDEX idx_news_discovery_failures_unresolved
+ON news_discovery_failures(created_at DESC)
+WHERE resolved_at IS NULL;
+
+-- ============================================
 -- SCHEMA VERSION REGISTRATION
 -- ============================================
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.33.0', 'Normalize scraper_source values to standard set')
+VALUES ('v0.35.0', 'Add company news discovery tables and columns')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -950,5 +1006,5 @@ SELECT
     schemaname
 FROM pg_tables
 WHERE schemaname = 'public'
-    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'api_usage', 'notifications', 'applications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'scraper_state', 'daily_intelligence_reports', 'schema_version')
+    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'api_usage', 'notifications', 'applications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'scraper_state', 'daily_intelligence_reports', 'company_news', 'news_discovery_failures', 'schema_version')
 ORDER BY tablename;

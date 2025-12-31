@@ -1,24 +1,27 @@
 """
 Job Fetcher - Smart Routing for Job Scraping
 
-Routes job fetching to the appropriate method:
-- Known job boards (Ashby, Lever, Greenhouse, YC, Dover) → API clients (no browser needed)
-- Custom career pages → Playwright + LLM extraction
+Provides two main functions:
+- fetch_company_jobs(): Get all jobs from a company's career page
+- fetch_job_content(): Get full content of a single job listing
 
-This keeps the background_worker focused on queue management and webhook delivery.
+Routes to appropriate method based on job board type:
+- Known ATS platforms (Ashby, Lever, Greenhouse, YC, Dover) -> HTTP APIs (fast)
+- Custom career pages -> Playwright + LLM extraction (slower)
 """
 
 import re
 from collections import namedtuple
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from connectors.ashby_client import ashby_client
 from connectors.dover_client import dover_client
 from connectors.greenhouse_client import greenhouse_client
 from connectors.lever_client import lever_client
 from connectors.yc_client import yc_client
-from core.logging import logger
-from scrapers.infrastructure import browser_pool
+from core.infrastructure.exceptions import ScraperException
+from core.infrastructure.logging import logger
+from scrapers.playwright import browser_pool
 
 from .job_board_router import detect_job_board
 
@@ -27,7 +30,7 @@ ATSCandidate = namedtuple('ATSCandidate', ['name', 'url', 'jobs', 'is_verified']
 
 
 # =============================================================================
-# ATS Configuration
+# ATS Configuration (shared by both functions)
 # =============================================================================
 
 ATS_CLIENTS = {
@@ -54,6 +57,18 @@ ATS_FETCH_METHODS = {
     "yc": lambda client: client.fetch_jobs,
     "dover": lambda client: client.fetch_jobs,
 }
+
+# URL patterns to detect ATS type from job URLs
+ATS_URL_PATTERNS = {
+    "ashbyhq.com": "ashby",
+    "greenhouse.io": "greenhouse",
+    "lever.co": "lever",
+    "ycombinator.com": "yc",
+    "app.dover.com": "dover",
+}
+
+# Content size limit for job details (100KB)
+MAX_CONTENT_SIZE = 100_000
 
 
 # =============================================================================
@@ -320,12 +335,147 @@ async def _discover_via_api(
 
 
 # =============================================================================
+# Internal Helpers
+# =============================================================================
+
+def _detect_ats_from_url(url: str) -> Optional[str]:
+    """Detect ATS type from URL patterns."""
+    url_lower = url.lower()
+    for pattern, ats_name in ATS_URL_PATTERNS.items():
+        if pattern in url_lower:
+            return ats_name
+    return None
+
+
+async def _fetch_from_api(
+    job_board: str,
+    slug: str,
+    career_page_url: str,
+    domain: str,
+    company_name: str,
+) -> dict:
+    """
+    Fetch jobs from ATS API - no browser needed.
+
+    If the ATS URL redirects to a different domain (company doesn't use that ATS),
+    falls back to browser scraping with the redirect URL.
+    """
+    if job_board not in ATS_CLIENTS:
+        raise ValueError(f"Unknown job board: {job_board}")
+
+    try:
+        client = ATS_CLIENTS[job_board]
+        url = ATS_URL_BUILDERS[job_board](slug)
+        fetch_method = ATS_FETCH_METHODS[job_board](client)
+
+        result = await fetch_method(url)
+
+        # Check if ATS redirected to a different domain (company doesn't use this ATS)
+        if result.get("redirected_to"):
+            logger.info(
+                f"{job_board} URL redirected to {result['redirected_to']} - "
+                f"falling back to browser scraping"
+            )
+            return await _scrape_jobs_with_browser(domain, company_name, result["redirected_to"])
+
+        jobs = ATS_NORMALIZERS[job_board](result["jobs"], slug)
+        logger.info(f"Fetched {len(jobs)} jobs via {job_board} API")
+
+        return {
+            "jobs": jobs,
+            "career_page_url": career_page_url,
+            "source": job_board,
+        }
+
+    except Exception as e:
+        logger.error(f"API fetch failed for {job_board}/{slug}: {e}")
+        raise
+
+
+async def _scrape_jobs_with_browser(
+    domain: str,
+    company_name: str,
+    career_page_url: Optional[str],
+) -> dict:
+    """Scrape all jobs using Playwright + LLM extraction."""
+    from scrapers.career_page.scraper import career_page_scraper
+
+    async with browser_pool.acquire() as browser:
+        logger.info(f"Using Playwright for {company_name}")
+
+        result = await career_page_scraper.scrape_with_browser(
+            domain=domain,
+            company_name=company_name,
+            browser=browser,
+            career_page_url=career_page_url,
+        )
+
+        return {
+            "jobs": [j.model_dump() for j in result.jobs],
+            "career_page_url": result.career_page_url,
+            "source": "company_site",
+        }
+
+
+async def _fetch_content_with_playwright(application_url: str) -> Dict:
+    """
+    Fetch single job content using Playwright browser.
+
+    Used for custom career pages that don't use a known ATS.
+    """
+    from scrapers.playwright.page_extractor import extract_page_content
+
+    async with browser_pool.acquire() as browser:
+        page = await browser.new_page()
+        try:
+            await page.goto(application_url, wait_until="domcontentloaded", timeout=30000)
+
+            # Wait for dynamic content and Cloudflare challenges to clear
+            await page.wait_for_timeout(5000)
+
+            # Wait for page content to render (React/SPA apps need this)
+            try:
+                await page.wait_for_selector("h1, h2, [role='main'], article", timeout=10000)
+            except Exception:
+                logger.warning(f"No main content selector found, continuing anyway")
+
+            # Extract the page content
+            extracted = await extract_page_content(page, max_text_length=MAX_CONTENT_SIZE)
+            content = extracted["text"]
+
+            # Fallback: if inner_text returns empty but page has content, use text_content
+            if not content.strip():
+                logger.warning("inner_text returned empty, trying text_content fallback")
+                content = await page.text_content("body") or ""
+
+            # Enforce content size limit
+            if len(content) > MAX_CONTENT_SIZE:
+                logger.warning(
+                    f"Content exceeded size limit "
+                    f"({len(content)} > {MAX_CONTENT_SIZE}), truncating"
+                )
+                content = content[:MAX_CONTENT_SIZE]
+
+            return {
+                "content": content,
+                "content_type": "text",
+                "source": "company_site",
+            }
+
+        except Exception as e:
+            raise ScraperException(f"Playwright failed to fetch {application_url}", e)
+
+        finally:
+            await page.close()
+
+
+# =============================================================================
 # Main Entry Points
 # =============================================================================
 
-async def fetch_jobs(payload: dict) -> dict:
+async def fetch_company_jobs(payload: dict) -> dict:
     """
-    Fetch jobs for a company using the best available method.
+    Fetch all jobs from a company's career page.
 
     Routes to ATS API for known job boards (Ashby, Lever, Greenhouse, YC, Dover),
     falls back to Playwright + LLM extraction for custom career pages.
@@ -373,89 +523,47 @@ async def fetch_jobs(payload: dict) -> dict:
         logger.info(f"API discovery found no ATS for {company_name}, falling back to Playwright")
 
     # Step 3: Need browser - either to discover career page or to scrape custom page
-    return await _scrape_with_browser(domain, company_name, career_page_url)
+    return await _scrape_jobs_with_browser(domain, company_name, career_page_url)
 
 
-async def _fetch_from_api(
-    job_board: str,
-    slug: str,
-    career_page_url: str,
-    domain: str,
-    company_name: str,
-) -> dict:
+async def fetch_job_content(application_url: str, scraper_source: Optional[str] = None) -> Dict:
     """
-    Fetch jobs from ATS API - no browser needed.
+    Fetch full content of a single job listing.
 
-    If the ATS URL redirects to a different domain (company doesn't use that ATS),
-    falls back to browser scraping with the redirect URL.
+    Routes to HTTP clients for known ATS platforms (fast, no browser needed).
+    Falls back to Playwright for custom career pages.
 
     Args:
-        job_board: "ashby", "lever", "greenhouse", "yc", or "dover"
-        slug: Company slug for the job board
-        career_page_url: Original career page URL
-        domain: Company domain (for browser fallback)
-        company_name: Company name (for browser fallback)
+        application_url: Job application URL to fetch content from
+        scraper_source: Source hint - if it's a known ATS type, uses HTTP client
 
     Returns:
-        Standardized result dict with jobs list
-    """
-    if job_board not in ATS_CLIENTS:
-        raise ValueError(f"Unknown job board: {job_board}")
-
-    try:
-        client = ATS_CLIENTS[job_board]
-        url = ATS_URL_BUILDERS[job_board](slug)
-        fetch_method = ATS_FETCH_METHODS[job_board](client)
-
-        result = await fetch_method(url)
-
-        # Check if ATS redirected to a different domain (company doesn't use this ATS)
-        if result.get("redirected_to"):
-            logger.info(
-                f"{job_board} URL redirected to {result['redirected_to']} - "
-                f"falling back to browser scraping"
-            )
-            return await _scrape_with_browser(domain, company_name, result["redirected_to"])
-
-        jobs = ATS_NORMALIZERS[job_board](result["jobs"], slug)
-        logger.info(f"Fetched {len(jobs)} jobs via {job_board} API")
-
-        return {
-            "jobs": jobs,
-            "career_page_url": career_page_url,
-            "source": job_board,
+        {
+            "content": "...",       # Job description content
+            "content_type": "html" | "text",
+            "source": "ashby" | "greenhouse" | "lever" | "yc" | "dover" | "company_site",
+            "title": "...",         # Optional - from HTTP clients
+            "location": "...",      # Optional - from HTTP clients
         }
 
-    except Exception as e:
-        logger.error(f"API fetch failed for {job_board}/{slug}: {e}")
-        raise
-
-
-async def _scrape_with_browser(
-    domain: str,
-    company_name: str,
-    career_page_url: Optional[str],
-) -> dict:
+    Raises:
+        ScraperException: If fetching fails
     """
-    Scrape jobs using Playwright + LLM extraction.
+    # Determine ATS type from source hint or URL detection
+    ats_type = None
 
-    Returns:
-        Standardized result dict with jobs list
-    """
-    from scrapers.career_page.scraper import career_page_scraper
+    if scraper_source and scraper_source in ATS_CLIENTS:
+        ats_type = scraper_source
+    else:
+        ats_type = _detect_ats_from_url(application_url)
 
-    async with browser_pool.acquire() as browser:
-        logger.info(f"Using Playwright for {company_name}")
-
-        result = await career_page_scraper.scrape_with_browser(
-            domain=domain,
-            company_name=company_name,
-            browser=browser,
-            career_page_url=career_page_url,
-        )
-
-        return {
-            "jobs": [j.model_dump() for j in result.jobs],
-            "career_page_url": result.career_page_url,
-            "source": "company_site",
-        }
+    # Route to appropriate fetcher
+    if ats_type:
+        logger.info(f"Fetching job content via {ats_type} HTTP client: {application_url}")
+        client = ATS_CLIENTS[ats_type]
+        result = await client.fetch_job_content(application_url)
+        result["source"] = ats_type
+        return result
+    else:
+        logger.info(f"Fetching job content via Playwright: {application_url}")
+        return await _fetch_content_with_playwright(application_url)

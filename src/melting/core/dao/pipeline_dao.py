@@ -216,159 +216,61 @@ class PipelineDAO(BaseDAO):
             List of user_company records joined with company details
         """
         async def query(conn):
-            # Build query based on filters
-            if status and priority:
-                rows = await conn.fetch(
-                    """
-                    SELECT
-                        uc.*,
-                        c.id,
-                        c.name,
-                        c.website,
-                        c.domain,
-                        c.logo_url,
-                        (
-                            SELECT COUNT(*)
-                            FROM user_contacts ucont
-                            JOIN contacts cont ON cont.id = ucont.contact_id
-                            WHERE ucont.user_id = uc.user_id AND cont.company_id = uc.company_id
-                        ) as contacts_count,
-                        (
-                            SELECT COUNT(*)
-                            FROM user_contacts ucont
-                            JOIN contacts cont ON cont.id = ucont.contact_id
-                            WHERE ucont.user_id = uc.user_id
-                              AND cont.company_id = uc.company_id
-                              AND ucont.status = 'responded'
-                        ) as contacts_responded
-                    FROM user_companies uc
-                    JOIN companies c ON c.id = uc.company_id
-                    WHERE uc.user_id = $1 AND uc.status = $2 AND uc.priority = $3
-                    ORDER BY
-                        CASE uc.priority
-                            WHEN 'high' THEN 1
-                            WHEN 'medium' THEN 2
-                            WHEN 'low' THEN 3
-                        END,
-                        uc.updated_at DESC
-                    LIMIT $4 OFFSET $5
-                    """,
-                    user_id, status, priority, limit, offset
-                )
-            elif status:
-                rows = await conn.fetch(
-                    """
-                    SELECT
-                        uc.*,
-                        c.id,
-                        c.name,
-                        c.website,
-                        c.domain,
-                        c.logo_url,
-                        (
-                            SELECT COUNT(*)
-                            FROM user_contacts ucont
-                            JOIN contacts cont ON cont.id = ucont.contact_id
-                            WHERE ucont.user_id = uc.user_id AND cont.company_id = uc.company_id
-                        ) as contacts_count,
-                        (
-                            SELECT COUNT(*)
-                            FROM user_contacts ucont
-                            JOIN contacts cont ON cont.id = ucont.contact_id
-                            WHERE ucont.user_id = uc.user_id
-                              AND cont.company_id = uc.company_id
-                              AND ucont.status = 'responded'
-                        ) as contacts_responded
-                    FROM user_companies uc
-                    JOIN companies c ON c.id = uc.company_id
-                    WHERE uc.user_id = $1 AND uc.status = $2
-                    ORDER BY
-                        CASE uc.priority
-                            WHEN 'high' THEN 1
-                            WHEN 'medium' THEN 2
-                            WHEN 'low' THEN 3
-                        END,
-                        uc.updated_at DESC
-                    LIMIT $3 OFFSET $4
-                    """,
-                    user_id, status, limit, offset
-                )
-            elif priority:
-                rows = await conn.fetch(
-                    """
-                    SELECT
-                        uc.*,
-                        c.id,
-                        c.name,
-                        c.website,
-                        c.domain,
-                        c.logo_url,
-                        (
-                            SELECT COUNT(*)
-                            FROM user_contacts ucont
-                            JOIN contacts cont ON cont.id = ucont.contact_id
-                            WHERE ucont.user_id = uc.user_id AND cont.company_id = uc.company_id
-                        ) as contacts_count,
-                        (
-                            SELECT COUNT(*)
-                            FROM user_contacts ucont
-                            JOIN contacts cont ON cont.id = ucont.contact_id
-                            WHERE ucont.user_id = uc.user_id
-                              AND cont.company_id = uc.company_id
-                              AND ucont.status = 'responded'
-                        ) as contacts_responded
-                    FROM user_companies uc
-                    JOIN companies c ON c.id = uc.company_id
-                    WHERE uc.user_id = $1 AND uc.priority = $2
-                    ORDER BY
-                        CASE uc.priority
-                            WHEN 'high' THEN 1
-                            WHEN 'medium' THEN 2
-                            WHEN 'low' THEN 3
-                        END,
-                        uc.updated_at DESC
-                    LIMIT $3 OFFSET $4
-                    """,
-                    user_id, priority, limit, offset
-                )
-            else:
-                rows = await conn.fetch(
-                    """
-                    SELECT
-                        uc.*,
-                        c.id,
-                        c.name,
-                        c.website,
-                        c.domain,
-                        c.logo_url,
-                        (
-                            SELECT COUNT(*)
-                            FROM user_contacts ucont
-                            JOIN contacts cont ON cont.id = ucont.contact_id
-                            WHERE ucont.user_id = uc.user_id AND cont.company_id = uc.company_id
-                        ) as contacts_count,
-                        (
-                            SELECT COUNT(*)
-                            FROM user_contacts ucont
-                            JOIN contacts cont ON cont.id = ucont.contact_id
-                            WHERE ucont.user_id = uc.user_id
-                              AND cont.company_id = uc.company_id
-                              AND ucont.status = 'responded'
-                        ) as contacts_responded
-                    FROM user_companies uc
-                    JOIN companies c ON c.id = uc.company_id
-                    WHERE uc.user_id = $1
-                    ORDER BY
-                        CASE uc.priority
-                            WHEN 'high' THEN 1
-                            WHEN 'medium' THEN 2
-                            WHEN 'low' THEN 3
-                        END,
-                        uc.updated_at DESC
-                    LIMIT $2 OFFSET $3
-                    """,
-                    user_id, limit, offset
-                )
+            # Build dynamic WHERE clause
+            conditions = ["uc.user_id = $1"]
+            params: list = [user_id]
+            param_num = 2
+
+            if status:
+                conditions.append(f"uc.status = ${param_num}")
+                params.append(status)
+                param_num += 1
+
+            if priority:
+                conditions.append(f"uc.priority = ${param_num}")
+                params.append(priority)
+                param_num += 1
+
+            where_clause = " AND ".join(conditions)
+
+            # where_clause contains only hardcoded column/param placeholders, user values are parameterized
+            rows = await conn.fetch(
+                f"""
+                SELECT
+                    uc.*,
+                    c.id,
+                    c.name,
+                    c.website,
+                    c.domain,
+                    c.logo_url,
+                    (
+                        SELECT COUNT(*)
+                        FROM user_contacts ucont
+                        JOIN contacts cont ON cont.id = ucont.contact_id
+                        WHERE ucont.user_id = uc.user_id AND cont.company_id = uc.company_id
+                    ) as contacts_count,
+                    (
+                        SELECT COUNT(*)
+                        FROM user_contacts ucont
+                        JOIN contacts cont ON cont.id = ucont.contact_id
+                        WHERE ucont.user_id = uc.user_id
+                          AND cont.company_id = uc.company_id
+                          AND ucont.status = 'responded'
+                    ) as contacts_responded
+                FROM user_companies uc
+                JOIN companies c ON c.id = uc.company_id
+                WHERE {where_clause}
+                ORDER BY
+                    CASE uc.priority
+                        WHEN 'high' THEN 1
+                        WHEN 'medium' THEN 2
+                        WHEN 'low' THEN 3
+                    END,
+                    uc.updated_at DESC
+                LIMIT ${param_num} OFFSET ${param_num + 1}
+                """,  # noqa: S608
+                *params, limit, offset
+            )
             return [row_to_dict(row) for row in rows]
 
         return await self._execute_query(query, "Failed to fetch pipeline companies")

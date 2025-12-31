@@ -11,9 +11,9 @@ from urllib.parse import urlparse
 
 import httpx
 
-from core.exceptions import ScraperException
-from core.logging import logger
-from core.rate_limiter import InMemoryRateLimiter
+from core.infrastructure.exceptions import ScraperException
+from core.infrastructure.logging import logger
+from core.infrastructure.rate_limiter import InMemoryRateLimiter
 
 
 class DoverClient:

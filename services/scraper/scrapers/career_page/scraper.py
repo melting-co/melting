@@ -4,12 +4,12 @@ from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple, Union
 
 from playwright.async_api import Page
 
-from core.logging import logger
+from core.infrastructure.logging import logger
 from scrapers.career_page.models import CareerScrapeResult, ExtractedJob
-from scrapers.infrastructure.pagination_helpers import (
+from scrapers.playwright.pagination_helpers import (
     paginate_and_collect_pages,
 )
-from scrapers.infrastructure.playwright_browser import PlaywrightBrowser
+from scrapers.playwright.playwright_browser import PlaywrightBrowser
 
 
 class CareerPageScraper:

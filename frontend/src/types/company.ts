@@ -87,3 +87,59 @@ export interface Job {
   enrichment_status?: EnrichmentStatus;
   enrichment_error?: string;
 }
+
+// =============================================================================
+// Company Research Report Types
+// =============================================================================
+
+export interface ResearchKeyFacts {
+  founded?: string;
+  headquarters?: string;
+  team_size?: string;
+  funding_total?: string;
+  funding_stage?: string;
+  key_customers?: string[];
+  industry?: string;
+}
+
+export interface CompanyResearchReport {
+  executive_summary: string;
+  key_facts: ResearchKeyFacts;
+  leadership: string;
+  products_technology: string;
+  funding_investors: string;
+  customers_use_cases: string;
+  market_competition: string;
+  culture: string;
+  strategic_outlook: string;
+  sources: string[];
+}
+
+export interface CompanyResearchResponse {
+  report: CompanyResearchReport | null;
+  generated_at: string | null;
+  is_stale: boolean;
+}
+
+// =============================================================================
+// Company News Types
+// =============================================================================
+
+export type NewsStatus = 'processing' | 'completed' | 'failed' | null;
+
+export interface NewsArticle {
+  id: string;
+  title: string;
+  url: string;
+  summary: string;
+  published_date: string | null;
+}
+
+export interface CompanyNewsResponse {
+  articles: NewsArticle[];
+  count: number;
+  blog_url: string | null;
+  news_status: NewsStatus;
+  news_error: string | null;
+  news_last_updated_at: string | null;
+}

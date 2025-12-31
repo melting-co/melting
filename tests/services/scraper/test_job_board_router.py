@@ -8,7 +8,7 @@ Tests:
 
 import pytest
 
-from core.jobs import detect_job_board, build_job_board_url
+from core.job_fetching import detect_job_board, build_job_board_url
 
 
 class TestDetectJobBoard:

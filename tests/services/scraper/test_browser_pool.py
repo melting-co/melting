@@ -12,7 +12,7 @@ import asyncio
 
 import pytest
 
-from scrapers.infrastructure.browser_pool import (
+from scrapers.playwright.browser_pool import (
     MAX_CONCURRENT_BROWSERS,
     BrowserPool,
     browser_pool,

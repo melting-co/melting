@@ -43,7 +43,7 @@ A smart job discovery service with API-first routing. Uses ATS APIs (Greenhouse,
 #### Browser Concurrency
 
 The service limits concurrent browser instances to prevent OOM errors:
-- **Max concurrent browsers:** 4 (configurable in `scrapers/infrastructure/browser_pool.py`)
+- **Max concurrent browsers:** 4 (configurable in `scrapers/playwright/browser_pool.py`)
 - Only used for custom career pages (ATS APIs don't need browsers)
 - Requests queue automatically when limit is reached
 - Monitor via `/health/status`:
@@ -251,38 +251,46 @@ cd services/scraper
 
 ```
 services/scraper/
-├── main.py                 # FastAPI application setup
-├── models.py               # Pydantic request/response models
-├── api/routes/             # FastAPI endpoints
-│   ├── health.py           # Health check endpoints
-│   ├── queue.py            # Job queue endpoints
-│   └── scraping.py         # Direct scraping endpoints
-├── connectors/             # ATS API clients (extract jobs + metadata)
-│   ├── greenhouse_client.py  # Greenhouse API + redirect detection
-│   ├── lever_client.py       # Lever API + redirect detection
-│   ├── ashby_client.py       # Ashby API + metadata (salary, remote, benefits)
-│   ├── dover_client.py       # Dover API + metadata (salary, equity, visa)
-│   └── yc_client.py          # YC job board + metadata (salary, experience, skills)
+├── main.py                    # FastAPI application setup
+├── api/
+│   ├── models.py              # Pydantic request/response models
+│   └── routes/                # FastAPI endpoints
+│       ├── health.py          # Health check endpoints
+│       ├── queue.py           # Job queue endpoints + SSRF validation
+│       └── scraping.py        # Direct scraping endpoints
+├── connectors/                # ATS API clients (extract jobs + metadata)
+│   ├── greenhouse_client.py   # Greenhouse API + redirect detection
+│   ├── lever_client.py        # Lever API + redirect detection
+│   ├── ashby_client.py        # Ashby API + metadata (salary, remote, benefits)
+│   ├── dover_client.py        # Dover API + metadata (salary, equity, visa)
+│   └── yc_client.py           # YC job board + metadata (salary, experience, skills)
 ├── core/
-│   ├── job_queue.py        # SQLite job queue with WAL mode
-│   ├── background_worker.py # Async worker for queued jobs
-│   ├── health.py           # System health monitoring
-│   ├── rate_limiter.py     # Rate limiting for ATS APIs
-│   └── jobs/
-│       ├── job_fetcher.py      # Smart routing: API vs Playwright
-│       ├── job_board_router.py # Detects job board type from URL (Ashby, Lever, Greenhouse, Dover, YC)
-│       ├── ats_registry.py     # Pluggable ATS client registry with domain verification
-│       └── ats_clients.py      # ATS client adapters (normalize job formats)
+│   ├── infrastructure/        # Config, logging, health, rate limiting
+│   │   ├── config.py
+│   │   ├── exceptions.py
+│   │   ├── health.py
+│   │   ├── logging.py
+│   │   └── rate_limiter.py
+│   ├── job_fetching/          # Job fetching logic
+│   │   ├── job_board_router.py  # Detects job board type from URL
+│   │   └── job_fetcher.py       # fetch_company_jobs() + fetch_job_content()
+│   ├── queue/                 # Job queue + background worker
+│   │   ├── job_queue.py       # SQLite job queue with WAL mode
+│   │   └── worker.py          # Async worker, webhook delivery
+│   └── models.py              # Shared domain models (JobType, JobStatus)
 ├── scrapers/
-│   ├── infrastructure/
-│   │   ├── browser_pool.py   # Browser pool (semaphore + lifecycle)
-│   │   └── playwright_browser.py  # Low-level browser management
-│   ├── career_page/        # Playwright + LLM extraction
-│   └── startups_gallery/   # startups.gallery scraper
-├── deploy.sh               # Deployment script
-├── setup-gce.sh            # GCE VM setup script
-├── Dockerfile              # Container image
-└── requirements.txt        # Python dependencies
+│   ├── playwright/            # Browser automation infrastructure
+│   │   ├── browser_pool.py    # Browser pool (semaphore + lifecycle)
+│   │   ├── playwright_browser.py  # Low-level browser management
+│   │   └── page_extractor.py  # Content extraction helpers
+│   ├── career_page/           # Career page scraper (Playwright + LLM)
+│   ├── company_news/          # News/blog discovery (RSS, sitemap, crawling)
+│   └── startups_gallery/      # startups.gallery scraper
+├── deploy.sh                  # Deployment script
+├── run_local.sh               # Local development runner
+├── setup-gce.sh               # GCE VM setup script
+├── Dockerfile                 # Container image
+└── requirements.txt           # Python dependencies
 ```
 
 ---

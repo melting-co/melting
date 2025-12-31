@@ -17,8 +17,8 @@ from playwright.async_api import (
 )
 from playwright_stealth import stealth_async
 
-from core.exceptions import ScraperException
-from core.logging import logger
+from core.infrastructure.exceptions import ScraperException
+from core.infrastructure.logging import logger
 
 
 class PlaywrightBrowser:

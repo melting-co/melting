@@ -1,7 +1,9 @@
 """Module tests for TemplateManager"""
 import pytest
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 from melting.core.outreach.template_manager import TemplateManager, ALLOWED_CATEGORIES
+from melting.core.dao.models import Template
 from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
@@ -16,17 +18,23 @@ def create_mock_template(
     category: str = "outreach",
     is_system: bool = False,
     user_id: str = "user-123",
-) -> dict:
-    """Create a mock template dict for testing"""
-    return {
-        "id": template_id,
-        "name": name,
-        "subject_template": subject_template,
-        "body_template": body_template,
-        "category": category,
-        "is_system": is_system,
-        "user_id": user_id if not is_system else None,
-    }
+    is_favorite: bool = False,
+) -> Template:
+    """Create a mock Template model object for testing"""
+    now = datetime.now()
+    return Template(
+        id=template_id,
+        name=name,
+        subject_template=subject_template,
+        body_template=body_template,
+        category=category,
+        is_system=is_system,
+        is_favorite=is_favorite,
+        user_id=user_id if not is_system else None,
+        is_active=True,
+        created_at=now,
+        updated_at=now,
+    )
 
 
 class TestTemplateManagerGet:
@@ -43,8 +51,8 @@ class TestTemplateManagerGet:
 
             result = await manager.get("template-123")
 
-            assert result["id"] == "template-123"
-            assert result["name"] == "Cold Outreach"
+            assert result.id == "template-123"
+            assert result.name == "Cold Outreach"
 
     @pytest.mark.asyncio
     async def test_get_not_found(self):
@@ -127,8 +135,8 @@ class TestTemplateManagerListAllForUser:
 
         with patch("melting.core.dao.templates_dao.templates_dao") as mock_dao:
             mock_dao.get_user_templates = AsyncMock(return_value=[
-                {**create_mock_template(), "is_favorite": True},
-                {**create_mock_template(template_id="t-2"), "is_favorite": False},
+                create_mock_template(is_favorite=True),
+                create_mock_template(template_id="t-2", is_favorite=False),
             ])
             mock_dao.get_system_templates = AsyncMock(return_value=[])
 
@@ -160,7 +168,7 @@ class TestTemplateManagerCreate:
                 body_template="Hi there",
             )
 
-            assert result["name"] == "Cold Outreach"
+            assert result.name == "Cold Outreach"
 
     @pytest.mark.asyncio
     async def test_create_empty_name(self):
@@ -277,16 +285,14 @@ class TestTemplateManagerUpdate:
         """Test updating a template"""
         manager = TemplateManager()
         mock_template = create_mock_template()
+        updated_template = create_mock_template(name="Updated Name")
 
         with patch("melting.core.dao.templates_dao.templates_dao") as mock_dao, \
              patch("melting.core.outreach.template_renderer.template_renderer") as mock_renderer:
 
             mock_dao.get_by_id = AsyncMock(return_value=mock_template)
             mock_renderer.find_invalid_placeholders = MagicMock(return_value=[])
-            mock_dao.update_template = AsyncMock(return_value={
-                **mock_template,
-                "name": "Updated Name",
-            })
+            mock_dao.update_template = AsyncMock(return_value=updated_template)
 
             result = await manager.update(
                 user_id="user-123",
@@ -294,7 +300,7 @@ class TestTemplateManagerUpdate:
                 name="Updated Name",
             )
 
-            assert result["name"] == "Updated Name"
+            assert result.name == "Updated Name"
 
     @pytest.mark.asyncio
     async def test_update_not_found(self):
@@ -419,18 +425,18 @@ class TestTemplateManagerDuplicate:
         """Test duplicating a template"""
         manager = TemplateManager()
         mock_template = create_mock_template()
+        duplicated_template = create_mock_template(
+            template_id="new-template",
+            name="Cold Outreach (Copy)",
+        )
 
         with patch("melting.core.dao.templates_dao.templates_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_template)
-            mock_dao.duplicate_template = AsyncMock(return_value={
-                **mock_template,
-                "id": "new-template",
-                "name": "Cold Outreach (Copy)",
-            })
+            mock_dao.duplicate_template = AsyncMock(return_value=duplicated_template)
 
             result = await manager.duplicate("user-123", "template-123")
 
-            assert result["id"] == "new-template"
+            assert result.id == "new-template"
 
     @pytest.mark.asyncio
     async def test_duplicate_not_found(self):

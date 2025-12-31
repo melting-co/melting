@@ -486,7 +486,7 @@ class TestDoverJobNormalization:
 
     def test_normalize_jobs_basic(self):
         """Normalizes Dover job format to standard format."""
-        from core.jobs.job_fetcher import _normalize_dover_jobs
+        from core.job_fetching.job_fetcher import _normalize_dover_jobs
 
         jobs = [{
             "id": "job-123",
@@ -506,7 +506,7 @@ class TestDoverJobNormalization:
 
     def test_normalize_jobs_remote(self):
         """Remote location is formatted correctly."""
-        from core.jobs.job_fetcher import _normalize_dover_jobs
+        from core.job_fetching.job_fetcher import _normalize_dover_jobs
 
         jobs = [{
             "id": "job-1",
@@ -522,7 +522,7 @@ class TestDoverJobNormalization:
 
     def test_normalize_jobs_hybrid(self):
         """Hybrid location is formatted correctly."""
-        from core.jobs.job_fetcher import _normalize_dover_jobs
+        from core.job_fetching.job_fetcher import _normalize_dover_jobs
 
         jobs = [{
             "id": "job-1",
@@ -538,7 +538,7 @@ class TestDoverJobNormalization:
 
     def test_normalize_jobs_multiple_locations(self):
         """Multiple locations are joined with semicolon."""
-        from core.jobs.job_fetcher import _normalize_dover_jobs
+        from core.job_fetching.job_fetcher import _normalize_dover_jobs
 
         jobs = [{
             "id": "job-1",
@@ -560,36 +560,36 @@ class TestDomainMatching:
 
     def test_domains_match_exact(self):
         """Exact domain match returns True."""
-        from core.jobs.job_fetcher import _domains_match
+        from core.job_fetching.job_fetcher import _domains_match
 
         assert _domains_match("useagave.com", "https://www.useagave.com") is True
 
     def test_domains_match_without_www(self):
         """Domain match works without www prefix."""
-        from core.jobs.job_fetcher import _domains_match
+        from core.job_fetching.job_fetcher import _domains_match
 
         assert _domains_match("useagave.com", "https://useagave.com") is True
 
     def test_domains_match_partial(self):
         """Partial domain match (subdomain) returns True."""
-        from core.jobs.job_fetcher import _domains_match
+        from core.job_fetching.job_fetcher import _domains_match
 
         assert _domains_match("agave.com", "https://www.useagave.com") is True
 
     def test_domains_no_match(self):
         """Non-matching domains return False."""
-        from core.jobs.job_fetcher import _domains_match
+        from core.job_fetching.job_fetcher import _domains_match
 
         assert _domains_match("stripe.com", "https://www.useagave.com") is False
 
     def test_domains_match_none_expected(self):
         """None expected domain returns False."""
-        from core.jobs.job_fetcher import _domains_match
+        from core.job_fetching.job_fetcher import _domains_match
 
         assert _domains_match(None, "https://www.useagave.com") is False
 
     def test_domains_match_none_website(self):
         """None company website returns False."""
-        from core.jobs.job_fetcher import _domains_match
+        from core.job_fetching.job_fetcher import _domains_match
 
         assert _domains_match("useagave.com", None) is False

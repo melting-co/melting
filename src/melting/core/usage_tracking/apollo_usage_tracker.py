@@ -55,6 +55,12 @@ class ApolloUsageTracker(BaseUsageTracker):
         Raises:
             ValidationException: If insufficient credits (global OR per-user)
         """
+        # Admin users have unlimited quota
+        from melting.core.dao.users_dao import users_dao
+        user = await users_dao.get_by_id(user_id)
+        if user and user.is_admin:
+            return True
+
         # CHECK 1: Global pool (all users combined)
         global_usage = await self.get_total_usage(period='month')
         global_used = global_usage['units_used']

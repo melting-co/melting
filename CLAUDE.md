@@ -481,7 +481,10 @@ async def get_job(id: str):
 src/melting/
 ├── core/
 │   ├── company/               # Company domain manager
-│   │   └── company_manager.py     # Company CRUD, enrichment, search, contacts, job discovery
+│   │   ├── company_manager.py     # Company CRUD, enrichment, search, contacts, job discovery, research, news
+│   │   └── research_service.py    # Company research reports using Claude web search
+│   │
+│   ├── scraper_webhook_handler.py  # Handles scraper service webhook callbacks
 │   │
 │   ├── pipeline_manager.py    # User's job search pipeline tracking
 │   │
@@ -524,13 +527,13 @@ src/melting/
 │   ├── llm/                   # LLM abstraction layer
 │   │   ├── llm_manager.py         # Unified interface with quota, rate limiting, tracking
 │   │   ├── langchain_wrapper.py   # MeltingChatModel for LangGraph compatibility
-│   │   └── providers/             # Provider implementations (OpenAI, future: Anthropic)
+│   │   └── providers/             # Provider implementations (OpenAI, Anthropic)
 │   │
 │   ├── usage_tracking/        # API usage tracking & quotas
 │   │   ├── base_usage_tracker.py      # Base class with shared CRUD
-│   │   ├── apollo_usage_tracker.py    # Apollo (monthly quotas)
+│   │   ├── apollo_usage_tracker.py    # Apollo (monthly quotas, admin unlimited)
 │   │   ├── gmail_usage_tracker.py     # Gmail (no quotas, visibility only)
-│   │   └── llm_usage_tracker.py       # LLM/OpenAI (daily quotas)
+│   │   └── llm_usage_tracker.py       # LLM (daily quotas, admin unlimited)
 │   │
 │   ├── dao/                   # Centralized data access layer (13 DAOs)
 │   │   ├── base_dao.py
@@ -555,6 +558,7 @@ src/melting/
 │   │   ├── logging.py         # Logging setup
 │   │   ├── rate_limiter.py    # Inbound API rate limiting (FastAPI middleware)
 │   │   ├── client_rate_limiter.py  # Outbound client rate limiting (Apollo, Gmail, ATS)
+│   │   ├── sse.py             # SSE channel management for real-time updates
 │   │   └── thread_pool.py     # Thread executor
 │   │
 │   ├── utils/                 # Pure utilities (no external services)
@@ -631,7 +635,8 @@ services/                      # Standalone microservices (run on GCE VMs)
     │       └── job_board_router.py  # Detects job board type from URL
     └── scrapers/
         ├── career_page/          # Playwright + LLM extraction
-        └── startups_gallery/     # startups.gallery scraper
+        ├── startups_gallery/     # startups.gallery scraper
+        └── site_crawl/           # Company blog/news discovery (RSS, sitemap, date extraction)
 ```
 
 **Key Architecture Notes:**
@@ -640,7 +645,7 @@ services/                      # Standalone microservices (run on GCE VMs)
   - Managers contain all business logic and use DAOs for data access
   - DAOs handle all database operations
 - **Domain Managers** (core layer):
-  - `company/` = CompanyManager - company CRUD, enrichment, search, contact discovery, contact enrichment
+  - `company/` = CompanyManager - company CRUD, enrichment, search, contact discovery, contact enrichment, news discovery
   - `pipeline_manager.py` = PipelineManager - company/job/contact tracking, pipeline status
   - `matching/` = MatchingManager - job-candidate matching and scoring
   - `sourcing/` = SourcingManager - company discovery from external sources
@@ -653,14 +658,15 @@ services/                      # Standalone microservices (run on GCE VMs)
   - `providers/` contains provider implementations (OpenAI, future: Anthropic)
   - See `src/melting/core/llm/README.md` for full documentation
 - **External Clients**: API clients in `connectors/` (Apollo, Gmail, GCS, scraper)
-- **Scraper Microservice**: Job discovery runs on a separate GCE VM (`e2-standard-4`):
+- **Scraper Microservice**: Job and news discovery runs on a separate GCE VM (`e2-standard-4`):
   - Main app calls `connectors/scraper_client.py` → queues job → webhook callback with results
   - **Smart routing**: Microservice detects job board type and routes appropriately:
     - Greenhouse/Lever/Ashby/Dover/YC URLs → uses ATS APIs (fast, no browser needed)
     - ATS redirects to custom page → falls back to Playwright
     - Custom career pages → Playwright + LLM extraction
     - ATS clients extract rich metadata (salary, remote policy, equity, visa, benefits) for job enrichment
-  - **Real-time updates**: SSE endpoint at `/api/companies/{id}/jobs/events` for live job notifications
+  - **News discovery**: Site crawl finds company blogs via RSS feeds, sitemaps, and common paths
+  - **Real-time updates**: SSE endpoints for jobs, research, and news (`/api/companies/{id}/*/events`)
   - Job queue uses SQLite with WAL mode, persisted to `/app/data/jobs.db`
   - See `services/README.md` for deployment and monitoring
 - **Tasks**: Scheduled background jobs in `tasks/` (uses APScheduler, runs within FastAPI lifespan)

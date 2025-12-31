@@ -26,6 +26,7 @@ dependencies = [
 
     # AI/ML
     "openai>=1.0.0",
+    "anthropic>=0.50.0",
     "langchain==0.3.27",
     "langchain-community>=0.3.0",
     "langchain-core>=0.3.0",
@@ -110,6 +111,7 @@ dev = [
     "pip-audit>=2.6.1",
     "aiosqlite>=0.20.0",  # For scraper service tests
     "playwright-stealth==1.0.6",  # For scraper service tests (pinned - v2.0 has breaking API changes)
+    "psutil>=6.0.0",  # For scraper service tests (system health monitoring)
     "setuptools>=70.0.0",  # Required by playwright-stealth for pkg_resources
 ]
 

@@ -14,8 +14,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import httpx
 
-from core.background_worker import BackgroundWorker
-from core.job_queue import JobQueue, JobStatus
+from core.queue.worker import BackgroundWorker
+from core.queue.job_queue import JobQueue, JobStatus
 
 
 class TestBackgroundWorkerProcessJob:
@@ -49,9 +49,9 @@ class TestBackgroundWorkerProcessJob:
             "career_page_url": "https://stripe.com/jobs",
         }
 
-        with patch("core.background_worker.job_queue", job_queue_db):
+        with patch("core.queue.worker.job_queue", job_queue_db):
             with patch(
-                "core.background_worker.fetch_jobs",
+                "core.queue.worker.fetch_company_jobs",
                 new_callable=AsyncMock,
                 return_value=mock_fetch_result,
             ):
@@ -92,9 +92,9 @@ class TestBackgroundWorkerProcessJob:
             await asyncio.sleep(1)
             return {"jobs": [], "source": "playwright", "career_page_url": None}
 
-        with patch("core.background_worker.job_queue", job_queue_db):
+        with patch("core.queue.worker.job_queue", job_queue_db):
             with patch(
-                "core.background_worker.fetch_jobs",
+                "core.queue.worker.fetch_company_jobs",
                 side_effect=slow_fetch,
             ):
                 with patch("httpx.AsyncClient") as mock_client_class:
@@ -142,7 +142,7 @@ class TestWebhookDelivery:
             response.raise_for_status = MagicMock()
             return response
 
-        with patch("core.background_worker.job_queue", job_queue_db):
+        with patch("core.queue.worker.job_queue", job_queue_db):
             with patch("httpx.AsyncClient") as mock_client_class:
                 mock_client = AsyncMock()
                 mock_client.post = failing_then_success
@@ -177,7 +177,7 @@ class TestWebhookDelivery:
         worker.WEBHOOK_RETRY_BASE_DELAY = 0.01  # Speed up tests
         worker.WEBHOOK_RETRIES = 3
 
-        with patch("core.background_worker.job_queue", job_queue_db):
+        with patch("core.queue.worker.job_queue", job_queue_db):
             with patch("httpx.AsyncClient") as mock_client_class:
                 mock_client = AsyncMock()
                 mock_client.post = AsyncMock(
@@ -209,16 +209,20 @@ class TestWorkerLifecycle:
 
         # Worker should not be running initially
         assert worker._running is False
-        assert worker._task is None
+        assert worker._fast_tasks == []
+        assert worker._slow_tasks == []
 
         # Start the worker
         await worker.start()
         assert worker._running is True
-        assert worker._task is not None
+        assert len(worker._fast_tasks) == worker.FAST_WORKER_COUNT
+        assert len(worker._slow_tasks) == worker.SLOW_WORKER_COUNT
 
         # Stop the worker
         await worker.stop()
         assert worker._running is False
+        assert worker._fast_tasks == []
+        assert worker._slow_tasks == []
 
     @pytest.mark.asyncio
     async def test_worker_start_is_idempotent(self):
@@ -226,10 +230,12 @@ class TestWorkerLifecycle:
         worker = BackgroundWorker()
 
         await worker.start()
-        first_task = worker._task
+        first_fast_tasks = worker._fast_tasks.copy()
+        first_slow_tasks = worker._slow_tasks.copy()
 
         await worker.start()  # Should be no-op
-        assert worker._task is first_task
+        assert worker._fast_tasks == first_fast_tasks
+        assert worker._slow_tasks == first_slow_tasks
 
         await worker.stop()
 
@@ -260,7 +266,7 @@ class TestWebhookPayload:
             response.raise_for_status = MagicMock()
             return response
 
-        with patch("core.background_worker.job_queue", job_queue_db):
+        with patch("core.queue.worker.job_queue", job_queue_db):
             with patch("httpx.AsyncClient") as mock_client_class:
                 mock_client = AsyncMock()
                 mock_client.post = capture_post
@@ -309,7 +315,7 @@ class TestWebhookPayload:
             response.raise_for_status = MagicMock()
             return response
 
-        with patch("core.background_worker.job_queue", job_queue_db):
+        with patch("core.queue.worker.job_queue", job_queue_db):
             with patch("httpx.AsyncClient") as mock_client_class:
                 mock_client = AsyncMock()
                 mock_client.post = capture_post

@@ -66,20 +66,20 @@ async def test_create_message(test_user_for_messages, test_contact_for_messages,
 
     message = await messages_dao.create_message(message_data)
 
-    assert message["id"] is not None
-    assert message["user_id"] == test_user_for_messages.id
-    assert message["contact_id"] == test_contact_for_messages["id"]
-    assert message["company_id"] == test_company_for_messages.id
-    assert message["from_email"] == "user@gmail.com"
-    assert message["to_email"] == "jane@testco.com"
-    assert message["subject"] == "Test Subject"
-    assert message["body_text"] == "Hello, this is a test email."
-    assert message["gmail_message_id"] == "msg_12345"
-    assert message["gmail_thread_id"] == "thread_12345"
-    assert message["direction"] == "sent"
-    assert message["status"] == "sent"
-    assert message["template_id"] == "cold_outreach"
-    assert message["created_at"] is not None
+    assert message.id is not None
+    assert message.user_id == test_user_for_messages.id
+    assert message.contact_id == test_contact_for_messages["id"]
+    assert message.company_id == test_company_for_messages.id
+    assert message.from_email == "user@gmail.com"
+    assert message.to_email == "jane@testco.com"
+    assert message.subject == "Test Subject"
+    assert message.body_text == "Hello, this is a test email."
+    assert message.gmail_message_id == "msg_12345"
+    assert message.gmail_thread_id == "thread_12345"
+    assert message.direction == "sent"
+    assert message.status == "sent"
+    assert message.template_id == "cold_outreach"
+    assert message.created_at is not None
 
 
 @pytest.mark.asyncio
@@ -96,11 +96,11 @@ async def test_create_message_minimal(test_user_for_messages):
 
     message = await messages_dao.create_message(message_data)
 
-    assert message["id"] is not None
-    assert message["contact_id"] is None
-    assert message["company_id"] is None
-    assert message["gmail_message_id"] is None
-    assert message["template_id"] is None
+    assert message.id is not None
+    assert message.contact_id is None
+    assert message.company_id is None
+    assert message.gmail_message_id is None
+    assert message.template_id is None
 
 
 @pytest.mark.asyncio
@@ -115,11 +115,11 @@ async def test_get_message_by_id(test_user_for_messages):
         "direction": "sent"
     })
 
-    message = await messages_dao.get_by_id(created["id"])
+    message = await messages_dao.get_by_id(created.id)
 
     assert message is not None
-    assert message["id"] == created["id"]
-    assert message["subject"] == "Test"
+    assert message.id == created.id
+    assert message.subject == "Test"
 
 
 @pytest.mark.asyncio
@@ -145,7 +145,7 @@ async def test_get_message_by_gmail_message_id(test_user_for_messages):
     message = await messages_dao.get_by_gmail_message_id("unique_gmail_id_123")
 
     assert message is not None
-    assert message["gmail_message_id"] == "unique_gmail_id_123"
+    assert message.gmail_message_id == "unique_gmail_id_123"
 
 
 @pytest.mark.asyncio
@@ -212,7 +212,7 @@ async def test_get_user_messages_filter_by_direction(test_user_for_messages):
 
     assert len(sent_messages) == 2
     for msg in sent_messages:
-        assert msg["direction"] == "sent"
+        assert msg.direction == "sent"
 
 
 @pytest.mark.asyncio
@@ -245,7 +245,7 @@ async def test_get_user_messages_filter_by_contact(test_user_for_messages, test_
     )
 
     assert len(contact_messages) == 1
-    assert contact_messages[0]["contact_id"] == test_contact_for_messages["id"]
+    assert contact_messages[0].contact_id == test_contact_for_messages["id"]
 
 
 @pytest.mark.asyncio
@@ -279,8 +279,8 @@ async def test_get_user_messages_pagination(test_user_for_messages):
     assert len(page2) == 2
 
     # Verify no overlap
-    page1_ids = {m["id"] for m in page1}
-    page2_ids = {m["id"] for m in page2}
+    page1_ids = {m.id for m in page1}
+    page2_ids = {m.id for m in page2}
     assert len(page1_ids & page2_ids) == 0
 
 
@@ -329,7 +329,7 @@ async def test_get_thread_messages(test_user_for_messages):
 
     assert len(thread_messages) == 2
     for msg in thread_messages:
-        assert msg["gmail_thread_id"] == thread_id
+        assert msg.gmail_thread_id == thread_id
 
 
 @pytest.mark.asyncio
@@ -364,8 +364,8 @@ async def test_get_conversation_with_contact(test_user_for_messages, test_contac
 
     assert len(conversation) == 2
     # Should be ordered by time
-    assert conversation[0]["direction"] == "sent"
-    assert conversation[1]["direction"] == "received"
+    assert conversation[0].direction == "sent"
+    assert conversation[1].direction == "received"
 
 
 @pytest.mark.asyncio
@@ -380,17 +380,17 @@ async def test_update_message(test_user_for_messages):
         "direction": "sent"
     })
 
-    updated = await messages_dao.update_message(message["id"], {
+    updated = await messages_dao.update_message(message.id, {
         "gmail_message_id": "new_gmail_id",
         "gmail_thread_id": "new_thread_id",
         "status": "delivered"
     })
 
-    assert updated["gmail_message_id"] == "new_gmail_id"
-    assert updated["gmail_thread_id"] == "new_thread_id"
-    assert updated["status"] == "delivered"
+    assert updated.gmail_message_id == "new_gmail_id"
+    assert updated.gmail_thread_id == "new_thread_id"
+    assert updated.status == "delivered"
     # Original fields unchanged
-    assert updated["subject"] == "Test"
+    assert updated.subject == "Test"
 
 
 @pytest.mark.asyncio

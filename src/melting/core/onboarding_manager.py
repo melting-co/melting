@@ -548,7 +548,7 @@ Please log in and complete your profile setup. You'll be prompted to set a new p
 
 Important: This temporary password expires in 7 days.
 
-Login here: https://melting.live/login
+Login here: https://melting.live
 
 Welcome to Melting!
 

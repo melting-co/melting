@@ -6,7 +6,7 @@ Acquiring from the pool gives you a browser instance that's automatically
 cleaned up when released.
 
 Usage:
-    from scrapers.infrastructure.browser_pool import browser_pool
+    from scrapers.playwright.browser_pool import browser_pool
 
     async with browser_pool.acquire() as browser:
         page = await browser.new_page()
@@ -18,7 +18,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from core.logging import logger
+from core.infrastructure.logging import logger
 
 from .playwright_browser import PlaywrightBrowser
 

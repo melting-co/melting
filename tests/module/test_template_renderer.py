@@ -1,10 +1,34 @@
 """Module tests for TemplateRenderer"""
 
 import pytest
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from melting.core.dao.models import Template
 from melting.core.outreach.template_renderer import template_renderer
 from melting.core.exceptions import ResourceNotFoundException
+
+
+def create_mock_template(
+    template_id: str = "cold_outreach",
+    subject_template: str = "Hello from {{user.name}}",
+    body_template: str = "Hi {{contact.first_name}}, I'm reaching out about {{company.name}}.",
+) -> Template:
+    """Create a mock Template model object for testing"""
+    now = datetime.now()
+    return Template(
+        id=template_id,
+        name="Cold Outreach",
+        subject_template=subject_template,
+        body_template=body_template,
+        category="outreach",
+        is_system=True,
+        is_favorite=False,
+        user_id=None,
+        is_active=True,
+        created_at=now,
+        updated_at=now,
+    )
 
 
 class TestTemplateRendererSubstitution:
@@ -13,11 +37,7 @@ class TestTemplateRendererSubstitution:
     @pytest.mark.asyncio
     async def test_render_template(self):
         """Test template rendering with variable substitution"""
-        mock_template = {
-            "id": "cold_outreach",
-            "subject_template": "Hello from {{user.name}}",
-            "body_template": "Hi {{contact.first_name}}, I'm reaching out about {{company.name}}."
-        }
+        mock_template = create_mock_template()
 
         mock_user = MagicMock()
         mock_user.username = "John Smith"

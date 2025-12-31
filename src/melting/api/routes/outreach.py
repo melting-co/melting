@@ -538,8 +538,8 @@ async def preview_existing_template(
 
     preview = await template_renderer.preview_template_content(
         user_id=current_user.user_id,
-        subject_template=template["subject_template"],
-        body_template=template["body_template"],
+        subject_template=template.subject_template,
+        body_template=template.body_template,
         contact_id=request.contact_id,
         company_id=request.company_id,
         job_id=request.job_id,
@@ -550,7 +550,7 @@ async def preview_existing_template(
         "status": "success",
         "data": {
             "template_id": template_id,
-            "template_name": template["name"],
+            "template_name": template.name,
             "subject": preview["subject"],
             "body": preview["body"]
         }

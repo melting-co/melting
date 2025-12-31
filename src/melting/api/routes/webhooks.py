@@ -47,6 +47,25 @@ class JobDetailWebhookPayload(BaseModel):
     error: Optional[str] = None
 
 
+class NewsArticlePayload(BaseModel):
+    """A discovered news/blog article in webhook payload."""
+    url: str
+    title: str
+    content_preview: str  # First 500 chars of article content
+    published_date: Optional[str] = None
+
+
+class SiteCrawlWebhookPayload(BaseModel):
+    """Payload sent by scraper service when news discovery completes."""
+    webhook_api_version: str = "1.0"
+    job_id: str  # Queue job ID
+    company_id: str
+    status: Literal["completed", "failed"]
+    blog_url: Optional[str] = None  # Discovered blog URL
+    articles: List[NewsArticlePayload] = []  # Discovered articles
+    error: Optional[str] = None
+
+
 def _get_webhook_secret() -> str:
     """Get webhook secret, allowing dev default in non-production."""
     secret = os.getenv("SCRAPER_WEBHOOK_SECRET")
@@ -130,10 +149,13 @@ async def handle_scraper_job_complete(
         f"company_id={payload.company_id}, status={payload.status}"
     )
 
-    from melting.core.company.company_manager import company_manager
+    from melting.core.scraper_webhook_handler import (
+        handle_career_scrape_failure,
+        handle_career_scrape_result,
+    )
 
     if payload.status == "completed":
-        await company_manager.process_career_scrape_result(
+        await handle_career_scrape_result(
             company_id=payload.company_id,
             jobs=payload.jobs,
             ats_type=payload.ats_type,
@@ -144,7 +166,7 @@ async def handle_scraper_job_complete(
             f"{len(payload.jobs or [])} jobs"
         )
     else:
-        await company_manager.handle_career_scrape_failure(
+        await handle_career_scrape_failure(
             company_id=payload.company_id,
             error=payload.error,
         )
@@ -186,11 +208,14 @@ async def handle_job_detail_complete(
         f"Received job detail webhook: job_id={payload.job_id}, status={payload.status}"
     )
 
-    from melting.core.company.company_manager import company_manager
+    from melting.core.scraper_webhook_handler import (
+        handle_job_detail_failure,
+        handle_job_detail_result,
+    )
 
     if payload.status == "failed":
         # Scraper failed to fetch content
-        await company_manager.handle_job_detail_failure(
+        await handle_job_detail_failure(
             job_id=payload.job_id,
             error=payload.error,
         )
@@ -198,7 +223,7 @@ async def handle_job_detail_complete(
 
     # Validate we have content
     if not payload.raw_content:
-        await company_manager.handle_job_detail_failure(
+        await handle_job_detail_failure(
             job_id=payload.job_id,
             error="Scraper returned empty content",
         )
@@ -207,7 +232,7 @@ async def handle_job_detail_complete(
 
     # Check content size
     if len(payload.raw_content) > MAX_JOB_CONTENT_SIZE:
-        await company_manager.handle_job_detail_failure(
+        await handle_job_detail_failure(
             job_id=payload.job_id,
             error=f"Content exceeds maximum size ({len(payload.raw_content):,} > {MAX_JOB_CONTENT_SIZE:,} bytes)",
         )
@@ -218,15 +243,75 @@ async def handle_job_detail_complete(
         return {"status": "success"}
 
     # Extract structured data and update job
-    # Note: user_id is looked up from jobs.enrichment_requested_by in the manager
+    # Note: user_id is looked up from jobs.enrichment_requested_by in the handler
     try:
-        await company_manager.process_job_detail_result(
+        await handle_job_detail_result(
             job_id=payload.job_id,
             raw_content=payload.raw_content,
             scraper_source=payload.scraper_source,
         )
     except Exception as e:
-        # Extraction failed - already marked as failed in manager
+        # Extraction failed - already marked as failed in handler
         app_logger.error(f"Job detail extraction failed for job {payload.job_id}: {e}")
+
+    return {"status": "success"}
+
+
+@router.post("/scraper/site-crawl-complete")
+@handle_exceptions()
+async def handle_site_crawl_complete(
+    payload: SiteCrawlWebhookPayload,
+    authorization: str = Header(...),
+    x_webhook_signature: Optional[str] = Header(None, alias="X-Webhook-Signature"),
+):
+    """
+    Handle site crawl (news discovery) completion webhook.
+
+    Called by the scraper service when a queued news discovery completes.
+    Stores articles with LLM summaries and updates company status.
+
+    Security:
+        - Verifies Bearer token for authentication
+        - Verifies HMAC-SHA256 signature for payload integrity
+    """
+    _verify_webhook_secret(authorization)
+
+    # Verify payload signature
+    secret = _get_webhook_secret()
+    if not _verify_signature(payload.model_dump(), x_webhook_signature, secret):
+        app_logger.warning(
+            f"Invalid webhook signature for site crawl job {payload.job_id}, "
+            f"company {payload.company_id}"
+        )
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
+
+    app_logger.info(
+        f"Received site crawl webhook: job_id={payload.job_id}, "
+        f"company_id={payload.company_id}, status={payload.status}"
+    )
+
+    from melting.core.scraper_webhook_handler import (
+        handle_news_crawl_failure,
+        handle_news_crawl_result,
+    )
+
+    if payload.status == "completed":
+        await handle_news_crawl_result(
+            company_id=payload.company_id,
+            blog_url=payload.blog_url,
+            articles=[article.model_dump() for article in payload.articles],
+        )
+        app_logger.info(
+            f"Processed news crawl for company {payload.company_id}: "
+            f"{len(payload.articles)} articles"
+        )
+    else:
+        await handle_news_crawl_failure(
+            company_id=payload.company_id,
+            error=payload.error,
+        )
+        app_logger.warning(
+            f"News crawl failed for company {payload.company_id}: {payload.error}"
+        )
 
     return {"status": "success"}

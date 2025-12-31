@@ -1,11 +1,10 @@
 """
-Request/Response Models
+API Request/Response Models
 
-Pydantic models for API request validation.
+Pydantic models for API request validation and response serialization.
 """
 
 from datetime import datetime
-from enum import Enum
 from typing import List, Literal, Optional
 
 from pydantic import BaseModel
@@ -31,32 +30,8 @@ class GalleryScrapeRequest(BaseModel):
 
 
 # =============================================================================
-# Job Queue Models
+# Career Queue Models
 # =============================================================================
-
-
-class JobStatus(str, Enum):
-    PENDING = "pending"
-    PROCESSING = "processing"
-    COMPLETED = "completed"
-    FAILED = "failed"
-
-
-class ScrapeJob(BaseModel):
-    """Represents a queued scrape job."""
-    id: str
-    job_type: str
-    company_id: str
-    payload: dict
-    webhook_url: str
-    status: JobStatus
-    created_at: datetime
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
-    result: Optional[dict] = None
-    error: Optional[str] = None
-    retry_count: int = 0
-    webhook_sent: Optional[bool] = None
 
 
 class QueueCareerRequest(BaseModel):
@@ -117,4 +92,42 @@ class JobDetailWebhookPayload(BaseModel):
     raw_content: Optional[str] = None  # Raw job description content
     content_type: Optional[Literal["markdown", "html", "text"]] = None
     scraper_source: Optional[str] = None  # Which source was used
+    error: Optional[str] = None
+
+
+# =============================================================================
+# Site Crawl Models (News/Blog Discovery)
+# =============================================================================
+
+
+class QueueSiteCrawlRequest(BaseModel):
+    """Request to queue a news/blog discovery crawl."""
+    company_id: str
+    domain: str  # Company domain (e.g., "stripe.com")
+    webhook_url: str  # Main app webhook to receive results
+
+
+class QueueSiteCrawlResponse(BaseModel):
+    """Response after queueing a site crawl."""
+    job_id: str
+    status: str
+    is_duplicate: bool = False
+
+
+class NewsArticlePayload(BaseModel):
+    """A discovered news/blog article in webhook payload."""
+    url: str
+    title: str
+    content_preview: str  # First 500 chars of article content
+    published_date: Optional[str] = None
+
+
+class SiteCrawlWebhookPayload(BaseModel):
+    """Payload sent to main app when news discovery completes."""
+    webhook_api_version: str = WEBHOOK_API_VERSION
+    job_id: str  # Queue job ID
+    company_id: str
+    status: Literal["completed", "failed"]
+    blog_url: Optional[str] = None  # Discovered blog URL
+    articles: List[NewsArticlePayload] = []  # Discovered articles
     error: Optional[str] = None

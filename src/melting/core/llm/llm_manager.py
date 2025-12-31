@@ -45,17 +45,23 @@ class LLMResponse(BaseModel):
 
 # Pricing per 1M tokens (input, output)
 # Last updated: 2025-01
-# Source: https://openai.com/api/pricing/
+# Sources: https://openai.com/api/pricing/, https://www.anthropic.com/pricing
 # NOTE: Order matters! More specific prefixes must come before shorter ones
-# (e.g., "gpt-4o-mini" before "gpt-4o" since "gpt-4o-mini".startswith("gpt-4o") is True)
 LLM_PRICING = {
+    # OpenAI models
     "gpt-4o-mini": (0.15, 0.60),
     "gpt-4o": (2.50, 10.00),
     "gpt-4-turbo": (10.00, 30.00),
     "gpt-4": (30.00, 60.00),
     "gpt-3.5-turbo": (0.50, 1.50),
+    # Claude models
+    "claude-sonnet-4": (3.00, 15.00),
+    "claude-opus-4": (15.00, 75.00),
+    "claude-3-5-sonnet": (3.00, 15.00),
+    "claude-3-opus": (15.00, 75.00),
+    "claude-3-sonnet": (3.00, 15.00),
+    "claude-3-haiku": (0.25, 1.25),
 }
-
 
 def calculate_cost_cents(model: str, input_tokens: int, output_tokens: int) -> float:
     """

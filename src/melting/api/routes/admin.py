@@ -376,3 +376,133 @@ async def recover_undelivered_results(
             "failed": failed
         }
     }
+
+
+# ============================================
+# NEWS DISCOVERY FAILURES
+# ============================================
+
+
+class ResolveNewsFailureRequest(BaseModel):
+    """Request model for resolving a news discovery failure"""
+    blog_url: str | None = None  # Optional manual blog URL override
+
+
+@handle_exceptions()
+@router.get("/news-failures")
+async def get_news_discovery_failures(
+    limit: int = 100,
+    include_resolved: bool = False,
+    user: RequestContext = Depends(require_admin)
+) -> Dict[str, Any]:
+    """
+    Get companies where news discovery failed (admin only).
+
+    Returns companies where the scraper couldn't find a blog/news page.
+    Admins can review these and either:
+    - Resolve them (mark as not having a blog)
+    - Set a manual blog URL
+    - Retry the discovery
+
+    Query params:
+        limit: Max failures to return (default: 100)
+        include_resolved: Include already-resolved failures (default: False)
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "failures": [
+                    {
+                        "id": "...",
+                        "company_id": "...",
+                        "company_name": "Acme Corp",
+                        "domain": "acme.com",
+                        "error_reason": "no_blog_found",
+                        "attempted_paths": ["/blog", "/news", ...],
+                        "created_at": "2024-12-30T...",
+                        "resolved_at": null,
+                        "blog_url": null
+                    }
+                ],
+                "total": 5
+            }
+        }
+    """
+    from melting.core.company.company_manager import company_manager
+
+    result = await company_manager.get_news_discovery_failures(
+        limit=limit,
+        include_resolved=include_resolved,
+    )
+
+    return {
+        "status": "success",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@router.post("/news-failures/{company_id}/resolve")
+async def resolve_news_discovery_failure(
+    company_id: str,
+    request: ResolveNewsFailureRequest,
+    user: RequestContext = Depends(require_admin)
+) -> Dict[str, Any]:
+    """
+    Mark a news discovery failure as resolved (admin only).
+
+    Use this when:
+    - Company genuinely doesn't have a blog (resolve without blog_url)
+    - Admin manually found the blog URL (resolve with blog_url)
+
+    If blog_url is provided, it will be set on the company and
+    news_status will be marked as 'completed'.
+
+    Path params:
+        company_id: Company UUID
+
+    Body:
+        blog_url: Optional manual blog URL to set
+    """
+    from melting.core.company.company_manager import company_manager
+
+    result = await company_manager.resolve_news_discovery_failure(
+        company_id=company_id,
+        blog_url_override=request.blog_url,
+    )
+
+    return {
+        "status": "success",
+        "message": "News discovery failure resolved",
+        "data": result
+    }
+
+
+@handle_exceptions()
+@router.post("/news-failures/{company_id}/retry")
+async def retry_news_discovery(
+    company_id: str,
+    user: RequestContext = Depends(require_admin)
+) -> Dict[str, Any]:
+    """
+    Clear failure and re-queue news discovery (admin only).
+
+    Use this when:
+    - The scraper may have been improved since the failure
+    - You want to retry after a transient error
+
+    Deletes the failure record and queues a new discovery job.
+
+    Path params:
+        company_id: Company UUID
+    """
+    from melting.core.company.company_manager import company_manager
+
+    result = await company_manager.retry_news_discovery(company_id)
+
+    return {
+        "status": "success",
+        "message": "News discovery retry queued",
+        "data": result
+    }
