@@ -45,13 +45,13 @@ google-cloud-storage>=2.14.0
 # Document Processing Dependencies
 pdfplumber>=0.10.0  # PDF text extraction
 python-docx>=1.1.0  # DOCX text extraction
+PyMuPDF>=1.26.0  # PDF processing (fitz module)
 
 # HTTP/Web Dependencies
 httpx>=0.27.0
 aiohttp>=3.9.0
 requests>=2.31.0
 starlette>=0.27.0
-uvicorn[standard]>=0.23.0
 asgiref>=3.7.0
 
 # Web Scraping Dependencies
@@ -67,7 +67,7 @@ ulid-py>=1.1.0
 python-slugify>=8.0.0
 python-dateutil>=2.8.0  # Date parsing for scraping
 
-# SSO/OAuth Dependencies  
+# SSO/OAuth Dependencies
 authlib>=1.2.0
 python3-saml>=1.15.0
 
@@ -80,10 +80,9 @@ concurrent-log-handler>=0.9.0
 # Utility Dependencies
 python-dotenv>=1.0.0
 pyyaml>=6.0
-httpx>=0.27.0
 websockets>=11.0.0
 aiofiles>=23.0.0
-ulid-py>=1.1.0
+rich>=13.9.4  # Required by fastmcp 2.12.x
 
 # Development Dependencies
 pytest>=7.4.3
@@ -92,8 +91,10 @@ pytest-xdist>=3.0.0  # For parallel test execution
 pytest-cov>=4.1.0  # Coverage reporting
 faker>=20.1.0  # Test data generation
 vcrpy>=6.0.0  # HTTP request recording for E2E tests
-# semgrep>=1.135.0  # Commented out - install separately for CI due to rich version conflict
-PyMuPDF>=1.26.0  # PDF processing (fitz module)
-
-# Rich - Updated for compatibility with fastmcp 2.12.x
-rich>=13.9.4  # Required by fastmcp 2.12.x sqlglot>=27.0.0
+ruff>=0.1.0  # Linting
+mypy>=1.7.0  # Type checking
+bandit>=1.7.5  # Security scanning
+pip-audit>=2.6.1  # Dependency vulnerability scanning
+aiosqlite>=0.20.0  # For scraper service tests
+playwright-stealth==1.0.6  # For scraper service tests (pinned - v2.0 has breaking API changes)
+setuptools>=70.0.0  # Required by playwright-stealth for pkg_resources

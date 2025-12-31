@@ -68,19 +68,19 @@ class E2ETestRunner:
         - 4 base jobs (Backend, Frontend, Full Stack, DevOps)
         - 3 base contacts (Alice, Bob, Carol)
         """
-        from melting.core.company import company_manager
+        from melting.core.dao import companies_dao
 
         print("\n🔧 Setting up base test environment...")
 
-        # 1. Create base company (use manager directly - no HTTP endpoint for creation)
-        company = await company_manager.create(
-            name=self.base_company_name,
-            website="https://testco.com",
-            domain="testco.com",
-            industry="Technology"
-        )
+        # 1. Create base company (use DAO directly - bypasses Apollo enrichment for tests)
+        company = await companies_dao.create({
+            "name": self.base_company_name,
+            "website": "https://testco.com",
+            "domain": "testco.com",
+            "industry": "Technology",
+        })
 
-        self.base_company_id = company["id"]
+        self.base_company_id = company.id
         print(f"   ✓ Created base company: {self.base_company_id}")
 
         # 2. Create sample jobs (use DAO directly - no HTTP endpoint for creation)
@@ -242,7 +242,7 @@ class E2ETestRunner:
         Args:
             name: Company name (will be made unique automatically)
             website: Optional website URL
-            **kwargs: Additional company fields
+            **kwargs: Additional company fields (domain, industry, etc.)
 
         Returns:
             Company data dict
@@ -254,14 +254,17 @@ class E2ETestRunner:
             )
             company_id = company["id"]
         """
-        from melting.core.company import company_manager
+        from melting.core.dao import companies_dao
         from tests.e2e.test_helpers import unique_name, unique_url
 
-        return await company_manager.create(
-            name=unique_name(name),
-            website=website or unique_url(name.lower().replace(" ", "") + ".com"),
+        unique_company_name = unique_name(name)
+        company = await companies_dao.create({
+            "name": unique_company_name,
+            "website": website or unique_url(name.lower().replace(" ", "") + ".com"),
             **kwargs
-        )
+        })
+
+        return company.model_dump()
 
     async def create_test_job(
         self,

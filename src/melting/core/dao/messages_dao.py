@@ -3,13 +3,14 @@
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
+from melting.core.dao.models import Message
 from melting.core.utils.jsonb_utils import row_to_dict
 
 
 class MessagesDAO(BaseDAO):
     """DAO for email_messages table - handles email message persistence"""
 
-    async def create_message(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def create_message(self, data: Dict[str, Any]) -> Message:
         """
         Create a new email message record.
 
@@ -33,7 +34,7 @@ class MessagesDAO(BaseDAO):
                 - received_at (optional)
 
         Returns:
-            Created message dict with all fields including generated id
+            Created Message model with all fields including generated id
         """
         async def query(conn):
             row = await conn.fetchrow(
@@ -65,11 +66,11 @@ class MessagesDAO(BaseDAO):
                 data.get("sent_at"),
                 data.get("received_at")
             )
-            return row_to_dict(row)
+            return Message(**dict(row))
 
         return await self._execute_query(query, "Failed to create message")
 
-    async def get_by_id(self, message_id: str) -> Optional[Dict[str, Any]]:
+    async def get_by_id(self, message_id: str) -> Optional[Message]:
         """
         Get message by ID.
 
@@ -77,18 +78,18 @@ class MessagesDAO(BaseDAO):
             message_id: Message UUID
 
         Returns:
-            Message dict or None if not found
+            Message model or None if not found
         """
         async def query(conn):
             row = await conn.fetchrow(
                 "SELECT * FROM email_messages WHERE id = $1",
                 message_id
             )
-            return row_to_dict(row) if row else None
+            return Message(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to fetch message")
 
-    async def get_by_gmail_message_id(self, gmail_message_id: str) -> Optional[Dict[str, Any]]:
+    async def get_by_gmail_message_id(self, gmail_message_id: str) -> Optional[Message]:
         """
         Get message by Gmail message ID (for deduplication).
 
@@ -96,14 +97,14 @@ class MessagesDAO(BaseDAO):
             gmail_message_id: Gmail API message ID
 
         Returns:
-            Message dict or None if not found
+            Message model or None if not found
         """
         async def query(conn):
             row = await conn.fetchrow(
                 "SELECT * FROM email_messages WHERE gmail_message_id = $1",
                 gmail_message_id
             )
-            return row_to_dict(row) if row else None
+            return Message(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to fetch message by Gmail ID")
 
@@ -115,7 +116,7 @@ class MessagesDAO(BaseDAO):
         company_id: Optional[str] = None,
         limit: int = 50,
         offset: int = 0
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Message]:
         """
         Get messages for a user with optional filters.
 
@@ -128,7 +129,7 @@ class MessagesDAO(BaseDAO):
             offset: Pagination offset
 
         Returns:
-            List of message dicts
+            List of Message models
         """
         async def query(conn):
             conditions = ["user_id = $1"]
@@ -162,7 +163,7 @@ class MessagesDAO(BaseDAO):
                 """,
                 *params
             )
-            return [row_to_dict(row) for row in rows]
+            return [Message(**dict(row)) for row in rows]
 
         return await self._execute_query(query, "Failed to fetch user messages")
 
@@ -170,7 +171,7 @@ class MessagesDAO(BaseDAO):
         self,
         user_id: str,
         gmail_thread_id: str
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Message]:
         """
         Get all messages in a Gmail thread.
 
@@ -179,7 +180,7 @@ class MessagesDAO(BaseDAO):
             gmail_thread_id: Gmail thread ID
 
         Returns:
-            List of message dicts ordered by timestamp
+            List of Message models ordered by timestamp
         """
         async def query(conn):
             rows = await conn.fetch(
@@ -191,7 +192,7 @@ class MessagesDAO(BaseDAO):
                 user_id,
                 gmail_thread_id
             )
-            return [row_to_dict(row) for row in rows]
+            return [Message(**dict(row)) for row in rows]
 
         return await self._execute_query(query, "Failed to fetch thread messages")
 
@@ -199,7 +200,7 @@ class MessagesDAO(BaseDAO):
         self,
         user_id: str,
         contact_id: str
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Message]:
         """
         Get all messages exchanged with a specific contact.
 
@@ -208,7 +209,7 @@ class MessagesDAO(BaseDAO):
             contact_id: Contact UUID
 
         Returns:
-            List of message dicts ordered by timestamp
+            List of Message models ordered by timestamp
         """
         async def query(conn):
             rows = await conn.fetch(
@@ -220,7 +221,7 @@ class MessagesDAO(BaseDAO):
                 user_id,
                 contact_id
             )
-            return [row_to_dict(row) for row in rows]
+            return [Message(**dict(row)) for row in rows]
 
         return await self._execute_query(query, "Failed to fetch conversation")
 
@@ -228,7 +229,7 @@ class MessagesDAO(BaseDAO):
         self,
         message_id: str,
         data: Dict[str, Any]
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[Message]:
         """
         Update a message record.
 
@@ -237,7 +238,7 @@ class MessagesDAO(BaseDAO):
             data: Fields to update
 
         Returns:
-            Updated message dict or None if not found
+            Updated Message model or None if not found
         """
         async def query(conn):
             # Build dynamic UPDATE query
@@ -263,7 +264,7 @@ class MessagesDAO(BaseDAO):
                     "SELECT * FROM email_messages WHERE id = $1",
                     message_id
                 )
-                return row_to_dict(row) if row else None
+                return Message(**dict(row)) if row else None
 
             query_str = f"""
                 UPDATE email_messages
@@ -273,7 +274,7 @@ class MessagesDAO(BaseDAO):
             """
 
             row = await conn.fetchrow(query_str, *values)
-            return row_to_dict(row) if row else None
+            return Message(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to update message")
 
@@ -285,7 +286,7 @@ class MessagesDAO(BaseDAO):
         self,
         message_id: str,
         user_id: str
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[Message]:
         """Get message by ID, ensuring it belongs to user (security check)"""
         async def query(conn):
             row = await conn.fetchrow(
@@ -293,7 +294,7 @@ class MessagesDAO(BaseDAO):
                 message_id,
                 user_id
             )
-            return row_to_dict(row) if row else None
+            return Message(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to fetch message")
 
@@ -305,7 +306,7 @@ class MessagesDAO(BaseDAO):
         exclude_handled_received: bool = True,
         limit: int = 50,
         offset: int = 0
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Message]:
         """
         List messages for a user and company (for Messages tab).
 
@@ -318,7 +319,7 @@ class MessagesDAO(BaseDAO):
             offset: Pagination offset
 
         Returns:
-            List of message dicts ordered by updated_at
+            List of Message models ordered by updated_at
         """
         async def query(conn):
             # Build conditions
@@ -347,7 +348,7 @@ class MessagesDAO(BaseDAO):
                 """,
                 *params
             )
-            return [row_to_dict(row) for row in rows]
+            return [Message(**dict(row)) for row in rows]
 
         return await self._execute_query(query, "Failed to list messages")
 
@@ -356,7 +357,7 @@ class MessagesDAO(BaseDAO):
         user_id: str,
         company_id: str,
         contact_id: str
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[Message]:
         """
         Get existing draft for a specific contact (for upsert logic).
 
@@ -375,7 +376,7 @@ class MessagesDAO(BaseDAO):
                 """,
                 user_id, company_id, contact_id
             )
-            return row_to_dict(row) if row else None
+            return Message(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to fetch draft")
 
@@ -384,7 +385,7 @@ class MessagesDAO(BaseDAO):
         message_id: str,
         user_id: str,
         data: Dict[str, Any]
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[Message]:
         """
         Update a message (validates user ownership).
 
@@ -394,7 +395,7 @@ class MessagesDAO(BaseDAO):
             data: Fields to update
 
         Returns:
-            Updated message dict, or None if not found/not owned
+            Updated Message model, or None if not found/not owned
         """
         async def query(conn):
             update_fields = []
@@ -418,7 +419,7 @@ class MessagesDAO(BaseDAO):
                     "SELECT * FROM email_messages WHERE id = $1 AND user_id = $2",
                     message_id, user_id
                 )
-                return row_to_dict(row) if row else None
+                return Message(**dict(row)) if row else None
 
             query_str = f"""
                 UPDATE email_messages
@@ -428,7 +429,7 @@ class MessagesDAO(BaseDAO):
             """
 
             row = await conn.fetchrow(query_str, *values)
-            return row_to_dict(row) if row else None
+            return Message(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to update message")
 
@@ -462,7 +463,7 @@ class MessagesDAO(BaseDAO):
         user_id: str,
         gmail_message_id: Optional[str] = None,
         gmail_thread_id: Optional[str] = None
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[Message]:
         """
         Mark a message as sent with Gmail tracking info.
 
@@ -473,7 +474,7 @@ class MessagesDAO(BaseDAO):
             gmail_thread_id: Gmail thread ID from send response
 
         Returns:
-            Updated message dict, or None if not found/not owned
+            Updated Message model, or None if not found/not owned
         """
         async def query(conn):
             row = await conn.fetchrow(
@@ -489,7 +490,7 @@ class MessagesDAO(BaseDAO):
                 """,
                 message_id, user_id, gmail_message_id, gmail_thread_id
             )
-            return row_to_dict(row) if row else None
+            return Message(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to mark message as sent")
 
@@ -605,7 +606,7 @@ class MessagesDAO(BaseDAO):
         self,
         message_id: str,
         user_id: str
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[Message]:
         """
         Mark a received message as handled (user has replied).
 
@@ -614,7 +615,7 @@ class MessagesDAO(BaseDAO):
             user_id: User UUID (for ownership validation)
 
         Returns:
-            Updated message dict, or None if not found/not owned
+            Updated Message model, or None if not found/not owned
         """
         async def query(conn):
             row = await conn.fetchrow(
@@ -626,7 +627,7 @@ class MessagesDAO(BaseDAO):
                 """,
                 message_id, user_id
             )
-            return row_to_dict(row) if row else None
+            return Message(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to mark message as handled")
 

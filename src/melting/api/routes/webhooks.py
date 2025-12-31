@@ -149,10 +149,13 @@ async def handle_scraper_job_complete(
         f"company_id={payload.company_id}, status={payload.status}"
     )
 
-    from melting.core.company.company_manager import company_manager
+    from melting.core.scraper_webhook_handler import (
+        handle_career_scrape_failure,
+        handle_career_scrape_result,
+    )
 
     if payload.status == "completed":
-        await company_manager.process_career_scrape_result(
+        await handle_career_scrape_result(
             company_id=payload.company_id,
             jobs=payload.jobs,
             ats_type=payload.ats_type,
@@ -163,7 +166,7 @@ async def handle_scraper_job_complete(
             f"{len(payload.jobs or [])} jobs"
         )
     else:
-        await company_manager.handle_career_scrape_failure(
+        await handle_career_scrape_failure(
             company_id=payload.company_id,
             error=payload.error,
         )
@@ -205,11 +208,14 @@ async def handle_job_detail_complete(
         f"Received job detail webhook: job_id={payload.job_id}, status={payload.status}"
     )
 
-    from melting.core.company.company_manager import company_manager
+    from melting.core.scraper_webhook_handler import (
+        handle_job_detail_failure,
+        handle_job_detail_result,
+    )
 
     if payload.status == "failed":
         # Scraper failed to fetch content
-        await company_manager.handle_job_detail_failure(
+        await handle_job_detail_failure(
             job_id=payload.job_id,
             error=payload.error,
         )
@@ -217,7 +223,7 @@ async def handle_job_detail_complete(
 
     # Validate we have content
     if not payload.raw_content:
-        await company_manager.handle_job_detail_failure(
+        await handle_job_detail_failure(
             job_id=payload.job_id,
             error="Scraper returned empty content",
         )
@@ -226,7 +232,7 @@ async def handle_job_detail_complete(
 
     # Check content size
     if len(payload.raw_content) > MAX_JOB_CONTENT_SIZE:
-        await company_manager.handle_job_detail_failure(
+        await handle_job_detail_failure(
             job_id=payload.job_id,
             error=f"Content exceeds maximum size ({len(payload.raw_content):,} > {MAX_JOB_CONTENT_SIZE:,} bytes)",
         )
@@ -237,15 +243,15 @@ async def handle_job_detail_complete(
         return {"status": "success"}
 
     # Extract structured data and update job
-    # Note: user_id is looked up from jobs.enrichment_requested_by in the manager
+    # Note: user_id is looked up from jobs.enrichment_requested_by in the handler
     try:
-        await company_manager.process_job_detail_result(
+        await handle_job_detail_result(
             job_id=payload.job_id,
             raw_content=payload.raw_content,
             scraper_source=payload.scraper_source,
         )
     except Exception as e:
-        # Extraction failed - already marked as failed in manager
+        # Extraction failed - already marked as failed in handler
         app_logger.error(f"Job detail extraction failed for job {payload.job_id}: {e}")
 
     return {"status": "success"}
@@ -284,10 +290,13 @@ async def handle_site_crawl_complete(
         f"company_id={payload.company_id}, status={payload.status}"
     )
 
-    from melting.core.company.company_manager import company_manager
+    from melting.core.scraper_webhook_handler import (
+        handle_news_crawl_failure,
+        handle_news_crawl_result,
+    )
 
     if payload.status == "completed":
-        await company_manager.process_news_crawl_result(
+        await handle_news_crawl_result(
             company_id=payload.company_id,
             blog_url=payload.blog_url,
             articles=[article.model_dump() for article in payload.articles],
@@ -297,7 +306,7 @@ async def handle_site_crawl_complete(
             f"{len(payload.articles)} articles"
         )
     else:
-        await company_manager.handle_news_crawl_failure(
+        await handle_news_crawl_failure(
             company_id=payload.company_id,
             error=payload.error,
         )

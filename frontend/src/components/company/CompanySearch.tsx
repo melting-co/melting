@@ -27,7 +27,16 @@ export function CompanySearch({
     isApolloResults,
     clearSearch,
     removeFromResults,
+    searchWithApollo,
   } = useCompanySearch();
+
+  // Handle Enter key to trigger Apollo search
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && searchQuery.trim()) {
+      e.preventDefault();
+      searchWithApollo();
+    }
+  };
 
   // Handle selecting a company - remove from results and notify parent
   const handleSelect = (company: Company) => {
@@ -45,6 +54,7 @@ export function CompanySearch({
           placeholder="Search companies..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
+          onKeyDown={handleKeyDown}
           className="pl-10 pr-10"
         />
         {searchQuery && (

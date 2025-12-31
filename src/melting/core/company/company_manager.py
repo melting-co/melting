@@ -3,9 +3,13 @@ Company manager - hub for all per-company operations.
 
 Consolidates:
 - CRUD operations
-- Job discovery (job board scraping)
+- Job discovery (triggers scraping via scraper_client)
 - Contact discovery (Apollo search)
 - Company enrichment (Apollo enrichment)
+- Research reports (Claude web search)
+- News discovery (triggers crawling via scraper_client)
+
+Note: Webhook handlers for scraper callbacks are in core/scraper_webhook_handler.py
 """
 
 import asyncio
@@ -31,9 +35,13 @@ class CompanyManager:
 
     Responsibilities:
     - Company CRUD (create, read, update, search)
-    - Jobs at company (with discovery/scraping)
-    - Contacts at company (with Apollo discovery)
+    - Jobs at company (discovery triggers scraper microservice)
+    - Contacts at company (discovery + enrichment via Apollo)
     - Company intel (enrichment from Apollo)
+    - Research reports (via research_service)
+    - News discovery (triggers scraper microservice)
+
+    Note: Scraper webhook callbacks are handled by core/scraper_webhook_handler.py
     """
 
     # =========================================================================
@@ -41,19 +49,6 @@ class CompanyManager:
     # =========================================================================
 
     async def get(self, company_id: str) -> Dict[str, Any]:
-        """
-        Get company by ID.
-
-        Args:
-            company_id: Company UUID
-
-        Returns:
-            Company data dict
-
-        Raises:
-            ValidationException: If company_id is empty
-            ResourceNotFoundException: If company not found
-        """
         from melting.core.dao.companies_dao import companies_dao
 
         if not company_id or not company_id.strip():
@@ -67,13 +62,7 @@ class CompanyManager:
 
     async def get_by_domain(self, domain: str) -> Optional[Dict[str, Any]]:
         """
-        Get company by domain.
-
-        Args:
             domain: Company domain (e.g., 'stripe.com')
-
-        Returns:
-            Company data dict or None if not found
         """
         from melting.core.dao.companies_dao import companies_dao
 
@@ -86,74 +75,71 @@ class CompanyManager:
 
         return company.model_dump()
 
-    async def create(
-        self,
-        name: str,
-        website: Optional[str] = None,
-        career_page_url: Optional[str] = None,
-        **kwargs: Any,
-    ) -> Dict[str, Any]:
-        """
-        Create a new company with deduplication.
-
-        Args:
-            name: Company name
-            website: Company website
-            career_page_url: Career page URL
-            **kwargs: Additional fields (domain, description, industry, etc.)
-
-        Returns:
-            Created company data
-
-        Raises:
-            ValidationException: If name is empty or company already exists
-        """
+    async def create(self, domain: str) -> Dict[str, Any]:
+        """Get existing company by domain, or create with Apollo enrichment."""
+        from melting.connectors.apollo_client import apollo_client
         from melting.core.dao.companies_dao import companies_dao
 
-        if not name or not name.strip():
-            raise ValidationException("Company name is required")
+        if not domain or not domain.strip():
+            raise ValidationException("Company domain is required")
 
-        existing = await companies_dao.get_by_name(name)
+        domain = domain.strip().lower()
+
+        existing = await companies_dao.get_by_domain(domain)
         if existing:
-            raise ValidationException(f"Company with name '{name}' already exists")
+            return existing.model_dump()
 
-        data = {
-            "name": name.strip(),
-            "website": website,
-            "career_page_url": career_page_url,
-            **kwargs,
+        try:
+            apollo_data = await apollo_client.enrich_organization(domain=domain)
+            organization = apollo_data.get("organization")
+        except Exception as e:
+            raise ValidationException(f"Could not find company for domain: {domain}", e)
+
+        if not organization:
+            raise ValidationException(f"Could not find company for domain: {domain}")
+
+        data = self._map_apollo_to_company(domain, organization)
+        company = await companies_dao.create(data)
+        app_logger.info(f"Created company: {data['name']} (ID: {company.id})")
+
+        return company.model_dump()
+
+    def _map_apollo_to_company(self, domain: str, org: Dict[str, Any]) -> Dict[str, Any]:
+        """Map Apollo organization data to company fields."""
+        data: Dict[str, Any] = {
+            "domain": domain,
+            "name": org.get("name") or domain,
+            "apollo_organization_id": org.get("id"),
+            "enriched_at": datetime.now(timezone.utc),
         }
 
-        company = await companies_dao.create(data)
-        app_logger.info(f"Created company: {name} (ID: {company.id})")
+        if org.get("website_url"):
+            data["website"] = org["website_url"]
+        if org.get("industry"):
+            data["industry"] = org["industry"]
+        if org.get("short_description"):
+            data["description"] = org["short_description"]
+        if org.get("estimated_num_employees"):
+            data["company_size"] = str(org["estimated_num_employees"])
+        if org.get("logo_url"):
+            data["logo_url"] = org["logo_url"]
+        if org.get("estimated_annual_revenue"):
+            data["revenue"] = org["estimated_annual_revenue"]
+        if org.get("funding_stage"):
+            data["funding_stage"] = org["funding_stage"]
+        if org.get("total_funding"):
+            data["funding_total"] = org["total_funding"]
+        if org.get("phone"):
+            data["phone"] = org["phone"]
+        if org.get("technologies"):
+            data["technologies"] = org["technologies"]
 
-        return company.model_dump()
+        location_parts = [org.get("city"), org.get("state"), org.get("country")]
+        location_parts = [p for p in location_parts if p]
+        if location_parts:
+            data["location"] = ", ".join(location_parts)
 
-    async def update(self, company_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Update a company.
-
-        Args:
-            company_id: Company UUID
-            data: Fields to update
-
-        Returns:
-            Updated company data
-
-        Raises:
-            ValidationException: If company_id is empty
-            ResourceNotFoundException: If company not found
-        """
-        from melting.core.dao.companies_dao import companies_dao
-
-        if not company_id or not company_id.strip():
-            raise ValidationException("Company ID is required")
-
-        company = await companies_dao.update(company_id, data)
-        if not company:
-            raise ResourceNotFoundException("Company not found")
-
-        return company.model_dump()
+        return data
 
     async def search(
         self,
@@ -233,15 +219,6 @@ class CompanyManager:
         role_filter: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Find jobs at a company by triggering discovery.
-
-        Queues a scrape request to the microservice. Results arrive via webhook.
-
-        Args:
-            user_id: User UUID (None for background tasks)
-            company_id: Company UUID
-            role_filter: Optional title filter
-
         Returns:
             {
                 "jobs": Current jobs (new ones arrive via SSE),
@@ -250,30 +227,17 @@ class CompanyManager:
                 "message": Description
             }
         """
-        company = await self.get(company_id)
+        from melting.core.dao.companies_dao import companies_dao
 
-        # Check if scrape already in progress
-        if self._is_scrape_in_progress(company):
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        # Use model method for scrape status check
+        if company.is_scrape_in_progress(timeout_seconds=SCRAPE_IN_PROGRESS_TIMEOUT):
             return await self._wait_for_scrape(user_id, company_id, role_filter)
 
-        # Queue job discovery
-        return await self._discover_jobs(user_id, company_id, company, role_filter)
-
-    def _has_fresh_jobs(self, jobs: List[Dict[str, Any]]) -> bool:
-        """Check if any job has been scraped within JOBS_FRESHNESS_DAYS."""
-        for job in jobs:
-            scraped_at = job.get("scraped_at")
-            if scraped_at and not self._is_stale(scraped_at, days=JOBS_FRESHNESS_DAYS):
-                return True
-        return False
-
-    def _is_scrape_in_progress(self, company: Dict[str, Any]) -> bool:
-        """Check if a scrape is currently in progress for this company."""
-        scrape_started = company.get("scrape_started_at")
-        if not scrape_started:
-            return False
-        elapsed = (datetime.utcnow() - scrape_started).total_seconds()
-        return elapsed < SCRAPE_IN_PROGRESS_TIMEOUT
+        return await self._discover_jobs(user_id, company_id, company.model_dump(), role_filter)
 
     async def _wait_for_scrape(
         self,
@@ -456,19 +420,20 @@ class CompanyManager:
         Returns:
             Enriched company data
         """
+        from melting.core.dao.companies_dao import companies_dao
 
-        company = await self.get(company_id)
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
 
-        enriched_at = company.get("enriched_at")
-        is_stale = self._is_stale(enriched_at, days=30)
-
-        if not enriched_at or is_stale:
+        # Use model method for freshness check
+        if company.is_enrichment_stale(days=30):
             # Enrich from Apollo
-            enrichment = await self._enrich_company(company_id, company)
+            enrichment = await self._enrich_company(company_id, company.model_dump())
             if enrichment:
-                company = enrichment
+                return enrichment
 
-        return company
+        return company.model_dump()
 
     # =========================================================================
     # PRIVATE: Job Discovery
@@ -804,18 +769,6 @@ class CompanyManager:
     # PRIVATE: Helpers
     # =========================================================================
 
-    def _is_stale(
-        self, timestamp: Optional[datetime], days: int = 7
-    ) -> bool:
-        """Check if a timestamp is stale (older than N days)."""
-        if not timestamp:
-            return True
-        if isinstance(timestamp, str):
-            from dateutil import parser as date_parser
-
-            timestamp = date_parser.parse(timestamp)
-        return (datetime.now(timezone.utc).replace(tzinfo=None) - timestamp).days > days
-
     async def _with_user_contact_tracking(
         self, user_id: str, contacts: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
@@ -1054,91 +1007,6 @@ class CompanyManager:
         }
 
     # =========================================================================
-    # WEBHOOK HANDLERS (Called by scraper service callbacks)
-    # =========================================================================
-
-    async def process_career_scrape_result(
-        self,
-        company_id: str,
-        jobs: Optional[List[Dict[str, Any]]],
-        ats_type: Optional[str],
-        career_page_url: Optional[str],
-    ) -> None:
-        """
-        Called by webhook when career scrape completes successfully.
-
-        Updates company with ats_type, career_page_url/job_board_url and upserts jobs.
-        Also publishes SSE event to notify frontend.
-        """
-        from melting.api.routes.companies import publish_job_event
-        from melting.core.dao.companies_dao import companies_dao
-        from melting.core.dao.jobs_dao import jobs_dao
-
-        company_update: Dict[str, Any] = {
-            "job_scrape_status": "completed",
-            "scrape_job_id": None,
-            "scrape_started_at": None,  # Clear lock
-            "last_job_scrape_at": datetime.now(timezone.utc),
-        }
-        if ats_type:
-            company_update["ats_type"] = ats_type
-            # When ATS is detected, career_page_url is the job board URL
-            if career_page_url:
-                company_update["job_board_url"] = career_page_url
-        elif career_page_url:
-            # Custom career page (no ATS) - store as career_page_url only
-            company_update["career_page_url"] = career_page_url
-
-        await companies_dao.update(company_id, company_update)
-
-        if jobs:
-            jobs_with_company = [
-                {**job, "company_id": company_id, "scraper_source": ats_type or "company_site"}
-                for job in jobs
-            ]
-            await jobs_dao.bulk_upsert(jobs_with_company)
-
-            active_urls = [job["application_url"] for job in jobs if job.get("application_url")]
-            if active_urls:
-                await jobs_dao.deactivate_missing_jobs(company_id, active_urls)
-
-        app_logger.info(f"Processed career scrape for company {company_id}: {len(jobs or [])} jobs")
-
-        # Notify frontend via SSE
-        await publish_job_event(company_id, {
-            "status": "success",
-            "job_count": len(jobs or []),
-        })
-
-    async def handle_career_scrape_failure(
-        self,
-        company_id: str,
-        error: Optional[str],
-    ) -> None:
-        """
-        Called by webhook when career scrape fails.
-
-        Also publishes SSE event to notify frontend.
-        """
-        from melting.api.routes.companies import publish_job_event
-        from melting.core.dao.companies_dao import companies_dao
-
-        await companies_dao.update(company_id, {
-            "job_scrape_status": "failed",
-            "scrape_job_id": None,
-            "scrape_started_at": None,  # Clear lock
-            "job_scrape_error": error,
-        })
-        app_logger.warning(f"Career scrape failed for company {company_id}: {error}")
-
-        # Notify frontend via SSE
-        await publish_job_event(company_id, {
-            "status": "failed",
-            "error": error or "Scrape failed",
-        })
-
-
-    # =========================================================================
     # JOB ENRICHMENT (Job Detail Extraction)
     # =========================================================================
 
@@ -1226,121 +1094,6 @@ class CompanyManager:
             app_logger.error(f"Failed to queue job detail scrape for {job_id}: {e}")
             await jobs_dao.fail_enrichment(job_id, "Failed to queue scrape request")
             raise
-
-    async def process_job_detail_result(
-        self,
-        job_id: str,
-        raw_content: str,
-        scraper_source: Optional[str] = None,
-    ) -> None:
-        """
-        Called by webhook when job detail scrape completes successfully.
-
-        For known ATS sources (ashby, greenhouse, lever, yc, dover), extracts
-        structured data directly from the content. For playwright/custom pages,
-        uses LLM extraction.
-
-        Looks up user_id from jobs.enrichment_requested_by (stored when enrichment was queued).
-        Increments user's jobs_enriched count.
-        Publishes SSE event to notify frontend.
-
-        Args:
-            job_id: Job UUID
-            raw_content: Raw job page content from scraper
-            scraper_source: Source identifier (e.g., "ashby", "greenhouse", "playwright")
-        """
-        from melting.api.routes.companies import publish_job_enrich_event
-        from melting.core.dao.jobs_dao import jobs_dao
-        from melting.core.dao.users_dao import users_dao
-        from melting.core.job_extractor import extract_job_details
-
-        # Look up user_id from jobs table (stored when enrichment was queued)
-        user_id = await jobs_dao.get_enrichment_requested_by(job_id)
-        if not user_id:
-            app_logger.error(f"No enrichment_requested_by found for job {job_id}")
-            await jobs_dao.fail_enrichment(job_id, "No user_id found for enrichment request")
-            await publish_job_enrich_event(job_id, {
-                "status": "failed",
-                "error": "No user_id found for enrichment request",
-            })
-            return
-
-        try:
-            # Extract structured data (via LLM for playwright, direct parsing for known ATS)
-            app_logger.info(
-                f"Calling extract_job_details for job {job_id}, "
-                f"content length: {len(raw_content)}, source: {scraper_source}"
-            )
-            job_details = await extract_job_details(
-                raw_content=raw_content,
-                user_id=user_id,
-                scraper_source=scraper_source,
-            )
-            app_logger.info(f"extract_job_details completed for job {job_id}")
-
-            # Update job with extracted details
-            updated_job = await jobs_dao.complete_enrichment(
-                job_id=job_id,
-                job_details=job_details
-            )
-
-            # Increment user's enrichment count
-            await users_dao.increment_jobs_enriched(user_id)
-
-            app_logger.info(f"Job detail extraction complete for job {job_id}")
-
-            # Notify frontend via SSE
-            await publish_job_enrich_event(job_id, {
-                "status": "success",
-                "job": updated_job.model_dump() if updated_job else None,
-            })
-
-        except Exception as e:
-            # LLM extraction failed
-            app_logger.error(f"Job detail extraction failed for job {job_id}: {e}")
-            await jobs_dao.fail_enrichment(
-                job_id=job_id,
-                error="Failed to extract job details"
-            )
-
-            # Notify frontend via SSE
-            await publish_job_enrich_event(job_id, {
-                "status": "failed",
-                "error": "Failed to extract job details",
-            })
-            raise
-
-    async def handle_job_detail_failure(
-        self,
-        job_id: str,
-        error: Optional[str],
-    ) -> None:
-        """
-        Called by webhook when job detail scrape fails.
-
-        Updates job enrichment_status to failed.
-        Publishes SSE event to notify frontend.
-
-        Args:
-            job_id: Job UUID
-            error: Error message from scraper
-        """
-        from melting.api.routes.companies import publish_job_enrich_event
-        from melting.core.dao.jobs_dao import jobs_dao
-
-        error_msg = error or "Scraper failed to fetch job content"
-
-        await jobs_dao.fail_enrichment(
-            job_id=job_id,
-            error=error_msg
-        )
-        app_logger.warning(f"Job detail scrape failed for job {job_id}: {error}")
-
-        # Notify frontend via SSE
-        await publish_job_enrich_event(job_id, {
-            "status": "failed",
-            "error": error_msg,
-        })
 
     # =========================================================================
     # COMPANY RESEARCH (Claude Web Search)
@@ -1480,12 +1233,6 @@ class CompanyManager:
 
     async def get_news(self, company_id: str, limit: int = 10) -> Dict[str, Any]:
         """
-        Get cached news articles for a company.
-
-        Args:
-            company_id: Company UUID
-            limit: Maximum articles to return
-
         Returns:
             {
                 "articles": [...],
@@ -1522,11 +1269,6 @@ class CompanyManager:
 
     async def queue_news_discovery(self, company_id: str) -> Dict[str, Any]:
         """
-        Queue news/blog discovery for a company.
-
-        Args:
-            company_id: Company UUID
-
         Returns:
             {
                 "status": "queued" | "in_progress" | "no_domain" | "cooldown",
@@ -1539,7 +1281,6 @@ class CompanyManager:
 
         company = await self.get(company_id)
 
-        # Check if company has domain
         if not company.get("domain"):
             return {
                 "status": "no_domain",
@@ -1553,7 +1294,6 @@ class CompanyManager:
                 "message": "News discovery already in progress",
             }
 
-        # Check freshness - don't re-discover if recently completed (24 hour cooldown)
         if company.get("news_last_updated_at"):
             last_updated = company["news_last_updated_at"]
             if last_updated.tzinfo is None:
@@ -1569,13 +1309,11 @@ class CompanyManager:
         from melting.core.auth.user_context import get_current_user_id
         user_id = get_current_user_id()
 
-        # Mark as processing and store requesting user_id
         await companies_dao.update_news_status(
             company_id, status="processing", requested_by_user_id=user_id
         )
 
         try:
-            # Queue with scraper microservice
             app_logger.info(f"Queueing news discovery for {company['name']} (ID: {company_id})")
             queue_result = await scraper_client.queue_site_crawl(
                 company_id=company_id,
@@ -1595,149 +1333,6 @@ class CompanyManager:
                 company_id, status="failed", error=str(e)
             )
             raise
-
-    async def process_news_crawl_result(
-        self,
-        company_id: str,
-        blog_url: Optional[str],
-        articles: List[Dict[str, Any]],
-    ) -> None:
-        """
-        Called by webhook when news crawl completes successfully.
-
-        Summarizes articles with LLM and stores in DB.
-        Publishes SSE event to notify frontend.
-
-        Args:
-            company_id: Company UUID
-            blog_url: Discovered blog URL
-            articles: List of article dicts from scraper
-        """
-        from melting.core.dao.companies_dao import companies_dao
-
-        # Get the user who initiated the request for LLM billing
-        company = await self.get(company_id)
-        requesting_user_id = company.get("news_requested_by_user_id")
-
-        for article in articles:
-            # Try LLM summary, fallback to raw content preview
-            summary = await self._summarize_article(
-                article["title"],
-                article["content_preview"],
-                user_id=requesting_user_id,
-            )
-
-            await companies_dao.upsert_news_article(
-                company_id=company_id,
-                url=article["url"],
-                title=article["title"],
-                summary=summary,
-                summary_raw=article["content_preview"][:500] if article.get("content_preview") else None,
-                published_date=article.get("published_date"),
-            )
-
-        # Update company status
-        await companies_dao.update_news_status(
-            company_id=company_id,
-            status="completed",
-            blog_url=blog_url,
-        )
-
-        app_logger.info(f"Processed news crawl for company {company_id}: {len(articles)} articles")
-
-        # Publish SSE event
-        from melting.api.routes.companies import publish_news_event
-        await publish_news_event(company_id, {
-            "status": "completed",
-            "article_count": len(articles),
-        })
-
-    async def handle_news_crawl_failure(
-        self,
-        company_id: str,
-        error: Optional[str],
-    ) -> None:
-        """
-        Called by webhook when news crawl fails.
-
-        Updates status and publishes SSE event.
-
-        Args:
-            company_id: Company UUID
-            error: Error reason (e.g., 'no_blog_found', 'no_articles_found')
-        """
-        from melting.core.dao.companies_dao import companies_dao
-
-        # Update company status
-        await companies_dao.update_news_status(
-            company_id=company_id,
-            status="failed",
-            error=error,
-        )
-
-        # Record failure for admin tracking
-        company = await self.get(company_id)
-        if company.get("domain"):
-            await companies_dao.record_news_discovery_failure(
-                company_id=company_id,
-                domain=company["domain"],
-                error_reason=error or "unknown",
-            )
-
-        app_logger.warning(f"News crawl failed for company {company_id}: {error}")
-
-        # Publish SSE event
-        from melting.api.routes.companies import publish_news_event
-        await publish_news_event(company_id, {
-            "status": "failed",
-            "error": error or "News discovery failed",
-        })
-
-    async def _summarize_article(
-        self, title: str, content: str, user_id: Optional[str]
-    ) -> Optional[str]:
-        """
-        Generate 4-5 sentence summary using cheap LLM model.
-
-        Returns None if summarization fails (caller should use summary_raw fallback).
-
-        Args:
-            title: Article title
-            content: Article content preview
-            user_id: User ID for LLM billing/quota tracking
-
-        Returns:
-            Summary string or None if summarization fails
-        """
-        from melting.core.llm.llm_manager import LLMMessage, get_llm_manager
-
-        if not content or len(content.strip()) < 50:
-            return None
-
-        if not user_id:
-            app_logger.warning(f"No user_id for article summarization, skipping LLM: {title}")
-            return None
-
-        try:
-            llm_manager = get_llm_manager()
-            response = await llm_manager.chat(
-                user_id=user_id,
-                messages=[
-                    LLMMessage(
-                        role="user",
-                        content=f"""Summarize this article in 4-5 sentences for a job seeker researching this company:
-
-Title: {title}
-Content: {content[:2000]}""",
-                    )
-                ],
-                model="gpt-4o-mini",
-                context_label="NEWS_SUMMARY",
-            )
-            return response.message.content
-        except Exception as e:
-            app_logger.warning(f"LLM summarization failed for article '{title}': {e}")
-            return None
 
     # =========================================================================
     # ADMIN: NEWS DISCOVERY FAILURES

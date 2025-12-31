@@ -111,8 +111,8 @@ class TemplateRenderer:
                 variables["company.name"] = company.name
 
         # Render subject and body
-        subject = self._substitute_variables(template["subject_template"], variables)
-        body = self._substitute_variables(template["body_template"], variables)
+        subject = self._substitute_variables(template.subject_template, variables)
+        body = self._substitute_variables(template.body_template, variables)
 
         return {
             "subject": subject,

@@ -35,12 +35,12 @@ async def test_get_template_by_id(clean_database):
     template = await templates_dao.get_by_id("test_template")
 
     assert template is not None
-    assert template["id"] == "test_template"
-    assert template["name"] == "Test Template"
-    assert template["subject_template"] == "Test Subject: {{user.name}}"
-    assert template["body_template"] == "Hello {{contact.first_name}}, this is a test."
-    assert template["category"] == "test"
-    assert template["is_active"] is True
+    assert template.id == "test_template"
+    assert template.name == "Test Template"
+    assert template.subject_template == "Test Subject: {{user.name}}"
+    assert template.body_template == "Hello {{contact.first_name}}, this is a test."
+    assert template.category == "test"
+    assert template.is_active is True
 
 
 @pytest.mark.asyncio
@@ -107,7 +107,7 @@ async def test_get_all_templates(clean_database):
     assert len(templates) >= 2
 
     # Verify only active templates returned
-    template_ids = [t["id"] for t in templates]
+    template_ids = [t.id for t in templates]
     assert "template_1" in template_ids
     assert "template_2" in template_ids
     assert "template_3" not in template_ids  # Inactive
@@ -142,7 +142,7 @@ async def test_get_all_templates_by_category(clean_database):
 
     # All should be outreach category
     for template in outreach_templates:
-        assert template["category"] == "outreach"
+        assert template.category == "outreach"
 
 
 @pytest.mark.asyncio
@@ -192,16 +192,16 @@ async def test_create_template(clean_database, test_user):
     )
 
     assert template is not None
-    assert template["name"] == "My Custom Template"
-    assert template["subject_template"] == "Hello {{contact.first_name}}"
-    assert template["body_template"] == "This is my custom template body."
-    assert template["category"] == "outreach"
-    assert template["user_id"] == test_user
-    assert template["is_system"] is False
-    assert template["is_favorite"] is False
-    assert "id" in template
-    assert "created_at" in template
-    assert "updated_at" in template
+    assert template.name == "My Custom Template"
+    assert template.subject_template == "Hello {{contact.first_name}}"
+    assert template.body_template == "This is my custom template body."
+    assert template.category == "outreach"
+    assert template.user_id == test_user
+    assert template.is_system is False
+    assert template.is_favorite is False
+    assert template.id is not None
+    assert template.created_at is not None
+    assert template.updated_at is not None
 
 
 @pytest.mark.asyncio
@@ -226,14 +226,14 @@ async def test_get_user_templates(clean_database, test_user):
     templates = await templates_dao.get_user_templates(user_id=test_user)
 
     assert len(templates) >= 2
-    template_names = [t["name"] for t in templates]
+    template_names = [t.name for t in templates]
     assert "User Template 1" in template_names
     assert "User Template 2" in template_names
 
     # All should belong to user
     for t in templates:
-        assert t["user_id"] == test_user
-        assert t["is_system"] is False
+        assert t.user_id == test_user
+        assert t.is_system is False
 
 
 @pytest.mark.asyncio
@@ -260,7 +260,7 @@ async def test_get_user_templates_with_category_filter(clean_database, test_user
     )
 
     for t in outreach_templates:
-        assert t["category"] == "outreach"
+        assert t.category == "outreach"
 
 
 @pytest.mark.asyncio
@@ -289,7 +289,7 @@ async def test_get_user_templates_with_search(clean_database, test_user):
         search="Sales"
     )
     assert len(results) >= 1
-    assert any("Sales" in t["name"] for t in results)
+    assert any("Sales" in t.name for t in results)
 
     # Search by description
     results = await templates_dao.get_user_templates(
@@ -328,7 +328,7 @@ async def test_get_system_templates(clean_database, test_user):
     assert len(templates) >= 1
     # All should be system templates
     for t in templates:
-        assert t["is_system"] is True
+        assert t.is_system is True
 
 
 @pytest.mark.asyncio
@@ -387,16 +387,16 @@ async def test_update_template(clean_database, test_user):
     )
 
     updated = await templates_dao.update_template(
-        template_id=template["id"],
+        template_id=template.id,
         user_id=test_user,
         name="Updated Name",
         subject_template="Updated Subject"
     )
 
     assert updated is not None
-    assert updated["name"] == "Updated Name"
-    assert updated["subject_template"] == "Updated Subject"
-    assert updated["body_template"] == "Original Body"  # Unchanged
+    assert updated.name == "Updated Name"
+    assert updated.subject_template == "Updated Subject"
+    assert updated.body_template == "Original Body"  # Unchanged
 
 
 @pytest.mark.asyncio
@@ -415,7 +415,7 @@ async def test_update_template_wrong_user(clean_database, test_user):
     # Try to update with different user_id (must be valid UUID format)
     different_user_id = str(uuid.uuid4())
     updated = await templates_dao.update_template(
-        template_id=template["id"],
+        template_id=template.id,
         user_id=different_user_id,
         name="Hacked Name"
     )
@@ -435,11 +435,11 @@ async def test_delete_template(clean_database, test_user):
     )
 
     # Delete it
-    deleted = await templates_dao.delete_template(template["id"], test_user)
+    deleted = await templates_dao.delete_template(template.id, test_user)
     assert deleted is True
 
     # Should no longer be found
-    found = await templates_dao.get_by_id(template["id"])
+    found = await templates_dao.get_by_id(template.id)
     assert found is None
 
 
@@ -458,11 +458,11 @@ async def test_delete_template_wrong_user(clean_database, test_user):
 
     # Try to delete with different user_id (must be valid UUID format)
     different_user_id = str(uuid.uuid4())
-    deleted = await templates_dao.delete_template(template["id"], different_user_id)
+    deleted = await templates_dao.delete_template(template.id, different_user_id)
     assert deleted is False
 
     # Should still exist
-    found = await templates_dao.get_by_id(template["id"])
+    found = await templates_dao.get_by_id(template.id)
     assert found is not None
 
 
@@ -479,16 +479,16 @@ async def test_duplicate_template(clean_database, test_user):
     )
 
     duplicate = await templates_dao.duplicate_template(
-        template_id=original["id"],
+        template_id=original.id,
         user_id=test_user
     )
 
     assert duplicate is not None
-    assert duplicate["id"] != original["id"]
-    assert duplicate["name"] == "Original Template (Copy)"
-    assert duplicate["subject_template"] == original["subject_template"]
-    assert duplicate["body_template"] == original["body_template"]
-    assert duplicate["user_id"] == test_user
+    assert duplicate.id != original.id
+    assert duplicate.name == "Original Template (Copy)"
+    assert duplicate.subject_template == original.subject_template
+    assert duplicate.body_template == original.body_template
+    assert duplicate.user_id == test_user
 
 
 @pytest.mark.asyncio
@@ -503,13 +503,13 @@ async def test_duplicate_template_with_custom_name(clean_database, test_user):
     )
 
     duplicate = await templates_dao.duplicate_template(
-        template_id=original["id"],
+        template_id=original.id,
         user_id=test_user,
         new_name="My Custom Duplicate"
     )
 
     assert duplicate is not None
-    assert duplicate["name"] == "My Custom Duplicate"
+    assert duplicate.name == "My Custom Duplicate"
 
 
 @pytest.mark.asyncio
@@ -534,12 +534,12 @@ async def test_duplicate_template_name_collision(clean_database, test_user):
 
     # Duplicate should get "(Copy 2)"
     duplicate = await templates_dao.duplicate_template(
-        template_id=original["id"],
+        template_id=original.id,
         user_id=test_user
     )
 
     assert duplicate is not None
-    assert duplicate["name"] == "Template (Copy 2)"
+    assert duplicate.name == "Template (Copy 2)"
 
 
 @pytest.mark.asyncio
@@ -565,8 +565,8 @@ async def test_get_by_id_includes_is_system(clean_database, test_user):
         category="general"
     )
 
-    found = await templates_dao.get_by_id(user_template["id"])
-    assert found["is_system"] is False
+    found = await templates_dao.get_by_id(user_template.id)
+    assert found.is_system is False
 
     # System template
     from melting.core.infrastructure.database import acquire_connection, release_connection
@@ -590,4 +590,4 @@ async def test_get_by_id_includes_is_system(clean_database, test_user):
         await release_connection(managed_conn)
 
     found = await templates_dao.get_by_id("system_template_is_system_test")
-    assert found["is_system"] is True
+    assert found.is_system is True

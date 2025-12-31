@@ -138,39 +138,47 @@ class TestCompanyManagerCreate:
         """Test creating a new company"""
         manager = CompanyManager()
         mock_company = create_mock_company()
+        mock_apollo_response = {
+            "organization": {
+                "id": "apollo-123",
+                "name": "Acme Corp",
+                "website_url": "https://acme.com",
+                "industry": "Technology",
+            }
+        }
 
-        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-            mock_dao.get_by_name = AsyncMock(return_value=None)
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao, \
+             patch("melting.connectors.apollo_client.apollo_client") as mock_apollo:
+            mock_dao.get_by_domain = AsyncMock(return_value=None)
             mock_dao.create = AsyncMock(return_value=mock_company)
+            mock_apollo.enrich_organization = AsyncMock(return_value=mock_apollo_response)
 
-            result = await manager.create(
-                name="Acme Corp",
-                website="https://acme.com",
-                career_page_url="https://acme.com/careers",
-            )
+            result = await manager.create("acme.com")
 
             assert result["name"] == "Acme Corp"
+            mock_dao.get_by_domain.assert_called_once_with("acme.com")
+            mock_apollo.enrich_organization.assert_called_once_with(domain="acme.com")
             mock_dao.create.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_create_duplicate_name(self):
-        """Test creating company with duplicate name raises ValidationException"""
+    async def test_create_duplicate_domain(self):
+        """Test creating company with duplicate domain returns existing"""
         manager = CompanyManager()
         mock_company = create_mock_company()
 
         with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-            mock_dao.get_by_name = AsyncMock(return_value=mock_company)
+            mock_dao.get_by_domain = AsyncMock(return_value=mock_company)
 
-            with pytest.raises(ValidationException, match="already exists"):
-                await manager.create(name="Acme Corp")
+            result = await manager.create("acme.com")
+            assert result["name"] == "Acme Corp"
 
     @pytest.mark.asyncio
-    async def test_create_empty_name(self):
-        """Test creating with empty name raises ValidationException"""
+    async def test_create_empty_domain(self):
+        """Test creating with empty domain raises ValidationException"""
         manager = CompanyManager()
 
-        with pytest.raises(ValidationException, match="Company name is required"):
-            await manager.create(name="")
+        with pytest.raises(ValidationException, match="Company domain is required"):
+            await manager.create("")
 
 
 class TestCompanyManagerSearch:
@@ -211,19 +219,6 @@ class TestCompanyManagerSearch:
             assert result == []
 
 
-class TestCompanyManagerHelpers:
-    """Test helper methods"""
-
-    def test_is_stale_with_none(self):
-        """Test _is_stale returns True for None timestamp"""
-        manager = CompanyManager()
-        assert manager._is_stale(None) is True
-
-    def test_is_stale_fresh_timestamp(self):
-        """Test _is_stale returns False for fresh timestamp"""
-        manager = CompanyManager()
-        fresh = datetime.now()
-        assert manager._is_stale(fresh, days=7) is False
 
 
 class TestCompanyManagerContactEnrichment:

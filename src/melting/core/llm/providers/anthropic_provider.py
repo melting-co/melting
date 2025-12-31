@@ -14,7 +14,12 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Type, TypeVa
 import anthropic
 from pydantic import BaseModel
 
-from melting.core.exceptions import SystemOperationException, ValidationException
+from melting.core.exceptions import (
+    RateLimitException,
+    SystemOperationException,
+    ValidationException,
+)
+from melting.core.infrastructure.client_rate_limiter import InMemoryRateLimiter
 from melting.core.infrastructure.logging import app_logger
 from melting.core.llm.providers.base import LLMProvider
 
@@ -48,6 +53,12 @@ class AnthropicProvider(LLMProvider):
         self.default_model = default_model
         self.enable_web_search = enable_web_search
         self.max_web_searches = max_web_searches
+
+        # Global rate limiter for Anthropic API key (1000 RPM)
+        self._rate_limiter = InMemoryRateLimiter(
+            max_requests_per_window=1000,
+            window_seconds=60,
+        )
 
     @property
     def client(self) -> anthropic.AsyncAnthropic:
@@ -142,15 +153,31 @@ class AnthropicProvider(LLMProvider):
         if tool_choice:
             params["tool_choice"] = self._convert_tool_choice(tool_choice)
 
-        try:
-            response = await self.client.messages.create(**params)
-            return self._parse_response(response, model)
-
-        except anthropic.BadRequestError as e:
-            app_logger.error(f"Anthropic bad request: {e}")
-            raise SystemOperationException("Anthropic API request failed", e)
-        except anthropic.APIError as e:
-            raise SystemOperationException("Anthropic API call failed", e)
+        for attempt in range(3):
+            try:
+                await self._rate_limiter.acquire()
+                response = await self.client.messages.create(**params)
+                return self._parse_response(response, model)
+            except anthropic.RateLimitError as e:
+                if attempt == 2:
+                    retry_after = e.response.headers.get("retry-after")
+                    raise RateLimitException(
+                        "Anthropic rate limit exceeded",
+                        retry_after=int(retry_after) if retry_after else None,
+                    )
+                app_logger.warning(f"Anthropic rate limited, retrying ({attempt + 1}/3)")
+                await asyncio.sleep(2 ** attempt)
+            except anthropic.InternalServerError as e:
+                if attempt == 2:
+                    raise SystemOperationException("Anthropic server error", e)
+                app_logger.warning(f"Anthropic server error, retrying ({attempt + 1}/3)")
+                await asyncio.sleep(2 ** attempt)
+            except anthropic.AuthenticationError:
+                raise ValidationException("Anthropic API key invalid")
+            except anthropic.BadRequestError as e:
+                raise ValidationException(f"Anthropic bad request: {e.message}")
+            except anthropic.APIError as e:
+                raise SystemOperationException("Anthropic API error", e)
 
     async def structured_output(
         self,
@@ -197,34 +224,55 @@ class AnthropicProvider(LLMProvider):
         if temperature is not None:
             params["temperature"] = temperature
 
-        try:
-            response = await self.client.messages.create(**params)
+        for attempt in range(3):
+            try:
+                await self._rate_limiter.acquire()
+                response = await self.client.messages.create(**params)
 
-            # Extract tool input from response
-            tool_use_block = None
-            for block in response.content:
-                if block.type == "tool_use" and block.name == "extract_structured_data":
-                    tool_use_block = block
-                    break
+                # Extract tool input from response
+                tool_use_block = None
+                for block in response.content:
+                    if block.type == "tool_use" and block.name == "extract_structured_data":
+                        tool_use_block = block
+                        break
 
-            if not tool_use_block:
-                raise SystemOperationException(
-                    "Claude did not return structured data"
-                )
+                if not tool_use_block:
+                    raise SystemOperationException(
+                        "Claude did not return structured data"
+                    )
 
-            # Parse and validate with Pydantic
-            result = response_format.model_validate(tool_use_block.input)
+                # Parse and validate with Pydantic
+                result = response_format.model_validate(tool_use_block.input)
 
-            usage = {
-                "input_tokens": response.usage.input_tokens,
-                "output_tokens": response.usage.output_tokens,
-                "total_tokens": response.usage.input_tokens + response.usage.output_tokens,
-            }
+                usage = {
+                    "input_tokens": response.usage.input_tokens,
+                    "output_tokens": response.usage.output_tokens,
+                    "total_tokens": response.usage.input_tokens + response.usage.output_tokens,
+                }
 
-            return result, usage
-
-        except anthropic.APIError as e:
-            raise SystemOperationException("Anthropic structured output failed", e)
+                return result, usage
+            except anthropic.RateLimitError as e:
+                if attempt == 2:
+                    retry_after = e.response.headers.get("retry-after")
+                    raise RateLimitException(
+                        "Anthropic rate limit exceeded",
+                        retry_after=int(retry_after) if retry_after else None,
+                    )
+                app_logger.warning(f"Anthropic rate limited, retrying ({attempt + 1}/3)")
+                await asyncio.sleep(2 ** attempt)
+            except anthropic.InternalServerError as e:
+                if attempt == 2:
+                    raise SystemOperationException("Anthropic server error", e)
+                app_logger.warning(f"Anthropic server error, retrying ({attempt + 1}/3)")
+                await asyncio.sleep(2 ** attempt)
+            except anthropic.AuthenticationError:
+                raise ValidationException("Anthropic API key invalid")
+            except anthropic.BadRequestError as e:
+                raise ValidationException(f"Anthropic bad request: {e.message}")
+            except anthropic.APIError as e:
+                raise SystemOperationException("Anthropic API error", e)
+            except SystemOperationException:
+                raise
 
     def _convert_messages(
         self,

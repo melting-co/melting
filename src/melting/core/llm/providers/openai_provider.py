@@ -3,10 +3,17 @@ import os
 from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar, Union
 
 import httpx
+import openai
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 
-from melting.core.exceptions import SystemOperationException, ValidationException
+from melting.core.exceptions import (
+    RateLimitException,
+    SystemOperationException,
+    ValidationException,
+)
+from melting.core.infrastructure.client_rate_limiter import InMemoryRateLimiter
+from melting.core.infrastructure.logging import app_logger
 from melting.core.llm.llm_manager import LLMMessage, LLMResponse, calculate_cost_cents
 from melting.core.llm.providers.base import LLMProvider
 
@@ -24,6 +31,12 @@ class OpenAIProvider(LLMProvider):
         self._client: Optional[AsyncOpenAI] = None
         self._client_loop: Optional[asyncio.AbstractEventLoop] = None
         self.default_model = default_model
+
+        # Global rate limiter for OpenAI API key (Tier 1: 500 RPM)
+        self._rate_limiter = InMemoryRateLimiter(
+            max_requests_per_window=500,
+            window_seconds=60,
+        )
 
     @property
     def client(self) -> AsyncOpenAI:
@@ -75,11 +88,31 @@ class OpenAIProvider(LLMProvider):
         if max_tokens:
             params["max_tokens"] = max_tokens
 
-        try:
-            response = await self.client.chat.completions.create(**params)
-            return self._parse_response(response, model)
-        except Exception as e:
-            raise SystemOperationException("OpenAI chat completion failed", e)
+        for attempt in range(3):
+            try:
+                await self._rate_limiter.acquire()
+                response = await self.client.chat.completions.create(**params)
+                return self._parse_response(response, model)
+            except openai.RateLimitError as e:
+                if attempt == 2:
+                    retry_after = e.response.headers.get("retry-after")
+                    raise RateLimitException(
+                        "OpenAI rate limit exceeded",
+                        retry_after=int(retry_after) if retry_after else None,
+                    )
+                app_logger.warning(f"OpenAI rate limited, retrying ({attempt + 1}/3)")
+                await asyncio.sleep(2 ** attempt)
+            except openai.InternalServerError as e:
+                if attempt == 2:
+                    raise SystemOperationException("OpenAI server error", e)
+                app_logger.warning(f"OpenAI server error, retrying ({attempt + 1}/3)")
+                await asyncio.sleep(2 ** attempt)
+            except openai.AuthenticationError:
+                raise ValidationException("OpenAI API key invalid")
+            except openai.BadRequestError as e:
+                raise ValidationException(f"OpenAI bad request: {e.message}")
+            except openai.APIError as e:
+                raise SystemOperationException("OpenAI API error", e)
 
     async def structured_output(
         self,
@@ -100,24 +133,44 @@ class OpenAIProvider(LLMProvider):
         if temperature is not None:
             params["temperature"] = temperature
 
-        try:
-            response = await self.client.beta.chat.completions.parse(**params)
+        for attempt in range(3):
+            try:
+                await self._rate_limiter.acquire()
+                response = await self.client.beta.chat.completions.parse(**params)
 
-            if response.choices[0].message.refusal:
-                raise SystemOperationException(
-                    "OpenAI refused to generate structured output"
-                )
+                if response.choices[0].message.refusal:
+                    raise SystemOperationException(
+                        "OpenAI refused to generate structured output"
+                    )
 
-            usage = {
-                "input_tokens": response.usage.prompt_tokens,
-                "output_tokens": response.usage.completion_tokens,
-                "total_tokens": response.usage.total_tokens,
-            }
-            return response.choices[0].message.parsed, usage
-        except SystemOperationException:
-            raise
-        except Exception as e:
-            raise SystemOperationException("OpenAI structured output failed", e)
+                usage = {
+                    "input_tokens": response.usage.prompt_tokens,
+                    "output_tokens": response.usage.completion_tokens,
+                    "total_tokens": response.usage.total_tokens,
+                }
+                return response.choices[0].message.parsed, usage
+            except openai.RateLimitError as e:
+                if attempt == 2:
+                    retry_after = e.response.headers.get("retry-after")
+                    raise RateLimitException(
+                        "OpenAI rate limit exceeded",
+                        retry_after=int(retry_after) if retry_after else None,
+                    )
+                app_logger.warning(f"OpenAI rate limited, retrying ({attempt + 1}/3)")
+                await asyncio.sleep(2 ** attempt)
+            except openai.InternalServerError as e:
+                if attempt == 2:
+                    raise SystemOperationException("OpenAI server error", e)
+                app_logger.warning(f"OpenAI server error, retrying ({attempt + 1}/3)")
+                await asyncio.sleep(2 ** attempt)
+            except openai.AuthenticationError:
+                raise ValidationException("OpenAI API key invalid")
+            except openai.BadRequestError as e:
+                raise ValidationException(f"OpenAI bad request: {e.message}")
+            except openai.APIError as e:
+                raise SystemOperationException("OpenAI API error", e)
+            except SystemOperationException:
+                raise
 
     def _to_openai_message(self, msg: LLMMessage) -> Dict:
         """Convert internal message to OpenAI format."""

@@ -165,13 +165,13 @@ class TestQueueNewsDiscovery:
                         assert call_kwargs[1]["requested_by_user_id"] == "user-abc"
 
 
-class TestProcessNewsCrawlResult:
-    """Test process_news_crawl_result webhook handler."""
+class TestHandleNewsCrawlResult:
+    """Test handle_news_crawl_result webhook handler."""
 
     @pytest.mark.asyncio
     async def test_upserts_articles(self):
         """Webhook result upserts articles to database."""
-        manager = CompanyManager()
+        from melting.core.scraper_webhook_handler import handle_news_crawl_result
 
         articles = [
             {
@@ -188,79 +188,82 @@ class TestProcessNewsCrawlResult:
             },
         ]
 
-        mock_company = {"news_requested_by_user_id": "user-123"}
+        mock_company = MagicMock()
+        mock_company.news_requested_by_user_id = "user-123"
 
-        with patch.object(manager, "get", AsyncMock(return_value=mock_company)):
-            with patch.object(manager, "_summarize_article", AsyncMock(return_value="AI summary")):
-                with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-                    with patch("melting.api.routes.companies.publish_news_event", AsyncMock()):
-                        mock_dao.upsert_news_article = AsyncMock()
-                        mock_dao.update_news_status = AsyncMock()
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
+            with patch("melting.api.routes.companies.publish_news_event", AsyncMock()):
+                with patch("melting.core.scraper_webhook_handler._summarize_article", AsyncMock(return_value="AI summary")):
+                    mock_dao.get_by_id = AsyncMock(return_value=mock_company)
+                    mock_dao.upsert_news_article = AsyncMock()
+                    mock_dao.update_news_status = AsyncMock()
 
-                        await manager.process_news_crawl_result(
-                            company_id="company-123",
-                            blog_url="https://blog.test.com",
-                            articles=articles,
-                        )
+                    await handle_news_crawl_result(
+                        company_id="company-123",
+                        blog_url="https://blog.test.com",
+                        articles=articles,
+                    )
 
-                        assert mock_dao.upsert_news_article.call_count == 2
+                    assert mock_dao.upsert_news_article.call_count == 2
 
     @pytest.mark.asyncio
     async def test_updates_status_to_completed(self):
         """Webhook result updates company news status to completed."""
-        manager = CompanyManager()
+        from melting.core.scraper_webhook_handler import handle_news_crawl_result
 
-        mock_company = {"news_requested_by_user_id": "user-123"}
+        mock_company = MagicMock()
+        mock_company.news_requested_by_user_id = "user-123"
 
-        with patch.object(manager, "get", AsyncMock(return_value=mock_company)):
-            with patch.object(manager, "_summarize_article", AsyncMock(return_value=None)):
-                with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-                    with patch("melting.api.routes.companies.publish_news_event", AsyncMock()):
-                        mock_dao.upsert_news_article = AsyncMock()
-                        mock_dao.update_news_status = AsyncMock()
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
+            with patch("melting.api.routes.companies.publish_news_event", AsyncMock()):
+                with patch("melting.core.scraper_webhook_handler._summarize_article", AsyncMock(return_value=None)):
+                    mock_dao.get_by_id = AsyncMock(return_value=mock_company)
+                    mock_dao.upsert_news_article = AsyncMock()
+                    mock_dao.update_news_status = AsyncMock()
 
-                        await manager.process_news_crawl_result(
-                            company_id="company-123",
-                            blog_url="https://blog.test.com",
-                            articles=[{"url": "https://test.com/post", "title": "Test", "content_preview": "..."}],
-                        )
+                    await handle_news_crawl_result(
+                        company_id="company-123",
+                        blog_url="https://blog.test.com",
+                        articles=[{"url": "https://test.com/post", "title": "Test", "content_preview": "..."}],
+                    )
 
-                        mock_dao.update_news_status.assert_called_once_with(
-                            company_id="company-123",
-                            status="completed",
-                            blog_url="https://blog.test.com",
-                        )
+                    mock_dao.update_news_status.assert_called_once_with(
+                        company_id="company-123",
+                        status="completed",
+                        blog_url="https://blog.test.com",
+                    )
 
     @pytest.mark.asyncio
     async def test_publishes_sse_completed_event(self):
         """Webhook result publishes SSE event for frontend."""
-        manager = CompanyManager()
+        from melting.core.scraper_webhook_handler import handle_news_crawl_result
 
-        mock_company = {"news_requested_by_user_id": "user-123"}
+        mock_company = MagicMock()
+        mock_company.news_requested_by_user_id = "user-123"
 
-        with patch.object(manager, "get", AsyncMock(return_value=mock_company)):
-            with patch.object(manager, "_summarize_article", AsyncMock(return_value=None)):
-                with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-                    with patch("melting.api.routes.companies.publish_news_event", AsyncMock()) as mock_publish:
-                        mock_dao.upsert_news_article = AsyncMock()
-                        mock_dao.update_news_status = AsyncMock()
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
+            with patch("melting.api.routes.companies.publish_news_event", AsyncMock()) as mock_publish:
+                with patch("melting.core.scraper_webhook_handler._summarize_article", AsyncMock(return_value=None)):
+                    mock_dao.get_by_id = AsyncMock(return_value=mock_company)
+                    mock_dao.upsert_news_article = AsyncMock()
+                    mock_dao.update_news_status = AsyncMock()
 
-                        await manager.process_news_crawl_result(
-                            company_id="company-123",
-                            blog_url="https://blog.test.com",
-                            articles=[{"url": "https://test.com/post", "title": "Test", "content_preview": "..."}],
-                        )
+                    await handle_news_crawl_result(
+                        company_id="company-123",
+                        blog_url="https://blog.test.com",
+                        articles=[{"url": "https://test.com/post", "title": "Test", "content_preview": "..."}],
+                    )
 
-                        mock_publish.assert_called_once()
-                        call_args = mock_publish.call_args
-                        assert call_args[0][0] == "company-123"
-                        assert call_args[0][1]["status"] == "completed"
-                        assert call_args[0][1]["article_count"] == 1
+                    mock_publish.assert_called_once()
+                    call_args = mock_publish.call_args
+                    assert call_args[0][0] == "company-123"
+                    assert call_args[0][1]["status"] == "completed"
+                    assert call_args[0][1]["article_count"] == 1
 
     @pytest.mark.asyncio
     async def test_summarizes_articles_with_llm(self):
         """Articles are summarized using LLM."""
-        manager = CompanyManager()
+        from melting.core.scraper_webhook_handler import handle_news_crawl_result
 
         articles = [
             {
@@ -270,54 +273,56 @@ class TestProcessNewsCrawlResult:
             },
         ]
 
-        mock_company = {"news_requested_by_user_id": "user-123"}
+        mock_company = MagicMock()
+        mock_company.news_requested_by_user_id = "user-123"
 
-        with patch.object(manager, "get", AsyncMock(return_value=mock_company)):
-            with patch.object(manager, "_summarize_article", AsyncMock(return_value="AI generated summary")) as mock_summarize:
-                with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-                    with patch("melting.api.routes.companies.publish_news_event", AsyncMock()):
-                        mock_dao.upsert_news_article = AsyncMock()
-                        mock_dao.update_news_status = AsyncMock()
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
+            with patch("melting.api.routes.companies.publish_news_event", AsyncMock()):
+                with patch("melting.core.scraper_webhook_handler._summarize_article", AsyncMock(return_value="AI generated summary")) as mock_summarize:
+                    mock_dao.get_by_id = AsyncMock(return_value=mock_company)
+                    mock_dao.upsert_news_article = AsyncMock()
+                    mock_dao.update_news_status = AsyncMock()
 
-                        await manager.process_news_crawl_result(
-                            company_id="company-123",
-                            blog_url="https://blog.test.com",
-                            articles=articles,
-                        )
+                    await handle_news_crawl_result(
+                        company_id="company-123",
+                        blog_url="https://blog.test.com",
+                        articles=articles,
+                    )
 
-                        mock_summarize.assert_called_once_with(
-                            "Test Article",
-                            "This is a long enough content preview for summarization...",
-                            user_id="user-123",
-                        )
+                    mock_summarize.assert_called_once_with(
+                        "Test Article",
+                        "This is a long enough content preview for summarization...",
+                        user_id="user-123",
+                    )
 
-                        # Verify summary was passed to upsert
-                        upsert_call = mock_dao.upsert_news_article.call_args
-                        assert upsert_call[1]["summary"] == "AI generated summary"
+                    # Verify summary was passed to upsert
+                    upsert_call = mock_dao.upsert_news_article.call_args
+                    assert upsert_call[1]["summary"] == "AI generated summary"
 
     @pytest.mark.asyncio
     async def test_handles_empty_articles(self):
         """Handles empty articles list gracefully."""
-        manager = CompanyManager()
+        from melting.core.scraper_webhook_handler import handle_news_crawl_result
 
-        mock_company = {"news_requested_by_user_id": "user-123"}
+        mock_company = MagicMock()
+        mock_company.news_requested_by_user_id = "user-123"
 
-        with patch.object(manager, "get", AsyncMock(return_value=mock_company)):
-            with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-                with patch("melting.api.routes.companies.publish_news_event", AsyncMock()) as mock_publish:
-                    mock_dao.upsert_news_article = AsyncMock()
-                    mock_dao.update_news_status = AsyncMock()
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
+            with patch("melting.api.routes.companies.publish_news_event", AsyncMock()) as mock_publish:
+                mock_dao.get_by_id = AsyncMock(return_value=mock_company)
+                mock_dao.upsert_news_article = AsyncMock()
+                mock_dao.update_news_status = AsyncMock()
 
-                    await manager.process_news_crawl_result(
-                        company_id="company-123",
-                        blog_url="https://blog.test.com",
-                        articles=[],
-                    )
+                await handle_news_crawl_result(
+                    company_id="company-123",
+                    blog_url="https://blog.test.com",
+                    articles=[],
+                )
 
-                    mock_dao.upsert_news_article.assert_not_called()
-                    mock_dao.update_news_status.assert_called_once()
-                    # SSE event should show 0 articles
-                    assert mock_publish.call_args[0][1]["article_count"] == 0
+                mock_dao.upsert_news_article.assert_not_called()
+                mock_dao.update_news_status.assert_called_once()
+                # SSE event should show 0 articles
+                assert mock_publish.call_args[0][1]["article_count"] == 0
 
 
 class TestHandleNewsCrawlFailure:
@@ -326,70 +331,73 @@ class TestHandleNewsCrawlFailure:
     @pytest.mark.asyncio
     async def test_updates_status_to_failed(self):
         """Failed crawl updates company news status to failed."""
-        manager = CompanyManager()
+        from melting.core.scraper_webhook_handler import handle_news_crawl_failure
 
-        mock_company = {"domain": "testcompany.com"}
+        mock_company = MagicMock()
+        mock_company.domain = "testcompany.com"
 
-        with patch.object(manager, "get", AsyncMock(return_value=mock_company)):
-            with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-                with patch("melting.api.routes.companies.publish_news_event", AsyncMock()):
-                    mock_dao.update_news_status = AsyncMock()
-                    mock_dao.record_news_discovery_failure = AsyncMock()
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
+            with patch("melting.api.routes.companies.publish_news_event", AsyncMock()):
+                mock_dao.get_by_id = AsyncMock(return_value=mock_company)
+                mock_dao.update_news_status = AsyncMock()
+                mock_dao.record_news_discovery_failure = AsyncMock()
 
-                    await manager.handle_news_crawl_failure(
-                        company_id="company-123",
-                        error="No blog found",
-                    )
+                await handle_news_crawl_failure(
+                    company_id="company-123",
+                    error="No blog found",
+                )
 
-                    mock_dao.update_news_status.assert_called_once_with(
-                        company_id="company-123",
-                        status="failed",
-                        error="No blog found",
-                    )
+                mock_dao.update_news_status.assert_called_once_with(
+                    company_id="company-123",
+                    status="failed",
+                    error="No blog found",
+                )
 
     @pytest.mark.asyncio
     async def test_publishes_sse_failed_event(self):
         """Failed crawl publishes SSE failure event."""
-        manager = CompanyManager()
+        from melting.core.scraper_webhook_handler import handle_news_crawl_failure
 
-        mock_company = {"domain": "testcompany.com"}
+        mock_company = MagicMock()
+        mock_company.domain = "testcompany.com"
 
-        with patch.object(manager, "get", AsyncMock(return_value=mock_company)):
-            with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-                with patch("melting.api.routes.companies.publish_news_event", AsyncMock()) as mock_publish:
-                    mock_dao.update_news_status = AsyncMock()
-                    mock_dao.record_news_discovery_failure = AsyncMock()
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
+            with patch("melting.api.routes.companies.publish_news_event", AsyncMock()) as mock_publish:
+                mock_dao.get_by_id = AsyncMock(return_value=mock_company)
+                mock_dao.update_news_status = AsyncMock()
+                mock_dao.record_news_discovery_failure = AsyncMock()
 
-                    await manager.handle_news_crawl_failure(
-                        company_id="company-123",
-                        error="Connection timeout",
-                    )
+                await handle_news_crawl_failure(
+                    company_id="company-123",
+                    error="Connection timeout",
+                )
 
-                    mock_publish.assert_called_once()
-                    call_args = mock_publish.call_args
-                    assert call_args[0][0] == "company-123"
-                    assert call_args[0][1]["status"] == "failed"
-                    assert call_args[0][1]["error"] == "Connection timeout"
+                mock_publish.assert_called_once()
+                call_args = mock_publish.call_args
+                assert call_args[0][0] == "company-123"
+                assert call_args[0][1]["status"] == "failed"
+                assert call_args[0][1]["error"] == "Connection timeout"
 
     @pytest.mark.asyncio
     async def test_handles_none_error(self):
         """Handles None error message."""
-        manager = CompanyManager()
+        from melting.core.scraper_webhook_handler import handle_news_crawl_failure
 
-        mock_company = {"domain": "testcompany.com"}
+        mock_company = MagicMock()
+        mock_company.domain = "testcompany.com"
 
-        with patch.object(manager, "get", AsyncMock(return_value=mock_company)):
-            with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
-                with patch("melting.api.routes.companies.publish_news_event", AsyncMock()) as mock_publish:
-                    mock_dao.update_news_status = AsyncMock()
-                    mock_dao.record_news_discovery_failure = AsyncMock()
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
+            with patch("melting.api.routes.companies.publish_news_event", AsyncMock()) as mock_publish:
+                mock_dao.get_by_id = AsyncMock(return_value=mock_company)
+                mock_dao.update_news_status = AsyncMock()
+                mock_dao.record_news_discovery_failure = AsyncMock()
 
-                    await manager.handle_news_crawl_failure(
-                        company_id="company-123",
-                        error=None,
-                    )
+                await handle_news_crawl_failure(
+                    company_id="company-123",
+                    error=None,
+                )
 
-                    # Should still work with None error
-                    mock_dao.update_news_status.assert_called_once()
-                    # Error message defaults to "News discovery failed" when None
-                    assert mock_publish.call_args[0][1]["error"] == "News discovery failed"
+                # Should still work with None error
+                mock_dao.update_news_status.assert_called_once()
+                # Error message defaults to "News discovery failed" when None
+                assert mock_publish.call_args[0][1]["error"] == "News discovery failed"

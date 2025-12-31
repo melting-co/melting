@@ -389,7 +389,7 @@ class EmailService:
         if not message:
             raise ResourceNotFoundException("Message not found")
 
-        if message["status"] != "draft":
+        if message.status != "draft":
             raise ValidationException("Only draft messages can be edited")
 
         # Update the draft
@@ -432,7 +432,7 @@ class EmailService:
         if not message:
             raise ResourceNotFoundException("Message not found")
 
-        if message["status"] != "draft":
+        if message.status != "draft":
             raise ValidationException("Only draft messages can be deleted")
 
         deleted = await messages_dao.delete_message_with_user_check(

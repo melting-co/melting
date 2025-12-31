@@ -249,7 +249,6 @@ async def execute_agent_node(
     # This wrapper enables proper LangGraph streaming events (on_chat_model_stream)
     # while using LLMManager internally for quota, rate limiting, and tracking
     chat_model = MeltingChatModel(
-        model="gpt-4o",
         temperature=0.3,
         context_label=context_label,
     )
@@ -306,7 +305,6 @@ async def generate_welcome_message_sse(
                 LLMMessage(role="system", content=system_prompt),
                 LLMMessage(role="user", content="Generate the welcome message"),
             ],
-            model="gpt-4o",
             temperature=0.7,
             context_label=context_label,
         )

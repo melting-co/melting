@@ -18,6 +18,7 @@ class TemplateManager:
     - Create/read/update/delete operations
     - User preferences (favorites, hidden)
     - Category management
+    - Placeholder validation (delegates to template_renderer)
 
     Does NOT contain:
     - Template rendering (see template_renderer.py)
@@ -111,8 +112,8 @@ class TemplateManager:
 
         # Filter to favorites only if requested
         if favorites_only:
-            user_templates = [t for t in user_templates if t.get("is_favorite")]
-            system_templates = [t for t in system_templates if t.get("is_favorite")]
+            user_templates = [t for t in user_templates if t.is_favorite]
+            system_templates = [t for t in system_templates if t.is_favorite]
 
         return {
             "user_templates": user_templates,
@@ -236,13 +237,13 @@ class TemplateManager:
             raise ResourceNotFoundException("Template not found")
 
         # Check authorization
-        is_system = template["is_system"]
+        is_system = template.is_system
         if is_system:
             if not is_admin:
                 raise ValidationException("Only admins can edit system templates")
             effective_user_id = None  # Signal admin editing system template
         else:
-            if template.get("user_id") != user_id:
+            if template.user_id != user_id:
                 raise ResourceNotFoundException("Template not found")
             effective_user_id = user_id
 
@@ -302,7 +303,7 @@ class TemplateManager:
         if not template:
             raise ResourceNotFoundException("Template not found")
 
-        is_system = template["is_system"]
+        is_system = template.is_system
 
         if is_system:
             # Hide system template for this user
@@ -312,7 +313,7 @@ class TemplateManager:
             return {"action": "hidden", "template_id": template_id}
         else:
             # Check ownership
-            if template.get("user_id") != user_id:
+            if template.user_id != user_id:
                 raise ResourceNotFoundException("Template not found")
 
             # Delete user template
