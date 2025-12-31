@@ -168,20 +168,30 @@ class CompanyManager:
         # Search local DB first
         companies = await companies_dao.search(query, limit=limit)
 
-        if companies:
-            results = []
-            for c in companies:
-                company_dict = c.model_dump()
-                company_dict["source"] = "local"
-                results.append(company_dict)
-            app_logger.info(f"Local search '{query}' found {len(results)} results")
-            return results
+        results = []
+        local_domains = set()
 
-        # If requested and no local results, search Apollo
+        for c in companies:
+            company_dict = c.model_dump()
+            company_dict["source"] = "local"
+            results.append(company_dict)
+            if c.domain:
+                local_domains.add(c.domain.lower())
+
+        app_logger.info(f"Local search '{query}' found {len(results)} results")
+
+        # When user presses Enter (include_apollo=true), also search Apollo
         if include_apollo:
-            return await self._search_apollo(query, limit)
+            apollo_results = await self._search_apollo(query, limit)
+            # Add Apollo results that aren't already in local results (by domain)
+            for ar in apollo_results:
+                domain = ar.get("domain", "").lower()
+                if domain and domain not in local_domains:
+                    results.append(ar)
+                    local_domains.add(domain)
+            app_logger.info(f"Combined search '{query}' found {len(results)} total results")
 
-        return []
+        return results
 
     # =========================================================================
     # JOBS

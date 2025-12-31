@@ -26,7 +26,7 @@ cp .env.example .env  # Edit with your API keys
 src/melting/
 ├── core/                  # Business logic layer
 │   ├── auth/              # Authentication & sessions
-│   ├── company/           # CompanyManager - company CRUD, enrichment, search, contact discovery, research reports
+│   ├── company/           # CompanyManager - company CRUD, enrichment, search, contact discovery, research, news
 │   ├── pipeline_manager.py # PipelineManager - company/job/contact tracking, pipeline status
 │   ├── matching/          # MatchingManager - job-candidate matching and scoring
 │   ├── sourcing/          # SourcingManager - company discovery from external sources
@@ -47,12 +47,12 @@ src/melting/
 └── tasks/                 # Scheduled background tasks (scheduler.py)
 
 services/                  # Standalone microservices (run on GCE VMs)
-└── scraper/               # Job discovery service (smart routing: API or Playwright)
+└── scraper/               # Job & news discovery service (smart routing: API or Playwright)
     ├── main.py            # FastAPI application
     ├── api/routes/        # Health, queue, and scraping endpoints
     ├── connectors/        # ATS API clients (Greenhouse, Lever, Ashby, Dover, YC)
     ├── core/              # Job queue, browser pool, smart routing
-    └── scrapers/          # Career page (Playwright + LLM) & startups.gallery
+    └── scrapers/          # Career page, startups.gallery, site_crawl (blog/news discovery)
 ```
 
 ### Key API Modules
@@ -61,7 +61,7 @@ services/                  # Standalone microservices (run on GCE VMs)
 |--------|-----------|---------|
 | `auth` | `/api/auth/*` | Login, logout, password reset, session management |
 | `applications` | `/api/applications/*` | User onboarding, application submission, admin review |
-| `companies` | `/api/companies/*` | Company search, tracking, enrichment, discovery pipeline, research reports |
+| `companies` | `/api/companies/*` | Company search, tracking, enrichment, discovery pipeline, research, news |
 | `jobs` | `/api/jobs/*` | Job tracking and management |
 | `contacts` | `/api/contacts/*` | Contact discovery and enrichment |
 | `pipeline` | `/api/pipeline/*` | Dashboard stats (companies, jobs, contacts, messages by status) |
@@ -72,7 +72,7 @@ services/                  # Standalone microservices (run on GCE VMs)
 | `agents` | `/api/agents/*` | AI company expert agent, conversations |
 | `gmail` | `/api/gmail/*` | Gmail OAuth and operations |
 | `users` | `/api/users/*` | User settings, resume, usage stats |
-| `admin` | `/api/admin/*` | Platform admin, user management, usage stats |
+| `admin` | `/api/admin/*` | Platform admin, user management, usage stats, news discovery failures |
 | `webhooks` | `/api/webhooks/*` | Microservice webhooks (scraper callbacks) |
 
 ## Documentation
