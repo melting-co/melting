@@ -10,12 +10,10 @@ from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.company import company_manager
-from melting.core.exceptions import AuthorizationException
 from melting.core.infrastructure.logging import app_logger
 from melting.core.infrastructure.sse import SSEChannel
 from melting.core.outreach import outreach_manager
 from melting.core.pipeline_manager import pipeline_manager
-from melting.tasks import company_sourcing
 
 # Multiple routers for different prefixes
 companies_router = APIRouter(prefix="/api/companies", tags=["companies"])
@@ -168,29 +166,6 @@ async def get_tracked_companies(
         "status": "success",
         "data": result["companies"]
     }
-
-
-@handle_exceptions()
-@companies_router.post("/discovery/run")
-async def run_discovery_pipeline(
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Manually trigger the full company discovery pipeline (admin only)."""
-    if not current_user.is_admin:
-        raise AuthorizationException("Admin access required")
-
-    app_logger.info(f"Admin {current_user.user_id} manually triggered discovery pipeline")
-
-    async def run_pipeline():
-        try:
-            await company_sourcing.run_daily_sourcing()
-            app_logger.info("Discovery pipeline completed successfully")
-        except Exception as e:
-            app_logger.error(f"Discovery pipeline failed: {e}", exc_info=True)
-
-    asyncio.create_task(run_pipeline())
-
-    return {"status": "success", "message": "Pipeline started in background"}
 
 
 # ============================================

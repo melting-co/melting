@@ -36,8 +36,6 @@ export const API_ENDPOINTS = {
     NEWS: (id: string) => `/api/companies/${id}/news`,
     DISCOVER_NEWS: (id: string) => `/api/companies/${id}/news/discover`,
     NEWS_EVENTS: (id: string) => `/api/companies/${id}/news/events`,
-    // Discovery pipeline (admin trigger)
-    DISCOVERY_RUN: '/api/companies/discovery/run',
   },
   REPORTS: {
     DISCOVERY: (limit: number) => `/api/reports/discovery?limit=${limit}`,
