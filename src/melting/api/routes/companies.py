@@ -10,7 +10,6 @@ from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.company import company_manager
-from melting.core.exceptions import AuthorizationException
 from melting.core.infrastructure.logging import app_logger
 from melting.core.infrastructure.sse import SSEChannel
 from melting.core.outreach import outreach_manager
