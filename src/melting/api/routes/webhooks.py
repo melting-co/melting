@@ -11,7 +11,7 @@ import json
 import os
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException
 from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
@@ -262,32 +262,40 @@ class GalleryResultPayload(BaseModel):
     items: List[dict]
 
 
+async def _process_gallery_results(items: List[dict]) -> None:
+    """Background task to process gallery scrape results."""
+    from melting.core.sourcing import sourcing_manager
+
+    try:
+        result = await sourcing_manager.process_discovered_companies(items)
+        app_logger.info(
+            f"Processed gallery results: {result['companies_processed']} companies, "
+            f"{result['jobs_discovered']} jobs"
+        )
+    except Exception as e:
+        app_logger.error(f"Failed to process gallery results: {e}")
+
+
 @router.post("/scraper/gallery-results")
 @handle_exceptions()
 async def handle_gallery_results(
     payload: GalleryResultPayload,
+    background_tasks: BackgroundTasks,
     authorization: str = Header(...),
 ):
     """
     Receive gallery scrape results from local scraper.
 
     Used when running scraper locally as workaround for GCE bot detection.
-    Processes companies through SourcingManager.
+    Queues companies for background processing through SourcingManager.
     """
     _verify_webhook_secret(authorization)
 
-    app_logger.info(f"Received gallery results: {len(payload.items)} items")
+    app_logger.info(f"Received gallery results: {len(payload.items)} items, queuing for processing")
 
-    from melting.core.sourcing import sourcing_manager
+    background_tasks.add_task(_process_gallery_results, payload.items)
 
-    result = await sourcing_manager.process_discovered_companies(payload.items)
-
-    app_logger.info(
-        f"Processed gallery results: {result['companies_processed']} companies, "
-        f"{result['jobs_discovered']} jobs"
-    )
-
-    return {"status": "success", "data": result}
+    return {"status": "success", "message": f"Queued {len(payload.items)} items for processing"}
 
 
 @router.post("/scraper/site-crawl-complete")

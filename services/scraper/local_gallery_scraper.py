@@ -8,7 +8,13 @@ to the production webhook endpoint.
 
 Usage:
     cd services/scraper
-    python local_gallery_scraper.py
+    python local_gallery_scraper.py [days]
+
+    days: Number of days to look back (default: 7)
+
+Examples:
+    python local_gallery_scraper.py        # Last 7 days
+    python local_gallery_scraper.py 14     # Last 14 days
 
 Environment variables:
     PRODUCTION_URL: Your Cloud Run URL (e.g., https://melting-xxx.run.app)
@@ -17,9 +23,10 @@ Environment variables:
 To schedule with cron (macOS):
     crontab -e
     # Run daily at 6 AM:
-    0 6 * * * cd /path/to/melting/services/scraper && /path/to/venv/bin/python local_gallery_scraper.py >> /tmp/gallery_scraper.log 2>&1
+    0 6 * * * cd /path/to/melting/services/scraper && /path/to/venv/bin/python local_gallery_scraper.py 7 >> /tmp/gallery_scraper.log 2>&1
 """
 
+import argparse
 import asyncio
 import os
 import sys
@@ -41,13 +48,12 @@ PRODUCTION_URL = os.environ["PRODUCTION_URL"]
 WEBHOOK_SECRET = os.environ["SCRAPER_WEBHOOK_SECRET"]
 
 
-async def main():
+async def main(days: int):
     print(f"[{datetime.now()}] Starting local gallery scraper")
     print("=" * 60)
 
-    # Use cutoff from 10 days ago to catch any missed items
-    cutoff = datetime.now(timezone.utc) - timedelta(days=10)
-    print(f"Cutoff time: {cutoff}")
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    print(f"Cutoff: {days} days ago ({cutoff.date()})")
 
     # Run scraper locally
     scraper = StartupsGalleryScraper()
@@ -84,4 +90,8 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description="Run gallery scraper locally")
+    parser.add_argument("days", nargs="?", type=int, default=7, help="Days to look back (default: 7)")
+    args = parser.parse_args()
+
+    asyncio.run(main(args.days))
