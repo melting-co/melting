@@ -139,13 +139,24 @@ The platform implements two types of rate limiting:
 
 Automated company discovery and outreach monitoring with three scheduled tasks:
 
-### Morning: Company Sourcing (6:00 AM)
-1. **Scrape** - Calls scraper microservice to scrape startups.gallery for companies with recent funding or hiring activity
-2. **Deduplicate** - Matches by domain, prevents duplicates
-3. **Enrich** - Enriches via Apollo, discovers job board URLs (Greenhouse/Lever/Ashby)
+### Morning: Company Sourcing (Run Locally)
+
+**Note:** Due to bot detection on startups.gallery, this must be run locally using your residential IP. See `services/README.md` for details.
+
+```bash
+cd services/scraper
+python local_gallery_scraper.py 7  # Scrape last 7 days, post to production
+```
+
+**Flow:**
+1. **Scrape** - Runs locally, scrapes startups.gallery for companies with recent funding or hiring activity
+2. **Post** - Sends results to production webhook (`/api/webhooks/scraper/gallery-results`)
+3. **Process** - Main app enriches via Apollo, discovers job board URLs, scrapes career pages
 4. **Report** - Generates daily reports viewable in the Intelligence page
 
-**Implementation**: `core/sourcing/sourcing_manager.py` → `connectors/scraper_client.py` → scraper microservice → scheduled via `tasks/scheduler.py`
+**Automating:** Set up a local cron job (see `services/README.md` for crontab example).
+
+**Implementation**: `services/scraper/local_gallery_scraper.py` → webhook → `core/sourcing/sourcing_manager.py`
 
 ### Morning: Inbox Monitoring (7:00 AM)
 Scans Gmail inboxes for contact responses and produces daily outreach reports:

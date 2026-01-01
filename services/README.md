@@ -27,7 +27,7 @@ A smart job discovery service with API-first routing. Uses ATS APIs (Greenhouse,
 | `/health/status` | GET | System status with browser/queue stats (public) |
 | `/health/browser` | GET | Deep health check - launches browser (public) |
 | `/test-browser` | POST | Test browser launch and navigation |
-| `/scrape/gallery` | POST | Scrape startups.gallery for new companies |
+| `/scrape/gallery` | POST | Scrape startups.gallery for new companies (local only - see below) |
 | `/queue/career` | POST | Queue a career scrape job (async, returns job_id) |
 | `/queue/stats` | GET | Get job queue statistics |
 | `/queue/job/{job_id}` | GET | Get status of a specific job |
@@ -143,6 +143,51 @@ SCRAPER_AUTH_TOKEN=dev-token \
 OPENAI_API_KEY=sk-... \
 uvicorn main:app --reload --port 8001
 ```
+
+#### Startups.Gallery Scraper (Local Workaround)
+
+**Problem:** The startups.gallery scraper works locally but fails on GCE due to bot detection. The jobs page never loads - JavaScript executes but dynamic content doesn't render.
+
+**Solution:** Run the scraper locally using your residential IP, then post results to the production webhook.
+
+**Setup:**
+```bash
+cd services/scraper
+cp .env.example .env
+
+# Add these to .env:
+PRODUCTION_URL=https://melting-v5jduzv3sa-uc.a.run.app
+SCRAPER_WEBHOOK_SECRET=<same secret as production>
+```
+
+**Usage:**
+```bash
+cd services/scraper
+source venv/bin/activate
+
+# Scrape last 7 days (default)
+python local_gallery_scraper.py
+
+# Scrape last 14 days
+python local_gallery_scraper.py 14
+```
+
+**What it does:**
+1. Runs the startups.gallery scraper locally (uses your residential IP)
+2. Extracts companies from funding news + job postings
+3. Posts results to `POST /api/webhooks/scraper/gallery-results`
+4. Main app processes items in the background (enrichment, job scraping)
+5. Results appear in the Intelligence page
+
+**Automating with cron (macOS):**
+```bash
+crontab -e
+
+# Run daily at 6 AM:
+0 6 * * * cd /path/to/melting/services/scraper && /path/to/venv/bin/python local_gallery_scraper.py 7 >> /tmp/gallery_scraper.log 2>&1
+```
+
+**Note:** The scheduled job for startups.gallery was removed from production (`tasks/scheduler.py`) since it must run locally. Other scheduled jobs (career scraping, inbox monitoring) still run on Cloud Run.
 
 ---
 
