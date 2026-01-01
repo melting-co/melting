@@ -233,19 +233,19 @@ class StartupsGalleryScraper:
         cutoff_time: datetime
     ) -> List[Dict[str, Any]]:
         """Scrape jobs page to find companies with new job postings."""
-        await page.goto("https://startups.gallery/jobs", wait_until='networkidle')
-        logger.debug(f"[{SCRAPER_NAME}] Loaded jobs page, waiting for JS rendering...")
+        await page.goto("https://startups.gallery/jobs", wait_until='domcontentloaded')
+        logger.info(f"[{SCRAPER_NAME}] Loaded jobs page, waiting for job listings...")
 
+        # Wait for job listings to render - links to ATS platforms
+        # Note: greenhouse has both job-boards.greenhouse.io and boards.greenhouse.io
+        job_selector = 'a[href*="ashbyhq.com"], a[href*="greenhouse.io"], a[href*="lever.co"], a[href*="dover.com"], a[href*="workable.com"], a[href*="breezy.hr"], a[href*="recruitee.com"]'
         try:
-            await page.wait_for_selector('h2', timeout=30000)
-            # Additional wait to ensure all job content is fully rendered
+            await page.wait_for_selector(job_selector, timeout=30000)
+            # Extra wait for content to fully render
             await asyncio.sleep(2)
-            logger.debug(f"[{SCRAPER_NAME}] Jobs page content rendered")
+            logger.info(f"[{SCRAPER_NAME}] Jobs page content rendered")
         except PlaywrightTimeoutError:
-            logger.warning(f"[{SCRAPER_NAME}] No jobs found on page (timeout waiting for h2 after 30s)")
-            return []
-        except Exception as e:
-            logger.error(f"[{SCRAPER_NAME}] Failed to load jobs page: {e}", exc_info=True)
+            logger.warning(f"[{SCRAPER_NAME}] Jobs page timed out waiting for job listings")
             return []
 
         # Load more jobs

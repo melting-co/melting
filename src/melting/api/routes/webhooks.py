@@ -257,6 +257,39 @@ async def handle_job_detail_complete(
     return {"status": "success"}
 
 
+class GalleryResultPayload(BaseModel):
+    """Payload for gallery scrape results from local scraper."""
+    items: List[dict]
+
+
+@router.post("/scraper/gallery-results")
+@handle_exceptions()
+async def handle_gallery_results(
+    payload: GalleryResultPayload,
+    authorization: str = Header(...),
+):
+    """
+    Receive gallery scrape results from local scraper.
+
+    Used when running scraper locally as workaround for GCE bot detection.
+    Processes companies through SourcingManager.
+    """
+    _verify_webhook_secret(authorization)
+
+    app_logger.info(f"Received gallery results: {len(payload.items)} items")
+
+    from melting.core.sourcing import sourcing_manager
+
+    result = await sourcing_manager.process_discovered_companies(payload.items)
+
+    app_logger.info(
+        f"Processed gallery results: {result['companies_processed']} companies, "
+        f"{result['jobs_discovered']} jobs"
+    )
+
+    return {"status": "success", "data": result}
+
+
 @router.post("/scraper/site-crawl-complete")
 @handle_exceptions()
 async def handle_site_crawl_complete(
