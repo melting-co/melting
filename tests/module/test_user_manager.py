@@ -605,7 +605,7 @@ class TestUserManagerGenerateProfile:
         )
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao, \
-             patch('melting.core.llm.llm_manager') as mock_llm, \
+             patch('melting.core.llm.get_llm_manager') as mock_get_llm, \
              patch('aiofiles.open', create=True) as mock_aiofiles:
 
             # Mock file read
@@ -616,7 +616,9 @@ class TestUserManagerGenerateProfile:
             mock_aiofiles.return_value = mock_file
 
             # Mock LLM
+            mock_llm = MagicMock()
             mock_llm.structured = AsyncMock(return_value=mock_profile)
+            mock_get_llm.return_value = mock_llm
             mock_dao.update_profile = AsyncMock()
 
             result = await manager.generate_profile(
@@ -1103,42 +1105,6 @@ class TestUserManagerSummaryMethods:
                     user_id="user-123",
                     summary="New summary",
                 )
-
-    @pytest.mark.asyncio
-    async def test_regenerate_summary_success(self):
-        """Test regenerating summary via LLM"""
-        manager = UserManager()
-
-        mock_llm_response = MagicMock()
-        mock_llm_response.content = "Regenerated compelling summary."
-
-        with patch('melting.core.users.user_manager.users_dao') as mock_dao, \
-             patch('melting.core.llm.llm_manager') as mock_llm:
-
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
-            mock_dao.update_profile = AsyncMock()
-            mock_llm.complete = AsyncMock(return_value=mock_llm_response)
-
-            result = await manager.regenerate_summary(
-                user_id="user-123",
-                focus_areas=["AI experience", "leadership"],
-            )
-
-            assert result == "Regenerated compelling summary."
-            mock_llm.complete.assert_called_once()
-            mock_dao.update_profile.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_regenerate_summary_no_profile(self):
-        """Test regenerate_summary fails when no profile exists"""
-        manager = UserManager()
-
-        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=None)
-
-            with pytest.raises(ValidationException, match="No profile exists"):
-                await manager.regenerate_summary(user_id="user-123")
-
 
 class TestUserManagerRequireProfile:
     """Test _require_profile helper"""

@@ -428,6 +428,7 @@ from melting.api.routes import (
     gmail,
     outreach,
     pipeline,
+    profile_agent,
     reports,
     users,
     webhooks,
@@ -452,6 +453,7 @@ app.include_router(outreach.outreach_router)  # /api/outreach/*
 app.include_router(users.router)  # /api/users/* (user settings, resume, usage)
 app.include_router(gmail.router)  # Prefix already in router definition
 app.include_router(company_expert.router)  # Prefix already in router definition
+app.include_router(profile_agent.router)  # Prefix already in router definition
 app.include_router(webhooks.router)  # /api/webhooks/* (microservice callbacks)
 app.include_router(frontend.router)  # Serve frontend index.html at /
 

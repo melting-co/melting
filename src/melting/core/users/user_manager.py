@@ -7,7 +7,7 @@ Handles resume upload, preferences updates, activity tracking, and profile manag
 import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import aiofiles
 
@@ -415,7 +415,7 @@ class UserManager:
         if not resume_text or len(resume_text.strip()) < 100:
             raise ValidationException("Resume text is required and must be at least 100 characters")
 
-        from melting.core.llm import llm_manager
+        from melting.core.llm import get_llm_manager
 
         # Load prompt template from file
         prompt_template = await self._load_profile_prompt()
@@ -431,11 +431,14 @@ class UserManager:
         )
 
         try:
-            profile_data = await llm_manager.structured(
-                messages=[{"role": "user", "content": prompt}],
-                response_schema=UserProfile,
-                context_label="PROFILE_GENERATION",
+            from melting.core.llm import LLMMessage
+
+            llm = get_llm_manager()
+            profile_data = await llm.structured(
                 user_id=user_id,
+                messages=[LLMMessage(role="user", content=prompt)],
+                response_format=UserProfile,
+                context_label="PROFILE_GENERATION",
             )
 
             # Add metadata
@@ -518,7 +521,7 @@ class UserManager:
             ValidationException: If no profile exists or skill already exists
         """
         profile_data = await self._require_profile(user_id)
-        skills = profile_data.get("skills", [])
+        skills = profile_data["skills"]
 
         # Check if skill already exists
         for existing in skills:
@@ -560,7 +563,7 @@ class UserManager:
             ValidationException: If no profile exists or skill not found
         """
         profile_data = await self._require_profile(user_id)
-        skills = profile_data.get("skills", [])
+        skills = profile_data["skills"]
 
         for skill in skills:
             if skill["name"].lower() == name.lower():
@@ -583,7 +586,7 @@ class UserManager:
             ValidationException: If no profile exists or skill not found
         """
         profile_data = await self._require_profile(user_id)
-        skills = profile_data.get("skills", [])
+        skills = profile_data["skills"]
         original_count = len(skills)
 
         skills = [s for s in skills if s["name"].lower() != name.lower()]
@@ -619,7 +622,7 @@ class UserManager:
             ValidationException: If no profile exists
         """
         profile_data = await self._require_profile(user_id)
-        passions = profile_data.get("passions", [])
+        passions = profile_data["passions"]
 
         new_passion = Passion(topic=topic, description=description)
         passions.append(new_passion.model_dump())
@@ -642,7 +645,7 @@ class UserManager:
             ValidationException: If no profile exists or passion not found
         """
         profile_data = await self._require_profile(user_id)
-        passions = profile_data.get("passions", [])
+        passions = profile_data["passions"]
         original_count = len(passions)
 
         passions = [p for p in passions if p["topic"].lower() != topic.lower()]
@@ -680,7 +683,7 @@ class UserManager:
             ValidationException: If no profile exists
         """
         profile_data = await self._require_profile(user_id)
-        goals = profile_data.get("goals", [])
+        goals = profile_data["goals"]
 
         new_goal = Goal(goal=goal, timeframe=timeframe, description=description)
         goals.append(new_goal.model_dump())
@@ -703,7 +706,7 @@ class UserManager:
             ValidationException: If no profile exists or goal not found
         """
         profile_data = await self._require_profile(user_id)
-        goals = profile_data.get("goals", [])
+        goals = profile_data["goals"]
         original_count = len(goals)
 
         goals = [g for g in goals if g["goal"].lower() != goal.lower()]
@@ -739,7 +742,7 @@ class UserManager:
             ValidationException: If no profile exists
         """
         profile_data = await self._require_profile(user_id)
-        values = profile_data.get("values", [])
+        values = profile_data["values"]
 
         new_value = Value(value=value, description=description)
         values.append(new_value.model_dump())
@@ -762,7 +765,7 @@ class UserManager:
             ValidationException: If no profile exists or value not found
         """
         profile_data = await self._require_profile(user_id)
-        values = profile_data.get("values", [])
+        values = profile_data["values"]
         original_count = len(values)
 
         values = [v for v in values if v["value"].lower() != value.lower()]
@@ -792,74 +795,6 @@ class UserManager:
         await self.update_profile(user_id, {"summary": summary})
         app_logger.info(f"Updated summary for user {user_id}")
 
-    async def regenerate_summary(
-        self,
-        user_id: str,
-        focus_areas: Optional[List[str]] = None,
-    ) -> str:
-        """
-        Regenerate the professional summary using LLM based on current profile data.
-
-        Args:
-            user_id: User UUID
-            focus_areas: Optional list of areas to emphasize
-
-        Returns:
-            The regenerated summary text
-
-        Raises:
-            ValidationException: If no profile exists
-            SystemOperationException: If LLM call fails
-        """
-        from melting.core.llm import llm_manager
-
-        profile_data = await self._require_profile(user_id)
-        profile = UserProfile(**profile_data)
-
-        focus_text = ""
-        if focus_areas:
-            focus_text = f"\n\nEmphasize these areas: {', '.join(focus_areas)}"
-
-        prompt = f"""Rewrite this professional summary to be more compelling.
-
-Current Profile:
-- Function: {profile.function.value}
-- Seniority: {profile.seniority.value}
-- Years Experience: {profile.years_experience}
-- Skills: {', '.join([s.name for s in profile.skills])}
-- Passions: {', '.join([p.topic for p in profile.passions])}
-- Goals: {', '.join([g.goal for g in profile.goals])}
-- Values: {', '.join([v.value for v in profile.values])}
-
-Current Summary:
-{profile.summary}
-{focus_text}
-
-Write a new 2-3 paragraph summary in first person that:
-1. Tells their professional story compellingly
-2. Highlights what makes them unique
-3. Conveys their passions and what drives them
-4. Makes clear what they're looking for
-
-Return ONLY the new summary text, no other commentary."""
-
-        try:
-            result = await llm_manager.complete(
-                messages=[{"role": "user", "content": prompt}],
-                context_label="PROFILE_SUMMARY_REGEN",
-                user_id=user_id,
-            )
-
-            new_summary = result.content.strip()
-            await self.update_profile(user_id, {"summary": new_summary})
-
-            app_logger.info(f"Regenerated summary for user {user_id}")
-
-            return new_summary
-
-        except Exception as e:
-            raise SystemOperationException("Failed to regenerate summary", e)
-
     # ============================================
     # PROFILE: HELPERS
     # ============================================
@@ -886,42 +821,43 @@ Return ONLY the new summary text, no other commentary."""
         """Format user preferences for the profile generation prompt."""
         lines = []
 
-        if preferences.get("goals"):
+        if "goals" in preferences and preferences["goals"]:
             lines.append("Goals:")
             for goal in preferences["goals"]:
-                lines.append(f"  - {goal.get('goal', '')} ({goal.get('timeframe', 'unspecified')})")
-                if goal.get("description"):
+                timeframe = goal["timeframe"] if "timeframe" in goal else "unspecified"
+                lines.append(f"  - {goal['goal']} ({timeframe})")
+                if "description" in goal and goal["description"]:
                     lines.append(f"    {goal['description']}")
 
-        if preferences.get("values"):
+        if "values" in preferences and preferences["values"]:
             lines.append("\nValues:")
             for value in preferences["values"]:
-                lines.append(f"  - {value.get('value', '')}: {value.get('description', '')}")
+                lines.append(f"  - {value['value']}: {value['description']}")
 
-        if preferences.get("passions"):
+        if "passions" in preferences and preferences["passions"]:
             lines.append("\nPassions/Obsessions:")
             for passion in preferences["passions"]:
-                lines.append(f"  - {passion.get('topic', '')}: {passion.get('description', '')}")
+                lines.append(f"  - {passion['topic']}: {passion['description']}")
 
-        if preferences.get("preferred_stages"):
+        if "preferred_stages" in preferences and preferences["preferred_stages"]:
             lines.append(f"\nPreferred company stages: {', '.join(preferences['preferred_stages'])}")
 
-        if preferences.get("preferred_sizes"):
+        if "preferred_sizes" in preferences and preferences["preferred_sizes"]:
             lines.append(f"Preferred company sizes: {', '.join(preferences['preferred_sizes'])}")
 
-        if preferences.get("preferred_industries"):
+        if "preferred_industries" in preferences and preferences["preferred_industries"]:
             lines.append(f"Preferred industries: {', '.join(preferences['preferred_industries'])}")
 
-        if preferences.get("remote_preference"):
+        if "remote_preference" in preferences and preferences["remote_preference"]:
             lines.append(f"Remote preference: {preferences['remote_preference']}")
 
-        if preferences.get("locations"):
+        if "locations" in preferences and preferences["locations"]:
             lines.append(f"Preferred locations: {', '.join(preferences['locations'])}")
 
-        if preferences.get("min_salary"):
+        if "min_salary" in preferences and preferences["min_salary"]:
             lines.append(f"Minimum salary: ${preferences['min_salary']:,}")
 
-        if preferences.get("target_titles"):
+        if "target_titles" in preferences and preferences["target_titles"]:
             lines.append(f"Target titles: {', '.join(preferences['target_titles'])}")
 
         return "\n".join(lines) if lines else "None provided"

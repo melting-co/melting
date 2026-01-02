@@ -14,7 +14,6 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
-
 # =============================================================================
 # ENUMS
 # =============================================================================
@@ -188,8 +187,8 @@ class ContactMatch:
 
     # Per-dimension scores (for analytics/debugging)
     role_score: Optional[float] = None
-    passion_score: Optional[float] = None
-    skill_score: Optional[float] = None
+    background_score: Optional[float] = None
+    relationship_score: Optional[float] = None
 
 
 @dataclass

@@ -11,9 +11,10 @@ import { CompanyExpertPage } from '@/pages/CompanyExpertPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { AdminPage } from '@/pages/AdminPage';
 import { ReportsPage } from '@/pages/ReportsPage';
+import { ProfilePage } from '@/pages/ProfilePage';
 import { Spinner } from '@/components/ui/spinner';
 
-type ActiveTab = 'dashboard' | 'company-expert' | 'settings' | 'admin' | 'reports';
+type ActiveTab = 'dashboard' | 'company-expert' | 'settings' | 'admin' | 'reports' | 'profile';
 
 const STORAGE_KEY = 'melting_nav_state';
 
@@ -108,7 +109,7 @@ function AppContent() {
     setNavState({ activeTab: 'dashboard', selectedCompanyId: null, highlightContactId: null });
   }, []);
 
-  const handleNavigate = useCallback((tab: 'dashboard' | 'settings' | 'admin' | 'reports') => {
+  const handleNavigate = useCallback((tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile') => {
     setNavState({ activeTab: tab, selectedCompanyId: null, highlightContactId: null });
   }, []);
 
@@ -176,6 +177,10 @@ function AppContent() {
 
   if (navState.activeTab === 'reports') {
     return <ReportsPage onNavigate={handleNavigate} activeTab="reports" isAdmin={isAdmin} />;
+  }
+
+  if (navState.activeTab === 'profile') {
+    return <ProfilePage onNavigate={handleNavigate} activeTab="profile" isAdmin={isAdmin} />;
   }
 
   return (

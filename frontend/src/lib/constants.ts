@@ -55,6 +55,15 @@ export const API_ENDPOINTS = {
     DELETE_CONVERSATION: (id: string) => `/api/agents/company/conversations/${id}`,
     APPROVAL: '/api/agents/company/approval-response',
   },
+  PROFILE_AGENT: {
+    PROMPT: '/api/agents/profile/prompt',
+    CONVERSATIONS: '/api/agents/profile/conversations',
+    CONVERSATION: (id: string) => `/api/agents/profile/conversations/${id}`,
+    CREATE_CONVERSATION: '/api/agents/profile/conversations/create',
+    UPDATE_CONVERSATION: (id: string) => `/api/agents/profile/conversations/${id}`,
+    DELETE_CONVERSATION: (id: string) => `/api/agents/profile/conversations/${id}`,
+    CANCEL: (id: string) => `/api/agents/profile/conversations/${id}/cancel`,
+  },
   CONTACTS: {
     ENRICH: (id: string) => `/api/contacts/${id}/enrich`,
     TRACKED: '/api/contacts/tracked',
@@ -66,6 +75,8 @@ export const API_ENDPOINTS = {
     RESUME_DOWNLOAD: '/api/users/resume/download',
     DETAILS: '/api/users/details',
     CONTEXT: '/api/users/context',
+    PROFILE: '/api/users/profile',
+    GENERATE_PROFILE: '/api/users/profile/generate',
   },
   PIPELINE: {
     STATS: '/api/pipeline/stats',

@@ -37,7 +37,7 @@ export function TagInput({ tags, onChange, placeholder = 'Add...', className }: 
     <div
       className={cn(
         'flex flex-wrap items-center gap-2 min-h-[42px] w-full rounded-md border border-border bg-surface px-3 py-2',
-        'focus-within:ring-2 focus-within:ring-accent focus-within:ring-offset-2 focus-within:ring-offset-background',
+        'focus-within:border-accent',
         className
       )}
     >
@@ -63,7 +63,8 @@ export function TagInput({ tags, onChange, placeholder = 'Add...', className }: 
         onKeyDown={handleKeyDown}
         onBlur={addTag}
         placeholder={tags.length === 0 ? placeholder : ''}
-        className="flex-1 min-w-[100px] bg-transparent text-sm text-primary placeholder:text-muted focus:outline-none"
+        className="flex-1 min-w-[100px] bg-transparent text-sm text-primary placeholder:text-muted"
+        style={{ border: 'none', outline: 'none', boxShadow: 'none' }}
       />
     </div>
   );
