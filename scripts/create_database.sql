@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.35.0
--- Last Updated: 2024-12-30
+-- Schema Version: v0.36.0
+-- Last Updated: 2026-01-01
 --
 -- Version History:
+-- v0.36.0 - Add user profile JSONB column for contact matching
 -- v0.35.0 - Add company news discovery tables and columns
 -- v0.34.0 - Add company research report columns for Claude web search
 -- v0.33.0 - Normalize scraper_source values to standard set (greenhouse, lever, ashby, yc, dover, company_site)
@@ -96,6 +97,9 @@ CREATE TABLE users (
     skills JSONB DEFAULT '[]'::JSONB,
     details JSONB DEFAULT '{}'::JSONB,
 
+    -- User profile for matching (LLM-generated from resume + preferences)
+    profile JSONB DEFAULT NULL,
+
     -- Gmail OAuth (encrypted tokens)
     gmail_access_token_encrypted BYTEA,
     gmail_refresh_token_encrypted BYTEA,
@@ -130,6 +134,7 @@ CREATE INDEX idx_users_active ON users(is_active) WHERE is_active = TRUE;
 CREATE INDEX idx_users_details ON users USING gin(details);
 CREATE INDEX idx_users_password_reset_token ON users(password_reset_token_hash)
     WHERE password_reset_token_hash IS NOT NULL;
+CREATE INDEX idx_users_profile_function ON users ((profile->>'function'));
 
 -- ============================================
 -- FUNCTIONS AND TRIGGERS

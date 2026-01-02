@@ -1,7 +1,8 @@
 """API routes for user information and dashboard"""
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, File, UploadFile
+from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
@@ -10,6 +11,22 @@ from melting.core.exceptions import ValidationException
 from melting.core.users.user_manager import user_manager
 
 router = APIRouter(prefix="/api/users", tags=["users"])
+
+
+# ============================================
+# PROFILE REQUEST MODELS
+# ============================================
+
+
+class GenerateProfileRequest(BaseModel):
+    """Request to generate user profile."""
+    preferences: Optional[Dict[str, Any]] = None  # Optional user-provided preferences
+    anything_else: Optional[str] = None  # Ephemeral context for generation (not stored)
+
+
+class UpdateProfileRequest(BaseModel):
+    """Request to update profile fields."""
+    updates: Dict[str, Any]
 
 # File upload size limits
 MAX_RESUME_SIZE = 10 * 1024 * 1024  # 10MB
@@ -363,6 +380,115 @@ async def get_user_settings(
             "gmail_status": gmail_status,
             "errors": errors
         }
+    }
+
+
+# ============================================
+# PROFILE MANAGEMENT
+# ============================================
+
+
+@router.post("/profile/generate")
+@handle_exceptions()
+async def generate_profile(
+    request: GenerateProfileRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Generate user profile from resume, preferences, and additional context.
+
+    Requires resume to be uploaded first. Uses LLM to generate structured profile
+    from all available data: resume + preferences + anything_else.
+
+    Note: anything_else is ephemeral - used only for generation, not stored.
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "profile": { ... UserProfile ... }
+            }
+        }
+    """
+    # Get user's resume
+    user_data = await user_manager.get_user_context(current_user.user_id)
+    resume_text = user_data.get("resume_text")
+
+    if not resume_text:
+        raise ValidationException("Please upload your resume before generating a profile")
+
+    # Generate profile (merges resume + preferences + anything_else)
+    # Note: generate_profile saves to database internally
+    profile = await user_manager.generate_profile(
+        user_id=current_user.user_id,
+        resume_text=resume_text,
+        preferences=request.preferences,
+        anything_else=request.anything_else,
+    )
+
+    return {
+        "status": "success",
+        "data": {
+            "profile": profile.model_dump(),
+        },
+    }
+
+
+@router.get("/profile")
+@handle_exceptions()
+async def get_profile(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Get user's current profile.
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "profile": { ... UserProfile ... } or null
+            }
+        }
+    """
+    profile = await user_manager.get_profile(current_user.user_id)
+
+    return {
+        "status": "success",
+        "data": {
+            "profile": profile,
+        },
+    }
+
+
+@router.patch("/profile")
+@handle_exceptions()
+async def update_profile(
+    request: UpdateProfileRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Update specific fields in user's profile.
+
+    User can edit any field after generation.
+
+    Returns:
+        {
+            "status": "success",
+            "data": {
+                "profile": { ... updated UserProfile ... }
+            }
+        }
+    """
+    profile = await user_manager.update_profile(
+        user_id=current_user.user_id,
+        updates=request.updates,
+    )
+
+    return {
+        "status": "success",
+        "data": {
+            "profile": profile.model_dump(),
+        },
     }
 
 
