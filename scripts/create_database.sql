@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.36.0
--- Last Updated: 2026-01-01
+-- Schema Version: v0.37.0
+-- Last Updated: 2026-01-03
 --
 -- Version History:
+-- v0.37.0 - Add last_hunted_at column to user_companies for hunt timestamp tracking
 -- v0.36.0 - Add user profile JSONB column for contact matching
 -- v0.35.0 - Add company news discovery tables and columns
 -- v0.34.0 - Add company research report columns for Claude web search
@@ -333,6 +334,9 @@ CREATE TABLE user_companies (
     in_conversation_at TIMESTAMP,
     interviewing_at TIMESTAMP,
     closed_at TIMESTAMP,
+
+    -- Hunt feature timestamp (when user last ran hunt for this company)
+    last_hunted_at TIMESTAMPTZ,
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -991,7 +995,7 @@ WHERE resolved_at IS NULL;
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.35.0', 'Add company news discovery tables and columns')
+VALUES ('v0.37.0', 'Add last_hunted_at column to user_companies for hunt timestamp tracking')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

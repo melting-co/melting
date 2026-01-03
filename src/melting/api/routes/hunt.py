@@ -180,6 +180,9 @@ async def hunt_event_generator(user_id: str, company_id: str):
         job_count = len([e for e in job_events if e["event"] == "job_match"])
         contact_count = len([e for e in contact_events if e["event"] == "contact_match"])
 
+        # Update last_hunted_at timestamp
+        await pipeline_manager.update_last_hunted_at(user_id, company_id)
+
         yield _sse_event("hunt_complete", {
             "company_id": company_id,
             "job_count": job_count,

@@ -28,7 +28,7 @@ interface UseContactTrackingReturn {
   refetch: () => Promise<void>;
 }
 
-export function useContactTracking(companyId?: string): UseContactTrackingReturn {
+export function useContactTracking(_companyId?: string): UseContactTrackingReturn {
   const [trackingStatus, setTrackingStatus] = useState<TrackingStatusMap>({});
   const [isLoading, setIsLoading] = useState(false);
   const authenticatedFetch = useAuthenticatedFetch();
@@ -42,18 +42,17 @@ export function useContactTracking(companyId?: string): UseContactTrackingReturn
         if (data.status === 'success' && Array.isArray(data.data)) {
           const statusMap: TrackingStatusMap = {};
           for (const item of data.data) {
-            // If companyId filter is provided, only include contacts from that company
-            if (!companyId || item.company_id === companyId) {
-              statusMap[item.contact_id] = {
-                contact_id: item.contact_id,
-                status: item.status,
-                last_activity_date: item.last_activity_date,
-                next_followup_date: item.next_followup_date,
-                notes: item.notes,
-                created_at: item.created_at,
-                updated_at: item.updated_at,
-              };
-            }
+            // Note: companyId filtering removed - API doesn't return company_id
+            // The frontend already filters by displaying only matching hunt results
+            statusMap[item.contact_id] = {
+              contact_id: item.contact_id,
+              status: item.status,
+              last_activity_date: item.last_activity_date,
+              next_followup_date: item.next_followup_date,
+              notes: item.notes,
+              created_at: item.created_at,
+              updated_at: item.updated_at,
+            };
           }
           setTrackingStatus(statusMap);
         }
@@ -63,7 +62,7 @@ export function useContactTracking(companyId?: string): UseContactTrackingReturn
     } finally {
       setIsLoading(false);
     }
-  }, [authenticatedFetch, companyId]);
+  }, [authenticatedFetch]);
 
   useEffect(() => {
     fetchTrackedContacts();

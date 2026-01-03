@@ -11,8 +11,8 @@ import { NewsFailuresSection } from '@/components/admin/NewsFailuresSection';
 import type { AdminUser } from '@/types/admin';
 
 interface AdminPageProps {
-  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile') => void;
-  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile';
+  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile' | 'my-hunt') => void;
+  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile' | 'my-hunt';
 }
 
 export function AdminPage({ onNavigate, activeTab }: AdminPageProps) {

@@ -473,3 +473,25 @@ class TestPipelineManagerContactTracking:
 
         with pytest.raises(ValidationException, match="Invalid status"):
             await manager.get_tracked_contacts("user-123", status="invalid")
+
+
+class TestPipelineManagerHuntTracking:
+    """Test hunt tracking functionality (last_hunted_at)"""
+
+    @pytest.mark.asyncio
+    async def test_update_last_hunted_at_success(self):
+        """Test updating last_hunted_at timestamp after hunt completion"""
+        manager = PipelineManager()
+
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_dao:
+            mock_dao.update_last_hunted_at = AsyncMock(return_value={
+                "company_id": "company-123",
+                "last_hunted_at": datetime.utcnow(),
+            })
+
+            # Should not raise
+            await manager.update_last_hunted_at("user-123", "company-123")
+
+            mock_dao.update_last_hunted_at.assert_called_once_with(
+                "user-123", "company-123"
+            )

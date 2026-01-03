@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Briefcase,
   MapPin,
@@ -37,15 +37,18 @@ interface JobsListProps {
   onFindJobs: () => void;
   onRefetch?: () => void;
   lastJobScrapeAt?: string;
+  highlightJobId?: string | null;
 }
 
 type ViewTab = 'all' | 'my';
 
-export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, lastJobScrapeAt }: JobsListProps) {
+export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, lastJobScrapeAt, highlightJobId }: JobsListProps) {
   const [activeTab, setActiveTab] = useState<ViewTab>('all');
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const [expandedRequirements, setExpandedRequirements] = useState<Set<string>>(new Set());
   const [localJobs, setLocalJobs] = useState<Job[]>(jobs);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const jobRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const {
     trackJob,
     untrackJob,
@@ -57,6 +60,28 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
   useEffect(() => {
     setLocalJobs(jobs);
   }, [jobs]);
+
+  // Scroll to and highlight the specified job
+  useEffect(() => {
+    if (highlightJobId && localJobs.length > 0) {
+      const targetJob = localJobs.find(j => j.id === highlightJobId);
+      if (targetJob) {
+        // Small delay to ensure DOM is rendered
+        setTimeout(() => {
+          const element = jobRefs.current.get(highlightJobId);
+          if (element) {
+            element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setHighlightedId(highlightJobId);
+
+            // Remove highlight after animation
+            setTimeout(() => {
+              setHighlightedId(null);
+            }, 2500);
+          }
+        }, 100);
+      }
+    }
+  }, [highlightJobId, localJobs]);
 
   const handleJobUpdated = (updatedJob: Job) => {
     setLocalJobs((prev) =>
@@ -267,9 +292,14 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
             return (
               <Card
                 key={job.id}
+                ref={(el) => {
+                  if (el) jobRefs.current.set(job.id, el);
+                  else jobRefs.current.delete(job.id);
+                }}
                 className={cn(
                   'transition-colors',
-                  enriched && 'cursor-pointer hover:bg-elevated/50'
+                  enriched && 'cursor-pointer hover:bg-elevated/50',
+                  highlightedId === job.id && 'ring-2 ring-accent animate-pulse'
                 )}
                 onClick={() => enriched && toggleExpand(job.id)}
               >

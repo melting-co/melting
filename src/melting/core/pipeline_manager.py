@@ -292,6 +292,29 @@ class PipelineManager:
 
         return await companies_dao.get_company_tracking(user_id, company_id)
 
+    async def update_last_hunted_at(
+        self,
+        user_id: str,
+        company_id: str,
+    ) -> None:
+        """
+        Update the last_hunted_at timestamp for a company.
+
+        Called by the hunt feature after hunt completes to record
+        when the user last ran hunt on this company.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+        """
+        from melting.core.dao.companies_dao import companies_dao
+
+        await companies_dao.update_last_hunted_at(user_id, company_id)
+
+        app_logger.info(
+            f"Hunt timestamp updated - user: {user_id}, company: {company_id}"
+        )
+
     # =========================================================================
     # JOB TRACKING
     # =========================================================================

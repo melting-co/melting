@@ -6,9 +6,10 @@ This is a one-shot agent (no conversation management) used by the hunt feature.
 Architecture:
     START → agent_node → tools_condition → tools_node → agent_node → END
 """
+import json
 from typing import Annotated, Any, AsyncGenerator, Dict, List, Sequence, TypedDict
 
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import BaseMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
@@ -153,8 +154,21 @@ async def run_job_discovery(
                 if tool_name == "return_matched_jobs":
                     event_data = event["data"]
                     output = event_data["output"]
-                    if output["status"] == "success":
-                        matches = output["data"]["matches"]
+
+                    # Parse output - it's a ToolMessage object in LangGraph v2
+                    if isinstance(output, ToolMessage):
+                        try:
+                            output = json.loads(output.content)
+                        except (json.JSONDecodeError, TypeError):
+                            output = {"status": "failed"}
+                    elif isinstance(output, str):
+                        try:
+                            output = json.loads(output)
+                        except json.JSONDecodeError:
+                            output = {"status": "failed"}
+
+                    if output.get("status") == "success":
+                        matches = output.get("data", {}).get("matches", [])
                         # Stream each match individually
                         for match in matches:
                             yield {

@@ -624,6 +624,37 @@ class CompaniesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to update interested jobs")
 
+    async def update_last_hunted_at(
+        self,
+        user_id: str,
+        company_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Update the last_hunted_at timestamp for a user-company tracking relationship.
+
+        Called after a hunt completes to record when the user last ran hunt on this company.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+
+        Returns:
+            Updated user_companies row or None if not found
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_companies
+                SET last_hunted_at = NOW(), updated_at = NOW()
+                WHERE user_id = $1 AND company_id = $2
+                RETURNING *
+                """,
+                user_id, company_id
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update last hunted timestamp")
+
     async def get_users_tracking_company(self, company_id: str) -> List[str]:
         """
         Get all user IDs tracking a specific company.

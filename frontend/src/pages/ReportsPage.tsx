@@ -18,8 +18,8 @@ import { useTrackedCompanies } from '@/hooks/useTrackedCompanies';
 import { CompanyPreviewModal } from '@/components/reports/CompanyPreviewModal';
 
 interface ReportsPageProps {
-  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile') => void;
-  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile';
+  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile' | 'my-hunt') => void;
+  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile' | 'my-hunt';
   isAdmin?: boolean;
 }
 

@@ -123,4 +123,8 @@ export const API_ENDPOINTS = {
     PREVIEW_CONTENT: '/api/templates/preview',
     VALIDATE: '/api/templates/validate',
   },
+  HUNT: {
+    START: (companyId: string) => `/api/hunt/${companyId}`,
+    EVENTS: (companyId: string) => `/api/hunt/${companyId}/events`,
+  },
 } as const;
