@@ -431,6 +431,42 @@ class ContactsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to search contacts")
 
+    async def search_by_title_keywords(
+        self,
+        company_id: str,
+        keywords: List[str],
+        limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        """Search contacts by title keywords (OR match)."""
+        async def query(conn):
+            # Build OR conditions for each keyword
+            conditions = []
+            params = [company_id]
+            param_idx = 2
+
+            for keyword in keywords:
+                conditions.append(f"title ILIKE ${param_idx}")
+                params.append(f"%{keyword}%")
+                param_idx += 1
+
+            if not conditions:
+                return []
+
+            params.append(limit)
+
+            rows = await conn.fetch(
+                f"""
+                SELECT * FROM contacts
+                WHERE company_id = $1 AND ({' OR '.join(conditions)})
+                ORDER BY created_at DESC
+                LIMIT ${param_idx}
+                """,
+                *params
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to search contacts by title keywords")
+
     async def get_by_company(
         self,
         company_id: str,

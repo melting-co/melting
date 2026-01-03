@@ -514,3 +514,461 @@ class TestCompanyManagerGetIntel:
                     user_id="user-123",
                     company_id="nonexistent",
                 )
+
+
+class TestCompanyManagerFindJobsFreshness:
+    """Test find_jobs freshness_days parameter"""
+
+    @pytest.mark.asyncio
+    async def test_find_jobs_with_freshness_skips_discovery_when_fresh(self):
+        """Test that find_jobs skips discovery when last_job_scrape_at is recent"""
+        from datetime import timedelta, timezone
+
+        manager = CompanyManager()
+
+        # Company with recent scrape (1 hour ago)
+        last_scrape = datetime.now(timezone.utc) - timedelta(hours=1)
+        mock_company = create_mock_company()
+        mock_company.last_job_scrape_at = last_scrape
+        mock_company.job_scrape_status = "completed"
+        mock_company.is_scrape_in_progress = MagicMock(return_value=False)
+
+        mock_job_dict = {
+            "id": "job-123",
+            "title": "Software Engineer",
+            "company_id": "company-123",
+        }
+
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
+             patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao:
+            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(
+                return_value=[mock_job_dict]
+            )
+
+            result = await manager.find_jobs(
+                user_id="user-123",
+                company_id="company-123",
+                freshness_days=1,  # Consider fresh if scraped within 1 day
+            )
+
+            assert result["source"] == "fresh"
+            assert result["count"] == 1
+            assert "hours ago" in result["message"]
+            # Should NOT have called _discover_jobs since data is fresh
+            mock_companies_dao.update.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_find_jobs_triggers_discovery_when_stale(self):
+        """Test that find_jobs triggers discovery when last_job_scrape_at is too old"""
+        from datetime import timedelta, timezone
+
+        manager = CompanyManager()
+
+        # Company with old scrape (3 days ago)
+        last_scrape = datetime.now(timezone.utc) - timedelta(days=3)
+        mock_company = create_mock_company(domain="acme.com")
+        mock_company.last_job_scrape_at = last_scrape
+        mock_company.job_scrape_status = "completed"
+        mock_company.is_scrape_in_progress = MagicMock(return_value=False)
+
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
+             patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao, \
+             patch("melting.connectors.scraper_client.scraper_client") as mock_scraper, \
+             patch("melting.core.dao.api_usage_dao.api_usage_dao") as mock_usage_dao:
+            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_companies_dao.update = AsyncMock(return_value=mock_company)
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(return_value=[])
+            mock_scraper.queue_career_scrape = AsyncMock(return_value={"job_id": "scrape-123"})
+            mock_usage_dao.record_usage = AsyncMock()
+
+            result = await manager.find_jobs(
+                user_id="user-123",
+                company_id="company-123",
+                freshness_days=1,  # Consider stale if older than 1 day
+            )
+
+            assert result["source"] == "queued"
+            # Should have called scraper to queue discovery
+            mock_scraper.queue_career_scrape.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_find_jobs_no_freshness_check_without_param(self):
+        """Test that find_jobs always triggers discovery when freshness_days not provided"""
+        from datetime import timedelta, timezone
+
+        manager = CompanyManager()
+
+        # Company with very recent scrape (1 minute ago)
+        last_scrape = datetime.now(timezone.utc) - timedelta(minutes=1)
+        mock_company = create_mock_company(domain="acme.com")
+        mock_company.last_job_scrape_at = last_scrape
+        mock_company.job_scrape_status = "completed"
+        mock_company.is_scrape_in_progress = MagicMock(return_value=False)
+
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
+             patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao, \
+             patch("melting.connectors.scraper_client.scraper_client") as mock_scraper, \
+             patch("melting.core.dao.api_usage_dao.api_usage_dao") as mock_usage_dao:
+            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_companies_dao.update = AsyncMock(return_value=mock_company)
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(return_value=[])
+            mock_scraper.queue_career_scrape = AsyncMock(return_value={"job_id": "scrape-123"})
+            mock_usage_dao.record_usage = AsyncMock()
+
+            result = await manager.find_jobs(
+                user_id="user-123",
+                company_id="company-123",
+                # freshness_days not provided - should trigger discovery
+            )
+
+            assert result["source"] == "queued"
+            # Should have called scraper even though data is recent
+            mock_scraper.queue_career_scrape.assert_called_once()
+
+
+class TestCompanyManagerFindJobsWaitForCompletion:
+    """Test find_jobs wait_for_completion parameter"""
+
+    @pytest.mark.asyncio
+    async def test_find_jobs_wait_for_completion_calls_wait_for_scrape(self):
+        """Test that find_jobs with wait_for_completion=True waits for scrape to complete"""
+        manager = CompanyManager()
+
+        mock_company = create_mock_company(domain="acme.com")
+        mock_company.job_scrape_status = "completed"
+        mock_company.is_scrape_in_progress = MagicMock(return_value=False)
+
+        mock_job_dict = {
+            "id": "job-123",
+            "title": "Software Engineer",
+        }
+
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
+             patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao, \
+             patch("melting.connectors.scraper_client.scraper_client") as mock_scraper, \
+             patch("melting.core.dao.api_usage_dao.api_usage_dao") as mock_usage_dao, \
+             patch.object(manager, "_wait_for_scrape", new_callable=AsyncMock) as mock_wait:
+
+            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_companies_dao.update = AsyncMock(return_value=mock_company)
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(return_value=[])
+            mock_scraper.queue_career_scrape = AsyncMock(return_value={"job_id": "scrape-123"})
+            mock_usage_dao.record_usage = AsyncMock()
+
+            # _wait_for_scrape returns the final result
+            mock_wait.return_value = {
+                "jobs": [mock_job_dict],
+                "count": 1,
+                "source": "scrape_completed",
+                "message": "Found 1 jobs after scrape",
+            }
+
+            result = await manager.find_jobs(
+                user_id="user-123",
+                company_id="company-123",
+                wait_for_completion=True,
+            )
+
+            assert result["source"] == "scrape_completed"
+            mock_wait.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_find_jobs_without_wait_returns_immediately(self):
+        """Test that find_jobs without wait_for_completion returns immediately after queueing"""
+        manager = CompanyManager()
+
+        mock_company = create_mock_company(domain="acme.com")
+        mock_company.job_scrape_status = "completed"
+        mock_company.is_scrape_in_progress = MagicMock(return_value=False)
+
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
+             patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao, \
+             patch("melting.connectors.scraper_client.scraper_client") as mock_scraper, \
+             patch("melting.core.dao.api_usage_dao.api_usage_dao") as mock_usage_dao, \
+             patch.object(manager, "_wait_for_scrape", new_callable=AsyncMock) as mock_wait:
+
+            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_companies_dao.update = AsyncMock(return_value=mock_company)
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(return_value=[])
+            mock_scraper.queue_career_scrape = AsyncMock(return_value={"job_id": "scrape-123"})
+            mock_usage_dao.record_usage = AsyncMock()
+
+            result = await manager.find_jobs(
+                user_id="user-123",
+                company_id="company-123",
+                wait_for_completion=False,  # Default, but explicit
+            )
+
+            assert result["source"] == "queued"
+            # _wait_for_scrape should NOT have been called
+            mock_wait.assert_not_called()
+
+
+class TestCompanyManagerWaitForScrape:
+    """Test _wait_for_scrape polling behavior"""
+
+    @pytest.mark.asyncio
+    async def test_wait_for_scrape_returns_when_status_completed(self):
+        """Test that _wait_for_scrape returns once status is completed"""
+        manager = CompanyManager()
+
+        mock_company = create_mock_company()
+        mock_company.job_scrape_status = "completed"
+
+        mock_job_dict = {
+            "id": "job-123",
+            "title": "Software Engineer",
+        }
+
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
+             patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao:
+            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(
+                return_value=[mock_job_dict]
+            )
+
+            result = await manager._wait_for_scrape(
+                user_id="user-123",
+                company_id="company-123",
+                max_wait=10,
+                poll_interval=1,
+            )
+
+            assert result["source"] == "scrape_completed"
+            assert result["count"] == 1
+            # Should have only polled once since status was already completed
+            assert mock_companies_dao.get_by_id.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_wait_for_scrape_polls_until_complete(self):
+        """Test that _wait_for_scrape polls until status changes from processing"""
+        import asyncio
+
+        manager = CompanyManager()
+
+        # First call: status is processing
+        # Second call: status is completed
+        mock_company_processing = create_mock_company()
+        mock_company_processing.job_scrape_status = "processing"
+
+        mock_company_completed = create_mock_company()
+        mock_company_completed.job_scrape_status = "completed"
+
+        mock_job_dict = {
+            "id": "job-123",
+            "title": "Software Engineer",
+        }
+
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
+             patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao, \
+             patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+
+            # Return processing first, then completed
+            mock_companies_dao.get_by_id = AsyncMock(
+                side_effect=[mock_company_processing, mock_company_completed]
+            )
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(
+                return_value=[mock_job_dict]
+            )
+
+            result = await manager._wait_for_scrape(
+                user_id="user-123",
+                company_id="company-123",
+                max_wait=10,
+                poll_interval=1,
+            )
+
+            assert result["source"] == "scrape_completed"
+            # Should have polled twice
+            assert mock_companies_dao.get_by_id.call_count == 2
+            # Should have slept once between polls
+            mock_sleep.assert_called_once_with(1)
+
+    @pytest.mark.asyncio
+    async def test_wait_for_scrape_timeout(self):
+        """Test that _wait_for_scrape returns after timeout even if status still processing"""
+        import time
+
+        manager = CompanyManager()
+
+        mock_company = create_mock_company()
+        mock_company.job_scrape_status = "processing"  # Always processing
+
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
+             patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao, \
+             patch("asyncio.sleep", new_callable=AsyncMock):
+
+            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(return_value=[])
+
+            # Use very short max_wait for test
+            result = await manager._wait_for_scrape(
+                user_id="user-123",
+                company_id="company-123",
+                max_wait=0.1,  # Very short max_wait
+                poll_interval=0.05,
+            )
+
+            # Should still return with scrape_completed source even on timeout
+            assert result["source"] == "scrape_completed"
+
+    @pytest.mark.asyncio
+    async def test_wait_for_scrape_with_role_filter(self):
+        """Test that _wait_for_scrape applies role filter to returned jobs"""
+        manager = CompanyManager()
+
+        mock_company = create_mock_company()
+        mock_company.job_scrape_status = "completed"
+
+        mock_jobs = [
+            {"id": "job-1", "title": "Software Engineer"},
+            {"id": "job-2", "title": "Product Manager"},
+            {"id": "job-3", "title": "Senior Engineer"},
+        ]
+
+        with patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
+             patch("melting.core.dao.jobs_dao.jobs_dao") as mock_jobs_dao:
+            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jobs_dao.get_active_by_company_with_tracking = AsyncMock(
+                return_value=mock_jobs
+            )
+
+            result = await manager._wait_for_scrape(
+                user_id="user-123",
+                company_id="company-123",
+                role_filter="engineer",
+            )
+
+            assert result["count"] == 2
+            assert all("Engineer" in j["title"] for j in result["jobs"])
+
+
+class TestCompanyManagerFindContactsFreshness:
+    """Test find_contacts freshness_days parameter"""
+
+    @pytest.mark.asyncio
+    async def test_find_contacts_with_freshness_skips_discovery_when_fresh(self):
+        """Test that find_contacts skips discovery when last_contacts_search_at is recent"""
+        from datetime import timedelta, timezone
+
+        manager = CompanyManager()
+
+        # Company with recent contact search (1 day ago)
+        last_search = datetime.now(timezone.utc) - timedelta(days=1)
+
+        mock_contacts = [
+            {"id": "contact-1", "first_name": "John", "last_name": "Doe", "title": "Recruiter"},
+        ]
+
+        with patch.object(manager, "get", new_callable=AsyncMock) as mock_get, \
+             patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao, \
+             patch.object(manager, "_with_user_contact_tracking", new_callable=AsyncMock) as mock_tracking:
+
+            mock_get.return_value = {
+                "id": "company-123",
+                "name": "Acme Corp",
+                "last_contacts_search_at": last_search,
+            }
+            mock_contacts_dao.get_by_company = AsyncMock(return_value=mock_contacts)
+            mock_tracking.return_value = mock_contacts
+
+            result = await manager.find_contacts(
+                user_id="user-123",
+                company_id="company-123",
+                freshness_days=7,  # Consider fresh if searched within 7 days
+            )
+
+            assert result["source"] == "fresh"
+            assert result["count"] == 1
+            assert "days ago" in result["message"]
+
+    @pytest.mark.asyncio
+    async def test_find_contacts_triggers_discovery_when_stale(self):
+        """Test that find_contacts triggers discovery when last_contacts_search_at is too old"""
+        from datetime import timedelta, timezone
+
+        manager = CompanyManager()
+
+        # Company with old contact search (10 days ago)
+        last_search = datetime.now(timezone.utc) - timedelta(days=10)
+
+        mock_contacts = [
+            {"id": "contact-1", "first_name": "John", "last_name": "Doe", "title": "Recruiter"},
+        ]
+
+        with patch.object(manager, "get", new_callable=AsyncMock) as mock_get, \
+             patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
+             patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao, \
+             patch.object(manager, "_discover_contacts", new_callable=AsyncMock) as mock_discover, \
+             patch.object(manager, "_with_user_contact_tracking", new_callable=AsyncMock) as mock_tracking:
+
+            mock_get.return_value = {
+                "id": "company-123",
+                "name": "Acme Corp",
+                "apollo_organization_id": "apollo-123",
+                "last_contacts_search_at": last_search,
+                "contacts_search_started_at": None,
+            }
+            mock_companies_dao.update = AsyncMock()
+            mock_contacts_dao.get_by_company = AsyncMock(return_value=mock_contacts)
+            mock_discover.return_value = {
+                "total_discovered": 5,
+                "message": "Discovered 5 contacts from Apollo",
+            }
+            mock_tracking.return_value = mock_contacts
+
+            result = await manager.find_contacts(
+                user_id="user-123",
+                company_id="company-123",
+                freshness_days=7,  # Consider stale if older than 7 days
+            )
+
+            assert result["source"] == "apollo"
+            # Should have called _discover_contacts
+            mock_discover.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_find_contacts_no_freshness_check_without_param(self):
+        """Test that find_contacts always triggers discovery when freshness_days not provided"""
+        from datetime import timedelta, timezone
+
+        manager = CompanyManager()
+
+        # Company with very recent contact search (1 minute ago)
+        last_search = datetime.now(timezone.utc) - timedelta(minutes=1)
+
+        mock_contacts = [
+            {"id": "contact-1", "first_name": "John", "last_name": "Doe", "title": "Recruiter"},
+        ]
+
+        with patch.object(manager, "get", new_callable=AsyncMock) as mock_get, \
+             patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
+             patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao, \
+             patch.object(manager, "_discover_contacts", new_callable=AsyncMock) as mock_discover, \
+             patch.object(manager, "_with_user_contact_tracking", new_callable=AsyncMock) as mock_tracking:
+
+            mock_get.return_value = {
+                "id": "company-123",
+                "name": "Acme Corp",
+                "apollo_organization_id": "apollo-123",
+                "last_contacts_search_at": last_search,
+                "contacts_search_started_at": None,
+            }
+            mock_companies_dao.update = AsyncMock()
+            mock_contacts_dao.get_by_company = AsyncMock(return_value=mock_contacts)
+            mock_discover.return_value = {
+                "total_discovered": 5,
+                "message": "Discovered 5 contacts from Apollo",
+            }
+            mock_tracking.return_value = mock_contacts
+
+            result = await manager.find_contacts(
+                user_id="user-123",
+                company_id="company-123",
+                # freshness_days not provided - should trigger discovery
+            )
+
+            assert result["source"] == "apollo"
+            # Should have called _discover_contacts even though data is recent
+            mock_discover.assert_called_once()

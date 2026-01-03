@@ -351,6 +351,83 @@ class JobsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch jobs with tracking status")
 
+    async def search_by_title_keywords(
+        self,
+        company_id: str,
+        keywords: List[str],
+        user_id: Optional[str] = None,
+        limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        """
+        Search jobs by title keywords (OR match).
+
+        Used by hunt feature to filter jobs by function (e.g., engineering roles).
+
+        Args:
+            company_id: Company UUID
+            keywords: List of keywords to match in title (e.g., ["engineer", "developer"])
+            user_id: User UUID (for tracking status)
+            limit: Maximum number of results
+
+        Returns:
+            List of job dicts matching any keyword, with tracking status
+        """
+        async def query(conn):
+            # Build OR conditions for each keyword
+            conditions = []
+            params = [company_id]
+            param_idx = 2
+
+            for keyword in keywords:
+                conditions.append(f"title ILIKE ${param_idx}")
+                params.append(f"%{keyword}%")
+                param_idx += 1
+
+            if not conditions:
+                return []
+
+            keyword_condition = ' OR '.join(conditions)
+
+            if user_id:
+                params.append(user_id)
+                user_param_idx = param_idx
+                param_idx += 1
+                params.append(limit)
+
+                rows = await conn.fetch(
+                    f"""
+                    SELECT
+                        j.*,
+                        CASE WHEN uj.user_id IS NOT NULL THEN TRUE ELSE FALSE END as is_tracked,
+                        uj.status as tracking_status
+                    FROM jobs j
+                    LEFT JOIN user_jobs uj ON j.id = uj.job_id AND uj.user_id = ${user_param_idx}
+                    WHERE j.company_id = $1 AND j.is_active = TRUE AND ({keyword_condition})
+                    ORDER BY j.posted_date DESC NULLS LAST, j.created_at DESC
+                    LIMIT ${param_idx}
+                    """,
+                    *params
+                )
+            else:
+                params.append(limit)
+                rows = await conn.fetch(
+                    f"""
+                    SELECT
+                        j.*,
+                        FALSE as is_tracked,
+                        NULL as tracking_status
+                    FROM jobs j
+                    WHERE j.company_id = $1 AND j.is_active = TRUE AND ({keyword_condition})
+                    ORDER BY j.posted_date DESC NULLS LAST, j.created_at DESC
+                    LIMIT ${param_idx}
+                    """,
+                    *params
+                )
+
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to search jobs by title keywords")
+
     async def deactivate(self, job_id: str) -> Optional[Job]:
         """Mark job as inactive"""
         async def query(conn):
