@@ -22,6 +22,9 @@ FILE_EXCLUSIONS = {
         "src/melting/api/response_handler.py",
         # Type-based serialization for database rows (UUID, datetime, date → JSON-safe types)
         "src/melting/core/utils/jsonb_utils.py",
+        # LangGraph agents - output types vary (ToolMessage, str, dict) based on framework internals
+        "src/melting/agents/job_discovery_agent.py",
+        "src/melting/agents/contact_discovery_agent.py",
     ],
     "dict_get": [
         # External API clients - we don't control the response schema

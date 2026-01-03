@@ -156,19 +156,17 @@ async def run_contact_discovery(
                     output = event_data["output"]
 
                     # Parse output - it's a ToolMessage object in LangGraph v2
+                    # melting:allow-fallback - LangGraph may return different types
                     if isinstance(output, ToolMessage):
-                        try:
-                            output = json.loads(output.content)
-                        except (json.JSONDecodeError, TypeError):
-                            output = {"status": "failed"}
+                        output = json.loads(output.content)
                     elif isinstance(output, str):
-                        try:
-                            output = json.loads(output)
-                        except json.JSONDecodeError:
-                            output = {"status": "failed"}
+                        output = json.loads(output)
+                    elif not isinstance(output, dict):
+                        app_logger.warning(f"Unexpected output type: {type(output)}, skipping")
+                        continue
 
-                    if output.get("status") == "success":
-                        contacts = output.get("data", {}).get("contacts", [])
+                    if output["status"] == "success":
+                        contacts = output["data"]["contacts"]
                         # Stream each contact individually
                         for contact in contacts:
                             yield {

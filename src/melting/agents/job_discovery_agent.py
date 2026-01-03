@@ -156,19 +156,17 @@ async def run_job_discovery(
                     output = event_data["output"]
 
                     # Parse output - it's a ToolMessage object in LangGraph v2
+                    # melting:allow-fallback - LangGraph may return different types
                     if isinstance(output, ToolMessage):
-                        try:
-                            output = json.loads(output.content)
-                        except (json.JSONDecodeError, TypeError):
-                            output = {"status": "failed"}
+                        output = json.loads(output.content)
                     elif isinstance(output, str):
-                        try:
-                            output = json.loads(output)
-                        except json.JSONDecodeError:
-                            output = {"status": "failed"}
+                        output = json.loads(output)
+                    elif not isinstance(output, dict):
+                        app_logger.warning(f"Unexpected output type: {type(output)}, skipping")
+                        continue
 
-                    if output.get("status") == "success":
-                        matches = output.get("data", {}).get("matches", [])
+                    if output["status"] == "success":
+                        matches = output["data"]["matches"]
                         # Stream each match individually
                         for match in matches:
                             yield {
