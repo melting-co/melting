@@ -42,8 +42,8 @@ src/melting/
 ├── api/
 │   ├── routes/            # FastAPI endpoints
 │   └── servers/           # FastAPI application
-├── connectors/            # External API clients (Apollo, Gmail, ATS, scraper microservice)
-├── agents/                # LangChain agents & tools
+├── connectors/            # External API clients (Apollo, Gmail, GCS, scraper microservice)
+├── agents/                # LangChain agents (company expert, job discovery, contact discovery, profile)
 └── tasks/                 # Scheduled background tasks (scheduler.py)
 
 services/                  # Standalone microservices (run on GCE VMs)
@@ -70,6 +70,8 @@ services/                  # Standalone microservices (run on GCE VMs)
 | `templates` | `/api/templates/*` | Email template CRUD, preview, validation |
 | `outreach` | `/api/outreach/*` | Outreach reports (responses, follow-ups, dead leads) |
 | `agents` | `/api/agents/*` | AI company expert agent, conversations |
+| `hunt` | `/api/hunt/*` | Hunt feature (job discovery, contact matching) |
+| `profile` | `/api/profile/*` | Profile agent for user profile management |
 | `gmail` | `/api/gmail/*` | Gmail OAuth and operations |
 | `users` | `/api/users/*` | User settings, resume, usage stats |
 | `admin` | `/api/admin/*` | Platform admin, user management, usage stats, news discovery failures |

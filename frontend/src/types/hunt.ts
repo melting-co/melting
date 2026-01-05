@@ -20,7 +20,7 @@ export interface HuntStepEvent {
   step: HuntStep;
   message: string;
   count?: number;
-  source?: 'fresh' | 'queued' | 'apollo';
+  discovery_status?: 'cached' | 'pending' | 'triggered';
 }
 
 export interface JobMatch {

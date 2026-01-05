@@ -1,9 +1,9 @@
-import { LogOut, Settings, Shield, FileText, User, Sparkles } from 'lucide-react';
+import { LogOut, Settings, Shield, FileText, User } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-type NavigationTab = 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile' | 'my-hunt';
+type NavigationTab = 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile';
 
 interface HeaderProps {
   onNavigate?: (tab: NavigationTab) => void;
@@ -31,18 +31,6 @@ export function Header({ onNavigate, activeTab = 'dashboard', isAdmin = false }:
                 )}
               >
                 Dashboard
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onNavigate('my-hunt')}
-                className={cn(
-                  'text-secondary hover:text-primary',
-                  activeTab === 'my-hunt' && 'bg-elevated text-primary'
-                )}
-              >
-                <Sparkles className="h-4 w-4 mr-1" />
-                My Hunt
               </Button>
               <Button
                 variant="ghost"

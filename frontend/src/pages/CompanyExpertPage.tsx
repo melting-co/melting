@@ -92,7 +92,7 @@ export function CompanyExpertPage({ companyId, highlightContactId, onBack }: Com
       const data = await response.json();
 
       // Check if scrape was queued (async) vs completed immediately (cache hit)
-      if (data.data?.source === 'queued' || data.data?.source === 'in_progress') {
+      if (data.data?.discovery_status === 'pending') {
         // Subscribe to SSE for completion event
         subscribeToJobEvents();
         toast({

@@ -316,6 +316,48 @@ class PipelineManager:
         )
 
     # =========================================================================
+    # HUNT IN PROGRESS
+    # =========================================================================
+
+    async def is_hunt_in_progress(self, user_id: str, company_id: str) -> bool:
+        """
+        Check if a hunt is currently in progress for a user's company.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+
+        Returns:
+            True if hunt is in progress
+        """
+        from melting.core.dao.companies_dao import companies_dao
+
+        return await companies_dao.is_hunt_in_progress(user_id, company_id)
+
+    async def set_hunt_in_progress(
+        self,
+        user_id: str,
+        company_id: str,
+        in_progress: bool,
+    ) -> None:
+        """
+        Set the hunt_in_progress flag for a user's company.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            in_progress: True to mark hunt as in progress, False to clear
+        """
+        from melting.core.dao.companies_dao import companies_dao
+
+        await companies_dao.set_hunt_in_progress(user_id, company_id, in_progress)
+
+        app_logger.info(
+            f"Hunt in progress {'set' if in_progress else 'cleared'} - "
+            f"user: {user_id}, company: {company_id}"
+        )
+
+    # =========================================================================
     # JOB TRACKING
     # =========================================================================
 

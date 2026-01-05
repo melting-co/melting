@@ -11,8 +11,8 @@ import { Spinner } from '@/components/ui/spinner';
 import type { EmailPreferences } from '@/types/settings';
 
 interface SettingsPageProps {
-  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile' | 'my-hunt') => void;
-  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile' | 'my-hunt';
+  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile') => void;
+  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile';
   isAdmin?: boolean;
 }
 

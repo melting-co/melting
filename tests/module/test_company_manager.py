@@ -552,7 +552,7 @@ class TestCompanyManagerFindJobsFreshness:
                 freshness_days=1,  # Consider fresh if scraped within 1 day
             )
 
-            assert result["source"] == "fresh"
+            assert result["discovery_status"] == "cached"
             assert result["count"] == 1
             assert "hours ago" in result["message"]
             # Should NOT have called _discover_jobs since data is fresh
@@ -588,7 +588,7 @@ class TestCompanyManagerFindJobsFreshness:
                 freshness_days=1,  # Consider stale if older than 1 day
             )
 
-            assert result["source"] == "queued"
+            assert result["discovery_status"] == "pending"
             # Should have called scraper to queue discovery
             mock_scraper.queue_career_scrape.assert_called_once()
 
@@ -622,7 +622,7 @@ class TestCompanyManagerFindJobsFreshness:
                 # freshness_days not provided - should trigger discovery
             )
 
-            assert result["source"] == "queued"
+            assert result["discovery_status"] == "pending"
             # Should have called scraper even though data is recent
             mock_scraper.queue_career_scrape.assert_called_once()
 
@@ -660,7 +660,7 @@ class TestCompanyManagerFindJobsWaitForCompletion:
             mock_wait.return_value = {
                 "jobs": [mock_job_dict],
                 "count": 1,
-                "source": "scrape_completed",
+                "discovery_status": "completed",
                 "message": "Found 1 jobs after scrape",
             }
 
@@ -670,7 +670,7 @@ class TestCompanyManagerFindJobsWaitForCompletion:
                 wait_for_completion=True,
             )
 
-            assert result["source"] == "scrape_completed"
+            assert result["discovery_status"] == "completed"
             mock_wait.assert_called_once()
 
     @pytest.mark.asyncio
@@ -700,7 +700,7 @@ class TestCompanyManagerFindJobsWaitForCompletion:
                 wait_for_completion=False,  # Default, but explicit
             )
 
-            assert result["source"] == "queued"
+            assert result["discovery_status"] == "pending"
             # _wait_for_scrape should NOT have been called
             mock_wait.assert_not_called()
 
@@ -735,7 +735,7 @@ class TestCompanyManagerWaitForScrape:
                 poll_interval=1,
             )
 
-            assert result["source"] == "scrape_completed"
+            assert result["discovery_status"] == "completed"
             assert result["count"] == 1
             # Should have only polled once since status was already completed
             assert mock_companies_dao.get_by_id.call_count == 1
@@ -779,7 +779,7 @@ class TestCompanyManagerWaitForScrape:
                 poll_interval=1,
             )
 
-            assert result["source"] == "scrape_completed"
+            assert result["discovery_status"] == "completed"
             # Should have polled twice
             assert mock_companies_dao.get_by_id.call_count == 2
             # Should have slept once between polls
@@ -810,8 +810,8 @@ class TestCompanyManagerWaitForScrape:
                 poll_interval=0.05,
             )
 
-            # Should still return with scrape_completed source even on timeout
-            assert result["source"] == "scrape_completed"
+            # Should still return with completed status even on timeout
+            assert result["discovery_status"] == "completed"
 
     @pytest.mark.asyncio
     async def test_wait_for_scrape_with_role_filter(self):
@@ -879,7 +879,7 @@ class TestCompanyManagerFindContactsFreshness:
                 freshness_days=7,  # Consider fresh if searched within 7 days
             )
 
-            assert result["source"] == "fresh"
+            assert result["discovery_status"] == "cached"
             assert result["count"] == 1
             assert "days ago" in result["message"]
 
@@ -924,7 +924,7 @@ class TestCompanyManagerFindContactsFreshness:
                 freshness_days=7,  # Consider stale if older than 7 days
             )
 
-            assert result["source"] == "apollo"
+            assert result["discovery_status"] == "triggered"
             # Should have called _discover_contacts
             mock_discover.assert_called_once()
 
@@ -969,6 +969,6 @@ class TestCompanyManagerFindContactsFreshness:
                 # freshness_days not provided - should trigger discovery
             )
 
-            assert result["source"] == "apollo"
+            assert result["discovery_status"] == "triggered"
             # Should have called _discover_contacts even though data is recent
             mock_discover.assert_called_once()

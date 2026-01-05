@@ -79,7 +79,7 @@ async def test_find_jobs_tool_with_role_filter():
     discovery_result = {
         "jobs": [],
         "count": 0,
-        "source": "queued",
+        "discovery_status": "pending",
         "message": "Queued for job discovery"
     }
 
@@ -210,7 +210,7 @@ async def test_find_contacts_tool_with_title_filter():
     discovery_result = {
         "contacts": [],
         "count": 0,
-        "source": "apollo",
+        "discovery_status": "triggered",
         "message": "No contacts found"
     }
 

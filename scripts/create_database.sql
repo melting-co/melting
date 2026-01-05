@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.37.0
--- Last Updated: 2026-01-03
+-- Schema Version: v0.38.0
+-- Last Updated: 2026-01-04
 --
 -- Version History:
+-- v0.38.0 - Add hunt_in_progress column to user_companies for preventing simultaneous hunts
 -- v0.37.0 - Add last_hunted_at column to user_companies for hunt timestamp tracking
 -- v0.36.0 - Add user profile JSONB column for contact matching
 -- v0.35.0 - Add company news discovery tables and columns
@@ -337,6 +338,9 @@ CREATE TABLE user_companies (
 
     -- Hunt feature timestamp (when user last ran hunt for this company)
     last_hunted_at TIMESTAMPTZ,
+
+    -- Hunt in progress flag (prevents simultaneous hunts for same company)
+    hunt_in_progress BOOLEAN NOT NULL DEFAULT FALSE,
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -995,7 +999,7 @@ WHERE resolved_at IS NULL;
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.37.0', 'Add last_hunted_at column to user_companies for hunt timestamp tracking')
+VALUES ('v0.38.0', 'Add hunt_in_progress column to user_companies for preventing simultaneous hunts')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

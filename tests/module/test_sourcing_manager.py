@@ -86,7 +86,7 @@ class TestSourcingManagerProcessDiscoveredCompanies:
              patch("melting.core.dao.intelligence_dao.intelligence_dao.create_or_update_report", new_callable=AsyncMock):
 
             mock_create.return_value = mock_company
-            mock_jobs.return_value = {"count": 0, "source": "cache"}  # source != queued, so no waiting
+            mock_jobs.return_value = {"count": 0, "discovery_status": "cached"}  # not pending, so no waiting
             mock_get_jobs.return_value = [{"id": "job-1"}, {"id": "job-2"}, {"id": "job-3"}, {"id": "job-4"}, {"id": "job-5"}]
 
             result = await manager.process_discovered_companies([

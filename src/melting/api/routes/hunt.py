@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.exceptions import ResourceNotFoundException
+from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.infrastructure.logging import app_logger
 
 router = APIRouter(prefix="/api/hunt", tags=["hunt"])
@@ -59,7 +59,8 @@ async def hunt_event_generator(user_id: str, company_id: str):
     from melting.core.pipeline_manager import pipeline_manager
 
     try:
-        # User context is already set by auth middleware via contextvars
+        # Mark hunt as in progress
+        await pipeline_manager.set_hunt_in_progress(user_id, company_id, True)
 
         # Signal hunt started
         yield _sse_event("hunt_started", {"company_id": company_id})
@@ -125,7 +126,7 @@ async def hunt_event_generator(user_id: str, company_id: str):
             "step": "jobs_discovered",
             "message": f"Found {jobs_result['count']} jobs",
             "count": jobs_result["count"],
-            "source": jobs_result["source"]
+            "discovery_status": jobs_result["discovery_status"]
         })
 
         # =====================================================================
@@ -144,7 +145,7 @@ async def hunt_event_generator(user_id: str, company_id: str):
             "step": "contacts_discovered",
             "message": f"Found {contacts_result['count']} contacts",
             "count": contacts_result["count"],
-            "source": contacts_result["source"]
+            "discovery_status": contacts_result["discovery_status"]
         })
 
         # =====================================================================
@@ -193,6 +194,13 @@ async def hunt_event_generator(user_id: str, company_id: str):
         app_logger.error(f"Hunt event generator error: {e}", exc_info=True)
         yield _sse_event("error", {"error": "Hunt failed"})
 
+    finally:
+        # Always clear the hunt in progress flag
+        try:
+            await pipeline_manager.set_hunt_in_progress(user_id, company_id, False)
+        except Exception as cleanup_error:
+            app_logger.error(f"Failed to clear hunt in progress flag: {cleanup_error}")
+
 
 async def _collect_events(generator, agent_type: str):
     """Collect all events from an async generator into a list."""
@@ -230,11 +238,18 @@ async def start_hunt(
         {"status": "started", "company_id": "..."}
     """
     from melting.core.company import company_manager
+    from melting.core.pipeline_manager import pipeline_manager
 
     # Validate company exists
     company = await company_manager.get(company_id)
     if not company:
         raise ResourceNotFoundException("Company not found")
+
+    # Check if hunt is already in progress for this company
+    if await pipeline_manager.is_hunt_in_progress(user.user_id, company_id):
+        raise ValidationException(
+            "A hunt is already in progress for this company. Please wait for it to complete."
+        )
 
     app_logger.info(f"Hunt started for company {company_id} by user {user.user_id}")
 

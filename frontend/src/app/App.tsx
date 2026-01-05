@@ -12,10 +12,9 @@ import { SettingsPage } from '@/pages/SettingsPage';
 import { AdminPage } from '@/pages/AdminPage';
 import { ReportsPage } from '@/pages/ReportsPage';
 import { ProfilePage } from '@/pages/ProfilePage';
-import { MyHuntPage } from '@/pages/MyHuntPage';
 import { Spinner } from '@/components/ui/spinner';
 
-type ActiveTab = 'dashboard' | 'company-expert' | 'settings' | 'admin' | 'reports' | 'profile' | 'my-hunt';
+type ActiveTab = 'dashboard' | 'company-expert' | 'settings' | 'admin' | 'reports' | 'profile';
 
 const STORAGE_KEY = 'melting_nav_state';
 
@@ -110,7 +109,7 @@ function AppContent() {
     setNavState({ activeTab: 'dashboard', selectedCompanyId: null, highlightContactId: null });
   }, []);
 
-  const handleNavigate = useCallback((tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile' | 'my-hunt') => {
+  const handleNavigate = useCallback((tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile') => {
     setNavState({ activeTab: tab, selectedCompanyId: null, highlightContactId: null });
   }, []);
 
@@ -182,17 +181,6 @@ function AppContent() {
 
   if (navState.activeTab === 'profile') {
     return <ProfilePage onNavigate={handleNavigate} activeTab="profile" isAdmin={isAdmin} />;
-  }
-
-  if (navState.activeTab === 'my-hunt') {
-    return (
-      <MyHuntPage
-        onCompanyClick={openCompanyExpert}
-        onNavigate={handleNavigate}
-        activeTab="my-hunt"
-        isAdmin={isAdmin}
-      />
-    );
   }
 
   return (

@@ -576,8 +576,19 @@ src/melting/
 │   ├── agent_prompt.py        # Prompt templates
 │   ├── company_expert_agent.py   # Company research agent
 │   ├── company_expert_tools.py   # Tools for company agent
+│   ├── job_discovery_agent.py    # Job discovery agent
+│   ├── job_discovery_tools.py    # Tools for job discovery
+│   ├── contact_discovery_agent.py # Contact discovery agent
+│   ├── contact_discovery_tools.py # Tools for contact discovery
+│   ├── profile_agent.py          # User profile management agent
+│   ├── profile_agent_tools.py    # Tools for profile agent
 │   ├── conversation_manager.py   # Agent conversation state
-│   └── tool_approval.py       # Tool execution approval
+│   ├── tool_approval.py          # Tool execution approval
+│   └── prompts/                  # System prompts (markdown files)
+│       ├── company_expert_system_prompt.md
+│       ├── job_discovery_system_prompt.md
+│       ├── contact_discovery_system_prompt.md
+│       └── profile_agent_system_prompt.md
 │
 ├── connectors/                # External API clients
 │   ├── apollo_client.py       # Apollo.io API
@@ -586,7 +597,7 @@ src/melting/
 │   └── scraper_client.py      # Scraper microservice client (queues jobs, receives webhooks)
 │
 ├── api/
-│   ├── routes/                # FastAPI endpoints (12 files, consolidated)
+│   ├── routes/                # FastAPI endpoints (14 files, consolidated)
 │   │   ├── admin.py           # Admin user management, usage stats
 │   │   ├── applications.py    # User onboarding & application review
 │   │   ├── auth.py            # Authentication (login, register, password reset)
@@ -594,8 +605,10 @@ src/melting/
 │   │   ├── company_expert.py  # AI agent endpoints
 │   │   ├── frontend.py        # Frontend static file serving
 │   │   ├── gmail.py           # Gmail OAuth & operations
+│   │   ├── hunt.py            # Hunt feature (job discovery, contact matching)
 │   │   ├── outreach.py        # Messages + templates + outreach reports (multi-router)
 │   │   ├── pipeline.py        # Pipeline stats (/api/pipeline/stats)
+│   │   ├── profile_agent.py   # Profile agent endpoints
 │   │   ├── reports.py         # Discovery reports (/api/reports/discovery)
 │   │   ├── users.py           # User settings, resume, usage
 │   │   └── webhooks.py        # Microservice webhooks (scraper callbacks)
@@ -651,11 +664,15 @@ services/                      # Standalone microservices (run on GCE VMs)
   - `sourcing/` = SourcingManager - company discovery from external sources
   - `outreach/` = OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
-- **Agents**: LangChain agents in `agents/` with tools and conversation management
+- **Agents**: LangChain agents in `agents/` with tools and conversation management:
+  - Company Expert - company research and analysis
+  - Job Discovery - find job opportunities from career pages
+  - Contact Discovery - find hiring contacts via Apollo
+  - Profile Agent - user profile management and generation
 - **LLM Abstraction**: All LLM calls go through `core/llm/`:
   - `LLMManager` provides quota checking, rate limiting, usage tracking
   - `MeltingChatModel` wraps LLMManager for LangGraph streaming compatibility
-  - `providers/` contains provider implementations (OpenAI, future: Anthropic)
+  - `providers/` contains provider implementations (OpenAI, Anthropic)
   - See `src/melting/core/llm/README.md` for full documentation
 - **External Clients**: API clients in `connectors/` (Apollo, Gmail, GCS, scraper)
 - **Scraper Microservice**: Job and news discovery runs on a separate GCE VM (`e2-standard-4`):

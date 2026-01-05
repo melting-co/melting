@@ -13,8 +13,8 @@ import { useProfileConversations } from '@/hooks/useProfileConversations';
 import { useToast } from '@/contexts/ToastContext';
 
 interface ProfilePageProps {
-  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile' | 'my-hunt') => void;
-  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile' | 'my-hunt';
+  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile') => void;
+  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile';
   isAdmin?: boolean;
 }
 

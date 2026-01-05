@@ -246,7 +246,7 @@ class CompanyManager:
             {
                 "jobs": Current jobs (new ones arrive via SSE),
                 "count": Number of jobs,
-                "source": "queued" | "scrape_completed" | "no_domain" | "fresh",
+                "discovery_status": "pending" | "completed" | "cached" | "no_domain",
                 "message": Description
             }
         """
@@ -274,7 +274,7 @@ class CompanyManager:
                 return {
                     "jobs": jobs,
                     "count": len(jobs),
-                    "source": "fresh",
+                    "discovery_status": "cached",
                     "message": f"Jobs scraped {age.total_seconds() / 3600:.1f} hours ago",
                 }
 
@@ -286,7 +286,7 @@ class CompanyManager:
         result = await self._discover_jobs(user_id, company_id, company.model_dump(), role_filter)
 
         # If wait_for_completion requested and scrape was queued, wait for it
-        if wait_for_completion and result["source"] == "queued":
+        if wait_for_completion and result["discovery_status"] == "pending":
             return await self._wait_for_scrape(user_id, company_id, role_filter)
 
         return result
@@ -313,7 +313,7 @@ class CompanyManager:
             poll_interval: Seconds between polls (default: 3)
 
         Returns:
-            Jobs result dict with source indicating outcome
+            Jobs result dict with discovery_status indicating outcome
         """
         import time
 
@@ -347,7 +347,7 @@ class CompanyManager:
         return {
             "jobs": jobs,
             "count": len(jobs),
-            "source": "scrape_completed",
+            "discovery_status": "completed",
             "message": f"Found {len(jobs)} jobs after scrape",
         }
 
@@ -406,7 +406,7 @@ class CompanyManager:
             {
                 "contacts": List of contacts with tracking status,
                 "count": Number of contacts,
-                "source": "apollo" | "in_progress" | "fresh",
+                "discovery_status": "triggered" | "pending" | "cached",
                 "message": Description
             }
         """
@@ -439,7 +439,7 @@ class CompanyManager:
                     return {
                         "contacts": contacts_with_tracking,
                         "count": len(contacts_with_tracking),
-                        "source": "fresh",
+                        "discovery_status": "cached",
                         "message": f"Contacts searched {age.days} days ago",
                     }
 
@@ -459,7 +459,7 @@ class CompanyManager:
                 return {
                     "contacts": contacts_with_tracking,
                     "count": len(contacts_with_tracking),
-                    "source": "in_progress",
+                    "discovery_status": "pending",
                     "message": "Another search was in progress",
                 }
 
@@ -504,7 +504,7 @@ class CompanyManager:
             return {
                 "contacts": contacts_with_tracking,
                 "count": len(contacts_with_tracking),
-                "source": "apollo",
+                "discovery_status": "triggered",
                 "total_discovered": discovery_result["total_discovered"],
                 "message": discovery_result["message"],
             }
@@ -581,7 +581,7 @@ class CompanyManager:
             return {
                 "jobs": [],
                 "count": 0,
-                "source": "no_domain",
+                "discovery_status": "no_domain",
                 "message": "Company has no domain configured for job discovery",
             }
 
@@ -595,7 +595,7 @@ class CompanyManager:
             return {
                 "jobs": jobs,
                 "count": len(jobs),
-                "source": "in_progress",
+                "discovery_status": "pending",
                 "is_duplicate": True,
                 "message": "Job discovery already in progress. Results will appear shortly.",
             }
@@ -640,7 +640,7 @@ class CompanyManager:
             return {
                 "jobs": jobs,
                 "count": len(jobs),
-                "source": "queued",
+                "discovery_status": "pending",
                 "job_id": queue_result["job_id"],
                 "message": "Queued for job discovery. Results will appear shortly.",
             }
