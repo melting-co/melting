@@ -1,4 +1,4 @@
-"""API routes for outreach: messages, templates, and outreach reports"""
+"""API routes for outreach: messages, templates, sequences, and outreach reports"""
 import asyncio
 from typing import Any, Dict, List, Optional
 
@@ -11,7 +11,13 @@ from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
 from melting.core.outreach import outreach_manager, template_renderer
+from melting.core.outreach.sequence_manager import sequence_manager
 from melting.core.outreach.template_manager import template_manager
+from melting.core.pursuit.models import (
+    CreateSequenceRequest,
+    EnrollContactsRequest,
+    UpdateSequenceRequest,
+)
 
 # Router handles multiple prefixes - mounted separately in main.py
 messages_router = APIRouter(prefix="/api/messages", tags=["messages"])
@@ -634,3 +640,206 @@ async def get_outreach_reports(
             "reports": reports
         }
     }
+
+
+# ============================================
+# SEQUENCE ENDPOINTS
+# ============================================
+
+
+@handle_exceptions()
+@outreach_router.get("/sequence-templates")
+async def get_sequence_templates(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get available sequence templates."""
+    return {"templates": sequence_manager.get_available_templates()}
+
+
+@handle_exceptions()
+@outreach_router.get("/companies/{company_id}/sequence")
+async def get_sequence(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Get the sequence for a company with all enrollments.
+
+    Returns sequence configuration, enrollments, and stats.
+    """
+    result = await sequence_manager.get_sequence_with_enrollments(
+        user_id=current_user.user_id,
+        company_id=company_id,
+    )
+    if not result:
+        return {"sequence": None}
+    return result
+
+
+@handle_exceptions()
+@outreach_router.post("/companies/{company_id}/sequence")
+async def create_sequence(
+    company_id: str,
+    request: CreateSequenceRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Create a new sequence for a company.
+
+    Choose a template and personalization level.
+    """
+    sequence = await sequence_manager.create_sequence(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        request=request,
+    )
+    return {"sequence": sequence.model_dump()}
+
+
+@handle_exceptions()
+@outreach_router.put("/companies/{company_id}/sequence")
+async def update_sequence(
+    company_id: str,
+    request: UpdateSequenceRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Update sequence steps or personalization level."""
+    sequence = await sequence_manager.update_sequence(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        request=request,
+    )
+    return {"sequence": sequence.model_dump()}
+
+
+@handle_exceptions()
+@outreach_router.delete("/companies/{company_id}/sequence")
+async def delete_sequence(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Delete a sequence and all enrollments."""
+    await sequence_manager.delete_sequence(
+        user_id=current_user.user_id,
+        company_id=company_id,
+    )
+    return {"status": "success", "message": "Sequence deleted"}
+
+
+@handle_exceptions()
+@outreach_router.post("/companies/{company_id}/sequence/activate")
+async def activate_sequence(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Activate the sequence (start draft generation)."""
+    sequence = await sequence_manager.activate_sequence(
+        user_id=current_user.user_id,
+        company_id=company_id,
+    )
+    return {"sequence": sequence.model_dump()}
+
+
+@handle_exceptions()
+@outreach_router.post("/companies/{company_id}/sequence/pause")
+async def pause_sequence(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Pause the sequence (stop draft generation)."""
+    sequence = await sequence_manager.pause_sequence(
+        user_id=current_user.user_id,
+        company_id=company_id,
+    )
+    return {"sequence": sequence.model_dump()}
+
+
+# ============================================
+# ENROLLMENT ENDPOINTS
+# ============================================
+
+
+@handle_exceptions()
+@outreach_router.post("/companies/{company_id}/sequence/enroll")
+async def enroll_contacts(
+    company_id: str,
+    request: EnrollContactsRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Enroll contacts in the sequence.
+
+    Contacts will start receiving emails according to the sequence steps.
+    """
+    result = await sequence_manager.enroll_contacts(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        contact_ids=request.contact_ids,
+    )
+    return result
+
+
+@handle_exceptions()
+@outreach_router.delete("/companies/{company_id}/sequence/enrollments/{enrollment_id}")
+async def unenroll_contact(
+    company_id: str,
+    enrollment_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Remove a contact from the sequence."""
+    await sequence_manager.unenroll_contact(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        enrollment_id=enrollment_id,
+    )
+    return {"status": "success", "message": "Contact unenrolled"}
+
+
+@handle_exceptions()
+@outreach_router.get("/companies/{company_id}/sequence/enrollments/{enrollment_id}")
+async def get_enrollment(
+    company_id: str,
+    enrollment_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get enrollment details with contact info."""
+    result = await sequence_manager.get_enrollment(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        enrollment_id=enrollment_id,
+    )
+    if not result:
+        raise ValidationException("Enrollment not found")
+    return result
+
+
+@handle_exceptions()
+@outreach_router.post("/companies/{company_id}/sequence/enrollments/{enrollment_id}/pause")
+async def pause_enrollment(
+    company_id: str,
+    enrollment_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Pause an enrollment (stop sending to this contact)."""
+    enrollment = await sequence_manager.pause_enrollment(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        enrollment_id=enrollment_id,
+    )
+    return {"enrollment": enrollment.model_dump()}
+
+
+@handle_exceptions()
+@outreach_router.post("/companies/{company_id}/sequence/enrollments/{enrollment_id}/resume")
+async def resume_enrollment(
+    company_id: str,
+    enrollment_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Resume a paused enrollment."""
+    enrollment = await sequence_manager.resume_enrollment(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        enrollment_id=enrollment_id,
+    )
+    return {"enrollment": enrollment.model_dump()}

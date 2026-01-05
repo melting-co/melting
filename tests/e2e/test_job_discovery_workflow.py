@@ -3,12 +3,12 @@ E2E tests for job discovery and tracking workflow.
 
 Tests the core user journey (steps 4-6):
 4. User finds jobs for company (POST /api/companies/{id}/jobs/discover)
-5. User tracks a job (POST /api/jobs/{id}/track)
-6. User views tracked jobs (GET /api/jobs/tracked)
+5. User tracks a job (POST /api/pipeline/jobs/{id}/track)
+6. User views tracked jobs (GET /api/pipeline/jobs/tracked)
 
 Also tests:
-- Update job tracking (PUT /api/jobs/{id}/track)
-- Untrack a job (DELETE /api/jobs/{id}/track)
+- Update job tracking (PUT /api/pipeline/jobs/{id}/track)
+- Untrack a job (DELETE /api/pipeline/jobs/{id}/track)
 
 Uses VCR.py to record/replay external API calls (job board scraping, Apollo).
 
@@ -181,7 +181,7 @@ async def test_track_job(authenticated_client):
 
     # 3. Track the job
     response = await authenticated_client.post(
-        f"/api/jobs/{job_id}/track",
+        f"/api/pipeline/jobs/{job_id}/track",
         json={
             "status": "interested",
             "notes": "Found via E2E test"
@@ -219,12 +219,12 @@ async def test_get_tracked_jobs(authenticated_client):
             if len(jobs) > 0:
                 # Track the job
                 await authenticated_client.post(
-                    f"/api/jobs/{jobs[0]['id']}/track",
+                    f"/api/pipeline/jobs/{jobs[0]['id']}/track",
                     json={"status": "interested"}
                 )
 
     # Get tracked jobs
-    response = await authenticated_client.get("/api/jobs/tracked")
+    response = await authenticated_client.get("/api/pipeline/jobs/tracked")
 
     assert response.status_code == 200
     data = response.json()
@@ -241,7 +241,7 @@ async def test_get_tracked_jobs(authenticated_client):
 async def test_get_tracked_jobs_filtered_by_status(authenticated_client):
     """Test filtering tracked jobs by status"""
     response = await authenticated_client.get(
-        "/api/jobs/tracked?status=interested"
+        "/api/pipeline/jobs/tracked?status=interested"
     )
 
     assert response.status_code == 200
@@ -281,13 +281,13 @@ async def test_update_job_tracking(authenticated_client):
 
     # 2. Track the job first
     await authenticated_client.post(
-        f"/api/jobs/{job_id}/track",
+        f"/api/pipeline/jobs/{job_id}/track",
         json={"status": "interested"}
     )
 
     # 3. Update tracking
     response = await authenticated_client.put(
-        f"/api/jobs/{job_id}/track",
+        f"/api/pipeline/jobs/{job_id}/track",
         json={
             "status": "applied",
             "notes": "Submitted application on 2025-12-01"
@@ -332,14 +332,14 @@ async def test_untrack_job(authenticated_client):
 
     # 2. Track the job first
     track_response = await authenticated_client.post(
-        f"/api/jobs/{job_id}/track",
+        f"/api/pipeline/jobs/{job_id}/track",
         json={"status": "interested"}
     )
     assert track_response.status_code == 200
 
     # 3. Untrack the job
     response = await authenticated_client.delete(
-        f"/api/jobs/{job_id}/track"
+        f"/api/pipeline/jobs/{job_id}/track"
     )
 
     assert response.status_code == 200
@@ -347,7 +347,7 @@ async def test_untrack_job(authenticated_client):
     assert data["status"] == "success"
 
     # 4. Verify job is no longer in tracked list
-    list_response = await authenticated_client.get("/api/jobs/tracked")
+    list_response = await authenticated_client.get("/api/pipeline/jobs/tracked")
     tracked_jobs = list_response.json()["data"]
 
     # Job should not be in the list (or if it is, shouldn't match our job_id)
@@ -394,7 +394,7 @@ async def test_complete_job_discovery_workflow(authenticated_client):
 
     # 3. Track the job
     track_response = await authenticated_client.post(
-        f"/api/jobs/{job_id}/track",
+        f"/api/pipeline/jobs/{job_id}/track",
         json={
             "status": "interested",
             "notes": f"Interested in: {job_title}"
@@ -403,7 +403,7 @@ async def test_complete_job_discovery_workflow(authenticated_client):
     assert track_response.status_code == 200
 
     # 4. Verify job appears in tracked list
-    list_response = await authenticated_client.get("/api/jobs/tracked")
+    list_response = await authenticated_client.get("/api/pipeline/jobs/tracked")
     assert list_response.status_code == 200
     tracked_jobs = list_response.json()["data"]
 
@@ -418,7 +418,7 @@ async def test_complete_job_discovery_workflow(authenticated_client):
 
     # 5. Update tracking status (simulating progress)
     update_response = await authenticated_client.put(
-        f"/api/jobs/{job_id}/track",
+        f"/api/pipeline/jobs/{job_id}/track",
         json={
             "status": "applied",
             "notes": "Submitted application"
@@ -429,7 +429,7 @@ async def test_complete_job_discovery_workflow(authenticated_client):
 
     # 6. Filter by status
     filtered_response = await authenticated_client.get(
-        "/api/jobs/tracked?status=applied"
+        "/api/pipeline/jobs/tracked?status=applied"
     )
     assert filtered_response.status_code == 200
     filtered_jobs = filtered_response.json()["data"]
@@ -443,12 +443,12 @@ async def test_complete_job_discovery_workflow(authenticated_client):
 
     # 7. Untrack the job (cleanup)
     untrack_response = await authenticated_client.delete(
-        f"/api/jobs/{job_id}/track"
+        f"/api/pipeline/jobs/{job_id}/track"
     )
     assert untrack_response.status_code == 200
 
     # 8. Verify no longer tracked
-    final_list_response = await authenticated_client.get("/api/jobs/tracked")
+    final_list_response = await authenticated_client.get("/api/pipeline/jobs/tracked")
     final_tracked = final_list_response.json()["data"]
 
     final_job_ids = [tj.get("job_id") or tj.get("id") for tj in final_tracked]

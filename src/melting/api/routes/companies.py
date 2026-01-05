@@ -72,22 +72,6 @@ class UpdateCompanyTrackingRequest(BaseModel):
 
 
 # ============================================
-# REQUEST MODELS - JOBS
-# ============================================
-
-class TrackJobRequest(BaseModel):
-    status: Optional[str] = "interested"
-    notes: Optional[str] = None
-    applied_at: Optional[datetime] = None
-
-
-class UpdateJobTrackingRequest(BaseModel):
-    status: Optional[str] = None
-    notes: Optional[str] = None
-    applied_at: Optional[datetime] = None
-
-
-# ============================================
 # REQUEST MODELS - CONTACTS
 # ============================================
 
@@ -491,94 +475,9 @@ async def news_discovery_events(company_id: str, request: Request):
 
 
 # ============================================
-# JOB STATIC ROUTES (must come before /{job_id})
+# JOB ROUTES
+# Note: Job tracking endpoints moved to /api/pipeline/jobs/*
 # ============================================
-
-@handle_exceptions()
-@jobs_router.get("/tracked")
-async def get_tracked_jobs(
-    status: Optional[str] = None,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Get all jobs user is tracking"""
-    jobs = await pipeline_manager.get_tracked_jobs(
-        user_id=current_user.user_id,
-        status=status
-    )
-
-    return {
-        "status": "success",
-        "data": jobs
-    }
-
-
-# ============================================
-# JOB DYNAMIC ROUTES (/{job_id} must come after static routes)
-# ============================================
-
-@handle_exceptions()
-@jobs_router.post("/{job_id}/track")
-async def track_job(
-    job_id: str,
-    request: TrackJobRequest,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Track a job for the current user"""
-    tracking = await pipeline_manager.track_job(
-        user_id=current_user.user_id,
-        job_id=job_id,
-        status=request.status,
-        notes=request.notes,
-        applied_at=request.applied_at
-    )
-
-    return {
-        "status": "success",
-        "message": "Job tracked successfully",
-        "data": tracking
-    }
-
-
-@handle_exceptions()
-@jobs_router.delete("/{job_id}/track")
-async def untrack_job(
-    job_id: str,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Stop tracking a job"""
-    await pipeline_manager.untrack_job(
-        user_id=current_user.user_id,
-        job_id=job_id
-    )
-
-    return {
-        "status": "success",
-        "message": "Job untracked successfully"
-    }
-
-
-@handle_exceptions()
-@jobs_router.put("/{job_id}/track")
-async def update_job_tracking(
-    job_id: str,
-    request: UpdateJobTrackingRequest,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Update job tracking status, notes, or applied_at"""
-    tracking = await pipeline_manager.update_job_tracking(
-        user_id=current_user.user_id,
-        job_id=job_id,
-        status=request.status,
-        notes=request.notes,
-        applied_at=request.applied_at
-    )
-
-    return {
-        "status": "success",
-        "message": "Job tracking updated successfully",
-        "data": tracking
-    }
-
 
 @handle_exceptions()
 @jobs_router.post("/{job_id}/enrich")

@@ -41,8 +41,10 @@ export const API_ENDPOINTS = {
     DISCOVERY: (limit: number) => `/api/reports/discovery?limit=${limit}`,
   },
   JOBS: {
-    TRACKED: '/api/jobs/tracked',
-    TRACK: (id: string) => `/api/jobs/${id}/track`,
+    // Job tracking moved to pipeline routes
+    TRACKED: '/api/pipeline/jobs/tracked',
+    TRACK: (id: string) => `/api/pipeline/jobs/${id}/track`,
+    // Job enrichment stays on jobs router
     ENRICH: (id: string) => `/api/jobs/${id}/enrich`,
     ENRICH_EVENTS: (id: string) => `/api/jobs/${id}/enrich/events`,
   },

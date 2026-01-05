@@ -5,15 +5,12 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.exceptions import ValidationException
 from melting.core.pursuit.models import (
     CompanySequence,
-    EnrollmentStatus,
     SequenceEnrollment,
     SequenceStep,
-    SequenceStatus,
 )
-from melting.core.utils.jsonb_utils import jsonb_to_dict, to_jsonb
+from melting.core.utils.jsonb_utils import to_jsonb
 
 
 class SequencesDAO(BaseDAO):

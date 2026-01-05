@@ -7,6 +7,8 @@
 # - TemplateManager: Template CRUD operations
 # - EmailService: Email sending with side effects
 # - TemplateRenderer: Template rendering (templates + variables -> rendered message)
+# - SequenceManager: Sequence CRUD and enrollment management
+#   Import directly: from melting.core.outreach.sequence_manager import sequence_manager
 
 from melting.core.outreach.email_service import (
     EmailService,
