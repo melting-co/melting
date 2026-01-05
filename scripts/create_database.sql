@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.39.0
+-- Schema Version: v0.40.0
 -- Last Updated: 2026-01-05
 --
 -- Version History:
+-- v0.40.0 - Add company pursuit feature tables (sequences, enrollments, job activities)
 -- v0.39.0 - Add hunt_results table for persisting job and contact matches from hunt agent
 -- v0.38.0 - Add hunt_in_progress column to user_companies for preventing simultaneous hunts
 -- v0.37.0 - Add last_hunted_at column to user_companies for hunt timestamp tracking
@@ -119,6 +120,9 @@ CREATE TABLE users (
 
     -- Job enrichment stats
     jobs_enriched INTEGER DEFAULT 0,
+
+    -- Notification preferences (for pursuit feature)
+    notification_prefs JSONB DEFAULT '{"draft_digest": true}',
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -343,6 +347,10 @@ CREATE TABLE user_companies (
     -- Hunt in progress flag (prevents simultaneous hunts for same company)
     hunt_in_progress BOOLEAN NOT NULL DEFAULT FALSE,
 
+    -- Pursuit feature tracking
+    pursuit_active BOOLEAN DEFAULT FALSE,
+    pursuit_started_at TIMESTAMPTZ,
+
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW(),
@@ -359,6 +367,12 @@ CREATE TABLE user_jobs (
     status VARCHAR(50) DEFAULT 'interested',  -- "interested", "applied", "interviewing", "rejected", "offer", "not_interested"
     applied_at TIMESTAMP,  -- When user applied (nullable)
     notes TEXT,
+
+    -- Pipeline tracking fields (pursuit feature)
+    interview_date TIMESTAMPTZ,
+    offer_details JSONB,
+    rejection_reason TEXT,
+    priority VARCHAR(20) DEFAULT 'medium',
 
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
@@ -905,6 +919,128 @@ CREATE TRIGGER update_hunt_results_updated_at
     EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================
+-- COMPANY PURSUIT FEATURE
+-- ============================================
+
+-- Company sequences: One sequence per user+company for outreach workflows
+CREATE TABLE company_sequences (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+
+    -- Sequence definition
+    name VARCHAR(255) DEFAULT 'Outreach Sequence',
+    template_type VARCHAR(50) DEFAULT 'standard_outreach',
+    -- 'standard_outreach', 'warm_introduction', 'post_application', 'reconnection', 'custom'
+
+    status VARCHAR(20) DEFAULT 'draft',
+    -- 'draft', 'active', 'paused', 'completed'
+
+    personalization_level VARCHAR(20) DEFAULT 'light',
+    -- 'full', 'light', 'templates_only'
+
+    -- Steps stored as JSONB array
+    -- [{"step_number": 1, "delay_days": 0, "email_type": "initial", "use_personalization": true}, ...]
+    steps JSONB NOT NULL DEFAULT '[]',
+
+    -- Denormalized stats for quick access
+    enrolled_count INT DEFAULT 0,
+    completed_count INT DEFAULT 0,
+    responded_count INT DEFAULT 0,
+    pending_draft_count INT DEFAULT 0,
+
+    -- Timestamps
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+
+    -- One sequence per user per company
+    UNIQUE(user_id, company_id)
+);
+
+CREATE INDEX idx_company_sequences_user ON company_sequences(user_id);
+CREATE INDEX idx_company_sequences_company ON company_sequences(company_id);
+CREATE INDEX idx_company_sequences_status ON company_sequences(status) WHERE status = 'active';
+
+-- Update trigger for company_sequences
+CREATE TRIGGER update_company_sequences_updated_at
+    BEFORE UPDATE ON company_sequences
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+
+-- Sequence enrollments: Contacts enrolled in a sequence
+CREATE TABLE sequence_enrollments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    sequence_id UUID NOT NULL REFERENCES company_sequences(id) ON DELETE CASCADE,
+    contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+
+    -- Progress tracking
+    current_step INT DEFAULT 1,
+    status VARCHAR(20) DEFAULT 'active',
+    -- 'active', 'draft_pending', 'paused', 'completed', 'responded', 'bounced', 'error'
+
+    -- Draft content (populated by scheduler, cleared after send)
+    draft_subject TEXT,
+    draft_body TEXT,
+    draft_generated_at TIMESTAMPTZ,
+
+    -- Original subject (for Re: threading in follow-ups)
+    original_subject TEXT,
+
+    -- Context tracking (what was used to generate)
+    context_used JSONB,
+    hooks_used JSONB,
+
+    -- Timing
+    enrolled_at TIMESTAMPTZ DEFAULT NOW(),
+    next_step_at TIMESTAMPTZ,
+    last_sent_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+
+    -- Error tracking
+    error_message TEXT,
+    error_count INT DEFAULT 0,
+
+    -- Prevent duplicate enrollments
+    UNIQUE(sequence_id, contact_id)
+);
+
+CREATE INDEX idx_sequence_enrollments_sequence ON sequence_enrollments(sequence_id);
+CREATE INDEX idx_sequence_enrollments_contact ON sequence_enrollments(contact_id);
+CREATE INDEX idx_sequence_enrollments_status ON sequence_enrollments(status);
+CREATE INDEX idx_sequence_enrollments_next_step ON sequence_enrollments(next_step_at)
+    WHERE status = 'active' AND next_step_at IS NOT NULL;
+CREATE INDEX idx_sequence_enrollments_drafts ON sequence_enrollments(sequence_id)
+    WHERE status = 'draft_pending';
+
+
+-- Job activities: Activity timeline for jobs
+CREATE TABLE job_activities (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    job_id UUID NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+
+    -- Activity type
+    activity_type VARCHAR(50) NOT NULL,
+    -- 'status_change', 'applied', 'interview_scheduled', 'interview_completed',
+    -- 'offer_received', 'rejected', 'note_added', 'follow_up_sent', 'added_from_hunt'
+
+    -- Flexible details
+    details JSONB,
+    -- For status_change: {"from": "interested", "to": "applied"}
+    -- For interview_scheduled: {"datetime": "...", "type": "phone", "with": "..."}
+    -- For note_added: {"note": "..."}
+
+    -- Timestamps
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_job_activities_user_job ON job_activities(user_id, job_id);
+CREATE INDEX idx_job_activities_job ON job_activities(job_id);
+CREATE INDEX idx_job_activities_created ON job_activities(created_at DESC);
+
+
+-- ============================================
 -- CELERY TABLES (PostgreSQL as broker)
 -- ============================================
 
@@ -1037,7 +1173,7 @@ WHERE resolved_at IS NULL;
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.38.0', 'Add hunt_in_progress column to user_companies for preventing simultaneous hunts')
+VALUES ('v0.40.0', 'Add company pursuit feature tables (sequences, enrollments, job activities)')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -1057,5 +1193,5 @@ SELECT
     schemaname
 FROM pg_tables
 WHERE schemaname = 'public'
-    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'api_usage', 'notifications', 'applications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'scraper_state', 'daily_intelligence_reports', 'company_news', 'news_discovery_failures', 'schema_version')
+    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'api_usage', 'notifications', 'applications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'scraper_state', 'daily_intelligence_reports', 'company_news', 'news_discovery_failures', 'hunt_results', 'company_sequences', 'sequence_enrollments', 'job_activities', 'schema_version')
 ORDER BY tablename;

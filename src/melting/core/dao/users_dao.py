@@ -766,6 +766,56 @@ class UsersDAO(BaseDAO):
 
         await self._execute_query(query, "Failed to update user profile")
 
+    # ============================================
+    # NOTIFICATION PREFERENCES (Pursuit Feature)
+    # ============================================
+
+    async def get_notification_prefs(self, user_id: str) -> Dict[str, Any]:
+        """Get user's notification preferences for pursuit feature."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT notification_prefs FROM users WHERE id = $1",
+                user_id,
+            )
+            if not row or not row["notification_prefs"]:
+                return {"draft_digest": True}  # Default prefs
+            prefs = row["notification_prefs"]
+            if isinstance(prefs, str):
+                return json.loads(prefs)
+            return prefs
+
+        return await self._execute_query(query, "Failed to get notification prefs")
+
+    async def update_notification_prefs(
+        self, user_id: str, prefs: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """Update user's notification preferences (merges with existing)."""
+
+        async def query(conn):
+            # Get current prefs
+            current_json = await conn.fetchval(
+                "SELECT notification_prefs FROM users WHERE id = $1",
+                user_id,
+            )
+            current = json.loads(current_json) if current_json else {"draft_digest": True}
+
+            # Merge (new prefs override)
+            merged = {**current, **prefs}
+
+            await conn.execute(
+                """
+                UPDATE users
+                SET notification_prefs = $2, updated_at = NOW()
+                WHERE id = $1
+                """,
+                user_id,
+                json.dumps(merged),
+            )
+            return merged
+
+        return await self._execute_query(query, "Failed to update notification prefs")
+
 
 # Global singleton instance
 users_dao = UsersDAO()
