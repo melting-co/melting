@@ -47,6 +47,15 @@ class User(BaseModel):
     # Job enrichment stats
     jobs_enriched: int = 0
 
+    # User profile for matching (LLM-generated from resume + preferences)
+    profile: Optional[Dict[str, Any]] = None
+
+    @field_validator('profile', mode='before')
+    @classmethod
+    def parse_profile_jsonb(cls, v):
+        """Convert JSON string from DB to dict if needed"""
+        return jsonb_to_dict(v)
+
     # Timestamps
     created_at: datetime
     updated_at: datetime

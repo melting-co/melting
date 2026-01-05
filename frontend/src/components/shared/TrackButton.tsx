@@ -19,6 +19,7 @@ interface TrackButtonProps {
   onUntrack: () => Promise<void>;
   disabled?: boolean;
   className?: string;
+  openUpward?: boolean;
 }
 
 export function TrackButton({
@@ -29,6 +30,7 @@ export function TrackButton({
   onUntrack,
   disabled = false,
   className,
+  openUpward = false,
 }: TrackButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -99,7 +101,10 @@ export function TrackButton({
       </Button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full mt-1 z-50 min-w-[140px] rounded-md border border-border bg-surface shadow-lg">
+        <div className={cn(
+          "absolute right-0 z-50 min-w-[140px] rounded-md border border-border bg-surface shadow-lg",
+          openUpward ? "bottom-full mb-1" : "top-full mt-1"
+        )}>
           <div className="py-1">
             {statuses.map((status) => (
               <button

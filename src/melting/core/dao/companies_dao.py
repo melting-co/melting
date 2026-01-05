@@ -624,6 +624,91 @@ class CompaniesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to update interested jobs")
 
+    async def update_last_hunted_at(
+        self,
+        user_id: str,
+        company_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Update the last_hunted_at timestamp for a user-company tracking relationship.
+
+        Called after a hunt completes to record when the user last ran hunt on this company.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+
+        Returns:
+            Updated user_companies row or None if not found
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_companies
+                SET last_hunted_at = NOW(), updated_at = NOW()
+                WHERE user_id = $1 AND company_id = $2
+                RETURNING *
+                """,
+                user_id, company_id
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update last hunted timestamp")
+
+    # ============================================
+    # HUNT IN PROGRESS METHODS
+    # ============================================
+
+    async def is_hunt_in_progress(self, user_id: str, company_id: str) -> bool:
+        """
+        Check if a hunt is currently in progress for a user's company.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+
+        Returns:
+            True if hunt is in progress, False otherwise
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT hunt_in_progress
+                FROM user_companies
+                WHERE user_id = $1 AND company_id = $2
+                """,
+                user_id, company_id
+            )
+            return row["hunt_in_progress"] if row else False
+
+        return await self._execute_query(query, "Failed to check hunt in progress")
+
+    async def set_hunt_in_progress(
+        self,
+        user_id: str,
+        company_id: str,
+        in_progress: bool,
+    ) -> None:
+        """
+        Set the hunt_in_progress flag for a user's company.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            in_progress: True to mark hunt as in progress, False to clear
+        """
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE user_companies
+                SET hunt_in_progress = $3, updated_at = NOW()
+                WHERE user_id = $1 AND company_id = $2
+                """,
+                user_id, company_id, in_progress
+            )
+
+        await self._execute_query(query, "Failed to update hunt in progress status")
+
     async def get_users_tracking_company(self, company_id: str) -> List[str]:
         """
         Get all user IDs tracking a specific company.

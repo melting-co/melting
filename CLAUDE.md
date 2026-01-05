@@ -329,7 +329,6 @@ Melting follows a strict layered architecture: **Route → Manager → DAO**. **
 │  - CompanyManager (company CRUD, enrichment, search,│
 │    contact discovery, contact enrichment)           │
 │  - PipelineManager (company/job/contact tracking)   │
-│  - MatchingManager (job-candidate matching)         │
 │  - OutreachManager (messaging, email campaigns)     │
 │  - TemplateManager (email template CRUD)            │
 │  - SourcingManager (company discovery/sourcing)     │
@@ -488,11 +487,9 @@ src/melting/
 │   │
 │   ├── pipeline_manager.py    # User's job search pipeline tracking
 │   │
-│   ├── onboarding_manager.py  # New user creation workflow (applications, approval, invites)
+│   ├── hunt_manager.py        # Hunt feature orchestration (job + contact matching)
 │   │
-│   ├── matching/              # Job-candidate matching domain
-│   │   ├── matching_manager.py    # Match scoring and ranking
-│   │   └── models.py              # Matching models (MatchResult, etc.)
+│   ├── onboarding_manager.py  # New user creation workflow (applications, approval, invites)
 │   │
 │   ├── sourcing/              # Company discovery/sourcing domain
 │   │   └── sourcing_manager.py    # Source scraping (startups.gallery)
@@ -506,7 +503,8 @@ src/melting/
 │   │
 │   ├── users/                 # Existing user management
 │   │   ├── user_manager.py       # User context, resume, Gmail, dashboard stats
-│   │   └── document_service.py   # Resume/document storage (GCS)
+│   │   ├── document_service.py   # Resume/document storage (GCS)
+│   │   └── profile_models.py     # UserProfile, Skill, Goal, etc. (used by profile agent)
 │   │
 │   ├── admin/                 # Internal admin tooling (Melting developers only)
 │   │   └── admin_manager.py   # User management & platform usage stats
@@ -535,7 +533,7 @@ src/melting/
 │   │   ├── gmail_usage_tracker.py     # Gmail (no quotas, visibility only)
 │   │   └── llm_usage_tracker.py       # LLM (daily quotas, admin unlimited)
 │   │
-│   ├── dao/                   # Centralized data access layer (13 DAOs)
+│   ├── dao/                   # Centralized data access layer (14 DAOs)
 │   │   ├── base_dao.py
 │   │   ├── jobs_dao.py            # Jobs + user tracking
 │   │   ├── companies_dao.py       # Companies + user tracking
@@ -549,6 +547,7 @@ src/melting/
 │   │   ├── pipeline_dao.py        # Pipeline/dashboard stats
 │   │   ├── scraping_dao.py        # Scraping queue + state
 │   │   ├── api_usage_dao.py       # Unified usage tracking (all services)
+│   │   ├── hunt_results_dao.py    # Hunt job + contact matches
 │   │   ├── agent_conversations_dao.py
 │   │   └── models.py
 │   │
@@ -576,8 +575,16 @@ src/melting/
 │   ├── agent_prompt.py        # Prompt templates
 │   ├── company_expert_agent.py   # Company research agent
 │   ├── company_expert_tools.py   # Tools for company agent
+│   ├── hunt_agent.py             # Unified job + contact matching agent
+│   ├── hunt_agent_tools.py       # Tools for hunt agent
+│   ├── profile_agent.py          # User profile management agent
+│   ├── profile_agent_tools.py    # Tools for profile agent
 │   ├── conversation_manager.py   # Agent conversation state
-│   └── tool_approval.py       # Tool execution approval
+│   ├── tool_approval.py          # Tool execution approval
+│   └── prompts/                  # System prompts (markdown files)
+│       ├── company_expert_system_prompt.md
+│       ├── hunt_agent_system_prompt.md
+│       └── profile_agent_system_prompt.md
 │
 ├── connectors/                # External API clients
 │   ├── apollo_client.py       # Apollo.io API
@@ -586,7 +593,7 @@ src/melting/
 │   └── scraper_client.py      # Scraper microservice client (queues jobs, receives webhooks)
 │
 ├── api/
-│   ├── routes/                # FastAPI endpoints (12 files, consolidated)
+│   ├── routes/                # FastAPI endpoints (14 files, consolidated)
 │   │   ├── admin.py           # Admin user management, usage stats
 │   │   ├── applications.py    # User onboarding & application review
 │   │   ├── auth.py            # Authentication (login, register, password reset)
@@ -594,8 +601,10 @@ src/melting/
 │   │   ├── company_expert.py  # AI agent endpoints
 │   │   ├── frontend.py        # Frontend static file serving
 │   │   ├── gmail.py           # Gmail OAuth & operations
+│   │   ├── hunt.py            # Hunt feature (job discovery, contact matching)
 │   │   ├── outreach.py        # Messages + templates + outreach reports (multi-router)
 │   │   ├── pipeline.py        # Pipeline stats (/api/pipeline/stats)
+│   │   ├── profile_agent.py   # Profile agent endpoints
 │   │   ├── reports.py         # Discovery reports (/api/reports/discovery)
 │   │   ├── users.py           # User settings, resume, usage
 │   │   └── webhooks.py        # Microservice webhooks (scraper callbacks)
@@ -647,15 +656,18 @@ services/                      # Standalone microservices (run on GCE VMs)
 - **Domain Managers** (core layer):
   - `company/` = CompanyManager - company CRUD, enrichment, search, contact discovery, contact enrichment, news discovery
   - `pipeline_manager.py` = PipelineManager - company/job/contact tracking, pipeline status
-  - `matching/` = MatchingManager - job-candidate matching and scoring
+  - `hunt_manager.py` = HuntManager - hunt feature orchestration, job + contact match persistence
   - `sourcing/` = SourcingManager - company discovery from external sources
   - `outreach/` = OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
-- **Agents**: LangChain agents in `agents/` with tools and conversation management
+- **Agents**: LangChain agents in `agents/` with tools and conversation management:
+  - Company Expert - company research and analysis
+  - Hunt Agent - unified job + contact matching (finds matching jobs and recommends contacts based on user profile)
+  - Profile Agent - user profile management and generation
 - **LLM Abstraction**: All LLM calls go through `core/llm/`:
   - `LLMManager` provides quota checking, rate limiting, usage tracking
   - `MeltingChatModel` wraps LLMManager for LangGraph streaming compatibility
-  - `providers/` contains provider implementations (OpenAI, future: Anthropic)
+  - `providers/` contains provider implementations (OpenAI, Anthropic)
   - See `src/melting/core/llm/README.md` for full documentation
 - **External Clients**: API clients in `connectors/` (Apollo, Gmail, GCS, scraper)
 - **Scraper Microservice**: Job and news discovery runs on a separate GCE VM (`e2-standard-4`):
@@ -689,7 +701,7 @@ services/                      # Standalone microservices (run on GCE VMs)
 ```
 tests/
 ├── module/          # Unit tests (no server required)
-│   ├── test_*_manager.py      # Manager tests (company, pipeline, matching, outreach, template, sourcing)
+│   ├── test_*_manager.py      # Manager tests (company, pipeline, outreach, template, sourcing)
 │   ├── test_email_service.py  # Email service tests
 │   ├── test_template_renderer.py
 │   ├── test_*_dao.py          # DAO tests

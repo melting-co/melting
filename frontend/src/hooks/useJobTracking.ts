@@ -27,7 +27,7 @@ interface UseJobTrackingReturn {
   refetch: () => Promise<void>;
 }
 
-export function useJobTracking(companyId?: string): UseJobTrackingReturn {
+export function useJobTracking(_companyId?: string): UseJobTrackingReturn {
   const [trackingStatus, setTrackingStatus] = useState<TrackingStatusMap>({});
   const [isLoading, setIsLoading] = useState(false);
   const authenticatedFetch = useAuthenticatedFetch();
@@ -41,17 +41,16 @@ export function useJobTracking(companyId?: string): UseJobTrackingReturn {
         if (data.status === 'success' && Array.isArray(data.data)) {
           const statusMap: TrackingStatusMap = {};
           for (const item of data.data) {
-            // If companyId filter is provided, only include jobs from that company
-            if (!companyId || item.company_id === companyId) {
-              statusMap[item.job_id] = {
-                job_id: item.job_id,
-                status: item.status,
-                applied_at: item.applied_at,
-                notes: item.notes,
-                created_at: item.created_at,
-                updated_at: item.updated_at,
-              };
-            }
+            // Note: companyId filtering removed - API doesn't return company_id
+            // The frontend already filters by displaying only matching hunt results
+            statusMap[item.job_id] = {
+              job_id: item.job_id,
+              status: item.status,
+              applied_at: item.applied_at,
+              notes: item.notes,
+              created_at: item.created_at,
+              updated_at: item.updated_at,
+            };
           }
           setTrackingStatus(statusMap);
         }
@@ -61,7 +60,7 @@ export function useJobTracking(companyId?: string): UseJobTrackingReturn {
     } finally {
       setIsLoading(false);
     }
-  }, [authenticatedFetch, companyId]);
+  }, [authenticatedFetch]);
 
   useEffect(() => {
     fetchTrackedJobs();

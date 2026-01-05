@@ -1,0 +1,40 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      Accept:
+      - '*/*'
+      Accept-Encoding:
+      - gzip, deflate, br, zstd
+      Connection:
+      - keep-alive
+      Host:
+      - localhost:8001
+      User-Agent:
+      - python-httpx/0.28.1
+    method: GET
+    uri: http://localhost:8001/api/hunt/047b9c38-b60a-4cac-a146-787c60ec3db9/events
+  response:
+    body:
+      string: ''
+    headers:
+      cache-control:
+      - no-cache
+      connection:
+      - keep-alive
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Sat, 03 Jan 2026 03:50:12 GMT
+      server:
+      - uvicorn
+      transfer-encoding:
+      - chunked
+      x-accel-buffering:
+      - 'no'
+      x-request-id:
+      - 3aa3cf12-44c1-41e3-b959-4dc9557a1f15
+    status:
+      code: 200
+      message: OK
+version: 1

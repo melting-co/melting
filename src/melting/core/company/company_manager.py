@@ -227,40 +227,117 @@ class CompanyManager:
         user_id: Optional[str],
         company_id: str,
         role_filter: Optional[str] = None,
+        freshness_days: Optional[int] = None,
+        wait_for_completion: bool = False,
     ) -> Dict[str, Any]:
         """
+        Find jobs at a company, triggering discovery if needed.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            role_filter: Optional title filter
+            freshness_days: If provided, skip discovery if jobs were scraped
+                within this many days. Use 1 for hunt feature.
+            wait_for_completion: If True, block until scrape completes.
+                Use True for hunt feature to ensure fresh data.
+
         Returns:
             {
                 "jobs": Current jobs (new ones arrive via SSE),
                 "count": Number of jobs,
-                "source": "queued" | "in_progress" | "no_domain",
+                "discovery_status": "pending" | "completed" | "cached" | "no_domain",
                 "message": Description
             }
         """
         from melting.core.dao.companies_dao import companies_dao
+        from melting.core.dao.jobs_dao import jobs_dao
 
         company = await companies_dao.get_by_id(company_id)
         if not company:
             raise ResourceNotFoundException("Company not found")
 
-        # Use model method for scrape status check
+        # Check freshness if requested - skip discovery if data is recent
+        if freshness_days is not None and company.last_job_scrape_at:
+            last_scrape = company.last_job_scrape_at
+            if last_scrape.tzinfo is None:
+                last_scrape = last_scrape.replace(tzinfo=timezone.utc)
+            age = datetime.now(timezone.utc) - last_scrape
+            if age < timedelta(days=freshness_days):
+                app_logger.info(
+                    f"Jobs for {company_id} are fresh (scraped {age.total_seconds() / 3600:.1f}h ago), skipping discovery"
+                )
+                jobs = await jobs_dao.get_active_by_company_with_tracking(company_id, user_id)
+                if role_filter:
+                    filter_lower = role_filter.lower()
+                    jobs = [j for j in jobs if filter_lower in j["title"].lower()]
+                return {
+                    "jobs": jobs,
+                    "count": len(jobs),
+                    "discovery_status": "cached",
+                    "message": f"Jobs scraped {age.total_seconds() / 3600:.1f} hours ago",
+                }
+
+        # If scrape already in progress, wait for it
         if company.is_scrape_in_progress(timeout_seconds=SCRAPE_IN_PROGRESS_TIMEOUT):
             return await self._wait_for_scrape(user_id, company_id, role_filter)
 
-        return await self._discover_jobs(user_id, company_id, company.model_dump(), role_filter)
+        # Trigger discovery (queues scrape to microservice)
+        result = await self._discover_jobs(user_id, company_id, company.model_dump(), role_filter)
+
+        # If wait_for_completion requested and scrape was queued, wait for it
+        if wait_for_completion and result["discovery_status"] == "pending":
+            return await self._wait_for_scrape(user_id, company_id, role_filter)
+
+        return result
 
     async def _wait_for_scrape(
         self,
         user_id: Optional[str],
         company_id: str,
         role_filter: Optional[str] = None,
+        max_wait: int = 120,
+        poll_interval: int = 3,
     ) -> Dict[str, Any]:
-        """Wait for in-progress scrape and return current jobs."""
+        """
+        Wait for in-progress scrape to complete and return jobs.
+
+        Polls the database until job_scrape_status is no longer queued/processing,
+        or until max_wait is reached.
+
+        Args:
+            user_id: User UUID for tracking info
+            company_id: Company UUID
+            role_filter: Optional title filter
+            max_wait: Maximum seconds to wait (default: 120)
+            poll_interval: Seconds between polls (default: 3)
+
+        Returns:
+            Jobs result dict with discovery_status indicating outcome
+        """
+        import time
+
+        from melting.core.dao.companies_dao import companies_dao
         from melting.core.dao.jobs_dao import jobs_dao
 
-        app_logger.info(f"Scrape in progress for {company_id}, waiting...")
-        await asyncio.sleep(5)
+        app_logger.info(f"Waiting for scrape to complete for {company_id}...")
 
+        start = time.time()
+        while time.time() - start < max_wait:
+            company = await companies_dao.get_by_id(company_id)
+            status = company.job_scrape_status
+
+            # Scrape is done when status is no longer queued/processing
+            if status not in ("queued", "processing"):
+                app_logger.info(f"Scrape completed for {company_id} with status: {status}")
+                break
+
+            await asyncio.sleep(poll_interval)
+        else:
+            # Timeout reached
+            app_logger.warning(f"Scrape timeout for {company_id} after {max_wait}s")
+
+        # Fetch jobs after waiting
         jobs = await jobs_dao.get_active_by_company_with_tracking(company_id, user_id)
 
         if role_filter:
@@ -270,8 +347,8 @@ class CompanyManager:
         return {
             "jobs": jobs,
             "count": len(jobs),
-            "source": "in_progress",
-            "message": "Scrape in progress, returning cached jobs",
+            "discovery_status": "completed",
+            "message": f"Found {len(jobs)} jobs after scrape",
         }
 
     # =========================================================================
@@ -313,6 +390,7 @@ class CompanyManager:
         user_id: str,
         company_id: str,
         title_filter: Optional[str] = None,
+        freshness_days: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Find contacts at a company by triggering Apollo discovery.
@@ -321,12 +399,14 @@ class CompanyManager:
             user_id: User UUID
             company_id: Company UUID
             title_filter: Optional title filter
+            freshness_days: If provided, skip discovery if contacts were searched
+                within this many days. Use 7 for hunt feature.
 
         Returns:
             {
                 "contacts": List of contacts with tracking status,
                 "count": Number of contacts,
-                "source": "apollo" | "in_progress",
+                "discovery_status": "triggered" | "pending" | "cached",
                 "message": Description
             }
         """
@@ -334,6 +414,34 @@ class CompanyManager:
         from melting.core.dao.contacts_dao import contacts_dao
 
         company = await self.get(company_id)
+
+        # Check freshness if requested - skip discovery if data is recent
+        if freshness_days is not None:
+            last_search = company.get("last_contacts_search_at")
+            if last_search:
+                if last_search.tzinfo is None:
+                    last_search = last_search.replace(tzinfo=timezone.utc)
+                age = datetime.now(timezone.utc) - last_search
+                if age < timedelta(days=freshness_days):
+                    app_logger.info(
+                        f"Contacts for {company_id} are fresh (searched {age.days}d {age.seconds // 3600}h ago), skipping discovery"
+                    )
+                    contacts = await contacts_dao.get_by_company(company_id)
+                    if title_filter:
+                        filter_lower = title_filter.lower()
+                        contacts = [
+                            c for c in contacts
+                            if c.get("title") and filter_lower in c["title"].lower()
+                        ]
+                    contacts_with_tracking = await self._with_user_contact_tracking(
+                        user_id, contacts
+                    )
+                    return {
+                        "contacts": contacts_with_tracking,
+                        "count": len(contacts_with_tracking),
+                        "discovery_status": "cached",
+                        "message": f"Contacts searched {age.days} days ago",
+                    }
 
         # Check if search already in progress
         search_started = company.get("contacts_search_started_at")
@@ -351,7 +459,7 @@ class CompanyManager:
                 return {
                     "contacts": contacts_with_tracking,
                     "count": len(contacts_with_tracking),
-                    "source": "in_progress",
+                    "discovery_status": "pending",
                     "message": "Another search was in progress",
                 }
 
@@ -396,7 +504,7 @@ class CompanyManager:
             return {
                 "contacts": contacts_with_tracking,
                 "count": len(contacts_with_tracking),
-                "source": "apollo",
+                "discovery_status": "triggered",
                 "total_discovered": discovery_result["total_discovered"],
                 "message": discovery_result["message"],
             }
@@ -473,7 +581,7 @@ class CompanyManager:
             return {
                 "jobs": [],
                 "count": 0,
-                "source": "no_domain",
+                "discovery_status": "no_domain",
                 "message": "Company has no domain configured for job discovery",
             }
 
@@ -487,7 +595,7 @@ class CompanyManager:
             return {
                 "jobs": jobs,
                 "count": len(jobs),
-                "source": "in_progress",
+                "discovery_status": "pending",
                 "is_duplicate": True,
                 "message": "Job discovery already in progress. Results will appear shortly.",
             }
@@ -532,7 +640,7 @@ class CompanyManager:
             return {
                 "jobs": jobs,
                 "count": len(jobs),
-                "source": "queued",
+                "discovery_status": "pending",
                 "job_id": queue_result["job_id"],
                 "message": "Queued for job discovery. Results will appear shortly.",
             }
@@ -664,6 +772,82 @@ class CompanyManager:
             criteria=criteria,
             limit=limit,
         )
+
+    # =========================================================================
+    # HUNT FEATURE: Contact Discovery Helpers
+    # =========================================================================
+
+    async def get_recruiters(self, company_id: str, limit: int = 50) -> List[Dict[str, Any]]:
+        """Get recruiters and talent acquisition contacts at a company."""
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        keywords = ["recruiter", "talent", "sourcer", "people ops", "hr", "human resources"]
+        return await contacts_dao.search_by_title_keywords(company_id, keywords, limit)
+
+    async def get_leadership(
+        self,
+        company_id: str,
+        function: Optional[str] = None,
+        limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        """Get leadership contacts (VPs, Directors, Managers) at a company. Optional: filter by function area (e.g., "engineering")"""
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        base_keywords = ["vp", "vice president", "director", "head of", "manager", "lead"]
+
+        if function:
+            # Combine leadership titles with function
+            keywords = []
+            for kw in base_keywords:
+                keywords.append(f"{kw} {function}")
+                keywords.append(f"{function} {kw}")
+            # Also add just the function for titles like "Engineering Manager"
+            keywords.append(function)
+        else:
+            keywords = base_keywords
+
+        return await contacts_dao.search_by_title_keywords(company_id, keywords, limit)
+
+    async def find_similar_roles(
+        self,
+        company_id: str,
+        keywords: List[str],
+        limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        """Find contacts with similar roles based on keywords."""
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        return await contacts_dao.search_by_title_keywords(company_id, keywords, limit)
+
+    async def search_jobs_by_title(
+        self,
+        user_id: Optional[str],
+        company_id: str,
+        keywords: List[str],
+        limit: int = 50
+    ) -> Dict[str, Any]:
+        """
+        Search jobs at a company by title keywords.
+
+        Used by hunt feature to filter jobs by user's function (e.g., engineering).
+
+        Args:
+            user_id: User UUID (for tracking status)
+            company_id: Company UUID
+            keywords: List of keywords to match in title (e.g., ["engineer", "developer", "software"])
+            limit: Maximum number of jobs to return
+
+        Returns:
+            Dict with jobs list and count
+        """
+        from melting.core.dao.jobs_dao import jobs_dao
+
+        jobs = await jobs_dao.search_by_title_keywords(company_id, keywords, user_id, limit)
+
+        return {
+            "jobs": jobs,
+            "count": len(jobs),
+        }
 
     # =========================================================================
     # PRIVATE: Company Enrichment

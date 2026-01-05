@@ -1,19 +1,23 @@
 """
 User context management.
 
-Handles resume upload, preferences updates, and activity tracking.
+Handles resume upload, preferences updates, activity tracking, and profile management.
 """
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
+
+import aiofiles
 
 from melting.connectors.gmail_client import gmail_client
 from melting.core.dao.pipeline_dao import pipeline_dao
 from melting.core.dao.users_dao import users_dao
-from melting.core.exceptions import ValidationException
+from melting.core.exceptions import SystemOperationException, ValidationException
 from melting.core.infrastructure.logging import app_logger
 from melting.core.users.document_service import document_service
+from melting.core.users.profile_models import Goal, Passion, Skill, UserProfile, Value
 from melting.core.utils.encryption import decrypt_token, encrypt_token
 from melting.core.utils.resume_parser import resume_parser
 
@@ -360,6 +364,503 @@ class UserManager:
             raise ValidationException("File extension does not match content type")
         if "wordprocessingml" in content_type and ext not in ["docx", "doc"]:
             raise ValidationException("File extension does not match content type")
+
+    # ============================================
+    # PROFILE MANAGEMENT
+    # ============================================
+
+    # Path to profile generation prompt (relative to this module)
+    _PROFILE_PROMPT_PATH = Path(__file__).parent / "profile_generation_prompt.md"
+
+    async def _load_profile_prompt(self) -> str:
+        """Load the profile generation prompt from file."""
+        async with aiofiles.open(self._PROFILE_PROMPT_PATH, "r") as f:
+            return await f.read()
+
+    async def get_profile(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Get user's profile.
+
+        Args:
+            user_id: User UUID
+
+        Returns:
+            Profile dict or None if no profile exists
+        """
+        return await users_dao.get_profile(user_id)
+
+    async def generate_profile(
+        self,
+        user_id: str,
+        resume_text: str,
+        preferences: Optional[Dict[str, Any]] = None,
+        anything_else: Optional[str] = None,
+    ) -> UserProfile:
+        """
+        Generate a UserProfile from resume, preferences, and additional context.
+
+        Args:
+            user_id: User UUID
+            resume_text: Resume content in markdown/text format
+            preferences: Optional user-provided preferences (goals, values, passions, etc.)
+            anything_else: Optional free-text additional context (ephemeral, not stored)
+
+        Returns:
+            Generated UserProfile
+
+        Raises:
+            ValidationException: If resume is missing or too short
+            SystemOperationException: If LLM call fails
+        """
+        if not resume_text or len(resume_text.strip()) < 100:
+            raise ValidationException("Resume text is required and must be at least 100 characters")
+
+        from melting.core.llm import get_llm_manager
+
+        # Load prompt template from file
+        prompt_template = await self._load_profile_prompt()
+
+        # Format inputs for prompt
+        preferences_text = self._format_profile_preferences(preferences) if preferences else "None provided"
+        anything_else_text = anything_else.strip() if anything_else else "None provided"
+
+        prompt = prompt_template.format(
+            resume_text=resume_text,
+            preferences=preferences_text,
+            anything_else=anything_else_text,
+        )
+
+        try:
+            from melting.core.llm import LLMMessage
+
+            llm = get_llm_manager()
+            profile_data = await llm.structured(
+                user_id=user_id,
+                messages=[LLMMessage(role="user", content=prompt)],
+                response_format=UserProfile,
+                context_label="PROFILE_GENERATION",
+            )
+
+            # Add metadata
+            profile_data.generated_at = datetime.now(timezone.utc).isoformat()
+            profile_data.last_edited_at = None
+
+            # Save to database
+            await users_dao.update_profile(user_id, profile_data.model_dump())
+
+            app_logger.info(f"Generated profile for user {user_id}: function={profile_data.function}, seniority={profile_data.seniority}")
+
+            return profile_data
+
+        except Exception as e:
+            raise SystemOperationException("Failed to generate profile", e)
+
+    async def update_profile(
+        self,
+        user_id: str,
+        updates: Dict[str, Any],
+    ) -> UserProfile:
+        """
+        Update specific fields in user's profile.
+
+        Args:
+            user_id: User UUID
+            updates: Dict of fields to update
+
+        Returns:
+            Updated UserProfile
+
+        Raises:
+            ValidationException: If no profile exists
+        """
+        current_profile = await self.get_profile(user_id)
+
+        if not current_profile:
+            raise ValidationException("No profile exists. Generate a profile first.")
+
+        # Merge updates
+        updated_data = {**current_profile, **updates}
+        updated_data["last_edited_at"] = datetime.now(timezone.utc).isoformat()
+
+        # Validate against schema
+        profile = UserProfile(**updated_data)
+
+        # Save
+        await users_dao.update_profile(user_id, profile.model_dump())
+
+        app_logger.info(f"Updated profile for user {user_id}: fields={list(updates.keys())}")
+
+        return profile
+
+    # ============================================
+    # PROFILE: SKILLS
+    # ============================================
+
+    async def add_skill(
+        self,
+        user_id: str,
+        name: str,
+        proficiency: str,
+        description: str,
+        years: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """
+        Add a new skill to the user's profile.
+
+        Args:
+            user_id: User UUID
+            name: Skill name (e.g., "Python", "System Design")
+            proficiency: One of "expert", "advanced", "intermediate", "learning"
+            description: Detailed description of experience with this skill
+            years: Optional years of experience
+
+        Returns:
+            {"skill": <skill dict>}
+
+        Raises:
+            ValidationException: If no profile exists or skill already exists
+        """
+        profile_data = await self._require_profile(user_id)
+        skills = profile_data["skills"]
+
+        # Check if skill already exists
+        for existing in skills:
+            if existing["name"].lower() == name.lower():
+                raise ValidationException(f"Skill '{name}' already exists. Use update_skill to modify it.")
+
+        new_skill = Skill(
+            name=name,
+            proficiency=proficiency,
+            description=description,
+            years=years,
+        )
+        skills.append(new_skill.model_dump())
+
+        await self.update_profile(user_id, {"skills": skills})
+
+        app_logger.info(f"Added skill '{name}' for user {user_id}")
+
+        return {"skill": new_skill.model_dump()}
+
+    async def update_skill(
+        self,
+        user_id: str,
+        name: str,
+        updates: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """
+        Update an existing skill in the user's profile.
+
+        Args:
+            user_id: User UUID
+            name: Name of the skill to update
+            updates: Fields to update (proficiency, description, years)
+
+        Returns:
+            {"skill": <updated skill dict>}
+
+        Raises:
+            ValidationException: If no profile exists or skill not found
+        """
+        profile_data = await self._require_profile(user_id)
+        skills = profile_data["skills"]
+
+        for skill in skills:
+            if skill["name"].lower() == name.lower():
+                skill.update(updates)
+                await self.update_profile(user_id, {"skills": skills})
+                app_logger.info(f"Updated skill '{name}' for user {user_id}")
+                return {"skill": skill}
+
+        raise ValidationException(f"Skill '{name}' not found.")
+
+    async def remove_skill(self, user_id: str, name: str) -> None:
+        """
+        Remove a skill from the user's profile.
+
+        Args:
+            user_id: User UUID
+            name: Name of the skill to remove
+
+        Raises:
+            ValidationException: If no profile exists or skill not found
+        """
+        profile_data = await self._require_profile(user_id)
+        skills = profile_data["skills"]
+        original_count = len(skills)
+
+        skills = [s for s in skills if s["name"].lower() != name.lower()]
+
+        if len(skills) == original_count:
+            raise ValidationException(f"Skill '{name}' not found.")
+
+        await self.update_profile(user_id, {"skills": skills})
+        app_logger.info(f"Removed skill '{name}' for user {user_id}")
+
+    # ============================================
+    # PROFILE: PASSIONS
+    # ============================================
+
+    async def add_passion(
+        self,
+        user_id: str,
+        topic: str,
+        description: str,
+    ) -> Dict[str, Any]:
+        """
+        Add a new passion/obsession to the user's profile.
+
+        Args:
+            user_id: User UUID
+            topic: Short topic name (e.g., "AI Agents", "Developer Tooling")
+            description: Why they care and what they're doing
+
+        Returns:
+            {"passion": <passion dict>}
+
+        Raises:
+            ValidationException: If no profile exists
+        """
+        profile_data = await self._require_profile(user_id)
+        passions = profile_data["passions"]
+
+        new_passion = Passion(topic=topic, description=description)
+        passions.append(new_passion.model_dump())
+
+        await self.update_profile(user_id, {"passions": passions})
+
+        app_logger.info(f"Added passion '{topic}' for user {user_id}")
+
+        return {"passion": new_passion.model_dump()}
+
+    async def remove_passion(self, user_id: str, topic: str) -> None:
+        """
+        Remove a passion from the user's profile.
+
+        Args:
+            user_id: User UUID
+            topic: Topic of the passion to remove
+
+        Raises:
+            ValidationException: If no profile exists or passion not found
+        """
+        profile_data = await self._require_profile(user_id)
+        passions = profile_data["passions"]
+        original_count = len(passions)
+
+        passions = [p for p in passions if p["topic"].lower() != topic.lower()]
+
+        if len(passions) == original_count:
+            raise ValidationException(f"Passion '{topic}' not found.")
+
+        await self.update_profile(user_id, {"passions": passions})
+        app_logger.info(f"Removed passion '{topic}' for user {user_id}")
+
+    # ============================================
+    # PROFILE: GOALS
+    # ============================================
+
+    async def add_goal(
+        self,
+        user_id: str,
+        goal: str,
+        timeframe: Optional[str] = None,
+        description: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Add a new career goal to the user's profile.
+
+        Args:
+            user_id: User UUID
+            goal: Short goal statement
+            timeframe: Optional - "short_term", "mid_term", or "long_term"
+            description: Optional additional context
+
+        Returns:
+            {"goal": <goal dict>}
+
+        Raises:
+            ValidationException: If no profile exists
+        """
+        profile_data = await self._require_profile(user_id)
+        goals = profile_data["goals"]
+
+        new_goal = Goal(goal=goal, timeframe=timeframe, description=description)
+        goals.append(new_goal.model_dump())
+
+        await self.update_profile(user_id, {"goals": goals})
+
+        app_logger.info(f"Added goal '{goal}' for user {user_id}")
+
+        return {"goal": new_goal.model_dump()}
+
+    async def remove_goal(self, user_id: str, goal: str) -> None:
+        """
+        Remove a goal from the user's profile.
+
+        Args:
+            user_id: User UUID
+            goal: Goal statement to remove
+
+        Raises:
+            ValidationException: If no profile exists or goal not found
+        """
+        profile_data = await self._require_profile(user_id)
+        goals = profile_data["goals"]
+        original_count = len(goals)
+
+        goals = [g for g in goals if g["goal"].lower() != goal.lower()]
+
+        if len(goals) == original_count:
+            raise ValidationException(f"Goal '{goal}' not found.")
+
+        await self.update_profile(user_id, {"goals": goals})
+        app_logger.info(f"Removed goal '{goal}' for user {user_id}")
+
+    # ============================================
+    # PROFILE: VALUES
+    # ============================================
+
+    async def add_value(
+        self,
+        user_id: str,
+        value: str,
+        description: str,
+    ) -> Dict[str, Any]:
+        """
+        Add a new work value to the user's profile.
+
+        Args:
+            user_id: User UUID
+            value: Short value name (e.g., "Ownership", "Autonomy")
+            description: What this value means to them
+
+        Returns:
+            {"value": <value dict>}
+
+        Raises:
+            ValidationException: If no profile exists
+        """
+        profile_data = await self._require_profile(user_id)
+        values = profile_data["values"]
+
+        new_value = Value(value=value, description=description)
+        values.append(new_value.model_dump())
+
+        await self.update_profile(user_id, {"values": values})
+
+        app_logger.info(f"Added value '{value}' for user {user_id}")
+
+        return {"value": new_value.model_dump()}
+
+    async def remove_value(self, user_id: str, value: str) -> None:
+        """
+        Remove a value from the user's profile.
+
+        Args:
+            user_id: User UUID
+            value: Value name to remove
+
+        Raises:
+            ValidationException: If no profile exists or value not found
+        """
+        profile_data = await self._require_profile(user_id)
+        values = profile_data["values"]
+        original_count = len(values)
+
+        values = [v for v in values if v["value"].lower() != value.lower()]
+
+        if len(values) == original_count:
+            raise ValidationException(f"Value '{value}' not found.")
+
+        await self.update_profile(user_id, {"values": values})
+        app_logger.info(f"Removed value '{value}' for user {user_id}")
+
+    # ============================================
+    # PROFILE: SUMMARY
+    # ============================================
+
+    async def update_summary(self, user_id: str, summary: str) -> None:
+        """
+        Update the user's professional summary.
+
+        Args:
+            user_id: User UUID
+            summary: The new summary text (2-3 paragraphs)
+
+        Raises:
+            ValidationException: If no profile exists
+        """
+        await self._require_profile(user_id)
+        await self.update_profile(user_id, {"summary": summary})
+        app_logger.info(f"Updated summary for user {user_id}")
+
+    # ============================================
+    # PROFILE: HELPERS
+    # ============================================
+
+    async def _require_profile(self, user_id: str) -> Dict[str, Any]:
+        """
+        Get profile or raise if missing.
+
+        Args:
+            user_id: User UUID
+
+        Returns:
+            Profile dict
+
+        Raises:
+            ValidationException: If no profile exists
+        """
+        profile = await self.get_profile(user_id)
+        if not profile:
+            raise ValidationException("No profile exists. Generate a profile first.")
+        return profile
+
+    def _format_profile_preferences(self, preferences: Dict[str, Any]) -> str:
+        """Format user preferences for the profile generation prompt."""
+        lines = []
+
+        if "goals" in preferences and preferences["goals"]:
+            lines.append("Goals:")
+            for goal in preferences["goals"]:
+                timeframe = goal["timeframe"] if "timeframe" in goal else "unspecified"
+                lines.append(f"  - {goal['goal']} ({timeframe})")
+                if "description" in goal and goal["description"]:
+                    lines.append(f"    {goal['description']}")
+
+        if "values" in preferences and preferences["values"]:
+            lines.append("\nValues:")
+            for value in preferences["values"]:
+                lines.append(f"  - {value['value']}: {value['description']}")
+
+        if "passions" in preferences and preferences["passions"]:
+            lines.append("\nPassions/Obsessions:")
+            for passion in preferences["passions"]:
+                lines.append(f"  - {passion['topic']}: {passion['description']}")
+
+        if "preferred_stages" in preferences and preferences["preferred_stages"]:
+            lines.append(f"\nPreferred company stages: {', '.join(preferences['preferred_stages'])}")
+
+        if "preferred_sizes" in preferences and preferences["preferred_sizes"]:
+            lines.append(f"Preferred company sizes: {', '.join(preferences['preferred_sizes'])}")
+
+        if "preferred_industries" in preferences and preferences["preferred_industries"]:
+            lines.append(f"Preferred industries: {', '.join(preferences['preferred_industries'])}")
+
+        if "remote_preference" in preferences and preferences["remote_preference"]:
+            lines.append(f"Remote preference: {preferences['remote_preference']}")
+
+        if "locations" in preferences and preferences["locations"]:
+            lines.append(f"Preferred locations: {', '.join(preferences['locations'])}")
+
+        if "min_salary" in preferences and preferences["min_salary"]:
+            lines.append(f"Minimum salary: ${preferences['min_salary']:,}")
+
+        if "target_titles" in preferences and preferences["target_titles"]:
+            lines.append(f"Target titles: {', '.join(preferences['target_titles'])}")
+
+        return "\n".join(lines) if lines else "None provided"
 
     # ============================================
     # ACTIVITY TRACKING

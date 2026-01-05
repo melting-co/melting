@@ -1,48 +1,34 @@
 import { useState, useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
 import { useSettings } from '@/hooks/useSettings';
-import { ResumeSection } from '@/components/settings/ResumeSection';
 import { ConnectedAccountsSection } from '@/components/settings/ConnectedAccountsSection';
 import { SecuritySection } from '@/components/settings/SecuritySection';
 import { UsageSection } from '@/components/settings/UsageSection';
-import { ProfileSection } from '@/components/settings/ProfileSection';
-import { JobPreferencesSection } from '@/components/settings/JobPreferencesSection';
-import { SkillsSection } from '@/components/settings/SkillsSection';
 import { EmailPreferencesSection } from '@/components/settings/EmailPreferencesSection';
 import { TemplatesSection } from '@/components/settings/TemplatesSection';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import type { Profile, JobPreferences, EmailPreferences } from '@/types/settings';
+import type { EmailPreferences } from '@/types/settings';
 
 interface SettingsPageProps {
-  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports') => void;
-  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports';
+  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile') => void;
+  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile';
   isAdmin?: boolean;
 }
 
 export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: SettingsPageProps) {
   const {
     details,
-    resumeInfo,
     gmailStatus,
     isLoading,
     isSaving,
     error,
     updateDetails,
-    uploadResume,
-    downloadResume,
-    deleteResume,
     connectGmail,
     disconnectGmail,
   } = useSettings();
 
   // Local state for form editing
-  const [localProfile, setLocalProfile] = useState<Profile>({});
-  const [localJobPrefs, setLocalJobPrefs] = useState<JobPreferences>({
-    titles: [],
-    locations: [],
-  });
-  const [localSkills, setLocalSkills] = useState<string[]>([]);
   const [localEmailPrefs, setLocalEmailPrefs] = useState<EmailPreferences>({
     tone: 'professional',
   });
@@ -51,28 +37,10 @@ export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: Setting
   // Initialize local state from details
   useEffect(() => {
     if (details) {
-      setLocalProfile(details.profile || {});
-      setLocalJobPrefs(details.job_preferences);
-      setLocalSkills(details.skills);
       setLocalEmailPrefs(details.email_preferences);
       setHasChanges(false);
     }
   }, [details]);
-
-  const handleProfileChange = (profile: Profile) => {
-    setLocalProfile(profile);
-    setHasChanges(true);
-  };
-
-  const handleJobPrefsChange = (jobPrefs: JobPreferences) => {
-    setLocalJobPrefs(jobPrefs);
-    setHasChanges(true);
-  };
-
-  const handleSkillsChange = (skills: string[]) => {
-    setLocalSkills(skills);
-    setHasChanges(true);
-  };
 
   const handleEmailPrefsChange = (emailPrefs: EmailPreferences) => {
     setLocalEmailPrefs(emailPrefs);
@@ -80,10 +48,11 @@ export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: Setting
   };
 
   const handleSave = async () => {
+    if (!details) return;
     const success = await updateDetails({
-      profile: localProfile,
-      job_preferences: localJobPrefs,
-      skills: localSkills,
+      profile: details.profile,
+      job_preferences: details.job_preferences,
+      skills: details.skills,
       email_preferences: localEmailPrefs,
     });
     if (success) {
@@ -114,14 +83,6 @@ export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: Setting
           </div>
         )}
 
-        <ResumeSection
-          resumeInfo={resumeInfo}
-          onUpload={uploadResume}
-          onDownload={downloadResume}
-          onDelete={deleteResume}
-          isSaving={isSaving}
-        />
-
         <ConnectedAccountsSection
           gmailStatus={gmailStatus}
           onConnect={connectGmail}
@@ -130,18 +91,6 @@ export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: Setting
         />
 
         <SecuritySection />
-
-        <ProfileSection
-          profile={localProfile}
-          onChange={handleProfileChange}
-        />
-
-        <JobPreferencesSection
-          preferences={localJobPrefs}
-          onChange={handleJobPrefsChange}
-        />
-
-        <SkillsSection skills={localSkills} onChange={handleSkillsChange} />
 
         <EmailPreferencesSection
           preferences={localEmailPrefs}

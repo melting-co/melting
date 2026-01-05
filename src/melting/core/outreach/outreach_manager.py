@@ -4,8 +4,8 @@ Outreach manager - per-company communication operations.
 Consolidates per-company outreach including:
 - Message retrieval for a company
 - Email sending through contacts
-- Best contacts identification (using MatchingManager)
-- Strategic personalization planning
+- Draft management
+- Inbox monitoring for responses
 """
 
 from typing import Any, Dict, List, Optional
@@ -23,8 +23,8 @@ class OutreachManager:
     Responsibilities:
     - Get messages for a company (drafts, sent, received)
     - Send messages to contacts at a company
-    - Find best contacts to reach out to (scored by MatchingManager)
-    - Generate strategic outreach plans
+    - Create and manage draft messages
+    - Monitor inbox for contact responses
     """
 
     # =========================================================================
@@ -311,172 +311,6 @@ class OutreachManager:
             template_id=draft.template_id,
             draft_id=message_id,
         )
-
-    # =========================================================================
-    # BEST CONTACTS
-    # =========================================================================
-
-    async def find_best_contacts(
-        self,
-        user_id: str,
-        company_id: str,
-        limit: int = 5,
-        role_filter: Optional[str] = None,
-    ) -> List[Dict[str, Any]]:
-        """
-        Find the best contacts to reach out to at a company.
-
-        Uses MatchingManager to score contacts based on:
-        - Role relevance (recruiter, hiring manager, etc.)
-        - Shared background (college, previous companies)
-        - Existing relationship (messages exchanged)
-
-        Args:
-            user_id: User UUID
-            company_id: Company UUID
-            limit: Max contacts to return
-            role_filter: Optional title filter
-
-        Returns:
-            List of contacts sorted by match score (highest first)
-        """
-        from melting.core.dao.contacts_dao import contacts_dao
-        from melting.core.dao.users_dao import users_dao
-        from melting.core.matching import matching_manager
-
-        # Get user profile for matching
-        user = await users_dao.get_by_id(user_id)
-        if not user:
-            raise ResourceNotFoundException("User not found")
-
-        user_dict = user.model_dump()
-
-        # Get contacts at company
-        contacts = await contacts_dao.get_by_company(company_id, limit=100)
-
-        if not contacts:
-            return []
-
-        # Apply role filter if provided
-        if role_filter:
-            filter_lower = role_filter.lower()
-            contacts = [
-                c
-                for c in contacts
-                if c.get("title") and filter_lower in c["title"].lower()
-            ]
-
-        # Score contacts using MatchingManager
-        scored_contacts = matching_manager.score_contacts(
-            user=user_dict, contacts=contacts, context={"company_id": company_id}
-        )
-
-        # Add tracking status
-        scored_contacts = await self._with_user_tracking(user_id, scored_contacts)
-
-        return scored_contacts[:limit]
-
-    async def _with_user_tracking(
-        self, user_id: str, contacts: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
-        """Add user tracking status to contacts."""
-        from melting.core.dao.contacts_dao import contacts_dao
-
-        if not contacts:
-            return contacts
-
-        tracked = await contacts_dao.get_user_contacts(user_id)
-        tracked_map = {str(t["contact_id"]): t for t in tracked}
-
-        for contact in contacts:
-            contact_id = str(contact["id"])
-            tracking = tracked_map.get(contact_id)
-            contact["is_tracked"] = tracking is not None
-            contact["tracking_status"] = tracking["status"] if tracking else None
-
-        return contacts
-
-    # =========================================================================
-    # STRATEGIC PLANNING
-    # =========================================================================
-
-    async def get_outreach_strategy(
-        self, user_id: str, company_id: str
-    ) -> Dict[str, Any]:
-        """
-        Generate a strategic outreach plan for a company.
-
-        Returns analysis of:
-        - Best contacts to reach (scored)
-        - Recommended approach (cold vs warm intro)
-        - Suggested templates
-        - Current outreach status
-
-        Args:
-            user_id: User UUID
-            company_id: Company UUID
-
-        Returns:
-            {
-                "company": Company details,
-                "best_contacts": Top 5 scored contacts,
-                "outreach_status": Current status,
-                "recommended_templates": Suggested templates,
-                "stats": Outreach statistics
-            }
-        """
-        from melting.core.dao.companies_dao import companies_dao
-        from melting.core.dao.messages_dao import messages_dao
-        from melting.core.dao.templates_dao import templates_dao
-
-        # Get company
-        company = await companies_dao.get_by_id(company_id)
-        if not company:
-            raise ResourceNotFoundException("Company not found")
-
-        # Get tracking status
-        tracking = await companies_dao.get_company_tracking(user_id, company_id)
-
-        # Get best contacts
-        best_contacts = await self.find_best_contacts(
-            user_id=user_id, company_id=company_id, limit=5
-        )
-
-        # Get message stats
-        messages = await messages_dao.list_messages_for_company(
-            user_id=user_id, company_id=company_id, limit=1000
-        )
-
-        drafts = [m for m in messages if m.status == "draft"]
-        sent = [m for m in messages if m.status == "sent"]
-        received = [m for m in messages if m.direction == "received"]
-
-        # Get recommended templates (system templates visible to user)
-        templates = await templates_dao.get_system_templates(user_id)
-        cold_templates = [t for t in templates if t.category == "cold_outreach"]
-        followup_templates = [t for t in templates if t.category == "followup"]
-
-        # Determine recommended templates based on status
-        recommended_templates = []
-        if not sent:
-            # No outreach yet - recommend cold templates
-            recommended_templates = cold_templates[:3]
-        elif not received:
-            # Sent but no response - recommend followup
-            recommended_templates = followup_templates[:3]
-
-        return {
-            "company": company.model_dump(),
-            "tracking": tracking,
-            "best_contacts": best_contacts,
-            "stats": {
-                "drafts_count": len(drafts),
-                "sent_count": len(sent),
-                "received_count": len(received),
-                "response_rate": len(received) / len(sent) if sent else 0,
-            },
-            "recommended_templates": recommended_templates,  # Already dicts from DAO
-        }
 
     # =========================================================================
     # DRAFTS

@@ -473,3 +473,5 @@ class TestPipelineManagerContactTracking:
 
         with pytest.raises(ValidationException, match="Invalid status"):
             await manager.get_tracked_contacts("user-123", status="invalid")
+
+

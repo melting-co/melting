@@ -720,6 +720,52 @@ class UsersDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to increment jobs enriched count")
 
+    # ============================================
+    # PROFILE METHODS (for contact matching)
+    # ============================================
+
+    async def get_profile(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Get user's profile for contact matching.
+
+        Args:
+            user_id: User UUID
+
+        Returns:
+            Profile dict or None if no profile exists
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT profile FROM users WHERE id = $1",
+                user_id,
+            )
+            if not row or not row["profile"]:
+                return None
+            return json.loads(row["profile"]) if isinstance(row["profile"], str) else row["profile"]
+
+        return await self._execute_query(query, "Failed to fetch user profile")
+
+    async def update_profile(self, user_id: str, profile: Dict[str, Any]) -> None:
+        """
+        Update user's profile.
+
+        Args:
+            user_id: User UUID
+            profile: Profile dict (replaces existing profile)
+        """
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE users
+                SET profile = $2, updated_at = NOW()
+                WHERE id = $1
+                """,
+                user_id,
+                json.dumps(profile),
+            )
+
+        await self._execute_query(query, "Failed to update user profile")
+
 
 # Global singleton instance
 users_dao = UsersDAO()

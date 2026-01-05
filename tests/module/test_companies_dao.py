@@ -120,3 +120,101 @@ async def test_update_job_board_url(clean_database):
     # Fetch company and verify URL
     updated_company = await companies_dao.get_by_id(company.id)
     assert updated_company.job_board_url == "https://jobs.ashbyhq.com/testcompany"
+
+
+# ============================================
+# Hunt In Progress Tests
+# ============================================
+
+
+@pytest.mark.asyncio
+async def test_hunt_in_progress_default_false(clean_database, test_user):
+    """Test that hunt_in_progress defaults to False for tracked companies"""
+    # Create company
+    company = await companies_dao.create({
+        "name": "Hunt Test Company",
+        "website": "https://hunttest.com"
+    })
+
+    # Track the company
+    await companies_dao.track_company(str(test_user.id), str(company.id))
+
+    # Check hunt_in_progress - should be False by default
+    in_progress = await companies_dao.is_hunt_in_progress(
+        str(test_user.id), str(company.id)
+    )
+
+    assert in_progress is False
+
+
+@pytest.mark.asyncio
+async def test_set_hunt_in_progress_true(clean_database, test_user):
+    """Test setting hunt_in_progress to True"""
+    # Create and track company
+    company = await companies_dao.create({
+        "name": "Hunt Test Company",
+        "website": "https://hunttest.com"
+    })
+    await companies_dao.track_company(str(test_user.id), str(company.id))
+
+    # Set hunt in progress
+    await companies_dao.set_hunt_in_progress(
+        str(test_user.id), str(company.id), True
+    )
+
+    # Verify it's now True
+    in_progress = await companies_dao.is_hunt_in_progress(
+        str(test_user.id), str(company.id)
+    )
+
+    assert in_progress is True
+
+
+@pytest.mark.asyncio
+async def test_set_hunt_in_progress_false_clears_flag(clean_database, test_user):
+    """Test that setting hunt_in_progress to False clears the flag"""
+    # Create and track company
+    company = await companies_dao.create({
+        "name": "Hunt Test Company",
+        "website": "https://hunttest.com"
+    })
+    await companies_dao.track_company(str(test_user.id), str(company.id))
+
+    # Set hunt in progress to True first
+    await companies_dao.set_hunt_in_progress(
+        str(test_user.id), str(company.id), True
+    )
+
+    # Verify it's True
+    assert await companies_dao.is_hunt_in_progress(
+        str(test_user.id), str(company.id)
+    ) is True
+
+    # Clear the flag
+    await companies_dao.set_hunt_in_progress(
+        str(test_user.id), str(company.id), False
+    )
+
+    # Verify it's now False
+    in_progress = await companies_dao.is_hunt_in_progress(
+        str(test_user.id), str(company.id)
+    )
+
+    assert in_progress is False
+
+
+@pytest.mark.asyncio
+async def test_hunt_in_progress_untracked_company_returns_false(clean_database, test_user):
+    """Test that is_hunt_in_progress returns False for untracked companies"""
+    # Create company but don't track it
+    company = await companies_dao.create({
+        "name": "Untracked Company",
+        "website": "https://untracked.com"
+    })
+
+    # Check hunt_in_progress - should return False (no tracking record)
+    in_progress = await companies_dao.is_hunt_in_progress(
+        str(test_user.id), str(company.id)
+    )
+
+    assert in_progress is False

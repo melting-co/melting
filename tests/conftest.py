@@ -137,9 +137,16 @@ async def http_client() -> AsyncGenerator[httpx.AsyncClient, None]:
     HTTP client for E2E tests.
     Automatically closes after test.
     Uses TEST_BASE_URL environment variable (defaults to http://localhost:8001 for test server).
+
+    Timeout is set to 120 seconds to accommodate slow operations like:
+    - LLM extraction in webhook processing
+    - Job board scraping
     """
     base_url = os.getenv("TEST_BASE_URL", "http://localhost:8001")
-    async with httpx.AsyncClient(base_url=base_url) as client:
+    async with httpx.AsyncClient(
+        base_url=base_url,
+        timeout=httpx.Timeout(120.0)  # 120 second timeout for slow operations
+    ) as client:
         yield client
 
 

@@ -6,7 +6,9 @@ import { NewsSection } from './NewsSection';
 import { JobsList } from './JobsList';
 import { ContactsList, type Contact } from './ContactsList';
 import { MessagesList } from './MessagesList';
+import { HuntResultsTab } from '@/components/hunt/HuntResultsTab';
 import type { TrackedCompany, Job } from '@/types/company';
+import type { UseHuntReturn } from '@/hooks/useHunt';
 
 interface CompanyCenterProps {
   company: TrackedCompany;
@@ -21,6 +23,9 @@ interface CompanyCenterProps {
   onFindContacts: () => void;
   onRefetch?: () => void;
   highlightContactId?: string | null;
+  highlightJobId?: string | null;
+  onActiveTabChange?: (tab: string) => void;
+  huntState: UseHuntReturn;
 }
 
 export function CompanyCenter({
@@ -36,22 +41,49 @@ export function CompanyCenter({
   onFindContacts,
   onRefetch,
   highlightContactId,
+  highlightJobId,
+  onActiveTabChange,
+  huntState,
 }: CompanyCenterProps) {
-  // Use controlled tabs - default to "contacts" when navigating with highlightContactId
-  const [activeTab, setActiveTab] = useState(highlightContactId ? 'contacts' : 'overview');
+  // Determine initial tab based on highlight props
+  const getInitialTab = () => {
+    if (highlightContactId) return 'contacts';
+    if (highlightJobId) return 'jobs';
+    return 'overview';
+  };
 
-  // Switch to contacts tab when highlightContactId changes
+  const [activeTab, setActiveTab] = useState(getInitialTab);
+  const [localHighlightJobId, setLocalHighlightJobId] = useState<string | null>(highlightJobId ?? null);
+  const [localHighlightContactId, setLocalHighlightContactId] = useState<string | null>(highlightContactId ?? null);
+
+  // Switch to contacts tab when highlightContactId changes (from external navigation)
   useEffect(() => {
     if (highlightContactId) {
       setActiveTab('contacts');
+      setLocalHighlightContactId(highlightContactId);
     }
   }, [highlightContactId]);
 
+  // Switch to jobs tab when highlightJobId changes (from external navigation)
+  useEffect(() => {
+    if (highlightJobId) {
+      setActiveTab('jobs');
+      setLocalHighlightJobId(highlightJobId);
+    }
+  }, [highlightJobId]);
+
+  // Notify parent when tab changes
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab);
+    onActiveTabChange?.(tab);
+  };
+
   return (
     <div className="h-full flex flex-col">
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="flex-1 flex flex-col">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="hunt">My Hunt</TabsTrigger>
           <TabsTrigger value="jobs">
             Jobs {jobs.length > 0 && `(${jobs.length})`}
           </TabsTrigger>
@@ -71,6 +103,15 @@ export function CompanyCenter({
           </div>
         </TabsContent>
 
+        <TabsContent value="hunt" className="flex-1 overflow-y-auto">
+          <HuntResultsTab
+            companyId={companyId}
+            companyName={company.name}
+            onRefetch={onRefetch}
+            huntState={huntState}
+          />
+        </TabsContent>
+
         <TabsContent value="jobs" className="flex-1 overflow-y-auto">
           <JobsList
             jobs={jobs}
@@ -79,6 +120,7 @@ export function CompanyCenter({
             onFindJobs={onFindJobs}
             onRefetch={onRefetch}
             lastJobScrapeAt={company.last_job_scrape_at}
+            highlightJobId={localHighlightJobId}
           />
         </TabsContent>
 
@@ -90,7 +132,7 @@ export function CompanyCenter({
             isLoading={isLoadingContacts}
             onFindContacts={onFindContacts}
             onRefetch={onRefetch}
-            highlightContactId={highlightContactId}
+            highlightContactId={localHighlightContactId}
             lastContactsSearchAt={company.last_contacts_search_at}
           />
         </TabsContent>

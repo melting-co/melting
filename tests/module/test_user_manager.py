@@ -1,9 +1,10 @@
 """Module tests for UserManager"""
 import pytest
 from datetime import datetime
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import AsyncMock, patch, MagicMock, mock_open
 from melting.core.users.user_manager import UserManager
-from melting.core.exceptions import ValidationException
+from melting.core.exceptions import ValidationException, SystemOperationException
+from melting.core.users.profile_models import UserProfile, Function, Seniority
 
 
 class TestUserManagerUploadResume:
@@ -537,3 +538,661 @@ class TestUserManagerGetValidGmailCredentials:
 
             with pytest.raises(ValidationException, match="Gmail not connected"):
                 await manager.get_valid_gmail_credentials("user-123")
+
+
+# ============================================
+# PROFILE MANAGEMENT TESTS
+# ============================================
+
+
+class TestUserManagerGetProfile:
+    """Test get_profile functionality"""
+
+    @pytest.mark.asyncio
+    async def test_get_profile_success(self):
+        """Test getting existing profile"""
+        manager = UserManager()
+
+        mock_profile = {
+            "summary": "I am a software engineer",
+            "function": "engineering",
+            "seniority": "senior",
+            "years_experience": 8,
+            "years_in_function": 6,
+            "skills": [{"name": "Python", "proficiency": "expert", "description": "8 years"}],
+        }
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=mock_profile)
+
+            result = await manager.get_profile("user-123")
+
+            assert result == mock_profile
+            assert result["function"] == "engineering"
+            mock_dao.get_profile.assert_called_once_with("user-123")
+
+    @pytest.mark.asyncio
+    async def test_get_profile_no_profile(self):
+        """Test getting profile when none exists"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=None)
+
+            result = await manager.get_profile("user-123")
+
+            assert result is None
+
+
+class TestUserManagerGenerateProfile:
+    """Test generate_profile functionality"""
+
+    @pytest.mark.asyncio
+    async def test_generate_profile_success(self):
+        """Test successful profile generation from resume"""
+        manager = UserManager()
+
+        mock_profile = UserProfile(
+            summary="I am a senior software engineer with 8 years of experience.",
+            function=Function.ENGINEERING,
+            seniority=Seniority.SENIOR,
+            years_experience=8,
+            years_in_function=6,
+            skills=[],
+            goals=[],
+            values=[],
+            passions=[],
+        )
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao, \
+             patch('melting.core.llm.get_llm_manager') as mock_get_llm, \
+             patch('aiofiles.open', create=True) as mock_aiofiles:
+
+            # Mock file read
+            mock_file = AsyncMock()
+            mock_file.__aenter__.return_value.read = AsyncMock(
+                return_value="Profile generation prompt template"
+            )
+            mock_aiofiles.return_value = mock_file
+
+            # Mock LLM
+            mock_llm = MagicMock()
+            mock_llm.structured = AsyncMock(return_value=mock_profile)
+            mock_get_llm.return_value = mock_llm
+            mock_dao.update_profile = AsyncMock()
+
+            result = await manager.generate_profile(
+                user_id="user-123",
+                resume_text="John Doe - Senior Software Engineer with 8 years of experience at Google and Meta. "
+                           "Expert in Python, distributed systems, and machine learning infrastructure. "
+                           "Led teams of 5-10 engineers building scalable data pipelines.",
+                preferences={"goals": [{"goal": "Join AI startup", "timeframe": "short_term"}]},
+                anything_else="Looking for remote roles",
+            )
+
+            assert result.function == Function.ENGINEERING
+            assert result.seniority == Seniority.SENIOR
+            assert result.years_experience == 8
+            assert result.generated_at is not None
+            mock_dao.update_profile.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_generate_profile_no_resume(self):
+        """Test generate_profile fails without resume"""
+        manager = UserManager()
+
+        with pytest.raises(ValidationException, match="Resume text is required"):
+            await manager.generate_profile(
+                user_id="user-123",
+                resume_text="",
+            )
+
+    @pytest.mark.asyncio
+    async def test_generate_profile_resume_too_short(self):
+        """Test generate_profile fails with short resume"""
+        manager = UserManager()
+
+        with pytest.raises(ValidationException, match="must be at least 100 characters"):
+            await manager.generate_profile(
+                user_id="user-123",
+                resume_text="Too short",
+            )
+
+
+class TestUserManagerUpdateProfile:
+    """Test update_profile functionality"""
+
+    @pytest.mark.asyncio
+    async def test_update_profile_success(self):
+        """Test updating existing profile fields"""
+        manager = UserManager()
+
+        existing_profile = {
+            "summary": "Old summary",
+            "function": "engineering",
+            "seniority": "senior",
+            "years_experience": 8,
+            "years_in_function": 6,
+            "skills": [],
+            "goals": [],
+            "values": [],
+            "passions": [],
+            "secondary_functions": [],
+            "target_titles": [],
+            "industries": [],
+            "preferred_stages": [],
+            "preferred_sizes": [],
+            "preferred_industries": [],
+            "locations": [],
+            "generated_at": "2025-01-01T00:00:00Z",
+        }
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=existing_profile)
+            mock_dao.update_profile = AsyncMock()
+
+            result = await manager.update_profile(
+                user_id="user-123",
+                updates={"summary": "New summary", "seniority": "staff"},
+            )
+
+            assert result.summary == "New summary"
+            assert result.seniority == Seniority.STAFF
+            assert result.last_edited_at is not None
+            mock_dao.update_profile.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_update_profile_no_profile(self):
+        """Test update_profile fails when no profile exists"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=None)
+
+            with pytest.raises(ValidationException, match="No profile exists"):
+                await manager.update_profile(
+                    user_id="user-123",
+                    updates={"summary": "New summary"},
+                )
+
+
+class TestUserManagerSkillMethods:
+    """Test skill CRUD methods"""
+
+    def _get_mock_profile(self):
+        """Helper to create mock profile with skills"""
+        return {
+            "summary": "Engineer",
+            "function": "engineering",
+            "seniority": "senior",
+            "years_experience": 8,
+            "years_in_function": 6,
+            "skills": [
+                {"name": "Python", "proficiency": "expert", "description": "8 years", "years": 8}
+            ],
+            "goals": [],
+            "values": [],
+            "passions": [],
+            "secondary_functions": [],
+            "target_titles": [],
+            "industries": [],
+            "preferred_stages": [],
+            "preferred_sizes": [],
+            "preferred_industries": [],
+            "locations": [],
+            "generated_at": "2025-01-01T00:00:00Z",
+        }
+
+    @pytest.mark.asyncio
+    async def test_add_skill_success(self):
+        """Test adding a new skill"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_profile = AsyncMock()
+
+            result = await manager.add_skill(
+                user_id="user-123",
+                name="JavaScript",
+                proficiency="advanced",
+                description="5 years frontend development",
+                years=5,
+            )
+
+            assert result["skill"]["name"] == "JavaScript"
+            assert result["skill"]["proficiency"] == "advanced"
+            mock_dao.update_profile.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_add_skill_duplicate(self):
+        """Test adding duplicate skill fails"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+
+            with pytest.raises(ValidationException, match="already exists"):
+                await manager.add_skill(
+                    user_id="user-123",
+                    name="Python",  # Already exists
+                    proficiency="expert",
+                    description="Duplicate",
+                )
+
+    @pytest.mark.asyncio
+    async def test_update_skill_success(self):
+        """Test updating existing skill"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_profile = AsyncMock()
+
+            result = await manager.update_skill(
+                user_id="user-123",
+                name="Python",
+                updates={"proficiency": "advanced", "years": 10},
+            )
+
+            assert result["skill"]["proficiency"] == "advanced"
+            assert result["skill"]["years"] == 10
+
+    @pytest.mark.asyncio
+    async def test_update_skill_not_found(self):
+        """Test updating non-existent skill fails"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+
+            with pytest.raises(ValidationException, match="not found"):
+                await manager.update_skill(
+                    user_id="user-123",
+                    name="NonExistent",
+                    updates={"proficiency": "advanced"},
+                )
+
+    @pytest.mark.asyncio
+    async def test_remove_skill_success(self):
+        """Test removing existing skill"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_profile = AsyncMock()
+
+            await manager.remove_skill(user_id="user-123", name="Python")
+
+            # Verify update was called with empty skills list
+            mock_dao.update_profile.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_remove_skill_not_found(self):
+        """Test removing non-existent skill fails"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+
+            with pytest.raises(ValidationException, match="not found"):
+                await manager.remove_skill(user_id="user-123", name="NonExistent")
+
+
+class TestUserManagerPassionMethods:
+    """Test passion CRUD methods"""
+
+    def _get_mock_profile(self):
+        """Helper to create mock profile with passions"""
+        return {
+            "summary": "Engineer",
+            "function": "engineering",
+            "seniority": "senior",
+            "years_experience": 8,
+            "years_in_function": 6,
+            "skills": [],
+            "goals": [],
+            "values": [],
+            "passions": [
+                {"topic": "AI Agents", "description": "Building agentic systems"}
+            ],
+            "secondary_functions": [],
+            "target_titles": [],
+            "industries": [],
+            "preferred_stages": [],
+            "preferred_sizes": [],
+            "preferred_industries": [],
+            "locations": [],
+            "generated_at": "2025-01-01T00:00:00Z",
+        }
+
+    @pytest.mark.asyncio
+    async def test_add_passion_success(self):
+        """Test adding a new passion"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_profile = AsyncMock()
+
+            result = await manager.add_passion(
+                user_id="user-123",
+                topic="Developer Tooling",
+                description="Building tools that improve developer productivity",
+            )
+
+            assert result["passion"]["topic"] == "Developer Tooling"
+            mock_dao.update_profile.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_remove_passion_success(self):
+        """Test removing existing passion"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_profile = AsyncMock()
+
+            await manager.remove_passion(user_id="user-123", topic="AI Agents")
+
+            mock_dao.update_profile.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_remove_passion_not_found(self):
+        """Test removing non-existent passion fails"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+
+            with pytest.raises(ValidationException, match="not found"):
+                await manager.remove_passion(user_id="user-123", topic="NonExistent")
+
+
+class TestUserManagerGoalMethods:
+    """Test goal CRUD methods"""
+
+    def _get_mock_profile(self):
+        """Helper to create mock profile with goals"""
+        return {
+            "summary": "Engineer",
+            "function": "engineering",
+            "seniority": "senior",
+            "years_experience": 8,
+            "years_in_function": 6,
+            "skills": [],
+            "goals": [
+                {"goal": "Join AI startup", "timeframe": "short_term", "description": None}
+            ],
+            "values": [],
+            "passions": [],
+            "secondary_functions": [],
+            "target_titles": [],
+            "industries": [],
+            "preferred_stages": [],
+            "preferred_sizes": [],
+            "preferred_industries": [],
+            "locations": [],
+            "generated_at": "2025-01-01T00:00:00Z",
+        }
+
+    @pytest.mark.asyncio
+    async def test_add_goal_success(self):
+        """Test adding a new goal"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_profile = AsyncMock()
+
+            result = await manager.add_goal(
+                user_id="user-123",
+                goal="Become engineering manager",
+                timeframe="mid_term",
+                description="Transition to leadership",
+            )
+
+            assert result["goal"]["goal"] == "Become engineering manager"
+            assert result["goal"]["timeframe"] == "mid_term"
+            mock_dao.update_profile.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_remove_goal_success(self):
+        """Test removing existing goal"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_profile = AsyncMock()
+
+            await manager.remove_goal(user_id="user-123", goal="Join AI startup")
+
+            mock_dao.update_profile.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_remove_goal_not_found(self):
+        """Test removing non-existent goal fails"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+
+            with pytest.raises(ValidationException, match="not found"):
+                await manager.remove_goal(user_id="user-123", goal="NonExistent")
+
+
+class TestUserManagerValueMethods:
+    """Test value CRUD methods"""
+
+    def _get_mock_profile(self):
+        """Helper to create mock profile with values"""
+        return {
+            "summary": "Engineer",
+            "function": "engineering",
+            "seniority": "senior",
+            "years_experience": 8,
+            "years_in_function": 6,
+            "skills": [],
+            "goals": [],
+            "values": [
+                {"value": "Autonomy", "description": "I thrive with ownership"}
+            ],
+            "passions": [],
+            "secondary_functions": [],
+            "target_titles": [],
+            "industries": [],
+            "preferred_stages": [],
+            "preferred_sizes": [],
+            "preferred_industries": [],
+            "locations": [],
+            "generated_at": "2025-01-01T00:00:00Z",
+        }
+
+    @pytest.mark.asyncio
+    async def test_add_value_success(self):
+        """Test adding a new value"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_profile = AsyncMock()
+
+            result = await manager.add_value(
+                user_id="user-123",
+                value="Impact",
+                description="I want my work to matter",
+            )
+
+            assert result["value"]["value"] == "Impact"
+            mock_dao.update_profile.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_remove_value_success(self):
+        """Test removing existing value"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_profile = AsyncMock()
+
+            await manager.remove_value(user_id="user-123", value="Autonomy")
+
+            mock_dao.update_profile.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_remove_value_not_found(self):
+        """Test removing non-existent value fails"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+
+            with pytest.raises(ValidationException, match="not found"):
+                await manager.remove_value(user_id="user-123", value="NonExistent")
+
+
+class TestUserManagerSummaryMethods:
+    """Test summary update/regenerate methods"""
+
+    def _get_mock_profile(self):
+        """Helper to create mock profile"""
+        return {
+            "summary": "Old summary",
+            "function": "engineering",
+            "seniority": "senior",
+            "years_experience": 8,
+            "years_in_function": 6,
+            "skills": [{"name": "Python", "proficiency": "expert", "description": "8 years", "years": 8}],
+            "goals": [{"goal": "Join AI startup", "timeframe": "short_term", "description": None}],
+            "values": [{"value": "Autonomy", "description": "I thrive with ownership"}],
+            "passions": [{"topic": "AI Agents", "description": "Building agentic systems"}],
+            "secondary_functions": [],
+            "target_titles": [],
+            "industries": [],
+            "preferred_stages": [],
+            "preferred_sizes": [],
+            "preferred_industries": [],
+            "locations": [],
+            "generated_at": "2025-01-01T00:00:00Z",
+        }
+
+    @pytest.mark.asyncio
+    async def test_update_summary_success(self):
+        """Test updating summary directly"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_profile = AsyncMock()
+
+            await manager.update_summary(
+                user_id="user-123",
+                summary="New compelling summary about my career journey.",
+            )
+
+            mock_dao.update_profile.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_update_summary_no_profile(self):
+        """Test update_summary fails when no profile exists"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=None)
+
+            with pytest.raises(ValidationException, match="No profile exists"):
+                await manager.update_summary(
+                    user_id="user-123",
+                    summary="New summary",
+                )
+
+class TestUserManagerRequireProfile:
+    """Test _require_profile helper"""
+
+    @pytest.mark.asyncio
+    async def test_require_profile_exists(self):
+        """Test _require_profile returns profile when exists"""
+        manager = UserManager()
+
+        mock_profile = {"summary": "Test", "function": "engineering"}
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=mock_profile)
+
+            result = await manager._require_profile("user-123")
+
+            assert result == mock_profile
+
+    @pytest.mark.asyncio
+    async def test_require_profile_not_exists(self):
+        """Test _require_profile raises when no profile"""
+        manager = UserManager()
+
+        with patch('melting.core.users.user_manager.users_dao') as mock_dao:
+            mock_dao.get_profile = AsyncMock(return_value=None)
+
+            with pytest.raises(ValidationException, match="No profile exists"):
+                await manager._require_profile("user-123")
+
+
+class TestUserManagerFormatProfilePreferences:
+    """Test _format_profile_preferences helper"""
+
+    def test_format_preferences_full(self):
+        """Test formatting all preference types"""
+        manager = UserManager()
+
+        preferences = {
+            "goals": [
+                {"goal": "Join AI startup", "timeframe": "short_term", "description": "As founding engineer"}
+            ],
+            "values": [
+                {"value": "Autonomy", "description": "I need ownership"}
+            ],
+            "passions": [
+                {"topic": "AI Agents", "description": "Building agentic systems"}
+            ],
+            "preferred_stages": ["seed", "series_a"],
+            "preferred_sizes": ["1-10", "11-50"],
+            "preferred_industries": ["AI/ML", "Developer Tools"],
+            "remote_preference": "remote",
+            "locations": ["San Francisco", "New York"],
+            "min_salary": 200000,
+            "target_titles": ["Staff Engineer", "Principal Engineer"],
+        }
+
+        result = manager._format_profile_preferences(preferences)
+
+        assert "Join AI startup" in result
+        assert "Autonomy" in result
+        assert "AI Agents" in result
+        assert "seed, series_a" in result
+        assert "1-10, 11-50" in result
+        assert "AI/ML, Developer Tools" in result
+        assert "remote" in result
+        assert "San Francisco, New York" in result
+        assert "$200,000" in result
+        assert "Staff Engineer, Principal Engineer" in result
+
+    def test_format_preferences_empty(self):
+        """Test formatting empty preferences"""
+        manager = UserManager()
+
+        result = manager._format_profile_preferences({})
+
+        assert result == "None provided"
+
+    def test_format_preferences_partial(self):
+        """Test formatting partial preferences"""
+        manager = UserManager()
+
+        preferences = {
+            "remote_preference": "hybrid",
+            "min_salary": 150000,
+        }
+
+        result = manager._format_profile_preferences(preferences)
+
+        assert "hybrid" in result
+        assert "$150,000" in result
+        assert "Goals:" not in result
