@@ -28,14 +28,14 @@ src/melting/
 │   ├── auth/              # Authentication & sessions
 │   ├── company/           # CompanyManager - company CRUD, enrichment, search, contact discovery, research, news
 │   ├── pipeline_manager.py # PipelineManager - company/job/contact tracking, pipeline status
-│   ├── matching/          # MatchingManager - job-candidate matching and scoring
+│   ├── hunt_manager.py    # HuntManager - hunt feature orchestration, job + contact matching
 │   ├── sourcing/          # SourcingManager - company discovery from external sources
 │   ├── outreach/          # OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring
-│   ├── users/             # UserManager - user context, resume, Gmail, dashboard stats
+│   ├── users/             # UserManager - user context, resume, Gmail, profile models
 │   ├── admin/             # AdminManager - user management & platform usage stats
 │   ├── llm/               # LLM abstraction (LLMManager, providers, LangChain wrapper)
 │   ├── usage_tracking/    # API usage tracking (Apollo, Gmail, LLM)
-│   ├── dao/               # Data access objects (13 DAOs for all DB operations)
+│   ├── dao/               # Data access objects (14 DAOs for all DB operations)
 │   ├── infrastructure/    # Technical plumbing (database, pool_manager, logging, rate_limiter)
 │   ├── utils/             # Pure utilities (datetime, encryption, jsonb, resume_parser)
 │   └── security/          # Security utilities (LLM sanitizer)
@@ -43,7 +43,7 @@ src/melting/
 │   ├── routes/            # FastAPI endpoints
 │   └── servers/           # FastAPI application
 ├── connectors/            # External API clients (Apollo, Gmail, GCS, scraper microservice)
-├── agents/                # LangChain agents (company expert, job discovery, contact discovery, profile)
+├── agents/                # LangChain agents (company expert, hunt, profile)
 └── tasks/                 # Scheduled background tasks (scheduler.py)
 
 services/                  # Standalone microservices (run on GCE VMs)
@@ -200,8 +200,8 @@ Job discovery uses smart routing to choose the fastest method:
 
 - **Async everywhere** - All I/O uses async/await (asyncpg, httpx, aiofiles)
 - **Strict layering** - API routes → Core managers → DAOs → Storage (never skip layers)
-- **Manager pattern** - Domain managers (CompanyManager, PipelineManager, etc.) contain all business logic
-- **Centralized DAOs** - 13 DAOs in `core/dao/` handle all database operations
+- **Manager pattern** - Domain managers (CompanyManager, PipelineManager, HuntManager, etc.) contain all business logic
+- **Centralized DAOs** - 14 DAOs in `core/dao/` handle all database operations
 - **Fail fast** - No fallbacks, no silent errors, no default values for missing config
 
 ## Key Commands

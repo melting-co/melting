@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.38.0
--- Last Updated: 2026-01-04
+-- Schema Version: v0.39.0
+-- Last Updated: 2026-01-05
 --
 -- Version History:
+-- v0.39.0 - Add hunt_results table for persisting job and contact matches from hunt agent
 -- v0.38.0 - Add hunt_in_progress column to user_companies for preventing simultaneous hunts
 -- v0.37.0 - Add last_hunted_at column to user_companies for hunt timestamp tracking
 -- v0.36.0 - Add user profile JSONB column for contact matching
@@ -863,6 +864,43 @@ CREATE INDEX idx_agent_messages_sequence ON agent_messages(conversation_id, sequ
 -- Update trigger for agent_conversations
 CREATE TRIGGER update_agent_conversations_updated_at
     BEFORE UPDATE ON agent_conversations
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- ============================================
+-- HUNT RESULTS
+-- ============================================
+
+-- Hunt Results table: Persists job and contact matches from hunt agent
+-- Enables results to survive page refresh and supports follow-up conversations
+CREATE TABLE hunt_results (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+
+    -- Match results (JSONB arrays)
+    -- job_matches: [{"job_id": "uuid", "title": "...", "reason": "..."}]
+    -- contact_matches: [{"contact_id": "uuid", "name": "...", "title": "...", "reason": "..."}]
+    job_matches JSONB NOT NULL DEFAULT '[]',
+    contact_matches JSONB NOT NULL DEFAULT '[]',
+
+    -- Link to conversation (set on first follow-up)
+    conversation_id TEXT REFERENCES agent_conversations(id) ON DELETE SET NULL,
+
+    -- Timestamps
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    -- One active hunt result per user per company
+    UNIQUE(user_id, company_id)
+);
+
+-- Index for fast lookups
+CREATE INDEX idx_hunt_results_user_company ON hunt_results(user_id, company_id);
+
+-- Update trigger for hunt_results
+CREATE TRIGGER update_hunt_results_updated_at
+    BEFORE UPDATE ON hunt_results
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
 

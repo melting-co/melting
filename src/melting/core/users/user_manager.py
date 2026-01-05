@@ -16,8 +16,8 @@ from melting.core.dao.pipeline_dao import pipeline_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import SystemOperationException, ValidationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.matching.models import Goal, Passion, Skill, UserProfile, Value
 from melting.core.users.document_service import document_service
+from melting.core.users.profile_models import Goal, Passion, Skill, UserProfile, Value
 from melting.core.utils.encryption import decrypt_token, encrypt_token
 from melting.core.utils.resume_parser import resume_parser
 

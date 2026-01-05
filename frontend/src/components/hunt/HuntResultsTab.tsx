@@ -1,17 +1,17 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Sparkles, Loader2, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HuntJobCard } from './HuntJobCard';
 import { HuntContactCard } from './HuntContactCard';
 import { HuntProgress } from './HuntProgress';
 import { HuntDetailModal } from './HuntDetailModal';
-import { useHunt } from '@/hooks/useHunt';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useJobTracking } from '@/hooks/useJobTracking';
 import { useContactTracking } from '@/hooks/useContactTracking';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { Job } from '@/types/company';
 import type { JobMatch, ContactMatch } from '@/types/hunt';
+import type { UseHuntReturn } from '@/hooks/useHunt';
 
 interface Contact {
   id: string;
@@ -25,6 +25,7 @@ interface HuntResultsTabProps {
   companyId: string;
   companyName: string;
   onRefetch?: () => void;
+  huntState: UseHuntReturn;
 }
 
 type ModalState =
@@ -32,7 +33,7 @@ type ModalState =
   | { type: 'contact'; match: ContactMatch; contact?: Contact }
   | null;
 
-export function HuntResultsTab({ companyId, companyName, onRefetch }: HuntResultsTabProps) {
+export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }: HuntResultsTabProps) {
   const [jobs, setJobs] = useState<Map<string, Job>>(new Map());
   const [contacts, setContacts] = useState<Map<string, Contact>>(new Map());
   const [modalState, setModalState] = useState<ModalState>(null);
@@ -52,19 +53,28 @@ export function HuntResultsTab({ companyId, companyName, onRefetch }: HuntResult
     updateContactStatus,
     getContactStatus
   } = useContactTracking(companyId);
+
+  // Use hunt state from parent (shared with HuntChat)
   const {
     status,
     currentStep,
-    jobMatches,
-    contactMatches,
+    jobMatches: rawJobMatches,
+    contactMatches: rawContactMatches,
     error,
     lastHuntedAt,
     startHunt,
     reset,
-  } = useHunt({ companyId });
+  } = huntState;
+
+  // Ensure arrays even if hook returns undefined during transitions
+  const jobMatches = Array.isArray(rawJobMatches) ? rawJobMatches : [];
+  const contactMatches = Array.isArray(rawContactMatches) ? rawContactMatches : [];
 
   const isHunting = status === 'hunting';
   const hasResults = jobMatches.length > 0 || contactMatches.length > 0;
+
+  // Track previous status to detect actual transitions (not initial load)
+  const prevStatusRef = useRef(status);
 
   // Fetch job details for matched jobs
   useEffect(() => {
@@ -116,11 +126,12 @@ export function HuntResultsTab({ companyId, companyName, onRefetch }: HuntResult
     fetchContacts();
   }, [contactMatches.length, companyId, authenticatedFetch]);
 
-  // Trigger refetch when hunt completes
+  // Trigger refetch when hunt completes (only on actual transition, not initial load)
   useEffect(() => {
-    if (status === 'complete' && onRefetch) {
+    if (status === 'complete' && prevStatusRef.current === 'hunting' && onRefetch) {
       onRefetch();
     }
+    prevStatusRef.current = status;
   }, [status, onRefetch]);
 
   const handleHunt = async () => {

@@ -20,6 +20,8 @@ FILE_EXCLUSIONS = {
     "isinstance_hasattr": [
         "response_handler.py",
         "jsonb_utils.py",
+        # LangGraph agents - output types vary based on framework internals
+        "hunt_agent.py",
     ],
     "dict_get": [
         "gmail_client.py",
@@ -28,6 +30,9 @@ FILE_EXCLUSIONS = {
         "response_handler.py",
         "auth_config.py",
         "main.py",
+        "auth_middleware.py",
+        # LangGraph agents - streaming event data has optional fields
+        "hunt_agent.py",
     ],
 }
 

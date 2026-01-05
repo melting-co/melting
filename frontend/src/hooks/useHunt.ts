@@ -6,42 +6,18 @@ import type {
   HuntStepEvent,
   JobMatch,
   ContactMatch,
-  HuntResults,
 } from '@/types/hunt';
-
-const STORAGE_KEY = 'melting_hunt_results';
-
-// Helper functions for localStorage persistence
-function loadPersistedResults(companyId: string): HuntResults | null {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      const allResults = JSON.parse(stored) as Record<string, HuntResults>;
-      return allResults[companyId] ?? null;
-    }
-  } catch (e) {
-    console.warn('Failed to load persisted hunt results:', e);
-  }
-  return null;
-}
-
-function savePersistedResults(companyId: string, results: HuntResults): void {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    const allResults = stored ? JSON.parse(stored) : {};
-    allResults[companyId] = results;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(allResults));
-  } catch (e) {
-    console.warn('Failed to save hunt results:', e);
-  }
-}
 
 interface UseHuntOptions {
   companyId?: string;
-  persistResults?: boolean;
 }
 
-interface UseHuntReturn {
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface UseHuntReturn {
   // State
   status: HuntStatus;
   currentStep: HuntStepEvent | null;
@@ -49,14 +25,23 @@ interface UseHuntReturn {
   contactMatches: ContactMatch[];
   error: string | null;
   lastHuntedAt: string | null;
+  conversationId: string | null;
+  chatMessages: ChatMessage[];
 
   // Actions
   startHunt: (companyId: string) => Promise<void>;
+  sendMessage: (prompt: string) => Promise<void>;
+  clearChat: () => void;
   reset: () => void;
+
+  // Derived
+  isProcessing: boolean;
+  isFollowUp: boolean;
+  hasResults: boolean;
 }
 
 export function useHunt(options: UseHuntOptions = {}): UseHuntReturn {
-  const { companyId: initialCompanyId, persistResults = true } = options;
+  const { companyId: initialCompanyId } = options;
 
   const [status, setStatus] = useState<HuntStatus>('idle');
   const [currentStep, setCurrentStep] = useState<HuntStepEvent | null>(null);
@@ -64,25 +49,46 @@ export function useHunt(options: UseHuntOptions = {}): UseHuntReturn {
   const [contactMatches, setContactMatches] = useState<ContactMatch[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [lastHuntedAt, setLastHuntedAt] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [isFollowUp, setIsFollowUp] = useState(false);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
   const authenticatedFetch = useAuthenticatedFetch();
   const eventSourceRef = useRef<EventSource | null>(null);
   const currentCompanyIdRef = useRef<string | null>(initialCompanyId ?? null);
 
-  // Load persisted results on mount if companyId is provided
+  // Load persisted results from API on mount
   useEffect(() => {
-    if (initialCompanyId && persistResults) {
-      const cached = loadPersistedResults(initialCompanyId);
-      if (cached) {
-        setJobMatches(cached.jobMatches);
-        setContactMatches(cached.contactMatches);
-        setLastHuntedAt(cached.completedAt ?? null);
-        if (cached.jobMatches.length > 0 || cached.contactMatches.length > 0) {
-          setStatus('complete');
+    if (!initialCompanyId) return;
+
+    const loadResults = async () => {
+      try {
+        const response = await authenticatedFetch(
+          API_ENDPOINTS.HUNT.RESULTS(initialCompanyId)
+        );
+
+        if (!response.ok) return;
+
+        const data = await response.json();
+
+        if (data.data) {
+          const jobMatchesData = data.data.job_matches || [];
+          const contactMatchesData = data.data.contact_matches || [];
+          setJobMatches(jobMatchesData);
+          setContactMatches(contactMatchesData);
+          setConversationId(data.data.conversation_id);
+          setLastHuntedAt(data.data.updated_at);
+          if (jobMatchesData.length > 0 || contactMatchesData.length > 0) {
+            setStatus('complete');
+          }
         }
+      } catch (e) {
+        console.warn('Failed to load hunt results:', e);
       }
-    }
-  }, [initialCompanyId, persistResults]);
+    };
+
+    loadResults();
+  }, [initialCompanyId, authenticatedFetch]);
 
   const reset = useCallback(() => {
     setStatus('idle');
@@ -90,7 +96,19 @@ export function useHunt(options: UseHuntOptions = {}): UseHuntReturn {
     setJobMatches([]);
     setContactMatches([]);
     setError(null);
+    setConversationId(null);
+    setIsFollowUp(false);
+    setChatMessages([]);
 
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
+      eventSourceRef.current = null;
+    }
+  }, []);
+
+  const clearChat = useCallback(() => {
+    setChatMessages([]);
+    setError(null);
     if (eventSourceRef.current) {
       eventSourceRef.current.close();
       eventSourceRef.current = null;
@@ -142,28 +160,6 @@ export function useHunt(options: UseHuntOptions = {}): UseHuntReturn {
       setCurrentStep(null);
       const completedAt = new Date().toISOString();
       setLastHuntedAt(completedAt);
-
-      // Persist results
-      if (persistResults && currentCompanyIdRef.current) {
-        // We need to get the current matches from state, but since this is async
-        // we'll use a setTimeout to ensure state is updated
-        setTimeout(() => {
-          setJobMatches(currentJobMatches => {
-            setContactMatches(currentContactMatches => {
-              if (currentCompanyIdRef.current) {
-                savePersistedResults(currentCompanyIdRef.current, {
-                  jobMatches: currentJobMatches,
-                  contactMatches: currentContactMatches,
-                  completedAt,
-                });
-              }
-              return currentContactMatches;
-            });
-            return currentJobMatches;
-          });
-        }, 0);
-      }
-
       eventSource.close();
       eventSourceRef.current = null;
     });
@@ -193,10 +189,10 @@ export function useHunt(options: UseHuntOptions = {}): UseHuntReturn {
         eventSourceRef.current = null;
       }
     };
-  }, [status, persistResults]);
+  }, [status]);
 
   const startHunt = useCallback(async (companyId: string) => {
-    // Track current company ID for persistence
+    // Track current company ID
     currentCompanyIdRef.current = companyId;
 
     // Reset state for new hunt
@@ -206,6 +202,8 @@ export function useHunt(options: UseHuntOptions = {}): UseHuntReturn {
     setContactMatches([]);
     setError(null);
     setLastHuntedAt(null);
+    setConversationId(null);
+    setIsFollowUp(false);
 
     try {
       // Start the hunt
@@ -233,15 +231,154 @@ export function useHunt(options: UseHuntOptions = {}): UseHuntReturn {
     }
   }, [authenticatedFetch, subscribeToHuntEvents]);
 
+  const subscribeToChatEvents = useCallback((companyId: string, prompt: string) => {
+    // Close existing connection
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
+    }
+
+    const eventSource = new EventSource(
+      `${API_ENDPOINTS.HUNT.CHAT_EVENTS(companyId)}?prompt=${encodeURIComponent(prompt)}`
+    );
+    eventSourceRef.current = eventSource;
+
+    eventSource.addEventListener('job_match', (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        setJobMatches((prev) => [...prev, data]);
+      } catch (e) {
+        console.warn('Failed to parse job_match event:', e);
+      }
+    });
+
+    eventSource.addEventListener('contact_match', (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        setContactMatches((prev) => [...prev, data]);
+      } catch (e) {
+        console.warn('Failed to parse contact_match event:', e);
+      }
+    });
+
+    eventSource.addEventListener('message', (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.content) {
+          setChatMessages((prev) => {
+            const lastMessage = prev[prev.length - 1];
+            if (lastMessage?.role === 'assistant') {
+              // Append to existing assistant message (streaming)
+              return [
+                ...prev.slice(0, -1),
+                { ...lastMessage, content: lastMessage.content + data.content },
+              ];
+            } else {
+              // Start new assistant message
+              return [...prev, { role: 'assistant', content: data.content }];
+            }
+          });
+        }
+      } catch (e) {
+        console.warn('Failed to parse message event:', e);
+      }
+    });
+
+    eventSource.addEventListener('complete', () => {
+      setStatus('complete');
+      eventSource.close();
+      eventSourceRef.current = null;
+    });
+
+    eventSource.addEventListener('error', (event) => {
+      try {
+        const messageEvent = event as MessageEvent;
+        if (messageEvent.data) {
+          const data = JSON.parse(messageEvent.data);
+          setError(data.error || 'Chat failed');
+        } else {
+          setError('Chat failed');
+        }
+      } catch {
+        setError('Chat failed');
+      }
+      setStatus('error');
+      eventSource.close();
+      eventSourceRef.current = null;
+    });
+
+    eventSource.onerror = () => {
+      if (status !== 'complete') {
+        eventSource.close();
+        eventSourceRef.current = null;
+      }
+    };
+  }, [status]);
+
+  const sendMessage = useCallback(async (prompt: string) => {
+    if (!currentCompanyIdRef.current) {
+      setError('No company selected');
+      return;
+    }
+
+    const companyId = currentCompanyIdRef.current;
+    setIsFollowUp(true);
+    setStatus('hunting');
+    setError(null);
+
+    // Add user message to chat
+    setChatMessages((prev) => [...prev, { role: 'user', content: prompt }]);
+
+    try {
+      // Start chat (creates conversation if needed)
+      const response = await authenticatedFetch(
+        API_ENDPOINTS.HUNT.CHAT(companyId),
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            prompt,
+            conversation_id: conversationId,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error('Failed to start chat');
+      }
+
+      const data = await response.json();
+      setConversationId(data.conversation_id);
+
+      // Subscribe to SSE for follow-up results
+      subscribeToChatEvents(companyId, prompt);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'An error occurred';
+      setError(message);
+      setStatus('error');
+    }
+  }, [authenticatedFetch, conversationId, subscribeToChatEvents]);
+
+  // Ensure arrays for safety during state transitions
+  const safeJobMatches = Array.isArray(jobMatches) ? jobMatches : [];
+  const safeContactMatches = Array.isArray(contactMatches) ? contactMatches : [];
+
   return {
     status,
     currentStep,
-    jobMatches,
-    contactMatches,
+    jobMatches: safeJobMatches,
+    contactMatches: safeContactMatches,
     error,
     lastHuntedAt,
+    conversationId,
+    chatMessages,
     startHunt,
+    sendMessage,
+    clearChat,
     reset,
+    isProcessing: status === 'hunting',
+    isFollowUp,
+    hasResults: safeJobMatches.length > 0 || safeContactMatches.length > 0,
   };
 }
-

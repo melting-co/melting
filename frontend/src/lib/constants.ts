@@ -126,5 +126,8 @@ export const API_ENDPOINTS = {
   HUNT: {
     START: (companyId: string) => `/api/hunt/${companyId}`,
     EVENTS: (companyId: string) => `/api/hunt/${companyId}/events`,
+    RESULTS: (companyId: string) => `/api/hunt/${companyId}/results`,
+    CHAT: (companyId: string) => `/api/hunt/${companyId}/chat`,
+    CHAT_EVENTS: (companyId: string) => `/api/hunt/${companyId}/chat/events`,
   },
 } as const;

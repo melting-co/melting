@@ -8,6 +8,7 @@ import { ContactsList, type Contact } from './ContactsList';
 import { MessagesList } from './MessagesList';
 import { HuntResultsTab } from '@/components/hunt/HuntResultsTab';
 import type { TrackedCompany, Job } from '@/types/company';
+import type { UseHuntReturn } from '@/hooks/useHunt';
 
 interface CompanyCenterProps {
   company: TrackedCompany;
@@ -23,6 +24,8 @@ interface CompanyCenterProps {
   onRefetch?: () => void;
   highlightContactId?: string | null;
   highlightJobId?: string | null;
+  onActiveTabChange?: (tab: string) => void;
+  huntState: UseHuntReturn;
 }
 
 export function CompanyCenter({
@@ -39,6 +42,8 @@ export function CompanyCenter({
   onRefetch,
   highlightContactId,
   highlightJobId,
+  onActiveTabChange,
+  huntState,
 }: CompanyCenterProps) {
   // Determine initial tab based on highlight props
   const getInitialTab = () => {
@@ -67,9 +72,15 @@ export function CompanyCenter({
     }
   }, [highlightJobId]);
 
+  // Notify parent when tab changes
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab);
+    onActiveTabChange?.(tab);
+  };
+
   return (
     <div className="h-full flex flex-col">
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="flex-1 flex flex-col">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="hunt">My Hunt</TabsTrigger>
@@ -97,6 +108,7 @@ export function CompanyCenter({
             companyId={companyId}
             companyName={company.name}
             onRefetch={onRefetch}
+            huntState={huntState}
           />
         </TabsContent>
 

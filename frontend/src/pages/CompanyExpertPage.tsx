@@ -6,7 +6,9 @@ import { ThreeColumnLayout } from '@/components/layout/ThreeColumnLayout';
 import { ContextSidebar } from '@/components/company/ContextSidebar';
 import { CompanyCenter } from '@/components/company/CompanyCenter';
 import { AgentChat } from '@/components/agent/AgentChat';
+import { HuntChat } from '@/components/hunt/HuntChat';
 import { useCompanyDetails } from '@/hooks/useCompanyDetails';
+import { useHunt } from '@/hooks/useHunt';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useToast } from '@/contexts/ToastContext';
 import { API_ENDPOINTS } from '@/lib/constants';
@@ -35,9 +37,14 @@ export function CompanyExpertPage({ companyId, highlightContactId, onBack }: Com
   const authenticatedFetch = useAuthenticatedFetch();
   const { toast } = useToast();
 
+  // Hunt state - shared between HuntResultsTab and HuntChat
+  const huntState = useHunt({ companyId });
+
   // Loading states for Find buttons
   const [jobsStatus, setJobsStatus] = useState<MeltingStatus>('idle');
   const [contactsStatus, setContactsStatus] = useState<MeltingStatus>('idle');
+  // Track active tab for conditional chat rendering
+  const [activeTab, setActiveTab] = useState('overview');
 
   // Subscribe to SSE for job scrape events
   const subscribeToJobEvents = () => {
@@ -258,15 +265,25 @@ export function CompanyExpertPage({ companyId, highlightContactId, onBack }: Com
               onFindContacts={handleFindContacts}
               onRefetch={refetch}
               highlightContactId={highlightContactId}
+              onActiveTabChange={setActiveTab}
+              huntState={huntState}
             />
           }
           rightPanel={
-            <AgentChat
-              companyId={companyId}
-              companyName={company.name}
-              onError={handleAgentError}
-              onDataChanged={handleDataChanged}
-            />
+            activeTab === 'hunt' ? (
+              <HuntChat
+                companyName={company.name}
+                huntState={huntState}
+                onDataChanged={handleDataChanged}
+              />
+            ) : (
+              <AgentChat
+                companyId={companyId}
+                companyName={company.name}
+                onError={handleAgentError}
+                onDataChanged={handleDataChanged}
+              />
+            )
           }
           className="h-[calc(100vh-65px-32px)]"
         />

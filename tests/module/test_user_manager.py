@@ -4,7 +4,7 @@ from datetime import datetime
 from unittest.mock import AsyncMock, patch, MagicMock, mock_open
 from melting.core.users.user_manager import UserManager
 from melting.core.exceptions import ValidationException, SystemOperationException
-from melting.core.matching.models import UserProfile, Function, Seniority
+from melting.core.users.profile_models import UserProfile, Function, Seniority
 
 
 class TestUserManagerUploadResume:

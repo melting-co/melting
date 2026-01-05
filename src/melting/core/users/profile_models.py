@@ -1,14 +1,12 @@
 """
-Match score models and UserProfile schema for user<>entity scoring.
+User profile models for the profile agent and hunt agent.
 
 Contains:
 - UserProfile: Structured profile for matching (stored in users.profile JSONB)
 - Enums: Function, Seniority for profile fields
 - Profile components: Skill, Passion, Goal, Value
-- Match results: ContactMatch, JobMatch, CompanyMatch, MatchReason
 """
 
-from dataclasses import dataclass, field
 from enum import Enum
 from typing import List, Optional
 
@@ -162,52 +160,3 @@ class UserProfile(BaseModel):
     def has_profile(self) -> bool:
         """Check if profile has been generated."""
         return self.generated_at is not None
-
-
-# =============================================================================
-# MATCH RESULTS
-# =============================================================================
-
-
-@dataclass
-class MatchReason:
-    """A single reason explaining part of the match score."""
-
-    icon: str  # "🎯", "🔗", "🤖"
-    category: str  # "role", "passion", "llm_insight"
-    text: str  # Human-readable explanation
-
-
-@dataclass
-class ContactMatch:
-    """Score breakdown for user<>contact match."""
-
-    total: float  # 0.0 - 1.0
-    reasons: List[MatchReason] = field(default_factory=list)
-
-    # Per-dimension scores (for analytics/debugging)
-    role_score: Optional[float] = None
-    background_score: Optional[float] = None
-    relationship_score: Optional[float] = None
-
-
-@dataclass
-class JobMatch:
-    """Score breakdown for user<>job match."""
-
-    total: float
-    role_score: float  # Title/role alignment with user preferences
-    location_score: float  # Location preference match (remote, city)
-    skills_score: float  # Skills overlap between user and requirements
-    salary_score: float  # Salary range alignment
-
-
-@dataclass
-class CompanyMatch:
-    """Score breakdown for user<>company match."""
-
-    total: float
-    industry_score: float  # Industry preference alignment
-    size_score: float  # Company size preference match
-    location_score: float  # Headquarters location match
-    tech_score: float  # Tech stack overlap with user skills

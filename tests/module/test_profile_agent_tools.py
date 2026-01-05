@@ -25,7 +25,7 @@ from melting.agents.profile_agent_tools import (
     get_profile_agent_tools,
 )
 from melting.core.exceptions import ValidationException
-from melting.core.matching.models import UserProfile
+from melting.core.users.profile_models import UserProfile
 
 
 # =============================================================================
