@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Set
 from melting.connectors.gmail_client import gmail_client
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.outreach.outreach_manager import outreach_manager
+from melting.core.outreach.contact_lifecycle import contact_lifecycle_manager
 from melting.core.utils.encryption import decrypt_token
 
 
@@ -61,7 +61,7 @@ class InboxMonitoringService:
         access_token = await self._get_valid_access_token(user_id, credentials)
 
         # Get contacts to monitor
-        contacts_to_monitor = await outreach_manager.get_contacts_to_monitor(user_id)
+        contacts_to_monitor = await contact_lifecycle_manager.get_contacts_to_monitor(user_id)
         waiting_contacts = contacts_to_monitor["waiting"]
         needs_reply_contacts = contacts_to_monitor["needs_reply"]
         all_contacts = waiting_contacts + needs_reply_contacts
@@ -168,7 +168,7 @@ class InboxMonitoringService:
             })
 
             # Update contact status to needs_reply
-            new_status = await outreach_manager.mark_responded(user_id, contact_id)
+            new_status = await contact_lifecycle_manager.mark_responded(user_id, contact_id)
 
             # Build contact name from first_name and last_name
             first_name = contact_info.get("first_name") or ""
@@ -335,7 +335,7 @@ class InboxMonitoringService:
         responded_contact_ids: Set[str]
     ) -> List[Dict[str, Any]]:
         """Get contacts needing follow-up, excluding those who responded."""
-        contacts = await outreach_manager.get_contacts_needing_followup_by_days(user_id)
+        contacts = await contact_lifecycle_manager.get_contacts_needing_followup(user_id)
 
         need_follow_ups = []
         for contact in contacts:
@@ -377,7 +377,7 @@ class InboxMonitoringService:
         responded_contact_ids: Set[str]
     ) -> List[Dict[str, Any]]:
         """Get and mark contacts as dead_lead."""
-        contacts = await outreach_manager.get_contacts_for_dead_lead(user_id)
+        contacts = await contact_lifecycle_manager.get_contacts_for_dead_lead(user_id)
 
         dead_leads = []
         for contact in contacts:
@@ -386,7 +386,7 @@ class InboxMonitoringService:
                 continue
 
             # Mark as dead_lead
-            await outreach_manager.mark_dead_lead(user_id, contact_id)
+            await contact_lifecycle_manager.mark_dead_lead(user_id, contact_id)
 
             # Build contact name - fields may be None from DB
             first_name = contact.get("first_name") or ""

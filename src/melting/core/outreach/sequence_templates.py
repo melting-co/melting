@@ -2,7 +2,10 @@
 
 from typing import Any, Dict, List
 
-from melting.core.pursuit.models import PersonalizationLevel, SequenceTemplateType
+from melting.core.dao.models import (
+    PersonalizationLevel,
+    SequenceTemplateType,
+)
 
 # =============================================================================
 # Follow-up Templates (used when personalization is OFF)

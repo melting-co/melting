@@ -3,22 +3,28 @@
 # Purpose: Handle all communication-related workflows.
 #
 # Contains:
-# - OutreachManager: Contact tracking, enrichment, inbox monitoring
+# - MessageManager: Message CRUD, sending via Gmail, drafts
+# - ContactLifecycleManager: Outreach status (contacted → responded → dead_lead)
 # - TemplateManager: Template CRUD operations
-# - EmailService: Email sending with side effects
 # - TemplateRenderer: Template rendering (templates + variables -> rendered message)
 # - SequenceManager: Sequence CRUD and enrollment management
 #   Import directly: from melting.core.outreach.sequence_manager import sequence_manager
+# - SequenceExecutor: Automated draft generation for sequences
+#   Import directly: from melting.core.outreach.sequence_executor import sequence_executor
+# - SequenceNotificationsManager: Badge counts and notifications
+#   Import directly: from melting.core.outreach.sequence_notifications import sequence_notifications_manager
+# - InboxMonitoringService: Gmail inbox scanning for replies
+#   Import directly: from melting.core.outreach.inbox_monitoring import inbox_monitoring
 
-from melting.core.outreach.email_service import (
-    EmailService,
-    email_service,
-    get_email_service,
+from melting.core.outreach.contact_lifecycle import (
+    ContactLifecycleManager,
+    contact_lifecycle_manager,
+    get_contact_lifecycle_manager,
 )
-from melting.core.outreach.outreach_manager import (
-    OutreachManager,
-    get_outreach_manager,
-    outreach_manager,
+from melting.core.outreach.message_manager import (
+    MessageManager,
+    get_message_manager,
+    message_manager,
 )
 from melting.core.outreach.template_manager import (
     TemplateManager,
@@ -32,18 +38,18 @@ from melting.core.outreach.template_renderer import (
 )
 
 __all__ = [
-    # Outreach Manager (contact tracking, enrichment, inbox monitoring)
-    "OutreachManager",
-    "outreach_manager",
-    "get_outreach_manager",
+    # Message Manager (message CRUD, sending via Gmail, drafts)
+    "MessageManager",
+    "message_manager",
+    "get_message_manager",
+    # Contact Lifecycle (outreach status tracking)
+    "ContactLifecycleManager",
+    "contact_lifecycle_manager",
+    "get_contact_lifecycle_manager",
     # Template Manager (template CRUD)
     "TemplateManager",
     "template_manager",
     "get_template_manager",
-    # Email Service
-    "EmailService",
-    "email_service",
-    "get_email_service",
     # Template Renderer
     "TemplateRenderer",
     "template_renderer",

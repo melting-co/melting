@@ -10,14 +10,20 @@ from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.outreach import outreach_manager, template_renderer
-from melting.core.outreach.sequence_manager import sequence_manager
-from melting.core.outreach.template_manager import template_manager
-from melting.core.pursuit.models import (
+from melting.core.outreach import (
+    contact_lifecycle_manager,
+    message_manager,
+    template_renderer,
+)
+from melting.core.outreach.sequence_manager import (
     CreateSequenceRequest,
     EnrollContactsRequest,
+    UpdateDraftRequest,
     UpdateSequenceRequest,
+    sequence_manager,
 )
+from melting.core.outreach.sequence_notifications import sequence_notifications_manager
+from melting.core.outreach.template_manager import template_manager
 
 # Router handles multiple prefixes - mounted separately in main.py
 messages_router = APIRouter(prefix="/api/messages", tags=["messages"])
@@ -119,7 +125,7 @@ async def list_messages_for_company(
     Returns:
         {"status": "success", "data": {"messages": [...], "count": N}}
     """
-    result = await outreach_manager.list_messages_for_company(
+    result = await message_manager.list_messages_for_company(
         user_id=current_user.user_id,
         company_id=company_id,
         status=status,
@@ -153,7 +159,7 @@ async def send_new_message(
     Returns:
         {"status": "success", "data": {...}, "message": "Message sent"}
     """
-    sent_message = await outreach_manager.send_message(
+    sent_message = await message_manager.send_message(
         user_id=current_user.user_id,
         contact_id=request.contact_id,
         subject=request.subject,
@@ -183,7 +189,7 @@ async def get_message(
     Returns:
         {"status": "success", "data": {...}}
     """
-    message = await outreach_manager.get_message(
+    message = await message_manager.get_message(
         user_id=current_user.user_id,
         message_id=message_id
     )
@@ -211,7 +217,7 @@ async def update_message(
     """
     update_data = {k: v for k, v in request.model_dump().items() if v is not None}
 
-    updated = await outreach_manager.update_draft(
+    updated = await message_manager.update_draft(
         user_id=current_user.user_id,
         message_id=message_id,
         data=update_data
@@ -237,7 +243,7 @@ async def delete_message(
     Returns:
         {"status": "success", "message": "Draft deleted"}
     """
-    await outreach_manager.delete_draft(
+    await message_manager.delete_draft(
         user_id=current_user.user_id,
         message_id=message_id
     )
@@ -262,7 +268,7 @@ async def send_message(
     Returns:
         {"status": "success", "data": {...}, "message": "Message sent"}
     """
-    sent_message = await outreach_manager.send_draft(
+    sent_message = await message_manager.send_draft(
         user_id=current_user.user_id,
         message_id=message_id
     )
@@ -304,7 +310,7 @@ async def batch_send_messages(
             await asyncio.sleep(BATCH_SEND_DELAY_SECONDS)
 
         try:
-            sent_message = await outreach_manager.send_draft(
+            sent_message = await message_manager.send_draft(
                 user_id=current_user.user_id,
                 message_id=message_id
             )
@@ -629,7 +635,7 @@ async def get_outreach_reports(
     Returns the last N days of daily outreach reports (default: 7 days).
     Each report contains respondents, contacts needing follow-up, and dead leads.
     """
-    reports = await outreach_manager.get_outreach_reports(
+    reports = await contact_lifecycle_manager.get_outreach_reports(
         user_id=current_user.user_id,
         days=days
     )
@@ -843,3 +849,143 @@ async def resume_enrollment(
         enrollment_id=enrollment_id,
     )
     return {"enrollment": enrollment.model_dump()}
+
+
+# ============================================
+# DRAFT MANAGEMENT ENDPOINTS
+# ============================================
+
+
+@handle_exceptions()
+@outreach_router.get("/companies/{company_id}/sequence/enrollments/{enrollment_id}/draft")
+async def get_draft(
+    company_id: str,
+    enrollment_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Get the pending draft for an enrollment.
+
+    Returns draft content, contact info, and step info.
+    """
+    result = await sequence_manager.get_enrollment(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        enrollment_id=enrollment_id,
+    )
+    if not result:
+        raise ValidationException("Enrollment not found")
+
+    if not result["draft_subject"]:
+        raise ValidationException("No draft available for this enrollment")
+
+    return {
+        "draft": {
+            "subject": result["draft_subject"],
+            "body": result["draft_body"],
+            "generated_at": result["draft_generated_at"],
+        },
+        "contact": result["contact"],
+        "step_info": result["step_info"],
+    }
+
+
+@handle_exceptions()
+@outreach_router.put("/companies/{company_id}/sequence/enrollments/{enrollment_id}/draft")
+async def update_draft(
+    company_id: str,
+    enrollment_id: str,
+    request: UpdateDraftRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Update the draft content (save user edits).
+    """
+    await sequence_manager.update_draft(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        enrollment_id=enrollment_id,
+        subject=request.subject,
+        body=request.body,
+    )
+    return {"status": "success", "message": "Draft updated"}
+
+
+@handle_exceptions()
+@outreach_router.post("/companies/{company_id}/sequence/enrollments/{enrollment_id}/send")
+async def send_draft(
+    company_id: str,
+    enrollment_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Send the draft email and advance the enrollment.
+
+    - Sends email via Gmail
+    - Advances to next step
+    - Calculates next_step_at
+    - Clears draft fields
+    """
+    return await sequence_manager.send_draft(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        enrollment_id=enrollment_id,
+    )
+
+
+@handle_exceptions()
+@outreach_router.post("/companies/{company_id}/sequence/enrollments/{enrollment_id}/skip")
+async def skip_step(
+    company_id: str,
+    enrollment_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Skip the current step and advance to next.
+
+    Does not send any email.
+    """
+    return await sequence_manager.skip_step(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        enrollment_id=enrollment_id,
+    )
+
+
+@handle_exceptions()
+@outreach_router.post("/companies/{company_id}/sequence/enrollments/{enrollment_id}/regenerate")
+async def regenerate_draft(
+    company_id: str,
+    enrollment_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Regenerate the draft for an enrollment.
+
+    Useful if user wants a fresh draft.
+    """
+    return await sequence_manager.regenerate_draft(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        enrollment_id=enrollment_id,
+    )
+
+
+# ============================================
+# NOTIFICATION ENDPOINTS
+# ============================================
+
+
+@handle_exceptions()
+@outreach_router.get("/notifications")
+async def get_notifications(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Get notification counts for the user.
+
+    Returns counts for pending drafts, needs reply, etc.
+    """
+    return await sequence_notifications_manager.get_notification_counts(
+        current_user.user_id
+    )

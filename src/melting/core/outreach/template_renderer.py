@@ -265,6 +265,39 @@ class TemplateRenderer:
 
         return variables
 
+    async def render(self, template: str, variables: Dict[str, Any]) -> str:
+        """
+        Render a template string with variable substitution.
+
+        This is a simple async wrapper for template rendering used by
+        sequence executor and other components that need to render
+        template strings with variables.
+
+        Supports both {{variable.name}} and {{variable_name}} patterns.
+
+        Args:
+            template: Template string with {{variable}} placeholders
+            variables: Dict of variable name -> value
+
+        Returns:
+            Rendered string with variables substituted
+        """
+        if not template:
+            return ""
+
+        result = template
+
+        # First handle dot notation (e.g., {{contact.first_name}})
+        result = self._substitute_variables(result, variables)
+
+        # Also handle underscore notation (e.g., {{contact_first_name}})
+        for key, value in variables.items():
+            placeholder = "{{" + key + "}}"
+            if value is not None:
+                result = result.replace(placeholder, str(value))
+
+        return result
+
     def _substitute_variables(self, text: str, variables: Dict[str, str]) -> str:
         """
         Substitute {{variable}} placeholders in text.

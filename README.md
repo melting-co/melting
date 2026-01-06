@@ -27,7 +27,8 @@ src/melting/
 ├── core/                  # Business logic layer
 │   ├── auth/              # Authentication & sessions
 │   ├── company/           # CompanyManager - company CRUD, enrichment, search, contact discovery, research, news
-│   ├── pipeline_manager.py # PipelineManager - company/job/contact tracking, pipeline status
+│   ├── tracking_manager.py # TrackingManager - company/job/contact tracking (user intent)
+│   ├── job_lifecycle.py   # JobLifecycleManager - job application workflow (activities, interviews)
 │   ├── hunt_manager.py    # HuntManager - hunt feature orchestration, job + contact matching
 │   ├── sourcing/          # SourcingManager - company discovery from external sources
 │   ├── outreach/          # OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring
@@ -200,7 +201,7 @@ Job discovery uses smart routing to choose the fastest method:
 
 - **Async everywhere** - All I/O uses async/await (asyncpg, httpx, aiofiles)
 - **Strict layering** - API routes → Core managers → DAOs → Storage (never skip layers)
-- **Manager pattern** - Domain managers (CompanyManager, PipelineManager, HuntManager, etc.) contain all business logic
+- **Manager pattern** - Domain managers (CompanyManager, TrackingManager, JobLifecycleManager, HuntManager, etc.) contain all business logic
 - **Centralized DAOs** - 14 DAOs in `core/dao/` handle all database operations
 - **Fail fast** - No fallbacks, no silent errors, no default values for missing config
 

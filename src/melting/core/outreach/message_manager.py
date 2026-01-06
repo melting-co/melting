@@ -1,7 +1,15 @@
-"""Email service - sending emails, draft management, and communication workflows"""
+"""
+Message manager - per-company message operations.
+
+Consolidates per-company messaging including:
+- Message retrieval for a company
+- Email sending through contacts
+- Draft management
+- Gmail integration
+"""
 
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from melting.connectors.gmail_client import gmail_client
 from melting.core.exceptions import (
@@ -13,75 +21,184 @@ from melting.core.usage_tracking.gmail_usage_tracker import gmail_usage_tracker
 from melting.core.users.user_manager import user_manager
 
 
-class EmailService:
-    """Service for email sending and draft management.
+class MessageManager:
+    """
+    Per-company message manager.
 
-    Contains:
-    - Email sending via Gmail
-    - Draft creation/update/delete
-    - Template-based sending
-    - Contact tracking updates (side effects)
-    - Company pipeline advancement (side effects)
-
-    Does NOT contain:
-    - Message CRUD (see repositories/messages.py)
-    - Template rendering (see outreach/template_renderer.py)
+    Responsibilities:
+    - Get messages for a company (drafts, sent, received)
+    - Send messages to contacts at a company
+    - Create and manage draft messages
     """
 
-    # ============================================
-    # SENDING METHODS
-    # ============================================
+    # =========================================================================
+    # MESSAGES
+    # =========================================================================
 
-    async def send_email(
+    async def get_conversation(
+        self, user_id: str, contact_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get full conversation with a contact.
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+
+        Returns:
+            List of messages ordered by timestamp
+        """
+        from melting.core.dao.messages_dao import messages_dao
+
+        if not contact_id or not contact_id.strip():
+            raise ValidationException("Contact ID is required")
+
+        return await messages_dao.get_conversation_with_contact(
+            user_id=user_id, contact_id=contact_id
+        )
+
+    async def get_messages_count(self, user_id: str, company_id: str) -> int:
+        """
+        Get count of messages for a company.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+
+        Returns:
+            Number of messages
+        """
+        from melting.core.dao.messages_dao import messages_dao
+
+        return await messages_dao.count_messages_by_company(
+            user_id=user_id, company_id=company_id
+        )
+
+    async def get_message(self, user_id: str, message_id: str) -> Dict[str, Any]:
+        """
+        Get a specific message by ID.
+
+        Args:
+            user_id: User UUID
+            message_id: Message UUID
+
+        Returns:
+            Message data
+
+        Raises:
+            ResourceNotFoundException: If message not found
+        """
+        from melting.core.dao.messages_dao import messages_dao
+
+        if not message_id or not message_id.strip():
+            raise ValidationException("Message ID is required")
+
+        message = await messages_dao.get_by_id(message_id)
+        if not message or message.user_id != user_id:
+            raise ResourceNotFoundException("Message not found")
+
+        return message
+
+    async def list_messages_for_company(
         self,
         user_id: str,
-        to_email: str,
+        company_id: str,
+        status: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Dict[str, Any]:
+        """
+        List messages for a company with pagination.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            status: Filter by status
+            limit: Max results
+            offset: Pagination offset
+
+        Returns:
+            {"messages": [...], "count": N, "limit": N, "offset": N}
+        """
+        from melting.core.dao.messages_dao import messages_dao
+
+        messages = await messages_dao.list_messages_for_company(
+            user_id=user_id,
+            company_id=company_id,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
+
+        return {
+            "messages": messages,
+            "count": len(messages),
+            "limit": limit,
+            "offset": offset,
+        }
+
+    # =========================================================================
+    # SENDING
+    # =========================================================================
+
+    async def send_message(
+        self,
+        user_id: str,
+        contact_id: str,
         subject: str,
         body: str,
-        contact_id: Optional[str] = None,
         company_id: Optional[str] = None,
         template_id: Optional[str] = None,
         draft_id: Optional[str] = None,
         gmail_thread_id: Optional[str] = None,
-        received_message_id: Optional[str] = None
+        received_message_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Send an email via Gmail.
+        Send an email to a contact via Gmail.
 
         This is the single entry point for all email sending. Handles:
-        1. Gmail send (via gmail_client)
-        2. Message record creation (or draft update)
-        3. Contact tracking status update
-        4. Company pipeline advancement
+        1. Contact lookup and validation
+        2. Gmail send (via gmail_client)
+        3. Message record creation (or draft update)
+        4. Contact tracking status update
         5. Mark received message as handled (for replies)
 
         Args:
             user_id: User UUID
-            to_email: Recipient email address
+            contact_id: Contact UUID
             subject: Email subject
-            body: Email body (plain text)
-            contact_id: Optional associated contact
-            company_id: Optional associated company
+            body: Email body
+            company_id: Optional company UUID (will use contact's company if not provided)
             template_id: Optional template ID used
             draft_id: Optional draft message ID - if provided, updates draft to sent
-                      instead of creating new record
             gmail_thread_id: Optional Gmail thread ID - if provided, sends as reply in thread
-            received_message_id: Optional received message ID - if provided, marks as handled
-                                 after successful send (for reply flow)
+            received_message_id: Optional received message ID - marks as handled after send
 
         Returns:
-            Message record (created or updated from draft)
+            Sent message record
 
         Raises:
             ValidationException: If Gmail not connected or invalid input
-            SystemOperationException: If sending fails
+            ResourceNotFoundException: If contact or draft not found
         """
+        from melting.core.dao.contacts_dao import contacts_dao
         from melting.core.dao.messages_dao import messages_dao
+        from melting.core.outreach.contact_lifecycle import contact_lifecycle_manager
+
+        # Get and validate contact
+        contact = await contacts_dao.get_by_id(contact_id)
+        if not contact:
+            raise ResourceNotFoundException("Contact not found")
+
+        to_email = contact.get("email")
+        if not to_email:
+            raise ValidationException("Contact does not have an email address")
+
+        # Get company_id from contact if not provided
+        if not company_id:
+            company_id = contact.get("company_id")
 
         # Validate inputs
-        if not to_email or not to_email.strip():
-            raise ValidationException("Recipient email is required")
-
         if not subject or not subject.strip():
             raise ValidationException("Subject is required")
 
@@ -93,7 +210,7 @@ class EmailService:
             draft = await messages_dao.get_by_id_and_user(draft_id, user_id)
             if not draft:
                 raise ResourceNotFoundException("Draft not found")
-            if draft["status"] != "draft":
+            if draft.status != "draft":
                 raise ValidationException("Message is not a draft")
 
         # Get valid credentials from UserManager - raises ValidationException if not connected
@@ -156,104 +273,65 @@ class EmailService:
             await messages_dao.mark_as_handled(received_message_id, user_id)
             app_logger.info(f"Marked received message as handled: {received_message_id}")
 
-        # Update contact status
-        if contact_id:
-            await self._update_contact_status(user_id, contact_id)
-
-        return message
-
-    async def send_from_template(
-        self,
-        user_id: str,
-        contact_id: str,
-        template_id: str,
-        company_id: Optional[str] = None
-    ) -> Dict[str, Any]:
-        """
-        Send an email using a template.
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID (required for template variables)
-            template_id: Template ID to use
-            company_id: Optional company UUID (will use contact's company if not provided)
-
-        Returns:
-            Created message record
-
-        Raises:
-            ValidationException: If contact has no email or Gmail not connected
-            ResourceNotFoundException: If template/contact not found
-        """
-        from melting.core.dao.contacts_dao import contacts_dao
-        from melting.core.outreach.template_renderer import template_renderer
-
-        # Validate contact_id
-        if not contact_id or not contact_id.strip():
-            raise ValidationException("Contact ID is required")
-
-        # Get contact
-        contact = await contacts_dao.get_by_id(contact_id)
-        if not contact:
-            raise ResourceNotFoundException("Contact not found")
-
-        if not contact.get("email"):
-            raise ValidationException("Contact does not have an email address")
-
-        # Get company_id from contact if not provided
-        if not company_id:
-            company_id = contact.get("company_id")
-
-        # Render template
-        rendered = await template_renderer.render_template(
-            template_id=template_id,
-            user_id=user_id,
-            contact_id=contact_id,
-            company_id=company_id
-        )
-
-        # Send email
-        return await self.send_email(
-            user_id=user_id,
-            to_email=contact["email"],
-            subject=rendered["subject"],
-            body=rendered["body"],
-            contact_id=contact_id,
-            company_id=company_id,
-            template_id=template_id
-        )
-
-    async def _update_contact_status(
-        self,
-        user_id: str,
-        contact_id: str
-    ) -> None:
-        """Update contact tracking status after sending email."""
-        from melting.core.outreach import outreach_manager
-
-        await outreach_manager.record_outreach(
+        # Update contact lifecycle status
+        await contact_lifecycle_manager.record_outreach(
             user_id=user_id,
             contact_id=contact_id
         )
 
-    # ============================================
-    # DRAFT MANAGEMENT
-    # ============================================
+        return message
 
-    async def create_or_update_draft(
+    async def send_draft(self, user_id: str, message_id: str) -> Dict[str, Any]:
+        """
+        Send an existing draft message.
+
+        Args:
+            user_id: User UUID
+            message_id: Draft message UUID
+
+        Returns:
+            Sent message record
+
+        Raises:
+            ResourceNotFoundException: If draft not found
+            ValidationException: If message is not a draft or missing contact
+        """
+        # Get and validate draft
+        draft = await self.get_message(user_id, message_id)
+
+        if draft.status != "draft":
+            raise ValidationException("Message is not a draft")
+
+        if not draft.contact_id:
+            raise ValidationException("Draft is missing contact_id")
+
+        # Send using merged send_message method
+        return await self.send_message(
+            user_id=user_id,
+            contact_id=draft.contact_id,
+            subject=draft.subject,
+            body=draft.body_text,
+            company_id=draft.company_id,
+            template_id=draft.template_id,
+            draft_id=message_id,
+        )
+
+    # =========================================================================
+    # DRAFTS
+    # =========================================================================
+
+    async def create_draft(
         self,
         user_id: str,
         company_id: str,
         contact_id: str,
         subject: str,
         body: str,
-        message_type: str,
-        create_new: bool = False
+        message_type: str = "cold_outreach",
+        create_new: bool = False,
     ) -> Dict[str, Any]:
         """
         Create a new draft or update existing draft for a contact.
-
-        The LLM/agent generates the email content - this method just persists it.
 
         Upsert logic:
         - If create_new=False and existing draft exists: update it
@@ -263,8 +341,8 @@ class EmailService:
             user_id: User UUID
             company_id: Company UUID
             contact_id: Contact UUID
-            subject: Email subject (generated by LLM)
-            body: Email body text (generated by LLM)
+            subject: Email subject
+            body: Email body text
             message_type: 'cold_outreach', 'followup', or 'thank_you'
             create_new: Force create new draft even if one exists
 
@@ -287,7 +365,7 @@ class EmailService:
             raise ValidationException("Contact does not have an email address")
 
         to_email = contact["email"]
-        to_name = f"{contact['first_name']} {contact['last_name']}".strip()  # DB NOT NULL
+        to_name = f"{contact['first_name']} {contact['last_name']}".strip()
 
         # Get sender email
         credentials = await user_manager.get_gmail_credentials(user_id)
@@ -356,10 +434,7 @@ class EmailService:
             }
 
     async def update_draft(
-        self,
-        user_id: str,
-        message_id: str,
-        data: Dict[str, Any]
+        self, user_id: str, message_id: str, data: Dict[str, Any]
     ) -> Dict[str, Any]:
         """
         Update a draft message.
@@ -400,11 +475,7 @@ class EmailService:
 
         return updated
 
-    async def delete_draft(
-        self,
-        user_id: str,
-        message_id: str
-    ) -> bool:
+    async def delete_draft(self, user_id: str, message_id: str) -> bool:
         """
         Delete a draft message.
 
@@ -441,11 +512,10 @@ class EmailService:
 
         return True
 
-
 # Singleton instance
-email_service = EmailService()
+message_manager = MessageManager()
 
 
-def get_email_service() -> EmailService:
-    """Get the email service singleton"""
-    return email_service
+def get_message_manager() -> MessageManager:
+    """Get the message manager singleton."""
+    return message_manager

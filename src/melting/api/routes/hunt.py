@@ -67,7 +67,7 @@ async def hunt_event_generator(user_id: str, company_id: str):
     from melting.agents.hunt_agent import run_hunt_agent
     from melting.core.company import company_manager
     from melting.core.hunt_manager import hunt_manager
-    from melting.core.pipeline_manager import pipeline_manager
+    from melting.core.tracking_manager import tracking_manager
 
     job_count = 0
     contact_count = 0
@@ -107,7 +107,7 @@ async def hunt_event_generator(user_id: str, company_id: str):
         # =====================================================================
         # Step 2: Track company if not already tracked
         # =====================================================================
-        tracking = await pipeline_manager.get_company_tracking_status(user_id, company_id)
+        tracking = await tracking_manager.get_company_tracking_status(user_id, company_id)
 
         if not tracking:
             yield _sse_event("step", {
@@ -115,7 +115,7 @@ async def hunt_event_generator(user_id: str, company_id: str):
                 "message": "Adding company to your pipeline..."
             })
 
-            await pipeline_manager.track_company(user_id, company_id, status="researching")
+            await tracking_manager.track_company(user_id, company_id, status="researching")
 
             yield _sse_event("step", {
                 "step": "company_tracked",

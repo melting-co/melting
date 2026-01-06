@@ -8,8 +8,8 @@ from pydantic import BaseModel
 from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.pipeline_manager import pipeline_manager
-from melting.core.pursuit.models import AddJobActivityRequest
+from melting.core.job_lifecycle import AddJobActivityRequest, job_lifecycle_manager
+from melting.core.tracking_manager import tracking_manager
 from melting.core.users.user_manager import user_manager
 
 router = APIRouter(prefix="/api/pipeline", tags=["pipeline"])
@@ -92,7 +92,7 @@ async def get_tracked_jobs(
 
     Returns jobs with status, priority, recent activities.
     """
-    jobs = await pipeline_manager.get_tracked_jobs_for_company(
+    jobs = await job_lifecycle_manager.get_tracked_jobs_for_company(
         user_id=current_user.user_id,
         company_id=company_id,
     )
@@ -113,7 +113,7 @@ async def add_jobs_to_pipeline(
         job_ids: List of job IDs to add
         source: Source of addition ("manual", "hunt")
     """
-    result = await pipeline_manager.add_jobs_to_pipeline(
+    result = await job_lifecycle_manager.add_jobs_to_pipeline(
         user_id=current_user.user_id,
         company_id=company_id,
         job_ids=request.job_ids,
@@ -141,7 +141,7 @@ async def update_job(
 
     # Update status if provided
     if status:
-        result = await pipeline_manager.update_job_status(
+        result = await job_lifecycle_manager.update_job_status(
             user_id=current_user.user_id,
             job_id=job_id,
             new_status=status,
@@ -155,7 +155,7 @@ async def update_job(
         updates["interview_date"] = interview_date
 
     if updates:
-        result = await pipeline_manager.update_job_pipeline_fields(
+        result = await job_lifecycle_manager.update_job_pipeline_fields(
             user_id=current_user.user_id,
             job_id=job_id,
             updates=updates,
@@ -172,7 +172,7 @@ async def remove_job_from_pipeline(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Remove a job from the user's pipeline."""
-    await pipeline_manager.remove_job_from_pipeline(
+    await job_lifecycle_manager.remove_job_from_pipeline(
         user_id=current_user.user_id,
         job_id=job_id,
     )
@@ -193,7 +193,7 @@ async def add_job_activity(
     Activity types: note_added, interview_scheduled, interview_completed,
     follow_up_sent, etc.
     """
-    activity = await pipeline_manager.add_job_activity(
+    activity = await job_lifecycle_manager.add_job_activity(
         user_id=current_user.user_id,
         job_id=job_id,
         request=request,
@@ -222,7 +222,7 @@ async def get_job_timeline(
 
     Returns activities in reverse chronological order (newest first).
     """
-    activities = await pipeline_manager.get_job_timeline(
+    activities = await job_lifecycle_manager.get_job_timeline(
         user_id=current_user.user_id,
         job_id=job_id,
         limit=limit,
@@ -254,7 +254,7 @@ async def schedule_interview(
 
     Automatically updates job status to "interviewing" if not already.
     """
-    activity = await pipeline_manager.schedule_interview(
+    activity = await job_lifecycle_manager.schedule_interview(
         user_id=current_user.user_id,
         job_id=job_id,
         interview_datetime=request.interview_datetime,
@@ -284,7 +284,7 @@ async def get_all_tracked_jobs(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get all jobs user is tracking across all companies."""
-    jobs = await pipeline_manager.get_tracked_jobs(
+    jobs = await tracking_manager.get_tracked_jobs(
         user_id=current_user.user_id,
         status=status,
     )
@@ -299,7 +299,7 @@ async def track_job(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Track a job for the current user."""
-    tracking = await pipeline_manager.track_job(
+    tracking = await tracking_manager.track_job(
         user_id=current_user.user_id,
         job_id=job_id,
         status=request.status,
@@ -320,7 +320,7 @@ async def untrack_job(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Stop tracking a job."""
-    await pipeline_manager.untrack_job(
+    await tracking_manager.untrack_job(
         user_id=current_user.user_id,
         job_id=job_id,
     )
@@ -335,7 +335,7 @@ async def update_job_tracking(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Update job tracking status, notes, or applied_at."""
-    tracking = await pipeline_manager.update_job_tracking(
+    tracking = await tracking_manager.update_job_tracking(
         user_id=current_user.user_id,
         job_id=job_id,
         status=request.status,

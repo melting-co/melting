@@ -521,7 +521,7 @@ async def draft_email_tool(
     User can view, edit, copy, or delete drafts from there.
     """
     from melting.core.auth.user_context import get_current_user_id
-    from melting.core.outreach import email_service
+    from melting.core.outreach import message_manager
 
     try:
         user_id = get_current_user_id()
@@ -534,7 +534,7 @@ async def draft_email_tool(
                 "message": f"Invalid message_type. Must be one of: {', '.join(valid_types)}"
             }
 
-        result = await email_service.create_or_update_draft(
+        result = await message_manager.create_draft(
             user_id=user_id,
             company_id=company_id,
             contact_id=contact_id,
@@ -584,30 +584,16 @@ async def send_email_tool(draft_id: str) -> Dict[str, Any]:
     """
     from melting.core.auth.user_context import get_current_user_id
     from melting.core.exceptions import ResourceNotFoundException
-    from melting.core.outreach import email_service, outreach_manager
+    from melting.core.outreach import message_manager
 
     try:
         user_id = get_current_user_id()
 
-        # Get draft to retrieve email details for sending
+        # Send via message_manager.send_draft (validates draft + sends via Gmail)
         try:
-            draft = await outreach_manager.get_message(user_id, draft_id)
+            result = await message_manager.send_draft(user_id, draft_id)
         except ResourceNotFoundException:
             return {"status": "failed", "message": "Draft not found"}
-
-        if draft["status"] != "draft":
-            return {"status": "failed", "message": "Message is not a draft"}
-
-        # Send via email_service (handles Gmail API + updates draft to sent)
-        result = await email_service.send_email(
-            user_id=user_id,
-            to_email=draft["to_email"],
-            subject=draft["subject"],
-            body=draft["body_text"],
-            contact_id=draft.get("contact_id"),
-            company_id=draft.get("company_id"),
-            draft_id=draft_id
-        )
 
         # Handle sent_at - may be datetime or already a string
         sent_at = result.get("sent_at")

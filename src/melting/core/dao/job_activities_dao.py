@@ -3,7 +3,7 @@
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.pursuit.models import JobActivity
+from melting.core.dao.models import JobActivity
 from melting.core.utils.jsonb_utils import jsonb_to_dict, row_to_dict, to_jsonb
 
 

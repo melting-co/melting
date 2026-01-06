@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.pursuit.models import (
+from melting.core.dao.models import (
     CompanySequence,
     SequenceEnrollment,
     SequenceStep,
@@ -567,6 +567,30 @@ class SequencesDAO(BaseDAO):
             return row["count"]
 
         return await self._execute_query(query, "Failed to count pending drafts")
+
+    async def get_users_with_pending_drafts(self) -> List[Dict[str, Any]]:
+        """
+        Get all users who have pending drafts.
+
+        Used for sending daily digest emails.
+
+        Returns:
+            List of user info dicts with user_id, email, first_name
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT DISTINCT u.id as user_id, u.email, u.first_name
+                FROM users u
+                JOIN company_sequences cs ON cs.user_id = u.id
+                JOIN sequence_enrollments se ON se.sequence_id = cs.id
+                WHERE se.status = 'draft_pending'
+                """
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get users with pending drafts")
 
     # =========================================================================
     # Helpers

@@ -4,19 +4,21 @@ import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from melting.core.outreach.sequence_manager import SequenceManager
-from melting.core.pursuit.models import (
+from melting.core.dao.models import (
     CompanySequence,
-    CreateSequenceRequest,
     EnrollmentStatus,
     PersonalizationLevel,
     SequenceEnrollment,
     SequenceStatus,
     SequenceStep,
     SequenceTemplateType,
-    UpdateSequenceRequest,
 )
 from melting.core.exceptions import ValidationException
+from melting.core.outreach.sequence_manager import (
+    CreateSequenceRequest,
+    SequenceManager,
+    UpdateSequenceRequest,
+)
 
 
 def create_mock_sequence(

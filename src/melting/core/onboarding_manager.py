@@ -532,7 +532,8 @@ class OnboardingManager:
         temp_password: str
     ) -> None:
         """Send invite email via admin's Gmail."""
-        from melting.core.outreach.email_service import email_service
+        from melting.connectors.gmail_client import gmail_client
+        from melting.core.users.user_manager import user_manager
 
         subject = "You're in! Complete your Melting account"
         body = f"""Hi {to_name},
@@ -556,12 +557,18 @@ Best regards,
 The Melting Team
 """
 
-        await email_service.send_email(
-            user_id=admin_user_id,
+        # Get admin's Gmail credentials
+        access_token, from_email = await user_manager.get_valid_gmail_credentials(admin_user_id)
+
+        await gmail_client.send_email(
+            access_token=access_token,
+            from_email=from_email,
             to_email=to_email,
             subject=subject,
             body=body
         )
+
+        app_logger.info(f"Sent invite email to {to_email}")
 
     async def _send_waitlist_email(
         self,
@@ -570,7 +577,8 @@ The Melting Team
         to_name: str
     ) -> None:
         """Send waitlist email via admin's Gmail."""
-        from melting.core.outreach.email_service import email_service
+        from melting.connectors.gmail_client import gmail_client
+        from melting.core.users.user_manager import user_manager
 
         subject = "Your Melting application status"
         body = f"""Hi {to_name},
@@ -585,12 +593,18 @@ Best regards,
 The Melting Team
 """
 
-        await email_service.send_email(
-            user_id=admin_user_id,
+        # Get admin's Gmail credentials
+        access_token, from_email = await user_manager.get_valid_gmail_credentials(admin_user_id)
+
+        await gmail_client.send_email(
+            access_token=access_token,
+            from_email=from_email,
             to_email=to_email,
             subject=subject,
             body=body
         )
+
+        app_logger.info(f"Sent waitlist email to {to_email}")
 
     # ============================================
     # VALIDATION (PRIVATE)

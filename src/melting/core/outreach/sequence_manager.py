@@ -3,7 +3,18 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from pydantic import BaseModel
+
 from melting.core.dao.contacts_dao import contacts_dao
+from melting.core.dao.models import (
+    CompanySequence,
+    EnrollmentStatus,
+    PersonalizationLevel,
+    SequenceEnrollment,
+    SequenceStatus,
+    SequenceStep,
+    SequenceTemplateType,
+)
 from melting.core.dao.sequences_dao import sequences_dao
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
@@ -13,16 +24,39 @@ from melting.core.outreach.sequence_templates import (
     get_template,
     get_template_steps,
 )
-from melting.core.pursuit.models import (
-    CompanySequence,
-    CreateSequenceRequest,
-    EnrollmentStatus,
-    SequenceEnrollment,
-    SequenceStatus,
-    SequenceStep,
-    UpdateSequenceRequest,
-)
 from melting.core.utils.datetime_utils import add_business_days
+
+# =============================================================================
+# Request Models (API layer)
+# =============================================================================
+
+
+class CreateSequenceRequest(BaseModel):
+    """Request to create a sequence."""
+
+    template_type: SequenceTemplateType = SequenceTemplateType.STANDARD_OUTREACH
+    personalization_level: PersonalizationLevel = PersonalizationLevel.LIGHT
+    name: Optional[str] = None
+
+
+class UpdateSequenceRequest(BaseModel):
+    """Request to update sequence steps."""
+
+    steps: List[SequenceStep]
+    personalization_level: Optional[PersonalizationLevel] = None
+
+
+class EnrollContactsRequest(BaseModel):
+    """Request to enroll contacts in a sequence."""
+
+    contact_ids: List[str]
+
+
+class UpdateDraftRequest(BaseModel):
+    """Request to update a draft."""
+
+    subject: str
+    body: str
 
 
 class SequenceManager:
@@ -439,6 +473,249 @@ class SequenceManager:
     def get_available_templates(self) -> List[Dict[str, Any]]:
         """Get list of available templates."""
         return get_available_templates()
+
+    # ==========================================================================
+    # Draft Management
+    # ==========================================================================
+
+    async def update_draft(
+        self,
+        user_id: str,
+        company_id: str,
+        enrollment_id: str,
+        subject: str,
+        body: str,
+    ) -> bool:
+        """
+        Update draft content for an enrollment.
+
+        Args:
+            user_id: The user ID
+            company_id: The company ID
+            enrollment_id: The enrollment ID
+            subject: New subject
+            body: New body
+
+        Returns:
+            True if updated successfully
+        """
+        sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
+        if not sequence:
+            raise ValidationException("Sequence not found")
+
+        enrollment = await sequences_dao.get_enrollment_by_id(enrollment_id)
+        if not enrollment or enrollment.sequence_id != sequence.id:
+            raise ValidationException("Enrollment not found")
+
+        await sequences_dao.update_enrollment_draft(
+            enrollment_id=enrollment_id,
+            draft_subject=subject,
+            draft_body=body,
+            draft_generated_at=enrollment.draft_generated_at,
+            status=enrollment.status.value,
+        )
+
+        app_logger.info(f"Updated draft for enrollment {enrollment_id}")
+        return True
+
+    async def send_draft(
+        self,
+        user_id: str,
+        company_id: str,
+        enrollment_id: str,
+    ) -> Dict[str, Any]:
+        """
+        Send the draft email and advance the enrollment.
+
+        Args:
+            user_id: The user ID
+            company_id: The company ID
+            enrollment_id: The enrollment ID
+
+        Returns:
+            Send result with next_step info
+        """
+        from melting.core.outreach.message_manager import message_manager
+
+        sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
+        if not sequence:
+            raise ValidationException("Sequence not found")
+
+        enrollment = await sequences_dao.get_enrollment_by_id(enrollment_id)
+        if not enrollment or enrollment.sequence_id != sequence.id:
+            raise ValidationException("Enrollment not found")
+
+        if enrollment.status != EnrollmentStatus.DRAFT_PENDING:
+            raise ValidationException("No draft pending for this enrollment")
+
+        # Send email via message_manager (handles contact lookup and email sending)
+        await message_manager.send_message(
+            user_id=user_id,
+            contact_id=enrollment.contact_id,
+            subject=enrollment.draft_subject,
+            body=enrollment.draft_body,
+            company_id=company_id,
+        )
+
+        # Advance enrollment
+        current_step = enrollment.current_step
+        next_step = current_step + 1
+        is_last_step = next_step > len(sequence.steps)
+
+        # Save original subject for Re: threading on first send
+        original_subject = enrollment.original_subject
+        if current_step == 1:
+            original_subject = enrollment.draft_subject
+
+        now = datetime.utcnow()
+        next_step_at = None
+
+        if is_last_step:
+            await sequences_dao.complete_enrollment(
+                enrollment_id=enrollment_id,
+                completed_at=now,
+            )
+            await sequences_dao.increment_completed_count(sequence.id, 1)
+        else:
+            next_step_def = sequence.steps[next_step - 1]
+            next_step_at = add_business_days(now, next_step_def.delay_days)
+
+            await sequences_dao.advance_enrollment_step(
+                enrollment_id=enrollment_id,
+                current_step=next_step,
+                next_step_at=next_step_at,
+                last_sent_at=now,
+                original_subject=original_subject,
+            )
+
+        # Clear draft and decrement pending count
+        await sequences_dao.clear_enrollment_draft(enrollment_id)
+        await sequences_dao.increment_pending_draft_count(sequence.id, -1)
+
+        app_logger.info(
+            f"Sent email for enrollment {enrollment_id}, advanced to step {next_step}"
+        )
+
+        return {
+            "status": "sent",
+            "next_step": next_step if not is_last_step else None,
+            "next_step_at": next_step_at.isoformat() if next_step_at else None,
+            "completed": is_last_step,
+        }
+
+    async def skip_step(
+        self,
+        user_id: str,
+        company_id: str,
+        enrollment_id: str,
+    ) -> Dict[str, Any]:
+        """
+        Skip the current step and advance to next without sending.
+
+        Args:
+            user_id: The user ID
+            company_id: The company ID
+            enrollment_id: The enrollment ID
+
+        Returns:
+            Skip result with next_step info
+        """
+        sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
+        if not sequence:
+            raise ValidationException("Sequence not found")
+
+        enrollment = await sequences_dao.get_enrollment_by_id(enrollment_id)
+        if not enrollment or enrollment.sequence_id != sequence.id:
+            raise ValidationException("Enrollment not found")
+
+        # If had pending draft, decrement count
+        if enrollment.status == EnrollmentStatus.DRAFT_PENDING:
+            await sequences_dao.increment_pending_draft_count(sequence.id, -1)
+
+        # Advance enrollment
+        current_step = enrollment.current_step
+        next_step = current_step + 1
+        is_last_step = next_step > len(sequence.steps)
+
+        now = datetime.utcnow()
+
+        if is_last_step:
+            await sequences_dao.complete_enrollment(
+                enrollment_id=enrollment_id,
+                completed_at=now,
+            )
+            await sequences_dao.increment_completed_count(sequence.id, 1)
+        else:
+            next_step_def = sequence.steps[next_step - 1]
+            next_step_at = add_business_days(now, next_step_def.delay_days)
+
+            await sequences_dao.advance_enrollment_step(
+                enrollment_id=enrollment_id,
+                current_step=next_step,
+                next_step_at=next_step_at,
+                last_sent_at=enrollment.last_sent_at if enrollment.last_sent_at else now,
+            )
+
+        # Clear any draft
+        await sequences_dao.clear_enrollment_draft(enrollment_id)
+
+        app_logger.info(f"Skipped step for enrollment {enrollment_id}")
+
+        return {
+            "status": "skipped",
+            "next_step": next_step if not is_last_step else None,
+            "completed": is_last_step,
+        }
+
+    async def regenerate_draft(
+        self,
+        user_id: str,
+        company_id: str,
+        enrollment_id: str,
+    ) -> Dict[str, Any]:
+        """
+        Regenerate the draft for an enrollment.
+
+        Args:
+            user_id: The user ID
+            company_id: The company ID
+            enrollment_id: The enrollment ID
+
+        Returns:
+            Regenerated draft content
+        """
+        from melting.core.outreach.sequence_executor import sequence_executor
+
+        sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
+        if not sequence:
+            raise ValidationException("Sequence not found")
+
+        enrollment = await sequences_dao.get_enrollment_by_id(enrollment_id)
+        if not enrollment or enrollment.sequence_id != sequence.id:
+            raise ValidationException("Enrollment not found")
+
+        # If was draft_pending, decrement count
+        if enrollment.status == EnrollmentStatus.DRAFT_PENDING:
+            await sequences_dao.increment_pending_draft_count(sequence.id, -1)
+
+        # Clear existing draft and set status to active
+        await sequences_dao.clear_enrollment_draft(enrollment_id)
+        await sequences_dao.update_enrollment_status(
+            enrollment_id, EnrollmentStatus.ACTIVE.value
+        )
+
+        # Regenerate draft
+        draft = await sequence_executor.generate_draft_for_enrollment(enrollment_id)
+
+        if not draft:
+            raise ValidationException("Failed to regenerate draft")
+
+        app_logger.info(f"Regenerated draft for enrollment {enrollment_id}")
+
+        return {
+            "status": "regenerated",
+            "draft": draft,
+        }
 
     # ==========================================================================
     # Validation

@@ -328,7 +328,8 @@ Melting follows a strict layered architecture: **Route → Manager → DAO**. **
 │  Business Logic Managers (core/)                    │
 │  - CompanyManager (company CRUD, enrichment, search,│
 │    contact discovery, contact enrichment)           │
-│  - PipelineManager (company/job/contact tracking)   │
+│  - TrackingManager (company/job/contact tracking)   │
+│  - JobLifecycleManager (job application workflow)   │
 │  - OutreachManager (messaging, email campaigns)     │
 │  - TemplateManager (email template CRUD)            │
 │  - SourcingManager (company discovery/sourcing)     │
@@ -363,7 +364,7 @@ Melting follows a strict layered architecture: **Route → Manager → DAO**. **
 
 #### Core Layer (core/)
 - **MUST**: Contain all business logic
-- **MUST**: Use managers pattern (CompanyManager, PipelineManager, etc.)
+- **MUST**: Use managers pattern (CompanyManager, TrackingManager, JobLifecycleManager, etc.)
 - **MUST**: Validate business rules
 - **MUST**: Use DAOs for all data access
 - **NEVER**: Import from api/routes
@@ -400,7 +401,7 @@ See `src/melting/core/dao/base_dao.py` for full documentation.
 ### Common Architecture Violations to AVOID
 
 #### ⚠️ CRITICAL RULE: Routes and Agent Tools NEVER Access DAO Directly
-**API Routes and Agent Tools MUST NEVER call the DAO layer directly. They MUST go through the Core layer managers (CompanyManager, PipelineManager, OutreachManager, etc.).**
+**API Routes and Agent Tools MUST NEVER call the DAO layer directly. They MUST go through the Core layer managers (CompanyManager, TrackingManager, JobLifecycleManager, OutreachManager, etc.).**
 
 This is non-negotiable. Direct DAO access from routes or tools:
 - Bypasses business logic and validation
@@ -426,9 +427,9 @@ async def search_jobs(data: dict):
 @router.post("/jobs/search")
 async def search_jobs(data: dict):
     # CORRECT: Delegate to manager
-    return await pipeline_manager.search_jobs(**data)
+    return await tracking_manager.search_jobs(**data)
 
-# core/pipeline_manager.py
+# core/tracking_manager.py
 async def search_jobs(self, salary_min: int, ...):
     # Business logic here
     if salary_min < 0:
@@ -437,7 +438,7 @@ async def search_jobs(self, salary_min: int, ...):
 
 #### ❌ WRONG: Direct database access in core managers
 ```python
-# core/pipeline_manager.py
+# core/tracking_manager.py
 async def get_job(self, id: str):
     # WRONG: Direct SQL in manager
     conn = await asyncpg.connect(...)
@@ -446,7 +447,7 @@ async def get_job(self, id: str):
 
 #### ✅ CORRECT: Core managers use DAO
 ```python
-# core/pipeline_manager.py
+# core/tracking_manager.py
 async def get_job(self, id: str):
     # CORRECT: Use DAO
     return await self.jobs_dao.get_by_id(id)
@@ -485,7 +486,8 @@ src/melting/
 │   │
 │   ├── scraper_webhook_handler.py  # Handles scraper service webhook callbacks
 │   │
-│   ├── pipeline_manager.py    # User's job search pipeline tracking
+│   ├── tracking_manager.py    # User's entity tracking (company/job/contact intent)
+│   ├── job_lifecycle.py       # Job application workflow (activities, interviews)
 │   │
 │   ├── hunt_manager.py        # Hunt feature orchestration (job + contact matching)
 │   │
@@ -495,9 +497,11 @@ src/melting/
 │   │   └── sourcing_manager.py    # Source scraping (startups.gallery)
 │   │
 │   ├── outreach/              # Communication workflows
-│   │   ├── outreach_manager.py    # Messaging, email campaigns, send/reply
+│   │   ├── sequence_manager.py    # Sequence CRUD, user preferences
+│   │   ├── sequence_executor.py   # Sequence step execution, scheduling
+│   │   ├── message_manager.py     # Message sending, drafting, templates
+│   │   ├── contact_lifecycle.py   # Contact outreach state (contacted → responded)
 │   │   ├── template_manager.py    # Template CRUD, preferences, rendering
-│   │   ├── email_service.py       # Email sending with side effects
 │   │   ├── inbox_monitoring.py    # Gmail inbox scanning for responses
 │   │   └── template_renderer.py   # Template rendering (templates + variables)
 │   │
@@ -655,10 +659,11 @@ services/                      # Standalone microservices (run on GCE VMs)
   - DAOs handle all database operations
 - **Domain Managers** (core layer):
   - `company/` = CompanyManager - company CRUD, enrichment, search, contact discovery, contact enrichment, news discovery
-  - `pipeline_manager.py` = PipelineManager - company/job/contact tracking, pipeline status
+  - `tracking_manager.py` = TrackingManager - company/job/contact tracking (user intent: "I'm interested in this")
+  - `job_lifecycle.py` = JobLifecycleManager - job application workflow (activities, timelines, interviews)
   - `hunt_manager.py` = HuntManager - hunt feature orchestration, job + contact match persistence
   - `sourcing/` = SourcingManager - company discovery from external sources
-  - `outreach/` = OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring
+  - `outreach/` = SequenceManager + MessageManager + ContactLifecycleManager - sequences, messaging, contact state
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
 - **Agents**: LangChain agents in `agents/` with tools and conversation management:
   - Company Expert - company research and analysis
@@ -701,8 +706,8 @@ services/                      # Standalone microservices (run on GCE VMs)
 ```
 tests/
 ├── module/          # Unit tests (no server required)
-│   ├── test_*_manager.py      # Manager tests (company, pipeline, outreach, template, sourcing)
-│   ├── test_email_service.py  # Email service tests
+│   ├── test_*_manager.py      # Manager tests (company, tracking, outreach, template, sourcing)
+│   ├── test_job_lifecycle.py  # Job lifecycle tests
 │   ├── test_template_renderer.py
 │   ├── test_*_dao.py          # DAO tests
 │   └── ...
@@ -740,7 +745,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from melting.core.company import CompanyManager
 
-class PipelineManager:
+class TrackingManager:
     def __init__(self, company_manager: Optional["CompanyManager"] = None):
         if company_manager is None:
             # Late import
