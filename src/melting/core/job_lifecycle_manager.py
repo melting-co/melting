@@ -6,9 +6,6 @@ Manages the lifecycle of job applications:
 - Status updates with activity tracking
 - Activity timeline
 - Interview scheduling
-
-This is distinct from job_tracking (in tracking_manager) which manages
-the user's basic relationship to jobs (track, notes, interested).
 """
 
 from datetime import datetime
@@ -19,7 +16,29 @@ from pydantic import BaseModel
 from melting.core.dao.models import JobActivity, JobActivityType, JobPriority
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.tracking_manager import VALID_JOB_STATUSES, VALID_PRIORITIES
+
+# =============================================================================
+# Valid Job Statuses (Source of Truth)
+# =============================================================================
+# These are the canonical job tracking statuses used throughout the system.
+# - interested: User is interested in this job
+# - applied: User has applied to this job
+# - interviewing: User is in the interview process
+# - offer: User received an offer
+# - rejected: User was rejected
+# - withdrawn: User withdrew from consideration
+
+VALID_JOB_STATUSES = {
+    "interested",
+    "applied",
+    "interviewing",
+    "offer",
+    "rejected",
+    "withdrawn",
+}
+
+# Valid priority levels for jobs
+VALID_PRIORITIES = {"low", "medium", "high"}
 
 # =============================================================================
 # Request Models (API layer)
@@ -88,7 +107,8 @@ class JobLifecycleManager:
             )
             job["recent_activities"] = [
                 {
-                    "type": a.activity_type,
+                    "id": a.id,
+                    "activity_type": a.activity_type,
                     "details": a.details,
                     "created_at": a.created_at.isoformat(),
                 }
@@ -420,6 +440,7 @@ class JobLifecycleManager:
     def _get_activity_type_for_status(self, status: str) -> str:
         """Map status to activity type."""
         mapping = {
+            "interested": JobActivityType.STATUS_CHANGE.value,
             "applied": JobActivityType.APPLIED.value,
             "interviewing": JobActivityType.STATUS_CHANGE.value,
             "offer": JobActivityType.OFFER_RECEIVED.value,
@@ -427,6 +448,143 @@ class JobLifecycleManager:
             "withdrawn": JobActivityType.STATUS_CHANGE.value,
         }
         return mapping[status]
+
+    # =========================================================================
+    # JOB TRACKING (moved from tracking_manager for consolidation)
+    # =========================================================================
+
+    async def track_job(
+        self,
+        user_id: str,
+        job_id: str,
+        status: str = "interested",
+        notes: Optional[str] = None,
+        applied_at: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """
+        Start tracking a job (adds to pipeline with activity).
+
+        Args:
+            user_id: User UUID
+            job_id: Job UUID
+            status: Initial status (default: interested)
+            notes: Optional notes
+            applied_at: Optional application date
+
+        Returns:
+            Tracking record
+        """
+        from melting.core.dao.job_activities_dao import job_activities_dao
+        from melting.core.dao.jobs_dao import jobs_dao
+        from melting.core.exceptions import ResourceNotFoundException
+
+        if not job_id or not job_id.strip():
+            raise ValidationException("Job ID is required")
+
+        if status not in VALID_JOB_STATUSES:
+            raise ValidationException(
+                f"Invalid status. Must be one of: {', '.join(sorted(VALID_JOB_STATUSES))}"
+            )
+
+        job = await jobs_dao.get_by_id(job_id)
+        if not job:
+            raise ResourceNotFoundException("Job not found")
+
+        # Check if already tracked
+        existing = await jobs_dao.get_job_tracking(user_id, job_id)
+        if existing:
+            app_logger.info(f"Job {job_id} already tracked by user {user_id}")
+            return existing
+
+        # Track the job
+        tracking = await jobs_dao.track_job(
+            user_id, job_id, status, notes, applied_at
+        )
+
+        # Create activity record
+        activity_type = self._get_activity_type_for_status(status)
+        await job_activities_dao.create_activity(
+            user_id=user_id,
+            job_id=job_id,
+            activity_type=activity_type,
+            details={"status": status, "source": "manual"},
+        )
+
+        app_logger.info(f"Tracked job {job_id} with status {status} for user {user_id}")
+
+        return tracking
+
+    async def untrack_job(self, user_id: str, job_id: str) -> bool:
+        """
+        Stop tracking a job (alias for remove_job_from_pipeline).
+
+        Args:
+            user_id: User UUID
+            job_id: Job UUID
+
+        Returns:
+            True if untracked
+        """
+        return await self.remove_job_from_pipeline(user_id, job_id)
+
+    async def get_all_tracked_jobs(
+        self, user_id: str, status: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all jobs the user is tracking across all companies.
+
+        Args:
+            user_id: User UUID
+            status: Optional filter by status
+
+        Returns:
+            List of tracked jobs
+        """
+        from melting.core.dao.jobs_dao import jobs_dao
+
+        if status and status not in VALID_JOB_STATUSES:
+            raise ValidationException(
+                f"Invalid status. Must be one of: {', '.join(sorted(VALID_JOB_STATUSES))}"
+            )
+
+        return await jobs_dao.get_user_jobs(user_id, status)
+
+    async def update_job_metadata(
+        self,
+        user_id: str,
+        job_id: str,
+        notes: Optional[str] = None,
+        applied_at: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """
+        Update job metadata (notes, applied_at) without creating activity.
+
+        For status changes, use update_job_status instead.
+
+        Args:
+            user_id: User UUID
+            job_id: Job UUID
+            notes: New notes (optional)
+            applied_at: Application date (optional)
+
+        Returns:
+            Updated tracking record
+        """
+        from melting.core.dao.jobs_dao import jobs_dao
+        from melting.core.exceptions import ResourceNotFoundException
+
+        if not job_id or not job_id.strip():
+            raise ValidationException("Job ID is required")
+
+        # Update metadata only (no status change = no activity)
+        tracking = await jobs_dao.update_job_tracking(
+            user_id, job_id, status=None, notes=notes, applied_at=applied_at
+        )
+
+        if not tracking:
+            raise ResourceNotFoundException("Job tracking not found")
+
+        return tracking
 
 
 # Singleton instance

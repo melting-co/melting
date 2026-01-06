@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Set
 from melting.connectors.gmail_client import gmail_client
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.outreach.contact_lifecycle import contact_lifecycle_manager
+from melting.core.outreach.contact_lifecycle_manager import contact_lifecycle_manager
 from melting.core.utils.encryption import decrypt_token
 
 

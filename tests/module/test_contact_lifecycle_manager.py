@@ -2,7 +2,7 @@
 import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, patch
-from melting.core.outreach.contact_lifecycle import ContactLifecycleManager
+from melting.core.outreach.contact_lifecycle_manager import ContactLifecycleManager
 from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
@@ -245,3 +245,135 @@ class TestContactLifecycleManagerContactsForDeadLead:
 
         with pytest.raises(ValidationException, match="User ID is required"):
             await manager.get_contacts_for_dead_lead("")
+
+
+# ============================================
+# CONTACT TRACKING TESTS (moved from test_tracking_manager.py)
+# ============================================
+
+
+class TestContactLifecycleManagerContactTracking:
+    """Test contact tracking functionality"""
+
+    @pytest.mark.asyncio
+    async def test_track_contact_success(self):
+        """Test tracking a contact"""
+        manager = ContactLifecycleManager()
+        mock_contact = {"id": "contact-123", "first_name": "John", "last_name": "Doe"}
+
+        with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao:
+            mock_contacts_dao.get_by_id = AsyncMock(return_value=mock_contact)
+            mock_contacts_dao.track_contact = AsyncMock(return_value={
+                "contact_id": "contact-123",
+                "status": "researching",
+            })
+
+            result = await manager.track_contact("user-123", "contact-123")
+
+            assert result["status"] == "researching"
+
+    @pytest.mark.asyncio
+    async def test_track_contact_invalid_status(self):
+        """Test tracking with invalid status raises ValidationException"""
+        manager = ContactLifecycleManager()
+        mock_contact = {"id": "contact-123", "first_name": "John", "last_name": "Doe"}
+
+        with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_dao:
+            mock_dao.get_by_id = AsyncMock(return_value=mock_contact)
+
+            with pytest.raises(ValidationException, match="Invalid status"):
+                await manager.track_contact(
+                    "user-123", "contact-123", status="invalid_status"
+                )
+
+    @pytest.mark.asyncio
+    async def test_track_contact_not_found(self):
+        """Test tracking non-existent contact raises ResourceNotFoundException"""
+        manager = ContactLifecycleManager()
+
+        with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_dao:
+            mock_dao.get_by_id = AsyncMock(return_value=None)
+
+            with pytest.raises(ResourceNotFoundException, match="Contact not found"):
+                await manager.track_contact("user-123", "nonexistent")
+
+    @pytest.mark.asyncio
+    async def test_track_contact_empty_id(self):
+        """Test tracking with empty contact ID raises ValidationException"""
+        manager = ContactLifecycleManager()
+
+        with pytest.raises(ValidationException, match="Contact ID is required"):
+            await manager.track_contact("user-123", "")
+
+    @pytest.mark.asyncio
+    async def test_untrack_contact_success(self):
+        """Test untracking a contact"""
+        manager = ContactLifecycleManager()
+
+        with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_dao:
+            mock_dao.untrack_contact = AsyncMock(return_value=True)
+
+            result = await manager.untrack_contact("user-123", "contact-123")
+
+            assert result is True
+
+    @pytest.mark.asyncio
+    async def test_untrack_contact_empty_id(self):
+        """Test untracking with empty contact ID raises ValidationException"""
+        manager = ContactLifecycleManager()
+
+        with pytest.raises(ValidationException, match="Contact ID is required"):
+            await manager.untrack_contact("user-123", "")
+
+    @pytest.mark.asyncio
+    async def test_update_contact_tracking_success(self):
+        """Test updating contact tracking"""
+        manager = ContactLifecycleManager()
+
+        with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_dao:
+            mock_dao.update_contact_tracking = AsyncMock(return_value={
+                "contact_id": "contact-123",
+                "status": "waiting_for_response",
+            })
+
+            result = await manager.update_contact_tracking(
+                "user-123", "contact-123", status="waiting_for_response"
+            )
+
+            assert result["status"] == "waiting_for_response"
+
+    @pytest.mark.asyncio
+    async def test_update_contact_tracking_not_found(self):
+        """Test updating non-existent contact tracking"""
+        manager = ContactLifecycleManager()
+
+        with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_dao:
+            mock_dao.update_contact_tracking = AsyncMock(return_value=None)
+
+            with pytest.raises(ResourceNotFoundException, match="Contact tracking not found"):
+                await manager.update_contact_tracking(
+                    "user-123", "contact-123", status="waiting_for_response"
+                )
+
+    @pytest.mark.asyncio
+    async def test_get_tracked_contacts_success(self):
+        """Test getting tracked contacts"""
+        manager = ContactLifecycleManager()
+
+        with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_dao:
+            mock_dao.get_user_contacts = AsyncMock(return_value=[
+                {"contact_id": "contact-1", "status": "researching"},
+                {"contact_id": "contact-2", "status": "waiting_for_response"},
+            ])
+
+            result = await manager.get_tracked_contacts("user-123")
+
+            assert len(result) == 2
+
+    @pytest.mark.asyncio
+    async def test_get_tracked_contacts_invalid_status(self):
+        """Test getting tracked contacts with invalid status filter"""
+        manager = ContactLifecycleManager()
+
+        with pytest.raises(ValidationException, match="Invalid status"):
+            await manager.get_tracked_contacts("user-123", status="invalid")

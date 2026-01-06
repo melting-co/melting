@@ -183,7 +183,7 @@ class MessageManager:
         """
         from melting.core.dao.contacts_dao import contacts_dao
         from melting.core.dao.messages_dao import messages_dao
-        from melting.core.outreach.contact_lifecycle import contact_lifecycle_manager
+        from melting.core.outreach.contact_lifecycle_manager import contact_lifecycle_manager
 
         # Get and validate contact
         contact = await contacts_dao.get_by_id(contact_id)

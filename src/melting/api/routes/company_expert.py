@@ -100,7 +100,7 @@ async def company_expert_prompt(
     - error: Error information
     """
     from melting.core.company import company_manager
-    from melting.core.tracking_manager import tracking_manager
+    from melting.core.company_lifecycle_manager import company_lifecycle_manager
 
     user_id = user.user_id
 
@@ -113,9 +113,9 @@ async def company_expert_prompt(
         await company_manager.get(request.company_id)
 
         # Check if user has this company tracked, auto-add if not
-        tracking = await tracking_manager.get_company_tracking_status(user_id, request.company_id)
+        tracking = await company_lifecycle_manager.get_company_tracking_status(user_id, request.company_id)
         if not tracking:
-            await tracking_manager.track_company(user_id, request.company_id, status="researching")
+            await company_lifecycle_manager.track_company(user_id, request.company_id, status="researching")
 
     return StreamingResponse(
         sse_generator(

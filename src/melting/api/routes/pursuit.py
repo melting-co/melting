@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
 from melting.api.routes.auth import get_current_user
-from melting.core.company_pursuit_manager import company_pursuit_manager
+from melting.core.company_lifecycle_manager import company_lifecycle_manager
 
 router = APIRouter(prefix="/api/pursuit", tags=["pursuit"])
 
@@ -61,7 +61,7 @@ async def start_pursuit(
     Creates a sequence, optionally adds jobs to pipeline, and enrolls contacts.
     This is the main entry point for the pursuit flow.
     """
-    result = await company_pursuit_manager.start_pursuit(
+    result = await company_lifecycle_manager.start_pursuit(
         user_id=str(user.id),
         company_id=company_id,
         job_ids=request.job_ids,
@@ -83,7 +83,7 @@ async def get_pursuit_status(
 
     Returns combined view of pursuit active status, jobs, and sequence.
     """
-    result = await company_pursuit_manager.get_pursuit_status(
+    result = await company_lifecycle_manager.get_pursuit_status(
         user_id=str(user.id),
         company_id=company_id,
     )
@@ -102,7 +102,7 @@ async def stop_pursuit(
 
     Jobs remain tracked. Optionally deletes the sequence.
     """
-    result = await company_pursuit_manager.stop_pursuit(
+    result = await company_lifecycle_manager.stop_pursuit(
         user_id=str(user.id),
         company_id=company_id,
         delete_sequence=request.delete_sequence,
@@ -122,7 +122,7 @@ async def add_from_hunt(
 
     If not already pursuing, starts pursuit.
     """
-    result = await company_pursuit_manager.add_from_hunt(
+    result = await company_lifecycle_manager.add_from_hunt(
         user_id=str(user.id),
         company_id=company_id,
         job_ids=request.job_ids,
@@ -144,5 +144,5 @@ async def get_pursued_companies(user=Depends(get_current_user)):
 
     Returns summary for dashboard/overview.
     """
-    companies = await company_pursuit_manager.get_pursued_companies(str(user.id))
+    companies = await company_lifecycle_manager.get_pursued_companies(str(user.id))
     return {"companies": companies}

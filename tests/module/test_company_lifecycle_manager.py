@@ -1,43 +1,177 @@
-"""Unit tests for CompanyPursuitManager."""
+"""Unit tests for CompanyLifecycleManager."""
 
 import pytest
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from melting.core.company_pursuit_manager import CompanyPursuitManager
-from melting.core.exceptions import ValidationException
+from melting.core.company_lifecycle_manager import CompanyLifecycleManager
+from melting.core.exceptions import ResourceNotFoundException, ValidationException
 
 
-class TestCompanyPursuitManager:
-    """Tests for company pursuit manager."""
+class TestCompanyLifecycleManager:
+    """Tests for company lifecycle manager."""
 
     @pytest.fixture
     def manager(self):
-        return CompanyPursuitManager()
+        return CompanyLifecycleManager()
 
     @pytest.fixture
     def mock_companies_dao(self):
-        with patch("melting.core.company_pursuit_manager.companies_dao") as mock:
+        with patch("melting.core.company_lifecycle_manager.companies_dao") as mock:
+            yield mock
+
+    @pytest.fixture
+    def mock_pipeline_dao(self):
+        with patch("melting.core.company_lifecycle_manager.pipeline_dao") as mock:
             yield mock
 
     @pytest.fixture
     def mock_sequences_dao(self):
-        with patch("melting.core.company_pursuit_manager.sequences_dao") as mock:
+        with patch("melting.core.company_lifecycle_manager.sequences_dao") as mock:
             yield mock
 
     @pytest.fixture
     def mock_job_lifecycle_manager(self):
         with patch(
-            "melting.core.company_pursuit_manager.job_lifecycle_manager"
+            "melting.core.company_lifecycle_manager.job_lifecycle_manager"
         ) as mock:
             yield mock
 
     @pytest.fixture
     def mock_sequence_manager(self):
-        with patch("melting.core.company_pursuit_manager.sequence_manager") as mock:
+        with patch("melting.core.company_lifecycle_manager.sequence_manager") as mock:
             yield mock
 
     # =========================================================================
-    # start_pursuit tests
+    # COMPANY TRACKING TESTS
+    # =========================================================================
+
+    @pytest.mark.asyncio
+    async def test_track_company_success(self, manager, mock_companies_dao):
+        """Test tracking a company."""
+        mock_companies_dao.get_by_id = AsyncMock(
+            return_value={"id": "company-123", "name": "Acme"}
+        )
+        mock_companies_dao.track_company = AsyncMock(
+            return_value={
+                "company_id": "company-123",
+                "status": "researching",
+            }
+        )
+
+        result = await manager.track_company("user-123", "company-123")
+
+        assert result["status"] == "researching"
+        mock_companies_dao.track_company.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_track_company_invalid_status(self, manager):
+        """Test tracking with invalid status raises ValidationException."""
+        with pytest.raises(ValidationException, match="Invalid status"):
+            await manager.track_company("user-123", "company-123", status="invalid")
+
+    @pytest.mark.asyncio
+    async def test_track_company_not_found(self, manager, mock_companies_dao):
+        """Test tracking non-existent company raises ResourceNotFoundException."""
+        mock_companies_dao.get_by_id = AsyncMock(return_value=None)
+
+        with pytest.raises(ResourceNotFoundException, match="Company not found"):
+            await manager.track_company("user-123", "nonexistent")
+
+    @pytest.mark.asyncio
+    async def test_untrack_company_success(self, manager, mock_companies_dao):
+        """Test untracking a company."""
+        mock_companies_dao.untrack_company = AsyncMock(return_value=True)
+
+        result = await manager.untrack_company("user-123", "company-123")
+
+        assert result is True
+
+    @pytest.mark.asyncio
+    async def test_update_company_status_success(self, manager, mock_companies_dao):
+        """Test updating company status."""
+        mock_companies_dao.get_company_tracking = AsyncMock(
+            return_value={"status": "researching"}
+        )
+        mock_companies_dao.update_company_status = AsyncMock(
+            return_value={"status": "outreach_started"}
+        )
+
+        result = await manager.update_company_status(
+            "user-123", "company-123", "outreach_started"
+        )
+
+        assert result["status"] == "outreach_started"
+
+    @pytest.mark.asyncio
+    async def test_update_company_status_invalid(self, manager):
+        """Test updating with invalid status raises ValidationException."""
+        with pytest.raises(ValidationException, match="Invalid status"):
+            await manager.update_company_status("user-123", "company-123", "invalid")
+
+    @pytest.mark.asyncio
+    async def test_update_company_status_not_tracked(self, manager, mock_companies_dao):
+        """Test updating non-tracked company raises ResourceNotFoundException."""
+        mock_companies_dao.get_company_tracking = AsyncMock(return_value=None)
+
+        with pytest.raises(ResourceNotFoundException, match="not in your pipeline"):
+            await manager.update_company_status(
+                "user-123", "company-123", "outreach_started"
+            )
+
+    @pytest.mark.asyncio
+    async def test_update_company_priority_success(self, manager, mock_companies_dao):
+        """Test updating company priority."""
+        mock_companies_dao.get_company_tracking = AsyncMock(
+            return_value={"priority": "medium"}
+        )
+        mock_companies_dao.update_company_priority = AsyncMock(
+            return_value={"priority": "high"}
+        )
+
+        result = await manager.update_company_priority("user-123", "company-123", "high")
+
+        assert result["priority"] == "high"
+
+    @pytest.mark.asyncio
+    async def test_update_company_priority_invalid(self, manager):
+        """Test updating with invalid priority raises ValidationException."""
+        with pytest.raises(ValidationException, match="Invalid priority"):
+            await manager.update_company_priority("user-123", "company-123", "urgent")
+
+    @pytest.mark.asyncio
+    async def test_get_tracked_companies_success(self, manager, mock_pipeline_dao):
+        """Test getting tracked companies."""
+        mock_pipeline_dao.get_pipeline_companies = AsyncMock(
+            return_value=[
+                {"company_id": "company-1", "status": "researching"},
+                {"company_id": "company-2", "status": "researching"},
+            ]
+        )
+        mock_pipeline_dao.get_pipeline_companies_count = AsyncMock(return_value=2)
+        mock_pipeline_dao.get_pipeline_summary = AsyncMock(
+            return_value={"researching": 2}
+        )
+
+        result = await manager.get_tracked_companies("user-123")
+
+        assert len(result["companies"]) == 2
+        assert result["total"] == 2
+
+    @pytest.mark.asyncio
+    async def test_get_tracked_companies_invalid_status(self, manager):
+        """Test getting tracked companies with invalid status."""
+        with pytest.raises(ValidationException, match="Invalid status"):
+            await manager.get_tracked_companies("user-123", status="invalid")
+
+    @pytest.mark.asyncio
+    async def test_get_tracked_companies_invalid_priority(self, manager):
+        """Test getting tracked companies with invalid priority."""
+        with pytest.raises(ValidationException, match="Invalid priority"):
+            await manager.get_tracked_companies("user-123", priority="urgent")
+
+    # =========================================================================
+    # PURSUIT WORKFLOW TESTS
     # =========================================================================
 
     @pytest.mark.asyncio
@@ -159,10 +293,6 @@ class TestCompanyPursuitManager:
         assert result["enrollments"] is None
         assert result["sequence"]["id"] == "seq-1"
 
-    # =========================================================================
-    # get_pursuit_status tests
-    # =========================================================================
-
     @pytest.mark.asyncio
     async def test_get_pursuit_status_active(
         self,
@@ -240,10 +370,6 @@ class TestCompanyPursuitManager:
                 company_id="company-1",
             )
 
-    # =========================================================================
-    # stop_pursuit tests
-    # =========================================================================
-
     @pytest.mark.asyncio
     async def test_stop_pursuit_without_deleting_sequence(
         self,
@@ -312,10 +438,6 @@ class TestCompanyPursuitManager:
         assert result["pursuit_stopped"] is True
         assert result["sequence_deleted"] is False
         mock_sequence_manager.delete_sequence.assert_not_called()
-
-    # =========================================================================
-    # add_from_hunt tests
-    # =========================================================================
 
     @pytest.mark.asyncio
     async def test_add_from_hunt_to_existing_pursuit(
@@ -402,10 +524,6 @@ class TestCompanyPursuitManager:
                 job_ids=["j1"],
             )
 
-    # =========================================================================
-    # get_pursued_companies tests
-    # =========================================================================
-
     @pytest.mark.asyncio
     async def test_get_pursued_companies(
         self,
@@ -462,10 +580,6 @@ class TestCompanyPursuitManager:
         assert len(result) == 1
         assert result[0]["pending_drafts"] == 0
         assert result[0]["sequence_status"] is None
-
-    # =========================================================================
-    # _group_jobs_by_status tests
-    # =========================================================================
 
     def test_group_jobs_by_status(self, manager):
         """Test grouping jobs by status."""

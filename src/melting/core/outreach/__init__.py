@@ -16,7 +16,7 @@
 # - InboxMonitoringService: Gmail inbox scanning for replies
 #   Import directly: from melting.core.outreach.inbox_monitoring import inbox_monitoring
 
-from melting.core.outreach.contact_lifecycle import (
+from melting.core.outreach.contact_lifecycle_manager import (
     ContactLifecycleManager,
     contact_lifecycle_manager,
     get_contact_lifecycle_manager,

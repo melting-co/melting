@@ -10,10 +10,11 @@ from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.company import company_manager
+from melting.core.company_lifecycle_manager import company_lifecycle_manager
 from melting.core.infrastructure.logging import app_logger
 from melting.core.infrastructure.sse import SSEChannel
 from melting.core.outreach import message_manager
-from melting.core.tracking_manager import tracking_manager
+from melting.core.outreach.contact_lifecycle_manager import contact_lifecycle_manager
 
 # Multiple routers for different prefixes
 companies_router = APIRouter(prefix="/api/companies", tags=["companies"])
@@ -138,7 +139,7 @@ async def get_tracked_companies(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get all companies user is tracking"""
-    result = await tracking_manager.get_tracked_companies(
+    result = await company_lifecycle_manager.get_tracked_companies(
         user_id=current_user.user_id,
         status=status
     )
@@ -191,7 +192,7 @@ async def track_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Track a company for the current user"""
-    tracking = await tracking_manager.track_company(
+    tracking = await company_lifecycle_manager.track_company(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,
@@ -212,7 +213,7 @@ async def untrack_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Stop tracking a company"""
-    await tracking_manager.untrack_company(
+    await company_lifecycle_manager.untrack_company(
         user_id=current_user.user_id,
         company_id=company_id
     )
@@ -231,7 +232,7 @@ async def update_company_tracking(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Update company tracking status or notes"""
-    updated = await tracking_manager.update_company_tracking(
+    updated = await company_lifecycle_manager.update_company_tracking(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,
@@ -288,7 +289,6 @@ async def discover_company_jobs(
         "data": {
             "jobs": result["jobs"],
             "count": result["count"],
-            "source": result["source"],
         }
     }
 
@@ -342,7 +342,6 @@ async def discover_company_contacts(
         "data": {
             "contacts": result["contacts"],
             "count": result["count"],
-            "source": result["source"],
         }
     }
 
@@ -529,7 +528,7 @@ async def get_tracked_contacts(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get all contacts user is tracking"""
-    contacts = await tracking_manager.get_tracked_contacts(
+    contacts = await contact_lifecycle_manager.get_tracked_contacts(
         user_id=current_user.user_id,
         status=status
     )
@@ -552,7 +551,7 @@ async def track_contact(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Track a contact for the current user"""
-    tracking = await tracking_manager.track_contact(
+    tracking = await contact_lifecycle_manager.track_contact(
         user_id=current_user.user_id,
         contact_id=contact_id,
         **request.model_dump()
@@ -572,7 +571,7 @@ async def untrack_contact(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Stop tracking a contact"""
-    await tracking_manager.untrack_contact(
+    await contact_lifecycle_manager.untrack_contact(
         user_id=current_user.user_id,
         contact_id=contact_id
     )
@@ -592,7 +591,7 @@ async def update_contact_tracking(
 ) -> Dict[str, Any]:
     """Update contact tracking status or metadata"""
     updates = {k: v for k, v in request.model_dump().items() if v is not None}
-    tracking = await tracking_manager.update_contact_tracking(
+    tracking = await contact_lifecycle_manager.update_contact_tracking(
         user_id=current_user.user_id,
         contact_id=contact_id,
         **updates

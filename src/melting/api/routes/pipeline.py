@@ -8,8 +8,7 @@ from pydantic import BaseModel
 from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.job_lifecycle import AddJobActivityRequest, job_lifecycle_manager
-from melting.core.tracking_manager import tracking_manager
+from melting.core.job_lifecycle_manager import AddJobActivityRequest, job_lifecycle_manager
 from melting.core.users.user_manager import user_manager
 
 router = APIRouter(prefix="/api/pipeline", tags=["pipeline"])
@@ -284,7 +283,7 @@ async def get_all_tracked_jobs(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get all jobs user is tracking across all companies."""
-    jobs = await tracking_manager.get_tracked_jobs(
+    jobs = await job_lifecycle_manager.get_all_tracked_jobs(
         user_id=current_user.user_id,
         status=status,
     )
@@ -299,7 +298,7 @@ async def track_job(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Track a job for the current user."""
-    tracking = await tracking_manager.track_job(
+    tracking = await job_lifecycle_manager.track_job(
         user_id=current_user.user_id,
         job_id=job_id,
         status=request.status,
@@ -320,7 +319,7 @@ async def untrack_job(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Stop tracking a job."""
-    await tracking_manager.untrack_job(
+    await job_lifecycle_manager.untrack_job(
         user_id=current_user.user_id,
         job_id=job_id,
     )
@@ -335,15 +334,27 @@ async def update_job_tracking(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Update job tracking status, notes, or applied_at."""
-    tracking = await tracking_manager.update_job_tracking(
-        user_id=current_user.user_id,
-        job_id=job_id,
-        status=request.status,
-        notes=request.notes,
-        applied_at=request.applied_at,
-    )
+    result = None
+
+    # Status changes go through update_job_status (creates activity)
+    if request.status:
+        result = await job_lifecycle_manager.update_job_status(
+            user_id=current_user.user_id,
+            job_id=job_id,
+            new_status=request.status,
+        )
+
+    # Metadata updates (notes, applied_at) don't create activity
+    if request.notes is not None or request.applied_at is not None:
+        result = await job_lifecycle_manager.update_job_metadata(
+            user_id=current_user.user_id,
+            job_id=job_id,
+            notes=request.notes,
+            applied_at=request.applied_at,
+        )
+
     return {
         "status": "success",
         "message": "Job tracking updated successfully",
-        "data": tracking,
+        "data": result,
     }

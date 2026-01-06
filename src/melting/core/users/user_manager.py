@@ -29,6 +29,7 @@ class UserManager:
     Handles:
     - Resume upload/download/deletion
     - Preferences management
+    - Profile management
     """
 
     def __init__(

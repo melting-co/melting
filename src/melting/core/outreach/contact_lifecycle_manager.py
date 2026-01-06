@@ -1,23 +1,27 @@
 """
-Contact lifecycle manager - outreach status tracking.
+Contact lifecycle manager - contact tracking and outreach status.
 
-Manages the lifecycle of contact outreach:
-- contacted (waiting_for_response)
-- responded (needs_reply)
-- dead_lead (no response after max attempts)
-
-This is distinct from contact_tracking (in trackingw_manager) which manages
-the user's relationship to contacts (tracking, notes, priority).
+Manages:
+- Contact tracking (track/untrack, relationship status)
+- Contact outreach lifecycle (waiting_for_response → needs_reply → dead_lead)
 """
 
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
 )
 from melting.core.infrastructure.logging import app_logger
+
+# Valid contact tracking statuses
+VALID_CONTACT_STATUSES = {
+    "researching",
+    "waiting_for_response",
+    "needs_reply",
+    "dead_lead",
+}
 
 # Contact lifecycle configuration
 FOLLOWUP_THRESHOLD_BUSINESS_DAYS = 3  # Business days before needing follow-up
@@ -26,9 +30,15 @@ MAX_FOLLOWUP_ATTEMPTS = 3  # Follow-ups before marking dead_lead
 
 class ContactLifecycleManager:
     """
-    Manages contact outreach lifecycle status.
+    Manages contact tracking and outreach lifecycle.
 
-    Status flow:
+    Contact Tracking:
+    - track_contact: Start tracking a contact
+    - untrack_contact: Stop tracking a contact
+    - update_contact_tracking: Update tracking status/metadata
+    - get_tracked_contacts: Get all tracked contacts
+
+    Outreach Lifecycle (status flow):
     - User sends outreach → waiting_for_response
     - Contact replies → needs_reply
     - User replies → waiting_for_response
@@ -36,7 +46,144 @@ class ContactLifecycleManager:
     """
 
     # =========================================================================
-    # STATUS UPDATES
+    # CONTACT TRACKING
+    # =========================================================================
+
+    async def track_contact(
+        self,
+        user_id: str,
+        contact_id: str,
+        status: str = "researching",
+        notes: Optional[str] = None,
+        last_activity_date: Optional[Any] = None,
+        next_followup_date: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """
+        Start tracking a contact.
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+            status: Initial status (default: researching)
+            notes: Optional notes
+            last_activity_date: Optional last activity date
+            next_followup_date: Optional next followup date
+
+        Returns:
+            Tracking record
+        """
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        if not contact_id or not contact_id.strip():
+            raise ValidationException("Contact ID is required")
+
+        contact = await contacts_dao.get_by_id(contact_id)
+        if not contact:
+            raise ResourceNotFoundException("Contact not found")
+
+        if status not in VALID_CONTACT_STATUSES:
+            raise ValidationException(
+                f"Invalid status. Must be one of: {', '.join(sorted(VALID_CONTACT_STATUSES))}"
+            )
+
+        return await contacts_dao.track_contact(
+            user_id=user_id,
+            contact_id=contact_id,
+            status=status,
+            notes=notes,
+            last_activity_date=last_activity_date,
+            next_followup_date=next_followup_date,
+        )
+
+    async def untrack_contact(self, user_id: str, contact_id: str) -> bool:
+        """
+        Stop tracking a contact.
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+
+        Returns:
+            True if untracked
+        """
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        if not contact_id or not contact_id.strip():
+            raise ValidationException("Contact ID is required")
+
+        return await contacts_dao.untrack_contact(user_id, contact_id)
+
+    async def update_contact_tracking(
+        self,
+        user_id: str,
+        contact_id: str,
+        status: Optional[str] = None,
+        notes: Optional[str] = None,
+        last_activity_date: Optional[Any] = None,
+        next_followup_date: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """
+        Update contact tracking status or metadata.
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+            status: New status (optional)
+            notes: New notes (optional)
+            last_activity_date: Last activity date (optional)
+            next_followup_date: Next followup date (optional)
+
+        Returns:
+            Updated tracking record
+        """
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        if not contact_id or not contact_id.strip():
+            raise ValidationException("Contact ID is required")
+
+        if status and status not in VALID_CONTACT_STATUSES:
+            raise ValidationException(
+                f"Invalid status. Must be one of: {', '.join(sorted(VALID_CONTACT_STATUSES))}"
+            )
+
+        tracking = await contacts_dao.update_contact_tracking(
+            user_id=user_id,
+            contact_id=contact_id,
+            status=status,
+            notes=notes,
+            last_activity_date=last_activity_date,
+            next_followup_date=next_followup_date,
+        )
+
+        if not tracking:
+            raise ResourceNotFoundException("Contact tracking not found")
+
+        return tracking
+
+    async def get_tracked_contacts(
+        self, user_id: str, status: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all contacts the user is tracking.
+
+        Args:
+            user_id: User UUID
+            status: Optional filter by status
+
+        Returns:
+            List of tracked contacts
+        """
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        if status and status not in VALID_CONTACT_STATUSES:
+            raise ValidationException(
+                f"Invalid status. Must be one of: {', '.join(sorted(VALID_CONTACT_STATUSES))}"
+            )
+
+        return await contacts_dao.get_user_contacts(user_id, status)
+
+    # =========================================================================
+    # STATUS UPDATES (OUTREACH LIFECYCLE)
     # =========================================================================
 
     async def record_outreach(

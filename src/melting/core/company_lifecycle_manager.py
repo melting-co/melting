@@ -1,21 +1,25 @@
-"""Manager for company pursuit orchestration.
+"""
+Company lifecycle manager - company tracking and pursuit workflow.
 
-IMPORTANT: This is a THIN orchestration layer. It coordinates other domains
-but contains NO business logic for sequences, job lifecycle, or contact lifecycle itself.
+Manages the company pipeline lifecycle:
+- Tracking companies (add to pipeline, status, priority)
+- Pursuit workflow (starting outreach, enrolling contacts)
+- Status progression: researching → outreach_started → in_conversation → interviewing → offer
 
-- Job lifecycle (activities, timeline) → core/job_lifecycle.job_lifecycle_manager
-- Contact outreach lifecycle → core/outreach/contact_lifecycle.contact_lifecycle_manager
-- Basic entity tracking → core/tracking_manager.tracking_manager
-- Sequences → core/outreach/sequence_manager
+Coordinates with other managers:
+- job_lifecycle_manager for job application workflow
+- contact_lifecycle_manager for contact outreach state
+- sequence_manager for email sequences
 """
 
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.companies_dao import companies_dao
+from melting.core.dao.pipeline_dao import pipeline_dao
 from melting.core.dao.sequences_dao import sequences_dao
-from melting.core.exceptions import ValidationException
+from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.job_lifecycle import job_lifecycle_manager
+from melting.core.job_lifecycle_manager import job_lifecycle_manager
 from melting.core.outreach.sequence_manager import (
     CreateSequenceRequest,
     sequence_manager,
@@ -25,17 +29,259 @@ from melting.core.outreach.sequence_templates import (
     SequenceTemplateType,
 )
 
+# Valid priorities
+VALID_PRIORITIES = {"low", "medium", "high"}
 
-class CompanyPursuitManager:
-    """
-    Orchestrates the company pursuit flow.
+# Valid company pipeline statuses
+VALID_COMPANY_STATUSES = {
+    "researching",
+    "outreach_started",
+    "in_conversation",
+    "interviewing",
+    "offer",
+    "rejected",
+    "paused",
+}
 
-    This is thin orchestration - all actual work is delegated to:
-    - job_lifecycle_manager for job application workflow (activities, timeline)
-    - contact_lifecycle_manager for contact outreach state
-    - tracking_manager for basic entity tracking
-    - sequence_manager for sequences
+
+class CompanyLifecycleManager:
     """
+    Manages company tracking and pursuit lifecycle.
+
+    Company Tracking:
+    - track_company: Add company to pipeline
+    - untrack_company: Remove from pipeline
+    - update_company_status: Update pipeline status
+    - update_company_priority: Update priority
+    - get_tracked_companies: List pipeline companies
+
+    Pursuit Workflow:
+    - start_pursuit: Begin active outreach to a company
+    - stop_pursuit: End active outreach
+    - get_pursuit_status: Check pursuit progress
+    - add_from_hunt: Add hunt results to pursuit
+    """
+
+    # =========================================================================
+    # COMPANY TRACKING
+    # =========================================================================
+
+    async def track_company(
+        self,
+        user_id: str,
+        company_id: str,
+        status: str = "researching",
+        notes: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Start tracking a company (add to pipeline).
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            status: Initial status (default: researching)
+            notes: Optional notes
+
+        Returns:
+            Tracking record
+        """
+        if status not in VALID_COMPANY_STATUSES:
+            raise ValidationException(
+                f"Invalid status: {status}. Valid: {', '.join(sorted(VALID_COMPANY_STATUSES))}"
+            )
+
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        result = await companies_dao.track_company(user_id, company_id, status, notes)
+
+        app_logger.info(
+            f"Company tracked - user: {user_id}, company: {company_id}, status: {status}"
+        )
+
+        return result
+
+    async def untrack_company(self, user_id: str, company_id: str) -> bool:
+        """
+        Stop tracking a company (remove from pipeline).
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+
+        Returns:
+            True if removed
+        """
+        result = await companies_dao.untrack_company(user_id, company_id)
+        app_logger.info(f"Company untracked - user: {user_id}, company: {company_id}")
+        return result
+
+    async def get_company_tracking_status(
+        self, user_id: str, company_id: str
+    ) -> Optional[Dict[str, Any]]:
+        """Get tracking status for a specific company."""
+        return await companies_dao.get_company_tracking(user_id, company_id)
+
+    async def update_company_status(
+        self, user_id: str, company_id: str, status: str
+    ) -> Dict[str, Any]:
+        """
+        Update company pipeline status.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            status: New status
+
+        Returns:
+            Updated tracking record
+        """
+        if status not in VALID_COMPANY_STATUSES:
+            raise ValidationException(
+                f"Invalid status: {status}. Valid: {', '.join(sorted(VALID_COMPANY_STATUSES))}"
+            )
+
+        tracking = await companies_dao.get_company_tracking(user_id, company_id)
+        if not tracking:
+            raise ResourceNotFoundException("Company not in your pipeline")
+
+        updated = await companies_dao.update_company_status(user_id, company_id, status)
+
+        app_logger.info(
+            f"Company status updated - user: {user_id}, company: {company_id}, "
+            f"{tracking['status']} -> {status}"
+        )
+
+        return updated
+
+    async def update_company_priority(
+        self, user_id: str, company_id: str, priority: str
+    ) -> Dict[str, Any]:
+        """
+        Update company priority.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            priority: New priority (low, medium, high)
+
+        Returns:
+            Updated tracking record
+        """
+        if priority not in VALID_PRIORITIES:
+            raise ValidationException(
+                f"Invalid priority: {priority}. Valid: {', '.join(sorted(VALID_PRIORITIES))}"
+            )
+
+        tracking = await companies_dao.get_company_tracking(user_id, company_id)
+        if not tracking:
+            raise ResourceNotFoundException("Company not in your pipeline")
+
+        updated = await companies_dao.update_company_priority(
+            user_id, company_id, priority
+        )
+
+        app_logger.info(
+            f"Company priority updated - user: {user_id}, company: {company_id}, priority: {priority}"
+        )
+
+        return updated
+
+    async def get_tracked_companies(
+        self,
+        user_id: str,
+        status: Optional[str] = None,
+        priority: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Dict[str, Any]:
+        """
+        Get all companies the user is tracking.
+
+        Args:
+            user_id: User UUID
+            status: Filter by pipeline status
+            priority: Filter by priority
+            limit: Max results
+            offset: Pagination offset
+
+        Returns:
+            {
+                "companies": List of tracked companies with details,
+                "total": Total count,
+                "by_status": Count by status
+            }
+        """
+        if status and status not in VALID_COMPANY_STATUSES:
+            raise ValidationException(f"Invalid status: {status}")
+
+        if priority and priority not in VALID_PRIORITIES:
+            raise ValidationException(f"Invalid priority: {priority}")
+
+        companies = await pipeline_dao.get_pipeline_companies(
+            user_id=user_id,
+            status=status,
+            priority=priority,
+            limit=limit,
+            offset=offset,
+        )
+
+        total = await pipeline_dao.get_pipeline_companies_count(
+            user_id=user_id, status=status, priority=priority
+        )
+
+        # Get counts by status for UI
+        by_status = await pipeline_dao.get_pipeline_summary(user_id)
+
+        return {
+            "companies": companies,
+            "total": total,
+            "by_status": by_status,
+            "limit": limit,
+            "offset": offset,
+        }
+
+    async def update_company_tracking(
+        self,
+        user_id: str,
+        company_id: str,
+        status: Optional[str] = None,
+        notes: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Update company tracking (status and/or notes).
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            status: New status (optional)
+            notes: New notes (optional)
+
+        Returns:
+            Updated tracking record
+        """
+        tracking = await companies_dao.get_company_tracking(user_id, company_id)
+        if not tracking:
+            raise ResourceNotFoundException("Company not in your pipeline")
+
+        if status:
+            if status not in VALID_COMPANY_STATUSES:
+                raise ValidationException(
+                    f"Invalid status: {status}. Valid: {', '.join(sorted(VALID_COMPANY_STATUSES))}"
+                )
+            await companies_dao.update_company_status(user_id, company_id, status)
+
+        if notes is not None:
+            await companies_dao.update_company_tracking(
+                user_id, company_id, notes=notes
+            )
+
+        return await companies_dao.get_company_tracking(user_id, company_id)
+
+    # =========================================================================
+    # PURSUIT WORKFLOW
+    # =========================================================================
 
     async def start_pursuit(
         self,
@@ -314,25 +560,26 @@ class CompanyPursuitManager:
             company_id = str(company["id"])
 
             # Get sequence stats from outreach domain
-            sequence = await sequences_dao.get_sequence_for_company(
-                user_id, company_id
-            )
+            sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
 
-            results.append({
-                "company_id": company_id,
-                "company_name": company["name"],
-                "pursuit_started_at": company["pursuit_started_at"],
-                "pending_drafts": sequence.pending_draft_count if sequence else 0,
-                "sequence_status": sequence.status if sequence else None,
-            })
+            results.append(
+                {
+                    "company_id": company_id,
+                    "company_name": company["name"],
+                    "pursuit_started_at": company["pursuit_started_at"],
+                    "pending_drafts": sequence.pending_draft_count if sequence else 0,
+                    "sequence_status": sequence.status if sequence else None,
+                }
+            )
 
         return results
 
     def _group_jobs_by_status(self, jobs: List[Dict]) -> Dict[str, int]:
         """Group jobs by status for summary."""
         from collections import Counter
+
         return dict(Counter(job["status"] for job in jobs))
 
 
 # Singleton instance
-company_pursuit_manager = CompanyPursuitManager()
+company_lifecycle_manager = CompanyLifecycleManager()
