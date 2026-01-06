@@ -33,7 +33,24 @@ class UpdateDraftInput(BaseModel):
     hooks_used: List[str] = Field(
         description="List of personalization hooks used in the email. "
         "Valid values: 'shared_school', 'shared_company', 'shared_location', "
-        "'recent_news', 'job_specific', 'mutual_connection', 'company_research'"
+        "'recent_news', 'job_specific', 'mutual_connection', 'company_research', "
+        "'previous_conversation'"
+    )
+
+
+class GetEmailThreadHistoryInput(BaseModel):
+    """Input schema for get_email_thread_history tool"""
+
+    include_body: bool = Field(
+        default=False,
+        description="Include full email body (vs 200-char preview only). "
+        "Set to True only if you need to reference specific content from past emails.",
+    )
+    limit: int = Field(
+        default=10,
+        ge=1,
+        le=50,
+        description="Maximum number of messages to return (1-50)",
     )
 
 
@@ -313,6 +330,105 @@ def get_messaging_tools(
                 "message": "Failed to retrieve company research",
             }
 
+    @tool
+    async def get_previous_emails() -> Dict[str, Any]:
+        """
+        Check if you've emailed this contact before.
+
+        CRITICAL: Call this BEFORE drafting to avoid "nice to meet you"
+        when you've already corresponded.
+
+        Returns has_history, sent_count, received_count, and the last
+        subject line from each direction.
+        """
+        from melting.core.outreach.message_manager import message_manager
+
+        try:
+            messages = await message_manager.get_conversation(
+                user_id=user_id, contact_id=contact_id
+            )
+
+            if not messages:
+                return {
+                    "status": "success",
+                    "has_history": False,
+                    "message": "No previous emails with this contact",
+                }
+
+            sent = [m for m in messages if m.direction == "sent"]
+            received = [m for m in messages if m.direction == "received"]
+
+            return {
+                "status": "success",
+                "has_history": True,
+                "sent_count": len(sent),
+                "received_count": len(received),
+                "last_sent_subject": sent[-1].subject if sent else None,
+                "last_received_subject": received[-1].subject if received else None,
+                "message": f"{len(sent)} sent, {len(received)} received",
+            }
+
+        except Exception as e:
+            app_logger.error(f"[MESSAGING_AGENT] Failed to get email history: {e}")
+            return {"status": "failed", "message": "Failed to retrieve email history"}
+
+    @tool(args_schema=GetEmailThreadHistoryInput)
+    async def get_email_thread_history(
+        include_body: bool = False,
+        limit: int = 10,
+    ) -> Dict[str, Any]:
+        """
+        Get the full email conversation with this contact.
+
+        Use when you need to review past exchanges before crafting a follow-up.
+        Set include_body=True only if you need specific content from past emails.
+        """
+        from melting.core.outreach.message_manager import message_manager
+
+        try:
+            messages = await message_manager.get_conversation(
+                user_id=user_id, contact_id=contact_id
+            )
+
+            if not messages:
+                return {
+                    "status": "success",
+                    "total_messages": 0,
+                    "messages": [],
+                    "message": "No emails found with this contact",
+                }
+
+            # Take most recent N messages
+            if len(messages) > limit:
+                messages = messages[-limit:]
+
+            formatted = []
+            for msg in messages:
+                body_text = msg.body_text or ""
+                msg_date = msg.sent_at if msg.direction == "sent" else msg.received_at
+
+                entry = {
+                    "direction": msg.direction,
+                    "subject": msg.subject,
+                    "date": msg_date.isoformat() if msg_date else None,
+                    "preview": body_text[:200],
+                }
+                if include_body:
+                    entry["body"] = body_text
+
+                formatted.append(entry)
+
+            return {
+                "status": "success",
+                "total_messages": len(formatted),
+                "messages": formatted,
+                "message": f"Retrieved {len(formatted)} messages",
+            }
+
+        except Exception as e:
+            app_logger.error(f"[MESSAGING_AGENT] Failed to get email thread: {e}")
+            return {"status": "failed", "message": "Failed to retrieve email thread"}
+
     # TODO: Implement get_shared_background when contact education/work history
     # is available via LinkedIn enrichment
     #
@@ -405,5 +521,7 @@ def get_messaging_tools(
         get_job_info,
         get_company_news,
         get_company_research,
+        get_previous_emails,
+        get_email_thread_history,
         update_draft,
     ]
