@@ -1,0 +1,409 @@
+"""Tools for the Messaging Agent
+
+The messaging agent is used in the Personalization Studio to craft
+and refine outreach emails. Tools follow the standard response convention:
+- Success: {"status": "success", "data": {...}, "message": "..."}
+- Failure: {"status": "failed", "message": "..."}
+
+Tools are created as closures with user_id, contact_id, company_id, and
+optional job_id bound, so the agent doesn't need to pass these for every call.
+"""
+
+from typing import Any, Dict, List, Optional
+
+from langchain_core.tools import tool
+from pydantic import BaseModel, Field
+
+from melting.core.infrastructure.logging import app_logger
+
+# =============================================================================
+# Input Schemas
+# =============================================================================
+
+
+class UpdateDraftInput(BaseModel):
+    """Input schema for update_draft tool"""
+
+    subject: str = Field(
+        description="Email subject line (under 60 chars, personalized, no spam words)"
+    )
+    body: str = Field(
+        description="Email body content (under 150 words for initial outreach)"
+    )
+    hooks_used: List[str] = Field(
+        description="List of personalization hooks used in the email. "
+        "Valid values: 'shared_school', 'shared_company', 'shared_location', "
+        "'recent_news', 'job_specific', 'mutual_connection', 'company_research'"
+    )
+
+
+# =============================================================================
+# Tool Factory
+# =============================================================================
+
+
+def get_messaging_tools(
+    user_id: str,
+    contact_id: str,
+    company_id: str,
+    job_id: Optional[str] = None,
+) -> List:
+    """
+    Get all tools for the messaging agent.
+
+    Tools are created as closures with IDs bound, so the agent
+    doesn't need to pass these for every call.
+
+    Args:
+        user_id: User UUID
+        contact_id: Contact UUID
+        company_id: Company UUID
+        job_id: Optional Job UUID
+
+    Returns:
+        List of LangChain tools
+    """
+
+    @tool
+    async def get_user_profile() -> Dict[str, Any]:
+        """
+        Get your (the sender's) profile for personalization.
+
+        Returns your professional profile including:
+        - summary: Professional narrative
+        - function: Primary job function (engineering, product, etc.)
+        - skills: List of skills
+        - goals: Career goals
+        - Education and work history (if available)
+
+        Use this to find shared background with the contact and
+        to personalize the email with your relevant experience.
+
+        Returns:
+            Dict with status and user profile data
+        """
+        from melting.core.users.user_manager import user_manager
+
+        try:
+            profile = await user_manager.get_profile(user_id)
+
+            app_logger.info(f"[MESSAGING_AGENT] Retrieved profile for user {user_id}")
+
+            return {
+                "status": "success",
+                "data": profile,
+                "message": "Retrieved user profile",
+            }
+
+        except Exception as e:
+            app_logger.error(f"[MESSAGING_AGENT] Failed to get user profile: {e}")
+            return {
+                "status": "failed",
+                "message": "Failed to retrieve user profile",
+            }
+
+    @tool
+    async def get_contact_info() -> Dict[str, Any]:
+        """
+        Get the contact's information.
+
+        Returns:
+        - first_name, last_name: Contact's name
+        - title: Their job title
+        - email: Their email address
+        - location: Their location
+        - linkedin_url: Their LinkedIn profile (if available)
+
+        Use this to personalize the email with their name and
+        find personalization hooks based on their background.
+
+        Returns:
+            Dict with status and contact data
+        """
+        from melting.core.company import company_manager
+
+        try:
+            contact = await company_manager.get_contact(contact_id)
+
+            app_logger.info(f"[MESSAGING_AGENT] Retrieved contact {contact_id}")
+
+            return {
+                "status": "success",
+                "data": contact,
+                "message": "Retrieved contact info",
+            }
+
+        except Exception as e:
+            app_logger.error(f"[MESSAGING_AGENT] Failed to get contact: {e}")
+            return {
+                "status": "failed",
+                "message": "Failed to retrieve contact info",
+            }
+
+    @tool
+    async def get_company_info() -> Dict[str, Any]:
+        """
+        Get the company's information.
+
+        Returns:
+        - name: Company name
+        - domain: Company website domain
+        - website: Full website URL
+        - description: Company description
+        - industry: Industry sector
+        - company_size: Number of employees
+        - location: Company headquarters
+        - funding_stage: Funding stage (seed, series_a, etc.)
+        - funding_total: Total funding raised
+        - technologies: Tech stack
+
+        Use this to understand the company and personalize
+        your outreach with relevant company details.
+
+        Returns:
+            Dict with status and company data
+        """
+        from melting.core.company import company_manager
+
+        try:
+            company = await company_manager.get(company_id)
+
+            app_logger.info(f"[MESSAGING_AGENT] Retrieved company {company_id}")
+
+            return {
+                "status": "success",
+                "data": company,
+                "message": "Retrieved company info",
+            }
+
+        except Exception as e:
+            app_logger.error(f"[MESSAGING_AGENT] Failed to get company: {e}")
+            return {
+                "status": "failed",
+                "message": "Failed to retrieve company info",
+            }
+
+    @tool
+    async def get_job_info() -> Dict[str, Any]:
+        """
+        Get the target job's information (if a job was specified).
+
+        Returns:
+        - title: Job title
+        - description: Job description
+        - location: Job location
+        - remote_policy: Remote work policy
+        - requirements: Job requirements (if available)
+
+        Use this to reference the specific role in your email
+        and show you've researched the position.
+
+        Returns:
+            Dict with status and job data
+        """
+        from melting.core.company import company_manager
+
+        if not job_id:
+            return {
+                "status": "success",
+                "data": None,
+                "message": "No job_id was provided for this session",
+            }
+
+        try:
+            job = await company_manager.get_job(job_id)
+
+            app_logger.info(f"[MESSAGING_AGENT] Retrieved job {job_id}")
+
+            return {
+                "status": "success",
+                "data": job,
+                "message": "Retrieved job info",
+            }
+
+        except Exception as e:
+            app_logger.error(f"[MESSAGING_AGENT] Failed to get job: {e}")
+            return {
+                "status": "failed",
+                "message": "Failed to retrieve job info",
+            }
+
+    @tool
+    async def get_company_news() -> Dict[str, Any]:
+        """
+        Get recent news and blog posts about the company.
+
+        Returns:
+        - articles: List of news articles with title, summary, published_at, url
+        - count: Number of articles
+        - news_status: Status of news discovery
+        - blog_url: Company blog URL if found
+
+        If articles is empty, inform the user they need to trigger
+        news discovery from the company page first.
+
+        Use this to reference recent company news, product launches,
+        or announcements in your email for timely personalization.
+
+        Returns:
+            Dict with status and news data
+        """
+        from melting.core.company import company_manager
+
+        try:
+            news = await company_manager.get_news(company_id, limit=5)
+
+            app_logger.info(
+                f"[MESSAGING_AGENT] Retrieved news for company {company_id}: "
+                f"{news['count']} articles, status={news['news_status']}"
+            )
+
+            return {
+                "status": "success",
+                "data": news,
+                "message": "Retrieved company news",
+            }
+
+        except Exception as e:
+            app_logger.error(f"[MESSAGING_AGENT] Failed to get company news: {e}")
+            return {
+                "status": "failed",
+                "message": "Failed to retrieve company news",
+            }
+
+    @tool
+    async def get_company_research() -> Dict[str, Any]:
+        """
+        Get the company research report.
+
+        Returns:
+        - report: Research report with sections (summary, products, culture, etc.)
+        - generated_at: When the report was generated
+        - is_stale: Whether the report is older than 7 days
+
+        If report is null, inform the user they need to generate
+        a research report from the company page first.
+
+        Use this for deeper personalization based on company
+        strategy, culture, or recent developments.
+
+        Returns:
+            Dict with status and research data
+        """
+        from melting.core.company import company_manager
+
+        try:
+            result = await company_manager.get_research_report(company_id)
+
+            app_logger.info(
+                f"[MESSAGING_AGENT] Retrieved research for company {company_id}: "
+                f"has_report={result.get('report') is not None}, is_stale={result.get('is_stale')}"
+            )
+
+            return {
+                "status": "success",
+                "data": result,
+                "message": "Retrieved company research",
+            }
+
+        except Exception as e:
+            app_logger.error(f"[MESSAGING_AGENT] Failed to get research report: {e}")
+            return {
+                "status": "failed",
+                "message": "Failed to retrieve company research",
+            }
+
+    # TODO: Implement get_shared_background when contact education/work history
+    # is available via LinkedIn enrichment
+    #
+    # @tool
+    # async def get_shared_background() -> Dict[str, Any]:
+    #     """
+    #     Analyze shared background between you and the contact.
+    #
+    #     Compares your profile with the contact's to find:
+    #     - Shared schools/universities
+    #     - Shared past employers
+    #     - Shared locations (same city/area)
+    #     - Other commonalities
+    #
+    #     Use these shared connections as personalization hooks
+    #     to establish rapport in your email.
+    #     """
+    #     pass
+
+    @tool(args_schema=UpdateDraftInput)
+    def update_draft(
+        subject: str,
+        body: str,
+        hooks_used: List[str],
+    ) -> Dict[str, Any]:
+        """
+        Update the email draft with your generated content.
+
+        You MUST call this tool to return the email to the user.
+        This is how you deliver your generated/refined email.
+
+        HOOK VALUES (use these in hooks_used):
+        - "shared_school": You and the contact attended the same school
+        - "shared_company": You and the contact worked at the same company
+        - "shared_location": You and the contact are in the same area
+        - "recent_news": You referenced recent company news/announcements
+        - "job_specific": You mentioned a specific job posting
+        - "mutual_connection": You referenced a mutual connection
+        - "company_research": You used insights from company research report
+
+        SUBJECT LINE GUIDELINES:
+        - Keep under 60 characters
+        - Personalize when possible
+        - Avoid spam triggers: "opportunity", "quick question", "touching base"
+
+        BODY GUIDELINES:
+        - Keep under 150 words for cold outreach
+        - Use the contact's first name
+        - Be specific, not generic
+        - Clear call-to-action (15-min chat, keep in mind for roles, etc.)
+        """
+        word_count = len(body.split())
+        subject_length = len(subject)
+
+        # Validate hooks
+        valid_hooks = {
+            "shared_school",
+            "shared_company",
+            "shared_location",
+            "recent_news",
+            "job_specific",
+            "mutual_connection",
+            "company_research",
+        }
+        invalid_hooks = [h for h in hooks_used if h not in valid_hooks]
+        if invalid_hooks:
+            app_logger.warning(
+                f"[MESSAGING_AGENT] Invalid hooks used: {invalid_hooks}"
+            )
+
+        app_logger.info(
+            f"[MESSAGING_AGENT] Draft updated: {subject_length} char subject, "
+            f"{word_count} words, hooks: {hooks_used}"
+        )
+
+        return {
+            "status": "success",
+            "subject": subject,
+            "body": body,
+            "word_count": word_count,
+            "subject_length": subject_length,
+            "hooks_used": hooks_used,
+            "message": f"Draft saved ({word_count} words, {subject_length} char subject)",
+        }
+
+    return [
+        get_user_profile,
+        get_contact_info,
+        get_company_info,
+        get_job_info,
+        get_company_news,
+        get_company_research,
+        update_draft,
+    ]

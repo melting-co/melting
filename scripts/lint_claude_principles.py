@@ -24,6 +24,7 @@ FILE_EXCLUSIONS = {
         "src/melting/core/utils/jsonb_utils.py",
         # LangGraph agents - output types vary (ToolMessage, str, dict) based on framework internals
         "src/melting/agents/hunt_agent.py",
+        "src/melting/agents/messaging_agent.py",
     ],
     "dict_get": [
         # External API clients - we don't control the response schema
@@ -39,6 +40,7 @@ FILE_EXCLUSIONS = {
         "src/melting/core/auth/auth_middleware.py",
         # LangGraph agents - streaming event data has optional fields
         "src/melting/agents/hunt_agent.py",
+        "src/melting/agents/messaging_agent.py",
     ],
 }
 

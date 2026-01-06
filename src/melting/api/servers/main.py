@@ -432,6 +432,7 @@ from melting.api.routes import (
     profile_agent,
     pursuit,
     reports,
+    studio,
     users,
     webhooks,
 )
@@ -458,6 +459,7 @@ app.include_router(company_expert.router)  # Prefix already in router definition
 app.include_router(profile_agent.router)  # Prefix already in router definition
 app.include_router(hunt.router)  # /api/hunt/* (job + contact discovery)
 app.include_router(pursuit.router)  # /api/pursuit/* (company pursuit orchestration)
+app.include_router(studio.router)  # /api/studio/* (email composition with AI)
 app.include_router(webhooks.router)  # /api/webhooks/* (microservice callbacks)
 app.include_router(frontend.router)  # Serve frontend index.html at /
 

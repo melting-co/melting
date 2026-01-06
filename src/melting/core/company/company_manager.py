@@ -75,6 +75,54 @@ class CompanyManager:
 
         return company.model_dump()
 
+    async def get_contact(self, contact_id: str) -> Dict[str, Any]:
+        """
+        Get a single contact by ID.
+
+        Args:
+            contact_id: Contact UUID
+
+        Returns:
+            Contact dict
+
+        Raises:
+            ResourceNotFoundException: If contact not found
+        """
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        if not contact_id or not contact_id.strip():
+            raise ValidationException("Contact ID is required")
+
+        contact = await contacts_dao.get_by_id(contact_id)
+        if not contact:
+            raise ResourceNotFoundException("Contact not found")
+
+        return contact
+
+    async def get_job(self, job_id: str) -> Dict[str, Any]:
+        """
+        Get a single job by ID.
+
+        Args:
+            job_id: Job UUID
+
+        Returns:
+            Job dict
+
+        Raises:
+            ResourceNotFoundException: If job not found
+        """
+        from melting.core.dao.jobs_dao import jobs_dao
+
+        if not job_id or not job_id.strip():
+            raise ValidationException("Job ID is required")
+
+        job = await jobs_dao.get_by_id(job_id)
+        if not job:
+            raise ResourceNotFoundException("Job not found")
+
+        return job.model_dump()
+
     async def create(self, domain: str) -> Dict[str, Any]:
         """Get existing company by domain, or create with Apollo enrichment."""
         from melting.connectors.apollo_client import apollo_client

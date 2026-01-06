@@ -330,11 +330,8 @@ class CompanyPursuitManager:
 
     def _group_jobs_by_status(self, jobs: List[Dict]) -> Dict[str, int]:
         """Group jobs by status for summary."""
-        counts: Dict[str, int] = {}
-        for job in jobs:
-            status = job["status"]
-            counts[status] = counts.get(status, 0) + 1
-        return counts
+        from collections import Counter
+        return dict(Counter(job["status"] for job in jobs))
 
 
 # Singleton instance
