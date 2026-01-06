@@ -27,8 +27,8 @@ src/melting/
 ├── core/                  # Business logic layer
 │   ├── auth/              # Authentication & sessions
 │   ├── company/           # CompanyManager - company CRUD, enrichment, search, contact discovery, research, news
-│   ├── tracking_manager.py # TrackingManager - company/job/contact tracking (user intent)
-│   ├── job_lifecycle.py   # JobLifecycleManager - job application workflow (activities, interviews)
+│   ├── company_lifecycle_manager.py # CompanyLifecycleManager - company tracking + pursuit workflow
+│   ├── job_lifecycle_manager.py     # JobLifecycleManager - job application workflow (activities, interviews)
 │   ├── hunt_manager.py    # HuntManager - hunt feature orchestration, job + contact matching
 │   ├── sourcing/          # SourcingManager - company discovery from external sources
 │   ├── outreach/          # OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring

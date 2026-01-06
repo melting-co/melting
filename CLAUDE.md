@@ -427,9 +427,9 @@ async def search_jobs(data: dict):
 @router.post("/jobs/search")
 async def search_jobs(data: dict):
     # CORRECT: Delegate to manager
-    return await tracking_manager.search_jobs(**data)
+    return await job_lifecycle_manager.search_jobs(**data)
 
-# core/tracking_manager.py
+# core/job_lifecycle_manager.py
 async def search_jobs(self, salary_min: int, ...):
     # Business logic here
     if salary_min < 0:
@@ -438,7 +438,7 @@ async def search_jobs(self, salary_min: int, ...):
 
 #### ❌ WRONG: Direct database access in core managers
 ```python
-# core/tracking_manager.py
+# core/job_lifecycle_manager.py
 async def get_job(self, id: str):
     # WRONG: Direct SQL in manager
     conn = await asyncpg.connect(...)
@@ -447,7 +447,7 @@ async def get_job(self, id: str):
 
 #### ✅ CORRECT: Core managers use DAO
 ```python
-# core/tracking_manager.py
+# core/job_lifecycle_manager.py
 async def get_job(self, id: str):
     # CORRECT: Use DAO
     return await self.jobs_dao.get_by_id(id)
@@ -486,8 +486,8 @@ src/melting/
 │   │
 │   ├── scraper_webhook_handler.py  # Handles scraper service webhook callbacks
 │   │
-│   ├── tracking_manager.py    # User's entity tracking (company/job/contact intent)
-│   ├── job_lifecycle.py       # Job application workflow (activities, interviews)
+│   ├── company_lifecycle_manager.py  # Company tracking + pursuit workflow
+│   ├── job_lifecycle_manager.py      # Job application workflow (activities, interviews)
 │   │
 │   ├── hunt_manager.py        # Hunt feature orchestration (job + contact matching)
 │   │
@@ -500,7 +500,7 @@ src/melting/
 │   │   ├── sequence_manager.py    # Sequence CRUD, user preferences
 │   │   ├── sequence_executor.py   # Sequence step execution, scheduling
 │   │   ├── message_manager.py     # Message sending, drafting, templates
-│   │   ├── contact_lifecycle.py   # Contact outreach state (contacted → responded)
+│   │   ├── contact_lifecycle_manager.py  # Contact tracking + outreach state
 │   │   ├── template_manager.py    # Template CRUD, preferences, rendering
 │   │   ├── inbox_monitoring.py    # Gmail inbox scanning for responses
 │   │   └── template_renderer.py   # Template rendering (templates + variables)
@@ -659,11 +659,11 @@ services/                      # Standalone microservices (run on GCE VMs)
   - DAOs handle all database operations
 - **Domain Managers** (core layer):
   - `company/` = CompanyManager - company CRUD, enrichment, search, contact discovery, contact enrichment, news discovery
-  - `tracking_manager.py` = TrackingManager - company/job/contact tracking (user intent: "I'm interested in this")
-  - `job_lifecycle.py` = JobLifecycleManager - job application workflow (activities, timelines, interviews)
+  - `company_lifecycle_manager.py` = CompanyLifecycleManager - company tracking + pursuit workflow
+  - `job_lifecycle_manager.py` = JobLifecycleManager - job application workflow (activities, timelines, interviews)
   - `hunt_manager.py` = HuntManager - hunt feature orchestration, job + contact match persistence
   - `sourcing/` = SourcingManager - company discovery from external sources
-  - `outreach/` = SequenceManager + MessageManager + ContactLifecycleManager - sequences, messaging, contact state
+  - `outreach/` = SequenceManager + MessageManager + ContactLifecycleManager - sequences, messaging, contact tracking
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
 - **Agents**: LangChain agents in `agents/` with tools and conversation management:
   - Company Expert - company research and analysis
@@ -706,8 +706,8 @@ services/                      # Standalone microservices (run on GCE VMs)
 ```
 tests/
 ├── module/          # Unit tests (no server required)
-│   ├── test_*_manager.py      # Manager tests (company, tracking, outreach, template, sourcing)
-│   ├── test_job_lifecycle.py  # Job lifecycle tests
+│   ├── test_*_manager.py      # Manager tests (company, outreach, template, sourcing)
+│   ├── test_*_lifecycle_manager.py  # Lifecycle manager tests (company, job, contact)
 │   ├── test_template_renderer.py
 │   ├── test_*_dao.py          # DAO tests
 │   └── ...

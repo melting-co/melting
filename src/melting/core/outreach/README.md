@@ -7,7 +7,7 @@ Communication workflows for email sequences, message sending, inbox monitoring, 
 | File | Purpose |
 |------|---------|
 | `message_manager.py` | Message CRUD, email sending via Gmail, draft management |
-| `contact_lifecycle.py` | Contact outreach status tracking (contacted → responded → dead_lead) |
+| `contact_lifecycle_manager.py` | Contact tracking + outreach status (contacted → responded → dead_lead) |
 | `template_manager.py` | Template CRUD operations, user preferences (favorites, hidden) |
 | `template_renderer.py` | Variable substitution for email templates, placeholder validation |
 | `inbox_monitoring.py` | Daily inbox scans to detect responses and identify follow-ups |
