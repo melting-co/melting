@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-from melting.core.response_handler import handle_exceptions
+from melting.api.response_handler import handle_exceptions
 from pydantic import BaseModel
 
 from melting.api.routes.auth import get_current_user
