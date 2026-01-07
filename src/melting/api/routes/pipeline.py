@@ -8,7 +8,10 @@ from pydantic import BaseModel
 from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.job_lifecycle_manager import AddJobActivityRequest, job_lifecycle_manager
+from melting.core.job_lifecycle_manager import (
+    AddJobActivityRequest,
+    job_lifecycle_manager,
+)
 from melting.core.users.user_manager import user_manager
 
 router = APIRouter(prefix="/api/pipeline", tags=["pipeline"])

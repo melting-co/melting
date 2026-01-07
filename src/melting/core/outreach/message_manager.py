@@ -183,7 +183,9 @@ class MessageManager:
         """
         from melting.core.dao.contacts_dao import contacts_dao
         from melting.core.dao.messages_dao import messages_dao
-        from melting.core.outreach.contact_lifecycle_manager import contact_lifecycle_manager
+        from melting.core.outreach.contact_lifecycle_manager import (
+            contact_lifecycle_manager,
+        )
 
         # Get and validate contact
         contact = await contacts_dao.get_by_id(contact_id)
@@ -383,9 +385,9 @@ class MessageManager:
             )
 
         if existing_draft:
-            # Update existing draft
+            # Update existing draft (existing_draft is a Message model, use dot notation)
             updated = await messages_dao.update_message_with_user_check(
-                message_id=existing_draft["id"],
+                message_id=existing_draft.id,
                 user_id=user_id,
                 data={
                     "subject": subject,
@@ -397,12 +399,12 @@ class MessageManager:
             )
 
             app_logger.info(
-                f"Updated draft - user: {user_id}, draft_id: {existing_draft['id']}, "
+                f"Updated draft - user: {user_id}, draft_id: {existing_draft.id}, "
                 f"contact: {contact_id}"
             )
 
             return {
-                "draft": updated,
+                "draft": updated.model_dump(),
                 "action": "updated"
             }
         else:
@@ -424,12 +426,12 @@ class MessageManager:
             draft = await messages_dao.create_message(draft_data)
 
             app_logger.info(
-                f"Created draft - user: {user_id}, draft_id: {draft['id']}, "
+                f"Created draft - user: {user_id}, draft_id: {draft.id}, "
                 f"contact: {contact_id}, type: {message_type}"
             )
 
             return {
-                "draft": draft,
+                "draft": draft.model_dump(),
                 "action": "created"
             }
 
@@ -511,6 +513,36 @@ class MessageManager:
         app_logger.info(f"Deleted draft - user: {user_id}, message_id: {message_id}")
 
         return True
+
+    async def get_draft_for_contact(
+        self,
+        user_id: str,
+        company_id: str,
+        contact_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Get existing draft for a contact.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            contact_id: Contact UUID
+
+        Returns:
+            Draft message dict if exists, None otherwise
+        """
+        from melting.core.dao.messages_dao import messages_dao
+
+        draft = await messages_dao.get_draft_for_contact(
+            user_id=user_id,
+            company_id=company_id,
+            contact_id=contact_id,
+        )
+
+        if draft:
+            return draft.model_dump()
+        return None
+
 
 # Singleton instance
 message_manager = MessageManager()

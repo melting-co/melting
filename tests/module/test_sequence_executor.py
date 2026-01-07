@@ -165,6 +165,18 @@ class TestSequenceExecutorGenerateDrafts:
             mock_contacts_dao.get_by_id = AsyncMock(return_value=mock_contact)
             mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
             mock_users_dao.get_by_id = AsyncMock(return_value=mock_user)
+            mock_users_dao.get_user_context = AsyncMock(return_value={
+                "details": {
+                    "profile": {
+                        "first_name": "Test",
+                        "last_name": "User",
+                        "full_name": "Test User",
+                        "target_roles": ["Software Engineer"],
+                        "years_experience": 5,
+                    }
+                }
+            })
+            mock_seq_dao.set_enrollment_error = AsyncMock()
 
             result = await executor.generate_pending_drafts()
 
@@ -250,6 +262,17 @@ class TestSequenceExecutorDraftContent:
             mock_contacts_dao.get_by_id = AsyncMock(return_value=mock_contact)
             mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
             mock_users_dao.get_by_id = AsyncMock(return_value=mock_user)
+            mock_users_dao.get_user_context = AsyncMock(return_value={
+                "details": {
+                    "profile": {
+                        "first_name": "Jane",
+                        "last_name": "Smith",
+                        "full_name": "Jane Smith",
+                        "target_roles": ["Software Engineer"],
+                        "years_experience": 5,
+                    }
+                }
+            })
 
             draft = await executor.generate_draft_for_enrollment("enroll-123")
 
@@ -289,6 +312,17 @@ class TestSequenceExecutorDraftContent:
             mock_contacts_dao.get_by_id = AsyncMock(return_value=mock_contact)
             mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
             mock_users_dao.get_by_id = AsyncMock(return_value=mock_user)
+            mock_users_dao.get_user_context = AsyncMock(return_value={
+                "details": {
+                    "profile": {
+                        "first_name": "Jane",
+                        "last_name": "Smith",
+                        "full_name": "Jane Smith",
+                        "target_roles": ["Software Engineer"],
+                        "years_experience": 5,
+                    }
+                }
+            })
 
             draft = await executor.generate_draft_for_enrollment("enroll-123")
 
@@ -347,6 +381,9 @@ class TestSequenceExecutorErrorHandling:
             mock_contacts_dao.get_by_id = AsyncMock(return_value=None)
             mock_companies_dao.get_by_id = AsyncMock(return_value=create_mock_company())
             mock_users_dao.get_by_id = AsyncMock(return_value=create_mock_user())
+            mock_users_dao.get_user_context = AsyncMock(return_value={
+                "details": {"profile": {"first_name": "Test", "last_name": "User"}}
+            })
 
             result = await executor.generate_pending_drafts()
 
@@ -364,12 +401,20 @@ class TestSequenceExecutorTemplateVariables:
         contact = create_mock_contact()
         company = create_mock_company()
         user = create_mock_user()
+        user_profile = {
+            "first_name": "Jane",
+            "last_name": "Smith",
+            "full_name": "Jane Smith",
+            "target_roles": ["Software Engineer"],
+            "years_experience": 5,
+        }
 
         variables = executor._build_template_variables(
             enrollment=enrollment,
             contact=contact,
             company=company,
             user=user,
+            user_profile=user_profile,
         )
 
         # Check underscore notation

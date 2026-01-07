@@ -9,6 +9,7 @@ Architecture:
 The agent fetches context (user profile, contact info, company info, news,
 research) via tools, then generates an email using the update_draft tool.
 """
+import ast
 import json
 from typing import (
     Annotated,
@@ -197,14 +198,40 @@ User request: {message}"""
                 event_data = event["data"]
                 output = event_data["output"]
 
-                # Parse output
-                # melting:allow-fallback - LangGraph may return different types
-                if isinstance(output, ToolMessage):
-                    output = json.loads(output.content)
-                elif isinstance(output, str):
-                    output = json.loads(output)
-                elif not isinstance(output, dict):
-                    app_logger.warning(f"Unexpected output type: {type(output)}, skipping")
+                # Parse output - handle various LangGraph return types
+                try:
+                    if isinstance(output, ToolMessage):
+                        raw_content = output.content
+                        if isinstance(raw_content, dict):
+                            output = raw_content
+                        elif isinstance(raw_content, str):
+                            # Try JSON first, fall back to ast.literal_eval for Python dict repr
+                            try:
+                                output = json.loads(raw_content)
+                            except json.JSONDecodeError:
+                                try:
+                                    output = ast.literal_eval(raw_content)
+                                except (ValueError, SyntaxError):
+                                    # Last resort: skip non-parseable output
+                                    app_logger.warning(f"[MESSAGING_AGENT] Skipping unparseable output for {tool_name}")
+                                    continue
+                        else:
+                            app_logger.warning(f"Unexpected ToolMessage content type: {type(raw_content)}")
+                            continue
+                    elif isinstance(output, str):
+                        try:
+                            output = json.loads(output)
+                        except json.JSONDecodeError:
+                            try:
+                                output = ast.literal_eval(output)
+                            except (ValueError, SyntaxError):
+                                app_logger.warning(f"[MESSAGING_AGENT] Skipping unparseable string output for {tool_name}")
+                                continue
+                    elif not isinstance(output, dict):
+                        app_logger.warning(f"Unexpected output type: {type(output)}, skipping")
+                        continue
+                except Exception as e:
+                    app_logger.error(f"[MESSAGING_AGENT] Parse error for {tool_name}: {e}")
                     continue
 
                 # Handle update_draft tool
@@ -231,6 +258,12 @@ User request: {message}"""
                     }
 
         app_logger.info(f"[MESSAGING_AGENT] Completed for user {user_id}")
+
+        # Debug: Check if update_draft was called (look at final state)
+        # If the agent outputs email as text instead of calling update_draft,
+        # the draft won't be captured
+        app_logger.debug("[MESSAGING_AGENT] Note: If no 'Draft updated' log above, update_draft was not called")
+
         yield {"event": "complete", "data": {}}
 
     except Exception as e:

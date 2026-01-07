@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 
-export type JobStatus = 'interested' | 'applied' | 'interviewing' | 'rejected' | 'offer' | 'not_interested';
+export type JobStatus = 'interested' | 'applied' | 'interviewing' | 'rejected' | 'offer' | 'withdrawn';
 export type ContactStatus = 'researching' | 'waiting_for_response' | 'needs_reply' | 'dead_lead';
 
 type StatusType = JobStatus | ContactStatus;
@@ -16,7 +16,7 @@ const JOB_STATUS_CONFIG: Record<JobStatus, StatusConfig> = {
   interviewing: { label: 'Interviewing', variant: 'default' },
   rejected: { label: 'Rejected', variant: 'error' },
   offer: { label: 'Offer', variant: 'success' },
-  not_interested: { label: 'Not Interested', variant: 'secondary' },
+  withdrawn: { label: 'Withdrawn', variant: 'secondary' },
 };
 
 const CONTACT_STATUS_CONFIG: Record<ContactStatus, StatusConfig> = {
@@ -52,7 +52,7 @@ export const JOB_STATUSES: { value: JobStatus; label: string }[] = [
   { value: 'interviewing', label: 'Interviewing' },
   { value: 'offer', label: 'Offer' },
   { value: 'rejected', label: 'Rejected' },
-  { value: 'not_interested', label: 'Not Interested' },
+  { value: 'withdrawn', label: 'Withdrawn' },
 ];
 
 export const CONTACT_STATUSES: { value: ContactStatus; label: string }[] = [

@@ -301,7 +301,7 @@ class TestMessageManagerDraftCRUD:
         manager = MessageManager()
         mock_contact = create_mock_contact()
         mock_credentials = {"gmail_email": "user@gmail.com"}
-        mock_draft = {"id": "draft-123", "status": "draft"}
+        mock_draft = create_mock_message(message_id="draft-123", status="draft")
 
         with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao, \
              patch("melting.core.dao.messages_dao.messages_dao") as mock_messages_dao, \

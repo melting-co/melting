@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
 import type { TrackedCompany } from '@/types/company';
+import type { CompanyNotificationCounts } from '@/hooks/useNotifications';
 
 interface CompanyListProps {
   companies: TrackedCompany[];
@@ -12,6 +13,7 @@ interface CompanyListProps {
   onUntrackCompany: (companyId: string) => Promise<boolean>;
   onCompanyClick: (companyId: string) => void;
   defaultExpanded?: boolean;
+  notificationCounts?: CompanyNotificationCounts;
 }
 
 function CompanyCardSkeleton() {
@@ -42,6 +44,7 @@ export function CompanyList({
   onUntrackCompany,
   onCompanyClick,
   defaultExpanded = true,
+  notificationCounts = {},
 }: CompanyListProps) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
 
@@ -118,6 +121,7 @@ export function CompanyList({
               onUntrack={() => onUntrackCompany(company.id)}
               onClick={() => onCompanyClick(company.id)}
               showViewButton
+              notificationCount={notificationCounts[company.id]?.total}
             />
           ))}
         </div>

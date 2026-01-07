@@ -185,11 +185,27 @@ def get_messaging_tools(
         try:
             company = await company_manager.get(company_id)
 
+            # Filter to only include relevant fields for email drafting
+            # (avoids serialization issues with datetime fields)
+            relevant_fields = {
+                "id": company.get("id"),
+                "name": company.get("name"),
+                "domain": company.get("domain"),
+                "website": company.get("website"),
+                "description": company.get("description"),
+                "industry": company.get("industry"),
+                "company_size": company.get("company_size"),
+                "location": company.get("location"),
+                "funding_stage": company.get("funding_stage"),
+                "funding_total": company.get("funding_total"),
+                "technologies": company.get("technologies"),
+            }
+
             app_logger.info(f"[MESSAGING_AGENT] Retrieved company {company_id}")
 
             return {
                 "status": "success",
-                "data": company,
+                "data": relevant_fields,
                 "message": "Retrieved company info",
             }
 
@@ -449,37 +465,26 @@ def get_messaging_tools(
     #     pass
 
     @tool(args_schema=UpdateDraftInput)
-    def update_draft(
+    async def update_draft(
         subject: str,
         body: str,
         hooks_used: List[str],
     ) -> Dict[str, Any]:
         """
-        Update the email draft with your generated content.
+        Save and return the composed email draft.
 
-        You MUST call this tool to return the email to the user.
-        This is how you deliver your generated/refined email.
+        Call this tool with your composed email to save it.
 
-        HOOK VALUES (use these in hooks_used):
-        - "shared_school": You and the contact attended the same school
-        - "shared_company": You and the contact worked at the same company
-        - "shared_location": You and the contact are in the same area
-        - "recent_news": You referenced recent company news/announcements
-        - "job_specific": You mentioned a specific job posting
-        - "mutual_connection": You referenced a mutual connection
-        - "company_research": You used insights from company research report
+        Args:
+            subject: Email subject line
+            body: Email body content
+            hooks_used: List of personalization hooks used (e.g., ["company_research", "shared_school"])
 
-        SUBJECT LINE GUIDELINES:
-        - Keep under 60 characters
-        - Personalize when possible
-        - Avoid spam triggers: "opportunity", "quick question", "touching base"
-
-        BODY GUIDELINES:
-        - Keep under 150 words for cold outreach
-        - Use the contact's first name
-        - Be specific, not generic
-        - Clear call-to-action (15-min chat, keep in mind for roles, etc.)
+        Returns:
+            Dict with status and the saved draft
         """
+        from melting.core.outreach.message_manager import message_manager
+
         word_count = len(body.split())
         subject_length = len(subject)
 
@@ -492,6 +497,7 @@ def get_messaging_tools(
             "job_specific",
             "mutual_connection",
             "company_research",
+            "previous_conversation",
         }
         invalid_hooks = [h for h in hooks_used if h not in valid_hooks]
         if invalid_hooks:
@@ -499,20 +505,41 @@ def get_messaging_tools(
                 f"[MESSAGING_AGENT] Invalid hooks used: {invalid_hooks}"
             )
 
-        app_logger.info(
-            f"[MESSAGING_AGENT] Draft updated: {subject_length} char subject, "
-            f"{word_count} words, hooks: {hooks_used}"
-        )
+        # Persist draft to database
+        try:
+            result = await message_manager.create_draft(
+                user_id=user_id,
+                company_id=company_id,
+                contact_id=contact_id,
+                subject=subject,
+                body=body,
+            )
+            draft_id = result["draft"]["id"]
+            action = result["action"]
 
-        return {
-            "status": "success",
-            "subject": subject,
-            "body": body,
-            "word_count": word_count,
-            "subject_length": subject_length,
-            "hooks_used": hooks_used,
-            "message": f"Draft saved ({word_count} words, {subject_length} char subject)",
-        }
+            app_logger.info(
+                f"[MESSAGING_AGENT] >>> update_draft CALLED <<< "
+                f"draft_id={draft_id}, action={action}, "
+                f"subject='{subject[:50]}...', body_words={word_count}, hooks={hooks_used}"
+            )
+
+            return {
+                "status": "success",
+                "draft_id": draft_id,
+                "subject": subject,
+                "body": body,
+                "word_count": word_count,
+                "subject_length": subject_length,
+                "hooks_used": hooks_used,
+                "message": f"Draft {action} ({word_count} words, {subject_length} char subject)",
+            }
+
+        except Exception as e:
+            app_logger.error(f"[MESSAGING_AGENT] Failed to save draft: {e}")
+            return {
+                "status": "failed",
+                "message": f"Failed to save draft: {str(e)}",
+            }
 
     return [
         get_user_profile,

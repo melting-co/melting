@@ -738,12 +738,15 @@ async def activate_sequence(
     company_id: str,
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Activate the sequence (start draft generation)."""
-    sequence = await sequence_manager.activate_sequence(
+    """Activate the sequence and generate initial drafts."""
+    result = await sequence_manager.activate_sequence(
         user_id=current_user.user_id,
         company_id=company_id,
     )
-    return {"sequence": sequence.model_dump()}
+    return {
+        "sequence": result["sequence"].model_dump(),
+        "drafts_generated": result["drafts_generated"],
+    }
 
 
 @handle_exceptions()
@@ -867,6 +870,7 @@ async def get_draft(
     Get the pending draft for an enrollment.
 
     Returns draft content, contact info, and step info.
+    Checks for personalized draft (from Studio) first, falls back to template draft.
     """
     result = await sequence_manager.get_enrollment(
         user_id=current_user.user_id,
@@ -876,6 +880,27 @@ async def get_draft(
     if not result:
         raise ValidationException("Enrollment not found")
 
+    # Check for personalized draft from Studio (stored in email_messages table)
+    personalized_draft = await message_manager.get_draft_for_contact(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        contact_id=result["contact"]["id"],
+    )
+
+    if personalized_draft:
+        # Use personalized draft from Studio
+        return {
+            "draft": {
+                "subject": personalized_draft.get("subject") or "",
+                "body": personalized_draft.get("body_text") or "",
+                "generated_at": personalized_draft.get("updated_at"),
+                "is_personalized": True,
+            },
+            "contact": result["contact"],
+            "step_info": result["step_info"],
+        }
+
+    # Fall back to template-based draft from enrollment
     if not result["draft_subject"]:
         raise ValidationException("No draft available for this enrollment")
 
@@ -884,6 +909,7 @@ async def get_draft(
             "subject": result["draft_subject"],
             "body": result["draft_body"],
             "generated_at": result["draft_generated_at"],
+            "is_personalized": False,
         },
         "contact": result["contact"],
         "step_info": result["step_info"],
@@ -989,3 +1015,20 @@ async def get_notifications(
     return await sequence_notifications_manager.get_notification_counts(
         current_user.user_id
     )
+
+
+@handle_exceptions()
+@outreach_router.get("/notifications/by-company")
+async def get_notifications_by_company(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Get notification counts grouped by company.
+
+    Returns a dict mapping company_id to notification counts.
+    Used for displaying badges on company cards.
+    """
+    counts = await sequence_notifications_manager.get_notification_counts_by_company(
+        current_user.user_id
+    )
+    return {"status": "success", "data": counts}

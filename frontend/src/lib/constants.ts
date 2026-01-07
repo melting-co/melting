@@ -82,6 +82,53 @@ export const API_ENDPOINTS = {
   },
   PIPELINE: {
     STATS: '/api/pipeline/stats',
+    // Company-scoped job pipeline
+    GET_JOBS: (companyId: string) => `/api/pipeline/companies/${companyId}/jobs`,
+    ADD_JOBS: (companyId: string) => `/api/pipeline/companies/${companyId}/jobs`,
+    UPDATE_JOB: (companyId: string, jobId: string) =>
+      `/api/pipeline/companies/${companyId}/jobs/${jobId}`,
+    REMOVE_JOB: (companyId: string, jobId: string) =>
+      `/api/pipeline/companies/${companyId}/jobs/${jobId}`,
+    ADD_ACTIVITY: (companyId: string, jobId: string) =>
+      `/api/pipeline/companies/${companyId}/jobs/${jobId}/activities`,
+    GET_TIMELINE: (companyId: string, jobId: string) =>
+      `/api/pipeline/companies/${companyId}/jobs/${jobId}/timeline`,
+    SCHEDULE_INTERVIEW: (companyId: string, jobId: string) =>
+      `/api/pipeline/companies/${companyId}/jobs/${jobId}/interview`,
+  },
+  SEQUENCE: {
+    // Sequence CRUD
+    GET: (companyId: string) => `/api/outreach/companies/${companyId}/sequence`,
+    CREATE: (companyId: string) => `/api/outreach/companies/${companyId}/sequence`,
+    UPDATE: (companyId: string) => `/api/outreach/companies/${companyId}/sequence`,
+    DELETE: (companyId: string) => `/api/outreach/companies/${companyId}/sequence`,
+    ACTIVATE: (companyId: string) => `/api/outreach/companies/${companyId}/sequence/activate`,
+    PAUSE: (companyId: string) => `/api/outreach/companies/${companyId}/sequence/pause`,
+    // Enrollments
+    ENROLL: (companyId: string) => `/api/outreach/companies/${companyId}/sequence/enroll`,
+    GET_ENROLLMENT: (companyId: string, enrollmentId: string) =>
+      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}`,
+    UNENROLL: (companyId: string, enrollmentId: string) =>
+      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}`,
+    PAUSE_ENROLLMENT: (companyId: string, enrollmentId: string) =>
+      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/pause`,
+    RESUME_ENROLLMENT: (companyId: string, enrollmentId: string) =>
+      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/resume`,
+    // Draft management
+    GET_DRAFT: (companyId: string, enrollmentId: string) =>
+      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/draft`,
+    UPDATE_DRAFT: (companyId: string, enrollmentId: string) =>
+      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/draft`,
+    SEND_DRAFT: (companyId: string, enrollmentId: string) =>
+      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/send`,
+    SKIP_STEP: (companyId: string, enrollmentId: string) =>
+      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/skip`,
+    REGENERATE_DRAFT: (companyId: string, enrollmentId: string) =>
+      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/regenerate`,
+    // Templates
+    TEMPLATES: '/api/outreach/sequence-templates',
+    // Notifications
+    NOTIFICATIONS_BY_COMPANY: '/api/outreach/notifications/by-company',
   },
   GMAIL: {
     AUTHORIZE: '/api/gmail/authorize',
@@ -131,5 +178,14 @@ export const API_ENDPOINTS = {
     RESULTS: (companyId: string) => `/api/hunt/${companyId}/results`,
     CHAT: (companyId: string) => `/api/hunt/${companyId}/chat`,
     CHAT_EVENTS: (companyId: string) => `/api/hunt/${companyId}/chat/events`,
+  },
+  STUDIO: {
+    CREATE_SESSION: '/api/studio/sessions',
+    GET_SESSION: (sessionId: string) => `/api/studio/sessions/${sessionId}`,
+    DELETE_SESSION: (sessionId: string) => `/api/studio/sessions/${sessionId}`,
+    GENERATE_DRAFT: (sessionId: string) => `/api/studio/sessions/${sessionId}/generate`,
+    CHAT: (sessionId: string) => `/api/studio/sessions/${sessionId}/chat`,
+    SAVE_DRAFT: (sessionId: string) => `/api/studio/sessions/${sessionId}/draft`,
+    SEND_EMAIL: (sessionId: string) => `/api/studio/sessions/${sessionId}/send`,
   },
 } as const;

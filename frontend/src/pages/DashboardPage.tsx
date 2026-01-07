@@ -10,6 +10,7 @@ import { useTrackedCompanies } from '@/hooks/useTrackedCompanies';
 import { useSelectCompany } from '@/hooks/useSelectCompany';
 import { useDashboardStats } from '@/hooks/useDashboardStats';
 import { useOutreachReports } from '@/hooks/useOutreachReports';
+import { useNotificationsByCompany } from '@/hooks/useNotifications';
 import type { Company } from '@/types/company';
 
 interface DashboardPageProps {
@@ -41,6 +42,7 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab, isAdmin =
 
   const { stats, isLoading: statsLoading } = useDashboardStats();
   const { data: outreachData, isLoading: outreachLoading } = useOutreachReports();
+  const { countsByCompany } = useNotificationsByCompany();
 
   // Handle selecting a company from search results
   const handleSelectCompany = async (company: Company) => {
@@ -101,6 +103,7 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab, isAdmin =
             isLoading={isLoading}
             onUntrackCompany={untrackCompany}
             onCompanyClick={onCompanyClick}
+            notificationCounts={countsByCompany}
           />
         </section>
 

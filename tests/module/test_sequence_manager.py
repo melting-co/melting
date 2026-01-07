@@ -180,7 +180,9 @@ class TestSequenceManagerActivate:
 
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao:
+        ) as mock_sequences_dao, patch(
+            "melting.core.outreach.sequence_executor.sequence_executor"
+        ) as mock_executor:
             mock_sequences_dao.get_sequence_for_company = AsyncMock(
                 return_value=mock_sequence
             )
@@ -193,13 +195,14 @@ class TestSequenceManagerActivate:
             mock_sequences_dao.update_sequence_status = AsyncMock(
                 return_value=create_mock_sequence(status=SequenceStatus.ACTIVE)
             )
+            mock_executor.generate_draft_for_enrollment = AsyncMock(return_value=None)
 
             result = await manager.activate_sequence(
                 user_id="user-123",
                 company_id="company-123",
             )
 
-            assert result.status == SequenceStatus.ACTIVE
+            assert result["sequence"].status == SequenceStatus.ACTIVE
             mock_sequences_dao.update_sequence_status.assert_called_once()
 
     @pytest.mark.asyncio

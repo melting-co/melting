@@ -31,21 +31,41 @@ export interface Contact {
   followup_count?: number;
 }
 
+interface StudioContext {
+  contact?: {
+    first_name: string;
+    last_name: string;
+    email: string;
+    title?: string;
+  };
+  company?: {
+    name: string;
+    domain?: string;
+  };
+}
+
 interface ContactsListProps {
   contacts: Contact[];
   companyId: string;
   companyName?: string;
+  companyDomain?: string;
   isLoading: boolean;
   onFindContacts: () => void;
   onContactEnriched?: (contact: Contact) => void;
   onRefetch?: () => void;
   highlightContactId?: string | null;
   lastContactsSearchAt?: string;
+  onOpenStudio?: (params: {
+    contactId: string;
+    companyId: string;
+    jobId?: string;
+    context?: StudioContext;
+  }) => void;
 }
 
 type ViewTab = 'all' | 'my';
 
-export function ContactsList({ contacts, companyId, companyName, isLoading, onFindContacts, onContactEnriched, onRefetch, highlightContactId, lastContactsSearchAt }: ContactsListProps) {
+export function ContactsList({ contacts, companyId, companyName, companyDomain, isLoading, onFindContacts, onContactEnriched, onRefetch, highlightContactId, lastContactsSearchAt, onOpenStudio }: ContactsListProps) {
   const [activeTab, setActiveTab] = useState<ViewTab>('all');
   const [sendEmailContact, setSendEmailContact] = useState<Contact | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -273,6 +293,25 @@ export function ContactsList({ contacts, companyId, companyName, isLoading, onFi
               onUntrack={() => handleUntrack(contact.id)}
               onEnriched={onContactEnriched}
               onSendEmail={(c) => setSendEmailContact(c)}
+              onCompose={onOpenStudio ? (c) => {
+                const nameParts = c.name.split(' ');
+                onOpenStudio({
+                  contactId: c.id,
+                  companyId: companyId,
+                  context: {
+                    contact: {
+                      first_name: c.first_name ?? nameParts[0] ?? '',
+                      last_name: c.last_name ?? nameParts.slice(1).join(' '),
+                      email: c.email ?? '',
+                      title: c.title,
+                    },
+                    company: companyName ? {
+                      name: companyName,
+                      domain: companyDomain,
+                    } : undefined,
+                  },
+                });
+              } : undefined}
               isHighlighted={highlightedId === contact.id}
             />
           ))}
@@ -302,11 +341,12 @@ interface ContactCardProps {
   onUntrack: () => Promise<void>;
   onEnriched?: (contact: Contact) => void;
   onSendEmail?: (contact: Contact) => void;
+  onCompose?: (contact: Contact) => void;
   isHighlighted?: boolean;
 }
 
 const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function ContactCard(
-  { contact, trackingStatus, onTrack, onUpdateStatus, onUntrack, onEnriched, onSendEmail, isHighlighted },
+  { contact, trackingStatus, onTrack, onUpdateStatus, onUntrack, onEnriched, onSendEmail, onCompose, isHighlighted },
   ref
 ) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -451,6 +491,21 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
                     Enrich
                   </>
                 )}
+              </Button>
+            )}
+            {localContact.email && onCompose && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs hover:text-accent"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCompose(localContact);
+                }}
+                title="Compose personalized email with AI"
+              >
+                <Sparkles className="h-3.5 w-3.5 mr-1" />
+                Compose
               </Button>
             )}
             {localContact.email && onSendEmail && (

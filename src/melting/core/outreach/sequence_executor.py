@@ -136,9 +136,11 @@ class SequenceExecutor:
         # contacts_dao.get_by_id returns Dict[str, Any]
         # companies_dao.get_by_id returns Company object
         # users_dao.get_by_id returns User object
+        # users_dao.get_user_context returns {"details": {...}, ...} with profile data
         contact = await contacts_dao.get_by_id(enrollment.contact_id)
         company = await companies_dao.get_by_id(sequence.company_id)
         user = await users_dao.get_by_id(sequence.user_id)
+        user_context = await users_dao.get_user_context(sequence.user_id)
 
         if not contact or not company or not user:
             app_logger.warning(
@@ -146,6 +148,10 @@ class SequenceExecutor:
                 f"contact={bool(contact)}, company={bool(company)}, user={bool(user)}"
             )
             return None
+
+        # Extract user profile from details JSONB
+        details = user_context["details"]
+        user_profile = details["profile"]
 
         # Generate draft
         if step.use_personalization:
@@ -155,6 +161,7 @@ class SequenceExecutor:
                 contact=contact,
                 company=company,
                 user=user,
+                user_profile=user_profile,
             )
         else:
             draft = await self._generate_template_draft(
@@ -163,6 +170,7 @@ class SequenceExecutor:
                 contact=contact,
                 company=company,
                 user=user,
+                user_profile=user_profile,
             )
 
         # Save draft to enrollment using specific DAO method
@@ -190,6 +198,7 @@ class SequenceExecutor:
         contact: Dict[str, Any],
         company: Any,  # Company object
         user: Any,  # User object
+        user_profile: Dict[str, Any],  # Profile from details JSONB
     ) -> Dict[str, Any]:
         """
         Generate a personalized draft.
@@ -202,7 +211,12 @@ class SequenceExecutor:
             contact=contact,
             company=company,
             user=user,
+            user_profile=user_profile,
         )
+
+        # Get user's first name from full_name in profile
+        full_name = user_profile["full_name"]
+        user_first_name = full_name.split()[0] if full_name else user.username
 
         # Generate subject
         if step.step_number == 1:
@@ -216,7 +230,7 @@ class SequenceExecutor:
             body = self._generate_initial_email_body(
                 contact_first_name=contact["first_name"],
                 company_name=company.name,
-                user_first_name=user.first_name,
+                user_first_name=user_first_name,
             )
         else:
             # Use template for follow-ups
@@ -225,7 +239,7 @@ class SequenceExecutor:
             else:
                 body = self._generate_followup_body(
                     contact_first_name=contact["first_name"],
-                    user_first_name=user.first_name,
+                    user_first_name=user_first_name,
                     step_number=step.step_number,
                 )
 
@@ -243,6 +257,7 @@ class SequenceExecutor:
         contact: Dict[str, Any],
         company: Any,  # Company object
         user: Any,  # User object
+        user_profile: Dict[str, Any],  # Profile from details JSONB
     ) -> Dict[str, Any]:
         """Generate a draft using templates."""
         variables = self._build_template_variables(
@@ -250,7 +265,12 @@ class SequenceExecutor:
             contact=contact,
             company=company,
             user=user,
+            user_profile=user_profile,
         )
+
+        # Get user's first name from full_name in profile
+        full_name = user_profile["full_name"]
+        user_first_name = full_name.split()[0] if full_name else user.username
 
         # Render subject
         if step.subject_template:
@@ -266,7 +286,7 @@ class SequenceExecutor:
             body = self._generate_initial_email_body(
                 contact_first_name=contact["first_name"],
                 company_name=company.name,
-                user_first_name=user.first_name,
+                user_first_name=user_first_name,
             )
 
         return {
@@ -282,6 +302,7 @@ class SequenceExecutor:
         contact: Dict[str, Any],
         company: Any,  # Company object
         user: Any,  # User object
+        user_profile: Dict[str, Any],  # Profile from details JSONB
     ) -> Dict[str, Any]:
         """Build variables for template rendering."""
         # Contact is a dict, company and user are objects
@@ -292,6 +313,12 @@ class SequenceExecutor:
         contact_title = contact["title"]
         contact_email = contact["email"]
 
+        # User name from profile.full_name
+        full_name = user_profile["full_name"]
+        name_parts = full_name.split() if full_name else []
+        user_first_name = name_parts[0] if name_parts else user.username
+        user_last_name = " ".join(name_parts[1:]) if len(name_parts) > 1 else ""
+
         original_subject = enrollment.original_subject if enrollment.original_subject else f"Interested in {company.name}"
 
         return {
@@ -301,15 +328,15 @@ class SequenceExecutor:
             "contact_title": contact_title if contact_title else "",
             "contact_email": contact_email if contact_email else "",
             "company_name": company.name,
-            "user_first_name": user.first_name,
-            "user_last_name": user.last_name,
+            "user_first_name": user_first_name,
+            "user_last_name": user_last_name,
             "original_subject": original_subject,
             # Dot notation (used in existing templates)
             "contact.first_name": contact_first,
             "contact.last_name": contact_last,
             "contact.title": contact_title if contact_title else "",
             "company.name": company.name,
-            "user.name": f"{user.first_name} {user.last_name}".strip(),
+            "user.name": full_name if full_name else user.username,
         }
 
     def _generate_initial_email_body(

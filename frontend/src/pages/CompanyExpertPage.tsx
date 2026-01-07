@@ -14,22 +14,38 @@ import { useToast } from '@/contexts/ToastContext';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { MeltingStatus } from '@/components/shared/MeltingSpinner';
 
+interface StudioContext {
+  contact?: {
+    first_name: string;
+    last_name: string;
+    email: string;
+    title?: string;
+  };
+  company?: {
+    name: string;
+    domain?: string;
+  };
+}
+
 interface CompanyExpertPageProps {
   companyId: string;
   highlightContactId?: string | null;
+  initialTab?: 'discover' | 'pipeline' | 'research' | null;
   onBack: () => void;
+  onOpenStudio?: (params: {
+    contactId: string;
+    companyId: string;
+    jobId?: string;
+    context?: StudioContext;
+  }) => void;
 }
 
-export function CompanyExpertPage({ companyId, highlightContactId, onBack }: CompanyExpertPageProps) {
+export function CompanyExpertPage({ companyId, highlightContactId, initialTab, onBack, onOpenStudio }: CompanyExpertPageProps) {
   const {
     company,
     jobs,
     contacts,
-    messagesCount,
     isLoading,
-    isLoadingJobs,
-    isLoadingContacts,
-    isLoadingMessages,
     error,
     refetch,
   } = useCompanyDetails(companyId);
@@ -44,7 +60,8 @@ export function CompanyExpertPage({ companyId, highlightContactId, onBack }: Com
   const [jobsStatus, setJobsStatus] = useState<MeltingStatus>('idle');
   const [contactsStatus, setContactsStatus] = useState<MeltingStatus>('idle');
   // Track active tab for conditional chat rendering
-  const [activeTab, setActiveTab] = useState('overview');
+  // Format: "discover:hunt", "discover:jobs", "discover:contacts", "pipeline", "research"
+  const [activeTab, setActiveTab] = useState('discover:hunt');
 
   // Subscribe to SSE for job scrape events
   const subscribeToJobEvents = () => {
@@ -257,33 +274,31 @@ export function CompanyExpertPage({ companyId, highlightContactId, onBack }: Com
               companyId={companyId}
               jobs={jobs}
               contacts={contacts}
-              messagesCount={messagesCount}
-              isLoadingJobs={isLoadingJobs}
-              isLoadingContacts={isLoadingContacts}
-              isLoadingMessages={isLoadingMessages}
               onFindJobs={handleFindJobs}
               onFindContacts={handleFindContacts}
               onRefetch={refetch}
               highlightContactId={highlightContactId}
+              initialTab={initialTab}
               onActiveTabChange={setActiveTab}
               huntState={huntState}
+              onOpenStudio={onOpenStudio}
             />
           }
           rightPanel={
-            activeTab === 'hunt' ? (
+            activeTab === 'discover:hunt' ? (
               <HuntChat
                 companyName={company.name}
                 huntState={huntState}
                 onDataChanged={handleDataChanged}
               />
-            ) : (
+            ) : activeTab === 'research' ? (
               <AgentChat
                 companyId={companyId}
                 companyName={company.name}
                 onError={handleAgentError}
                 onDataChanged={handleDataChanged}
               />
-            )
+            ) : null
           }
           className="h-[calc(100vh-65px-32px)]"
         />

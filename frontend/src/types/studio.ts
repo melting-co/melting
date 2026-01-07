@@ -1,0 +1,61 @@
+// =============================================================================
+// Studio Session Types
+// =============================================================================
+
+export interface StudioSession {
+  id: string;
+  user_id: string;
+  contact_id: string;
+  company_id: string;
+  job_id?: string;
+  sequence_enrollment_id?: string;
+  draft?: StudioDraft;
+  hooks_used: string[];
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudioDraft {
+  subject: string;
+  body: string;
+}
+
+export interface StudioDraftResponse {
+  draft: StudioDraft;
+  hooks_used: string[];
+  explanation: string;
+}
+
+export interface StudioSendResponse {
+  status: 'sent';
+  to: string;
+}
+
+// =============================================================================
+// Studio Context (Contact/Company info for display)
+// =============================================================================
+
+export interface StudioContactInfo {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  title?: string;
+}
+
+export interface StudioCompanyInfo {
+  id: string;
+  name: string;
+  domain?: string;
+}
+
+// =============================================================================
+// Chat History
+// =============================================================================
+
+export interface StudioChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: string;
+}

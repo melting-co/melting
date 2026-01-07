@@ -1,17 +1,20 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Sparkles, Loader2, Clock } from 'lucide-react';
+import { Sparkles, Loader2, Clock, Plus, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HuntJobCard } from './HuntJobCard';
 import { HuntContactCard } from './HuntContactCard';
 import { HuntProgress } from './HuntProgress';
 import { HuntDetailModal } from './HuntDetailModal';
+import { SequenceSetupWizard, type SequenceConfig } from '@/components/pursuit/SequenceSetupWizard';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
-import { useJobTracking } from '@/hooks/useJobTracking';
-import { useContactTracking } from '@/hooks/useContactTracking';
+import { useJobPipeline } from '@/hooks/useJobPipeline';
+import { useSequence } from '@/hooks/useSequence';
+import { useToast } from '@/contexts/ToastContext';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { Job } from '@/types/company';
 import type { JobMatch, ContactMatch } from '@/types/hunt';
 import type { UseHuntReturn } from '@/hooks/useHunt';
+import type { JobStatus } from '@/types/pursuit';
 
 interface Contact {
   id: string;
@@ -39,20 +42,32 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
   const [modalState, setModalState] = useState<ModalState>(null);
   const [enrichingJobs, setEnrichingJobs] = useState<Set<string>>(new Set());
   const [enrichingContacts, setEnrichingContacts] = useState<Set<string>>(new Set());
+  const [addingJobsToPipeline, setAddingJobsToPipeline] = useState<Set<string>>(new Set());
+  const [enrollingContacts, setEnrollingContacts] = useState<Set<string>>(new Set());
+  const [isAddingAllJobs, setIsAddingAllJobs] = useState(false);
+  const [isEnrollingAllContacts, setIsEnrollingAllContacts] = useState(false);
+  const [showSequenceWizard, setShowSequenceWizard] = useState(false);
+  const [pendingEnrollContactIds, setPendingEnrollContactIds] = useState<string[]>([]);
 
   const authenticatedFetch = useAuthenticatedFetch();
+  const { toast } = useToast();
+
+  // Pipeline hook for job tracking
   const {
-    trackJob,
-    untrackJob,
-    updateJobStatus,
-    getJobStatus
-  } = useJobTracking(companyId);
+    jobs: pipelineJobs,
+    addJobs: addJobsToPipeline,
+    updateJobStatus: updatePipelineJobStatus,
+    refetch: refetchPipeline,
+  } = useJobPipeline(companyId);
+
+  // Sequence hook for contact enrollment
   const {
-    trackContact,
-    untrackContact,
-    updateContactStatus,
-    getContactStatus
-  } = useContactTracking(companyId);
+    sequence,
+    enrollments,
+    createSequence,
+    enrollContacts: enrollContactsInSequence,
+    refetch: refetchSequence,
+  } = useSequence(companyId);
 
   // Use hunt state from parent (shared with HuntChat)
   const {
@@ -251,6 +266,163 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
     }
   }, [authenticatedFetch]);
 
+  // Helper: Check if a job is in the pipeline
+  const isJobInPipeline = useCallback((jobId: string): boolean => {
+    return pipelineJobs.some(pj => pj.job_id === jobId || pj.id === jobId);
+  }, [pipelineJobs]);
+
+  // Helper: Get job's pipeline status
+  const getJobPipelineStatus = useCallback((jobId: string): JobStatus | undefined => {
+    const pipelineJob = pipelineJobs.find(pj => pj.job_id === jobId || pj.id === jobId);
+    return pipelineJob?.status;
+  }, [pipelineJobs]);
+
+  // Helper: Get enrollment for a contact
+  const getContactEnrollment = useCallback((contactId: string) => {
+    return enrollments.find(e => e.contact_id === contactId);
+  }, [enrollments]);
+
+  // Handler: Add single job to pipeline
+  const handleAddJobToPipeline = useCallback(async (jobId: string) => {
+    setAddingJobsToPipeline(prev => new Set(prev).add(jobId));
+    try {
+      await addJobsToPipeline([jobId], 'hunt');
+      await refetchPipeline();
+      toast({ title: 'Job added to pipeline', variant: 'success' });
+    } catch (err) {
+      console.warn('Failed to add job to pipeline:', err);
+      toast({ title: 'Failed to add job to pipeline', variant: 'error' });
+    } finally {
+      setAddingJobsToPipeline(prev => {
+        const updated = new Set(prev);
+        updated.delete(jobId);
+        return updated;
+      });
+    }
+  }, [addJobsToPipeline, refetchPipeline, toast]);
+
+  // Handler: Update job status in pipeline
+  const handleUpdateJobStatus = useCallback(async (jobId: string, status: JobStatus) => {
+    try {
+      await updatePipelineJobStatus(jobId, status);
+      toast({ title: `Status updated to ${status}`, variant: 'success' });
+    } catch (err) {
+      console.warn('Failed to update job status:', err);
+      toast({ title: 'Failed to update status', variant: 'error' });
+    }
+  }, [updatePipelineJobStatus, toast]);
+
+  // Handler: Add all jobs to pipeline
+  const handleAddAllJobsToPipeline = useCallback(async () => {
+    const jobsNotInPipeline = jobMatches.filter(m => !isJobInPipeline(m.job_id));
+    if (jobsNotInPipeline.length === 0) return;
+
+    setIsAddingAllJobs(true);
+    try {
+      const jobIds = jobsNotInPipeline.map(m => m.job_id);
+      await addJobsToPipeline(jobIds, 'hunt');
+      await refetchPipeline();
+      toast({
+        title: `${jobIds.length} job${jobIds.length === 1 ? '' : 's'} added to pipeline`,
+        variant: 'success',
+      });
+    } catch (err) {
+      console.warn('Failed to add all jobs to pipeline:', err);
+      toast({ title: 'Failed to add jobs to pipeline', variant: 'error' });
+    } finally {
+      setIsAddingAllJobs(false);
+    }
+  }, [jobMatches, isJobInPipeline, addJobsToPipeline, refetchPipeline, toast]);
+
+  // Handler: Enroll single contact (or trigger wizard if no sequence)
+  const handleEnrollContact = useCallback(async (contactId: string) => {
+    if (!sequence) {
+      // No sequence exists - trigger wizard and remember the contact to enroll
+      setPendingEnrollContactIds([contactId]);
+      setShowSequenceWizard(true);
+      return;
+    }
+
+    setEnrollingContacts(prev => new Set(prev).add(contactId));
+    try {
+      await enrollContactsInSequence([contactId]);
+      await refetchSequence();
+      toast({ title: 'Contact enrolled in sequence', variant: 'success' });
+    } catch (err) {
+      console.warn('Failed to enroll contact:', err);
+      toast({ title: 'Failed to enroll contact', variant: 'error' });
+    } finally {
+      setEnrollingContacts(prev => {
+        const updated = new Set(prev);
+        updated.delete(contactId);
+        return updated;
+      });
+    }
+  }, [sequence, enrollContactsInSequence, refetchSequence, toast]);
+
+  // Handler: Enroll all contacts (or trigger wizard if no sequence)
+  const handleEnrollAllContacts = useCallback(async () => {
+    const contactsNotEnrolled = contactMatches.filter(m => !getContactEnrollment(m.contact_id));
+    if (contactsNotEnrolled.length === 0) return;
+
+    const contactIds = contactsNotEnrolled.map(m => m.contact_id);
+
+    if (!sequence) {
+      // No sequence exists - trigger wizard and remember contacts to enroll
+      setPendingEnrollContactIds(contactIds);
+      setShowSequenceWizard(true);
+      return;
+    }
+
+    setIsEnrollingAllContacts(true);
+    try {
+      await enrollContactsInSequence(contactIds);
+      await refetchSequence();
+      toast({
+        title: `${contactIds.length} contact${contactIds.length === 1 ? '' : 's'} enrolled in sequence`,
+        variant: 'success',
+      });
+    } catch (err) {
+      console.warn('Failed to enroll all contacts:', err);
+      toast({ title: 'Failed to enroll contacts', variant: 'error' });
+    } finally {
+      setIsEnrollingAllContacts(false);
+    }
+  }, [contactMatches, getContactEnrollment, sequence, enrollContactsInSequence, refetchSequence, toast]);
+
+  // Handler: Create sequence via wizard, then enroll pending contacts
+  const handleCreateSequence = useCallback(async (config: SequenceConfig) => {
+    await createSequence(config.templateType, config.personalizationLevel, config.name);
+    await refetchSequence();
+
+    // Now enroll the pending contacts
+    if (pendingEnrollContactIds.length > 0) {
+      try {
+        await enrollContactsInSequence(pendingEnrollContactIds);
+        await refetchSequence();
+        toast({
+          title: `Sequence created and ${pendingEnrollContactIds.length} contact${pendingEnrollContactIds.length === 1 ? '' : 's'} enrolled`,
+          variant: 'success',
+        });
+      } catch (err) {
+        console.warn('Failed to enroll contacts after sequence creation:', err);
+        toast({ title: 'Sequence created, but failed to enroll contacts', variant: 'error' });
+      }
+    } else {
+      toast({ title: 'Sequence created', variant: 'success' });
+    }
+
+    setPendingEnrollContactIds([]);
+  }, [createSequence, refetchSequence, pendingEnrollContactIds, enrollContactsInSequence, toast]);
+
+  // Computed: Count jobs not in pipeline
+  const jobsNotInPipelineCount = jobMatches.filter(m => !isJobInPipeline(m.job_id)).length;
+  const allJobsInPipeline = jobsNotInPipelineCount === 0 && jobMatches.length > 0;
+
+  // Computed: Count contacts not enrolled
+  const contactsNotEnrolledCount = contactMatches.filter(m => !getContactEnrollment(m.contact_id)).length;
+  const allContactsEnrolled = contactsNotEnrolledCount === 0 && contactMatches.length > 0;
+
   // Job click handler - open modal
   const handleJobClick = (jobId: string) => {
     const match = jobMatches.find(m => m.job_id === jobId);
@@ -337,9 +509,34 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Matched Jobs */}
           <div>
-            <h4 className="text-sm font-medium text-secondary mb-3">
-              Matched Jobs ({jobMatches.length})
-            </h4>
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-sm font-medium text-secondary">
+                Matched Jobs ({jobMatches.length})
+              </h4>
+              {jobMatches.length > 0 && (
+                allJobsInPipeline ? (
+                  <Button size="sm" variant="secondary" disabled className="gap-1 h-7 text-xs">
+                    <Check className="h-3 w-3" />
+                    All in Pipeline
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleAddAllJobsToPipeline}
+                    disabled={isAddingAllJobs}
+                    className="gap-1 h-7 text-xs"
+                  >
+                    {isAddingAllJobs ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Plus className="h-3 w-3" />
+                    )}
+                    Add All to Pipeline
+                  </Button>
+                )
+              )}
+            </div>
             {jobMatches.length > 0 ? (
               <div className="space-y-2">
                 {jobMatches.map((match) => (
@@ -347,11 +544,12 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
                     key={match.job_id}
                     match={match}
                     job={jobs.get(match.job_id)}
-                    currentStatus={getJobStatus(match.job_id)}
+                    isInPipeline={isJobInPipeline(match.job_id)}
+                    pipelineStatus={getJobPipelineStatus(match.job_id)}
                     isEnriching={enrichingJobs.has(match.job_id)}
-                    onTrack={(id, s) => trackJob(id, s)}
-                    onUpdateStatus={(id, s) => updateJobStatus(id, s)}
-                    onUntrack={(id) => untrackJob(id)}
+                    isAddingToPipeline={addingJobsToPipeline.has(match.job_id)}
+                    onAddToPipeline={handleAddJobToPipeline}
+                    onUpdateStatus={handleUpdateJobStatus}
                     onEnrich={handleEnrichJob}
                     onClick={handleJobClick}
                   />
@@ -364,9 +562,34 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
 
           {/* Recommended Contacts */}
           <div>
-            <h4 className="text-sm font-medium text-secondary mb-3">
-              Recommended Contacts ({contactMatches.length})
-            </h4>
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-sm font-medium text-secondary">
+                Recommended Contacts ({contactMatches.length})
+              </h4>
+              {contactMatches.length > 0 && (
+                allContactsEnrolled ? (
+                  <Button size="sm" variant="secondary" disabled className="gap-1 h-7 text-xs">
+                    <Check className="h-3 w-3" />
+                    All Enrolled
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleEnrollAllContacts}
+                    disabled={isEnrollingAllContacts}
+                    className="gap-1 h-7 text-xs"
+                  >
+                    {isEnrollingAllContacts ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Plus className="h-3 w-3" />
+                    )}
+                    Enroll All in Sequence
+                  </Button>
+                )
+              )}
+            </div>
             {contactMatches.length > 0 ? (
               <div className="space-y-2">
                 {contactMatches.map((match) => (
@@ -374,11 +597,11 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
                     key={match.contact_id}
                     match={match}
                     contact={contacts.get(match.contact_id)}
-                    currentStatus={getContactStatus(match.contact_id)}
+                    sequenceExists={!!sequence}
+                    enrollment={getContactEnrollment(match.contact_id)}
                     isEnriching={enrichingContacts.has(match.contact_id)}
-                    onTrack={(id, s) => trackContact(id, s)}
-                    onUpdateStatus={(id, s) => updateContactStatus(id, s)}
-                    onUntrack={(id) => untrackContact(id)}
+                    isEnrolling={enrollingContacts.has(match.contact_id)}
+                    onEnrollInSequence={handleEnrollContact}
                     onEnrich={handleEnrichContact}
                     onClick={handleContactClick}
                   />
@@ -397,10 +620,6 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
           type="job"
           matchReason={modalState.match.reason}
           job={modalState.job}
-          jobStatus={getJobStatus(modalState.match.job_id)}
-          onTrackJob={(s) => trackJob(modalState.match.job_id, s)}
-          onUpdateJobStatus={(s) => updateJobStatus(modalState.match.job_id, s)}
-          onUntrackJob={() => untrackJob(modalState.match.job_id)}
           onClose={closeModal}
         />
       )}
@@ -409,13 +628,19 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
           type="contact"
           matchReason={modalState.match.reason}
           contact={modalState.contact}
-          contactStatus={getContactStatus(modalState.match.contact_id)}
-          onTrackContact={(s) => trackContact(modalState.match.contact_id, s)}
-          onUpdateContactStatus={(s) => updateContactStatus(modalState.match.contact_id, s)}
-          onUntrackContact={() => untrackContact(modalState.match.contact_id)}
           onClose={closeModal}
         />
       )}
+
+      {/* Sequence Setup Wizard */}
+      <SequenceSetupWizard
+        open={showSequenceWizard}
+        onClose={() => {
+          setShowSequenceWizard(false);
+          setPendingEnrollContactIds([]);
+        }}
+        onComplete={handleCreateSequence}
+      />
     </div>
   );
 }

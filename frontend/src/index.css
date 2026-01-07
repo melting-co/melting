@@ -46,11 +46,20 @@ body {
   outline-offset: 2px;
 }
 
-/* Hide scrollbar but allow scrolling */
-.scrollbar-hide {
+/* Hide all scrollbars globally but allow scrolling */
+* {
   -ms-overflow-style: none;  /* IE and Edge */
   scrollbar-width: none;  /* Firefox */
 }
-.scrollbar-hide::-webkit-scrollbar {
+*::-webkit-scrollbar {
   display: none;  /* Chrome, Safari, Opera */
+}
+
+/* Utility class for explicit use */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }

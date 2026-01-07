@@ -1,9 +1,8 @@
-import { User, Loader2, Sparkles, Check } from 'lucide-react';
+import { User, Loader2, Sparkles, Check, Plus } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { TrackButton } from '@/components/shared/TrackButton';
 import type { ContactMatch } from '@/types/hunt';
-import type { ContactStatus } from '@/components/shared/StatusBadge';
+import type { SequenceEnrollment } from '@/types/pursuit';
 
 interface Contact {
   id: string;
@@ -16,11 +15,11 @@ interface Contact {
 interface HuntContactCardProps {
   match: ContactMatch;
   contact?: Contact;
-  currentStatus: ContactStatus | null;
+  sequenceExists: boolean;
+  enrollment?: SequenceEnrollment;
   isEnriching?: boolean;
-  onTrack: (contactId: string, status: ContactStatus) => Promise<void>;
-  onUpdateStatus: (contactId: string, status: ContactStatus) => Promise<void>;
-  onUntrack: (contactId: string) => Promise<void>;
+  isEnrolling?: boolean;
+  onEnrollInSequence: (contactId: string) => Promise<void>;
   onEnrich?: (contactId: string) => Promise<void>;
   onClick?: (contactId: string) => void;
 }
@@ -28,21 +27,35 @@ interface HuntContactCardProps {
 export function HuntContactCard({
   match,
   contact,
-  currentStatus,
+  sequenceExists: _sequenceExists, // Used by parent for logic, not needed in card
+  enrollment,
   isEnriching,
-  onTrack,
-  onUpdateStatus,
-  onUntrack,
+  isEnrolling,
+  onEnrollInSequence,
   onEnrich,
   onClick,
 }: HuntContactCardProps) {
   // Contact is enriched if it has an email (Apollo enrichment reveals email)
   const isEnriched = !!contact?.email;
   const showEnrichButton = contact && !isEnriched && !isEnriching && onEnrich;
+  const isEnrolled = !!enrollment;
 
   const handleEnrichClick = (e: React.MouseEvent) => {
-    e.stopPropagation(); // Prevent card click
+    e.stopPropagation();
     onEnrich?.(match.contact_id);
+  };
+
+  const handleEnrollClick = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    await onEnrollInSequence(match.contact_id);
+  };
+
+  // Get enrollment step info for display
+  const getEnrollmentLabel = () => {
+    if (!enrollment) return '';
+    const currentStep = enrollment.current_step || 1;
+    const totalSteps = enrollment.step_info?.total_steps || 1;
+    return `Enrolled · Step ${currentStep}/${totalSteps}`;
   };
 
   return (
@@ -91,14 +104,36 @@ export function HuntContactCard({
             </div>
           )}
         </div>
-        <TrackButton
-          currentStatus={currentStatus}
-          type="contact"
-          onTrack={(status) => onTrack(match.contact_id, status as ContactStatus)}
-          onUpdateStatus={(status) => onUpdateStatus(match.contact_id, status as ContactStatus)}
-          onUntrack={() => onUntrack(match.contact_id)}
-          className="shrink-0"
-        />
+
+        {/* Sequence enrollment button */}
+        <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+          {!isEnrolled ? (
+            <Button
+              size="sm"
+              variant="default"
+              onClick={handleEnrollClick}
+              disabled={isEnrolling}
+              className="gap-1"
+            >
+              {isEnrolling ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Plus className="h-3 w-3" />
+              )}
+              Enroll in Sequence
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled
+              className="gap-1"
+            >
+              <Check className="h-3 w-3" />
+              {getEnrollmentLabel()}
+            </Button>
+          )}
+        </div>
       </div>
     </Card>
   );

@@ -2,6 +2,7 @@ import { Building2, MapPin, Users, Plus, Check, ArrowRight, Sparkles } from 'luc
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { NotificationBadge } from '@/components/pursuit/NotificationBadge';
 import type { Company, TrackedCompany } from '@/types/company';
 
 interface CompanyCardProps {
@@ -13,6 +14,7 @@ interface CompanyCardProps {
   onClick?: () => void;
   showViewButton?: boolean;
   isSelecting?: boolean;  // Loading state for select
+  notificationCount?: number;  // Pending drafts/replies count
 }
 
 function isTrackedCompany(company: Company | TrackedCompany): company is TrackedCompany {
@@ -28,6 +30,7 @@ export function CompanyCard({
   onClick,
   showViewButton = false,
   isSelecting = false,
+  notificationCount,
 }: CompanyCardProps) {
   const location = [company.city, company.state, company.country]
     .filter(Boolean)
@@ -65,7 +68,7 @@ export function CompanyCard({
         {/* Header */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-elevated flex items-center justify-center">
+            <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-elevated flex items-center justify-center relative">
               {company.logo_url ? (
                 <img
                   src={company.logo_url}
@@ -74,6 +77,12 @@ export function CompanyCard({
                 />
               ) : (
                 <Building2 className="w-5 h-5 text-secondary" />
+              )}
+              {notificationCount && notificationCount > 0 && (
+                <NotificationBadge
+                  count={notificationCount}
+                  className="absolute -top-1.5 -right-1.5"
+                />
               )}
             </div>
             <div className="min-w-0">

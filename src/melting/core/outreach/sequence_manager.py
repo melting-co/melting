@@ -103,6 +103,7 @@ class SequenceManager:
                         "last_name": contact["last_name"] if contact else None,
                         "email": contact["email"] if contact else None,
                         "title": contact["title"] if contact else None,
+                        "linkedin_url": contact["linkedin_url"] if contact else None,
                     }
                     if contact
                     else None,
@@ -209,8 +210,14 @@ class SequenceManager:
         self,
         user_id: str,
         company_id: str,
-    ) -> CompanySequence:
-        """Activate a sequence (start generating drafts)."""
+    ) -> Dict[str, Any]:
+        """Activate a sequence and immediately generate first drafts.
+
+        Returns:
+            Dict with 'sequence' and 'drafts_generated' count
+        """
+        from melting.core.outreach.sequence_executor import sequence_executor
+
         sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
         if not sequence:
             raise ValidationException("Sequence not found")
@@ -221,28 +228,37 @@ class SequenceManager:
         if sequence.enrolled_count == 0:
             raise ValidationException("Cannot activate sequence with no enrollments")
 
-        # Calculate next_step_at for all active enrollments
-        enrollments = await sequences_dao.get_enrollments_for_sequence(sequence.id)
-        now = datetime.utcnow()
-
-        for enrollment in enrollments:
-            if enrollment.status == EnrollmentStatus.ACTIVE:
-                step = sequence.steps[enrollment.current_step - 1]
-                next_step_at = add_business_days(now, step.delay_days)
-                await sequences_dao.advance_enrollment_step(
-                    enrollment_id=enrollment.id,
-                    current_step=enrollment.current_step,
-                    next_step_at=next_step_at,
-                    last_sent_at=enrollment.last_sent_at or now,
-                )
-
+        # Update sequence status first
         updated = await sequences_dao.update_sequence_status(
             sequence.id, SequenceStatus.ACTIVE
         )
 
-        app_logger.info(f"Activated sequence {sequence.id}")
+        # Get all enrollments and immediately generate drafts for step 1
+        enrollments = await sequences_dao.get_enrollments_for_sequence(sequence.id)
+        drafts_generated = 0
+        for enrollment in enrollments:
+            if enrollment.status == EnrollmentStatus.ACTIVE and enrollment.current_step == 1:
+                # Generate draft immediately for step 1 enrollments
+                try:
+                    draft = await sequence_executor.generate_draft_for_enrollment(
+                        enrollment.id
+                    )
+                    if draft:
+                        drafts_generated += 1
+                except Exception as e:
+                    app_logger.warning(
+                        f"Failed to generate draft for enrollment {enrollment.id}: {e}"
+                    )
+                    # Continue with other enrollments even if one fails
 
-        return updated
+        app_logger.info(
+            f"Started sequence {sequence.id}, generated {drafts_generated} drafts"
+        )
+
+        return {
+            "sequence": updated,
+            "drafts_generated": drafts_generated,
+        }
 
     async def pause_sequence(
         self,

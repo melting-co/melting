@@ -8,9 +8,9 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-from melting.api.response_handler import handle_exceptions
 from pydantic import BaseModel
 
+from melting.api.response_handler import handle_exceptions
 from melting.api.routes.auth import get_current_user
 from melting.core.exceptions import ValidationException
 from melting.core.studio.session_manager import session_manager
@@ -58,16 +58,19 @@ async def create_session(
     """
     Create a studio session for composing an email to a contact.
 
+    If an existing draft exists for this contact, it will be loaded into the session.
+
     The session tracks:
     - Target contact, company, and optional job
     - Current draft (subject + body)
     - Conversation history for multi-turn refinement
     """
-    user_id = str(user.id)
+    from melting.core.company import company_manager
+    from melting.core.outreach.message_manager import message_manager
+
+    user_id = user.user_id
 
     # Validate contact and company exist
-    from melting.core.company import company_manager
-
     await company_manager.get(request.company_id)
     await company_manager.get_contact(request.contact_id)
     if request.job_id:
@@ -81,7 +84,21 @@ async def create_session(
         job_id=request.job_id,
     )
 
-    return session.to_dict()
+    # Check for existing draft and load it
+    existing_draft = await message_manager.get_draft_for_contact(
+        user_id=user_id,
+        company_id=request.company_id,
+        contact_id=request.contact_id,
+    )
+    if existing_draft:
+        session.update_draft(
+            subject=existing_draft.get("subject") or "",
+            body=existing_draft.get("body_text") or "",
+        )
+
+    response = session.to_dict()
+    response["has_existing_draft"] = existing_draft is not None
+    return response
 
 
 @router.get("/sessions/{session_id}")
@@ -91,7 +108,7 @@ async def get_session(
     user=Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Returns session state including draft, hooks used, and message count."""
-    session = await session_manager.get_session(session_id, str(user.id))
+    session = await session_manager.get_session(session_id, user.user_id)
     if not session:
         raise ValidationException("Session not found or expired")
 
@@ -105,7 +122,7 @@ async def delete_session(
     user=Depends(get_current_user),
 ) -> Dict[str, str]:
     """Delete a session."""
-    deleted = await session_manager.delete_session(session_id, str(user.id))
+    deleted = await session_manager.delete_session(session_id, user.user_id)
     if not deleted:
         raise ValidationException("Session not found")
     return {"status": "success"}
@@ -130,7 +147,7 @@ async def generate_email(
     """
     from melting.agents.messaging_agent import generate_email as agent_generate
 
-    user_id = str(user.id)
+    user_id = user.user_id
 
     session = await session_manager.get_session(session_id, user_id)
     if not session:
@@ -142,6 +159,13 @@ async def generate_email(
         contact_id=session.contact_id,
         company_id=session.company_id,
         job_id=session.job_id,
+    )
+
+    # Debug: Log what the agent returned
+    from melting.core.infrastructure.logging import app_logger
+    app_logger.info(
+        f"[STUDIO] Agent result - subject: {result.get('subject')}, "
+        f"body_len: {len(result.get('body') or '')}, hooks: {result.get('hooks_used')}"
     )
 
     if result.get("error"):
@@ -179,7 +203,7 @@ async def chat_with_agent(
     """
     from melting.agents.messaging_agent import refine_email
 
-    user_id = str(user.id)
+    user_id = user.user_id
 
     session = await session_manager.get_session(session_id, user_id)
     if not session:
@@ -244,7 +268,7 @@ async def chat_with_agent_stream(
 
     from melting.agents.messaging_agent import run_messaging_agent
 
-    user_id = str(user.id)
+    user_id = user.user_id
 
     session = await session_manager.get_session(session_id, user_id)
     if not session:
@@ -304,15 +328,31 @@ async def save_draft(
     session_id: str,
     request: SaveDraftRequest,
     user=Depends(get_current_user),
-) -> Dict[str, str]:
-    """Manually save/edit the draft."""
-    session = await session_manager.get_session(session_id, str(user.id))
+) -> Dict[str, Any]:
+    """Manually save/edit the draft and persist to database."""
+    from melting.core.outreach.message_manager import message_manager
+
+    session = await session_manager.get_session(session_id, user.user_id)
     if not session:
         raise ValidationException("Session not found")
 
+    # Update in-memory session
     session.update_draft(subject=request.subject, body=request.body)
 
-    return {"status": "success"}
+    # Persist to database (upserts - overwrites existing draft)
+    result = await message_manager.create_draft(
+        user_id=user.user_id,
+        company_id=session.company_id,
+        contact_id=session.contact_id,
+        subject=request.subject,
+        body=request.body,
+    )
+
+    return {
+        "status": "success",
+        "draft_id": result["draft"]["id"],
+        "action": result["action"],
+    }
 
 
 @router.post("/sessions/{session_id}/send")
@@ -324,7 +364,7 @@ async def send_email(
     """Send the composed email via Gmail."""
     from melting.core.outreach.message_manager import message_manager
 
-    user_id = str(user.id)
+    user_id = user.user_id
 
     session = await session_manager.get_session(session_id, user_id)
     if not session:
