@@ -147,27 +147,6 @@
 
 ---
 
-### ContactLifecycleManager (`src/melting/core/outreach/contact_lifecycle_manager.py`)
-
-*Note: Consolidated from contact tracking (from TrackingManager) + contact outreach lifecycle on 2026-01-06*
-
-#### Pass-through Methods
-*None identified*
-
-#### Value-adding Methods
-| Method | Value Added |
-|--------|-------------|
-| `track_contact()` | Validates user_id/contact_id, verifies contact exists, validates status values |
-| `untrack_contact()` | Validates inputs |
-| `update_contact_tracking()` | Validates inputs and status, raises ResourceNotFoundException |
-| `get_tracked_contacts()` | Validates user_id |
-| `record_outreach()` | Updates contact status to waiting_for_response, updates last_activity_date |
-| `mark_responded()` | Updates contact status to needs_reply, resets followup_count |
-| `mark_dead_lead()` | Updates contact status to dead_lead |
-| `check_followup_needed()` | Checks if contact needs follow-up based on business days threshold |
-
----
-
 ### JobLifecycleManager (`src/melting/core/job_lifecycle_manager.py`)
 
 #### Pass-through Methods

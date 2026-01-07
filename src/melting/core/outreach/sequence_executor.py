@@ -424,7 +424,7 @@ Thanks,
             user_id = str(user["id"])
             try:
                 result = await inbox_monitoring.scan_user_inbox(user_id)
-                total_responses += result.get("responses_detected", 0)
+                total_responses += result.get("responses_detected")
                 users_scanned += 1
             except Exception as e:
                 # Log error but continue with other users

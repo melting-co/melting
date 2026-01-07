@@ -949,12 +949,16 @@ class TestSequenceManagerMarkResponded:
                 return_value=mock_enrollment
             )
             mock_sequences_dao.update_enrollment_status = AsyncMock()
+            mock_sequences_dao.increment_responded_count = AsyncMock()
 
             result = await manager.mark_enrollment_responded("enroll-123")
 
             assert result is True
             mock_sequences_dao.update_enrollment_status.assert_called_once_with(
                 "enroll-123", EnrollmentStatus.RESPONDED
+            )
+            mock_sequences_dao.increment_responded_count.assert_called_once_with(
+                mock_enrollment.sequence_id, 1
             )
 
     @pytest.mark.asyncio
@@ -982,6 +986,9 @@ class TestSequenceManagerMarkResponded:
             )
             mock_sequences_dao.increment_pending_draft_count.assert_called_once_with(
                 mock_enrollment.sequence_id, -1
+            )
+            mock_sequences_dao.increment_responded_count.assert_called_once_with(
+                mock_enrollment.sequence_id, 1
             )
 
     @pytest.mark.asyncio

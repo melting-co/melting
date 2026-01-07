@@ -6,9 +6,7 @@ import type {
   Message,
   ToolCall,
   ToolCallStatus,
-  ApprovalRequest,
   TokenEventData,
-  InterruptEventData,
   SSEEvent,
 } from '@/types/agent';
 
@@ -23,11 +21,9 @@ interface UseAgentChatReturn {
   isStreaming: boolean;
   conversationId: string | null;
   currentToolCalls: ToolCall[];
-  approvalRequest: ApprovalRequest | null;
   sendMessage: (prompt: string) => Promise<void>;
   createConversation: (forceNew?: boolean) => Promise<void>;
   loadConversation: (conversationId: string) => Promise<void>;
-  respondToApproval: (approved: boolean, comment?: string) => Promise<void>;
   clearMessages: () => void;
 }
 
@@ -49,7 +45,6 @@ export function useAgentChat({
   const [isStreaming, setIsStreaming] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [currentToolCalls, setCurrentToolCalls] = useState<ToolCall[]>([]);
-  const [approvalRequest, setApprovalRequest] = useState<ApprovalRequest | null>(null);
 
   const currentAssistantContent = useRef('');
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -178,18 +173,6 @@ export function useAgentChat({
         break;
       }
 
-      case 'interrupt': {
-        const interruptData = event.data as InterruptEventData;
-        setApprovalRequest({
-          interrupt_id: interruptData.interrupt_id,
-          tool_name: interruptData.tool_name,
-          tool_args: interruptData.tool_args,
-          message: interruptData.message,
-        });
-        setIsStreaming(false);
-        break;
-      }
-
       case 'final_message': {
         // Backend sends final_message with conversation_id and full content
         const finalData = event.data as { conversation_id?: string; content?: string };
@@ -243,13 +226,6 @@ export function useAgentChat({
         setIsStreaming(false);
         break;
       }
-
-      case 'approval_decision': {
-        // Approval was processed, streaming continues
-        setApprovalRequest(null);
-        setIsStreaming(true);
-        break;
-      }
     }
   }, [onError, onDataChanged]);
 
@@ -260,7 +236,6 @@ export function useAgentChat({
       // Add user message
       setMessages((prev) => [...prev, { role: 'user', content: prompt }]);
       setIsStreaming(true);
-      setApprovalRequest(null);
 
       try {
         abortControllerRef.current = new AbortController();
@@ -301,7 +276,6 @@ export function useAgentChat({
     setMessages([]);
     setIsStreaming(true);
     setConversationId(null);
-    setApprovalRequest(null);
 
     try {
       abortControllerRef.current = new AbortController();
@@ -383,7 +357,6 @@ export function useAgentChat({
       if (isStreaming) return;
 
       setIsStreaming(true);
-      setApprovalRequest(null);
 
       try {
         const response = await authenticatedFetch(
@@ -446,53 +419,11 @@ export function useAgentChat({
     [isStreaming, authenticatedFetch, onError]
   );
 
-  const respondToApproval = useCallback(
-    async (approved: boolean, comment?: string) => {
-      if (!approvalRequest || !conversationId) return;
-
-      setIsStreaming(true);
-
-      try {
-        abortControllerRef.current = new AbortController();
-
-        const request = createSSERequest(API_ENDPOINTS.AGENTS.APPROVAL, {
-          conversation_id: conversationId,
-          interrupt_id: approvalRequest.interrupt_id,
-          approved,
-          user_comment: comment,
-        });
-
-        const response = await fetch(request, {
-          signal: abortControllerRef.current.signal,
-        });
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          throw new Error(errorText || `HTTP ${response.status}`);
-        }
-
-        setApprovalRequest(null);
-        await processSSEStream(response);
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') {
-          return;
-        }
-        const message = error instanceof Error ? error.message : 'Failed to process approval';
-        onError?.(message);
-      } finally {
-        // Always reset streaming state when done
-        setIsStreaming(false);
-      }
-    },
-    [approvalRequest, conversationId, processSSEStream, onError]
-  );
-
   const clearMessages = useCallback(() => {
     abortControllerRef.current?.abort();
     setMessages([]);
     setConversationId(null);
     setCurrentToolCalls([]);
-    setApprovalRequest(null);
     setIsStreaming(false);
     currentAssistantContent.current = '';
   }, []);
@@ -502,11 +433,9 @@ export function useAgentChat({
     isStreaming,
     conversationId,
     currentToolCalls,
-    approvalRequest,
     sendMessage,
     createConversation,
     loadConversation,
-    respondToApproval,
     clearMessages,
   };
 }

@@ -14,7 +14,6 @@ PATCH_DECRYPT_TOKEN = 'melting.core.outreach.inbox_monitoring.decrypt_token'
 # Local imports inside functions - patch at definition
 PATCH_USERS_DAO = 'melting.core.dao.users_dao.users_dao'
 PATCH_MESSAGES_DAO = 'melting.core.dao.messages_dao.messages_dao'
-PATCH_CONTACTS_DAO = 'melting.core.dao.contacts_dao.contacts_dao'
 PATCH_SEQUENCES_DAO = 'melting.core.dao.sequences_dao.sequences_dao'
 PATCH_SEQUENCE_MANAGER = 'melting.core.outreach.sequence_manager.sequence_manager'
 PATCH_ENCRYPT_TOKEN = 'melting.core.utils.encryption.encrypt_token'
@@ -163,7 +162,6 @@ class TestScanUserInbox:
 
         with patch(PATCH_USERS_DAO) as mock_users_dao, \
              patch(PATCH_MESSAGES_DAO) as mock_messages_dao, \
-             patch(PATCH_CONTACTS_DAO) as mock_contacts_dao, \
              patch(PATCH_SEQUENCES_DAO) as mock_sequences_dao, \
              patch(PATCH_SEQUENCE_MANAGER) as mock_sequence_manager, \
              patch(PATCH_GMAIL_CLIENT) as mock_gmail, \
@@ -176,7 +174,6 @@ class TestScanUserInbox:
                 return_value=mock_active_enrollments
             )
             mock_sequence_manager.mark_enrollment_responded = AsyncMock(return_value=True)
-            mock_contacts_dao.set_last_response_at = AsyncMock(return_value=None)
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
                 return_value=mock_sent_messages
             )
@@ -203,9 +200,6 @@ class TestScanUserInbox:
             mock_sequence_manager.mark_enrollment_responded.assert_called_once_with(
                 "enrollment-1"
             )
-
-            # Verify last_response_at was set
-            mock_contacts_dao.set_last_response_at.assert_called_once()
 
             # Verify message was recorded
             mock_messages_dao.create_message.assert_called_once()
@@ -359,7 +353,6 @@ class TestScanUserInbox:
 
         with patch(PATCH_USERS_DAO) as mock_users_dao, \
              patch(PATCH_MESSAGES_DAO) as mock_messages_dao, \
-             patch(PATCH_CONTACTS_DAO) as mock_contacts_dao, \
              patch(PATCH_SEQUENCES_DAO) as mock_sequences_dao, \
              patch(PATCH_SEQUENCE_MANAGER) as mock_sequence_manager, \
              patch(PATCH_GMAIL_CLIENT) as mock_gmail, \
@@ -372,7 +365,6 @@ class TestScanUserInbox:
                 return_value=mock_active_enrollments
             )
             mock_sequence_manager.mark_enrollment_responded = AsyncMock(return_value=True)
-            mock_contacts_dao.set_last_response_at = AsyncMock(return_value=None)
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
                 return_value=mock_sent_messages
             )

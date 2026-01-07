@@ -6,7 +6,6 @@ export interface StatsByStatus {
 export type ActivityType =
   | 'company_tracked'
   | 'job_tracked'
-  | 'contact_tracked'
   | 'message_sent'
   | 'message_received';
 

@@ -193,7 +193,13 @@ export function OutreachList({
             {isExpanded && (
               <div className="mt-2 space-y-2 ml-5">
                 {isEmpty ? (
-                  <p className="text-xs text-muted-foreground py-2">No contacts</p>
+                  section.id === 'action' && sequence.status === 'draft' && enrollments.length > 0 ? (
+                    <p className="text-xs text-muted-foreground py-2">
+                      Click "Start Sequence" to generate drafts for your enrolled contacts
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground py-2">No contacts</p>
+                  )
                 ) : (
                   sectionEnrollments.map((enrollment) => (
                     <ContactOutreachCard

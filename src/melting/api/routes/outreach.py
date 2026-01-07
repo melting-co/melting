@@ -11,7 +11,6 @@ from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
 from melting.core.outreach import (
-    contact_lifecycle_manager,
     message_manager,
     template_renderer,
 )

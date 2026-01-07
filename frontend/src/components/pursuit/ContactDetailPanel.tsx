@@ -14,11 +14,12 @@ import {
 import { SlideOutPanel } from '@/components/common/SlideOutPanel';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { SequenceEnrollment, EnrollmentStatus } from '@/types/pursuit';
+import type { SequenceEnrollment, EnrollmentStatus, SequenceStatus } from '@/types/pursuit';
 
 interface ContactDetailPanelProps {
   open: boolean;
   enrollment: SequenceEnrollment | null;
+  sequenceStatus?: SequenceStatus;
   onClose: () => void;
   onPause: (enrollmentId: string) => Promise<void>;
   onResume: (enrollmentId: string) => Promise<void>;
@@ -43,6 +44,7 @@ const statusLabels: Record<EnrollmentStatus, { label: string; color: string }> =
 export function ContactDetailPanel({
   open,
   enrollment,
+  sequenceStatus,
   onClose,
   onPause,
   onResume,
@@ -124,6 +126,7 @@ export function ContactDetailPanel({
   const isInProgress = status === 'active';
   const isActive = status === 'active' || status === 'draft_pending';
   const isCompleted = status === 'completed' || status === 'responded';
+  const isSequenceDraft = sequenceStatus === 'draft';
 
   return (
     <SlideOutPanel open={open} onClose={onClose} title="Contact Details" width="md">
@@ -149,6 +152,12 @@ export function ContactDetailPanel({
               >
                 {contact.email}
               </a>
+            </div>
+          ) : contact.enriched_at ? (
+            /* Contact was enriched but Apollo didn't find an email */
+            <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-500">
+              <Mail className="h-4 w-4" />
+              <span>No email found - reach out on LinkedIn</span>
             </div>
           ) : (
             <div className="flex items-center gap-2">
@@ -231,12 +240,18 @@ export function ContactDetailPanel({
 
           {/* Actions */}
           <div className="flex flex-wrap gap-2 pt-2">
+            {isSequenceDraft && isInProgress && (
+              <p className="w-full text-xs text-muted-foreground mb-1">
+                Start the sequence to generate drafts
+              </p>
+            )}
             {isInProgress && onRegenerateDraft && (
               <Button
                 variant="default"
                 size="sm"
                 onClick={handleGenerateDraft}
-                disabled={isUpdating}
+                disabled={isUpdating || isSequenceDraft}
+                title={isSequenceDraft ? 'Start the sequence first' : undefined}
               >
                 {isUpdating ? (
                   <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
@@ -300,8 +315,8 @@ export function ContactDetailPanel({
           </button>
         )}
 
-        {/* Compose message button - only show when contact has email AND no draft pending */}
-        {onCompose && contact.email && status !== 'draft_pending' && (
+        {/* Compose message button - show when enriched (with or without email) AND no draft pending */}
+        {onCompose && contact.enriched_at && status !== 'draft_pending' && (
           <div className="pt-4 border-t border-border">
             <Button
               variant="default"
@@ -310,7 +325,7 @@ export function ContactDetailPanel({
               onClick={handleCompose}
             >
               <Send className="h-4 w-4 mr-2" />
-              Compose Message
+              {contact.email ? 'Compose Message' : 'Compose for LinkedIn'}
             </Button>
           </div>
         )}

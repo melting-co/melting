@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, forwardRef } from 'react';
-import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2, Search, Send, Clock } from 'lucide-react';
+import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2, Search, Send, Clock, UserPlus } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -10,6 +10,7 @@ import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useFilter } from '@/hooks/useFilter';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { cn } from '@/lib/utils';
+import type { Sequence, SequenceEnrollment } from '@/types/pursuit';
 
 export interface Contact {
   id: string;
@@ -55,9 +56,14 @@ interface ContactsListProps {
     jobId?: string;
     context?: StudioContext;
   }) => void;
+  // Sequence enrollment
+  sequence?: Sequence | null;
+  enrollments?: SequenceEnrollment[];
+  onEnrollContact?: (contactId: string) => Promise<void>;
+  onNavigateToPipeline?: () => void;
 }
 
-export function ContactsList({ contacts, companyId, companyName, companyDomain, isLoading, onFindContacts, onContactEnriched, highlightContactId, lastContactsSearchAt, onOpenStudio }: ContactsListProps) {
+export function ContactsList({ contacts, companyId, companyName, companyDomain, isLoading, onFindContacts, onContactEnriched, highlightContactId, lastContactsSearchAt, onOpenStudio, sequence, enrollments = [], onEnrollContact, onNavigateToPipeline }: ContactsListProps) {
   const [sendEmailContact, setSendEmailContact] = useState<Contact | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const contactRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -197,41 +203,48 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
         )
       ) : (
         <div className="space-y-3">
-          {displayContacts.map((contact) => (
-            <ContactCard
-              key={contact.id}
-              ref={(el) => {
-                if (el) {
-                  contactRefs.current.set(contact.id, el);
-                } else {
-                  contactRefs.current.delete(contact.id);
-                }
-              }}
-              contact={contact}
-              onEnriched={onContactEnriched}
-              onSendEmail={(c) => setSendEmailContact(c)}
-              onCompose={onOpenStudio ? (c) => {
-                const nameParts = c.name.split(' ');
-                onOpenStudio({
-                  contactId: c.id,
-                  companyId: companyId,
-                  context: {
-                    contact: {
-                      first_name: c.first_name ?? nameParts[0] ?? '',
-                      last_name: c.last_name ?? nameParts.slice(1).join(' '),
-                      email: c.email ?? '',
-                      title: c.title,
+          {displayContacts.map((contact) => {
+            const enrollment = enrollments.find(e => e.contact_id === contact.id);
+            return (
+              <ContactCard
+                key={contact.id}
+                ref={(el) => {
+                  if (el) {
+                    contactRefs.current.set(contact.id, el);
+                  } else {
+                    contactRefs.current.delete(contact.id);
+                  }
+                }}
+                contact={contact}
+                onEnriched={onContactEnriched}
+                onSendEmail={(c) => setSendEmailContact(c)}
+                onCompose={onOpenStudio ? (c) => {
+                  const nameParts = c.name.split(' ');
+                  onOpenStudio({
+                    contactId: c.id,
+                    companyId: companyId,
+                    context: {
+                      contact: {
+                        first_name: c.first_name ?? nameParts[0] ?? '',
+                        last_name: c.last_name ?? nameParts.slice(1).join(' '),
+                        email: c.email ?? '',
+                        title: c.title,
+                      },
+                      company: companyName ? {
+                        name: companyName,
+                        domain: companyDomain,
+                      } : undefined,
                     },
-                    company: companyName ? {
-                      name: companyName,
-                      domain: companyDomain,
-                    } : undefined,
-                  },
-                });
-              } : undefined}
-              isHighlighted={highlightedId === contact.id}
-            />
-          ))}
+                  });
+                } : undefined}
+                isHighlighted={highlightedId === contact.id}
+                hasSequence={!!sequence}
+                enrollment={enrollment}
+                onEnroll={onEnrollContact}
+                onNavigateToPipeline={onNavigateToPipeline}
+              />
+            );
+          })}
         </div>
       )}
 
@@ -256,19 +269,26 @@ interface ContactCardProps {
   onSendEmail?: (contact: Contact) => void;
   onCompose?: (contact: Contact) => void;
   isHighlighted?: boolean;
+  // Sequence enrollment
+  hasSequence?: boolean;
+  enrollment?: SequenceEnrollment;
+  onEnroll?: (contactId: string) => Promise<void>;
+  onNavigateToPipeline?: () => void;
 }
 
 const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function ContactCard(
-  { contact, onEnriched, onSendEmail, onCompose, isHighlighted },
+  { contact, onEnriched, onSendEmail, onCompose, isHighlighted, hasSequence, enrollment, onEnroll, onNavigateToPipeline },
   ref
 ) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isEnriching, setIsEnriching] = useState(false);
+  const [isEnrolling, setIsEnrolling] = useState(false);
   const [localContact, setLocalContact] = useState(contact);
   const authenticatedFetch = useAuthenticatedFetch();
 
   const isEnriched = !!localContact.enriched_at;
   const hasResponded = !!localContact.last_response_at;
+  const isEnrolled = !!enrollment;
 
   const handleEnrich = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -307,6 +327,20 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
       console.error('Failed to enrich contact:', error);
     } finally {
       setIsEnriching(false);
+    }
+  };
+
+  const handleEnroll = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!onEnroll || isEnrolling || isEnrolled) return;
+
+    setIsEnrolling(true);
+    try {
+      await onEnroll(contact.id);
+    } catch (error) {
+      console.error('Failed to enroll contact:', error);
+    } finally {
+      setIsEnrolling(false);
     }
   };
 
@@ -362,6 +396,50 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
 
           {/* Actions */}
           <div className="flex items-center gap-1">
+            {/* Enroll button - show based on sequence state */}
+            {isEnrolled ? (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onNavigateToPipeline?.();
+                }}
+                className="h-8 px-2 text-xs bg-accent/20 text-accent rounded-md flex items-center gap-1 hover:bg-accent/30 transition-colors cursor-pointer"
+                title="View in Pipeline"
+              >
+                <Check className="h-3.5 w-3.5" />
+                Enrolled
+              </button>
+            ) : hasSequence ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs hover:text-accent"
+                onClick={handleEnroll}
+                disabled={isEnrolling}
+                title="Add to outreach sequence"
+              >
+                {isEnrolling ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <>
+                    <UserPlus className="h-3.5 w-3.5 mr-1" />
+                    Enroll
+                  </>
+                )}
+              </Button>
+            ) : (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onNavigateToPipeline?.();
+                }}
+                className="h-8 px-2 text-xs text-muted hover:text-secondary rounded-md flex items-center gap-1 transition-colors cursor-pointer"
+                title="Create a sequence in Pipeline first"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Create sequence
+              </button>
+            )}
             {!isEnriched && (
               <Button
                 variant="ghost"

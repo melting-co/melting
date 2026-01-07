@@ -183,9 +183,6 @@ class MessageManager:
         """
         from melting.core.dao.contacts_dao import contacts_dao
         from melting.core.dao.messages_dao import messages_dao
-        from melting.core.outreach.contact_lifecycle_manager import (
-            contact_lifecycle_manager,
-        )
 
         # Get and validate contact
         contact = await contacts_dao.get_by_id(contact_id)
@@ -274,12 +271,6 @@ class MessageManager:
         if received_message_id:
             await messages_dao.mark_as_handled(received_message_id, user_id)
             app_logger.info(f"Marked received message as handled: {received_message_id}")
-
-        # Update contact lifecycle status
-        await contact_lifecycle_manager.record_outreach(
-            user_id=user_id,
-            contact_id=contact_id
-        )
 
         return message
 

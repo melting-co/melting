@@ -41,10 +41,8 @@ export const API_ENDPOINTS = {
     DISCOVERY: (limit: number) => `/api/reports/discovery?limit=${limit}`,
   },
   JOBS: {
-    // Job tracking moved to pipeline routes
     TRACKED: '/api/pipeline/jobs/tracked',
     TRACK: (id: string) => `/api/pipeline/jobs/${id}/track`,
-    // Job enrichment stays on jobs router
     ENRICH: (id: string) => `/api/jobs/${id}/enrich`,
     ENRICH_EVENTS: (id: string) => `/api/jobs/${id}/enrich/events`,
   },
@@ -55,7 +53,6 @@ export const API_ENDPOINTS = {
     CREATE_CONVERSATION: '/api/agents/company/conversations/create',
     UPDATE_CONVERSATION: (id: string) => `/api/agents/company/conversations/${id}`,
     DELETE_CONVERSATION: (id: string) => `/api/agents/company/conversations/${id}`,
-    APPROVAL: '/api/agents/company/approval-response',
   },
   PROFILE_AGENT: {
     PROMPT: '/api/agents/profile/prompt',
@@ -68,8 +65,6 @@ export const API_ENDPOINTS = {
   },
   CONTACTS: {
     ENRICH: (id: string) => `/api/contacts/${id}/enrich`,
-    TRACKED: '/api/contacts/tracked',
-    TRACK: (id: string) => `/api/contacts/${id}/track`,
   },
   USERS: {
     SETTINGS: '/api/users/settings',

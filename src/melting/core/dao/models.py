@@ -567,3 +567,4 @@ class SequenceEnrollment(BaseModel):
     completed_at: Optional[datetime] = None
     error_message: Optional[str] = None
     error_count: int = 0
+    notes: Optional[str] = None

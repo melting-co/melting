@@ -105,6 +105,7 @@ class SequenceManager:
                         "email": contact["email"] if contact else None,
                         "title": contact["title"] if contact else None,
                         "linkedin_url": contact["linkedin_url"] if contact else None,
+                        "enriched_at": contact["enriched_at"] if contact else None,
                     }
                     if contact
                     else None,
@@ -308,6 +309,9 @@ class SequenceManager:
         """
         Enroll contacts in the sequence.
 
+        If the sequence is active, automatically generates drafts for new enrollments
+        so they appear in "Needs Action" immediately.
+
         Args:
             user_id: The user ID
             company_id: The company ID
@@ -316,6 +320,8 @@ class SequenceManager:
         Returns:
             Summary of enrollments
         """
+        from melting.core.outreach.sequence_executor import sequence_executor
+
         sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
         if not sequence:
             raise ValidationException("Sequence not found")
@@ -323,6 +329,7 @@ class SequenceManager:
         enrolled = []
         already_enrolled = []
         errors = []
+        drafts_generated = 0
 
         for contact_id in contact_ids:
             # Check if already enrolled
@@ -349,12 +356,26 @@ class SequenceManager:
                 next_step_at = add_business_days(datetime.utcnow(), step.delay_days)
 
             # Create enrollment
-            await sequences_dao.create_enrollment(
+            enrollment = await sequences_dao.create_enrollment(
                 sequence_id=sequence.id,
                 contact_id=contact_id,
                 next_step_at=next_step_at,
             )
             enrolled.append(contact_id)
+
+            # Auto-generate draft if sequence is active
+            if sequence.status == SequenceStatus.ACTIVE:
+                try:
+                    draft = await sequence_executor.generate_draft_for_enrollment(
+                        enrollment.id
+                    )
+                    if draft:
+                        drafts_generated += 1
+                except Exception as e:
+                    app_logger.warning(
+                        f"Failed to auto-generate draft for enrollment {enrollment.id}: {e}"
+                    )
+                    # Continue - enrollment is created, draft can be generated later
 
         # Update enrolled count
         if enrolled:
@@ -362,7 +383,7 @@ class SequenceManager:
 
         app_logger.info(
             f"Enrolled {len(enrolled)} contacts in sequence {sequence.id}, "
-            f"{len(already_enrolled)} already enrolled"
+            f"{len(already_enrolled)} already enrolled, {drafts_generated} drafts generated"
         )
 
         return {
@@ -370,6 +391,7 @@ class SequenceManager:
             "already_enrolled": already_enrolled,
             "errors": errors,
             "enrolled_count": len(enrolled),
+            "drafts_generated": drafts_generated,
         }
 
     async def unenroll_contact(
@@ -400,6 +422,28 @@ class SequenceManager:
         app_logger.info(f"Unenrolled {enrollment_id} from sequence {sequence.id}")
 
         return result
+
+    async def update_enrollment_notes(
+        self,
+        user_id: str,
+        company_id: str,
+        enrollment_id: str,
+        notes: Optional[str],
+    ) -> SequenceEnrollment:
+        """Update notes on an enrollment."""
+        sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
+        if not sequence:
+            raise ValidationException("Sequence not found")
+
+        enrollment = await sequences_dao.get_enrollment_by_id(enrollment_id)
+        if not enrollment or enrollment.sequence_id != sequence.id:
+            raise ValidationException("Enrollment not found")
+
+        updated = await sequences_dao.update_enrollment_notes(enrollment_id, notes)
+        if not updated:
+            raise ValidationException("Failed to update enrollment notes")
+
+        return updated
 
     async def pause_enrollment(
         self,
@@ -489,10 +533,11 @@ class SequenceManager:
                 f"Cleared pending draft for enrollment {enrollment_id} due to response"
             )
 
-        # Mark as responded
+        # Mark as responded and increment stat
         await sequences_dao.update_enrollment_status(
             enrollment_id, EnrollmentStatus.RESPONDED
         )
+        await sequences_dao.increment_responded_count(enrollment.sequence_id, 1)
 
         app_logger.info(f"Enrollment {enrollment_id} marked as RESPONDED")
         return True

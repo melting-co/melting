@@ -403,7 +403,6 @@ class TestCompanyManagerGetContacts:
 
         with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao:
             mock_contacts_dao.get_by_company = AsyncMock(return_value=mock_contacts)
-            mock_contacts_dao.get_user_contacts = AsyncMock(return_value=[])
 
             result = await manager.get_contacts(
                 user_id="user-123",
@@ -442,7 +441,6 @@ class TestCompanyManagerGetContacts:
 
         with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao:
             mock_contacts_dao.get_by_company = AsyncMock(return_value=mock_contacts)
-            mock_contacts_dao.get_user_contacts = AsyncMock(return_value=[])
 
             result = await manager.get_contacts(
                 user_id="user-123",
@@ -862,8 +860,7 @@ class TestCompanyManagerFindContactsFreshness:
         ]
 
         with patch.object(manager, "get", new_callable=AsyncMock) as mock_get, \
-             patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao, \
-             patch.object(manager, "_with_user_contact_tracking", new_callable=AsyncMock) as mock_tracking:
+             patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao:
 
             mock_get.return_value = {
                 "id": "company-123",
@@ -871,7 +868,6 @@ class TestCompanyManagerFindContactsFreshness:
                 "last_contacts_search_at": last_search,
             }
             mock_contacts_dao.get_by_company = AsyncMock(return_value=mock_contacts)
-            mock_tracking.return_value = mock_contacts
 
             result = await manager.find_contacts(
                 user_id="user-123",
@@ -900,8 +896,7 @@ class TestCompanyManagerFindContactsFreshness:
         with patch.object(manager, "get", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
              patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao, \
-             patch.object(manager, "_discover_contacts", new_callable=AsyncMock) as mock_discover, \
-             patch.object(manager, "_with_user_contact_tracking", new_callable=AsyncMock) as mock_tracking:
+             patch.object(manager, "_discover_contacts", new_callable=AsyncMock) as mock_discover:
 
             mock_get.return_value = {
                 "id": "company-123",
@@ -916,7 +911,6 @@ class TestCompanyManagerFindContactsFreshness:
                 "total_discovered": 5,
                 "message": "Discovered 5 contacts from Apollo",
             }
-            mock_tracking.return_value = mock_contacts
 
             result = await manager.find_contacts(
                 user_id="user-123",
@@ -945,8 +939,7 @@ class TestCompanyManagerFindContactsFreshness:
         with patch.object(manager, "get", new_callable=AsyncMock) as mock_get, \
              patch("melting.core.dao.companies_dao.companies_dao") as mock_companies_dao, \
              patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao, \
-             patch.object(manager, "_discover_contacts", new_callable=AsyncMock) as mock_discover, \
-             patch.object(manager, "_with_user_contact_tracking", new_callable=AsyncMock) as mock_tracking:
+             patch.object(manager, "_discover_contacts", new_callable=AsyncMock) as mock_discover:
 
             mock_get.return_value = {
                 "id": "company-123",
@@ -961,7 +954,6 @@ class TestCompanyManagerFindContactsFreshness:
                 "total_discovered": 5,
                 "message": "Discovered 5 contacts from Apollo",
             }
-            mock_tracking.return_value = mock_contacts
 
             result = await manager.find_contacts(
                 user_id="user-123",

@@ -7,7 +7,6 @@ Communication workflows for email sequences, message sending, inbox monitoring, 
 | File | Purpose |
 |------|---------|
 | `message_manager.py` | Message CRUD, email sending via Gmail, draft management |
-| `contact_lifecycle_manager.py` | Basic contact tracking (track/untrack, last_response_at) |
 | `template_manager.py` | Template CRUD operations, user preferences (favorites, hidden) |
 | `template_renderer.py` | Variable substitution for email templates, placeholder validation |
 | `inbox_monitoring.py` | Response detection - scans Gmail to find contact replies |
@@ -82,27 +81,6 @@ result = await message_manager.list_messages_for_company(
 
 # Get specific message
 message = await message_manager.get_message(user_id, message_id)
-```
-
-## Contact Lifecycle
-
-Basic contact tracking operations. Workflow state (outreach status, responses) is now managed via `sequence_enrollments`.
-
-```python
-from melting.core.outreach import contact_lifecycle_manager
-
-# Track/untrack contacts
-await contact_lifecycle_manager.track_contact(user_id, contact_id, notes="Met at conference")
-await contact_lifecycle_manager.untrack_contact(user_id, contact_id)
-
-# Update tracking metadata
-await contact_lifecycle_manager.update_contact_tracking(user_id, contact_id, notes="Updated")
-
-# Get all tracked contacts
-contacts = await contact_lifecycle_manager.get_tracked_contacts(user_id)
-
-# Record when contact responded (called by inbox_monitoring)
-await contact_lifecycle_manager.set_last_response_at(user_id, contact_id)
 ```
 
 ## Sequences
@@ -365,7 +343,6 @@ result = await inbox_monitoring.scan_user_inbox(user_id)
    - Check `gmail_message_id` to avoid duplicates
    - Create received message record
    - Mark enrollment as `RESPONDED` via `sequence_manager.mark_enrollment_responded()`
-   - Set `last_response_at` on the contact tracking record
 
 **Note:** Inbox monitoring is integrated into the sequence executor scheduler (every 3 hours). It no longer runs as a separate daily job.
 
@@ -389,7 +366,6 @@ All managers are instantiated as singletons:
 ```python
 from melting.core.outreach import (
     message_manager,
-    contact_lifecycle_manager,
     template_manager,
     template_renderer,
 )

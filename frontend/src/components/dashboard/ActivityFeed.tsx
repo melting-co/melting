@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, Briefcase, Users, Mail, Clock, ChevronDown, ChevronUp } from 'lucide-react';
+import { Building2, Briefcase, Mail, Clock, ChevronDown, ChevronUp } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import type { Activity, ActivityType } from '@/types/dashboard';
 
@@ -9,8 +9,6 @@ function getActivityIcon(type: ActivityType) {
       return <Building2 className="w-4 h-4 text-blue-500" />;
     case 'job_tracked':
       return <Briefcase className="w-4 h-4 text-green-500" />;
-    case 'contact_tracked':
-      return <Users className="w-4 h-4 text-purple-500" />;
     case 'message_sent':
     case 'message_received':
       return <Mail className="w-4 h-4 text-orange-500" />;
@@ -25,8 +23,6 @@ function getActivityLabel(type: ActivityType): string {
       return 'Started tracking';
     case 'job_tracked':
       return 'Tracked job';
-    case 'contact_tracked':
-      return 'Added contact';
     case 'message_sent':
       return 'Sent message';
     case 'message_received':

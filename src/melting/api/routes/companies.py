@@ -1,6 +1,5 @@
 """API routes for companies, jobs, contacts, and discovery"""
 import asyncio
-from datetime import datetime
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -14,7 +13,6 @@ from melting.core.company_lifecycle_manager import company_lifecycle_manager
 from melting.core.infrastructure.logging import app_logger
 from melting.core.infrastructure.sse import SSEChannel
 from melting.core.outreach import message_manager
-from melting.core.outreach.contact_lifecycle_manager import contact_lifecycle_manager
 
 # Multiple routers for different prefixes
 companies_router = APIRouter(prefix="/api/companies", tags=["companies"])
@@ -75,16 +73,6 @@ class UpdateCompanyTrackingRequest(BaseModel):
 # ============================================
 # REQUEST MODELS - CONTACTS
 # ============================================
-
-class TrackContactRequest(BaseModel):
-    notes: Optional[str] = None
-    last_activity_date: Optional[datetime] = None
-
-
-class UpdateContactTrackingRequest(BaseModel):
-    notes: Optional[str] = None
-    last_activity_date: Optional[datetime] = None
-
 
 class EnrichContactRequest(BaseModel):
     reveal_personal_emails: bool = False
@@ -517,94 +505,8 @@ async def job_enrich_events(job_id: str, request: Request):
 
 
 # ============================================
-# CONTACT STATIC ROUTES (must come before /{contact_id})
+# CONTACT ROUTES
 # ============================================
-
-@handle_exceptions()
-@contacts_router.get("/tracked")
-async def get_tracked_contacts(
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """
-    Get all contacts user is tracking.
-
-    Note: Contact status is derived from sequence enrollments, not stored directly.
-    Status filtering is not supported - use sequence enrollment queries instead.
-    """
-    contacts = await contact_lifecycle_manager.get_tracked_contacts(
-        user_id=current_user.user_id
-    )
-
-    return {
-        "status": "success",
-        "data": contacts
-    }
-
-
-# ============================================
-# CONTACT DYNAMIC ROUTES (/{contact_id} must come after static routes)
-# ============================================
-
-@handle_exceptions()
-@contacts_router.post("/{contact_id}/track")
-async def track_contact(
-    contact_id: str,
-    request: TrackContactRequest,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Track a contact for the current user"""
-    tracking = await contact_lifecycle_manager.track_contact(
-        user_id=current_user.user_id,
-        contact_id=contact_id,
-        **request.model_dump()
-    )
-
-    return {
-        "status": "success",
-        "message": "Contact tracked successfully",
-        "data": tracking
-    }
-
-
-@handle_exceptions()
-@contacts_router.delete("/{contact_id}/track")
-async def untrack_contact(
-    contact_id: str,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Stop tracking a contact"""
-    await contact_lifecycle_manager.untrack_contact(
-        user_id=current_user.user_id,
-        contact_id=contact_id
-    )
-
-    return {
-        "status": "success",
-        "message": "Contact untracked successfully"
-    }
-
-
-@handle_exceptions()
-@contacts_router.put("/{contact_id}/track")
-async def update_contact_tracking(
-    contact_id: str,
-    request: UpdateContactTrackingRequest,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Update contact tracking metadata (notes, last_activity_date)"""
-    updates = {k: v for k, v in request.model_dump().items() if v is not None}
-    tracking = await contact_lifecycle_manager.update_contact_tracking(
-        user_id=current_user.user_id,
-        contact_id=contact_id,
-        **updates
-    )
-
-    return {
-        "status": "success",
-        "message": "Contact tracking updated successfully",
-        "data": tracking
-    }
-
 
 @handle_exceptions()
 @contacts_router.post("/{contact_id}/enrich")

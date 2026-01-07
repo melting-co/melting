@@ -7,6 +7,7 @@ import { JobsList } from './JobsList';
 import { ContactsList } from './ContactsList';
 import { HuntResultsTab } from '@/components/hunt/HuntResultsTab';
 import { PipelineTab } from '@/components/pursuit/PipelineTab';
+import { useSequence } from '@/hooks/useSequence';
 import { cn } from '@/lib/utils';
 import type { TrackedCompany, Job } from '@/types/company';
 import type { UseHuntReturn } from '@/hooks/useHunt';
@@ -79,6 +80,9 @@ export function CompanyCenter({
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
   const [discoverSubTab, setDiscoverSubTab] = useState<DiscoverSubTab>('hunt');
+
+  // Sequence state for contact enrollment
+  const { sequence, enrollments, enrollContacts, refetch: refetchSequence } = useSequence(companyId);
 
   // Switch tab when initialTab prop changes (e.g., returning from studio)
   useEffect(() => {
@@ -206,9 +210,15 @@ export function CompanyCenter({
                 companyDomain={company.domain}
                 isLoading={isLoadingContacts}
                 onFindContacts={onFindContacts}
-                onRefetch={onRefetch}
                 lastContactsSearchAt={company.last_contacts_search_at}
                 highlightContactId={highlightContactId}
+                sequence={sequence}
+                enrollments={enrollments}
+                onEnrollContact={async (contactId) => {
+                  await enrollContacts([contactId]);
+                  await refetchSequence();
+                }}
+                onNavigateToPipeline={() => handleTabChange('pipeline')}
               />
             )}
           </div>

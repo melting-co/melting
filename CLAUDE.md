@@ -497,10 +497,9 @@ src/melting/
 │   │   └── sourcing_manager.py    # Source scraping (startups.gallery)
 │   │
 │   ├── outreach/              # Communication workflows
-│   │   ├── sequence_manager.py    # Sequence CRUD, user preferences
+│   │   ├── sequence_manager.py    # Sequence CRUD, enrollment, contact tracking
 │   │   ├── sequence_executor.py   # Sequence step execution, scheduling
 │   │   ├── message_manager.py     # Message sending, drafting, templates
-│   │   ├── contact_lifecycle_manager.py  # Contact tracking + outreach state
 │   │   ├── template_manager.py    # Template CRUD, preferences, rendering
 │   │   ├── inbox_monitoring.py    # Gmail inbox scanning for responses
 │   │   └── template_renderer.py   # Template rendering (templates + variables)
@@ -584,7 +583,6 @@ src/melting/
 │   ├── profile_agent.py          # User profile management agent
 │   ├── profile_agent_tools.py    # Tools for profile agent
 │   ├── conversation_manager.py   # Agent conversation state
-│   ├── tool_approval.py          # Tool execution approval
 │   └── prompts/                  # System prompts (markdown files)
 │       ├── company_expert_system_prompt.md
 │       ├── hunt_agent_system_prompt.md

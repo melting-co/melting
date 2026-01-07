@@ -5,6 +5,11 @@ import { Spinner } from '@/components/ui/spinner';
 import { useToast } from '@/contexts/ToastContext';
 import { useAdminApplications } from '@/hooks/useAdminApplications';
 import type { Application, ApplicationStatus } from '@/types/applications';
+import {
+  JOB_SEARCH_STAGE_LABELS,
+  URGENCY_LABELS,
+  CURRENT_STATUS_LABELS,
+} from '@/types/applications';
 
 const STATUS_FILTERS: { label: string; value: ApplicationStatus | undefined }[] = [
   { label: 'All', value: undefined },
@@ -205,20 +210,18 @@ function ApplicationRow({
         <tr className="bg-muted/20">
           <td colSpan={4} className="px-6 py-4">
             <div className="grid grid-cols-2 gap-6">
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-1">Background</h4>
-                  <p className="text-sm">{application.background}</p>
+                  <h4 className="text-sm font-medium text-muted-foreground mb-1">Job Search Stage</h4>
+                  <p className="text-sm">{JOB_SEARCH_STAGE_LABELS[application.job_search_stage]}</p>
                 </div>
                 <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-1">
-                    Current Activities
-                  </h4>
-                  <p className="text-sm">{application.current_activities}</p>
+                  <h4 className="text-sm font-medium text-muted-foreground mb-1">Urgency</h4>
+                  <p className="text-sm">{URGENCY_LABELS[application.urgency]}</p>
                 </div>
                 <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-1">Looking For</h4>
-                  <p className="text-sm">{application.looking_for}</p>
+                  <h4 className="text-sm font-medium text-muted-foreground mb-1">Current Status</h4>
+                  <p className="text-sm">{CURRENT_STATUS_LABELS[application.current_status]}</p>
                 </div>
                 {application.linkedin_url && (
                   <div>
@@ -234,21 +237,19 @@ function ApplicationRow({
                   </div>
                 )}
               </div>
-              <div className="space-y-4">
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-1">Why Join</h4>
-                  <p className="text-sm">{application.why_join}</p>
-                </div>
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-1">Job Priorities</h4>
-                  <p className="text-sm">{application.job_priorities}</p>
-                </div>
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-1">
-                    Job Search Process
-                  </h4>
-                  <p className="text-sm">{application.job_search_process}</p>
-                </div>
+              <div className="space-y-3">
+                {application.referral_source && (
+                  <div>
+                    <h4 className="text-sm font-medium text-muted-foreground mb-1">Referral Source</h4>
+                    <p className="text-sm">{application.referral_source}</p>
+                  </div>
+                )}
+                {application.additional_info && (
+                  <div>
+                    <h4 className="text-sm font-medium text-muted-foreground mb-1">Additional Info</h4>
+                    <p className="text-sm">{application.additional_info}</p>
+                  </div>
+                )}
               </div>
             </div>
 

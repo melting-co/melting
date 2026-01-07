@@ -135,9 +135,10 @@ export interface EnrollmentContact {
   id: string;
   first_name: string;
   last_name: string;
-  email: string;
+  email?: string;
   title?: string;
   linkedin_url?: string;
+  enriched_at?: string;
 }
 
 // =============================================================================

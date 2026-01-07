@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Send, Loader2, AlertCircle, Mail, Sparkles } from 'lucide-react';
+import { Send, Loader2, AlertCircle, Sparkles, LinkedinIcon } from 'lucide-react';
 import { SlideOutPanel } from '@/components/common/SlideOutPanel';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -157,6 +157,7 @@ export function DraftReviewPanel({
   const stepInfo = draftData?.step_info;
   const wordCount = body.split(/\s+/).filter(Boolean).length;
   const hasEmail = !!contact?.email;
+  const isEnriched = !!contact?.enriched_at;
 
   const handleOpenStudio = () => {
     if (!enrollment || !contact || !companyId || !onOpenStudio) return;
@@ -190,11 +191,11 @@ export function DraftReviewPanel({
             </p>
             {contact.email ? (
               <p className="text-xs text-muted-foreground">{contact.email}</p>
-            ) : (
+            ) : !isEnriched ? (
               <div className="flex items-center gap-2 mt-1">
                 <div className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-500">
                   <AlertCircle className="h-3.5 w-3.5" />
-                  <span>No email address</span>
+                  <span>Contact not enriched</span>
                 </div>
                 {onEnrich && (
                   <Button
@@ -207,10 +208,28 @@ export function DraftReviewPanel({
                     {isEnriching ? (
                       <Loader2 className="h-3 w-3 mr-1 animate-spin" />
                     ) : (
-                      <Mail className="h-3 w-3 mr-1" />
+                      <Sparkles className="h-3 w-3 mr-1" />
                     )}
-                    Get Email
+                    Enrich
                   </Button>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 mt-1">
+                <div className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-500">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                  <span>No email found - reach out on LinkedIn</span>
+                </div>
+                {contact.linkedin_url && (
+                  <a
+                    href={contact.linkedin_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                  >
+                    <LinkedinIcon className="h-3 w-3" />
+                    View Profile
+                  </a>
                 )}
               </div>
             )}
@@ -297,12 +316,17 @@ export function DraftReviewPanel({
 
               {/* Action buttons */}
               {onOpenStudio && (
-                <div className="flex justify-end">
+                <div className="flex flex-col items-end gap-1.5">
+                  {!isEnriched && (
+                    <span className="text-xs text-muted-foreground">
+                      Enrich contact to enable personalization
+                    </span>
+                  )}
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={handleOpenStudio}
-                    disabled={!enrollment || !contact || !companyId}
+                    disabled={!enrollment || !contact || !companyId || !isEnriched}
                     className="text-xs"
                   >
                     <Sparkles className="h-3.5 w-3.5 mr-1.5" />
@@ -315,11 +339,30 @@ export function DraftReviewPanel({
         </div>
 
         {/* Actions */}
-        <div className="px-4 py-3 border-t border-border bg-muted/30 flex items-center justify-end">
+        <div className="px-4 py-3 border-t border-border bg-muted/30 flex items-center justify-between">
+          {/* LinkedIn fallback when no email but enriched */}
+          {isEnriched && !hasEmail && contact?.linkedin_url && (
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(body);
+                window.open(contact.linkedin_url, '_blank');
+              }}
+              className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline cursor-pointer"
+            >
+              <LinkedinIcon className="h-4 w-4" />
+              Copy message and send on LinkedIn
+            </button>
+          )}
+          {(!isEnriched || hasEmail || !contact?.linkedin_url) && <div />}
           <div className="flex items-center gap-2">
-            {!hasEmail && (
+            {!hasEmail && !isEnriched && (
               <span className="text-xs text-amber-600 dark:text-amber-500">
-                Get email first
+                Enrich to get email
+              </span>
+            )}
+            {!hasEmail && isEnriched && (
+              <span className="text-xs text-amber-600 dark:text-amber-500">
+                No email - use LinkedIn
               </span>
             )}
             <Button

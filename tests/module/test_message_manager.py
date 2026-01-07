@@ -149,8 +149,7 @@ class TestMessageManagerSendMessage:
              patch("melting.core.dao.messages_dao.messages_dao") as mock_messages_dao, \
              patch("melting.core.outreach.message_manager.user_manager") as mock_user_manager, \
              patch("melting.core.outreach.message_manager.gmail_client") as mock_gmail, \
-             patch("melting.core.outreach.message_manager.gmail_usage_tracker") as mock_tracker, \
-             patch("melting.core.outreach.contact_lifecycle_manager.contact_lifecycle_manager") as mock_lifecycle:
+             patch("melting.core.outreach.message_manager.gmail_usage_tracker") as mock_tracker:
             mock_contacts_dao.get_by_id = AsyncMock(return_value=mock_contact)
             mock_user_manager.get_valid_gmail_credentials = AsyncMock(
                 return_value=("access_token", "user@gmail.com")
@@ -158,7 +157,6 @@ class TestMessageManagerSendMessage:
             mock_gmail.send_email = AsyncMock(return_value=mock_gmail_result)
             mock_messages_dao.create_message = AsyncMock(return_value=mock_message)
             mock_tracker.track_usage = AsyncMock()
-            mock_lifecycle.record_outreach = AsyncMock()
 
             result = await manager.send_message(
                 user_id="user-123",
@@ -223,8 +221,7 @@ class TestMessageManagerSendDraft:
              patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao, \
              patch("melting.core.outreach.message_manager.user_manager") as mock_user_manager, \
              patch("melting.core.outreach.message_manager.gmail_client") as mock_gmail, \
-             patch("melting.core.outreach.message_manager.gmail_usage_tracker") as mock_tracker, \
-             patch("melting.core.outreach.contact_lifecycle_manager.contact_lifecycle_manager") as mock_lifecycle:
+             patch("melting.core.outreach.message_manager.gmail_usage_tracker") as mock_tracker:
             mock_messages_dao.get_by_id = AsyncMock(return_value=mock_draft)
             mock_messages_dao.get_by_id_and_user = AsyncMock(return_value=mock_draft)
             mock_messages_dao.mark_as_sent = AsyncMock(return_value={"id": "message-123", "status": "sent"})
@@ -234,7 +231,6 @@ class TestMessageManagerSendDraft:
             )
             mock_gmail.send_email = AsyncMock(return_value=mock_gmail_result)
             mock_tracker.track_usage = AsyncMock()
-            mock_lifecycle.record_outreach = AsyncMock()
 
             result = await manager.send_draft("user-123", "message-123")
 

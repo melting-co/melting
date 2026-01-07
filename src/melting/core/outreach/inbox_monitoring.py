@@ -5,7 +5,6 @@ Scans users' Gmail inboxes for responses from contacts in active sequences.
 When a response is detected:
 1. Records the message in email_messages
 2. Sets sequence_enrollments.status = RESPONDED
-3. Sets user_contacts.last_response_at
 
 Called by sequence_executor before generating drafts to ensure enrollments are current.
 """
@@ -45,7 +44,6 @@ class InboxMonitoringService:
         Raises:
             ValidationException: If Gmail not connected
         """
-        from melting.core.dao.contacts_dao import contacts_dao
         from melting.core.dao.messages_dao import messages_dao
         from melting.core.dao.sequences_dao import sequences_dao
         from melting.core.dao.users_dao import users_dao
@@ -161,9 +159,6 @@ class InboxMonitoringService:
             # Mark enrollment as responded (handles draft clearing, status update)
             from melting.core.outreach.sequence_manager import sequence_manager
             await sequence_manager.mark_enrollment_responded(enrollment["enrollment_id"])
-
-            # Set last_response_at on user_contacts (if tracking exists)
-            await contacts_dao.set_last_response_at(user_id, contact_id, response_time)
 
             responded_contact_ids.add(contact_id)
             responses_detected += 1

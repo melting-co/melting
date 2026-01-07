@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Check } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -6,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { API_ENDPOINTS } from '@/lib/constants';
+import type { JobSearchStage, Urgency, CurrentStatus } from '@/types/applications';
 
 interface ApplicationPageProps {
   onBackToLanding: () => void;
@@ -15,12 +17,90 @@ interface FormData {
   email: string;
   name: string;
   linkedin_url: string;
-  why_join: string;
-  current_activities: string;
-  background: string;
-  looking_for: string;
-  job_search_process: string;
-  job_priorities: string;
+  job_search_stage: JobSearchStage | '';
+  urgency: Urgency | '';
+  current_status: CurrentStatus | '';
+  referral_source: string;
+  additional_info: string;
+}
+
+// Option configurations
+const JOB_SEARCH_STAGE_OPTIONS: { value: JobSearchStage; label: string }[] = [
+  { value: 'actively_interviewing', label: 'Actively interviewing' },
+  { value: 'casually_looking', label: 'Casually looking' },
+  { value: 'starting_soon', label: 'Starting my search soon' },
+  { value: 'just_exploring', label: 'Just exploring' },
+];
+
+const URGENCY_OPTIONS: { value: Urgency; label: string }[] = [
+  { value: 'asap', label: 'Need a job ASAP' },
+  { value: 'within_3_months', label: 'Within 3 months' },
+  { value: 'just_exploring', label: 'Just exploring options' },
+];
+
+const CURRENT_STATUS_OPTIONS: { value: CurrentStatus; label: string }[] = [
+  { value: 'employed', label: 'Employed' },
+  { value: 'unemployed', label: 'Unemployed' },
+  { value: 'freelancing', label: 'Freelancing / Consulting' },
+  { value: 'student', label: 'Student' },
+];
+
+interface RadioGroupProps<T extends string> {
+  name: string;
+  label: string;
+  options: { value: T; label: string }[];
+  value: T | '';
+  onChange: (value: T) => void;
+  disabled?: boolean;
+}
+
+function RadioGroup<T extends string>({
+  name,
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+}: RadioGroupProps<T>) {
+  return (
+    <div className="space-y-3">
+      <label className="block text-sm font-medium text-primary">{label}</label>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {options.map((option) => {
+          const isSelected = value === option.value;
+          return (
+            <label
+              key={option.value}
+              className={`
+                relative flex items-center justify-between px-4 py-3 rounded-lg border-2 cursor-pointer transition-all
+                ${isSelected
+                  ? 'border-primary'
+                  : 'border-input hover:border-muted-foreground/50'
+                }
+                ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
+              `}
+            >
+              <input
+                type="radio"
+                name={name}
+                value={option.value}
+                checked={isSelected}
+                onChange={() => onChange(option.value)}
+                disabled={disabled}
+                className="sr-only"
+              />
+              <span className={`text-sm ${isSelected ? 'text-primary font-medium' : ''}`}>
+                {option.label}
+              </span>
+              {isSelected && (
+                <Check className="h-4 w-4 text-primary flex-shrink-0" />
+              )}
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export function ApplicationPage({ onBackToLanding }: ApplicationPageProps) {
@@ -30,12 +110,11 @@ export function ApplicationPage({ onBackToLanding }: ApplicationPageProps) {
     email: '',
     name: '',
     linkedin_url: '',
-    why_join: '',
-    current_activities: '',
-    background: '',
-    looking_for: '',
-    job_search_process: '',
-    job_priorities: '',
+    job_search_stage: '',
+    urgency: '',
+    current_status: '',
+    referral_source: '',
+    additional_info: '',
   });
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -46,16 +125,17 @@ export function ApplicationPage({ onBackToLanding }: ApplicationPageProps) {
     setFormData(prev => ({ ...prev, [field]: e.target.value }));
   };
 
+  const updateRadio = <T extends string>(field: keyof FormData) => (value: T) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
   const isFormValid = () => {
     return (
       formData.email.trim() &&
       formData.name.trim() &&
-      formData.why_join.trim() &&
-      formData.current_activities.trim() &&
-      formData.background.trim() &&
-      formData.looking_for.trim() &&
-      formData.job_search_process.trim() &&
-      formData.job_priorities.trim()
+      formData.job_search_stage &&
+      formData.urgency &&
+      formData.current_status
     );
   };
 
@@ -71,12 +151,11 @@ export function ApplicationPage({ onBackToLanding }: ApplicationPageProps) {
           email: formData.email.trim(),
           name: formData.name.trim(),
           linkedin_url: formData.linkedin_url.trim() || null,
-          why_join: formData.why_join.trim(),
-          current_activities: formData.current_activities.trim(),
-          background: formData.background.trim(),
-          looking_for: formData.looking_for.trim(),
-          job_search_process: formData.job_search_process.trim(),
-          job_priorities: formData.job_priorities.trim(),
+          job_search_stage: formData.job_search_stage,
+          urgency: formData.urgency,
+          current_status: formData.current_status,
+          referral_source: formData.referral_source.trim() || null,
+          additional_info: formData.additional_info.trim() || null,
         }),
       });
 
@@ -137,19 +216,18 @@ export function ApplicationPage({ onBackToLanding }: ApplicationPageProps) {
 
   return (
     <div className="min-h-screen bg-background py-8 px-4">
-      <div className="max-w-2xl mx-auto">
+      <div className="max-w-xl mx-auto">
         <Card>
           <CardHeader className="text-center">
             <CardTitle className="text-2xl">Apply for Access</CardTitle>
             <CardDescription>
-              Tell us about yourself and your job search. We're in private beta and reviewing applications on a rolling basis.
+              Quick application - takes less than a minute.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
               {/* Basic Info */}
               <div className="space-y-4">
-                <h3 className="text-sm font-medium text-primary">Basic Information</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Input
                     label="Full Name"
@@ -180,95 +258,56 @@ export function ApplicationPage({ onBackToLanding }: ApplicationPageProps) {
                 />
               </div>
 
-              {/* About You */}
-              <div className="space-y-4">
-                <h3 className="text-sm font-medium text-primary">About You</h3>
-                <div>
-                  <label className="block text-sm font-medium text-primary mb-1.5">
-                    What's your professional background?
-                  </label>
-                  <Textarea
-                    placeholder="Tell us about your career so far - your experience, skills, and what you're best at..."
-                    value={formData.background}
-                    onChange={updateField('background')}
-                    disabled={isLoading}
-                    rows={3}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-primary mb-1.5">
-                    What are you currently working on?
-                  </label>
-                  <Textarea
-                    placeholder="Are you employed, freelancing, studying, or taking time off? What's keeping you busy?"
-                    value={formData.current_activities}
-                    onChange={updateField('current_activities')}
-                    disabled={isLoading}
-                    rows={2}
-                    required
-                  />
-                </div>
+              {/* Multiple Choice Questions */}
+              <div className="space-y-6 pt-2">
+                <RadioGroup
+                  name="job_search_stage"
+                  label="Where are you in your job search?"
+                  options={JOB_SEARCH_STAGE_OPTIONS}
+                  value={formData.job_search_stage}
+                  onChange={updateRadio<JobSearchStage>('job_search_stage')}
+                  disabled={isLoading}
+                />
+
+                <RadioGroup
+                  name="urgency"
+                  label="How urgently do you need a new role?"
+                  options={URGENCY_OPTIONS}
+                  value={formData.urgency}
+                  onChange={updateRadio<Urgency>('urgency')}
+                  disabled={isLoading}
+                />
+
+                <RadioGroup
+                  name="current_status"
+                  label="What's your current status?"
+                  options={CURRENT_STATUS_OPTIONS}
+                  value={formData.current_status}
+                  onChange={updateRadio<CurrentStatus>('current_status')}
+                  disabled={isLoading}
+                />
               </div>
 
-              {/* Job Search */}
-              <div className="space-y-4">
-                <h3 className="text-sm font-medium text-primary">Your Job Search</h3>
+              {/* Optional Text Fields */}
+              <div className="space-y-4 pt-2">
+                <Input
+                  label="How did you hear about us? (optional)"
+                  type="text"
+                  placeholder="Friend, Twitter, LinkedIn, etc."
+                  value={formData.referral_source}
+                  onChange={updateField('referral_source')}
+                  disabled={isLoading}
+                />
                 <div>
                   <label className="block text-sm font-medium text-primary mb-1.5">
-                    What type of role are you looking for?
+                    Anything else you'd like to share? (optional)
                   </label>
                   <Textarea
-                    placeholder="What job titles, industries, or company types interest you? Remote, hybrid, or in-office?"
-                    value={formData.looking_for}
-                    onChange={updateField('looking_for')}
+                    placeholder="Tell us anything else that might be helpful..."
+                    value={formData.additional_info}
+                    onChange={updateField('additional_info')}
                     disabled={isLoading}
                     rows={2}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-primary mb-1.5">
-                    What matters most to you in your next role?
-                  </label>
-                  <Textarea
-                    placeholder="Compensation, growth opportunities, culture, mission, work-life balance, etc..."
-                    value={formData.job_priorities}
-                    onChange={updateField('job_priorities')}
-                    disabled={isLoading}
-                    rows={2}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-primary mb-1.5">
-                    How are you currently approaching your job search?
-                  </label>
-                  <Textarea
-                    placeholder="What's working? What's frustrating? How much time are you spending on it?"
-                    value={formData.job_search_process}
-                    onChange={updateField('job_search_process')}
-                    disabled={isLoading}
-                    rows={2}
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Why Melting */}
-              <div className="space-y-4">
-                <h3 className="text-sm font-medium text-primary">Why Melting?</h3>
-                <div>
-                  <label className="block text-sm font-medium text-primary mb-1.5">
-                    Why do you want to use Melting?
-                  </label>
-                  <Textarea
-                    placeholder="What drew you to Melting? What are you hoping to get out of it?"
-                    value={formData.why_join}
-                    onChange={updateField('why_join')}
-                    disabled={isLoading}
-                    rows={3}
-                    required
                   />
                 </div>
               </div>

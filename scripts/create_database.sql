@@ -2,10 +2,12 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.42.0
+-- Schema Version: v0.44.0
 -- Last Updated: 2026-01-07
 --
 -- Version History:
+-- v0.44.0 - Consolidate contact tracking into sequence_enrollments, drop user_contacts table
+-- v0.43.0 - Simplify applications form: replace text fields with multiple choice
 -- v0.42.0 - Simplify contact tracking: remove status enum, use sequence enrollments as source of truth
 -- v0.41.0 - Refactor users table: add name columns, rename profile to ai_profile, rename details to preferences
 -- v0.40.0 - Add company pursuit feature tables (sequences, enrollments, job activities)
@@ -394,24 +396,6 @@ CREATE TABLE user_jobs (
     PRIMARY KEY (user_id, job_id)
 );
 
--- User-Contact relationships (junction table)
--- Note: Workflow state is tracked via sequence_enrollments, not here
-CREATE TABLE user_contacts (
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-
-    -- Response tracking
-    last_response_at TIMESTAMP,    -- When contact last responded (set by inbox monitoring)
-    last_activity_date TIMESTAMP,  -- When last interaction occurred (user sent OR contact replied)
-    notes TEXT,
-
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP DEFAULT NOW(),
-
-    PRIMARY KEY (user_id, contact_id)
-);
-
 -- Indexes for companies
 CREATE INDEX idx_companies_name ON companies(name);
 CREATE INDEX idx_companies_website ON companies(website);
@@ -473,12 +457,6 @@ CREATE INDEX idx_user_jobs_user_id ON user_jobs(user_id);
 CREATE INDEX idx_user_jobs_status ON user_jobs(status);
 CREATE INDEX idx_user_jobs_applied_at ON user_jobs(applied_at DESC);
 CREATE INDEX idx_user_jobs_created ON user_jobs(created_at DESC);
-
--- Indexes for user_contacts
-CREATE INDEX idx_user_contacts_user_id ON user_contacts(user_id);
-CREATE INDEX idx_user_contacts_last_activity ON user_contacts(last_activity_date DESC);
-CREATE INDEX idx_user_contacts_last_response ON user_contacts(last_response_at DESC) WHERE last_response_at IS NOT NULL;
-CREATE INDEX idx_user_contacts_created ON user_contacts(created_at DESC);
 
 -- Update trigger for companies
 CREATE TRIGGER update_companies_updated_at
@@ -672,12 +650,14 @@ CREATE TABLE applications (
     email VARCHAR(255) NOT NULL UNIQUE,
     name VARCHAR(255) NOT NULL,
     linkedin_url VARCHAR(500),
-    why_join TEXT NOT NULL,
-    current_activities TEXT NOT NULL,
-    background TEXT NOT NULL,
-    looking_for TEXT NOT NULL,
-    job_search_process TEXT NOT NULL,
-    job_priorities TEXT NOT NULL,
+    -- Multiple choice fields (required)
+    job_search_stage VARCHAR(50) NOT NULL CHECK (job_search_stage IN ('actively_interviewing', 'casually_looking', 'starting_soon', 'just_exploring')),
+    urgency VARCHAR(50) NOT NULL CHECK (urgency IN ('asap', 'within_3_months', 'just_exploring')),
+    current_status VARCHAR(50) NOT NULL CHECK (current_status IN ('employed', 'unemployed', 'freelancing', 'student')),
+    -- Optional text fields
+    referral_source TEXT,
+    additional_info TEXT,
+    -- Application status
     status VARCHAR(50) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'waitlisted')),
     reviewed_at TIMESTAMP,
     reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -1011,6 +991,9 @@ CREATE TABLE sequence_enrollments (
     -- Error tracking
     error_message TEXT,
     error_count INT DEFAULT 0,
+
+    -- User notes about this contact (consolidated from user_contacts)
+    notes TEXT,
 
     -- Prevent duplicate enrollments
     UNIQUE(sequence_id, contact_id)

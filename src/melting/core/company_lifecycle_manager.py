@@ -8,8 +8,7 @@ Manages the company pipeline lifecycle:
 
 Coordinates with other managers:
 - job_lifecycle_manager for job application workflow
-- contact_lifecycle_manager for contact outreach state
-- sequence_manager for email sequences
+- sequence_manager for email sequences and contact enrollment
 """
 
 from typing import Any, Dict, List, Optional

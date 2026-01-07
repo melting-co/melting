@@ -279,6 +279,7 @@ export function PipelineTab({
       <ContactDetailPanel
         open={contactDetailPanelOpen}
         enrollment={selectedEnrollment}
+        sequenceStatus={sequence?.status}
         onClose={handleCloseContactDetailPanel}
         onPause={pauseEnrollment}
         onResume={resumeEnrollment}
