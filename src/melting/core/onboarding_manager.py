@@ -460,10 +460,7 @@ class OnboardingManager:
         self,
         user_id: str,
         new_password: str,
-        display_name: Optional[str] = None,
         phone_number: Optional[str] = None,
-        job_title: Optional[str] = None,
-        company: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Complete user profile after first login with temp password.
@@ -471,10 +468,7 @@ class OnboardingManager:
         Args:
             user_id: User UUID
             new_password: User's chosen permanent password
-            display_name: Optional display name
             phone_number: Optional phone number
-            job_title: Optional job title
-            company: Optional company name
 
         Returns:
             {"status": "success"}
@@ -502,19 +496,9 @@ class OnboardingManager:
         password_hash = generate_password_hash(new_password)
         await users_dao.update_password_and_clear_temp(user_id, password_hash)
 
-        # Update user details if provided
-        details = {}
-        if display_name:
-            details["display_name"] = display_name
+        # Update user info if provided (phone_number is now a top-level column)
         if phone_number:
-            details["phone_number"] = phone_number
-        if job_title:
-            details["job_title"] = job_title
-        if company:
-            details["company"] = company
-
-        if details:
-            await users_dao.update_details(user_id, {"profile": details})
+            await users_dao.update_user_info(user_id, phone_number=phone_number)
 
         app_logger.info(f"Profile completed for user {user_id}")
 

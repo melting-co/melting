@@ -192,34 +192,67 @@ class UserManager:
 
         app_logger.info(f"Resume deleted for user {user_id}")
 
-    async def update_details(
+    async def update_preferences(
         self,
         user_id: str,
-        details: dict,
+        preferences: dict,
     ) -> dict:
         """
-        Update user details (merges with existing).
+        Update user preferences (merges with existing).
 
         Args:
             user_id: User UUID
-            details: Partial or full details dict
+            preferences: Partial or full preferences dict
+                Structure: { "job": {...}, "email": {...} }
 
         Returns:
-            Updated details (merged)
+            Updated preferences (merged)
         """
         # Basic validation - just ensure it's a dict
-        if not isinstance(details, dict):
-            raise ValidationException("Details must be a dictionary")
+        if not isinstance(preferences, dict):
+            raise ValidationException("Preferences must be a dictionary")
 
         # Update in database (merges with existing)
-        updated_details = await users_dao.update_details(user_id, details)
+        updated_preferences = await users_dao.update_preferences(user_id, preferences)
 
-        app_logger.info(f"Details updated for user {user_id}")
-        return updated_details
+        app_logger.info(f"Preferences updated for user {user_id}")
+        return updated_preferences
 
     async def get_user_context(self, user_id: str) -> dict:
         """Get full user context for AI features. Thin wrapper for architectural consistency."""
         return await users_dao.get_user_context(user_id)
+
+    async def update_user_info(
+        self,
+        user_id: str,
+        first_name: Optional[str] = None,
+        last_name: Optional[str] = None,
+        linkedin_url: Optional[str] = None,
+        github_username: Optional[str] = None,
+        phone_number: Optional[str] = None,
+    ) -> None:
+        """
+        Update user's basic info columns.
+
+        Args:
+            user_id: User UUID
+            first_name: First name
+            last_name: Last name
+            linkedin_url: LinkedIn profile URL
+            github_username: GitHub username
+            phone_number: Phone number
+
+        Only updates non-None values.
+        """
+        await users_dao.update_user_info(
+            user_id=user_id,
+            first_name=first_name,
+            last_name=last_name,
+            linkedin_url=linkedin_url,
+            github_username=github_username,
+            phone_number=phone_number,
+        )
+        app_logger.info(f"User info updated for user {user_id}")
 
     async def get_dashboard_stats(self, user_id: str) -> Dict[str, Any]:
         """
@@ -378,17 +411,17 @@ class UserManager:
         async with aiofiles.open(self._PROFILE_PROMPT_PATH, "r") as f:
             return await f.read()
 
-    async def get_profile(self, user_id: str) -> Optional[Dict[str, Any]]:
+    async def get_ai_profile(self, user_id: str) -> Optional[Dict[str, Any]]:
         """
-        Get user's profile.
+        Get user's AI-generated profile.
 
         Args:
             user_id: User UUID
 
         Returns:
-            Profile dict or None if no profile exists
+            AI profile dict or None if no profile exists
         """
-        return await users_dao.get_profile(user_id)
+        return await users_dao.get_ai_profile(user_id)
 
     async def generate_profile(
         self,
@@ -447,7 +480,7 @@ class UserManager:
             profile_data.last_edited_at = None
 
             # Save to database
-            await users_dao.update_profile(user_id, profile_data.model_dump())
+            await users_dao.update_ai_profile(user_id, profile_data.model_dump())
 
             app_logger.info(f"Generated profile for user {user_id}: function={profile_data.function}, seniority={profile_data.seniority}")
 
@@ -456,13 +489,13 @@ class UserManager:
         except Exception as e:
             raise SystemOperationException("Failed to generate profile", e)
 
-    async def update_profile(
+    async def update_ai_profile(
         self,
         user_id: str,
         updates: Dict[str, Any],
     ) -> UserProfile:
         """
-        Update specific fields in user's profile.
+        Update specific fields in user's AI profile.
 
         Args:
             user_id: User UUID
@@ -474,7 +507,7 @@ class UserManager:
         Raises:
             ValidationException: If no profile exists
         """
-        current_profile = await self.get_profile(user_id)
+        current_profile = await self.get_ai_profile(user_id)
 
         if not current_profile:
             raise ValidationException("No profile exists. Generate a profile first.")
@@ -487,9 +520,9 @@ class UserManager:
         profile = UserProfile(**updated_data)
 
         # Save
-        await users_dao.update_profile(user_id, profile.model_dump())
+        await users_dao.update_ai_profile(user_id, profile.model_dump())
 
-        app_logger.info(f"Updated profile for user {user_id}: fields={list(updates.keys())}")
+        app_logger.info(f"Updated AI profile for user {user_id}: fields={list(updates.keys())}")
 
         return profile
 
@@ -537,7 +570,7 @@ class UserManager:
         )
         skills.append(new_skill.model_dump())
 
-        await self.update_profile(user_id, {"skills": skills})
+        await self.update_ai_profile(user_id, {"skills": skills})
 
         app_logger.info(f"Added skill '{name}' for user {user_id}")
 
@@ -569,7 +602,7 @@ class UserManager:
         for skill in skills:
             if skill["name"].lower() == name.lower():
                 skill.update(updates)
-                await self.update_profile(user_id, {"skills": skills})
+                await self.update_ai_profile(user_id, {"skills": skills})
                 app_logger.info(f"Updated skill '{name}' for user {user_id}")
                 return {"skill": skill}
 
@@ -595,7 +628,7 @@ class UserManager:
         if len(skills) == original_count:
             raise ValidationException(f"Skill '{name}' not found.")
 
-        await self.update_profile(user_id, {"skills": skills})
+        await self.update_ai_profile(user_id, {"skills": skills})
         app_logger.info(f"Removed skill '{name}' for user {user_id}")
 
     # ============================================
@@ -628,7 +661,7 @@ class UserManager:
         new_passion = Passion(topic=topic, description=description)
         passions.append(new_passion.model_dump())
 
-        await self.update_profile(user_id, {"passions": passions})
+        await self.update_ai_profile(user_id, {"passions": passions})
 
         app_logger.info(f"Added passion '{topic}' for user {user_id}")
 
@@ -654,7 +687,7 @@ class UserManager:
         if len(passions) == original_count:
             raise ValidationException(f"Passion '{topic}' not found.")
 
-        await self.update_profile(user_id, {"passions": passions})
+        await self.update_ai_profile(user_id, {"passions": passions})
         app_logger.info(f"Removed passion '{topic}' for user {user_id}")
 
     # ============================================
@@ -689,7 +722,7 @@ class UserManager:
         new_goal = Goal(goal=goal, timeframe=timeframe, description=description)
         goals.append(new_goal.model_dump())
 
-        await self.update_profile(user_id, {"goals": goals})
+        await self.update_ai_profile(user_id, {"goals": goals})
 
         app_logger.info(f"Added goal '{goal}' for user {user_id}")
 
@@ -715,7 +748,7 @@ class UserManager:
         if len(goals) == original_count:
             raise ValidationException(f"Goal '{goal}' not found.")
 
-        await self.update_profile(user_id, {"goals": goals})
+        await self.update_ai_profile(user_id, {"goals": goals})
         app_logger.info(f"Removed goal '{goal}' for user {user_id}")
 
     # ============================================
@@ -748,7 +781,7 @@ class UserManager:
         new_value = Value(value=value, description=description)
         values.append(new_value.model_dump())
 
-        await self.update_profile(user_id, {"values": values})
+        await self.update_ai_profile(user_id, {"values": values})
 
         app_logger.info(f"Added value '{value}' for user {user_id}")
 
@@ -774,7 +807,7 @@ class UserManager:
         if len(values) == original_count:
             raise ValidationException(f"Value '{value}' not found.")
 
-        await self.update_profile(user_id, {"values": values})
+        await self.update_ai_profile(user_id, {"values": values})
         app_logger.info(f"Removed value '{value}' for user {user_id}")
 
     # ============================================
@@ -793,7 +826,7 @@ class UserManager:
             ValidationException: If no profile exists
         """
         await self._require_profile(user_id)
-        await self.update_profile(user_id, {"summary": summary})
+        await self.update_ai_profile(user_id, {"summary": summary})
         app_logger.info(f"Updated summary for user {user_id}")
 
     # ============================================
@@ -802,18 +835,18 @@ class UserManager:
 
     async def _require_profile(self, user_id: str) -> Dict[str, Any]:
         """
-        Get profile or raise if missing.
+        Get AI profile or raise if missing.
 
         Args:
             user_id: User UUID
 
         Returns:
-            Profile dict
+            AI profile dict
 
         Raises:
             ValidationException: If no profile exists
         """
-        profile = await self.get_profile(user_id)
+        profile = await self.get_ai_profile(user_id)
         if not profile:
             raise ValidationException("No profile exists. Generate a profile first.")
         return profile

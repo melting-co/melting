@@ -136,7 +136,7 @@ class SequenceExecutor:
         # contacts_dao.get_by_id returns Dict[str, Any]
         # companies_dao.get_by_id returns Company object
         # users_dao.get_by_id returns User object
-        # users_dao.get_user_context returns {"details": {...}, ...} with profile data
+        # users_dao.get_user_context returns {first_name, last_name, preferences, ai_profile, ...}
         contact = await contacts_dao.get_by_id(enrollment.contact_id)
         company = await companies_dao.get_by_id(sequence.company_id)
         user = await users_dao.get_by_id(sequence.user_id)
@@ -149,10 +149,6 @@ class SequenceExecutor:
             )
             return None
 
-        # Extract user profile from details JSONB
-        details = user_context["details"]
-        user_profile = details["profile"]
-
         # Generate draft
         if step.use_personalization:
             draft = await self._generate_personalized_draft(
@@ -161,7 +157,7 @@ class SequenceExecutor:
                 contact=contact,
                 company=company,
                 user=user,
-                user_profile=user_profile,
+                user_context=user_context,
             )
         else:
             draft = await self._generate_template_draft(
@@ -170,7 +166,7 @@ class SequenceExecutor:
                 contact=contact,
                 company=company,
                 user=user,
-                user_profile=user_profile,
+                user_context=user_context,
             )
 
         # Save draft to enrollment using specific DAO method
@@ -198,7 +194,7 @@ class SequenceExecutor:
         contact: Dict[str, Any],
         company: Any,  # Company object
         user: Any,  # User object
-        user_profile: Dict[str, Any],  # Profile from details JSONB
+        user_context: Dict[str, Any],  # User context with first_name, last_name, etc.
     ) -> Dict[str, Any]:
         """
         Generate a personalized draft.
@@ -211,12 +207,11 @@ class SequenceExecutor:
             contact=contact,
             company=company,
             user=user,
-            user_profile=user_profile,
+            user_context=user_context,
         )
 
-        # Get user's first name from full_name in profile
-        full_name = user_profile["full_name"]
-        user_first_name = full_name.split()[0] if full_name else user.username
+        # Get user's first name from user_context
+        user_first_name = user_context["first_name"] if user_context["first_name"] else user.username
 
         # Generate subject
         if step.step_number == 1:
@@ -257,7 +252,7 @@ class SequenceExecutor:
         contact: Dict[str, Any],
         company: Any,  # Company object
         user: Any,  # User object
-        user_profile: Dict[str, Any],  # Profile from details JSONB
+        user_context: Dict[str, Any],  # User context with first_name, last_name, etc.
     ) -> Dict[str, Any]:
         """Generate a draft using templates."""
         variables = self._build_template_variables(
@@ -265,12 +260,11 @@ class SequenceExecutor:
             contact=contact,
             company=company,
             user=user,
-            user_profile=user_profile,
+            user_context=user_context,
         )
 
-        # Get user's first name from full_name in profile
-        full_name = user_profile["full_name"]
-        user_first_name = full_name.split()[0] if full_name else user.username
+        # Get user's first name from user_context
+        user_first_name = user_context["first_name"] if user_context["first_name"] else user.username
 
         # Render subject
         if step.subject_template:
@@ -302,7 +296,7 @@ class SequenceExecutor:
         contact: Dict[str, Any],
         company: Any,  # Company object
         user: Any,  # User object
-        user_profile: Dict[str, Any],  # Profile from details JSONB
+        user_context: Dict[str, Any],  # User context with first_name, last_name, etc.
     ) -> Dict[str, Any]:
         """Build variables for template rendering."""
         # Contact is a dict, company and user are objects
@@ -313,11 +307,10 @@ class SequenceExecutor:
         contact_title = contact["title"]
         contact_email = contact["email"]
 
-        # User name from profile.full_name
-        full_name = user_profile["full_name"]
-        name_parts = full_name.split() if full_name else []
-        user_first_name = name_parts[0] if name_parts else user.username
-        user_last_name = " ".join(name_parts[1:]) if len(name_parts) > 1 else ""
+        # User name from user_context (first_name and last_name are direct columns now)
+        user_first_name = user_context["first_name"] if user_context["first_name"] else user.username
+        user_last_name = user_context["last_name"] if user_context["last_name"] else ""
+        full_name = f"{user_first_name} {user_last_name}".strip()
 
         original_subject = enrollment.original_subject if enrollment.original_subject else f"Interested in {company.name}"
 

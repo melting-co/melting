@@ -75,42 +75,44 @@ def get_hunt_agent_tools(user_id: str, company_id: str) -> List:
     @tool
     async def get_user_profile() -> Dict[str, Any]:
         """
-        Get the current user's profile for matching context.
+        Get the current user's profile and preferences for matching context.
 
         Returns the user's professional profile including:
-        - summary: Professional narrative
-        - function: Primary job function (engineering, product, etc.)
-        - seniority: Current/target seniority level
-        - skills: List of skills with proficiency levels
-        - goals: Career goals
-        - values: Work values and preferences
-        - passions: Topics they're passionate about
-        - preferred_stages: Company stage preferences (seed, series_a, etc.)
-        - preferred_sizes: Company size preferences
-        - min_salary: Minimum salary requirement
-        - remote_preference: Remote work preference
-        - locations: Preferred locations
+        - ai_profile: LLM-generated profile with summary, function, seniority, skills, goals, values, passions
+        - job_preferences: Target titles, locations, salary requirements
+        - first_name, last_name: User's name
 
         Returns:
-            Dict with status and user profile data
+            Dict with status and user profile/preferences data
         """
         from melting.core.users.user_manager import user_manager
 
         try:
-            profile = await user_manager.get_profile(user_id)
+            # Get full user context which includes ai_profile AND preferences
+            user_context = await user_manager.get_user_context(user_id)
 
-            if not profile:
+            ai_profile = user_context.get("ai_profile")
+            if not ai_profile:
                 return {
                     "status": "failed",
                     "message": "User has no profile. Please generate a profile first.",
                 }
 
-            app_logger.info(f"[HUNT_AGENT] Retrieved profile for user {user_id}")
+            # Extract job preferences for matching
+            preferences = user_context.get("preferences") or {}
+            job_prefs = preferences.get("job") or {}
+
+            app_logger.info(f"[HUNT_AGENT] Retrieved user context for user {user_id}")
 
             return {
                 "status": "success",
-                "data": profile,
-                "message": "Retrieved user profile",
+                "data": {
+                    "first_name": user_context.get("first_name"),
+                    "last_name": user_context.get("last_name"),
+                    "ai_profile": ai_profile,
+                    "job_preferences": job_prefs,
+                },
+                "message": "Retrieved user profile and preferences",
             }
 
         except Exception as e:

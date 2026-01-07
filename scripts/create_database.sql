@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.40.0
--- Last Updated: 2026-01-05
+-- Schema Version: v0.41.0
+-- Last Updated: 2026-01-06
 --
 -- Version History:
+-- v0.41.0 - Refactor users table: add name columns, rename profile to ai_profile, rename details to preferences
 -- v0.40.0 - Add company pursuit feature tables (sequences, enrollments, job activities)
 -- v0.39.0 - Add hunt_results table for persisting job and contact matches from hunt agent
 -- v0.38.0 - Add hunt_in_progress column to user_companies for preventing simultaneous hunts
@@ -88,6 +89,13 @@ CREATE TABLE users (
     failed_login_attempts INTEGER DEFAULT 0,
     locked_until TIMESTAMP,
 
+    -- User info (top-level for easy access)
+    first_name VARCHAR(255),
+    last_name VARCHAR(255),
+    linkedin_url TEXT,
+    github_username VARCHAR(255),
+    phone_number VARCHAR(50),
+
     -- Resume data (GCS storage for alignment with Gmail API)
     resume_text TEXT,                      -- Extracted text for AI features
     resume_gcs_key TEXT,                   -- GCS object name (e.g., users/{user_id}/resume_{uuid}.pdf)
@@ -97,12 +105,14 @@ CREATE TABLE users (
     resume_file_name VARCHAR(255),         -- Original filename
     resume_uploaded_at TIMESTAMP,
 
-    -- User details (JSONB for flexibility)
-    skills JSONB DEFAULT '[]'::JSONB,
-    details JSONB DEFAULT '{}'::JSONB,
+    -- User preferences (job search and email preferences)
+    preferences JSONB DEFAULT '{}'::JSONB,
+    -- Structure: { "job": { "titles": [], "locations": [], "salaryMin": ... },
+    --              "email": { "tone": "...", "signature": "..." } }
 
-    -- User profile for matching (LLM-generated from resume + preferences)
-    profile JSONB DEFAULT NULL,
+    -- AI-generated profile for matching (from resume + preferences)
+    ai_profile JSONB DEFAULT NULL,
+    -- Structure: UserProfile model (summary, function, seniority, skills, goals, passions, values, ...)
 
     -- Gmail OAuth (encrypted tokens)
     gmail_access_token_encrypted BYTEA,
@@ -138,10 +148,12 @@ CREATE TABLE users (
 CREATE INDEX idx_users_username ON users(username);
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_active ON users(is_active) WHERE is_active = TRUE;
-CREATE INDEX idx_users_details ON users USING gin(details);
+CREATE INDEX idx_users_first_name ON users(first_name);
+CREATE INDEX idx_users_last_name ON users(last_name);
+CREATE INDEX idx_users_preferences ON users USING gin(preferences);
 CREATE INDEX idx_users_password_reset_token ON users(password_reset_token_hash)
     WHERE password_reset_token_hash IS NOT NULL;
-CREATE INDEX idx_users_profile_function ON users ((profile->>'function'));
+CREATE INDEX idx_users_ai_profile_function ON users ((ai_profile->>'function'));
 
 -- ============================================
 -- FUNCTIONS AND TRIGGERS

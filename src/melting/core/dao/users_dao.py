@@ -448,41 +448,104 @@ class UsersDAO(BaseDAO):
         await self._execute_query(query, "Failed to delete resume")
 
     # ============================================
-    # DETAILS METHODS
+    # USER INFO METHODS (top-level columns)
     # ============================================
 
-    async def update_details(
+    async def update_user_info(
         self,
         user_id: str,
-        details: Dict[str, Any],
+        first_name: Optional[str] = None,
+        last_name: Optional[str] = None,
+        linkedin_url: Optional[str] = None,
+        github_username: Optional[str] = None,
+        phone_number: Optional[str] = None,
+    ) -> None:
+        """
+        Update user's basic info columns.
+
+        Only updates non-None values.
+        """
+        async def query(conn):
+            update_fields = []
+            params = []
+            param_count = 1
+
+            if first_name is not None:
+                update_fields.append(f"first_name = ${param_count}")
+                params.append(first_name)
+                param_count += 1
+
+            if last_name is not None:
+                update_fields.append(f"last_name = ${param_count}")
+                params.append(last_name)
+                param_count += 1
+
+            if linkedin_url is not None:
+                update_fields.append(f"linkedin_url = ${param_count}")
+                params.append(linkedin_url)
+                param_count += 1
+
+            if github_username is not None:
+                update_fields.append(f"github_username = ${param_count}")
+                params.append(github_username)
+                param_count += 1
+
+            if phone_number is not None:
+                update_fields.append(f"phone_number = ${param_count}")
+                params.append(phone_number)
+                param_count += 1
+
+            if not update_fields:
+                return
+
+            update_fields.append("updated_at = NOW()")
+            params.append(user_id)
+
+            await conn.execute(
+                f"""
+                UPDATE users
+                SET {', '.join(update_fields)}
+                WHERE id = ${param_count}
+                """,
+                *params,
+            )
+
+        await self._execute_query(query, "Failed to update user info")
+
+    # ============================================
+    # PREFERENCES METHODS
+    # ============================================
+
+    async def update_preferences(
+        self,
+        user_id: str,
+        preferences: Dict[str, Any],
     ) -> Dict[str, Any]:
         """
-        Update user details (deep merge with existing).
+        Update user preferences (deep merge with existing).
 
         Args:
             user_id: User UUID
-            details: Details dict (will be merged)
+            preferences: Preferences dict (will be merged)
+                Structure: { "job": {...}, "email": {...} }
 
         Returns:
-            Updated details dict
+            Updated preferences dict
         """
 
         async def query(conn):
-            # Get current details
             current_json = await conn.fetchval(
-                "SELECT details FROM users WHERE id = $1",
+                "SELECT preferences FROM users WHERE id = $1",
                 user_id,
             )
             current = json.loads(current_json) if current_json else {}
 
-            # Deep merge (for nested dicts like job_preferences, email_preferences, profile)
-            merged = self._deep_merge(current, details)
+            merged = self._deep_merge(current, preferences)
 
-            # Update
             await conn.execute(
                 """
                 UPDATE users
-                SET details = $1, updated_at = NOW()
+                SET preferences = $1, updated_at = NOW()
                 WHERE id = $2
                 """,
                 json.dumps(merged),
@@ -491,20 +554,20 @@ class UsersDAO(BaseDAO):
 
             return merged
 
-        return await self._execute_query(query, "Failed to update details")
+        return await self._execute_query(query, "Failed to update preferences")
 
     async def get_user_context(self, user_id: str) -> Dict[str, Any]:
         """
         Get full user context for AI features.
 
-        Returns:
-            {"resume_text": "...", "details": {...}, "gmail_email": "..."}
+        Returns dict with user info, preferences, ai_profile, and resume.
         """
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
-                SELECT resume_text, details, gmail_email
+                SELECT first_name, last_name, linkedin_url, github_username,
+                       resume_text, preferences, ai_profile, gmail_email
                 FROM users
                 WHERE id = $1
                 """,
@@ -513,11 +576,18 @@ class UsersDAO(BaseDAO):
             if not row:
                 raise ValidationException("User not found")
 
-            details = json.loads(row["details"]) if row["details"] else {}
+            preferences = json.loads(row["preferences"]) if row["preferences"] else {}
+            ai_profile = json.loads(row["ai_profile"]) if row["ai_profile"] else None
+
             return {
-                "resume_text": row["resume_text"],
-                "details": details,
+                "first_name": row["first_name"],
+                "last_name": row["last_name"],
+                "linkedin_url": row["linkedin_url"],
+                "github_username": row["github_username"],
                 "gmail_email": row["gmail_email"],
+                "resume_text": row["resume_text"],
+                "preferences": preferences,
+                "ai_profile": ai_profile,
             }
 
         return await self._execute_query(query, "Failed to get user context")
@@ -721,50 +791,50 @@ class UsersDAO(BaseDAO):
         return await self._execute_query(query, "Failed to increment jobs enriched count")
 
     # ============================================
-    # PROFILE METHODS (for contact matching)
+    # AI PROFILE METHODS (LLM-generated, for contact matching)
     # ============================================
 
-    async def get_profile(self, user_id: str) -> Optional[Dict[str, Any]]:
+    async def get_ai_profile(self, user_id: str) -> Optional[Dict[str, Any]]:
         """
-        Get user's profile for contact matching.
+        Get user's AI-generated profile for contact matching.
 
         Args:
             user_id: User UUID
 
         Returns:
-            Profile dict or None if no profile exists
+            AI profile dict or None if no profile exists
         """
         async def query(conn):
             row = await conn.fetchrow(
-                "SELECT profile FROM users WHERE id = $1",
+                "SELECT ai_profile FROM users WHERE id = $1",
                 user_id,
             )
-            if not row or not row["profile"]:
+            if not row or not row["ai_profile"]:
                 return None
-            return json.loads(row["profile"]) if isinstance(row["profile"], str) else row["profile"]
+            return json.loads(row["ai_profile"]) if isinstance(row["ai_profile"], str) else row["ai_profile"]
 
-        return await self._execute_query(query, "Failed to fetch user profile")
+        return await self._execute_query(query, "Failed to fetch user AI profile")
 
-    async def update_profile(self, user_id: str, profile: Dict[str, Any]) -> None:
+    async def update_ai_profile(self, user_id: str, ai_profile: Dict[str, Any]) -> None:
         """
-        Update user's profile.
+        Update user's AI-generated profile.
 
         Args:
             user_id: User UUID
-            profile: Profile dict (replaces existing profile)
+            ai_profile: AI profile dict (replaces existing)
         """
         async def query(conn):
             await conn.execute(
                 """
                 UPDATE users
-                SET profile = $2, updated_at = NOW()
+                SET ai_profile = $2, updated_at = NOW()
                 WHERE id = $1
                 """,
                 user_id,
-                json.dumps(profile),
+                json.dumps(ai_profile),
             )
 
-        await self._execute_query(query, "Failed to update user profile")
+        await self._execute_query(query, "Failed to update user AI profile")
 
     # ============================================
     # NOTIFICATION PREFERENCES (Pursuit Feature)

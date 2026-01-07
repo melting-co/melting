@@ -545,7 +545,7 @@ class TestUserManagerGetValidGmailCredentials:
 # ============================================
 
 
-class TestUserManagerGetProfile:
+class TestUserManagerGetAiProfile:
     """Test get_profile functionality"""
 
     @pytest.mark.asyncio
@@ -563,13 +563,13 @@ class TestUserManagerGetProfile:
         }
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=mock_profile)
+            mock_dao.get_ai_profile = AsyncMock(return_value=mock_profile)
 
-            result = await manager.get_profile("user-123")
+            result = await manager.get_ai_profile("user-123")
 
             assert result == mock_profile
             assert result["function"] == "engineering"
-            mock_dao.get_profile.assert_called_once_with("user-123")
+            mock_dao.get_ai_profile.assert_called_once_with("user-123")
 
     @pytest.mark.asyncio
     async def test_get_profile_no_profile(self):
@@ -577,9 +577,9 @@ class TestUserManagerGetProfile:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=None)
+            mock_dao.get_ai_profile = AsyncMock(return_value=None)
 
-            result = await manager.get_profile("user-123")
+            result = await manager.get_ai_profile("user-123")
 
             assert result is None
 
@@ -619,7 +619,7 @@ class TestUserManagerGenerateProfile:
             mock_llm = MagicMock()
             mock_llm.structured = AsyncMock(return_value=mock_profile)
             mock_get_llm.return_value = mock_llm
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.update_ai_profile = AsyncMock()
 
             result = await manager.generate_profile(
                 user_id="user-123",
@@ -634,7 +634,7 @@ class TestUserManagerGenerateProfile:
             assert result.seniority == Seniority.SENIOR
             assert result.years_experience == 8
             assert result.generated_at is not None
-            mock_dao.update_profile.assert_called_once()
+            mock_dao.update_ai_profile.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_generate_profile_no_resume(self):
@@ -659,7 +659,7 @@ class TestUserManagerGenerateProfile:
             )
 
 
-class TestUserManagerUpdateProfile:
+class TestUserManagerUpdateAiProfile:
     """Test update_profile functionality"""
 
     @pytest.mark.asyncio
@@ -688,10 +688,10 @@ class TestUserManagerUpdateProfile:
         }
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=existing_profile)
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.get_ai_profile = AsyncMock(return_value=existing_profile)
+            mock_dao.update_ai_profile = AsyncMock()
 
-            result = await manager.update_profile(
+            result = await manager.update_ai_profile(
                 user_id="user-123",
                 updates={"summary": "New summary", "seniority": "staff"},
             )
@@ -699,7 +699,7 @@ class TestUserManagerUpdateProfile:
             assert result.summary == "New summary"
             assert result.seniority == Seniority.STAFF
             assert result.last_edited_at is not None
-            mock_dao.update_profile.assert_called_once()
+            mock_dao.update_ai_profile.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_update_profile_no_profile(self):
@@ -707,10 +707,10 @@ class TestUserManagerUpdateProfile:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=None)
+            mock_dao.get_ai_profile = AsyncMock(return_value=None)
 
             with pytest.raises(ValidationException, match="No profile exists"):
-                await manager.update_profile(
+                await manager.update_ai_profile(
                     user_id="user-123",
                     updates={"summary": "New summary"},
                 )
@@ -749,8 +749,8 @@ class TestUserManagerSkillMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_ai_profile = AsyncMock()
 
             result = await manager.add_skill(
                 user_id="user-123",
@@ -762,7 +762,7 @@ class TestUserManagerSkillMethods:
 
             assert result["skill"]["name"] == "JavaScript"
             assert result["skill"]["proficiency"] == "advanced"
-            mock_dao.update_profile.assert_called_once()
+            mock_dao.update_ai_profile.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_add_skill_duplicate(self):
@@ -770,7 +770,7 @@ class TestUserManagerSkillMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
 
             with pytest.raises(ValidationException, match="already exists"):
                 await manager.add_skill(
@@ -786,8 +786,8 @@ class TestUserManagerSkillMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_ai_profile = AsyncMock()
 
             result = await manager.update_skill(
                 user_id="user-123",
@@ -804,7 +804,7 @@ class TestUserManagerSkillMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
 
             with pytest.raises(ValidationException, match="not found"):
                 await manager.update_skill(
@@ -819,13 +819,13 @@ class TestUserManagerSkillMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_ai_profile = AsyncMock()
 
             await manager.remove_skill(user_id="user-123", name="Python")
 
             # Verify update was called with empty skills list
-            mock_dao.update_profile.assert_called_once()
+            mock_dao.update_ai_profile.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_remove_skill_not_found(self):
@@ -833,7 +833,7 @@ class TestUserManagerSkillMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
 
             with pytest.raises(ValidationException, match="not found"):
                 await manager.remove_skill(user_id="user-123", name="NonExistent")
@@ -872,8 +872,8 @@ class TestUserManagerPassionMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_ai_profile = AsyncMock()
 
             result = await manager.add_passion(
                 user_id="user-123",
@@ -882,7 +882,7 @@ class TestUserManagerPassionMethods:
             )
 
             assert result["passion"]["topic"] == "Developer Tooling"
-            mock_dao.update_profile.assert_called_once()
+            mock_dao.update_ai_profile.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_remove_passion_success(self):
@@ -890,12 +890,12 @@ class TestUserManagerPassionMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_ai_profile = AsyncMock()
 
             await manager.remove_passion(user_id="user-123", topic="AI Agents")
 
-            mock_dao.update_profile.assert_called_once()
+            mock_dao.update_ai_profile.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_remove_passion_not_found(self):
@@ -903,7 +903,7 @@ class TestUserManagerPassionMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
 
             with pytest.raises(ValidationException, match="not found"):
                 await manager.remove_passion(user_id="user-123", topic="NonExistent")
@@ -942,8 +942,8 @@ class TestUserManagerGoalMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_ai_profile = AsyncMock()
 
             result = await manager.add_goal(
                 user_id="user-123",
@@ -954,7 +954,7 @@ class TestUserManagerGoalMethods:
 
             assert result["goal"]["goal"] == "Become engineering manager"
             assert result["goal"]["timeframe"] == "mid_term"
-            mock_dao.update_profile.assert_called_once()
+            mock_dao.update_ai_profile.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_remove_goal_success(self):
@@ -962,12 +962,12 @@ class TestUserManagerGoalMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_ai_profile = AsyncMock()
 
             await manager.remove_goal(user_id="user-123", goal="Join AI startup")
 
-            mock_dao.update_profile.assert_called_once()
+            mock_dao.update_ai_profile.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_remove_goal_not_found(self):
@@ -975,7 +975,7 @@ class TestUserManagerGoalMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
 
             with pytest.raises(ValidationException, match="not found"):
                 await manager.remove_goal(user_id="user-123", goal="NonExistent")
@@ -1014,8 +1014,8 @@ class TestUserManagerValueMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_ai_profile = AsyncMock()
 
             result = await manager.add_value(
                 user_id="user-123",
@@ -1024,7 +1024,7 @@ class TestUserManagerValueMethods:
             )
 
             assert result["value"]["value"] == "Impact"
-            mock_dao.update_profile.assert_called_once()
+            mock_dao.update_ai_profile.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_remove_value_success(self):
@@ -1032,12 +1032,12 @@ class TestUserManagerValueMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_ai_profile = AsyncMock()
 
             await manager.remove_value(user_id="user-123", value="Autonomy")
 
-            mock_dao.update_profile.assert_called_once()
+            mock_dao.update_ai_profile.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_remove_value_not_found(self):
@@ -1045,7 +1045,7 @@ class TestUserManagerValueMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
 
             with pytest.raises(ValidationException, match="not found"):
                 await manager.remove_value(user_id="user-123", value="NonExistent")
@@ -1082,15 +1082,15 @@ class TestUserManagerSummaryMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=self._get_mock_profile())
-            mock_dao.update_profile = AsyncMock()
+            mock_dao.get_ai_profile = AsyncMock(return_value=self._get_mock_profile())
+            mock_dao.update_ai_profile = AsyncMock()
 
             await manager.update_summary(
                 user_id="user-123",
                 summary="New compelling summary about my career journey.",
             )
 
-            mock_dao.update_profile.assert_called_once()
+            mock_dao.update_ai_profile.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_update_summary_no_profile(self):
@@ -1098,7 +1098,7 @@ class TestUserManagerSummaryMethods:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=None)
+            mock_dao.get_ai_profile = AsyncMock(return_value=None)
 
             with pytest.raises(ValidationException, match="No profile exists"):
                 await manager.update_summary(
@@ -1117,7 +1117,7 @@ class TestUserManagerRequireProfile:
         mock_profile = {"summary": "Test", "function": "engineering"}
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=mock_profile)
+            mock_dao.get_ai_profile = AsyncMock(return_value=mock_profile)
 
             result = await manager._require_profile("user-123")
 
@@ -1129,7 +1129,7 @@ class TestUserManagerRequireProfile:
         manager = UserManager()
 
         with patch('melting.core.users.user_manager.users_dao') as mock_dao:
-            mock_dao.get_profile = AsyncMock(return_value=None)
+            mock_dao.get_ai_profile = AsyncMock(return_value=None)
 
             with pytest.raises(ValidationException, match="No profile exists"):
                 await manager._require_profile("user-123")

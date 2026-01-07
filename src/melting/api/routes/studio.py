@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
-from melting.api.routes.auth import get_current_user
+from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import ValidationException
 from melting.core.studio.session_manager import session_manager
 

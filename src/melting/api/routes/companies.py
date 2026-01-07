@@ -380,6 +380,9 @@ async def generate_company_research(
 
     If a fresh report exists (< 7 days old), returns the cached report immediately.
     """
+    # Capture user_id before background task (contextvars not available in background)
+    user_id = current_user.user_id
+
     # Check for cached fresh report first
     cached = await company_manager.get_research_report(company_id)
     has_report = "report" in cached and cached["report"]
@@ -393,7 +396,7 @@ async def generate_company_research(
     # Start background task for generation
     async def generate_and_publish():
         try:
-            result = await company_manager.generate_research_report(company_id)
+            result = await company_manager.generate_research_report(user_id, company_id)
             await publish_research_event(company_id, {
                 "status": "success",
                 "data": result

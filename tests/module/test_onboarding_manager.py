@@ -525,18 +525,18 @@ class TestOnboardingManagerProfileCompletion:
         with patch("melting.core.onboarding_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
             mock_dao.update_password_and_clear_temp = AsyncMock()
-            mock_dao.update_details = AsyncMock()
+            mock_dao.update_user_info = AsyncMock()
 
             # Password must meet strength requirements: 12+ chars, uppercase, lowercase, digit, special
             result = await manager.complete_profile(
                 user_id="user-123",
                 new_password="SecurePass12!",
-                display_name="John Doe"
+                phone_number="+1 555-123-4567"
             )
 
             assert result["status"] == "success"
             mock_dao.update_password_and_clear_temp.assert_called_once()
-            mock_dao.update_details.assert_called_once()
+            mock_dao.update_user_info.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_complete_profile_weak_password(self):

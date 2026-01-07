@@ -1383,7 +1383,9 @@ class CompanyManager:
             "is_stale": is_stale,
         }
 
-    async def generate_research_report(self, company_id: str) -> Dict[str, Any]:
+    async def generate_research_report(
+        self, user_id: str, company_id: str
+    ) -> Dict[str, Any]:
         """
         Generate a research report for a company using Claude web search.
 
@@ -1393,6 +1395,7 @@ class CompanyManager:
         Uses atomic DB check to prevent concurrent generation for same company.
 
         Args:
+            user_id: User ID for usage tracking
             company_id: Company UUID
 
         Returns:
@@ -1442,6 +1445,7 @@ class CompanyManager:
             app_logger.info(f"Generating research report for company: {company.name}")
 
             report = await company_research_service.generate(
+                user_id=user_id,
                 company_name=company.name,
                 company_domain=company.domain,
                 company_website=company.website,

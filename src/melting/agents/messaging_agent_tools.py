@@ -84,32 +84,40 @@ def get_messaging_tools(
     @tool
     async def get_user_profile() -> Dict[str, Any]:
         """
-        Get your (the sender's) profile for personalization.
+        Get your (the sender's) profile and email preferences for personalization.
 
-        Returns your professional profile including:
-        - summary: Professional narrative
-        - function: Primary job function (engineering, product, etc.)
-        - skills: List of skills
-        - goals: Career goals
-        - Education and work history (if available)
+        Returns:
+        - ai_profile: Professional profile with summary, function, skills, goals
+        - email_preferences: Preferred tone and signature for emails
+        - first_name, last_name: Your name
 
         Use this to find shared background with the contact and
         to personalize the email with your relevant experience.
 
         Returns:
-            Dict with status and user profile data
+            Dict with status and user profile/preferences data
         """
         from melting.core.users.user_manager import user_manager
 
         try:
-            profile = await user_manager.get_profile(user_id)
+            # Get full user context which includes ai_profile AND preferences
+            user_context = await user_manager.get_user_context(user_id)
 
-            app_logger.info(f"[MESSAGING_AGENT] Retrieved profile for user {user_id}")
+            # Extract email preferences for drafting
+            preferences = user_context.get("preferences") or {}
+            email_prefs = preferences.get("email") or {}
+
+            app_logger.info(f"[MESSAGING_AGENT] Retrieved user context for user {user_id}")
 
             return {
                 "status": "success",
-                "data": profile,
-                "message": "Retrieved user profile",
+                "data": {
+                    "first_name": user_context.get("first_name"),
+                    "last_name": user_context.get("last_name"),
+                    "ai_profile": user_context.get("ai_profile"),
+                    "email_preferences": email_prefs,
+                },
+                "message": "Retrieved user profile and preferences",
             }
 
         except Exception as e:

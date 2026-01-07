@@ -30,7 +30,7 @@ export function JobPreferencesSection({ preferences, onChange }: JobPreferencesS
             Target Titles
           </label>
           <TagInput
-            tags={preferences.titles}
+            tags={preferences.titles || []}
             onChange={handleTitlesChange}
             placeholder="Add job titles..."
           />
@@ -48,7 +48,7 @@ export function JobPreferencesSection({ preferences, onChange }: JobPreferencesS
               Locations
             </label>
             <TagInput
-              tags={preferences.locations}
+              tags={preferences.locations || []}
               onChange={handleLocationsChange}
               placeholder="Add locations..."
             />

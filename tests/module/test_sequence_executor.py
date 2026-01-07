@@ -166,15 +166,14 @@ class TestSequenceExecutorGenerateDrafts:
             mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
             mock_users_dao.get_by_id = AsyncMock(return_value=mock_user)
             mock_users_dao.get_user_context = AsyncMock(return_value={
-                "details": {
-                    "profile": {
-                        "first_name": "Test",
-                        "last_name": "User",
-                        "full_name": "Test User",
-                        "target_roles": ["Software Engineer"],
-                        "years_experience": 5,
-                    }
-                }
+                "first_name": "Test",
+                "last_name": "User",
+                "linkedin_url": None,
+                "github_username": None,
+                "gmail_email": "test@example.com",
+                "resume_text": None,
+                "preferences": {},
+                "ai_profile": None
             })
             mock_seq_dao.set_enrollment_error = AsyncMock()
 
@@ -263,15 +262,14 @@ class TestSequenceExecutorDraftContent:
             mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
             mock_users_dao.get_by_id = AsyncMock(return_value=mock_user)
             mock_users_dao.get_user_context = AsyncMock(return_value={
-                "details": {
-                    "profile": {
-                        "first_name": "Jane",
-                        "last_name": "Smith",
-                        "full_name": "Jane Smith",
-                        "target_roles": ["Software Engineer"],
-                        "years_experience": 5,
-                    }
-                }
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "linkedin_url": None,
+                "github_username": None,
+                "gmail_email": "jane@example.com",
+                "resume_text": None,
+                "preferences": {},
+                "ai_profile": None
             })
 
             draft = await executor.generate_draft_for_enrollment("enroll-123")
@@ -313,15 +311,14 @@ class TestSequenceExecutorDraftContent:
             mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
             mock_users_dao.get_by_id = AsyncMock(return_value=mock_user)
             mock_users_dao.get_user_context = AsyncMock(return_value={
-                "details": {
-                    "profile": {
-                        "first_name": "Jane",
-                        "last_name": "Smith",
-                        "full_name": "Jane Smith",
-                        "target_roles": ["Software Engineer"],
-                        "years_experience": 5,
-                    }
-                }
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "linkedin_url": None,
+                "github_username": None,
+                "gmail_email": "jane@example.com",
+                "resume_text": None,
+                "preferences": {},
+                "ai_profile": None
             })
 
             draft = await executor.generate_draft_for_enrollment("enroll-123")
@@ -382,7 +379,14 @@ class TestSequenceExecutorErrorHandling:
             mock_companies_dao.get_by_id = AsyncMock(return_value=create_mock_company())
             mock_users_dao.get_by_id = AsyncMock(return_value=create_mock_user())
             mock_users_dao.get_user_context = AsyncMock(return_value={
-                "details": {"profile": {"first_name": "Test", "last_name": "User"}}
+                "first_name": "Test",
+                "last_name": "User",
+                "linkedin_url": None,
+                "github_username": None,
+                "gmail_email": "test@example.com",
+                "resume_text": None,
+                "preferences": {},
+                "ai_profile": None
             })
 
             result = await executor.generate_pending_drafts()
@@ -401,12 +405,15 @@ class TestSequenceExecutorTemplateVariables:
         contact = create_mock_contact()
         company = create_mock_company()
         user = create_mock_user()
-        user_profile = {
+        user_context = {
             "first_name": "Jane",
             "last_name": "Smith",
-            "full_name": "Jane Smith",
-            "target_roles": ["Software Engineer"],
-            "years_experience": 5,
+            "linkedin_url": None,
+            "github_username": None,
+            "gmail_email": "jane@example.com",
+            "resume_text": None,
+            "preferences": {},
+            "ai_profile": None
         }
 
         variables = executor._build_template_variables(
@@ -414,7 +421,7 @@ class TestSequenceExecutorTemplateVariables:
             contact=contact,
             company=company,
             user=user,
-            user_profile=user_profile,
+            user_context=user_context,
         )
 
         # Check underscore notation

@@ -196,14 +196,19 @@ class TemplateRenderer:
         if not user:
             raise ResourceNotFoundException(f"User not found: {user_id}")
 
-        # Try to get full_name from user details (profile), fall back to username
+        # Get user context with first_name, last_name, gmail_email
         user_context = await users_dao.get_user_context(user_id)
-        details = user_context["details"] if user_context["details"] else {}
-        profile = details["profile"] if details and "profile" in details else {}
-        full_name = profile["full_name"] if profile and "full_name" in profile else None
+
+        # Build full name from first_name and last_name, fall back to username
+        first_name = user_context["first_name"]
+        last_name = user_context["last_name"]
+        if first_name or last_name:
+            full_name = f"{first_name or ''} {last_name or ''}".strip()
+        else:
+            full_name = None
         variables["user.name"] = full_name if full_name else user.username
         variables["user.email"] = user.email
-        gmail_email = user_context["gmail_email"] if "gmail_email" in user_context else None
+        gmail_email = user_context["gmail_email"]
         if gmail_email:
             variables["user.gmail_email"] = gmail_email
 

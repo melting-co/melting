@@ -115,22 +115,35 @@ def _build_user_context_section(user_context: Dict[str, Any]) -> Optional[str]:
     Build the user profile and details section for the system prompt.
 
     Args:
-        user_context: Dict with resume_text, details, and gmail_email
+        user_context: Dict with first_name, last_name, linkedin_url, github_username,
+                     gmail_email, resume_text, preferences, ai_profile
 
     Returns:
         Formatted user context section or None if no meaningful data
     """
-    details = user_context.get("details") or {}
-    profile = details.get("profile") or {}
-    job_prefs = details.get("job_preferences") or {}
-    email_prefs = details.get("email_preferences") or {}
-    skills = details.get("skills") or []
-
-    # Extract profile fields
-    full_name = profile.get("full_name")
-    linkedin_url = profile.get("linkedin_url")
-    github_username = profile.get("github_username")
+    # Extract top-level user info (direct columns)
+    first_name = user_context.get("first_name")
+    last_name = user_context.get("last_name")
+    linkedin_url = user_context.get("linkedin_url")
+    github_username = user_context.get("github_username")
     user_email = user_context.get("gmail_email")
+
+    # Build full name from first_name and last_name
+    if first_name or last_name:
+        full_name = f"{first_name or ''} {last_name or ''}".strip()
+    else:
+        full_name = None
+
+    # Extract preferences (job and email)
+    preferences = user_context.get("preferences") or {}
+    job_prefs = preferences.get("job") or {}
+    email_prefs = preferences.get("email") or {}
+
+    # Extract AI profile (LLM-generated) for skills
+    ai_profile = user_context.get("ai_profile") or {}
+    skills = ai_profile.get("skills") or []
+    # Skills in ai_profile are objects with "name" field
+    skill_names = [s.get("name") if isinstance(s, dict) else s for s in skills]
 
     # Extract email preferences
     email_tone = email_prefs.get("tone")
@@ -141,7 +154,7 @@ def _build_user_context_section(user_context: Dict[str, Any]) -> Optional[str]:
     has_titles = bool(job_prefs.get("titles"))
     has_locations = bool(job_prefs.get("locations"))
     has_salary = job_prefs.get("salaryMin") is not None
-    has_skills = bool(skills)
+    has_skills = bool(skill_names)
     has_email_prefs = bool(email_tone or email_signature)
 
     if not any([has_profile, has_titles, has_locations, has_salary, has_skills, has_email_prefs]):
@@ -178,7 +191,7 @@ def _build_user_context_section(user_context: Dict[str, Any]) -> Optional[str]:
         lines.append("")
 
     if has_skills:
-        skills_str = ", ".join(skills)
+        skills_str = ", ".join(skill_names)
         lines.append(f"**Skills:** {skills_str}")
         lines.append("")
 

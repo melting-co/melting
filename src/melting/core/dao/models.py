@@ -81,10 +81,10 @@ class User(BaseModel):
     @field_validator('id', mode='before')
     @classmethod
     def convert_uuid_to_str(cls, v):
-        """Convert UUID to string if needed"""
         if isinstance(v, UUID):
             return str(v)
         return v
+
     username: str
     email: str
     password_hash: str = Field(exclude=True)  # Hidden from API responses
@@ -94,10 +94,17 @@ class User(BaseModel):
     failed_login_attempts: int = 0
     locked_until: Optional[datetime] = None
 
+    # User info (top-level columns)
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    github_username: Optional[str] = None
+    phone_number: Optional[str] = None
+
     # Password reset fields
     password_reset_token_expires_at: Optional[datetime] = None
 
-    # Resume fields (for future)
+    # Resume fields
     resume_text: Optional[str] = None
     resume_file_url: Optional[str] = None
     resume_file_name: Optional[str] = None
@@ -106,12 +113,24 @@ class User(BaseModel):
     # Job enrichment stats
     jobs_enriched: int = 0
 
-    # User profile for matching (LLM-generated from resume + preferences)
-    profile: Optional[Dict[str, Any]] = None
+    # User preferences (job search and email preferences)
+    preferences: Optional[Dict[str, Any]] = None
+    # Structure: { "job": { "titles": [], "locations": [], "salaryMin": ... },
+    #              "email": { "tone": "...", "signature": "..." } }
 
-    @field_validator('profile', mode='before')
+    @field_validator('preferences', mode='before')
     @classmethod
-    def parse_profile_jsonb(cls, v):
+    def parse_preferences_jsonb(cls, v):
+        """Convert JSON string from DB to dict if needed"""
+        return jsonb_to_dict(v)
+
+    # AI-generated profile for matching (from resume + preferences)
+    ai_profile: Optional[Dict[str, Any]] = None
+    # Structure: UserProfile model (summary, function, seniority, skills, goals, passions, values, ...)
+
+    @field_validator('ai_profile', mode='before')
+    @classmethod
+    def parse_ai_profile_jsonb(cls, v):
         """Convert JSON string from DB to dict if needed"""
         return jsonb_to_dict(v)
 
@@ -119,6 +138,14 @@ class User(BaseModel):
     created_at: datetime
     updated_at: datetime
     last_login: Optional[datetime] = None
+
+    # Computed property for full name
+    @property
+    def full_name(self) -> Optional[str]:
+        """Get full name from first_name and last_name."""
+        if self.first_name and self.last_name:
+            return f"{self.first_name} {self.last_name}"
+        return self.first_name or self.last_name
 
     class Config:
         from_attributes = True  # Allows User(**dict(row))
