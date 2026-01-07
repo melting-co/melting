@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
 
+from melting.core.dao.contact_relationships_dao import contact_relationships_dao
 from melting.core.dao.contacts_dao import contacts_dao
 from melting.core.dao.models import (
     CompanySequence,
@@ -83,7 +84,7 @@ class SequenceManager:
         """
         Get sequence with all enrollments and stats.
 
-        Returns combined data for UI display.
+        Returns combined data for UI display, including contact relationship data.
         """
         sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
         if not sequence:
@@ -91,10 +92,17 @@ class SequenceManager:
 
         enrollments = await sequences_dao.get_enrollments_for_sequence(sequence.id)
 
-        # Enrich enrollments with contact info
+        # Batch fetch relationships for all contacts
+        contact_ids = [e.contact_id for e in enrollments]
+        relationships = await contact_relationships_dao.get_relationships_for_contacts(
+            user_id, contact_ids
+        )
+
+        # Enrich enrollments with contact info and relationship data
         enriched_enrollments = []
         for e in enrollments:
             contact = await contacts_dao.get_by_id(e.contact_id)
+            relationship = relationships.get(e.contact_id)
             enriched_enrollments.append(
                 {
                     **e.model_dump(),
@@ -109,6 +117,7 @@ class SequenceManager:
                     }
                     if contact
                     else None,
+                    "relationship": relationship,
                 }
             )
 
@@ -423,27 +432,52 @@ class SequenceManager:
 
         return result
 
-    async def update_enrollment_notes(
+    # =========================================================================
+    # CONTACT RELATIONSHIP METHODS
+    # =========================================================================
+
+    async def get_contact_relationship(
         self,
         user_id: str,
-        company_id: str,
-        enrollment_id: str,
-        notes: Optional[str],
-    ) -> SequenceEnrollment:
-        """Update notes on an enrollment."""
-        sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
-        if not sequence:
-            raise ValidationException("Sequence not found")
+        contact_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        """Get user's relationship data for a contact."""
+        return await contact_relationships_dao.get_by_user_and_contact(
+            user_id, contact_id
+        )
 
-        enrollment = await sequences_dao.get_enrollment_by_id(enrollment_id)
-        if not enrollment or enrollment.sequence_id != sequence.id:
-            raise ValidationException("Enrollment not found")
+    async def update_contact_relationship(
+        self,
+        user_id: str,
+        contact_id: str,
+        notes: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        how_we_met: Optional[str] = None,
+        can_refer_me: Optional[bool] = None,
+        is_starred: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        """Update user's relationship data for a contact."""
+        return await contact_relationships_dao.upsert(
+            user_id=user_id,
+            contact_id=contact_id,
+            notes=notes,
+            tags=tags,
+            how_we_met=how_we_met,
+            can_refer_me=can_refer_me,
+            is_starred=is_starred,
+        )
 
-        updated = await sequences_dao.update_enrollment_notes(enrollment_id, notes)
-        if not updated:
-            raise ValidationException("Failed to update enrollment notes")
+    async def toggle_contact_starred(
+        self,
+        user_id: str,
+        contact_id: str,
+    ) -> Dict[str, Any]:
+        """Toggle starred status for a contact."""
+        return await contact_relationships_dao.toggle_starred(user_id, contact_id)
 
-        return updated
+    # =========================================================================
+    # ENROLLMENT STATUS METHODS
+    # =========================================================================
 
     async def pause_enrollment(
         self,

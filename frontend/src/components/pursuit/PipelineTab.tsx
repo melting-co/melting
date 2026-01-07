@@ -11,7 +11,7 @@ import { useSequence } from '@/hooks/useSequence';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useToast } from '@/contexts/ToastContext';
 import { API_ENDPOINTS } from '@/lib/constants';
-import type { TrackedJob, SequenceEnrollment, JobStatus } from '@/types/pursuit';
+import type { TrackedJob, SequenceEnrollment, JobStatus, ContactRelationship } from '@/types/pursuit';
 import type { TrackedCompany } from '@/types/company';
 
 interface StudioContext {
@@ -186,6 +186,35 @@ export function PipelineTab({
     }
   }, [authenticatedFetch, refetchSequence]);
 
+  // Update contact relationship (notes, tags, etc.)
+  const handleUpdateRelationship = useCallback(async (contactId: string, data: Partial<ContactRelationship>) => {
+    try {
+      const response = await authenticatedFetch(API_ENDPOINTS.CONTACTS.RELATIONSHIP(contactId), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to update relationship');
+      }
+
+      // Refresh sequence data to get updated relationship info
+      await refetchSequence();
+      toast({
+        title: 'Notes saved',
+        variant: 'success',
+      });
+    } catch (err) {
+      console.error('Failed to update relationship:', err);
+      toast({
+        title: 'Failed to save notes',
+        variant: 'error',
+      });
+      throw err;
+    }
+  }, [authenticatedFetch, refetchSequence, toast]);
+
   // Open draft panel for composing message
   const handleComposeFromPanel = useCallback((enrollment: SequenceEnrollment) => {
     setSelectedEnrollment(enrollment);
@@ -292,6 +321,7 @@ export function PipelineTab({
           handleReviewDraft(enrollment);
         }}
         onRegenerateDraft={regenerateDraft}
+        onUpdateRelationship={handleUpdateRelationship}
       />
 
       {/* Sequence setup wizard */}

@@ -13,6 +13,7 @@ from melting.core.company_lifecycle_manager import company_lifecycle_manager
 from melting.core.infrastructure.logging import app_logger
 from melting.core.infrastructure.sse import SSEChannel
 from melting.core.outreach import message_manager
+from melting.core.outreach.sequence_manager import sequence_manager
 
 # Multiple routers for different prefixes
 companies_router = APIRouter(prefix="/api/companies", tags=["companies"])
@@ -77,6 +78,14 @@ class UpdateCompanyTrackingRequest(BaseModel):
 class EnrichContactRequest(BaseModel):
     reveal_personal_emails: bool = False
     reveal_phone_number: bool = False
+
+
+class UpdateContactRelationshipRequest(BaseModel):
+    notes: Optional[str] = None
+    tags: Optional[list[str]] = None
+    how_we_met: Optional[str] = None
+    can_refer_me: Optional[bool] = None
+    is_starred: Optional[bool] = None
 
 
 # ============================================
@@ -536,4 +545,66 @@ async def enrich_contact(
         "status": "success",
         "message": "Contact enriched with Apollo data",
         "data": contact
+    }
+
+
+@handle_exceptions()
+@contacts_router.get("/{contact_id}/relationship")
+async def get_contact_relationship(
+    contact_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get user's relationship data for a contact.
+
+    Returns notes, tags, how_we_met, can_refer_me, is_starred.
+    """
+    relationship = await sequence_manager.get_contact_relationship(
+        user_id=current_user.user_id,
+        contact_id=contact_id
+    )
+    return {
+        "status": "success",
+        "data": relationship
+    }
+
+
+@handle_exceptions()
+@contacts_router.put("/{contact_id}/relationship")
+async def update_contact_relationship(
+    contact_id: str,
+    request: UpdateContactRelationshipRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Update user's relationship data for a contact.
+
+    All fields are optional - only provided fields will be updated.
+    """
+    relationship = await sequence_manager.update_contact_relationship(
+        user_id=current_user.user_id,
+        contact_id=contact_id,
+        **request.model_dump()
+    )
+    return {
+        "status": "success",
+        "message": "Relationship updated",
+        "data": relationship
+    }
+
+
+@handle_exceptions()
+@contacts_router.post("/{contact_id}/relationship/toggle-starred")
+async def toggle_contact_starred(
+    contact_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Toggle starred status for a contact."""
+    relationship = await sequence_manager.toggle_contact_starred(
+        user_id=current_user.user_id,
+        contact_id=contact_id
+    )
+    return {
+        "status": "success",
+        "data": relationship
     }

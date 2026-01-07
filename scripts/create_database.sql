@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.44.0
+-- Schema Version: v0.45.0
 -- Last Updated: 2026-01-07
 --
 -- Version History:
+-- v0.45.0 - Add contact_relationships table for user-specific contact metadata (notes, tags, etc.)
 -- v0.44.0 - Consolidate contact tracking into sequence_enrollments, drop user_contacts table
 -- v0.43.0 - Simplify applications form: replace text fields with multiple choice
 -- v0.42.0 - Simplify contact tracking: remove status enum, use sequence enrollments as source of truth
@@ -992,9 +993,6 @@ CREATE TABLE sequence_enrollments (
     error_message TEXT,
     error_count INT DEFAULT 0,
 
-    -- User notes about this contact (consolidated from user_contacts)
-    notes TEXT,
-
     -- Prevent duplicate enrollments
     UNIQUE(sequence_id, contact_id)
 );
@@ -1006,6 +1004,42 @@ CREATE INDEX idx_sequence_enrollments_next_step ON sequence_enrollments(next_ste
     WHERE status = 'active' AND next_step_at IS NOT NULL;
 CREATE INDEX idx_sequence_enrollments_drafts ON sequence_enrollments(sequence_id)
     WHERE status = 'draft_pending';
+
+
+-- Contact relationships: User-specific contact metadata (notes, tags, etc.)
+-- This is separate from sequence_enrollments which tracks outreach workflow state.
+-- Relationship data persists across all sequences for a contact.
+CREATE TABLE contact_relationships (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+
+    -- Relationship metadata
+    notes TEXT,
+    tags TEXT[] DEFAULT '{}',  -- e.g., ['warm intro', 'met at conference']
+    how_we_met TEXT,
+    can_refer_me BOOLEAN DEFAULT FALSE,
+    is_starred BOOLEAN DEFAULT FALSE,
+
+    -- Timestamps
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+
+    -- One relationship per user per contact
+    UNIQUE(user_id, contact_id)
+);
+
+CREATE INDEX idx_contact_relationships_user_id ON contact_relationships(user_id);
+CREATE INDEX idx_contact_relationships_contact_id ON contact_relationships(contact_id);
+CREATE INDEX idx_contact_relationships_starred ON contact_relationships(user_id, is_starred)
+    WHERE is_starred = TRUE;
+CREATE INDEX idx_contact_relationships_can_refer ON contact_relationships(user_id, can_refer_me)
+    WHERE can_refer_me = TRUE;
+
+CREATE TRIGGER update_contact_relationships_updated_at
+    BEFORE UPDATE ON contact_relationships
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
 
 
 -- Job activities: Activity timeline for jobs
@@ -1167,7 +1201,7 @@ WHERE resolved_at IS NULL;
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.40.0', 'Add company pursuit feature tables (sequences, enrollments, job activities)')
+VALUES ('v0.45.0', 'Add contact_relationships table for user-specific contact metadata')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -1187,5 +1221,5 @@ SELECT
     schemaname
 FROM pg_tables
 WHERE schemaname = 'public'
-    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'user_contacts', 'scraping_queue', 'apollo_usage', 'api_usage', 'notifications', 'applications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'scraper_state', 'daily_intelligence_reports', 'company_news', 'news_discovery_failures', 'hunt_results', 'company_sequences', 'sequence_enrollments', 'job_activities', 'schema_version')
+    AND tablename IN ('users', 'companies', 'contacts', 'jobs', 'user_companies', 'user_jobs', 'scraping_queue', 'apollo_usage', 'api_usage', 'notifications', 'applications', 'email_messages', 'email_templates', 'agent_conversations', 'agent_messages', 'scraper_state', 'daily_intelligence_reports', 'company_news', 'news_discovery_failures', 'hunt_results', 'company_sequences', 'sequence_enrollments', 'contact_relationships', 'job_activities', 'schema_version')
 ORDER BY tablename;

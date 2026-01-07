@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Mail,
   Linkedin,
@@ -10,11 +10,16 @@ import {
   Sparkles,
   Loader2,
   Send,
+  FileText,
+  Star,
+  ChevronRight,
 } from 'lucide-react';
 import { SlideOutPanel } from '@/components/common/SlideOutPanel';
+import { Dialog, DialogHeader, DialogTitle, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import type { SequenceEnrollment, EnrollmentStatus, SequenceStatus } from '@/types/pursuit';
+import type { SequenceEnrollment, EnrollmentStatus, SequenceStatus, ContactRelationship } from '@/types/pursuit';
 
 interface ContactDetailPanelProps {
   open: boolean;
@@ -29,6 +34,7 @@ interface ContactDetailPanelProps {
   onCompose?: (enrollment: SequenceEnrollment) => void;
   onReviewDraft?: (enrollment: SequenceEnrollment) => void;
   onRegenerateDraft?: (enrollmentId: string) => Promise<void>;
+  onUpdateRelationship?: (contactId: string, data: Partial<ContactRelationship>) => Promise<void>;
 }
 
 const statusLabels: Record<EnrollmentStatus, { label: string; color: string }> = {
@@ -54,8 +60,17 @@ export function ContactDetailPanel({
   onCompose,
   onReviewDraft,
   onRegenerateDraft,
+  onUpdateRelationship,
 }: ContactDetailPanelProps) {
   const [isUpdating, setIsUpdating] = useState(false);
+  const [notes, setNotes] = useState('');
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [notesModalOpen, setNotesModalOpen] = useState(false);
+
+  // Sync notes state when enrollment changes
+  useEffect(() => {
+    setNotes(enrollment?.relationship?.notes || '');
+  }, [enrollment?.relationship?.notes, enrollment?.id]);
 
   if (!enrollment) return null;
 
@@ -121,6 +136,20 @@ export function ContactDetailPanel({
       setIsUpdating(false);
     }
   };
+
+  const handleSaveNotes = async () => {
+    if (!onUpdateRelationship || !contact.id) return;
+    setIsSavingNotes(true);
+    try {
+      await onUpdateRelationship(contact.id, { notes: notes || null });
+    } catch (err) {
+      console.error('Failed to save notes:', err);
+    } finally {
+      setIsSavingNotes(false);
+    }
+  };
+
+  const notesChanged = notes !== (enrollment?.relationship?.notes || '');
 
   const isPaused = status === 'paused';
   const isInProgress = status === 'active';
@@ -196,6 +225,89 @@ export function ContactDetailPanel({
             </div>
           )}
         </div>
+
+        {/* Notes & Relationship - Clickable row opens modal */}
+        <button
+          type="button"
+          onClick={() => setNotesModalOpen(true)}
+          className="w-full p-4 bg-muted/30 rounded-lg hover:bg-muted/50 transition-colors text-left"
+        >
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <FileText className="h-4 w-4" />
+              Notes
+              {enrollment?.relationship?.is_starred && (
+                <Star className="h-3 w-3 text-amber-500 fill-current" />
+              )}
+            </span>
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          </div>
+          {enrollment?.relationship?.notes && (
+            <p className="mt-1 text-xs text-muted-foreground line-clamp-2 pl-6">
+              {enrollment.relationship.notes}
+            </p>
+          )}
+        </button>
+
+        {/* Notes Modal - positioned left to not overlap contact panel */}
+        <Dialog open={notesModalOpen} onClose={() => setNotesModalOpen(false)} position="left">
+          <DialogHeader onClose={() => setNotesModalOpen(false)}>
+            <DialogTitle>Notes for {contact.first_name} {contact.last_name}</DialogTitle>
+          </DialogHeader>
+          <DialogContent>
+            <div className="flex flex-col h-[calc(100vh-200px)]">
+              <Textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Add notes about this contact..."
+                className="flex-1 min-h-0 resize-none"
+              />
+              {/* Relationship badges */}
+              {(enrollment?.relationship?.is_starred || enrollment?.relationship?.can_refer_me) && (
+                <div className="flex items-center gap-2 mt-3 flex-shrink-0">
+                  {enrollment?.relationship?.is_starred && (
+                    <span className="text-xs text-amber-500 flex items-center gap-1">
+                      <Star className="h-3 w-3 fill-current" /> Starred
+                    </span>
+                  )}
+                  {enrollment?.relationship?.can_refer_me && (
+                    <span className="text-xs text-green-500">Can refer</span>
+                  )}
+                </div>
+              )}
+              {/* Tags display */}
+              {enrollment?.relationship?.tags && enrollment.relationship.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1 mt-2 flex-shrink-0">
+                  {enrollment.relationship.tags.map(tag => (
+                    <span key={tag} className="text-xs bg-accent/20 text-accent-foreground px-2 py-0.5 rounded">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </DialogContent>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setNotesModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            {onUpdateRelationship && (
+              <Button
+                onClick={async () => {
+                  await handleSaveNotes();
+                  setNotesModalOpen(false);
+                }}
+                disabled={isSavingNotes || !notesChanged}
+              >
+                {isSavingNotes ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                Save
+              </Button>
+            )}
+          </DialogFooter>
+        </Dialog>
 
         {/* Sequence status */}
         <div className="p-4 bg-muted/30 rounded-lg space-y-3">

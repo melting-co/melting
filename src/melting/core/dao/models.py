@@ -567,4 +567,22 @@ class SequenceEnrollment(BaseModel):
     completed_at: Optional[datetime] = None
     error_message: Optional[str] = None
     error_count: int = 0
+
+
+class ContactRelationship(BaseModel):
+    """User-specific contact relationship metadata.
+
+    This is separate from sequence_enrollments which tracks outreach workflow state.
+    Relationship data persists across all sequences for a contact.
+    """
+
+    id: str
+    user_id: str
+    contact_id: str
     notes: Optional[str] = None
+    tags: List[str] = []
+    how_we_met: Optional[str] = None
+    can_refer_me: bool = False
+    is_starred: bool = False
+    created_at: datetime
+    updated_at: datetime

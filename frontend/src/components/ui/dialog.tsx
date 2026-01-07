@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -7,9 +8,11 @@ interface DialogProps {
   onClose: () => void;
   children: React.ReactNode;
   className?: string;
+  /** Position of the dialog: 'center' (default) or 'left' (fills left side, useful when right panel is open) */
+  position?: 'center' | 'left';
 }
 
-export function Dialog({ open, onClose, children, className }: DialogProps) {
+export function Dialog({ open, onClose, children, className, position = 'center' }: DialogProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -30,23 +33,31 @@ export function Dialog({ open, onClose, children, className }: DialogProps) {
 
   if (!open) return null;
 
-  return (
+  const isLeft = position === 'left';
+
+  const dialogContent = (
     <div
       ref={overlayRef}
-      className="fixed inset-0 z-50 flex items-center justify-center"
+      className={cn('fixed inset-0', isLeft ? 'z-[60]' : 'z-50')}
       onClick={(e) => {
         if (e.target === overlayRef.current) onClose();
       }}
     >
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+      <div className={cn(
+        'absolute inset-0 backdrop-blur-sm',
+        isLeft ? 'bg-black/30' : 'bg-black/50'
+      )} />
 
       {/* Content */}
       <div
         className={cn(
-          'relative z-10 w-full max-w-2xl max-h-[85vh] overflow-y-auto scrollbar-hide',
-          'bg-background rounded-lg shadow-xl border border-border',
-          'animate-in fade-in-0 zoom-in-95',
+          'absolute overflow-y-auto scrollbar-hide',
+          'bg-background shadow-xl border border-border',
+          'animate-in fade-in-0',
+          isLeft
+            ? 'top-0 left-0 bottom-0 right-[420px] rounded-r-lg border-l-0 slide-in-from-left-2'
+            : 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl max-h-[85vh] rounded-lg zoom-in-95',
           className
         )}
       >
@@ -54,6 +65,9 @@ export function Dialog({ open, onClose, children, className }: DialogProps) {
       </div>
     </div>
   );
+
+  // Use portal to render outside parent stacking context
+  return createPortal(dialogContent, document.body);
 }
 
 interface DialogHeaderProps {

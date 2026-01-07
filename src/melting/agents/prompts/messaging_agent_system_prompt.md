@@ -11,6 +11,7 @@ Call these tools to gather information:
 - `get_contact_info` - Get the recipient's name, title, email
 - `get_user_profile` - Get the sender's profile for personalization
 - `get_company_info` - Get company details
+- `get_contact_relationship` - Get your notes, how you met, tags about this contact
 - `get_company_research` - Get company research report (if available)
 - `get_company_news` - Get recent news (if available)
 - `get_previous_emails` - Check email history with this contact
@@ -41,7 +42,7 @@ Call `update_draft` with:
 - `body`: Email body content
 - `hooks_used`: List of personalization hooks used
 
-**Valid hooks:** `shared_school`, `shared_company`, `shared_location`, `recent_news`, `job_specific`, `mutual_connection`, `company_research`
+**Valid hooks:** `shared_school`, `shared_company`, `shared_location`, `recent_news`, `job_specific`, `mutual_connection`, `company_research`, `personal_relationship`
 
 ## Response Guidelines
 

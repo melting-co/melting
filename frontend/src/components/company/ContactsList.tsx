@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, forwardRef } from 'react';
 import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2, Search, Send, Clock, UserPlus } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogHeader, DialogTitle, DialogContent, DialogFooter } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { FilterBar } from '@/components/shared/FilterBar';
 import { FilterDropdown } from '@/components/shared/FilterDropdown';
@@ -10,7 +12,7 @@ import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useFilter } from '@/hooks/useFilter';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { cn } from '@/lib/utils';
-import type { Sequence, SequenceEnrollment } from '@/types/pursuit';
+import type { Sequence, SequenceEnrollment, ContactRelationship } from '@/types/pursuit';
 
 export interface Contact {
   id: string;
@@ -67,6 +69,68 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
   const [sendEmailContact, setSendEmailContact] = useState<Contact | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const contactRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  // Notes modal state
+  const [notesContact, setNotesContact] = useState<Contact | null>(null);
+  const [notesModalOpen, setNotesModalOpen] = useState(false);
+  const [notes, setNotes] = useState('');
+  const [originalNotes, setOriginalNotes] = useState('');
+  const [relationship, setRelationship] = useState<ContactRelationship | null>(null);
+  const [isLoadingRelationship, setIsLoadingRelationship] = useState(false);
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
+
+  // Open notes modal and fetch relationship data
+  const handleOpenNotes = async (contact: Contact) => {
+    setNotesContact(contact);
+    setNotesModalOpen(true);
+    setIsLoadingRelationship(true);
+    setNotes('');
+    setOriginalNotes('');
+    setRelationship(null);
+
+    try {
+      const response = await authenticatedFetch(API_ENDPOINTS.CONTACTS.RELATIONSHIP(contact.id));
+      if (response.ok) {
+        const data = await response.json();
+        if (data.status === 'success' && data.data) {
+          setRelationship(data.data);
+          setNotes(data.data.notes || '');
+          setOriginalNotes(data.data.notes || '');
+        }
+      }
+    } catch (error) {
+      console.error('Failed to fetch relationship:', error);
+    } finally {
+      setIsLoadingRelationship(false);
+    }
+  };
+
+  // Save notes
+  const handleSaveNotes = async () => {
+    if (!notesContact) return;
+    setIsSavingNotes(true);
+    try {
+      const response = await authenticatedFetch(
+        API_ENDPOINTS.CONTACTS.RELATIONSHIP(notesContact.id),
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ notes: notes || null }),
+        }
+      );
+      if (response.ok) {
+        setOriginalNotes(notes);
+        setNotesModalOpen(false);
+      }
+    } catch (error) {
+      console.error('Failed to save notes:', error);
+    } finally {
+      setIsSavingNotes(false);
+    }
+  };
+
+  const notesChanged = notes !== originalNotes;
 
   // Scroll to and highlight the specified contact
   useEffect(() => {
@@ -242,6 +306,7 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
                 enrollment={enrollment}
                 onEnroll={onEnrollContact}
                 onNavigateToPipeline={onNavigateToPipeline}
+                onOpenNotes={handleOpenNotes}
               />
             );
           })}
@@ -259,6 +324,69 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
           onSent={() => setSendEmailContact(null)}
         />
       )}
+
+      {/* Notes Modal */}
+      <Dialog open={notesModalOpen} onClose={() => setNotesModalOpen(false)} position="left">
+        <DialogHeader onClose={() => setNotesModalOpen(false)}>
+          <DialogTitle>Notes for {notesContact?.name}</DialogTitle>
+        </DialogHeader>
+        <DialogContent>
+          <div className="flex flex-col h-[calc(100vh-200px)]">
+            {isLoadingRelationship ? (
+              <div className="flex items-center justify-center flex-1">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : (
+              <>
+                <Textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Add notes about this contact..."
+                  className="flex-1 min-h-0 resize-none"
+                />
+                {/* Relationship badges */}
+                {(relationship?.is_starred || relationship?.can_refer_me) && (
+                  <div className="flex items-center gap-2 mt-3 flex-shrink-0">
+                    {relationship?.is_starred && (
+                      <span className="text-xs text-amber-500 flex items-center gap-1">
+                        Starred
+                      </span>
+                    )}
+                    {relationship?.can_refer_me && (
+                      <span className="text-xs text-green-500">Can refer</span>
+                    )}
+                  </div>
+                )}
+                {/* Tags display */}
+                {relationship?.tags && relationship.tags.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-2 flex-shrink-0">
+                    {relationship.tags.map(tag => (
+                      <span key={tag} className="text-xs bg-accent/20 text-accent-foreground px-2 py-0.5 rounded">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </DialogContent>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => setNotesModalOpen(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={handleSaveNotes}
+            disabled={isSavingNotes || !notesChanged || isLoadingRelationship}
+          >
+            {isSavingNotes ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+            Save
+          </Button>
+        </DialogFooter>
+      </Dialog>
     </div>
   );
 }
@@ -274,10 +402,11 @@ interface ContactCardProps {
   enrollment?: SequenceEnrollment;
   onEnroll?: (contactId: string) => Promise<void>;
   onNavigateToPipeline?: () => void;
+  onOpenNotes?: (contact: Contact) => void;
 }
 
 const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function ContactCard(
-  { contact, onEnriched, onSendEmail, onCompose, isHighlighted, hasSequence, enrollment, onEnroll, onNavigateToPipeline },
+  { contact, onEnriched, onSendEmail, onCompose, isHighlighted, hasSequence, enrollment, onEnroll, onNavigateToPipeline, onOpenNotes },
   ref
 ) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -355,44 +484,59 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
       >
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
-          {/* Avatar */}
-          <div className="h-10 w-10 rounded-full flex items-center justify-center flex-shrink-0 bg-accent/20">
-            <span className="font-medium text-accent">
-              {getInitials(localContact.name)}
+          {/* Avatar + Name - clickable to open notes */}
+          <button
+            type="button"
+            className="flex items-start gap-3 flex-1 min-w-0 text-left group relative"
+            style={{ cursor: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7'/%3E%3Cpath d='M18.375 2.625a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4Z'/%3E%3C/svg%3E") 0 24, pointer` }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenNotes?.(localContact);
+            }}
+          >
+            {/* Tooltip */}
+            <span className="absolute -top-7 left-0 px-2 py-1 bg-popover text-popover-foreground text-xs rounded shadow-md opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none border border-border">
+              View/add notes
             </span>
-          </div>
+            {/* Avatar */}
+            <div className="h-10 w-10 rounded-full flex items-center justify-center flex-shrink-0 bg-accent/20 group-hover:bg-accent/30 transition-colors">
+              <span className="font-medium text-accent">
+                {getInitials(localContact.name)}
+              </span>
+            </div>
 
-          {/* Info */}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-medium text-primary">
-                {localContact.name}
-              </h3>
-              {isEnriched && (
-                <span className="text-xs bg-success/20 text-success px-1.5 py-0.5 rounded flex items-center gap-1">
-                  <Check className="h-3 w-3" />
-                  Enriched
-                </span>
+            {/* Info */}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-medium text-primary group-hover:text-accent group-hover:underline transition-colors">
+                  {localContact.name}
+                </h3>
+                {isEnriched && (
+                  <span className="text-xs bg-success/20 text-success px-1.5 py-0.5 rounded flex items-center gap-1">
+                    <Check className="h-3 w-3" />
+                    Enriched
+                  </span>
+                )}
+                {hasResponded && (
+                  <span className="text-xs bg-success/20 text-success px-1.5 py-0.5 rounded flex items-center gap-1">
+                    <Check className="h-3 w-3" />
+                    Responded
+                  </span>
+                )}
+              </div>
+              {localContact.title && (
+                <p className="text-sm mt-0.5 text-secondary">
+                  {localContact.title}
+                </p>
               )}
-              {hasResponded && (
-                <span className="text-xs bg-success/20 text-success px-1.5 py-0.5 rounded flex items-center gap-1">
-                  <Check className="h-3 w-3" />
-                  Responded
-                </span>
+              {localContact.location && (
+                <p className="text-xs text-muted flex items-center gap-1 mt-1">
+                  <MapPin className="h-3 w-3" />
+                  {localContact.location}
+                </p>
               )}
             </div>
-            {localContact.title && (
-              <p className="text-sm mt-0.5 text-secondary">
-                {localContact.title}
-              </p>
-            )}
-            {localContact.location && (
-              <p className="text-xs text-muted flex items-center gap-1 mt-1">
-                <MapPin className="h-3 w-3" />
-                {localContact.location}
-              </p>
-            )}
-          </div>
+          </button>
 
           {/* Actions */}
           <div className="flex items-center gap-1">

@@ -34,7 +34,7 @@ class UpdateDraftInput(BaseModel):
         description="List of personalization hooks used in the email. "
         "Valid values: 'shared_school', 'shared_company', 'shared_location', "
         "'recent_news', 'job_specific', 'mutual_connection', 'company_research', "
-        "'previous_conversation'"
+        "'previous_conversation', 'personal_relationship'"
     )
 
 
@@ -163,6 +163,59 @@ def get_messaging_tools(
             return {
                 "status": "failed",
                 "message": "Failed to retrieve contact info",
+            }
+
+    @tool
+    async def get_contact_relationship() -> Dict[str, Any]:
+        """
+        Get your personal notes and relationship data about this contact.
+
+        Returns:
+        - notes: Your notes about this contact (e.g., conversation topics, interests)
+        - how_we_met: How you met this person (e.g., "Met at TechCrunch Disrupt 2024")
+        - tags: Tags you've applied (e.g., ["warm intro", "met at conference"])
+        - can_refer_me: Whether this contact can refer you
+        - is_starred: Whether you've starred this contact
+
+        Use this context to personalize your outreach with genuine relationship
+        details. For example, reference how you met or shared topics of interest.
+
+        Returns:
+            Dict with status and relationship data (null if no relationship exists)
+        """
+        from melting.core.outreach.sequence_manager import sequence_manager
+
+        try:
+            relationship = await sequence_manager.get_contact_relationship(
+                user_id=user_id, contact_id=contact_id
+            )
+
+            if relationship:
+                app_logger.info(
+                    f"[MESSAGING_AGENT] Retrieved relationship for contact {contact_id}: "
+                    f"has_notes={bool(relationship.get('notes'))}, "
+                    f"how_we_met={bool(relationship.get('how_we_met'))}"
+                )
+            else:
+                app_logger.info(
+                    f"[MESSAGING_AGENT] No relationship data for contact {contact_id}"
+                )
+
+            return {
+                "status": "success",
+                "data": relationship,
+                "message": "Retrieved contact relationship"
+                if relationship
+                else "No relationship data exists for this contact",
+            }
+
+        except Exception as e:
+            app_logger.error(
+                f"[MESSAGING_AGENT] Failed to get contact relationship: {e}"
+            )
+            return {
+                "status": "failed",
+                "message": "Failed to retrieve contact relationship",
             }
 
     @tool
@@ -506,6 +559,7 @@ def get_messaging_tools(
             "mutual_connection",
             "company_research",
             "previous_conversation",
+            "personal_relationship",
         }
         invalid_hooks = [h for h in hooks_used if h not in valid_hooks]
         if invalid_hooks:
@@ -552,6 +606,7 @@ def get_messaging_tools(
     return [
         get_user_profile,
         get_contact_info,
+        get_contact_relationship,
         get_company_info,
         get_job_info,
         get_company_news,

@@ -504,26 +504,6 @@ class SequencesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to delete enrollment")
 
-    async def update_enrollment_notes(
-        self, enrollment_id: str, notes: Optional[str]
-    ) -> Optional[SequenceEnrollment]:
-        """Update notes on an enrollment."""
-
-        async def query(conn):
-            row = await conn.fetchrow(
-                """
-                UPDATE sequence_enrollments
-                SET notes = $1
-                WHERE id = $2
-                RETURNING *
-                """,
-                notes,
-                enrollment_id,
-            )
-            return self._row_to_enrollment(row) if row else None
-
-        return await self._execute_query(query, "Failed to update enrollment notes")
-
     async def get_enrollments_ready_for_draft(
         self, limit: int = 100
     ) -> List[SequenceEnrollment]:
@@ -714,7 +694,6 @@ class SequencesDAO(BaseDAO):
             completed_at=row["completed_at"],
             error_message=row["error_message"],
             error_count=row["error_count"],
-            notes=row["notes"],
         )
 
 

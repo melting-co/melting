@@ -124,6 +124,7 @@ export interface SequenceEnrollment {
   draft_generated_at?: string;
   next_step_at?: string;
   contact: EnrollmentContact;
+  relationship?: ContactRelationship;
   step_info?: {
     step_number: number;
     total_steps: number;
@@ -139,6 +140,19 @@ export interface EnrollmentContact {
   title?: string;
   linkedin_url?: string;
   enriched_at?: string;
+}
+
+export interface ContactRelationship {
+  id: string;
+  user_id: string;
+  contact_id: string;
+  notes: string | null;
+  tags: string[];
+  how_we_met: string | null;
+  can_refer_me: boolean;
+  is_starred: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 // =============================================================================

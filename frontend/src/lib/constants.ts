@@ -65,6 +65,8 @@ export const API_ENDPOINTS = {
   },
   CONTACTS: {
     ENRICH: (id: string) => `/api/contacts/${id}/enrich`,
+    RELATIONSHIP: (id: string) => `/api/contacts/${id}/relationship`,
+    TOGGLE_STARRED: (id: string) => `/api/contacts/${id}/relationship/toggle-starred`,
   },
   USERS: {
     SETTINGS: '/api/users/settings',
