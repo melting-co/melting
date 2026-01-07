@@ -121,7 +121,7 @@ async def test_untrack_contact(authenticated_client):
     # 3. Track the contact first
     track_response = await authenticated_client.post(
         f"/api/contacts/{contact_id}/track",
-        json={"status": "researching"}
+        json={"notes": "Testing untrack flow"}
     )
     assert track_response.status_code == 200
 
@@ -165,11 +165,14 @@ async def test_get_tracked_contacts(authenticated_client):
     assert isinstance(data["data"], list)
 
 
-async def test_get_tracked_contacts_filtered_by_status(authenticated_client):
-    """Test filtering tracked contacts by status"""
-    response = await authenticated_client.get(
-        "/api/contacts/tracked?status=researching"
-    )
+async def test_get_tracked_contacts_returns_list(authenticated_client):
+    """
+    Test getting tracked contacts returns a list.
+
+    Note: Status filtering was removed - contact status is now derived
+    from sequence enrollments, not stored directly on user_contacts.
+    """
+    response = await authenticated_client.get("/api/contacts/tracked")
 
     assert response.status_code == 200
     data = response.json()
@@ -186,9 +189,13 @@ async def test_complete_contact_discovery_workflow(authenticated_client):
     """
     Test the complete contact discovery workflow end-to-end.
 
-    Flow: Find Contacts -> Track -> Update -> List -> Untrack
+    Flow: Find Contacts -> Track -> Update Notes -> List -> Untrack
 
     This is the core P2 workflow for contact discovery.
+
+    Note: Contact status is now derived from sequence enrollments,
+    not stored directly on user_contacts. This test focuses on
+    the tracking/notes workflow.
     """
     # 1. Create company via Apollo flow
     company = await create_company_via_apollo(authenticated_client, "Dropbox")
@@ -213,13 +220,12 @@ async def test_complete_contact_discovery_workflow(authenticated_client):
 
     contact = contacts[0]
     contact_id = contact["id"]
-    contact_name = f"{contact.get('first_name', '')} {contact.get('last_name', '')}".strip()
+    contact_name = f"{contact['first_name']} {contact['last_name']}"
 
     # 3. Track the contact
     track_response = await authenticated_client.post(
         f"/api/contacts/{contact_id}/track",
         json={
-            "status": "researching",
             "notes": f"Found via E2E test: {contact_name}"
         }
     )
@@ -238,38 +244,23 @@ async def test_complete_contact_discovery_workflow(authenticated_client):
 
     assert our_contact is not None, f"Tracked contact {contact_id} not found in list"
 
-    # 5. Update tracking status (simulating outreach progress)
-    # Valid statuses: dead_lead, needs_reply, researching, waiting_for_response
+    # 5. Update tracking notes
     update_response = await authenticated_client.put(
         f"/api/contacts/{contact_id}/track",
         json={
-            "status": "waiting_for_response",
             "notes": "Sent initial LinkedIn message"
         }
     )
     assert update_response.status_code == 200
-    assert update_response.json()["data"]["status"] == "waiting_for_response"
+    assert update_response.json()["data"]["notes"] == "Sent initial LinkedIn message"
 
-    # 6. Filter by status
-    filtered_response = await authenticated_client.get(
-        "/api/contacts/tracked?status=waiting_for_response"
-    )
-    assert filtered_response.status_code == 200
-    filtered = filtered_response.json()["data"]
-
-    found_in_filtered = any(
-        tc.get("contact_id") == contact_id or tc.get("id") == contact_id
-        for tc in filtered
-    )
-    assert found_in_filtered, "Contact not found in status-filtered list"
-
-    # 7. Untrack the contact (cleanup)
+    # 6. Untrack the contact (cleanup)
     untrack_response = await authenticated_client.delete(
         f"/api/contacts/{contact_id}/track"
     )
     assert untrack_response.status_code == 200
 
-    # 8. Verify no longer tracked
+    # 7. Verify no longer tracked
     final_list = await authenticated_client.get("/api/contacts/tracked")
     final_tracked = final_list.json()["data"]
 

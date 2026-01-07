@@ -154,7 +154,12 @@ class TestSequenceExecutorGenerateDrafts:
             "melting.core.outreach.sequence_executor.companies_dao"
         ) as mock_companies_dao, patch(
             "melting.core.outreach.sequence_executor.users_dao"
-        ) as mock_users_dao:
+        ) as mock_users_dao, patch(
+            "melting.core.outreach.sequence_executor.inbox_monitoring"
+        ) as mock_inbox:
+            # Mock inbox scanning (called before draft generation)
+            mock_users_dao.get_users_with_gmail_connected = AsyncMock(return_value=[])
+
             mock_seq_dao.get_enrollments_ready_for_draft = AsyncMock(
                 return_value=[mock_enrollment]
             )
@@ -369,7 +374,12 @@ class TestSequenceExecutorErrorHandling:
             "melting.core.outreach.sequence_executor.companies_dao"
         ) as mock_companies_dao, patch(
             "melting.core.outreach.sequence_executor.users_dao"
-        ) as mock_users_dao:
+        ) as mock_users_dao, patch(
+            "melting.core.outreach.sequence_executor.inbox_monitoring"
+        ) as mock_inbox:
+            # Mock inbox scanning (called before draft generation)
+            mock_users_dao.get_users_with_gmail_connected = AsyncMock(return_value=[])
+
             mock_seq_dao.get_enrollments_ready_for_draft = AsyncMock(
                 return_value=[mock_enrollment]
             )

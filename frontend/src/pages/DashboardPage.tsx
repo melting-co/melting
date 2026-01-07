@@ -5,11 +5,9 @@ import { CompanyList } from '@/components/company/CompanyList';
 import { SelectedCompanyCard } from '@/components/company/SelectedCompanyCard';
 import { ApplicationStats } from '@/components/dashboard/ApplicationStats';
 import { ActivityFeed } from '@/components/dashboard/ActivityFeed';
-import { OutreachReportWidget } from '@/components/dashboard/OutreachReportWidget';
 import { useTrackedCompanies } from '@/hooks/useTrackedCompanies';
 import { useSelectCompany } from '@/hooks/useSelectCompany';
 import { useDashboardStats } from '@/hooks/useDashboardStats';
-import { useOutreachReports } from '@/hooks/useOutreachReports';
 import { useNotificationsByCompany } from '@/hooks/useNotifications';
 import type { Company } from '@/types/company';
 
@@ -41,7 +39,6 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab, isAdmin =
   } = useSelectCompany();
 
   const { stats, isLoading: statsLoading } = useDashboardStats();
-  const { data: outreachData, isLoading: outreachLoading } = useOutreachReports();
   const { countsByCompany } = useNotificationsByCompany();
 
   // Handle selecting a company from search results
@@ -104,15 +101,6 @@ export function DashboardPage({ onCompanyClick, onNavigate, activeTab, isAdmin =
             onUntrackCompany={untrackCompany}
             onCompanyClick={onCompanyClick}
             notificationCounts={countsByCompany}
-          />
-        </section>
-
-        {/* Outreach Report Widget */}
-        <section>
-          <OutreachReportWidget
-            reports={outreachData?.reports || []}
-            isLoading={outreachLoading}
-            onContactClick={onCompanyClick}
           />
         </section>
 

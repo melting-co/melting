@@ -51,14 +51,26 @@ class PipelineDAO(BaseDAO):
         return await self._execute_query(query, "Failed to fetch job stats")
 
     async def get_contacts_by_status(self, user_id: str) -> Dict[str, int]:
-        """Get contact counts grouped by status for a user"""
+        """
+        Get contact counts grouped by derived status for a user.
+
+        Status is derived from:
+        - Sequence enrollments (if enrolled): uses enrollment status
+        - Otherwise: 'tracked' (contact is tracked but not in any sequence)
+        """
         async def query(conn):
             rows = await conn.fetch(
                 """
-                SELECT status, COUNT(*) as count
-                FROM user_contacts
-                WHERE user_id = $1
-                GROUP BY status
+                SELECT
+                    COALESCE(se.status, 'tracked') as status,
+                    COUNT(DISTINCT uc.contact_id) as count
+                FROM user_contacts uc
+                LEFT JOIN sequence_enrollments se ON se.contact_id = uc.contact_id
+                    AND se.sequence_id IN (
+                        SELECT id FROM company_sequences WHERE user_id = $1
+                    )
+                WHERE uc.user_id = $1
+                GROUP BY COALESCE(se.status, 'tracked')
                 """,
                 user_id
             )
@@ -129,7 +141,10 @@ class PipelineDAO(BaseDAO):
                         uco.created_at as timestamp,
                         co.id as entity_id,
                         co.first_name || ' ' || co.last_name as entity_name,
-                        uco.status as status
+                        CASE
+                            WHEN uco.last_response_at IS NOT NULL THEN 'responded'
+                            ELSE 'tracked'
+                        END as status
                     FROM user_contacts uco
                     JOIN contacts co ON co.id = uco.contact_id
                     WHERE uco.user_id = $1
@@ -255,7 +270,7 @@ class PipelineDAO(BaseDAO):
                         JOIN contacts cont ON cont.id = ucont.contact_id
                         WHERE ucont.user_id = uc.user_id
                           AND cont.company_id = uc.company_id
-                          AND ucont.status = 'responded'
+                          AND ucont.last_response_at IS NOT NULL
                     ) as contacts_responded
                 FROM user_companies uc
                 JOIN companies c ON c.id = uc.company_id

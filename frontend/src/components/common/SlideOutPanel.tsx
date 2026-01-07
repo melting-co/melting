@@ -68,7 +68,7 @@ export function SlideOutPanel({
           <h2 className="text-lg font-semibold text-foreground">{title}</h2>
           <button
             onClick={onClose}
-            className="p-1 rounded-md hover:bg-muted transition-colors"
+            className="p-1 rounded-md hover:bg-muted transition-colors cursor-pointer"
           >
             <X className="h-5 w-5 text-muted-foreground" />
           </button>

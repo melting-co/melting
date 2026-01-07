@@ -1,9 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 
 export type JobStatus = 'interested' | 'applied' | 'interviewing' | 'rejected' | 'offer' | 'withdrawn';
-export type ContactStatus = 'researching' | 'waiting_for_response' | 'needs_reply' | 'dead_lead';
-
-type StatusType = JobStatus | ContactStatus;
 
 interface StatusConfig {
   label: string;
@@ -19,23 +16,13 @@ const JOB_STATUS_CONFIG: Record<JobStatus, StatusConfig> = {
   withdrawn: { label: 'Withdrawn', variant: 'secondary' },
 };
 
-const CONTACT_STATUS_CONFIG: Record<ContactStatus, StatusConfig> = {
-  researching: { label: 'Researching', variant: 'default' },
-  waiting_for_response: { label: 'Waiting for Response', variant: 'warning' },
-  needs_reply: { label: 'Needs Reply', variant: 'success' },
-  dead_lead: { label: 'Dead Lead', variant: 'error' },
-};
-
 interface StatusBadgeProps {
-  status: StatusType;
-  type: 'job' | 'contact';
+  status: JobStatus;
   className?: string;
 }
 
-export function StatusBadge({ status, type, className }: StatusBadgeProps) {
-  const config = type === 'job'
-    ? JOB_STATUS_CONFIG[status as JobStatus]
-    : CONTACT_STATUS_CONFIG[status as ContactStatus];
+export function StatusBadge({ status, className }: StatusBadgeProps) {
+  const config = JOB_STATUS_CONFIG[status];
 
   if (!config) return null;
 
@@ -53,11 +40,4 @@ export const JOB_STATUSES: { value: JobStatus; label: string }[] = [
   { value: 'offer', label: 'Offer' },
   { value: 'rejected', label: 'Rejected' },
   { value: 'withdrawn', label: 'Withdrawn' },
-];
-
-export const CONTACT_STATUSES: { value: ContactStatus; label: string }[] = [
-  { value: 'researching', label: 'Researching' },
-  { value: 'waiting_for_response', label: 'Waiting for Response' },
-  { value: 'needs_reply', label: 'Needs Reply' },
-  { value: 'dead_lead', label: 'Dead Lead' },
 ];

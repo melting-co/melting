@@ -136,13 +136,13 @@ export function CompanyCenter({
             <button
               onClick={() => handleDiscoverSubTabChange('hunt')}
               className={cn(
-                'px-3 py-2 text-sm font-medium transition-colors relative',
+                'px-3 py-2 text-sm font-medium transition-colors relative cursor-pointer',
                 discoverSubTab === 'hunt'
                   ? 'text-accent'
                   : 'text-secondary hover:text-primary'
               )}
             >
-              Hunt Results
+              Discovery
               {discoverSubTab === 'hunt' && (
                 <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent" />
               )}
@@ -150,7 +150,7 @@ export function CompanyCenter({
             <button
               onClick={() => handleDiscoverSubTabChange('jobs')}
               className={cn(
-                'px-3 py-2 text-sm font-medium transition-colors relative',
+                'px-3 py-2 text-sm font-medium transition-colors relative cursor-pointer',
                 discoverSubTab === 'jobs'
                   ? 'text-accent'
                   : 'text-secondary hover:text-primary'
@@ -164,7 +164,7 @@ export function CompanyCenter({
             <button
               onClick={() => handleDiscoverSubTabChange('contacts')}
               className={cn(
-                'px-3 py-2 text-sm font-medium transition-colors relative',
+                'px-3 py-2 text-sm font-medium transition-colors relative cursor-pointer',
                 discoverSubTab === 'contacts'
                   ? 'text-accent'
                   : 'text-secondary hover:text-primary'
@@ -185,6 +185,7 @@ export function CompanyCenter({
                 companyName={company.name}
                 onRefetch={onRefetch}
                 huntState={huntState}
+                onNavigateToPipeline={() => handleTabChange('pipeline')}
               />
             )}
             {discoverSubTab === 'jobs' && (

@@ -77,17 +77,13 @@ class UpdateCompanyTrackingRequest(BaseModel):
 # ============================================
 
 class TrackContactRequest(BaseModel):
-    status: Optional[str] = "researching"
     notes: Optional[str] = None
     last_activity_date: Optional[datetime] = None
-    next_followup_date: Optional[datetime] = None
 
 
 class UpdateContactTrackingRequest(BaseModel):
-    status: Optional[str] = None
     notes: Optional[str] = None
     last_activity_date: Optional[datetime] = None
-    next_followup_date: Optional[datetime] = None
 
 
 class EnrichContactRequest(BaseModel):
@@ -527,13 +523,16 @@ async def job_enrich_events(job_id: str, request: Request):
 @handle_exceptions()
 @contacts_router.get("/tracked")
 async def get_tracked_contacts(
-    status: Optional[str] = None,
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
-    """Get all contacts user is tracking"""
+    """
+    Get all contacts user is tracking.
+
+    Note: Contact status is derived from sequence enrollments, not stored directly.
+    Status filtering is not supported - use sequence enrollment queries instead.
+    """
     contacts = await contact_lifecycle_manager.get_tracked_contacts(
-        user_id=current_user.user_id,
-        status=status
+        user_id=current_user.user_id
     )
 
     return {
@@ -592,7 +591,7 @@ async def update_contact_tracking(
     request: UpdateContactTrackingRequest,
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
-    """Update contact tracking status or metadata"""
+    """Update contact tracking metadata (notes, last_activity_date)"""
     updates = {k: v for k, v in request.model_dump().items() if v is not None}
     tracking = await contact_lifecycle_manager.update_contact_tracking(
         user_id=current_user.user_id,

@@ -3,13 +3,10 @@ import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, Chevro
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { StatusBadge, type ContactStatus } from '@/components/shared/StatusBadge';
-import { TrackButton } from '@/components/shared/TrackButton';
 import { FilterBar } from '@/components/shared/FilterBar';
 import { FilterDropdown } from '@/components/shared/FilterDropdown';
 import { SendTemplateModal } from './SendTemplateModal';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
-import { useContactTracking } from '@/hooks/useContactTracking';
 import { useFilter } from '@/hooks/useFilter';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { cn } from '@/lib/utils';
@@ -25,10 +22,8 @@ export interface Contact {
   linkedin_url?: string;
   location?: string;
   enriched_at?: string;
-  is_tracked?: boolean;
-  tracking_status?: string;
+  last_response_at?: string;
   last_activity_date?: string;
-  followup_count?: number;
 }
 
 interface StudioContext {
@@ -52,7 +47,6 @@ interface ContactsListProps {
   isLoading: boolean;
   onFindContacts: () => void;
   onContactEnriched?: (contact: Contact) => void;
-  onRefetch?: () => void;
   highlightContactId?: string | null;
   lastContactsSearchAt?: string;
   onOpenStudio?: (params: {
@@ -63,30 +57,16 @@ interface ContactsListProps {
   }) => void;
 }
 
-type ViewTab = 'all' | 'my';
-
-export function ContactsList({ contacts, companyId, companyName, companyDomain, isLoading, onFindContacts, onContactEnriched, onRefetch, highlightContactId, lastContactsSearchAt, onOpenStudio }: ContactsListProps) {
-  const [activeTab, setActiveTab] = useState<ViewTab>('all');
+export function ContactsList({ contacts, companyId, companyName, companyDomain, isLoading, onFindContacts, onContactEnriched, highlightContactId, lastContactsSearchAt, onOpenStudio }: ContactsListProps) {
   const [sendEmailContact, setSendEmailContact] = useState<Contact | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const contactRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const {
-    trackContact,
-    untrackContact,
-    updateContactStatus,
-  } = useContactTracking(companyId);
 
   // Scroll to and highlight the specified contact
   useEffect(() => {
     if (highlightContactId && contacts.length > 0) {
-      // Find the contact in the list
       const targetContact = contacts.find(c => c.id === highlightContactId);
       if (targetContact) {
-        // If contact is tracked, switch to "my" tab if not already there
-        if (targetContact.is_tracked && activeTab !== 'my') {
-          // Could stay on 'all' tab since both show it
-        }
-
         // Small delay to ensure DOM is rendered
         setTimeout(() => {
           const element = contactRefs.current.get(highlightContactId);
@@ -102,26 +82,9 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
         }, 100);
       }
     }
-  }, [highlightContactId, contacts, activeTab]);
+  }, [highlightContactId, contacts]);
 
-  // Wrap tracking operations to trigger refetch
-  const handleTrack = async (contactId: string, status: ContactStatus) => {
-    await trackContact(contactId, status);
-    onRefetch?.();
-  };
-
-  const handleUntrack = async (contactId: string) => {
-    await untrackContact(contactId);
-    onRefetch?.();
-  };
-
-  const handleUpdateStatus = async (contactId: string, status: ContactStatus) => {
-    await updateContactStatus(contactId, status);
-    onRefetch?.();
-  };
-
-  const myContacts = contacts.filter((contact) => contact.is_tracked);
-  const baseContacts = activeTab === 'all' ? contacts : myContacts;
+  const baseContacts = contacts;
 
   // Filtering
   const {
@@ -138,11 +101,6 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
     searchFields: ['name'],
     filterableFields: ['location', 'title'],
   });
-
-  // Clear filters when tab changes
-  useEffect(() => {
-    clearFilters();
-  }, [activeTab, clearFilters]);
 
   const locations = getUniqueValues('location');
   const positions = getUniqueValues('title');
@@ -171,51 +129,20 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
 
   return (
     <div className="space-y-4">
-      {/* Sub-tabs */}
-      <div className="flex gap-1 border-b border-border">
-        <button
-          onClick={() => setActiveTab('all')}
-          className={cn(
-            'px-3 py-2 text-sm font-medium transition-colors relative',
-            activeTab === 'all'
-              ? 'text-accent'
-              : 'text-secondary hover:text-primary'
-          )}
-        >
-          All Contacts {contacts.length > 0 && `(${contacts.length})`}
-          {activeTab === 'all' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent" />
-          )}
-        </button>
-        <button
-          onClick={() => setActiveTab('my')}
-          className={cn(
-            'px-3 py-2 text-sm font-medium transition-colors relative',
-            activeTab === 'my'
-              ? 'text-accent'
-              : 'text-secondary hover:text-primary'
-          )}
-        >
-          My Contacts {myContacts.length > 0 && `(${myContacts.length})`}
-          {activeTab === 'my' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent" />
-          )}
-        </button>
+      {/* Header with count */}
+      <div className="flex items-center justify-between">
+        <span className="text-sm text-secondary">
+          {contacts.length} contact{contacts.length !== 1 ? 's' : ''}
+        </span>
       </div>
 
       {/* Last searched info */}
       {lastContactsSearchAt && (
-        <div className="flex items-center justify-between text-xs text-muted">
+        <div className="flex items-center text-xs text-muted">
           <span className="flex items-center gap-1">
             <Clock className="h-3 w-3" />
             Last searched: {formatRelativeDate(lastContactsSearchAt)}
           </span>
-          <button
-            onClick={onFindContacts}
-            className="text-accent hover:text-accent-hover transition-colors"
-          >
-            Refresh
-          </button>
         </div>
       )}
 
@@ -257,7 +184,7 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
               onClick: clearFilters,
             }}
           />
-        ) : activeTab === 'all' ? (
+        ) : (
           <EmptyState
             icon={Users}
             title="No contacts found"
@@ -266,12 +193,6 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
               label: 'Find Contacts',
               onClick: onFindContacts,
             }}
-          />
-        ) : (
-          <EmptyState
-            icon={Users}
-            title="No tracked contacts"
-            description="Track contacts you're interested in to see them here."
           />
         )
       ) : (
@@ -287,10 +208,6 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
                 }
               }}
               contact={contact}
-              trackingStatus={(contact.tracking_status as ContactStatus) || null}
-              onTrack={(status) => handleTrack(contact.id, status as ContactStatus)}
-              onUpdateStatus={(status) => handleUpdateStatus(contact.id, status as ContactStatus)}
-              onUntrack={() => handleUntrack(contact.id)}
               onEnriched={onContactEnriched}
               onSendEmail={(c) => setSendEmailContact(c)}
               onCompose={onOpenStudio ? (c) => {
@@ -335,10 +252,6 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
 
 interface ContactCardProps {
   contact: Contact;
-  trackingStatus: ContactStatus | null;
-  onTrack: (status: string) => Promise<void>;
-  onUpdateStatus: (status: string) => Promise<void>;
-  onUntrack: () => Promise<void>;
   onEnriched?: (contact: Contact) => void;
   onSendEmail?: (contact: Contact) => void;
   onCompose?: (contact: Contact) => void;
@@ -346,7 +259,7 @@ interface ContactCardProps {
 }
 
 const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function ContactCard(
-  { contact, trackingStatus, onTrack, onUpdateStatus, onUntrack, onEnriched, onSendEmail, onCompose, isHighlighted },
+  { contact, onEnriched, onSendEmail, onCompose, isHighlighted },
   ref
 ) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -355,10 +268,7 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
   const authenticatedFetch = useAuthenticatedFetch();
 
   const isEnriched = !!localContact.enriched_at;
-  const isDeadLead = trackingStatus === 'dead_lead';
-  const daysSinceActivity = calculateDaysSinceActivity(contact.last_activity_date);
-  const needsFollowUp = daysSinceActivity !== null && daysSinceActivity >= 3 && !isDeadLead &&
-    (trackingStatus === 'waiting_for_response' || trackingStatus === 'needs_reply');
+  const hasResponded = !!localContact.last_response_at;
 
   const handleEnrich = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -405,7 +315,6 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
       <Card
         className={cn(
           'hover:bg-elevated/50 transition-all cursor-pointer',
-          isDeadLead && 'opacity-60',
           isHighlighted && 'ring-2 ring-accent ring-offset-2 ring-offset-background animate-pulse'
         )}
         onClick={() => setIsExpanded(!isExpanded)}
@@ -413,11 +322,8 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
           {/* Avatar */}
-          <div className={cn(
-            'h-10 w-10 rounded-full flex items-center justify-center flex-shrink-0',
-            isDeadLead ? 'bg-muted/20' : 'bg-accent/20'
-          )}>
-            <span className={cn('font-medium', isDeadLead ? 'text-muted' : 'text-accent')}>
+          <div className="h-10 w-10 rounded-full flex items-center justify-center flex-shrink-0 bg-accent/20">
+            <span className="font-medium text-accent">
               {getInitials(localContact.name)}
             </span>
           </div>
@@ -425,10 +331,7 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
           {/* Info */}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className={cn(
-                'font-medium',
-                isDeadLead ? 'text-muted line-through' : 'text-primary'
-              )}>
+              <h3 className="font-medium text-primary">
                 {localContact.name}
               </h3>
               {isEnriched && (
@@ -437,23 +340,15 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
                   Enriched
                 </span>
               )}
-              {trackingStatus && (
-                <StatusBadge status={trackingStatus} type="contact" />
-              )}
-              {needsFollowUp && (
-                <span className="text-xs bg-warning/20 text-warning px-1.5 py-0.5 rounded flex items-center gap-1">
-                  <Clock className="h-3 w-3" />
-                  Follow-up: {daysSinceActivity}d
-                </span>
-              )}
-              {contact.followup_count !== undefined && contact.followup_count > 0 && !isDeadLead && (
-                <span className="text-xs text-muted">
-                  {contact.followup_count}/3 follow-ups
+              {hasResponded && (
+                <span className="text-xs bg-success/20 text-success px-1.5 py-0.5 rounded flex items-center gap-1">
+                  <Check className="h-3 w-3" />
+                  Responded
                 </span>
               )}
             </div>
             {localContact.title && (
-              <p className={cn('text-sm mt-0.5', isDeadLead ? 'text-muted' : 'text-secondary')}>
+              <p className="text-sm mt-0.5 text-secondary">
                 {localContact.title}
               </p>
             )}
@@ -467,13 +362,6 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
 
           {/* Actions */}
           <div className="flex items-center gap-1">
-            <TrackButton
-              currentStatus={trackingStatus}
-              type="contact"
-              onTrack={onTrack}
-              onUpdateStatus={onUpdateStatus}
-              onUntrack={onUntrack}
-            />
             {!isEnriched && (
               <Button
                 variant="ghost"
@@ -546,7 +434,7 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
               </a>
             )}
             <button
-              className="text-secondary hover:text-primary p-1"
+              className="text-secondary hover:text-primary p-1 cursor-pointer"
               onClick={(e) => {
                 e.stopPropagation();
                 setIsExpanded(!isExpanded);
@@ -638,15 +526,6 @@ function getInitials(name: string): string {
     .join('')
     .toUpperCase()
     .slice(0, 2);
-}
-
-function calculateDaysSinceActivity(lastActivityDate: string | undefined): number | null {
-  if (!lastActivityDate) return null;
-  const lastDate = new Date(lastActivityDate);
-  const now = new Date();
-  const diffMs = now.getTime() - lastDate.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  return diffDays;
 }
 
 function formatRelativeDate(dateString: string): string {

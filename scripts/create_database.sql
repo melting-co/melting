@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.41.0
--- Last Updated: 2026-01-06
+-- Schema Version: v0.42.0
+-- Last Updated: 2026-01-07
 --
 -- Version History:
+-- v0.42.0 - Simplify contact tracking: remove status enum, use sequence enrollments as source of truth
 -- v0.41.0 - Refactor users table: add name columns, rename profile to ai_profile, rename details to preferences
 -- v0.40.0 - Add company pursuit feature tables (sequences, enrollments, job activities)
 -- v0.39.0 - Add hunt_results table for persisting job and contact matches from hunt agent
@@ -394,15 +395,14 @@ CREATE TABLE user_jobs (
 );
 
 -- User-Contact relationships (junction table)
+-- Note: Workflow state is tracked via sequence_enrollments, not here
 CREATE TABLE user_contacts (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
 
-    -- Relationship metadata
-    status VARCHAR(50) DEFAULT 'researching',  -- "researching", "waiting_for_response", "needs_reply", "dead_lead"
-    last_activity_date TIMESTAMP,  -- When last activity occurred (user sent OR contact replied)
-    next_followup_date TIMESTAMP,  -- Planned next followup
-    followup_count INTEGER DEFAULT 0,  -- Number of follow-ups sent without response (resets on response)
+    -- Response tracking
+    last_response_at TIMESTAMP,    -- When contact last responded (set by inbox monitoring)
+    last_activity_date TIMESTAMP,  -- When last interaction occurred (user sent OR contact replied)
     notes TEXT,
 
     -- Timestamps
@@ -476,9 +476,8 @@ CREATE INDEX idx_user_jobs_created ON user_jobs(created_at DESC);
 
 -- Indexes for user_contacts
 CREATE INDEX idx_user_contacts_user_id ON user_contacts(user_id);
-CREATE INDEX idx_user_contacts_status ON user_contacts(status);
 CREATE INDEX idx_user_contacts_last_activity ON user_contacts(last_activity_date DESC);
-CREATE INDEX idx_user_contacts_next_followup ON user_contacts(next_followup_date) WHERE next_followup_date IS NOT NULL;
+CREATE INDEX idx_user_contacts_last_response ON user_contacts(last_response_at DESC) WHERE last_response_at IS NOT NULL;
 CREATE INDEX idx_user_contacts_created ON user_contacts(created_at DESC);
 
 -- Update trigger for companies

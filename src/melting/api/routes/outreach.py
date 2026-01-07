@@ -22,7 +22,6 @@ from melting.core.outreach.sequence_manager import (
     UpdateSequenceRequest,
     sequence_manager,
 )
-from melting.core.outreach.sequence_notifications import sequence_notifications_manager
 from melting.core.outreach.template_manager import template_manager
 
 # Router handles multiple prefixes - mounted separately in main.py
@@ -620,35 +619,6 @@ async def validate_template(
 
 
 # ============================================
-# OUTREACH REPORTS (was notifications)
-# ============================================
-
-@handle_exceptions()
-@outreach_router.get("/reports")
-async def get_outreach_reports(
-    days: int = Query(default=7, ge=1, le=30),
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """
-    Get recent daily outreach report notifications for the current user.
-
-    Returns the last N days of daily outreach reports (default: 7 days).
-    Each report contains respondents, contacts needing follow-up, and dead leads.
-    """
-    reports = await contact_lifecycle_manager.get_outreach_reports(
-        user_id=current_user.user_id,
-        days=days
-    )
-
-    return {
-        "status": "success",
-        "data": {
-            "reports": reports
-        }
-    }
-
-
-# ============================================
 # SEQUENCE ENDPOINTS
 # ============================================
 
@@ -1012,7 +982,7 @@ async def get_notifications(
 
     Returns counts for pending drafts, needs reply, etc.
     """
-    return await sequence_notifications_manager.get_notification_counts(
+    return await sequence_manager.get_notification_counts(
         current_user.user_id
     )
 
@@ -1028,7 +998,7 @@ async def get_notifications_by_company(
     Returns a dict mapping company_id to notification counts.
     Used for displaying badges on company cards.
     """
-    counts = await sequence_notifications_manager.get_notification_counts_by_company(
+    counts = await sequence_manager.get_notification_counts_by_company(
         current_user.user_id
     )
     return {"status": "success", "data": counts}

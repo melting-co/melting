@@ -121,7 +121,7 @@ function KanbanColumnComponent({
         {onAddJob && (
           <button
             onClick={onAddJob}
-            className="p-1 hover:bg-muted rounded transition-colors"
+            className="p-1 hover:bg-muted rounded transition-colors cursor-pointer"
             title="Add job"
           >
             <Plus className="h-4 w-4 text-muted-foreground" />

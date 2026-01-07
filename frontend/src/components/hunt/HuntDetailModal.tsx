@@ -4,7 +4,7 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { TrackButton } from '@/components/shared/TrackButton';
 import type { Job } from '@/types/company';
-import type { JobStatus, ContactStatus } from '@/components/shared/StatusBadge';
+import type { JobStatus } from '@/components/shared/StatusBadge';
 
 interface Contact {
   id: string;
@@ -25,10 +25,6 @@ interface HuntDetailModalProps {
   onUntrackJob?: () => Promise<void>;
   // Contact props
   contact?: Contact;
-  contactStatus?: ContactStatus | null;
-  onTrackContact?: (status: ContactStatus) => Promise<void>;
-  onUpdateContactStatus?: (status: ContactStatus) => Promise<void>;
-  onUntrackContact?: () => Promise<void>;
   // Common
   onClose: () => void;
 }
@@ -42,10 +38,6 @@ export function HuntDetailModal({
   onUpdateJobStatus,
   onUntrackJob,
   contact,
-  contactStatus,
-  onTrackContact,
-  onUpdateContactStatus,
-  onUntrackContact,
   onClose,
 }: HuntDetailModalProps) {
   return (
@@ -210,20 +202,9 @@ export function HuntDetailModal({
             {type === 'job' && onTrackJob && onUpdateJobStatus && onUntrackJob && (
               <TrackButton
                 currentStatus={jobStatus ?? null}
-                type="job"
                 onTrack={(s) => onTrackJob(s as JobStatus)}
                 onUpdateStatus={(s) => onUpdateJobStatus(s as JobStatus)}
                 onUntrack={onUntrackJob}
-                openUpward
-              />
-            )}
-            {type === 'contact' && onTrackContact && onUpdateContactStatus && onUntrackContact && (
-              <TrackButton
-                currentStatus={contactStatus ?? null}
-                type="contact"
-                onTrack={(s) => onTrackContact(s as ContactStatus)}
-                onUpdateStatus={(s) => onUpdateContactStatus(s as ContactStatus)}
-                onUntrack={onUntrackContact}
                 openUpward
               />
             )}

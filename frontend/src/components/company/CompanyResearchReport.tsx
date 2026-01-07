@@ -323,7 +323,7 @@ function ResearchSection({ title, icon, content, defaultExpanded = false }: Rese
   return (
     <Card className="overflow-hidden">
       <button
-        className="w-full flex items-center justify-between p-4 hover:bg-elevated/50 transition-colors"
+        className="w-full flex items-center justify-between p-4 hover:bg-elevated/50 transition-colors cursor-pointer"
         onClick={() => setIsExpanded(!isExpanded)}
       >
         <div className="flex items-center gap-2">
@@ -357,7 +357,7 @@ function SourcesSection({ sources }: SourcesSectionProps) {
   return (
     <Card className="overflow-hidden">
       <button
-        className="w-full flex items-center justify-between p-4 hover:bg-elevated/50 transition-colors"
+        className="w-full flex items-center justify-between p-4 hover:bg-elevated/50 transition-colors cursor-pointer"
         onClick={() => setIsExpanded(!isExpanded)}
       >
         <div className="flex items-center gap-2">

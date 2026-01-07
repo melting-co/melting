@@ -47,17 +47,16 @@ class TestSetupDAO(BaseDAO):
             )
         return await self._execute_query(query, "Failed to link user to job")
 
-    async def link_user_contact(self, user_id: str, contact_id: str, status: str):
-        """Insert into user_contacts table"""
+    async def link_user_contact(self, user_id: str, contact_id: str):
+        """Insert into user_contacts table (status derived from sequence enrollments)"""
         async def query(conn):
             await conn.execute(
                 """
-                INSERT INTO user_contacts (user_id, contact_id, status)
-                VALUES ($1, $2, $3)
+                INSERT INTO user_contacts (user_id, contact_id)
+                VALUES ($1, $2)
                 """,
                 user_id,
-                contact_id,
-                status
+                contact_id
             )
         return await self._execute_query(query, "Failed to link user to contact")
 
@@ -258,13 +257,13 @@ async def test_get_contacts_by_status_with_data(dashboard_test_user):
         "last_name": "Contact",
         "email": "test@example.com"
     })
-    await test_setup_dao.link_user_contact(user_id, str(contact["id"]), "contacted")
+    await test_setup_dao.link_user_contact(user_id, str(contact["id"]))
 
     # Act
     result = await pipeline_dao.get_contacts_by_status(user_id)
 
-    # Assert
-    assert result["contacted"] == 1
+    # Assert - contacts not in a sequence are 'tracked'
+    assert result["tracked"] == 1
     assert sum(result.values()) == 1
 
 

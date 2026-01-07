@@ -144,9 +144,6 @@ export const API_ENDPOINTS = {
     SEND: '/api/messages/send',
     BATCH_SEND: '/api/messages/batch-send',
   },
-  OUTREACH: {
-    REPORTS: (days: number = 7) => `/api/outreach/reports?days=${days}`,
-  },
   ADMIN: {
     USERS: '/api/admin/users',
     USER: (id: string) => `/api/admin/users/${id}`,

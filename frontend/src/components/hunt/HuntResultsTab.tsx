@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Sparkles, Loader2, Clock, Plus, Check } from 'lucide-react';
+import { Sparkles, Loader2, Clock, Plus, Check, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HuntJobCard } from './HuntJobCard';
 import { HuntContactCard } from './HuntContactCard';
@@ -29,6 +29,7 @@ interface HuntResultsTabProps {
   companyName: string;
   onRefetch?: () => void;
   huntState: UseHuntReturn;
+  onNavigateToPipeline?: () => void;
 }
 
 type ModalState =
@@ -36,7 +37,7 @@ type ModalState =
   | { type: 'contact'; match: ContactMatch; contact?: Contact }
   | null;
 
-export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }: HuntResultsTabProps) {
+export function HuntResultsTab({ companyId, companyName, onRefetch, huntState, onNavigateToPipeline }: HuntResultsTabProps) {
   const [jobs, setJobs] = useState<Map<string, Job>>(new Map());
   const [contacts, setContacts] = useState<Map<string, Contact>>(new Map());
   const [modalState, setModalState] = useState<ModalState>(null);
@@ -418,10 +419,17 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
   // Computed: Count jobs not in pipeline
   const jobsNotInPipelineCount = jobMatches.filter(m => !isJobInPipeline(m.job_id)).length;
   const allJobsInPipeline = jobsNotInPipelineCount === 0 && jobMatches.length > 0;
+  const jobsInPipelineCount = jobMatches.length - jobsNotInPipelineCount;
+  const hasJobsInPipeline = jobsInPipelineCount > 0;
 
   // Computed: Count contacts not enrolled
   const contactsNotEnrolledCount = contactMatches.filter(m => !getContactEnrollment(m.contact_id)).length;
   const allContactsEnrolled = contactsNotEnrolledCount === 0 && contactMatches.length > 0;
+  const contactsEnrolledCount = contactMatches.length - contactsNotEnrolledCount;
+  const hasContactsEnrolled = contactsEnrolledCount > 0;
+
+  // Show pipeline CTA when user has added at least one job or contact
+  const showPipelineCTA = hasJobsInPipeline || hasContactsEnrolled;
 
   // Job click handler - open modal
   const handleJobClick = (jobId: string) => {
@@ -443,17 +451,17 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
 
   return (
     <div className="space-y-6">
-      {/* Header with Hunt Button */}
+      {/* Header with Discovery Button */}
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-medium text-primary">Hunt Results</h3>
+          <h3 className="text-lg font-medium text-primary">Discovery Results</h3>
           <p className="text-sm text-secondary mt-1">
-            AI-matched jobs and recommended contacts at {companyName}
+            Recommended jobs and contacts at {companyName} for you
           </p>
           {lastHuntedAt && !isHunting && (
             <p className="text-xs text-muted mt-1 flex items-center gap-1">
               <Clock className="h-3 w-3" />
-              Last hunted: {formatRelativeTime(lastHuntedAt)}
+              Last discovered: {formatRelativeTime(lastHuntedAt)}
             </p>
           )}
         </div>
@@ -464,12 +472,12 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
           {isHunting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Hunting...
+              Discovering...
             </>
           ) : (
             <>
               <Sparkles className="h-4 w-4" />
-              {hasResults ? 'Hunt Again' : 'Start Hunt'}
+              {hasResults ? 'Discover Again' : 'Start Discovery'}
             </>
           )}
         </Button>
@@ -497,11 +505,38 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState }:
           <div className="h-16 w-16 rounded-full bg-elevated flex items-center justify-center mx-auto mb-4">
             <Sparkles className="h-8 w-8 text-muted" />
           </div>
-          <h4 className="text-lg font-medium text-primary mb-2">No hunt results yet</h4>
+          <h4 className="text-lg font-medium text-primary mb-2">No discovery results yet</h4>
           <p className="text-secondary max-w-md mx-auto mb-4">
-            Click "Start Hunt" to find jobs that match your profile and contacts who can help.
+            Click "Start Discovery" to find jobs that match your profile and contacts who can help.
           </p>
         </div>
+      )}
+
+      {/* Pipeline CTA - shown when user has added jobs/contacts */}
+      {showPipelineCTA && (
+        <button
+          onClick={onNavigateToPipeline}
+          className="w-full p-3 rounded-lg bg-accent/10 border border-accent/20 hover:bg-accent/20 transition-colors cursor-pointer flex items-center justify-between group"
+        >
+          <div className="flex items-center gap-3">
+            <div className="h-8 w-8 rounded-full bg-accent/20 flex items-center justify-center">
+              <Check className="h-4 w-4 text-accent" />
+            </div>
+            <div className="text-left">
+              <p className="text-sm font-medium text-primary">
+                {jobsInPipelineCount > 0 && contactsEnrolledCount > 0
+                  ? `${jobsInPipelineCount} job${jobsInPipelineCount === 1 ? '' : 's'} in pipeline, ${contactsEnrolledCount} contact${contactsEnrolledCount === 1 ? '' : 's'} enrolled`
+                  : jobsInPipelineCount > 0
+                    ? `${jobsInPipelineCount} job${jobsInPipelineCount === 1 ? '' : 's'} added to pipeline`
+                    : `${contactsEnrolledCount} contact${contactsEnrolledCount === 1 ? '' : 's'} enrolled in sequence`}
+              </p>
+              <p className="text-xs text-secondary">
+                Go to Pipeline to track applications and manage outreach
+              </p>
+            </div>
+          </div>
+          <ArrowRight className="h-5 w-5 text-accent group-hover:translate-x-1 transition-transform" />
+        </button>
       )}
 
       {/* Results */}

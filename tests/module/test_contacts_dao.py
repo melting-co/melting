@@ -351,7 +351,8 @@ async def test_get_contacts_by_company(test_company, test_user):
     for contact in contacts:
         assert contact["company_id"] == test_company.id
         assert "is_tracked" in contact
-        assert "tracking_status" in contact
+        assert "last_response_at" in contact
+        assert "last_activity_date" in contact
 
 
 @pytest.mark.asyncio

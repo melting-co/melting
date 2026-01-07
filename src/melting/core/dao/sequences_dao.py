@@ -525,6 +525,52 @@ class SequencesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get enrollments for draft")
 
+    async def get_active_enrollments_for_user(
+        self, user_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all active/draft_pending enrollments for a user with contact info.
+
+        Used by inbox monitoring to find contacts to check for responses.
+
+        Args:
+            user_id: User UUID
+
+        Returns:
+            List of enrollment dicts with contact email, name, company info
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    e.id as enrollment_id,
+                    e.sequence_id,
+                    e.contact_id,
+                    e.status as enrollment_status,
+                    e.current_step,
+                    s.company_id,
+                    s.user_id,
+                    c.first_name,
+                    c.last_name,
+                    c.email as contact_email,
+                    comp.name as company_name
+                FROM sequence_enrollments e
+                JOIN company_sequences s ON e.sequence_id = s.id
+                JOIN contacts c ON e.contact_id = c.id
+                LEFT JOIN companies comp ON s.company_id = comp.id
+                WHERE s.user_id = $1
+                  AND e.status IN ('active', 'draft_pending')
+                ORDER BY e.enrolled_at DESC
+                """,
+                user_id,
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(
+            query, "Failed to get active enrollments for user"
+        )
+
     async def get_pending_drafts_for_user(self, user_id: str) -> List[Dict[str, Any]]:
         """Get all pending drafts for a user (with sequence and contact info)."""
 

@@ -1,8 +1,11 @@
 """Executor for sequence draft generation.
 
 This module handles automated draft generation for sequences.
-A scheduler runs every 3 hours, finds enrollments ready for their
-next step, generates drafts, and updates enrollment status.
+A scheduler runs every 3 hours:
+1. Scans Gmail inboxes to detect responses (updates contact statuses)
+2. Finds enrollments ready for their next step
+3. Auto-pauses enrollments for contacts who responded
+4. Generates drafts for remaining active enrollments
 """
 
 from datetime import datetime
@@ -19,6 +22,7 @@ from melting.core.dao.models import (
 from melting.core.dao.sequences_dao import sequences_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.infrastructure.logging import app_logger
+from melting.core.outreach.inbox_monitoring import inbox_monitoring
 from melting.core.outreach.template_renderer import template_renderer
 
 
@@ -34,6 +38,7 @@ class SequenceExecutor:
         Generate drafts for all enrollments ready for their next step.
 
         This is the main entry point called by the scheduler.
+        Before generating drafts, scans all user inboxes to detect responses.
 
         Args:
             limit: Maximum number of enrollments to process
@@ -42,6 +47,10 @@ class SequenceExecutor:
             Summary of generation results
         """
         app_logger.info("Starting draft generation run")
+
+        # First, scan all user inboxes to detect responses
+        inbox_stats = await self._scan_all_user_inboxes()
+        app_logger.info(f"Inbox scan complete: {inbox_stats}")
 
         # Find enrollments ready for draft
         enrollments = await sequences_dao.get_enrollments_ready_for_draft(limit)
@@ -122,6 +131,10 @@ class SequenceExecutor:
                 f"Sequence {sequence.id} is not active, skipping enrollment {enrollment.id}"
             )
             return None
+
+        # Note: Response detection is handled by inbox monitoring, which sets
+        # enrollment status to RESPONDED. Those enrollments won't be returned
+        # by get_enrollments_ready_for_draft() since it only returns ACTIVE.
 
         # Check if enrollment is past last step
         if enrollment.current_step > len(sequence.steps):
@@ -389,6 +402,41 @@ Thanks,
         await sequences_dao.increment_completed_count(sequence.id, 1)
 
         app_logger.info(f"Completed enrollment {enrollment.id}")
+
+    async def _scan_all_user_inboxes(self) -> Dict[str, Any]:
+        """
+        Scan Gmail inboxes for all users with active sequences.
+
+        Called before generating drafts to ensure contact statuses are current.
+
+        Returns:
+            Stats dict: {"users_scanned": N, "total_responses": N, "users_failed": N}
+        """
+        # Get users with Gmail connected
+        users = await users_dao.get_users_with_gmail_connected()
+        app_logger.info(f"Scanning inboxes for {len(users)} users with Gmail")
+
+        users_scanned = 0
+        total_responses = 0
+        users_failed = 0
+
+        for user in users:
+            user_id = str(user["id"])
+            try:
+                result = await inbox_monitoring.scan_user_inbox(user_id)
+                total_responses += result.get("responses_detected", 0)
+                users_scanned += 1
+            except Exception as e:
+                # Log error but continue with other users
+                app_logger.warning(f"Failed to scan inbox for user {user_id}: {e}")
+                users_failed += 1
+                continue
+
+        return {
+            "users_scanned": users_scanned,
+            "total_responses": total_responses,
+            "users_failed": users_failed,
+        }
 
     async def _handle_generation_error(
         self,

@@ -152,15 +152,16 @@ class ContactsDAO(BaseDAO):
         user_id: str
     ) -> List[Dict[str, Any]]:
         """
-        Get all contacts at a specific company with user tracking status.
+        Get all contacts at a specific company with user tracking info.
 
         Returns contacts with additional fields:
         - is_tracked: bool (True if user is tracking this contact)
-        - tracking_status: str | None (status from user_contacts table)
+        - last_response_at: timestamp | None (when contact last responded)
+        - last_activity_date: timestamp | None (last interaction)
 
         Args:
             company_id: Company UUID
-            user_id: User UUID (for tracking status)
+            user_id: User UUID (for tracking info)
 
         Returns:
             List of contact dicts with tracking fields
@@ -171,9 +172,8 @@ class ContactsDAO(BaseDAO):
                 SELECT
                     c.*,
                     CASE WHEN uc.user_id IS NOT NULL THEN TRUE ELSE FALSE END as is_tracked,
-                    uc.status as tracking_status,
-                    uc.last_activity_date,
-                    uc.followup_count
+                    uc.last_response_at,
+                    uc.last_activity_date
                 FROM contacts c
                 LEFT JOIN user_contacts uc ON c.id = uc.contact_id AND uc.user_id = $2
                 WHERE c.company_id = $1
@@ -184,7 +184,7 @@ class ContactsDAO(BaseDAO):
             )
             return [row_to_dict(row) for row in rows]
 
-        return await self._execute_query(query, "Failed to fetch contacts with tracking status")
+        return await self._execute_query(query, "Failed to fetch contacts with tracking info")
 
     async def update_contact(self, contact_id: str, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Update an existing contact"""
@@ -539,27 +539,23 @@ class ContactsDAO(BaseDAO):
         self,
         user_id: str,
         contact_id: str,
-        status: str = "researching",
         notes: Optional[str] = None,
         last_activity_date: Optional[datetime] = None,
-        next_followup_date: Optional[datetime] = None
     ) -> Dict[str, Any]:
         """Add or update user-contact tracking relationship"""
         async def query(conn):
             row = await conn.fetchrow(
                 """
-                INSERT INTO user_contacts (user_id, contact_id, status, notes, last_activity_date, next_followup_date)
-                VALUES ($1, $2, $3, $4, $5, $6)
+                INSERT INTO user_contacts (user_id, contact_id, notes, last_activity_date)
+                VALUES ($1, $2, $3, $4)
                 ON CONFLICT (user_id, contact_id)
                 DO UPDATE SET
-                    status = EXCLUDED.status,
                     notes = EXCLUDED.notes,
                     last_activity_date = EXCLUDED.last_activity_date,
-                    next_followup_date = EXCLUDED.next_followup_date,
                     updated_at = NOW()
                 RETURNING *
                 """,
-                user_id, contact_id, status, notes, last_activity_date, next_followup_date
+                user_id, contact_id, notes, last_activity_date
             )
             return row_to_dict(row)
 
@@ -580,21 +576,14 @@ class ContactsDAO(BaseDAO):
         self,
         user_id: str,
         contact_id: str,
-        status: Optional[str] = None,
         notes: Optional[str] = None,
         last_activity_date: Optional[datetime] = None,
-        next_followup_date: Optional[datetime] = None
     ) -> Optional[Dict[str, Any]]:
-        """Update user-contact tracking status, notes, or dates"""
+        """Update user-contact tracking notes or dates"""
         async def query(conn):
             update_fields = []
             values = [user_id, contact_id]
             param_num = 3
-
-            if status is not None:
-                update_fields.append(f"status = ${param_num}")
-                values.append(status)
-                param_num += 1
 
             if notes is not None:
                 update_fields.append(f"notes = ${param_num}")
@@ -604,11 +593,6 @@ class ContactsDAO(BaseDAO):
             if last_activity_date is not None:
                 update_fields.append(f"last_activity_date = ${param_num}")
                 values.append(last_activity_date)
-                param_num += 1
-
-            if next_followup_date is not None:
-                update_fields.append(f"next_followup_date = ${param_num}")
-                values.append(next_followup_date)
                 param_num += 1
 
             if not update_fields:
@@ -631,23 +615,13 @@ class ContactsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to update contact tracking")
 
-    async def get_user_contacts(self, user_id: str, status: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Get all contacts user is tracking, optionally filtered by status"""
+    async def get_user_contacts(self, user_id: str) -> List[Dict[str, Any]]:
+        """Get all contacts user is tracking"""
         async def query(conn):
-            if status:
-                rows = await conn.fetch(
-                    """
-                    SELECT * FROM user_contacts
-                    WHERE user_id = $1 AND status = $2
-                    ORDER BY created_at DESC
-                    """,
-                    user_id, status
-                )
-            else:
-                rows = await conn.fetch(
-                    "SELECT * FROM user_contacts WHERE user_id = $1 ORDER BY created_at DESC",
-                    user_id
-                )
+            rows = await conn.fetch(
+                "SELECT * FROM user_contacts WHERE user_id = $1 ORDER BY created_at DESC",
+                user_id
+            )
             return [row_to_dict(row) for row in rows]
 
         return await self._execute_query(query, "Failed to fetch tracked contacts")
@@ -674,102 +648,26 @@ class ContactsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to check contact tracking")
 
-    async def get_contacts_needing_followup(self, user_id: str, before_date: Optional[datetime] = None) -> List[Dict[str, Any]]:
-        """
-        Get contacts with upcoming or overdue followup dates.
-
-        Args:
-            user_id: User ID
-            before_date: Get contacts with followup dates before this date (defaults to NOW)
-
-        Returns:
-            List of user_contact relationship dicts
-        """
-        async def query(conn):
-            if before_date:
-                rows = await conn.fetch(
-                    """
-                    SELECT * FROM user_contacts
-                    WHERE user_id = $1 AND next_followup_date IS NOT NULL AND next_followup_date <= $2
-                    ORDER BY next_followup_date ASC
-                    """,
-                    user_id, before_date
-                )
-            else:
-                rows = await conn.fetch(
-                    """
-                    SELECT * FROM user_contacts
-                    WHERE user_id = $1 AND next_followup_date IS NOT NULL AND next_followup_date <= NOW()
-                    ORDER BY next_followup_date ASC
-                    """,
-                    user_id
-                )
-            return [row_to_dict(row) for row in rows]
-
-        return await self._execute_query(query, "Failed to fetch contacts needing followup")
-
     # ============================================
-    # INBOX MONITORING - FOLLOWUP TRACKING
+    # RESPONSE TRACKING
     # ============================================
 
-    async def get_tracked_contacts_by_statuses(
-        self,
-        user_id: str,
-        statuses: List[str]
-    ) -> List[Dict[str, Any]]:
-        """
-        Get all contacts for a user filtered by tracking statuses.
-
-        Args:
-            user_id: User UUID
-            statuses: List of statuses to filter by (e.g., ["waiting_for_response"] or ["needs_reply"])
-
-        Returns:
-            List of user_contact records with contact info (email, name, company)
-        """
-        async def query(conn):
-            rows = await conn.fetch(
-                """
-                SELECT
-                    uc.user_id,
-                    uc.contact_id,
-                    uc.status,
-                    uc.last_activity_date,
-                    uc.next_followup_date,
-                    uc.followup_count,
-                    uc.notes,
-                    uc.created_at,
-                    uc.updated_at,
-                    c.first_name,
-                    c.last_name,
-                    c.email as contact_email,
-                    c.company_id,
-                    comp.name as company_name
-                FROM user_contacts uc
-                JOIN contacts c ON c.id = uc.contact_id
-                LEFT JOIN companies comp ON comp.id = c.company_id
-                WHERE uc.user_id = $1 AND uc.status = ANY($2)
-                ORDER BY uc.last_activity_date DESC NULLS LAST
-                """,
-                user_id, statuses
-            )
-            return [row_to_dict(row) for row in rows]
-
-        return await self._execute_query(query, "Failed to fetch tracked contacts by statuses")
-
-    async def update_tracking_status(
+    async def set_last_response_at(
         self,
         user_id: str,
         contact_id: str,
-        status: str
+        response_at: datetime
     ) -> Optional[Dict[str, Any]]:
         """
-        Update the tracking status for a user-contact relationship.
+        Set the last_response_at timestamp for a user-contact relationship.
+
+        Called by inbox monitoring when a response is detected.
+        Also updates last_activity_date to the same timestamp.
 
         Args:
             user_id: User UUID
             contact_id: Contact UUID
-            status: New status value
+            response_at: When the response was received
 
         Returns:
             Updated user_contact record or None if not found
@@ -778,148 +676,15 @@ class ContactsDAO(BaseDAO):
             row = await conn.fetchrow(
                 """
                 UPDATE user_contacts
-                SET status = $3, updated_at = NOW()
+                SET last_response_at = $3, last_activity_date = $3, updated_at = NOW()
                 WHERE user_id = $1 AND contact_id = $2
                 RETURNING *
                 """,
-                user_id, contact_id, status
+                user_id, contact_id, response_at
             )
             return row_to_dict(row) if row else None
 
-        return await self._execute_query(query, "Failed to update tracking status")
-
-    async def update_followup_count(
-        self,
-        user_id: str,
-        contact_id: str,
-        count: int
-    ) -> Optional[Dict[str, Any]]:
-        """
-        Set the followup_count for a user-contact relationship.
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-            count: New followup count value
-
-        Returns:
-            Updated user_contact record or None if not found
-        """
-        async def query(conn):
-            row = await conn.fetchrow(
-                """
-                UPDATE user_contacts
-                SET followup_count = $3, updated_at = NOW()
-                WHERE user_id = $1 AND contact_id = $2
-                RETURNING *
-                """,
-                user_id, contact_id, count
-            )
-            return row_to_dict(row) if row else None
-
-        return await self._execute_query(query, "Failed to update followup count")
-
-    async def reset_followup_count(
-        self,
-        user_id: str,
-        contact_id: str
-    ) -> Optional[Dict[str, Any]]:
-        """
-        Reset followup_count to 0 (called when contact responds).
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-
-        Returns:
-            Updated user_contact record or None if not found
-        """
-        async def query(conn):
-            row = await conn.fetchrow(
-                """
-                UPDATE user_contacts
-                SET followup_count = 0, updated_at = NOW()
-                WHERE user_id = $1 AND contact_id = $2
-                RETURNING *
-                """,
-                user_id, contact_id
-            )
-            return row_to_dict(row) if row else None
-
-        return await self._execute_query(query, "Failed to reset followup count")
-
-    async def get_contacts_with_tracking_info(
-        self,
-        user_id: str,
-        statuses: List[str]
-    ) -> List[Dict[str, Any]]:
-        """
-        Get contacts with full tracking info for followup checking.
-
-        Joins user_contacts + contacts + companies to provide all info
-        needed for inbox monitoring and follow-up detection.
-
-        Args:
-            user_id: User UUID
-            statuses: List of statuses to filter by
-
-        Returns:
-            List of dicts with contact_id, contact_name, company_name,
-            status, last_activity_date, followup_count, email
-        """
-        async def query(conn):
-            rows = await conn.fetch(
-                """
-                SELECT
-                    uc.contact_id,
-                    uc.status,
-                    uc.last_activity_date,
-                    uc.followup_count,
-                    c.first_name,
-                    c.last_name,
-                    c.email,
-                    c.company_id,
-                    comp.name as company_name
-                FROM user_contacts uc
-                JOIN contacts c ON c.id = uc.contact_id
-                LEFT JOIN companies comp ON comp.id = c.company_id
-                WHERE uc.user_id = $1 AND uc.status = ANY($2)
-                ORDER BY uc.last_activity_date DESC NULLS LAST
-                """,
-                user_id, statuses
-            )
-            return [row_to_dict(row) for row in rows]
-
-        return await self._execute_query(query, "Failed to fetch contacts with tracking info")
-
-    async def increment_followup_count(
-        self,
-        user_id: str,
-        contact_id: str
-    ) -> Optional[Dict[str, Any]]:
-        """
-        Increment followup_count by 1 for a user-contact relationship.
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-
-        Returns:
-            Updated user_contact record or None if not found
-        """
-        async def query(conn):
-            row = await conn.fetchrow(
-                """
-                UPDATE user_contacts
-                SET followup_count = COALESCE(followup_count, 0) + 1, updated_at = NOW()
-                WHERE user_id = $1 AND contact_id = $2
-                RETURNING *
-                """,
-                user_id, contact_id
-            )
-            return row_to_dict(row) if row else None
-
-        return await self._execute_query(query, "Failed to increment followup count")
+        return await self._execute_query(query, "Failed to set last response timestamp")
 
     async def update_last_activity_date(
         self,

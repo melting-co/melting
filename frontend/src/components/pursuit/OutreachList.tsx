@@ -173,7 +173,7 @@ export function OutreachList({
             <button
               onClick={() => toggleSection(section.id)}
               className={cn(
-                'flex items-center gap-2 w-full py-1.5 text-left',
+                'flex items-center gap-2 w-full py-1.5 text-left cursor-pointer',
                 'hover:bg-muted/50 rounded transition-colors -mx-1 px-1'
               )}
             >

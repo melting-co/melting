@@ -182,7 +182,7 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
         <button
           onClick={() => setActiveTab('all')}
           className={cn(
-            'px-3 py-2 text-sm font-medium transition-colors relative',
+            'px-3 py-2 text-sm font-medium transition-colors relative cursor-pointer',
             activeTab === 'all'
               ? 'text-accent'
               : 'text-secondary hover:text-primary'
@@ -196,7 +196,7 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
         <button
           onClick={() => setActiveTab('my')}
           className={cn(
-            'px-3 py-2 text-sm font-medium transition-colors relative',
+            'px-3 py-2 text-sm font-medium transition-colors relative cursor-pointer',
             activeTab === 'my'
               ? 'text-accent'
               : 'text-secondary hover:text-primary'
@@ -211,17 +211,11 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
 
       {/* Last searched info */}
       {lastJobScrapeAt && (
-        <div className="flex items-center justify-between text-xs text-muted">
+        <div className="flex items-center text-xs text-muted">
           <span className="flex items-center gap-1">
             <Clock className="h-3 w-3" />
             Last searched: {formatDate(lastJobScrapeAt)}
           </span>
-          <button
-            onClick={onFindJobs}
-            className="text-accent hover:text-accent-hover transition-colors"
-          >
-            Refresh
-          </button>
         </div>
       )}
 
@@ -393,7 +387,7 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
                             e.stopPropagation();
                             toggleExpand(job.id);
                           }}
-                          className="p-1 text-secondary hover:text-primary transition-colors"
+                          className="p-1 text-secondary hover:text-primary transition-colors cursor-pointer"
                         >
                           {isExpanded ? (
                             <ChevronUp className="h-4 w-4" />

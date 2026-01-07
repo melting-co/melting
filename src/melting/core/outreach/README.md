@@ -7,14 +7,13 @@ Communication workflows for email sequences, message sending, inbox monitoring, 
 | File | Purpose |
 |------|---------|
 | `message_manager.py` | Message CRUD, email sending via Gmail, draft management |
-| `contact_lifecycle_manager.py` | Contact tracking + outreach status (contacted → responded → dead_lead) |
+| `contact_lifecycle_manager.py` | Basic contact tracking (track/untrack, last_response_at) |
 | `template_manager.py` | Template CRUD operations, user preferences (favorites, hidden) |
 | `template_renderer.py` | Variable substitution for email templates, placeholder validation |
-| `inbox_monitoring.py` | Daily inbox scans to detect responses and identify follow-ups |
-| `sequence_manager.py` | Sequence CRUD and contact enrollment management |
-| `sequence_executor.py` | Automated draft generation for sequences (scheduler) |
+| `inbox_monitoring.py` | Response detection - scans Gmail to find contact replies |
+| `sequence_manager.py` | Sequence CRUD, enrollment management, and notification counts |
+| `sequence_executor.py` | Automated draft generation + inbox scanning (scheduler, every 3h) |
 | `sequence_templates.py` | Built-in sequence templates (Standard Outreach, Warm Intro, etc.) |
-| `sequence_notifications.py` | Badge counts and pending draft summaries for UI |
 
 ## Message Manager
 
@@ -44,7 +43,6 @@ message = await message_manager.send_message(
 3. Sends via Gmail API (uses `gmail_thread_id` for threading)
 4. Creates message record (or updates draft if `draft_id` provided)
 5. Marks received message as `handled` (if `received_message_id` provided)
-6. Updates contact lifecycle status via `contact_lifecycle_manager.record_outreach()`
 
 ### Draft Management
 
@@ -88,55 +86,23 @@ message = await message_manager.get_message(user_id, message_id)
 
 ## Contact Lifecycle
 
-Manages the outreach status lifecycle for contacts. Distinct from tracking (which manages user relationship to contacts).
-
-### Status Flow
-
-```
-researching
-     │
-     │ (user sends outreach)
-     ▼
-waiting_for_response ◄────────────┐
-     │                            │
-     │ (contact replies)          │ (user replies/follows up)
-     ▼                            │
-needs_reply ──────────────────────┘
-     │
-     │ (3 follow-ups, no response while in waiting_for_response)
-     ▼
-dead_lead
-```
-
-**Statuses:**
-- `researching` - Pre-outreach, user hasn't contacted yet
-- `waiting_for_response` - User sent, waiting for contact to reply
-- `needs_reply` - Contact replied, user should respond
-- `dead_lead` - Max follow-ups reached with no response
-
-### Status Transitions
+Basic contact tracking operations. Workflow state (outreach status, responses) is now managed via `sequence_enrollments`.
 
 ```python
 from melting.core.outreach import contact_lifecycle_manager
 
-# Record user sent outreach/reply
-await contact_lifecycle_manager.record_outreach(user_id, contact_id)
-# Sets: waiting_for_response, updates last_activity_date
+# Track/untrack contacts
+await contact_lifecycle_manager.track_contact(user_id, contact_id, notes="Met at conference")
+await contact_lifecycle_manager.untrack_contact(user_id, contact_id)
 
-# Mark contact responded (contact replied)
-await contact_lifecycle_manager.mark_responded(user_id, contact_id)
-# Sets: needs_reply, resets followup_count
+# Update tracking metadata
+await contact_lifecycle_manager.update_contact_tracking(user_id, contact_id, notes="Updated")
 
-# Mark dead lead
-await contact_lifecycle_manager.mark_dead_lead(user_id, contact_id)
-# Sets: dead_lead
-```
+# Get all tracked contacts
+contacts = await contact_lifecycle_manager.get_tracked_contacts(user_id)
 
-### Thresholds
-
-```python
-FOLLOWUP_THRESHOLD_BUSINESS_DAYS = 3  # Days before flagging
-MAX_FOLLOWUP_ATTEMPTS = 3             # Follow-ups before dead_lead
+# Record when contact responded (called by inbox_monitoring)
+await contact_lifecycle_manager.set_last_response_at(user_id, contact_id)
 ```
 
 ## Sequences
@@ -229,12 +195,15 @@ templates = sequence_manager.get_available_templates()
 
 ### Sequence Executor (Scheduler)
 
-Runs every 3 hours to generate drafts:
+Runs every 3 hours. Before generating drafts, scans all user inboxes to detect responses:
 
 ```python
 from melting.core.outreach.sequence_executor import sequence_executor
 
 # Generate pending drafts (called by scheduler)
+# 1. Scans all user inboxes for responses
+# 2. Auto-pauses enrollments for contacts who responded
+# 3. Generates drafts for remaining active enrollments
 result = await sequence_executor.generate_pending_drafts(limit=100)
 # Returns: {"generated": N, "skipped": N, "errors": N, "total_processed": N}
 
@@ -242,19 +211,25 @@ result = await sequence_executor.generate_pending_drafts(limit=100)
 draft = await sequence_executor.generate_draft_for_enrollment(enrollment_id)
 ```
 
+**Auto-pause behavior:** When a contact responds (detected by inbox monitoring), their enrollment is marked `RESPONDED` and any pending draft is cleared.
+
 ### Sequence Notifications
 
-Badge counts for UI:
+Badge counts for UI (methods on sequence_manager):
 
 ```python
-from melting.core.outreach.sequence_notifications import sequence_notifications_manager
+from melting.core.outreach.sequence_manager import sequence_manager
 
 # Get notification counts
-counts = await sequence_notifications_manager.get_notification_counts(user_id)
-# Returns: {"pending_drafts": N, "needs_reply": N}
+counts = await sequence_manager.get_notification_counts(user_id)
+# Returns: {"pending_drafts": N}
+
+# Get counts grouped by company
+by_company = await sequence_manager.get_notification_counts_by_company(user_id)
+# Returns: {"company-uuid": {"pending_drafts": N, "total": N}, ...}
 
 # Get pending drafts summary grouped by company
-summary = await sequence_notifications_manager.get_pending_drafts_summary(user_id)
+summary = await sequence_manager.get_pending_drafts_summary(user_id)
 ```
 
 ## Template Manager
@@ -371,70 +346,28 @@ placeholders = template_renderer.get_available_placeholders()
 
 ## Inbox Monitoring
 
-Detects responses from contacts and produces daily reports.
+Detects responses from contacts by scanning Gmail. Called by sequence_executor before generating drafts.
 
 ### `scan_user_inbox()` - Single User Scan
 
 ```python
 from melting.core.outreach.inbox_monitoring import inbox_monitoring
 
-report = await inbox_monitoring.scan_user_inbox(user_id)
-# Returns:
-# {
-#     "user_id": "...",
-#     "scan_date": "2025-01-15",
-#     "respondents": [...],      # Contacts who replied
-#     "need_follow_ups": [...],  # Contacts needing follow-up
-#     "dead_leads": [...]        # Contacts marked as dead_lead
-# }
+result = await inbox_monitoring.scan_user_inbox(user_id)
+# Returns: {"responses_detected": N}
 ```
 
 **Algorithm:**
-1. Get contacts to monitor (`waiting_for_response` + `needs_reply`)
+1. Get active/draft_pending enrollments for the user (from `sequence_enrollments`)
 2. Get sent messages with `gmail_thread_id` for those contacts
-3. Search Gmail inbox for responses in those threads (last 24h)
+3. Search Gmail inbox for responses in those threads (last 4 hours)
 4. For each response:
    - Check `gmail_message_id` to avoid duplicates
    - Create received message record
-   - Update contact status to `needs_reply`
-   - Reset follow-up count
-5. Identify contacts needing follow-up (3+ business days since activity)
-6. Mark dead leads (3 follow-ups with no response)
+   - Mark enrollment as `RESPONDED` via `sequence_manager.mark_enrollment_responded()`
+   - Set `last_response_at` on the contact tracking record
 
-### `run_daily_inbox_scan()` - Batch Job
-
-```python
-# Called by scheduler daily at 7 AM
-summary = await inbox_monitoring.run_daily_inbox_scan()
-# Scans all users with Gmail connected
-# Creates notification for each user with activity
-```
-
-### Daily Outreach Report Notification
-
-When the scan completes with activity, a notification is created:
-
-```python
-{
-    "type": "daily_outreach_report",
-    "title": "Daily Outreach Report",
-    "message": "3 response(s), 4 need follow-up, 2 marked inactive",
-    "metadata": {
-        "scan_date": "2025-01-15",
-        "respondents": [
-            {
-                "contact_id": "...",
-                "contact_name": "Jane Smith",
-                "company_name": "Acme Corp",
-                "new_status": "needs_reply",
-                "message_preview": "Thanks for reaching out..."
-            }
-        ],
-        "need_follow_ups": [...],
-        "dead_leads": [...]
-    }
-}
-```
+**Note:** Inbox monitoring is integrated into the sequence executor scheduler (every 3 hours). It no longer runs as a separate daily job.
 
 ## Message Model
 
@@ -463,5 +396,4 @@ from melting.core.outreach import (
 from melting.core.outreach.inbox_monitoring import inbox_monitoring
 from melting.core.outreach.sequence_manager import sequence_manager
 from melting.core.outreach.sequence_executor import sequence_executor
-from melting.core.outreach.sequence_notifications import sequence_notifications_manager
 ```

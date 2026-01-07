@@ -347,3 +347,77 @@ async def test_count_pending_drafts_for_user(test_sequence, test_contact, test_u
 
     count = await sequences_dao.count_pending_drafts_for_user(test_user.id)
     assert count == 1
+
+
+@pytest.mark.asyncio
+async def test_get_active_enrollments_for_user(test_sequence, test_contact, test_user):
+    """Test retrieving active enrollments for inbox monitoring"""
+    # Create an active enrollment
+    enrollment = await sequences_dao.create_enrollment(
+        sequence_id=test_sequence.id,
+        contact_id=test_contact["id"],
+    )
+
+    # Get active enrollments
+    enrollments = await sequences_dao.get_active_enrollments_for_user(test_user.id)
+
+    assert len(enrollments) == 1
+    assert str(enrollments[0]["enrollment_id"]) == enrollment.id
+    assert str(enrollments[0]["contact_id"]) == test_contact["id"]
+    assert enrollments[0]["enrollment_status"] == "active"
+    assert enrollments[0]["first_name"] == "Test"
+    assert enrollments[0]["contact_email"] == "test@pursuitco.com"
+
+
+@pytest.mark.asyncio
+async def test_get_active_enrollments_excludes_completed(test_sequence, test_contact, test_user):
+    """Test that completed/responded enrollments are excluded"""
+    from melting.core.dao import contacts_dao
+
+    # Create one active enrollment
+    await sequences_dao.create_enrollment(
+        sequence_id=test_sequence.id,
+        contact_id=test_contact["id"],
+    )
+
+    # Create another contact and enroll as completed
+    contact2 = await contacts_dao.create_contact({
+        "first_name": "Completed",
+        "last_name": "Contact",
+        "email": "completed@pursuitco.com",
+        "company_id": test_sequence.company_id,
+    })
+    enrollment2 = await sequences_dao.create_enrollment(
+        sequence_id=test_sequence.id,
+        contact_id=contact2["id"],
+    )
+    await sequences_dao.complete_enrollment(enrollment2.id, datetime.now(timezone.utc))
+
+    # Only the active one should be returned
+    enrollments = await sequences_dao.get_active_enrollments_for_user(test_user.id)
+
+    assert len(enrollments) == 1
+    assert enrollments[0]["contact_email"] == "test@pursuitco.com"
+
+
+@pytest.mark.asyncio
+async def test_get_active_enrollments_includes_draft_pending(test_sequence, test_contact, test_user):
+    """Test that draft_pending enrollments are included"""
+    enrollment = await sequences_dao.create_enrollment(
+        sequence_id=test_sequence.id,
+        contact_id=test_contact["id"],
+    )
+
+    # Set to draft_pending
+    now = datetime.now(timezone.utc)
+    await sequences_dao.update_enrollment_draft(
+        enrollment_id=enrollment.id,
+        draft_subject="Test",
+        draft_body="Body",
+        draft_generated_at=now,
+    )
+
+    enrollments = await sequences_dao.get_active_enrollments_for_user(test_user.id)
+
+    assert len(enrollments) == 1
+    assert enrollments[0]["enrollment_status"] == "draft_pending"

@@ -4,15 +4,13 @@
 #
 # Contains:
 # - MessageManager: Message CRUD, sending via Gmail, drafts
-# - ContactLifecycleManager: Outreach status (contacted → responded → dead_lead)
+# - ContactLifecycleManager: Basic contact tracking (track/untrack, last_response_at)
 # - TemplateManager: Template CRUD operations
 # - TemplateRenderer: Template rendering (templates + variables -> rendered message)
-# - SequenceManager: Sequence CRUD and enrollment management
+# - SequenceManager: Sequence CRUD, enrollment management, and notification counts
 #   Import directly: from melting.core.outreach.sequence_manager import sequence_manager
 # - SequenceExecutor: Automated draft generation for sequences
 #   Import directly: from melting.core.outreach.sequence_executor import sequence_executor
-# - SequenceNotificationsManager: Badge counts and notifications
-#   Import directly: from melting.core.outreach.sequence_notifications import sequence_notifications_manager
 # - InboxMonitoringService: Gmail inbox scanning for replies
 #   Import directly: from melting.core.outreach.inbox_monitoring import inbox_monitoring
 

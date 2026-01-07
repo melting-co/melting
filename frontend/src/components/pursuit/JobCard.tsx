@@ -74,7 +74,7 @@ export function JobCard({ job, onClick }: JobCardProps) {
       {/* Recent activity hint */}
       {job.recent_activities && job.recent_activities.length > 0 && job.recent_activities[0] && (
         <div className="mt-2 text-xs text-muted-foreground truncate">
-          {job.recent_activities[0].activity_type.replace(/_/g, ' ')}
+          {formatActivityType(job.recent_activities[0].activity_type)}
         </div>
       )}
     </div>
@@ -91,4 +91,18 @@ function formatDate(dateString: string): string {
   if (diffDays < 7) return `${diffDays}d ago`;
 
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function formatActivityType(type: string): string {
+  const labels: Record<string, string> = {
+    added_to_pipeline: 'Added to pipeline',
+    added_from_hunt: 'added from discovery',
+    status_changed: 'Status changed',
+    application_submitted: 'Application submitted',
+    interview_scheduled: 'Interview scheduled',
+    interview_completed: 'Interview completed',
+    offer_received: 'Offer received',
+    note_added: 'Note added',
+  };
+  return labels[type] || type.replace(/_/g, ' ');
 }

@@ -249,7 +249,7 @@ export function JobDetailPanel({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-md hover:bg-muted transition-colors shrink-0"
+            className="p-1 rounded-md hover:bg-muted transition-colors shrink-0 cursor-pointer"
           >
             <X className="h-5 w-5 text-muted-foreground" />
           </button>
@@ -286,7 +286,7 @@ export function JobDetailPanel({
                   }}
                   disabled={isUpdating}
                   className={cn(
-                    'flex items-center gap-2 px-3 py-1.5 rounded-md border border-border',
+                    'flex items-center gap-2 px-3 py-1.5 rounded-md border border-border cursor-pointer',
                     'bg-card hover:bg-muted transition-colors text-sm',
                     isUpdating && 'opacity-50 cursor-not-allowed'
                   )}
@@ -378,7 +378,7 @@ export function JobDetailPanel({
                   {requirements.length > 5 && (
                     <button
                       onClick={() => setShowAllRequirements(!showAllRequirements)}
-                      className="mt-2 text-sm text-primary hover:underline flex items-center gap-1"
+                      className="mt-2 text-sm text-primary hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       {showAllRequirements ? (
                         <>
@@ -620,7 +620,7 @@ export function JobDetailPanel({
               key={option.value}
               onClick={() => handlePriorityChange(option.value)}
               className={cn(
-                'w-full px-3 py-1.5 text-left text-sm hover:bg-muted transition-colors flex items-center gap-2',
+                'w-full px-3 py-1.5 text-left text-sm hover:bg-muted transition-colors flex items-center gap-2 cursor-pointer',
                 option.value === job.priority && 'bg-muted'
               )}
             >
@@ -676,6 +676,7 @@ function TimelineItem({ activity }: { activity: JobActivity }) {
 function formatActivityType(type: string): string {
   const labels: Record<string, string> = {
     added_to_pipeline: 'Added to pipeline',
+    added_from_hunt: 'added from discovery',
     status_changed: 'Status changed',
     application_submitted: 'Application submitted',
     interview_scheduled: 'Interview scheduled',
