@@ -176,6 +176,31 @@ async def send_new_message(
 
 
 @handle_exceptions()
+@messages_router.get("/contact/{contact_id}/conversation")
+async def get_conversation_with_contact(
+    contact_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get full email conversation with a contact.
+
+    Returns all sent and received messages ordered chronologically.
+
+    Returns:
+        {"status": "success", "data": {"messages": [...]}}
+    """
+    messages = await message_manager.get_conversation(
+        user_id=current_user.user_id,
+        contact_id=contact_id
+    )
+
+    return {
+        "status": "success",
+        "data": {"messages": messages}
+    }
+
+
+@handle_exceptions()
 @messages_router.get("/{message_id}")
 async def get_message(
     message_id: str,

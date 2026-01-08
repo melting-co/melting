@@ -5,6 +5,7 @@ import { OutreachList } from './OutreachList';
 import { ContactDetailPanel } from './ContactDetailPanel';
 import { DraftReviewPanel } from './DraftReviewPanel';
 import { SequenceSetupWizard } from './SequenceSetupWizard';
+import { ConversationModal } from './ConversationModal';
 import type { SequenceConfig } from './SequenceSetupWizard';
 import { useJobPipeline } from '@/hooks/useJobPipeline';
 import { useSequence } from '@/hooks/useSequence';
@@ -50,6 +51,7 @@ export function PipelineTab({
   const [selectedEnrollment, setSelectedEnrollment] = useState<SequenceEnrollment | null>(null);
   const [draftPanelOpen, setDraftPanelOpen] = useState(false);
   const [contactDetailPanelOpen, setContactDetailPanelOpen] = useState(false);
+  const [conversationModalOpen, setConversationModalOpen] = useState(false);
   const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
   const [jobDetailPanelOpen, setJobDetailPanelOpen] = useState(false);
   const [sequenceWizardOpen, setSequenceWizardOpen] = useState(false);
@@ -135,6 +137,16 @@ export function PipelineTab({
   const handleViewDetails = (enrollment: SequenceEnrollment) => {
     setSelectedEnrollment(enrollment);
     setContactDetailPanelOpen(true);
+  };
+
+  const handleViewConversation = (enrollment: SequenceEnrollment) => {
+    setSelectedEnrollment(enrollment);
+    setConversationModalOpen(true);
+  };
+
+  const handleCloseConversationModal = () => {
+    setConversationModalOpen(false);
+    // Keep selectedEnrollment for potential follow-up actions
   };
 
   const handleCloseContactDetailPanel = () => {
@@ -270,6 +282,7 @@ export function PipelineTab({
           isLoading={sequenceLoading}
           onReviewDraft={handleReviewDraft}
           onViewDetails={handleViewDetails}
+          onViewConversation={handleViewConversation}
           onCreateSequence={handleOpenSequenceWizard}
           onActivateSequence={handleStartSequence}
         />
@@ -329,6 +342,23 @@ export function PipelineTab({
         open={sequenceWizardOpen}
         onClose={handleCloseSequenceWizard}
         onComplete={handleCreateSequence}
+      />
+
+      {/* Conversation modal */}
+      <ConversationModal
+        open={conversationModalOpen}
+        contactId={selectedEnrollment?.contact_id || null}
+        contact={selectedEnrollment?.contact}
+        enrollment={selectedEnrollment}
+        sequenceStatus={sequence?.status}
+        companyId={companyId}
+        onClose={handleCloseConversationModal}
+        onEnrich={handleEnrichContact}
+        isEnriching={enrichingContactId === selectedEnrollment?.contact_id}
+        onPause={pauseEnrollment}
+        onResume={resumeEnrollment}
+        onUnenroll={unenrollContact}
+        onUpdateRelationship={handleUpdateRelationship}
       />
     </div>
   );

@@ -12,6 +12,7 @@ interface OutreachListProps {
   isLoading: boolean;
   onReviewDraft: (enrollment: SequenceEnrollment) => void;
   onViewDetails: (enrollment: SequenceEnrollment) => void;
+  onViewConversation?: (enrollment: SequenceEnrollment) => void;
   onCreateSequence?: () => void;
   onActivateSequence?: () => Promise<void>;
 }
@@ -61,6 +62,7 @@ export function OutreachList({
   isLoading,
   onReviewDraft,
   onViewDetails,
+  onViewConversation,
   onCreateSequence,
   onActivateSequence,
 }: OutreachListProps) {
@@ -207,6 +209,7 @@ export function OutreachList({
                       enrollment={enrollment}
                       onReviewDraft={() => onReviewDraft(enrollment)}
                       onViewDetails={() => onViewDetails(enrollment)}
+                      onViewConversation={onViewConversation ? () => onViewConversation(enrollment) : undefined}
                     />
                   ))
                 )}

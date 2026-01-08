@@ -132,6 +132,7 @@ export const API_ENDPOINTS = {
   },
   MESSAGES: {
     LIST_FOR_COMPANY: (companyId: string) => `/api/messages/company/${companyId}`,
+    CONVERSATION: (contactId: string) => `/api/messages/contact/${contactId}/conversation`,
     GET: (messageId: string) => `/api/messages/${messageId}`,
     UPDATE: (messageId: string) => `/api/messages/${messageId}`,
     DELETE: (messageId: string) => `/api/messages/${messageId}`,

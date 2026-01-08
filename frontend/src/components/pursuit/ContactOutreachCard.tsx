@@ -7,6 +7,7 @@ interface ContactOutreachCardProps {
   enrollment: SequenceEnrollment;
   onReviewDraft: () => void;
   onViewDetails: () => void;
+  onViewConversation?: () => void;
 }
 
 const statusConfig: Record<
@@ -54,6 +55,7 @@ export function ContactOutreachCard({
   enrollment,
   onReviewDraft,
   onViewDetails,
+  onViewConversation,
 }: ContactOutreachCardProps) {
   const { contact, status, current_step, next_step_at, step_info } = enrollment;
   const config = statusConfig[status];
@@ -122,7 +124,11 @@ export function ContactOutreachCard({
             className="h-7 text-xs px-3"
             onClick={(e) => {
               e.stopPropagation();
-              onReviewDraft();
+              if (status === 'responded' && onViewConversation) {
+                onViewConversation();
+              } else {
+                onReviewDraft();
+              }
             }}
           >
             {status === 'draft_pending' ? 'Review Draft →' : 'View Response'}
