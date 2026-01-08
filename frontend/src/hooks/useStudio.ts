@@ -231,8 +231,10 @@ export function useStudio({ contactId, companyId, jobId }: UseStudioParams): Use
         throw new Error(errorData.message || 'Failed to save draft');
       }
 
-      // Update local session state
-      setSession((prev) => prev ? { ...prev, draft } : prev);
+      const data = await response.json();
+
+      // Update local session state with draft and draft_id
+      setSession((prev) => prev ? { ...prev, draft, draft_id: data.draft_id } : prev);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to save draft';
       setError(message);
@@ -258,8 +260,32 @@ export function useStudio({ contactId, companyId, jobId }: UseStudioParams): Use
     setError(null);
 
     try {
+      // Ensure draft is saved first to get a draft_id
+      let draftId = session.draft_id;
+      if (!draftId) {
+        const saveResponse = await authenticatedFetch(
+          API_ENDPOINTS.STUDIO.SAVE_DRAFT(session.id),
+          {
+            method: 'PUT',
+            body: JSON.stringify(session.draft),
+          }
+        );
+        if (!saveResponse.ok) {
+          const errorData = await saveResponse.json();
+          throw new Error(errorData.message || 'Failed to save draft before sending');
+        }
+        const saveData = await saveResponse.json();
+        draftId = saveData.draft_id;
+        setSession((prev) => prev ? { ...prev, draft_id: draftId } : prev);
+      }
+
+      if (!draftId) {
+        throw new Error('Failed to get draft ID for sending');
+      }
+
+      // Send via unified endpoint
       const response = await authenticatedFetch(
-        API_ENDPOINTS.STUDIO.SEND_EMAIL(session.id),
+        API_ENDPOINTS.MESSAGES.SEND_DRAFT(draftId),
         { method: 'POST' }
       );
 

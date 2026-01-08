@@ -409,7 +409,7 @@ export function ContactDetailPanel({
         </div>
 
         {/* Draft preview if pending - clickable to open draft panel */}
-        {status === 'draft_pending' && enrollment.draft_subject && (
+        {status === 'draft_pending' && enrollment.draft && (
           <button
             onClick={() => onReviewDraft?.(enrollment)}
             className={cn(
@@ -421,7 +421,7 @@ export function ContactDetailPanel({
               Draft Ready for Review
             </h4>
             <p className="text-sm text-muted-foreground line-clamp-2">
-              Subject: {enrollment.draft_subject}
+              Subject: {enrollment.draft.subject}
             </p>
             <p className="text-xs text-amber-500 mt-2">Click to review and send →</p>
           </button>

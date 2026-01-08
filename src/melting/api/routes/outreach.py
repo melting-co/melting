@@ -836,10 +836,11 @@ async def get_draft(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """
-    Get the pending draft for an enrollment.
+    Get the pending draft or response for an enrollment.
 
     Returns draft content, contact info, and step info.
-    Checks for personalized draft (from Studio) first, falls back to template draft.
+    For responded enrollments, returns the response message instead.
+    Draft is stored in email_messages table (unified storage).
     """
     result = await sequence_manager.get_enrollment(
         user_id=current_user.user_id,
@@ -849,39 +850,35 @@ async def get_draft(
     if not result:
         raise ValidationException("Enrollment not found")
 
-    # Check for personalized draft from Studio (stored in email_messages table)
-    personalized_draft = await message_manager.get_draft_for_contact(
-        user_id=current_user.user_id,
-        company_id=company_id,
-        contact_id=result["contact"]["id"],
-    )
-
-    if personalized_draft:
-        # Use personalized draft from Studio
+    # For responded enrollments, return the response
+    if result.get("response"):
+        response = result["response"]
         return {
-            "draft": {
-                "subject": personalized_draft.get("subject") or "",
-                "body": personalized_draft.get("body_text") or "",
-                "generated_at": personalized_draft.get("updated_at"),
-                "is_personalized": True,
+            "response": {
+                "from_email": response["from_email"],
+                "subject": response["subject"],
+                "body": response["body_text"],
+                "received_at": response["received_at"],
             },
             "contact": result["contact"],
             "step_info": result["step_info"],
+            "status": result["status"],
         }
 
-    # Fall back to template-based draft from enrollment
-    if not result["draft_subject"]:
+    # Draft is now stored in messages table, accessed via result["draft"]
+    if not result.get("draft"):
         raise ValidationException("No draft available for this enrollment")
 
+    draft = result["draft"]
     return {
         "draft": {
-            "subject": result["draft_subject"],
-            "body": result["draft_body"],
-            "generated_at": result["draft_generated_at"],
-            "is_personalized": False,
+            "subject": draft["subject"],
+            "body": draft["body_text"],
+            "generated_at": draft["updated_at"],
         },
         "contact": result["contact"],
         "step_info": result["step_info"],
+        "status": result["status"],
     }
 
 
@@ -904,62 +901,6 @@ async def update_draft(
         body=request.body,
     )
     return {"status": "success", "message": "Draft updated"}
-
-
-@handle_exceptions()
-@outreach_router.post("/companies/{company_id}/sequence/enrollments/{enrollment_id}/send")
-async def send_draft(
-    company_id: str,
-    enrollment_id: str,
-    current_user: RequestContext = Depends(get_current_user),
-) -> Dict[str, Any]:
-    """
-    Send the draft email and advance the enrollment.
-
-    - Sends email via Gmail
-    - Advances to next step (handled automatically by message_manager)
-    - Returns next_step info from updated enrollment
-    """
-    # Fetch enrollment via manager
-    enrollment = await sequence_manager.get_enrollment(
-        user_id=current_user.user_id,
-        company_id=company_id,
-        enrollment_id=enrollment_id,
-    )
-    if not enrollment:
-        raise ValidationException("Enrollment not found")
-
-    if enrollment["status"] != "draft_pending":
-        raise ValidationException("No draft pending for this enrollment")
-
-    # Send email via message_manager (handles enrollment advancement automatically)
-    await message_manager.send_message(
-        user_id=current_user.user_id,
-        contact_id=enrollment["contact_id"],
-        subject=enrollment["draft_subject"],
-        body=enrollment["draft_body"],
-        company_id=company_id,
-    )
-
-    # Query updated enrollment to get next_step info
-    updated = await sequence_manager.get_enrollment(
-        user_id=current_user.user_id,
-        company_id=company_id,
-        enrollment_id=enrollment_id,
-    )
-
-    is_completed = updated["status"] == "completed"
-    next_step = None if is_completed else updated["current_step"]
-    next_step_at = None
-    if updated.get("next_step_at"):
-        next_step_at = updated["next_step_at"].isoformat()
-
-    return {
-        "status": "sent",
-        "next_step": next_step,
-        "next_step_at": next_step_at,
-        "completed": is_completed,
-    }
 
 
 @handle_exceptions()

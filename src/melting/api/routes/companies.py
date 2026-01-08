@@ -10,6 +10,7 @@ from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.company import company_manager
 from melting.core.company_lifecycle_manager import company_lifecycle_manager
+from melting.core.contact_relationship_manager import contact_relationship_manager
 from melting.core.infrastructure.logging import app_logger
 from melting.core.infrastructure.sse import SSEChannel
 from melting.core.outreach import message_manager
@@ -559,7 +560,7 @@ async def get_contact_relationship(
 
     Returns notes, tags, how_we_met, can_refer_me, is_starred.
     """
-    relationship = await sequence_manager.get_contact_relationship(
+    relationship = await contact_relationship_manager.get_contact_relationship(
         user_id=current_user.user_id,
         contact_id=contact_id
     )
@@ -581,7 +582,7 @@ async def update_contact_relationship(
 
     All fields are optional - only provided fields will be updated.
     """
-    relationship = await sequence_manager.update_contact_relationship(
+    relationship = await contact_relationship_manager.update_contact_relationship(
         user_id=current_user.user_id,
         contact_id=contact_id,
         **request.model_dump()
@@ -600,7 +601,7 @@ async def toggle_contact_starred(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Toggle starred status for a contact."""
-    relationship = await sequence_manager.toggle_contact_starred(
+    relationship = await contact_relationship_manager.toggle_contact_starred(
         user_id=current_user.user_id,
         contact_id=contact_id
     )

@@ -117,8 +117,6 @@ export const API_ENDPOINTS = {
       `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/draft`,
     UPDATE_DRAFT: (companyId: string, enrollmentId: string) =>
       `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/draft`,
-    SEND_DRAFT: (companyId: string, enrollmentId: string) =>
-      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/send`,
     SKIP_STEP: (companyId: string, enrollmentId: string) =>
       `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/skip`,
     REGENERATE_DRAFT: (companyId: string, enrollmentId: string) =>
@@ -181,6 +179,5 @@ export const API_ENDPOINTS = {
     GENERATE_DRAFT: (sessionId: string) => `/api/studio/sessions/${sessionId}/generate`,
     CHAT: (sessionId: string) => `/api/studio/sessions/${sessionId}/chat`,
     SAVE_DRAFT: (sessionId: string) => `/api/studio/sessions/${sessionId}/draft`,
-    SEND_EMAIL: (sessionId: string) => `/api/studio/sessions/${sessionId}/send`,
   },
 } as const;

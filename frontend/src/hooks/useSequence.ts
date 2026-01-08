@@ -252,8 +252,8 @@ export function useSequence(companyId: string): UseSequenceReturn {
       // Update local state
       setEnrollments((prev) =>
         prev.map((e) =>
-          e.id === enrollmentId
-            ? { ...e, draft_subject: subject, draft_body: body }
+          e.id === enrollmentId && e.draft
+            ? { ...e, draft: { ...e.draft, subject, body_text: body } }
             : e
         )
       );
@@ -263,8 +263,15 @@ export function useSequence(companyId: string): UseSequenceReturn {
 
   const sendDraft = useCallback(
     async (enrollmentId: string) => {
+      // Find the enrollment to get draft_message_id
+      const enrollment = enrollments.find(e => e.id === enrollmentId);
+      if (!enrollment?.draft_message_id) {
+        throw new Error('No draft available to send');
+      }
+
+      // Send via unified message endpoint
       const response = await authenticatedFetch(
-        API_ENDPOINTS.SEQUENCE.SEND_DRAFT(companyId, enrollmentId),
+        API_ENDPOINTS.MESSAGES.SEND_DRAFT(enrollment.draft_message_id),
         { method: 'POST' }
       );
 
@@ -276,7 +283,7 @@ export function useSequence(companyId: string): UseSequenceReturn {
       // Refetch to get updated enrollment state
       await fetchSequence();
     },
-    [authenticatedFetch, companyId, fetchSequence]
+    [authenticatedFetch, enrollments, fetchSequence]
   );
 
   const skipStep = useCallback(

@@ -565,9 +565,7 @@ class SequenceEnrollment(BaseModel):
     contact_id: str
     current_step: int
     status: EnrollmentStatus
-    draft_subject: Optional[str] = None
-    draft_body: Optional[str] = None
-    draft_generated_at: Optional[datetime] = None
+    draft_message_id: Optional[str] = None  # FK to email_messages table
     original_subject: Optional[str] = None
     context_used: Optional[Dict[str, Any]] = None
     hooks_used: Optional[List[str]] = None

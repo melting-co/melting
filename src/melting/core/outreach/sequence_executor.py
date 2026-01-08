@@ -23,6 +23,7 @@ from melting.core.dao.sequences_dao import sequences_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.infrastructure.logging import app_logger
 from melting.core.outreach.inbox_monitoring import inbox_monitoring
+from melting.core.outreach.message_manager import message_manager
 from melting.core.outreach.template_renderer import template_renderer
 
 
@@ -182,20 +183,32 @@ class SequenceExecutor:
                 user_context=user_context,
             )
 
-        # Save draft to enrollment using specific DAO method
+        # Create message draft (upsert - one draft per user+company+contact)
+        result = await message_manager.create_draft(
+            user_id=sequence.user_id,
+            company_id=sequence.company_id,
+            contact_id=enrollment.contact_id,
+            subject=draft["subject"],
+            body=draft["body"],
+            message_type="cold_outreach",
+            create_new=False,  # Upsert - update existing draft if present
+        )
+        draft_message_id = result["draft"]["id"]
+
+        # Link draft message to enrollment
         await sequences_dao.update_enrollment_draft(
             enrollment_id=enrollment.id,
-            draft_subject=draft["subject"],
-            draft_body=draft["body"],
-            draft_generated_at=datetime.utcnow(),
+            draft_message_id=draft_message_id,
             status=EnrollmentStatus.DRAFT_PENDING.value,
         )
 
-        # Update pending draft count
-        await sequences_dao.increment_pending_draft_count(sequence.id, 1)
+        # Update pending draft count only if a new draft was created (not updated)
+        if result["action"] == "created":
+            await sequences_dao.increment_pending_draft_count(sequence.id, 1)
 
         app_logger.info(
-            f"Generated draft for enrollment {enrollment.id}, step {step.step_number}"
+            f"Generated draft for enrollment {enrollment.id}, step {step.step_number}, "
+            f"message_id={draft_message_id}"
         )
 
         return draft
@@ -215,13 +228,16 @@ class SequenceExecutor:
         For now, this uses template rendering with enhanced context.
         Full PersonalizationEngine integration will be added in Phase 6.
         """
-        variables = self._build_template_variables(
-            enrollment=enrollment,
-            contact=contact,
-            company=company,
+        variables = template_renderer.build_variables_from_data(
             user=user,
             user_context=user_context,
+            contact=contact,
+            company=company,
+            include_underscore_notation=True,
         )
+        # Add sequence-specific variable
+        original_subject = enrollment.original_subject if enrollment.original_subject else f"Interested in {company.name}"
+        variables["original_subject"] = original_subject
 
         # Get user's first name from user_context
         user_first_name = user_context["first_name"] if user_context["first_name"] else user.username
@@ -268,13 +284,16 @@ class SequenceExecutor:
         user_context: Dict[str, Any],  # User context with first_name, last_name, etc.
     ) -> Dict[str, Any]:
         """Generate a draft using templates."""
-        variables = self._build_template_variables(
-            enrollment=enrollment,
-            contact=contact,
-            company=company,
+        variables = template_renderer.build_variables_from_data(
             user=user,
             user_context=user_context,
+            contact=contact,
+            company=company,
+            include_underscore_notation=True,
         )
+        # Add sequence-specific variable
+        original_subject = enrollment.original_subject if enrollment.original_subject else f"Interested in {company.name}"
+        variables["original_subject"] = original_subject
 
         # Get user's first name from user_context
         user_first_name = user_context["first_name"] if user_context["first_name"] else user.username
@@ -301,48 +320,6 @@ class SequenceExecutor:
             "body": body,
             "context_used": ["template"],
             "hooks_used": [],
-        }
-
-    def _build_template_variables(
-        self,
-        enrollment: SequenceEnrollment,
-        contact: Dict[str, Any],
-        company: Any,  # Company object
-        user: Any,  # User object
-        user_context: Dict[str, Any],  # User context with first_name, last_name, etc.
-    ) -> Dict[str, Any]:
-        """Build variables for template rendering."""
-        # Contact is a dict, company and user are objects
-        # first_name and last_name are NOT NULL in contacts table
-        contact_first = contact["first_name"]
-        contact_last = contact["last_name"]
-        # title and email may be NULL
-        contact_title = contact["title"]
-        contact_email = contact["email"]
-
-        # User name from user_context (first_name and last_name are direct columns now)
-        user_first_name = user_context["first_name"] if user_context["first_name"] else user.username
-        user_last_name = user_context["last_name"] if user_context["last_name"] else ""
-        full_name = f"{user_first_name} {user_last_name}".strip()
-
-        original_subject = enrollment.original_subject if enrollment.original_subject else f"Interested in {company.name}"
-
-        return {
-            # Underscore notation (used in sequence templates)
-            "contact_first_name": contact_first,
-            "contact_last_name": contact_last,
-            "contact_title": contact_title if contact_title else "",
-            "contact_email": contact_email if contact_email else "",
-            "company_name": company.name,
-            "user_first_name": user_first_name,
-            "user_last_name": user_last_name,
-            "original_subject": original_subject,
-            # Dot notation (used in existing templates)
-            "contact.first_name": contact_first,
-            "contact.last_name": contact_last,
-            "contact.title": contact_title if contact_title else "",
-            "company.name": company.name,
-            "user.name": full_name if full_name else user.username,
         }
 
     def _generate_initial_email_body(

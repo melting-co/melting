@@ -65,8 +65,8 @@ class InboxMonitoringService:
             app_logger.info(f"User {user_id} has no active sequence enrollments to monitor")
             return {"responses_detected": 0}
 
-        # Build contact lookup by ID
-        contact_lookup = {e["contact_id"]: e for e in active_enrollments}
+        # Build contact lookup by ID (convert to str to handle asyncpg UUID vs str mismatch)
+        contact_lookup = {str(e["contact_id"]): e for e in active_enrollments}
         contact_ids = list(contact_lookup.keys())
 
         # Get sent messages with thread IDs for these contacts
@@ -82,7 +82,7 @@ class InboxMonitoringService:
         thread_to_enrollment = {}
         for msg in sent_messages:
             thread_id = msg["gmail_thread_id"]
-            contact_id = msg["contact_id"]
+            contact_id = str(msg["contact_id"]) if msg["contact_id"] else None
             if thread_id and contact_id and contact_id in contact_lookup:
                 thread_to_enrollment[thread_id] = {
                     "contact_id": contact_id,

@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.46.0
+-- Schema Version: v0.47.0
 -- Last Updated: 2026-01-07
 --
 -- Version History:
+-- v0.47.0 - Consolidate drafts: replace draft_subject/body/generated_at with draft_message_id FK in sequence_enrollments
 -- v0.46.0 - Add attachments JSONB column to email_messages for resume and link attachments
 -- v0.45.0 - Add contact_relationships table for user-specific contact metadata (notes, tags, etc.)
 -- v0.44.0 - Consolidate contact tracking into sequence_enrollments, drop user_contacts table
@@ -976,10 +977,8 @@ CREATE TABLE sequence_enrollments (
     status VARCHAR(20) DEFAULT 'active',
     -- 'active', 'draft_pending', 'paused', 'completed', 'responded', 'bounced', 'error'
 
-    -- Draft content (populated by scheduler, cleared after send)
-    draft_subject TEXT,
-    draft_body TEXT,
-    draft_generated_at TIMESTAMPTZ,
+    -- Draft reference (points to email_messages table, all draft content lives there)
+    draft_message_id UUID REFERENCES email_messages(id) ON DELETE SET NULL,
 
     -- Original subject (for Re: threading in follow-ups)
     original_subject TEXT,
@@ -1006,9 +1005,11 @@ CREATE INDEX idx_sequence_enrollments_sequence ON sequence_enrollments(sequence_
 CREATE INDEX idx_sequence_enrollments_contact ON sequence_enrollments(contact_id);
 CREATE INDEX idx_sequence_enrollments_status ON sequence_enrollments(status);
 CREATE INDEX idx_sequence_enrollments_next_step ON sequence_enrollments(next_step_at)
-    WHERE status = 'active' AND next_step_at IS NOT NULL;
+    WHERE status = 'active' AND next_step_at IS NOT NULL AND draft_message_id IS NULL;
 CREATE INDEX idx_sequence_enrollments_drafts ON sequence_enrollments(sequence_id)
-    WHERE status = 'draft_pending';
+    WHERE draft_message_id IS NOT NULL;
+CREATE INDEX idx_sequence_enrollments_draft_message ON sequence_enrollments(draft_message_id)
+    WHERE draft_message_id IS NOT NULL;
 
 
 -- Contact relationships: User-specific contact metadata (notes, tags, etc.)

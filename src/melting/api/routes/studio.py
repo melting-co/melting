@@ -93,7 +93,8 @@ async def create_session(
         job_id=request.job_id,
     )
 
-    # Check for existing draft - first from messages table, then from sequence enrollment
+    # Check for existing draft in messages table
+    # (Sequence drafts are now stored in messages table, so no fallback needed)
     existing_draft = await message_manager.get_draft_for_contact(
         user_id=user_id,
         company_id=request.company_id,
@@ -111,22 +112,6 @@ async def create_session(
             links=attachments.get("links"),
         )
         has_existing_draft = True
-    else:
-        # Check for sequence enrollment draft
-        from melting.core.outreach.sequence_manager import sequence_manager
-        enrollment_draft = await sequence_manager.get_enrollment_draft_for_contact(
-            user_id=user_id,
-            company_id=request.company_id,
-            contact_id=request.contact_id,
-        )
-        if enrollment_draft:
-            session.update_draft(
-                subject=enrollment_draft.get("subject") or "",
-                body=enrollment_draft.get("body") or "",
-                include_resume=False,
-                links=None,
-            )
-            has_existing_draft = True
 
     response = session.to_dict()
     response["has_existing_draft"] = has_existing_draft
@@ -403,44 +388,3 @@ async def save_draft(
     }
 
 
-@router.post("/sessions/{session_id}/send")
-@handle_exceptions()
-async def send_email(
-    session_id: str,
-    user=Depends(get_current_user),
-) -> Dict[str, Any]:
-    """Send the composed email via Gmail."""
-    from melting.core.outreach.message_manager import message_manager
-
-    user_id = user.user_id
-
-    session = await session_manager.get_session(session_id, user_id)
-    if not session:
-        raise ValidationException("Session not found")
-
-    if not session.draft:
-        raise ValidationException("No draft to send")
-
-    # Look up the persisted draft to get its ID (for attachment processing)
-    existing_draft = await message_manager.get_draft_for_contact(
-        user_id=user_id,
-        company_id=session.company_id,
-        contact_id=session.contact_id,
-    )
-    draft_id = existing_draft["id"] if existing_draft else None
-
-    # Send via message_manager (passing draft_id enables attachment processing)
-    result = await message_manager.send_message(
-        user_id=user_id,
-        contact_id=session.contact_id,
-        subject=session.draft["subject"],
-        body=session.draft["body"],
-        company_id=session.company_id,
-        draft_id=draft_id,
-    )
-
-    return {
-        "status": "sent",
-        "message_id": str(result.id),
-        "to": result.to_email,
-    }

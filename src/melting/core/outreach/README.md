@@ -2,7 +2,39 @@
 
 Communication workflows for email sequences, message sending, inbox monitoring, and template management.
 
-## Module Overview
+## Architecture Overview
+
+### Single Source of Truth: `email_messages` Table
+
+**All messages and drafts are stored in the `email_messages` table.** This includes:
+- Sent emails
+- Received emails (from inbox monitoring)
+- Drafts (from Studio or sequence generation)
+
+There is no duplication - sequence enrollments hold a `draft_message_id` FK reference, not draft content.
+
+### Clear Separation of Concerns
+
+| Manager | Responsibility |
+|---------|----------------|
+| **MessageManager** | Message/draft CRUD, sending emails via Gmail |
+| **SequenceManager** | Sequence CRUD, enrollment logic, moving contacts through steps |
+| **SequenceExecutor** | Automated draft generation (scheduler) |
+
+### Unified Send Endpoint
+
+**One endpoint for sending all messages:** `POST /api/messages/{message_id}/send`
+
+This endpoint:
+- Sends the draft via Gmail
+- Converts draft status to `sent`
+- Automatically advances sequence enrollments (if the message is linked to one)
+
+No separate send endpoints for Studio or sequences - everything goes through the unified message endpoint.
+
+---
+
+## Module Files
 
 | File | Purpose |
 |------|---------|
@@ -14,9 +46,11 @@ Communication workflows for email sequences, message sending, inbox monitoring, 
 | `sequence_executor.py` | Automated draft generation + inbox scanning (scheduler, every 3h) |
 | `sequence_templates.py` | Built-in sequence templates (Standard Outreach, Warm Intro, etc.) |
 
+---
+
 ## Message Manager
 
-Handles per-company messaging operations including sending emails and managing drafts.
+Handles all message operations: CRUD, sending via Gmail, and draft management.
 
 ### `send_message()` - Main Entry Point
 
@@ -87,7 +121,11 @@ message = await message_manager.get_message(user_id, message_id)
 
 Multi-step outreach campaigns with automated draft generation.
 
+**Important:** SequenceManager handles enrollment logic only - it does NOT send emails. All email sending goes through MessageManager via the unified `/api/messages/{id}/send` endpoint.
+
 ### Sequence Manager
+
+Manages sequence CRUD and enrollment lifecycle (enroll, pause, resume, unenroll, advance).
 
 ```python
 from melting.core.outreach.sequence_manager import sequence_manager
@@ -119,32 +157,55 @@ await sequence_manager.delete_sequence(user_id, company_id)
 
 ### Draft Workflow
 
-When a sequence is active, the scheduler generates drafts for enrollments ready for their next step:
+When a sequence is active, the scheduler (SequenceExecutor) generates drafts for enrollments ready for their next step.
 
+**Draft Storage:** All drafts are stored in the `email_messages` table. Enrollments hold only a `draft_message_id` FK reference - no draft content is duplicated.
+
+**Draft Generation Flow:**
+1. SequenceExecutor finds enrollments ready for next step
+2. Generates personalized content via messaging agent
+3. Calls `message_manager.create_draft()` to store in `email_messages`
+4. Links enrollment to draft via `draft_message_id`
+
+**Draft Review & Edit:**
 ```python
-# Review and edit draft
+# Get enrollment with draft content (draft loaded from email_messages)
+enrollment = await sequence_manager.get_enrollment(user_id, company_id, enrollment_id)
+# enrollment["draft"] = {"id": "...", "subject": "...", "body_text": "...", "status": "draft"}
+# enrollment["draft_message_id"] = the message ID
+
+# Update draft content
 await sequence_manager.update_draft(
     user_id, company_id, enrollment_id,
     subject="Updated subject",
     body="Updated body"
 )
+# This calls message_manager.update_draft() under the hood
+```
 
-# Send the draft via message_manager (enrollment advances automatically)
-enrollment = await sequence_manager.get_enrollment(user_id, company_id, enrollment_id)
-await message_manager.send_message(
-    user_id=user_id,
-    contact_id=enrollment["contact_id"],
-    subject=enrollment["draft_subject"],
-    body=enrollment["draft_body"],
-    company_id=company_id,
-)
+**Sending (via unified endpoint):**
+```python
+# Frontend calls: POST /api/messages/{draft_message_id}/send
+# This triggers message_manager.send_draft() which:
+#   1. Sends via Gmail
+#   2. Updates message status to 'sent'
+#   3. Calls advance_enrollment_after_external_send() to move enrollment to next step
+```
 
-# Skip a step without sending
+**Other actions:**
+```python
+# Skip a step without sending (clears draft, advances enrollment)
 await sequence_manager.skip_step(user_id, company_id, enrollment_id)
 
-# Regenerate draft
+# Regenerate draft (creates new message draft, updates enrollment reference)
 await sequence_manager.regenerate_draft(user_id, company_id, enrollment_id)
 ```
+
+**Key points:**
+- Single source of truth: drafts live in `email_messages` only
+- Studio and sequences share the same draft storage (one draft per user+company+contact)
+- Unified send endpoint: `POST /api/messages/{id}/send`
+- Enrollment advancement is automatic when sending via the unified endpoint
 
 ### Enrollment Management
 

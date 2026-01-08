@@ -92,8 +92,9 @@ class SequenceManager:
 
         enrollments = await sequences_dao.get_enrollments_for_sequence(sequence.id)
 
-        # Batch fetch relationships for all contacts
+        # Batch fetch contacts and relationships for all enrollments
         contact_ids = [e.contact_id for e in enrollments]
+        contacts_map = await contacts_dao.get_by_ids(contact_ids)
         relationships = await contact_relationships_dao.get_relationships_for_contacts(
             user_id, contact_ids
         )
@@ -101,7 +102,7 @@ class SequenceManager:
         # Enrich enrollments with contact info and relationship data
         enriched_enrollments = []
         for e in enrollments:
-            contact = await contacts_dao.get_by_id(e.contact_id)
+            contact = contacts_map.get(e.contact_id)
             relationship = relationships.get(e.contact_id)
             enriched_enrollments.append(
                 {
@@ -433,49 +434,6 @@ class SequenceManager:
         return result
 
     # =========================================================================
-    # CONTACT RELATIONSHIP METHODS
-    # =========================================================================
-
-    async def get_contact_relationship(
-        self,
-        user_id: str,
-        contact_id: str,
-    ) -> Optional[Dict[str, Any]]:
-        """Get user's relationship data for a contact."""
-        return await contact_relationships_dao.get_by_user_and_contact(
-            user_id, contact_id
-        )
-
-    async def update_contact_relationship(
-        self,
-        user_id: str,
-        contact_id: str,
-        notes: Optional[str] = None,
-        tags: Optional[List[str]] = None,
-        how_we_met: Optional[str] = None,
-        can_refer_me: Optional[bool] = None,
-        is_starred: Optional[bool] = None,
-    ) -> Dict[str, Any]:
-        """Update user's relationship data for a contact."""
-        return await contact_relationships_dao.upsert(
-            user_id=user_id,
-            contact_id=contact_id,
-            notes=notes,
-            tags=tags,
-            how_we_met=how_we_met,
-            can_refer_me=can_refer_me,
-            is_starred=is_starred,
-        )
-
-    async def toggle_contact_starred(
-        self,
-        user_id: str,
-        contact_id: str,
-    ) -> Dict[str, Any]:
-        """Toggle starred status for a contact."""
-        return await contact_relationships_dao.toggle_starred(user_id, contact_id)
-
-    # =========================================================================
     # ENROLLMENT STATUS METHODS
     # =========================================================================
 
@@ -582,7 +540,10 @@ class SequenceManager:
         company_id: str,
         enrollment_id: str,
     ) -> Optional[Dict[str, Any]]:
-        """Get enrollment with contact details."""
+        """Get enrollment with contact details, draft content, and response if responded."""
+        from melting.core.dao.messages_dao import messages_dao
+        from melting.core.outreach.message_manager import message_manager
+
         sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
         if not sequence:
             return None
@@ -593,12 +554,32 @@ class SequenceManager:
 
         contact = await contacts_dao.get_by_id(enrollment.contact_id)
 
+        # Get draft content from messages table if present
+        draft = None
+        if enrollment.draft_message_id:
+            draft = await message_manager.get_message(user_id, enrollment.draft_message_id)
+
+        # Get response message if enrollment status is responded
+        response = None
+        if enrollment.status == EnrollmentStatus.RESPONDED:
+            # Get the latest received message from this contact
+            received_messages = await messages_dao.get_user_messages(
+                user_id=user_id,
+                direction="received",
+                contact_id=str(enrollment.contact_id),
+                limit=1,
+            )
+            if received_messages:
+                response = received_messages[0].model_dump()
+
         return {
             **enrollment.model_dump(),
             "contact": contact if contact else None,
             "step_info": sequence.steps[enrollment.current_step - 1].model_dump()
             if enrollment.current_step <= len(sequence.steps)
             else None,
+            "draft": draft.model_dump() if draft else None,
+            "response": response,
         }
 
     # ==========================================================================
@@ -612,44 +593,6 @@ class SequenceManager:
     # ==========================================================================
     # Draft Management
     # ==========================================================================
-
-    async def get_enrollment_draft_for_contact(
-        self,
-        user_id: str,
-        company_id: str,
-        contact_id: str,
-    ) -> Optional[Dict[str, str]]:
-        """
-        Get the draft from a sequence enrollment for a contact.
-
-        Used by the studio to pre-populate with existing sequence draft.
-
-        Args:
-            user_id: User UUID
-            company_id: Company UUID
-            contact_id: Contact UUID
-
-        Returns:
-            Dict with 'subject' and 'body' if draft exists, None otherwise
-        """
-        sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
-        if not sequence:
-            return None
-
-        enrollment = await sequences_dao.get_enrollment_for_contact(
-            sequence.id, contact_id
-        )
-        if not enrollment:
-            return None
-
-        # Only return if there's actually a draft
-        if not enrollment.draft_subject and not enrollment.draft_body:
-            return None
-
-        return {
-            "subject": enrollment.draft_subject or "",
-            "body": enrollment.draft_body or "",
-        }
 
     async def update_draft(
         self,
@@ -672,6 +615,8 @@ class SequenceManager:
         Returns:
             True if updated successfully
         """
+        from melting.core.outreach.message_manager import message_manager
+
         sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
         if not sequence:
             raise ValidationException("Sequence not found")
@@ -680,12 +625,14 @@ class SequenceManager:
         if not enrollment or enrollment.sequence_id != sequence.id:
             raise ValidationException("Enrollment not found")
 
-        await sequences_dao.update_enrollment_draft(
-            enrollment_id=enrollment_id,
-            draft_subject=subject,
-            draft_body=body,
-            draft_generated_at=enrollment.draft_generated_at,
-            status=enrollment.status.value,
+        if not enrollment.draft_message_id:
+            raise ValidationException("No draft to update")
+
+        # Update the message draft directly
+        await message_manager.update_draft(
+            user_id=user_id,
+            message_id=enrollment.draft_message_id,
+            data={"subject": subject, "body_text": body},
         )
 
         app_logger.info(f"Updated draft for enrollment {enrollment_id}")
@@ -960,7 +907,7 @@ class SequenceManager:
                 "contact_name": f"{draft['contact_first_name']} {draft['contact_last_name']}",
                 "contact_email": draft["contact_email"],
                 "sequence_name": draft["sequence_name"],
-                "draft_generated_at": draft["draft_generated_at"],
+                "enrolled_at": draft["enrolled_at"],
             })
 
         return [

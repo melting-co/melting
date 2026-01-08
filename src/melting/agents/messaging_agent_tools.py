@@ -196,10 +196,10 @@ def get_messaging_tools(
         Returns:
             Dict with status and relationship data (null if no relationship exists)
         """
-        from melting.core.outreach.sequence_manager import sequence_manager
+        from melting.core.contact_relationship_manager import contact_relationship_manager
 
         try:
-            relationship = await sequence_manager.get_contact_relationship(
+            relationship = await contact_relationship_manager.get_contact_relationship(
                 user_id=user_id, contact_id=contact_id
             )
 

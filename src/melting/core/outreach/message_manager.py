@@ -16,6 +16,7 @@ from melting.connectors.gcs_client import gcs_client
 from melting.connectors.gmail_client import gmail_client
 from melting.core.exceptions import (
     ResourceNotFoundException,
+    SystemOperationException,
     ValidationException,
 )
 from melting.core.infrastructure.logging import app_logger
@@ -706,8 +707,7 @@ class MessageManager:
             }
 
         except Exception as e:
-            app_logger.error(f"Failed to fetch resume for attachment: {e}")
-            raise ValidationException("Failed to attach resume. Please try again.")
+            raise SystemOperationException("Failed to fetch resume for attachment", e)
 
 
 # Singleton instance

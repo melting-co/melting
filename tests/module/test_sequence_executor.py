@@ -156,7 +156,9 @@ class TestSequenceExecutorGenerateDrafts:
             "melting.core.outreach.sequence_executor.users_dao"
         ) as mock_users_dao, patch(
             "melting.core.outreach.sequence_executor.inbox_monitoring"
-        ) as mock_inbox:
+        ) as mock_inbox, patch(
+            "melting.core.outreach.sequence_executor.message_manager"
+        ) as mock_message_manager:
             # Mock inbox scanning (called before draft generation)
             mock_users_dao.get_users_with_gmail_connected = AsyncMock(return_value=[])
 
@@ -181,6 +183,12 @@ class TestSequenceExecutorGenerateDrafts:
                 "ai_profile": None
             })
             mock_seq_dao.set_enrollment_error = AsyncMock()
+
+            # Mock message_manager.create_draft to return a draft result
+            mock_message_manager.create_draft = AsyncMock(return_value={
+                "draft": {"id": "draft-msg-123"},
+                "action": "created"
+            })
 
             result = await executor.generate_pending_drafts()
 
@@ -257,7 +265,9 @@ class TestSequenceExecutorDraftContent:
             "melting.core.outreach.sequence_executor.companies_dao"
         ) as mock_companies_dao, patch(
             "melting.core.outreach.sequence_executor.users_dao"
-        ) as mock_users_dao:
+        ) as mock_users_dao, patch(
+            "melting.core.outreach.sequence_executor.message_manager"
+        ) as mock_message_manager:
             mock_seq_dao.get_enrollment_by_id = AsyncMock(return_value=mock_enrollment)
             mock_seq_dao.get_sequence_by_id = AsyncMock(return_value=mock_sequence)
             mock_seq_dao.update_enrollment_draft = AsyncMock()
@@ -275,6 +285,12 @@ class TestSequenceExecutorDraftContent:
                 "resume_text": None,
                 "preferences": {},
                 "ai_profile": None
+            })
+
+            # Mock message_manager.create_draft to return a draft result
+            mock_message_manager.create_draft = AsyncMock(return_value={
+                "draft": {"id": "draft-msg-123"},
+                "action": "created"
             })
 
             draft = await executor.generate_draft_for_enrollment("enroll-123")
@@ -306,7 +322,9 @@ class TestSequenceExecutorDraftContent:
             "melting.core.outreach.sequence_executor.companies_dao"
         ) as mock_companies_dao, patch(
             "melting.core.outreach.sequence_executor.users_dao"
-        ) as mock_users_dao:
+        ) as mock_users_dao, patch(
+            "melting.core.outreach.sequence_executor.message_manager"
+        ) as mock_message_manager:
             mock_seq_dao.get_enrollment_by_id = AsyncMock(return_value=mock_enrollment)
             mock_seq_dao.get_sequence_by_id = AsyncMock(return_value=mock_sequence)
             mock_seq_dao.update_enrollment_draft = AsyncMock()
@@ -324,6 +342,12 @@ class TestSequenceExecutorDraftContent:
                 "resume_text": None,
                 "preferences": {},
                 "ai_profile": None
+            })
+
+            # Mock message_manager.create_draft to return a draft result
+            mock_message_manager.create_draft = AsyncMock(return_value={
+                "draft": {"id": "draft-msg-123"},
+                "action": "created"
             })
 
             draft = await executor.generate_draft_for_enrollment("enroll-123")
@@ -404,44 +428,3 @@ class TestSequenceExecutorErrorHandling:
             assert result["skipped"] == 1
 
 
-class TestSequenceExecutorTemplateVariables:
-    """Tests for template variable building."""
-
-    def test_build_template_variables(self):
-        """Test building template variables."""
-        executor = SequenceExecutor()
-
-        enrollment = create_mock_enrollment(original_subject="Test Subject")
-        contact = create_mock_contact()
-        company = create_mock_company()
-        user = create_mock_user()
-        user_context = {
-            "first_name": "Jane",
-            "last_name": "Smith",
-            "linkedin_url": None,
-            "github_username": None,
-            "gmail_email": "jane@example.com",
-            "resume_text": None,
-            "preferences": {},
-            "ai_profile": None
-        }
-
-        variables = executor._build_template_variables(
-            enrollment=enrollment,
-            contact=contact,
-            company=company,
-            user=user,
-            user_context=user_context,
-        )
-
-        # Check underscore notation
-        assert variables["contact_first_name"] == "John"
-        assert variables["contact_last_name"] == "Doe"
-        assert variables["company_name"] == "Acme Corp"
-        assert variables["user_first_name"] == "Jane"
-        assert variables["original_subject"] == "Test Subject"
-
-        # Check dot notation
-        assert variables["contact.first_name"] == "John"
-        assert variables["company.name"] == "Acme Corp"
-        assert variables["user.name"] == "Jane Smith"

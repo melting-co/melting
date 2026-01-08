@@ -573,164 +573,6 @@ class TestSequenceManagerValidation:
             manager._validate_steps(steps)
 
 
-class TestSequenceManagerSendDraft:
-    """Tests for sending drafts."""
-
-    @pytest.mark.asyncio
-    async def test_send_draft_success(self):
-        """Test successfully sending a draft email."""
-        manager = SequenceManager()
-
-        mock_sequence = create_mock_sequence(status=SequenceStatus.ACTIVE)
-        mock_enrollment = create_mock_enrollment(
-            status=EnrollmentStatus.DRAFT_PENDING,
-            current_step=1,
-        )
-        mock_enrollment.draft_subject = "Hello from Melting"
-        mock_enrollment.draft_body = "I wanted to reach out..."
-
-        with patch(
-            "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao, patch(
-            "melting.core.outreach.message_manager.message_manager"
-        ) as mock_message_manager:
-            mock_sequences_dao.get_sequence_for_company = AsyncMock(
-                return_value=mock_sequence
-            )
-            mock_sequences_dao.get_enrollment_by_id = AsyncMock(
-                return_value=mock_enrollment
-            )
-            mock_sequences_dao.advance_enrollment_step = AsyncMock(
-                return_value=mock_enrollment
-            )
-            mock_sequences_dao.clear_enrollment_draft = AsyncMock()
-            mock_sequences_dao.increment_pending_draft_count = AsyncMock()
-            mock_message_manager.send_message = AsyncMock()
-
-            result = await manager.send_draft(
-                user_id="user-123",
-                company_id="company-123",
-                enrollment_id="enroll-123",
-            )
-
-            assert result["status"] == "sent"
-            assert result["next_step"] == 2
-            assert result["completed"] is False
-            mock_message_manager.send_message.assert_called_once()
-            mock_sequences_dao.clear_enrollment_draft.assert_called_once()
-            mock_sequences_dao.increment_pending_draft_count.assert_called_once_with(
-                mock_sequence.id, -1
-            )
-
-    @pytest.mark.asyncio
-    async def test_send_draft_completes_sequence(self):
-        """Test sending draft on last step completes the sequence."""
-        manager = SequenceManager()
-
-        mock_sequence = create_mock_sequence(status=SequenceStatus.ACTIVE)
-        mock_enrollment = create_mock_enrollment(
-            status=EnrollmentStatus.DRAFT_PENDING,
-            current_step=2,  # Last step in 2-step sequence
-        )
-        mock_enrollment.draft_subject = "Follow up"
-        mock_enrollment.draft_body = "Following up..."
-
-        with patch(
-            "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao, patch(
-            "melting.core.outreach.message_manager.message_manager"
-        ) as mock_message_manager:
-            mock_sequences_dao.get_sequence_for_company = AsyncMock(
-                return_value=mock_sequence
-            )
-            mock_sequences_dao.get_enrollment_by_id = AsyncMock(
-                return_value=mock_enrollment
-            )
-            mock_sequences_dao.complete_enrollment = AsyncMock()
-            mock_sequences_dao.increment_completed_count = AsyncMock()
-            mock_sequences_dao.clear_enrollment_draft = AsyncMock()
-            mock_sequences_dao.increment_pending_draft_count = AsyncMock()
-            mock_message_manager.send_message = AsyncMock()
-
-            result = await manager.send_draft(
-                user_id="user-123",
-                company_id="company-123",
-                enrollment_id="enroll-123",
-            )
-
-            assert result["status"] == "sent"
-            assert result["next_step"] is None
-            assert result["completed"] is True
-            mock_sequences_dao.complete_enrollment.assert_called_once()
-            mock_sequences_dao.increment_completed_count.assert_called_once_with(
-                mock_sequence.id, 1
-            )
-
-    @pytest.mark.asyncio
-    async def test_send_draft_no_pending_draft(self):
-        """Test sending fails when no draft is pending."""
-        manager = SequenceManager()
-
-        mock_sequence = create_mock_sequence()
-        mock_enrollment = create_mock_enrollment(status=EnrollmentStatus.ACTIVE)
-
-        with patch(
-            "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao:
-            mock_sequences_dao.get_sequence_for_company = AsyncMock(
-                return_value=mock_sequence
-            )
-            mock_sequences_dao.get_enrollment_by_id = AsyncMock(
-                return_value=mock_enrollment
-            )
-
-            with pytest.raises(ValidationException, match="No draft pending"):
-                await manager.send_draft(
-                    user_id="user-123",
-                    company_id="company-123",
-                    enrollment_id="enroll-123",
-                )
-
-    @pytest.mark.asyncio
-    async def test_send_draft_sequence_not_found(self):
-        """Test sending fails when sequence not found."""
-        manager = SequenceManager()
-
-        with patch(
-            "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao:
-            mock_sequences_dao.get_sequence_for_company = AsyncMock(return_value=None)
-
-            with pytest.raises(ValidationException, match="Sequence not found"):
-                await manager.send_draft(
-                    user_id="user-123",
-                    company_id="company-123",
-                    enrollment_id="enroll-123",
-                )
-
-    @pytest.mark.asyncio
-    async def test_send_draft_enrollment_not_found(self):
-        """Test sending fails when enrollment not found."""
-        manager = SequenceManager()
-
-        mock_sequence = create_mock_sequence()
-
-        with patch(
-            "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao:
-            mock_sequences_dao.get_sequence_for_company = AsyncMock(
-                return_value=mock_sequence
-            )
-            mock_sequences_dao.get_enrollment_by_id = AsyncMock(return_value=None)
-
-            with pytest.raises(ValidationException, match="Enrollment not found"):
-                await manager.send_draft(
-                    user_id="user-123",
-                    company_id="company-123",
-                    enrollment_id="enroll-123",
-                )
-
-
 class TestSequenceManagerSkipStep:
     """Tests for skipping steps."""
 
@@ -1119,7 +961,7 @@ class TestSequenceManagerNotifications:
                 "contact_last_name": "Doe",
                 "contact_email": "john@example.com",
                 "sequence_name": "Outreach",
-                "draft_generated_at": datetime(2024, 1, 15),
+                "enrolled_at": datetime(2024, 1, 15),
             },
             {
                 "id": "enroll-2",
@@ -1128,7 +970,7 @@ class TestSequenceManagerNotifications:
                 "contact_last_name": "Smith",
                 "contact_email": "jane@example.com",
                 "sequence_name": "Outreach",
-                "draft_generated_at": datetime(2024, 1, 15),
+                "enrolled_at": datetime(2024, 1, 15),
             },
         ]
 

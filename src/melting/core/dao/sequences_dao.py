@@ -367,27 +367,21 @@ class SequencesDAO(BaseDAO):
     async def update_enrollment_draft(
         self,
         enrollment_id: str,
-        draft_subject: str,
-        draft_body: str,
-        draft_generated_at: datetime,
+        draft_message_id: str,
         status: str = "draft_pending",
     ) -> SequenceEnrollment:
-        """Set draft content on an enrollment."""
+        """Link a draft message to an enrollment."""
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE sequence_enrollments
-                SET draft_subject = $1,
-                    draft_body = $2,
-                    draft_generated_at = $3,
-                    status = $4
-                WHERE id = $5
+                SET draft_message_id = $1,
+                    status = $2
+                WHERE id = $3
                 RETURNING *
                 """,
-                draft_subject,
-                draft_body,
-                draft_generated_at,
+                draft_message_id,
                 status,
                 enrollment_id,
             )
@@ -398,15 +392,13 @@ class SequencesDAO(BaseDAO):
     async def clear_enrollment_draft(
         self, enrollment_id: str
     ) -> SequenceEnrollment:
-        """Clear draft content after sending."""
+        """Clear draft reference after sending (message draft is kept)."""
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE sequence_enrollments
-                SET draft_subject = NULL,
-                    draft_body = NULL,
-                    draft_generated_at = NULL
+                SET draft_message_id = NULL
                 WHERE id = $1
                 RETURNING *
                 """,
@@ -515,7 +507,7 @@ class SequencesDAO(BaseDAO):
                 SELECT * FROM sequence_enrollments
                 WHERE status = 'active'
                   AND next_step_at <= NOW()
-                  AND draft_subject IS NULL
+                  AND draft_message_id IS NULL
                 ORDER BY next_step_at ASC
                 LIMIT $1
                 """,
@@ -589,7 +581,7 @@ class SequencesDAO(BaseDAO):
                 JOIN contacts c ON e.contact_id = c.id
                 WHERE s.user_id = $1
                   AND e.status = 'draft_pending'
-                ORDER BY e.draft_generated_at ASC
+                ORDER BY e.enrolled_at ASC
                 """,
                 user_id,
             )
@@ -676,15 +668,17 @@ class SequencesDAO(BaseDAO):
         if isinstance(hooks_used, str):
             hooks_used = json.loads(hooks_used)
 
+        draft_message_id = row["draft_message_id"]
+        if draft_message_id:
+            draft_message_id = str(draft_message_id)
+
         return SequenceEnrollment(
             id=str(row["id"]),
             sequence_id=str(row["sequence_id"]),
             contact_id=str(row["contact_id"]),
             current_step=row["current_step"],
             status=row["status"],
-            draft_subject=row["draft_subject"],
-            draft_body=row["draft_body"],
-            draft_generated_at=row["draft_generated_at"],
+            draft_message_id=draft_message_id,
             original_subject=row["original_subject"],
             context_used=context_used,
             hooks_used=hooks_used,

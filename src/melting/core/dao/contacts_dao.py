@@ -57,6 +57,28 @@ class ContactsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch contact")
 
+    async def get_by_ids(self, contact_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+        """
+        Get multiple contacts by IDs.
+
+        Args:
+            contact_ids: List of contact UUIDs
+
+        Returns:
+            Dict mapping contact ID to contact dict
+        """
+        if not contact_ids:
+            return {}
+
+        async def query(conn):
+            rows = await conn.fetch(
+                "SELECT * FROM contacts WHERE id = ANY($1)",
+                contact_ids
+            )
+            return {str(row["id"]): row_to_dict(row) for row in rows}
+
+        return await self._execute_query(query, "Failed to fetch contacts by IDs")
+
     async def get_by_email(self, email: str) -> Optional[Dict[str, Any]]:
         """Get contact by email (for duplicate detection)"""
         async def query(conn):

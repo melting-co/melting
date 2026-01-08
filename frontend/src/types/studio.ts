@@ -10,6 +10,7 @@ export interface StudioSession {
   job_id?: string;
   sequence_enrollment_id?: string;
   draft?: StudioDraft;
+  draft_id?: string;  // ID of persisted draft in email_messages table
   hooks_used: string[];
   message_count: number;
   created_at: string;

@@ -119,9 +119,15 @@ export interface SequenceEnrollment {
   contact_id: string;
   current_step: number;
   status: EnrollmentStatus;
-  draft_subject?: string;
-  draft_body?: string;
-  draft_generated_at?: string;
+  draft_message_id?: string;
+  draft?: {
+    id: string;
+    subject: string;
+    body_text: string;
+    status: string;
+    created_at: string;
+    updated_at: string;
+  };
   next_step_at?: string;
   contact: EnrollmentContact;
   relationship?: ContactRelationship;

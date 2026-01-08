@@ -232,23 +232,35 @@ async def test_get_enrollments_for_sequence(test_sequence, test_company):
 
 
 @pytest.mark.asyncio
-async def test_update_enrollment_draft(test_sequence, test_contact):
-    """Test setting draft content on an enrollment"""
+async def test_update_enrollment_draft(test_sequence, test_contact, test_user):
+    """Test linking a draft message to an enrollment"""
+    from melting.core.dao.messages_dao import messages_dao
+
     enrollment = await sequences_dao.create_enrollment(
         sequence_id=test_sequence.id,
         contact_id=test_contact["id"],
     )
 
-    now = datetime.now(timezone.utc)
+    # Create a real draft message to link to enrollment
+    draft_message = await messages_dao.create_message({
+        "user_id": test_user.id,
+        "contact_id": test_contact["id"],
+        "company_id": test_sequence.company_id,
+        "from_email": "test@example.com",
+        "to_email": test_contact["email"],
+        "subject": "Hello from Melting",
+        "body_text": "I wanted to reach out...",
+        "direction": "sent",
+        "status": "draft",
+    })
+
     updated = await sequences_dao.update_enrollment_draft(
         enrollment_id=enrollment.id,
-        draft_subject="Hello from Melting",
-        draft_body="I wanted to reach out...",
-        draft_generated_at=now,
+        draft_message_id=draft_message.id,
+        status="draft_pending",
     )
 
-    assert updated.draft_subject == "Hello from Melting"
-    assert updated.draft_body == "I wanted to reach out..."
+    assert updated.draft_message_id == draft_message.id
     assert updated.status == "draft_pending"
 
 
@@ -327,6 +339,8 @@ async def test_delete_enrollment(test_sequence, test_contact):
 @pytest.mark.asyncio
 async def test_count_pending_drafts_for_user(test_sequence, test_contact, test_user):
     """Test counting pending drafts"""
+    from melting.core.dao.messages_dao import messages_dao
+
     enrollment = await sequences_dao.create_enrollment(
         sequence_id=test_sequence.id,
         contact_id=test_contact["id"],
@@ -336,13 +350,23 @@ async def test_count_pending_drafts_for_user(test_sequence, test_contact, test_u
     count = await sequences_dao.count_pending_drafts_for_user(test_user.id)
     assert count == 0
 
-    # Set draft as pending
-    now = datetime.now(timezone.utc)
+    # Create a real draft message to link to enrollment
+    draft_message = await messages_dao.create_message({
+        "user_id": test_user.id,
+        "contact_id": test_contact["id"],
+        "company_id": test_sequence.company_id,
+        "from_email": "test@example.com",
+        "to_email": test_contact["email"],
+        "subject": "Test",
+        "body_text": "Body",
+        "direction": "sent",
+        "status": "draft",
+    })
+
     await sequences_dao.update_enrollment_draft(
         enrollment_id=enrollment.id,
-        draft_subject="Test",
-        draft_body="Body",
-        draft_generated_at=now,
+        draft_message_id=draft_message.id,
+        status="draft_pending",
     )
 
     count = await sequences_dao.count_pending_drafts_for_user(test_user.id)
@@ -403,18 +427,30 @@ async def test_get_active_enrollments_excludes_completed(test_sequence, test_con
 @pytest.mark.asyncio
 async def test_get_active_enrollments_includes_draft_pending(test_sequence, test_contact, test_user):
     """Test that draft_pending enrollments are included"""
+    from melting.core.dao.messages_dao import messages_dao
+
     enrollment = await sequences_dao.create_enrollment(
         sequence_id=test_sequence.id,
         contact_id=test_contact["id"],
     )
 
-    # Set to draft_pending
-    now = datetime.now(timezone.utc)
+    # Create a real draft message to link to enrollment
+    draft_message = await messages_dao.create_message({
+        "user_id": test_user.id,
+        "contact_id": test_contact["id"],
+        "company_id": test_sequence.company_id,
+        "from_email": "test@example.com",
+        "to_email": test_contact["email"],
+        "subject": "Test",
+        "body_text": "Body",
+        "direction": "sent",
+        "status": "draft",
+    })
+
     await sequences_dao.update_enrollment_draft(
         enrollment_id=enrollment.id,
-        draft_subject="Test",
-        draft_body="Body",
-        draft_generated_at=now,
+        draft_message_id=draft_message.id,
+        status="draft_pending",
     )
 
     enrollments = await sequences_dao.get_active_enrollments_for_user(test_user.id)

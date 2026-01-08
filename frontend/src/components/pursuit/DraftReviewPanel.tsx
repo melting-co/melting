@@ -1,10 +1,17 @@
 import { useState, useEffect } from 'react';
-import { Send, Loader2, AlertCircle, Sparkles, LinkedinIcon } from 'lucide-react';
+import { Send, Loader2, AlertCircle, Sparkles, LinkedinIcon, MessageCircle } from 'lucide-react';
 import { SlideOutPanel } from '@/components/common/SlideOutPanel';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { SequenceEnrollment, DraftResponse } from '@/types/pursuit';
 import type { TrackedCompany } from '@/types/company';
+
+interface ResponseData {
+  from_email: string;
+  subject: string;
+  body: string;
+  received_at: string;
+}
 
 interface StudioContext {
   contact?: {
@@ -64,6 +71,7 @@ export function DraftReviewPanel({
   const [isDirty, setIsDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draftData, setDraftData] = useState<DraftResponse | null>(null);
+  const [responseData, setResponseData] = useState<ResponseData | null>(null);
 
   // Load draft when enrollment changes
   useEffect(() => {
@@ -77,12 +85,21 @@ export function DraftReviewPanel({
 
     setIsLoading(true);
     setError(null);
+    setResponseData(null);
 
     try {
       const data = await getDraft(enrollment.id);
-      setDraftData(data);
-      setSubject(data.draft.subject);
-      setBody(data.draft.body);
+
+      // Check if this is a response (enrollment has responded)
+      if ('response' in data && data.response) {
+        setResponseData(data.response as ResponseData);
+        setDraftData(null);
+      } else {
+        setDraftData(data);
+        setSubject(data.draft.subject);
+        setBody(data.draft.body);
+        setResponseData(null);
+      }
       setIsDirty(false);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load draft';
@@ -181,7 +198,7 @@ export function DraftReviewPanel({
   };
 
   return (
-    <SlideOutPanel open={open} onClose={onClose} title="Review Draft" width="lg">
+    <SlideOutPanel open={open} onClose={onClose} title={responseData ? "View Response" : "Review Draft"} width="lg">
       <div className="flex flex-col h-full">
         {/* Header info */}
         {contact && (
@@ -266,6 +283,52 @@ export function DraftReviewPanel({
                 )}
               </Button>
             </div>
+          ) : responseData ? (
+            /* Response view - read only */
+            <div className="space-y-4">
+              {/* Success banner */}
+              <div className="flex items-center gap-2 p-3 bg-green-50 dark:bg-green-950/30 rounded-lg border border-green-200 dark:border-green-900">
+                <MessageCircle className="h-5 w-5 text-green-600 dark:text-green-500" />
+                <div>
+                  <p className="text-sm font-medium text-green-800 dark:text-green-400">
+                    Response received!
+                  </p>
+                  <p className="text-xs text-green-600 dark:text-green-500">
+                    {responseData.received_at && new Date(responseData.received_at).toLocaleString()}
+                  </p>
+                </div>
+              </div>
+
+              {/* From */}
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1.5">
+                  From
+                </label>
+                <p className="text-sm text-muted-foreground">{responseData.from_email}</p>
+              </div>
+
+              {/* Subject */}
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1.5">
+                  Subject
+                </label>
+                <p className="text-sm text-foreground">{responseData.subject}</p>
+              </div>
+
+              {/* Body */}
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1.5">
+                  Message
+                </label>
+                <div className={cn(
+                  'w-full px-3 py-2 text-sm rounded-md',
+                  'bg-muted/50 border border-border',
+                  'whitespace-pre-wrap font-mono'
+                )}>
+                  {responseData.body}
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="space-y-4">
               {/* Subject */}
@@ -340,45 +403,62 @@ export function DraftReviewPanel({
 
         {/* Actions */}
         <div className="px-4 py-3 border-t border-border bg-muted/30 flex items-center justify-between">
-          {/* LinkedIn fallback when no email but enriched */}
-          {isEnriched && !hasEmail && contact?.linkedin_url && (
-            <button
-              onClick={() => {
-                navigator.clipboard.writeText(body);
-                window.open(contact.linkedin_url, '_blank');
-              }}
-              className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline cursor-pointer"
-            >
-              <LinkedinIcon className="h-4 w-4" />
-              Copy message and send on LinkedIn
-            </button>
-          )}
-          {(!isEnriched || hasEmail || !contact?.linkedin_url) && <div />}
-          <div className="flex items-center gap-2">
-            {!hasEmail && !isEnriched && (
-              <span className="text-xs text-amber-600 dark:text-amber-500">
-                Enrich to get email
-              </span>
-            )}
-            {!hasEmail && isEnriched && (
-              <span className="text-xs text-amber-600 dark:text-amber-500">
-                No email - use LinkedIn
-              </span>
-            )}
-            <Button
-              variant="default"
-              size="sm"
-              onClick={handleSend}
-              disabled={isSending || isLoading || !subject || !body || !hasEmail}
-            >
-              {isSending ? (
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-              ) : (
-                <Send className="h-4 w-4 mr-1.5" />
+          {responseData ? (
+            /* Response view actions */
+            <>
+              <div />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onClose}
+              >
+                Close
+              </Button>
+            </>
+          ) : (
+            /* Draft view actions */
+            <>
+              {/* LinkedIn fallback when no email but enriched */}
+              {isEnriched && !hasEmail && contact?.linkedin_url && (
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(body);
+                    window.open(contact.linkedin_url, '_blank');
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline cursor-pointer"
+                >
+                  <LinkedinIcon className="h-4 w-4" />
+                  Copy message and send on LinkedIn
+                </button>
               )}
-              Send Email
-            </Button>
-          </div>
+              {(!isEnriched || hasEmail || !contact?.linkedin_url) && <div />}
+              <div className="flex items-center gap-2">
+                {!hasEmail && !isEnriched && (
+                  <span className="text-xs text-amber-600 dark:text-amber-500">
+                    Enrich to get email
+                  </span>
+                )}
+                {!hasEmail && isEnriched && (
+                  <span className="text-xs text-amber-600 dark:text-amber-500">
+                    No email - use LinkedIn
+                  </span>
+                )}
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={handleSend}
+                  disabled={isSending || isLoading || !subject || !body || !hasEmail}
+                >
+                  {isSending ? (
+                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4 mr-1.5" />
+                  )}
+                  Send Email
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </SlideOutPanel>

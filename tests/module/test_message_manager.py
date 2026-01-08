@@ -143,7 +143,7 @@ class TestMessageManagerSendMessage:
             "gmail_message_id": "gmail-123",
             "gmail_thread_id": "thread-123"
         }
-        mock_message = {"id": "message-123", "status": "sent"}
+        mock_message = create_mock_message(message_id="message-123", status="sent")
 
         with patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao, \
              patch("melting.core.dao.messages_dao.messages_dao") as mock_messages_dao, \
@@ -165,7 +165,7 @@ class TestMessageManagerSendMessage:
                 body="Test message",
             )
 
-            assert result["status"] == "sent"
+            assert result.status == "sent"
             mock_gmail.send_email.assert_called_once()
 
     @pytest.mark.asyncio
@@ -216,6 +216,7 @@ class TestMessageManagerSendDraft:
             "gmail_message_id": "gmail-123",
             "gmail_thread_id": "thread-123"
         }
+        mock_sent_message = create_mock_message(message_id="message-123", status="sent")
 
         with patch("melting.core.dao.messages_dao.messages_dao") as mock_messages_dao, \
              patch("melting.core.dao.contacts_dao.contacts_dao") as mock_contacts_dao, \
@@ -224,7 +225,7 @@ class TestMessageManagerSendDraft:
              patch("melting.core.outreach.message_manager.gmail_usage_tracker") as mock_tracker:
             mock_messages_dao.get_by_id = AsyncMock(return_value=mock_draft)
             mock_messages_dao.get_by_id_and_user = AsyncMock(return_value=mock_draft)
-            mock_messages_dao.mark_as_sent = AsyncMock(return_value={"id": "message-123", "status": "sent"})
+            mock_messages_dao.mark_as_sent = AsyncMock(return_value=mock_sent_message)
             mock_contacts_dao.get_by_id = AsyncMock(return_value=mock_contact)
             mock_user_manager.get_valid_gmail_credentials = AsyncMock(
                 return_value=("access_token", "user@gmail.com")
@@ -234,7 +235,7 @@ class TestMessageManagerSendDraft:
 
             result = await manager.send_draft("user-123", "message-123")
 
-            assert result["status"] == "sent"
+            assert result.status == "sent"
 
     @pytest.mark.asyncio
     async def test_send_draft_not_a_draft(self):
