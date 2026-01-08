@@ -421,7 +421,7 @@ export function JobDetailPanel({
                 <div className="flex items-center gap-3">
                   <Loader2 className="h-5 w-5 text-primary animate-spin" />
                   <div>
-                    <p className="text-sm font-medium text-foreground">Enriching job details...</p>
+                    <p className="text-sm font-medium text-foreground">Loading job details...</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Extracting salary, skills, and requirements
                     </p>
@@ -433,7 +433,7 @@ export function JobDetailPanel({
                     <Sparkles className="h-5 w-5 text-primary mt-0.5 shrink-0" />
                     <div>
                       <p className="text-sm font-medium text-foreground">
-                        Enrich this job to see more details
+                        Load details for salary, skills, and more
                       </p>
                       <p className="text-xs text-muted-foreground mt-0.5">
                         Salary, skills, requirements, and benefits
@@ -448,7 +448,7 @@ export function JobDetailPanel({
                     {isEnriching ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      'Enrich Job'
+                      'Load Job Details'
                     )}
                   </Button>
                 </div>

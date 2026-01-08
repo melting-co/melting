@@ -1,4 +1,5 @@
-import { X, Briefcase, User, MapPin, Calendar, ExternalLink, Mail, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import { X, Briefcase, User, MapPin, Calendar, ExternalLink, Mail, Sparkles, Home, DollarSign, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -40,6 +41,8 @@ export function HuntDetailModal({
   contact,
   onClose,
 }: HuntDetailModalProps) {
+  const [showAllRequirements, setShowAllRequirements] = useState(false);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       {/* Backdrop */}
@@ -110,13 +113,59 @@ export function HuntDetailModal({
               {/* Enriched job details */}
               {job.job_details && (
                 <>
-                  {/* Salary */}
-                  {job.job_details.salary && (job.job_details.salary.min || job.job_details.salary.max) && (
-                    <div className="flex items-center gap-2 p-2 rounded-lg bg-green-500/10">
-                      <span className="text-xs text-muted">Salary:</span>
-                      <span className="text-sm font-medium text-primary">
-                        {formatSalary(job.job_details.salary)}
-                      </span>
+                  {/* Info badges grid */}
+                  <div className="grid grid-cols-2 gap-2">
+                    {job.job_details.salary && (job.job_details.salary.min || job.job_details.salary.max) && (
+                      <div className="flex items-center gap-2 p-2 rounded-lg bg-green-500/10">
+                        <DollarSign className="h-4 w-4 text-green-500 shrink-0" />
+                        <div>
+                          <div className="text-xs text-muted">Salary</div>
+                          <div className="text-sm font-medium">{formatSalary(job.job_details.salary)}</div>
+                        </div>
+                      </div>
+                    )}
+                    {job.job_details.experience_years && (job.job_details.experience_years.min || job.job_details.experience_years.max) && (
+                      <div className="flex items-center gap-2 p-2 rounded-lg bg-blue-500/10">
+                        <Briefcase className="h-4 w-4 text-blue-500 shrink-0" />
+                        <div>
+                          <div className="text-xs text-muted">Experience</div>
+                          <div className="text-sm font-medium">{formatExperience(job.job_details.experience_years)}</div>
+                        </div>
+                      </div>
+                    )}
+                    {job.job_details.additional_data?.remote_policy && (
+                      <div className="flex items-center gap-2 p-2 rounded-lg bg-purple-500/10">
+                        <Home className="h-4 w-4 text-purple-500 shrink-0" />
+                        <div>
+                          <div className="text-xs text-muted">Work Style</div>
+                          <div className="text-sm font-medium">{job.job_details.additional_data.remote_policy}</div>
+                        </div>
+                      </div>
+                    )}
+                    {job.job_details.additional_data?.team_size && (
+                      <div className="flex items-center gap-2 p-2 rounded-lg bg-cyan-500/10">
+                        <Users className="h-4 w-4 text-cyan-500 shrink-0" />
+                        <div>
+                          <div className="text-xs text-muted">Team Size</div>
+                          <div className="text-sm font-medium">{job.job_details.additional_data.team_size}</div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Perks badges */}
+                  {(job.job_details.additional_data?.visa_sponsorship || job.job_details.additional_data?.equity) && (
+                    <div className="flex flex-wrap gap-2">
+                      {job.job_details.additional_data?.visa_sponsorship && (
+                        <Badge variant="secondary" className="text-xs bg-green-500/20 text-green-400">
+                          Visa Sponsorship
+                        </Badge>
+                      )}
+                      {job.job_details.additional_data?.equity && (
+                        <Badge variant="secondary" className="text-xs bg-yellow-500/20 text-yellow-400">
+                          Equity
+                        </Badge>
+                      )}
                     </div>
                   )}
 
@@ -125,15 +174,20 @@ export function HuntDetailModal({
                     <div>
                       <h4 className="text-sm font-medium mb-2">Requirements</h4>
                       <ul className="text-sm text-secondary space-y-1">
-                        {job.job_details.requirements.slice(0, 5).map((req, idx) => (
+                        {(showAllRequirements ? job.job_details.requirements : job.job_details.requirements.slice(0, 5)).map((req, idx) => (
                           <li key={idx} className="flex items-start gap-2">
                             <span className="text-accent mt-0.5">•</span>
                             <span>{req}</span>
                           </li>
                         ))}
                         {job.job_details.requirements.length > 5 && (
-                          <li className="text-muted">
-                            +{job.job_details.requirements.length - 5} more
+                          <li>
+                            <button
+                              onClick={() => setShowAllRequirements(!showAllRequirements)}
+                              className="text-accent hover:text-accent/80 hover:underline transition-colors cursor-pointer"
+                            >
+                              {showAllRequirements ? 'Show less' : `+${job.job_details.requirements.length - 5} more`}
+                            </button>
                           </li>
                         )}
                       </ul>
@@ -148,6 +202,20 @@ export function HuntDetailModal({
                         {job.job_details.additional_data.skills.map((skill, idx) => (
                           <Badge key={idx} variant="secondary" className="text-xs">
                             {skill}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Benefits */}
+                  {job.job_details.additional_data?.benefits && job.job_details.additional_data.benefits.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium mb-2">Benefits</h4>
+                      <div className="flex flex-wrap gap-1.5">
+                        {job.job_details.additional_data.benefits.map((benefit, idx) => (
+                          <Badge key={idx} variant="outline" className="text-xs">
+                            {benefit}
                           </Badge>
                         ))}
                       </div>
@@ -248,5 +316,13 @@ function formatSalary(salary: { min?: number; max?: number }): string {
   if (min && max) return `${formatCurrency(min)} - ${formatCurrency(max)}`;
   if (min) return `From ${formatCurrency(min)}`;
   if (max) return `Up to ${formatCurrency(max)}`;
+  return '';
+}
+
+function formatExperience(exp: { min?: number; max?: number }): string {
+  const { min, max } = exp;
+  if (min && max) return `${min}-${max} years exp`;
+  if (min) return `${min}+ years exp`;
+  if (max) return `Up to ${max} years exp`;
   return '';
 }

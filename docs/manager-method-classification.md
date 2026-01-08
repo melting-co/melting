@@ -1,7 +1,7 @@
 # Manager Method Classification
 
 **Generated:** 2025-12-01
-**Updated:** 2026-01-06 (TrackingManager consolidated into lifecycle managers)
+**Updated:** 2026-01-07 (Contact relationship data moved to SequenceManager + ContactRelationshipsDAO)
 **Purpose:** Track which manager methods add business value vs. pure pass-throughs
 
 ## Summary
@@ -13,14 +13,14 @@
 | JobManager | 13 | 0 | 13 |
 | ContactManager | 17 | 0 | 17 |
 | CompanyLifecycleManager | 8 | 0 | 8 |
-| ContactLifecycleManager | 8 | 0 | 8 |
+| SequenceManager | 10+ | 0 | 10+ |
 | JobLifecycleManager | 5 | 0 | 5 |
 | AuthManager | 14 | 0 | 14 |
 | ScrapingManager | 4 | 0 | 4 |
 | MessageManager | 15 | 1 | 14 |
 | DashboardManager | 1 | 0 | 1 |
 | DocumentManager | 3 | 0 | 3 |
-| **Total** | **110** | **4** | **106** |
+| **Total** | **109+** | **4** | **105+** |
 
 ---
 
@@ -144,6 +144,28 @@
 | `get_company_tracking_status()` | Validates inputs |
 | `start_pursuit()` | Initiates outreach sequence for company, enrolls contacts |
 | `stop_pursuit()` | Stops active pursuit, pauses sequences |
+
+---
+
+### SequenceManager (`src/melting/core/outreach/sequence_manager.py`)
+
+*Note: Handles outreach sequences, enrollments, and contact relationships (notes, tags, how_we_met)*
+
+#### Pass-through Methods
+*None identified*
+
+#### Value-adding Methods
+| Method | Value Added |
+|--------|-------------|
+| `create_sequence()` | Creates outreach sequence for company |
+| `get_sequence_with_stats()` | Gets sequence with enriched enrollments and contact relationship data |
+| `enroll_contact()` | Validates contact, creates enrollment, updates sequence stats |
+| `update_enrollment_status()` | Validates status transitions, updates enrollment |
+| `get_contact_relationship()` | Gets user's relationship data (notes, tags) for a contact via ContactRelationshipsDAO |
+| `update_contact_relationship()` | Upserts relationship data (notes, tags, how_we_met, can_refer_me, is_starred) |
+| `toggle_contact_starred()` | Toggles starred status for a contact |
+| `pause_enrollment()` | Pauses active enrollment |
+| `resume_enrollment()` | Resumes paused enrollment |
 
 ---
 
@@ -311,6 +333,7 @@ The following patterns demonstrate excellent value-add and should be preserved:
    - Validate transitions against rules
    - Prevent invalid state changes
 
-4. **Lifecycle management** (ContactLifecycleManager, JobLifecycleManager)
+4. **Lifecycle management** (SequenceManager, JobLifecycleManager)
    - Track entity state through workflow
    - Coordinate updates across related entities
+   - SequenceManager handles contact relationships (notes, tags, how_we_met) via ContactRelationshipsDAO

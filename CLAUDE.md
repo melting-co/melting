@@ -536,11 +536,12 @@ src/melting/
 │   │   ├── gmail_usage_tracker.py     # Gmail (no quotas, visibility only)
 │   │   └── llm_usage_tracker.py       # LLM (daily quotas, admin unlimited)
 │   │
-│   ├── dao/                   # Centralized data access layer (14 DAOs)
+│   ├── dao/                   # Centralized data access layer (17 DAOs)
 │   │   ├── base_dao.py
 │   │   ├── jobs_dao.py            # Jobs + user tracking
 │   │   ├── companies_dao.py       # Companies + user tracking
 │   │   ├── contacts_dao.py        # Contacts + user tracking
+│   │   ├── contact_relationships_dao.py  # User-contact relationship metadata (notes, tags)
 │   │   ├── users_dao.py
 │   │   ├── applications_dao.py    # User onboarding applications
 │   │   ├── messages_dao.py
@@ -551,6 +552,8 @@ src/melting/
 │   │   ├── scraping_dao.py        # Scraping queue + state
 │   │   ├── api_usage_dao.py       # Unified usage tracking (all services)
 │   │   ├── hunt_results_dao.py    # Hunt job + contact matches
+│   │   ├── sequences_dao.py       # Outreach sequences + enrollments
+│   │   ├── job_activities_dao.py  # Job application activities/timeline
 │   │   ├── agent_conversations_dao.py
 │   │   └── models.py
 │   │
@@ -580,12 +583,15 @@ src/melting/
 │   ├── company_expert_tools.py   # Tools for company agent
 │   ├── hunt_agent.py             # Unified job + contact matching agent
 │   ├── hunt_agent_tools.py       # Tools for hunt agent
+│   ├── messaging_agent.py        # Email composition agent
+│   ├── messaging_agent_tools.py  # Tools for messaging agent (incl. contact relationship)
 │   ├── profile_agent.py          # User profile management agent
 │   ├── profile_agent_tools.py    # Tools for profile agent
 │   ├── conversation_manager.py   # Agent conversation state
 │   └── prompts/                  # System prompts (markdown files)
 │       ├── company_expert_system_prompt.md
 │       ├── hunt_agent_system_prompt.md
+│       ├── messaging_agent_system_prompt.md
 │       └── profile_agent_system_prompt.md
 │
 ├── connectors/                # External API clients
@@ -661,11 +667,12 @@ services/                      # Standalone microservices (run on GCE VMs)
   - `job_lifecycle_manager.py` = JobLifecycleManager - job application workflow (activities, timelines, interviews)
   - `hunt_manager.py` = HuntManager - hunt feature orchestration, job + contact match persistence
   - `sourcing/` = SourcingManager - company discovery from external sources
-  - `outreach/` = SequenceManager + MessageManager + ContactLifecycleManager - sequences, messaging, contact tracking
+  - `outreach/` = SequenceManager + MessageManager + TemplateManager - sequences, messaging, templates
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
 - **Agents**: LangChain agents in `agents/` with tools and conversation management:
   - Company Expert - company research and analysis
   - Hunt Agent - unified job + contact matching (finds matching jobs and recommends contacts based on user profile)
+  - Messaging Agent - email composition with personalization (uses contact relationship data for context)
   - Profile Agent - user profile management and generation
 - **LLM Abstraction**: All LLM calls go through `core/llm/`:
   - `LLMManager` provides quota checking, rate limiting, usage tracking

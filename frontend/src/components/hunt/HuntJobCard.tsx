@@ -105,13 +105,13 @@ export function HuntJobCard({
                   className="h-7 text-xs"
                 >
                   <Sparkles className="h-3 w-3 mr-1" />
-                  Enrich Job
+                  Load Details
                 </Button>
               )}
               {isEnrichmentInProgress && (
                 <span className="inline-flex items-center text-xs text-muted">
                   <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                  Enriching...
+                  Loading...
                 </span>
               )}
               {isEnriched && !isEnrichmentInProgress && (

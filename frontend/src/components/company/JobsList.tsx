@@ -344,12 +344,12 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
                           {enriching ? (
                             <>
                               <MeltingSpinner status="loading" />
-                              Enriching...
+                              Loading...
                             </>
                           ) : (
                             <>
                               <Sparkles className="h-3.5 w-3.5" />
-                              Enrich
+                              Load Details
                             </>
                           )}
                         </Button>
