@@ -122,6 +122,78 @@ class ContactRelationshipsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch contacts by tag")
 
+    async def get_engaged_contacts_for_company(
+        self, user_id: str, company_id: str
+    ) -> List[Dict[str, Any]]:
+        """Get all engaged contacts for a company with contact details.
+
+        Returns contacts who have responded to outreach sequences.
+        Includes relationship data (notes, tags, etc.) and enrichment status.
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    cr.*,
+                    c.first_name,
+                    c.last_name,
+                    c.email,
+                    c.title,
+                    c.linkedin_url,
+                    c.enriched_at
+                FROM contact_relationships cr
+                JOIN contacts c ON cr.contact_id = c.id
+                WHERE cr.user_id = $1
+                  AND c.company_id = $2
+                  AND cr.is_engaged = TRUE
+                ORDER BY cr.engaged_at DESC
+                """,
+                user_id,
+                company_id,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(
+            query, "Failed to fetch engaged contacts for company"
+        )
+
+    async def get_engaged_contacts_for_user(
+        self, user_id: str, limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        """Get all engaged contacts across all companies for a user.
+
+        Returns contacts with company info for dashboard display.
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    cr.*,
+                    c.first_name,
+                    c.last_name,
+                    c.email,
+                    c.title,
+                    c.linkedin_url,
+                    c.company_id,
+                    co.name as company_name
+                FROM contact_relationships cr
+                JOIN contacts c ON cr.contact_id = c.id
+                LEFT JOIN companies co ON c.company_id = co.id
+                WHERE cr.user_id = $1 AND cr.is_engaged = TRUE
+                ORDER BY cr.engaged_at DESC
+                LIMIT $2
+                """,
+                user_id,
+                limit,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(
+            query, "Failed to fetch engaged contacts for user"
+        )
+
     # ============================================
     # CREATE/UPDATE METHODS
     # ============================================
@@ -172,6 +244,41 @@ class ContactRelationshipsDAO(BaseDAO):
     ) -> Dict[str, Any]:
         """Update just the notes field."""
         return await self.upsert(user_id, contact_id, notes=notes)
+
+    async def set_engaged(
+        self, user_id: str, contact_id: str, is_engaged: bool
+    ) -> Dict[str, Any]:
+        """Set engaged status for a contact relationship.
+
+        When is_engaged=True, also sets engaged_at to current time if not already set.
+        When is_engaged=False, clears engaged_at.
+        """
+        now = datetime.now(timezone.utc)
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                INSERT INTO contact_relationships
+                    (user_id, contact_id, is_engaged, engaged_at, created_at, updated_at)
+                VALUES ($1, $2, $3, CASE WHEN $3 THEN $4 ELSE NULL END, $4, $4)
+                ON CONFLICT (user_id, contact_id) DO UPDATE SET
+                    is_engaged = $3,
+                    engaged_at = CASE
+                        WHEN $3 AND contact_relationships.engaged_at IS NULL THEN $4
+                        WHEN $3 THEN contact_relationships.engaged_at
+                        ELSE NULL
+                    END,
+                    updated_at = $4
+                RETURNING *
+                """,
+                user_id,
+                contact_id,
+                is_engaged,
+                now,
+            )
+            return row_to_dict(row)
+
+        return await self._execute_query(query, "Failed to set engaged status")
 
     async def toggle_starred(self, user_id: str, contact_id: str) -> Dict[str, Any]:
         """Toggle the is_starred field."""

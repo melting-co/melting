@@ -592,5 +592,7 @@ class ContactRelationship(BaseModel):
     how_we_met: Optional[str] = None
     can_refer_me: bool = False
     is_starred: bool = False
+    is_engaged: bool = False
+    engaged_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime

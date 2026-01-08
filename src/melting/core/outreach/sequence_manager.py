@@ -494,26 +494,48 @@ class SequenceManager:
 
         return updated
 
-    async def mark_enrollment_responded(self, enrollment_id: str) -> bool:
+    async def mark_enrollment_responded(
+        self,
+        enrollment_id: str,
+        contact_info: dict | None = None,
+    ) -> bool:
         """
-        Mark an enrollment as RESPONDED when contact replies.
+        Mark an enrollment as engaged when contact replies.
 
         Called by inbox monitoring when a response is detected.
         Handles:
         - Clearing any pending draft
         - Updating sequence pending_draft_count
-        - Setting enrollment status to RESPONDED
+        - Setting enrollment status to COMPLETED (exits sequence)
+        - Setting contact relationship is_engaged=True
+        - Creating notification for user
 
         Args:
             enrollment_id: Enrollment UUID
+            contact_info: Optional dict with contact details for notification
+                          (first_name, last_name, company_name)
 
         Returns:
             True if enrollment was updated, False if not found
         """
+        from datetime import datetime
+
+        from melting.core.dao.notifications_dao import notifications_dao
+
         enrollment = await sequences_dao.get_enrollment_by_id(enrollment_id)
         if not enrollment:
             app_logger.warning(f"Enrollment not found for response: {enrollment_id}")
             return False
+
+        # Get sequence to get user_id and company_id
+        sequence = await sequences_dao.get_sequence_by_id(enrollment.sequence_id)
+        if not sequence:
+            app_logger.warning(f"Sequence not found for enrollment: {enrollment_id}")
+            return False
+
+        user_id = sequence.user_id
+        company_id = sequence.company_id
+        contact_id = enrollment.contact_id
 
         # If there was a pending draft, clear it and update count
         if enrollment.status == EnrollmentStatus.DRAFT_PENDING:
@@ -525,13 +547,42 @@ class SequenceManager:
                 f"Cleared pending draft for enrollment {enrollment_id} due to response"
             )
 
-        # Mark as responded and increment stat
-        await sequences_dao.update_enrollment_status(
-            enrollment_id, EnrollmentStatus.RESPONDED
-        )
-        await sequences_dao.increment_responded_count(enrollment.sequence_id, 1)
+        # Mark as completed (exits sequence) and increment completed count
+        await sequences_dao.complete_enrollment(enrollment_id, datetime.utcnow())
+        await sequences_dao.increment_completed_count(enrollment.sequence_id, 1)
 
-        app_logger.info(f"Enrollment {enrollment_id} marked as RESPONDED")
+        # Mark contact as engaged in contact_relationships
+        await contact_relationships_dao.set_engaged(user_id, contact_id, True)
+
+        # Create notification for user
+        contact_name = "A contact"
+        if contact_info:
+            first = contact_info.get("first_name", "")
+            last = contact_info.get("last_name", "")
+            contact_name = f"{first} {last}".strip() or "A contact"
+
+        company_name = contact_info.get("company_name", "") if contact_info else ""
+        title = f"{contact_name} replied!"
+        message = f"{contact_name} responded to your outreach"
+        if company_name:
+            message = f"{contact_name} from {company_name} responded to your outreach"
+
+        await notifications_dao.create(
+            user_id=user_id,
+            notification_type="contact_responded",
+            title=title,
+            message=message,
+            company_id=company_id,
+            metadata={
+                "contact_id": contact_id,
+                "enrollment_id": enrollment_id,
+            },
+        )
+
+        app_logger.info(
+            f"Enrollment {enrollment_id} marked as engaged, "
+            f"notification created for user {user_id}"
+        )
         return True
 
     async def get_enrollment(

@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.47.0
--- Last Updated: 2026-01-07
+-- Schema Version: v0.48.0
+-- Last Updated: 2026-01-08
 --
 -- Version History:
+-- v0.48.0 - Add engaged tracking to contact_relationships for response handling
 -- v0.47.0 - Consolidate drafts: replace draft_subject/body/generated_at with draft_message_id FK in sequence_enrollments
 -- v0.46.0 - Add attachments JSONB column to email_messages for resume and link attachments
 -- v0.45.0 - Add contact_relationships table for user-specific contact metadata (notes, tags, etc.)
@@ -1027,6 +1028,10 @@ CREATE TABLE contact_relationships (
     can_refer_me BOOLEAN DEFAULT FALSE,
     is_starred BOOLEAN DEFAULT FALSE,
 
+    -- Engaged tracking (set when contact responds to outreach sequence)
+    is_engaged BOOLEAN DEFAULT FALSE,
+    engaged_at TIMESTAMPTZ,
+
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),
@@ -1041,6 +1046,8 @@ CREATE INDEX idx_contact_relationships_starred ON contact_relationships(user_id,
     WHERE is_starred = TRUE;
 CREATE INDEX idx_contact_relationships_can_refer ON contact_relationships(user_id, can_refer_me)
     WHERE can_refer_me = TRUE;
+CREATE INDEX idx_contact_relationships_engaged ON contact_relationships(user_id, is_engaged)
+    WHERE is_engaged = TRUE;
 
 CREATE TRIGGER update_contact_relationships_updated_at
     BEFORE UPDATE ON contact_relationships
@@ -1207,7 +1214,7 @@ WHERE resolved_at IS NULL;
 
 -- Register current schema version
 INSERT INTO schema_version (version, description)
-VALUES ('v0.45.0', 'Add contact_relationships table for user-specific contact metadata')
+VALUES ('v0.48.0', 'Add engaged tracking to contact_relationships for response handling')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

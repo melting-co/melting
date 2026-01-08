@@ -196,7 +196,9 @@ def get_messaging_tools(
         Returns:
             Dict with status and relationship data (null if no relationship exists)
         """
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_relationship_manager import (
+            contact_relationship_manager,
+        )
 
         try:
             relationship = await contact_relationship_manager.get_contact_relationship(

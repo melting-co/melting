@@ -156,9 +156,16 @@ class InboxMonitoringService:
                 "received_at": response_time
             })
 
-            # Mark enrollment as responded (handles draft clearing, status update)
+            # Mark enrollment as engaged (handles draft clearing, status update, notification)
             from melting.core.outreach.sequence_manager import sequence_manager
-            await sequence_manager.mark_enrollment_responded(enrollment["enrollment_id"])
+            await sequence_manager.mark_enrollment_responded(
+                enrollment["enrollment_id"],
+                contact_info={
+                    "first_name": enrollment.get("first_name", ""),
+                    "last_name": enrollment.get("last_name", ""),
+                    "company_name": enrollment.get("company_name", ""),
+                },
+            )
 
             responded_contact_ids.add(contact_id)
             responses_detected += 1

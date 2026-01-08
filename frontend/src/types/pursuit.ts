@@ -157,8 +157,30 @@ export interface ContactRelationship {
   how_we_met: string | null;
   can_refer_me: boolean;
   is_starred: boolean;
+  is_engaged: boolean;
+  engaged_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface EngagedContact {
+  id: string; // contact_relationship id
+  contact_id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  title: string | null;
+  linkedin_url: string | null;
+  enriched_at: string | null;
+  is_engaged: boolean;
+  engaged_at: string;
+  notes: string | null;
+  tags: string[];
+  is_starred: boolean;
+  can_refer_me: boolean;
+  how_we_met: string | null;
+  company_id?: string;
+  company_name?: string;
 }
 
 // =============================================================================

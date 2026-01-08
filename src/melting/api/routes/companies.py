@@ -14,7 +14,6 @@ from melting.core.contact_relationship_manager import contact_relationship_manag
 from melting.core.infrastructure.logging import app_logger
 from melting.core.infrastructure.sse import SSEChannel
 from melting.core.outreach import message_manager
-from melting.core.outreach.sequence_manager import sequence_manager
 
 # Multiple routers for different prefixes
 companies_router = APIRouter(prefix="/api/companies", tags=["companies"])
@@ -87,6 +86,7 @@ class UpdateContactRelationshipRequest(BaseModel):
     how_we_met: Optional[str] = None
     can_refer_me: Optional[bool] = None
     is_starred: Optional[bool] = None
+    is_engaged: Optional[bool] = None
 
 
 # ============================================
@@ -608,4 +608,55 @@ async def toggle_contact_starred(
     return {
         "status": "success",
         "data": relationship
+    }
+
+
+@handle_exceptions()
+@contacts_router.post("/{contact_id}/relationship/toggle-engaged")
+async def toggle_contact_engaged(
+    contact_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Toggle engaged status for a contact.
+
+    Engaged status is typically set automatically when a contact responds
+    to an outreach sequence, but can be manually toggled by user.
+    """
+    relationship = await contact_relationship_manager.toggle_contact_engaged(
+        user_id=current_user.user_id,
+        contact_id=contact_id
+    )
+    return {
+        "status": "success",
+        "data": relationship
+    }
+
+
+# ============================================
+# ENGAGED CONTACTS ROUTE
+# ============================================
+
+@handle_exceptions()
+@companies_router.get("/{company_id}/engaged")
+async def get_engaged_contacts_for_company(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get engaged contacts for a company.
+
+    Returns contacts who have responded to outreach sequences.
+    Engaged status is set when a contact replies to a sequence email.
+    """
+    engaged_contacts = await contact_relationship_manager.get_engaged_contacts_for_company(
+        user_id=current_user.user_id,
+        company_id=company_id,
+    )
+
+    return {
+        "status": "success",
+        "data": {
+            "contacts": engaged_contacts,
+            "count": len(engaged_contacts),
+        }
     }

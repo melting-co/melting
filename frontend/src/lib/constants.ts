@@ -36,6 +36,8 @@ export const API_ENDPOINTS = {
     NEWS: (id: string) => `/api/companies/${id}/news`,
     DISCOVER_NEWS: (id: string) => `/api/companies/${id}/news/discover`,
     NEWS_EVENTS: (id: string) => `/api/companies/${id}/news/events`,
+    // Engaged contacts
+    ENGAGED_CONTACTS: (id: string) => `/api/companies/${id}/engaged`,
   },
   REPORTS: {
     DISCOVERY: (limit: number) => `/api/reports/discovery?limit=${limit}`,
@@ -67,6 +69,7 @@ export const API_ENDPOINTS = {
     ENRICH: (id: string) => `/api/contacts/${id}/enrich`,
     RELATIONSHIP: (id: string) => `/api/contacts/${id}/relationship`,
     TOGGLE_STARRED: (id: string) => `/api/contacts/${id}/relationship/toggle-starred`,
+    TOGGLE_ENGAGED: (id: string) => `/api/contacts/${id}/relationship/toggle-engaged`,
   },
   USERS: {
     SETTINGS: '/api/users/settings',

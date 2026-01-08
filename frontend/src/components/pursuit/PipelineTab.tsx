@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { JobsKanban } from './JobsKanban';
 import { JobDetailPanel } from './JobDetailPanel';
 import { OutreachList } from './OutreachList';
+import { EngagedContactsList } from './EngagedContactsList';
 import { ContactDetailPanel } from './ContactDetailPanel';
 import { DraftReviewPanel } from './DraftReviewPanel';
 import { SequenceSetupWizard } from './SequenceSetupWizard';
@@ -12,7 +13,7 @@ import { useSequence } from '@/hooks/useSequence';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useToast } from '@/contexts/ToastContext';
 import { API_ENDPOINTS } from '@/lib/constants';
-import type { TrackedJob, SequenceEnrollment, JobStatus, ContactRelationship } from '@/types/pursuit';
+import type { TrackedJob, SequenceEnrollment, JobStatus, ContactRelationship, EngagedContact } from '@/types/pursuit';
 import type { TrackedCompany } from '@/types/company';
 
 interface StudioContext {
@@ -52,6 +53,7 @@ export function PipelineTab({
   const [draftPanelOpen, setDraftPanelOpen] = useState(false);
   const [contactDetailPanelOpen, setContactDetailPanelOpen] = useState(false);
   const [conversationModalOpen, setConversationModalOpen] = useState(false);
+  const [engagedContact, setEngagedContact] = useState<EngagedContact | null>(null);
   const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
   const [jobDetailPanelOpen, setJobDetailPanelOpen] = useState(false);
   const [sequenceWizardOpen, setSequenceWizardOpen] = useState(false);
@@ -139,13 +141,15 @@ export function PipelineTab({
     setContactDetailPanelOpen(true);
   };
 
-  const handleViewConversation = (enrollment: SequenceEnrollment) => {
-    setSelectedEnrollment(enrollment);
+  // Handler for viewing conversation from engaged contacts list
+  const handleViewEngagedConversation = (contact: EngagedContact) => {
+    setEngagedContact(contact);
     setConversationModalOpen(true);
   };
 
   const handleCloseConversationModal = () => {
     setConversationModalOpen(false);
+    setEngagedContact(null);
     // Keep selectedEnrollment for potential follow-up actions
   };
 
@@ -282,9 +286,14 @@ export function PipelineTab({
           isLoading={sequenceLoading}
           onReviewDraft={handleReviewDraft}
           onViewDetails={handleViewDetails}
-          onViewConversation={handleViewConversation}
           onCreateSequence={handleOpenSequenceWizard}
           onActivateSequence={handleStartSequence}
+        />
+
+        {/* Engaged contacts - contacts who replied */}
+        <EngagedContactsList
+          companyId={companyId}
+          onViewConversation={handleViewEngagedConversation}
         />
       </div>
 
@@ -347,14 +356,36 @@ export function PipelineTab({
       {/* Conversation modal */}
       <ConversationModal
         open={conversationModalOpen}
-        contactId={selectedEnrollment?.contact_id || null}
-        contact={selectedEnrollment?.contact}
+        contactId={selectedEnrollment?.contact_id || engagedContact?.contact_id || null}
+        contact={selectedEnrollment?.contact || (engagedContact ? {
+          id: engagedContact.contact_id,
+          first_name: engagedContact.first_name,
+          last_name: engagedContact.last_name,
+          email: engagedContact.email ?? undefined,
+          title: engagedContact.title ?? undefined,
+          linkedin_url: engagedContact.linkedin_url ?? undefined,
+          enriched_at: engagedContact.enriched_at ?? undefined,
+        } : null)}
         enrollment={selectedEnrollment}
+        relationship={engagedContact && !selectedEnrollment ? {
+          id: engagedContact.id,
+          user_id: '', // Not needed for display
+          contact_id: engagedContact.contact_id,
+          notes: engagedContact.notes,
+          tags: engagedContact.tags,
+          how_we_met: engagedContact.how_we_met,
+          can_refer_me: engagedContact.can_refer_me,
+          is_starred: engagedContact.is_starred,
+          is_engaged: engagedContact.is_engaged,
+          engaged_at: engagedContact.engaged_at,
+          created_at: '', // Not needed for display
+          updated_at: '', // Not needed for display
+        } : undefined}
         sequenceStatus={sequence?.status}
         companyId={companyId}
         onClose={handleCloseConversationModal}
         onEnrich={handleEnrichContact}
-        isEnriching={enrichingContactId === selectedEnrollment?.contact_id}
+        isEnriching={enrichingContactId === (selectedEnrollment?.contact_id || engagedContact?.contact_id)}
         onPause={pauseEnrollment}
         onResume={resumeEnrollment}
         onUnenroll={unenrollContact}

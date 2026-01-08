@@ -17,7 +17,10 @@ from urllib.parse import urlencode
 import httpx
 
 from melting.core.auth.user_context import get_current_user_id
-from melting.core.exceptions import ExternalServiceAuthException, SystemOperationException
+from melting.core.exceptions import (
+    ExternalServiceAuthException,
+    SystemOperationException,
+)
 from melting.core.infrastructure.client_rate_limiter import (
     InMemoryRateLimiter,
     PerUserRateLimiter,

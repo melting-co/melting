@@ -196,9 +196,14 @@ class TestScanUserInbox:
             # Verify response was detected
             assert result["responses_detected"] == 1
 
-            # Verify enrollment was marked as responded
+            # Verify enrollment was marked as responded with contact info
             mock_sequence_manager.mark_enrollment_responded.assert_called_once_with(
-                "enrollment-1"
+                "enrollment-1",
+                contact_info={
+                    "first_name": "John",
+                    "last_name": "Doe",
+                    "company_name": "Acme Corp",
+                },
             )
 
             # Verify message was recorded

@@ -7,7 +7,6 @@ interface ContactOutreachCardProps {
   enrollment: SequenceEnrollment;
   onReviewDraft: () => void;
   onViewDetails: () => void;
-  onViewConversation?: () => void;
 }
 
 const statusConfig: Record<
@@ -18,11 +17,6 @@ const statusConfig: Record<
     label: 'Draft ready',
     color: 'border-l-amber-500',
     icon: <FileEdit className="h-3.5 w-3.5 text-amber-500" />,
-  },
-  responded: {
-    label: 'Replied!',
-    color: 'border-l-green-500',
-    icon: <MessageCircle className="h-3.5 w-3.5 text-green-500" />,
   },
   active: {
     label: 'In sequence',
@@ -49,19 +43,24 @@ const statusConfig: Record<
     color: 'border-l-red-500',
     icon: <Mail className="h-3.5 w-3.5 text-red-500" />,
   },
+  // Legacy status - kept for backward compatibility during migration
+  responded: {
+    label: 'Replied',
+    color: 'border-l-green-500',
+    icon: <MessageCircle className="h-3.5 w-3.5 text-green-500" />,
+  },
 };
 
 export function ContactOutreachCard({
   enrollment,
   onReviewDraft,
   onViewDetails,
-  onViewConversation,
 }: ContactOutreachCardProps) {
   const { contact, status, current_step, next_step_at, step_info } = enrollment;
   const config = statusConfig[status];
   const totalSteps = step_info?.total_steps || 4;
 
-  const needsAction = status === 'draft_pending' || status === 'responded';
+  const needsAction = status === 'draft_pending';
 
   return (
     <div
@@ -92,13 +91,7 @@ export function ContactOutreachCard({
       <div className="mt-2 flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs">
           {needsAction ? (
-            <span
-              className={cn(
-                'font-medium',
-                status === 'draft_pending' && 'text-amber-600',
-                status === 'responded' && 'text-green-600'
-              )}
-            >
+            <span className="font-medium text-amber-600">
               {config.label}
             </span>
           ) : (
@@ -120,18 +113,14 @@ export function ContactOutreachCard({
         {needsAction && (
           <Button
             size="sm"
-            variant={status === 'responded' ? 'default' : 'outline'}
+            variant="outline"
             className="h-7 text-xs px-3"
             onClick={(e) => {
               e.stopPropagation();
-              if (status === 'responded' && onViewConversation) {
-                onViewConversation();
-              } else {
-                onReviewDraft();
-              }
+              onReviewDraft();
             }}
           >
-            {status === 'draft_pending' ? 'Review Draft →' : 'View Response'}
+            Review Draft &rarr;
           </Button>
         )}
       </div>

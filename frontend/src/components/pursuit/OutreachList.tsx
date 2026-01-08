@@ -12,7 +12,6 @@ interface OutreachListProps {
   isLoading: boolean;
   onReviewDraft: (enrollment: SequenceEnrollment) => void;
   onViewDetails: (enrollment: SequenceEnrollment) => void;
-  onViewConversation?: (enrollment: SequenceEnrollment) => void;
   onCreateSequence?: () => void;
   onActivateSequence?: () => Promise<void>;
 }
@@ -30,7 +29,7 @@ const SECTIONS: Section[] = [
     id: 'action',
     title: 'Needs Action',
     icon: <Zap className="h-4 w-4 text-amber-500" />,
-    statuses: ['draft_pending', 'responded'],
+    statuses: ['draft_pending'],
     defaultExpanded: true,
   },
   {
@@ -62,7 +61,6 @@ export function OutreachList({
   isLoading,
   onReviewDraft,
   onViewDetails,
-  onViewConversation,
   onCreateSequence,
   onActivateSequence,
 }: OutreachListProps) {
@@ -209,7 +207,6 @@ export function OutreachList({
                       enrollment={enrollment}
                       onReviewDraft={() => onReviewDraft(enrollment)}
                       onViewDetails={() => onViewDetails(enrollment)}
-                      onViewConversation={onViewConversation ? () => onViewConversation(enrollment) : undefined}
                     />
                   ))
                 )}

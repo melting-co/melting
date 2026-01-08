@@ -775,33 +775,48 @@ class TestSequenceManagerUnenroll:
 
 
 class TestSequenceManagerMarkResponded:
-    """Tests for marking enrollments as responded."""
+    """Tests for marking enrollments as engaged (responded)."""
 
     @pytest.mark.asyncio
     async def test_mark_responded_success(self):
-        """Test marking enrollment as responded."""
+        """Test marking enrollment as engaged (completed) when contact responds."""
         manager = SequenceManager()
 
         mock_enrollment = create_mock_enrollment(status=EnrollmentStatus.ACTIVE)
+        mock_sequence = create_mock_sequence()
 
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao:
+        ) as mock_sequences_dao, patch(
+            "melting.core.outreach.sequence_manager.contact_relationships_dao"
+        ) as mock_contact_rel_dao, patch(
+            "melting.core.dao.notifications_dao.notifications_dao"
+        ) as mock_notifications_dao:
             mock_sequences_dao.get_enrollment_by_id = AsyncMock(
                 return_value=mock_enrollment
             )
-            mock_sequences_dao.update_enrollment_status = AsyncMock()
-            mock_sequences_dao.increment_responded_count = AsyncMock()
+            mock_sequences_dao.get_sequence_by_id = AsyncMock(
+                return_value=mock_sequence
+            )
+            mock_sequences_dao.complete_enrollment = AsyncMock()
+            mock_sequences_dao.increment_completed_count = AsyncMock()
+            mock_contact_rel_dao.set_engaged = AsyncMock()
+            mock_notifications_dao.create = AsyncMock()
 
             result = await manager.mark_enrollment_responded("enroll-123")
 
             assert result is True
-            mock_sequences_dao.update_enrollment_status.assert_called_once_with(
-                "enroll-123", EnrollmentStatus.RESPONDED
-            )
-            mock_sequences_dao.increment_responded_count.assert_called_once_with(
+            # Should complete enrollment (not just update status)
+            mock_sequences_dao.complete_enrollment.assert_called_once()
+            mock_sequences_dao.increment_completed_count.assert_called_once_with(
                 mock_enrollment.sequence_id, 1
             )
+            # Should mark contact as engaged
+            mock_contact_rel_dao.set_engaged.assert_called_once_with(
+                mock_sequence.user_id, mock_enrollment.contact_id, True
+            )
+            # Should create notification
+            mock_notifications_dao.create.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_mark_responded_clears_pending_draft(self):
@@ -809,17 +824,27 @@ class TestSequenceManagerMarkResponded:
         manager = SequenceManager()
 
         mock_enrollment = create_mock_enrollment(status=EnrollmentStatus.DRAFT_PENDING)
+        mock_sequence = create_mock_sequence()
 
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao:
+        ) as mock_sequences_dao, patch(
+            "melting.core.outreach.sequence_manager.contact_relationships_dao"
+        ) as mock_contact_rel_dao, patch(
+            "melting.core.dao.notifications_dao.notifications_dao"
+        ) as mock_notifications_dao:
             mock_sequences_dao.get_enrollment_by_id = AsyncMock(
                 return_value=mock_enrollment
             )
+            mock_sequences_dao.get_sequence_by_id = AsyncMock(
+                return_value=mock_sequence
+            )
             mock_sequences_dao.clear_enrollment_draft = AsyncMock()
             mock_sequences_dao.increment_pending_draft_count = AsyncMock()
-            mock_sequences_dao.update_enrollment_status = AsyncMock()
-            mock_sequences_dao.increment_responded_count = AsyncMock()
+            mock_sequences_dao.complete_enrollment = AsyncMock()
+            mock_sequences_dao.increment_completed_count = AsyncMock()
+            mock_contact_rel_dao.set_engaged = AsyncMock()
+            mock_notifications_dao.create = AsyncMock()
 
             await manager.mark_enrollment_responded("enroll-123")
 
@@ -829,7 +854,7 @@ class TestSequenceManagerMarkResponded:
             mock_sequences_dao.increment_pending_draft_count.assert_called_once_with(
                 mock_enrollment.sequence_id, -1
             )
-            mock_sequences_dao.increment_responded_count.assert_called_once_with(
+            mock_sequences_dao.increment_completed_count.assert_called_once_with(
                 mock_enrollment.sequence_id, 1
             )
 

@@ -16,6 +16,7 @@ interface ConversationModalProps {
   contactId: string | null;
   contact?: EnrollmentContact | null;
   enrollment?: SequenceEnrollment | null;
+  relationship?: ContactRelationship | null;
   sequenceStatus?: SequenceStatus;
   companyId?: string;
   onClose: () => void;
@@ -35,6 +36,7 @@ export function ConversationModal({
   contactId,
   contact,
   enrollment,
+  relationship: relationshipProp,
   sequenceStatus,
   companyId,
   onClose,
@@ -79,7 +81,7 @@ export function ConversationModal({
     ? `${contact.first_name} ${contact.last_name}`.trim()
     : 'Contact';
   const contactEmail = contact?.email;
-  const relationship = enrollment?.relationship;
+  const relationship = relationshipProp ?? enrollment?.relationship;
 
   const modalContent = (
     <div
@@ -174,8 +176,6 @@ import {
   Mail,
   Briefcase,
   Linkedin,
-  Star,
-  UserCheck,
   Sparkles,
   Loader2,
   Pause,
@@ -201,7 +201,6 @@ function ContactSidePanel({
   // Note: sequenceStatus is available via props but not currently displayed
   const [notes, setNotes] = useState(relationship?.notes || '');
   const [isSavingNotes, setIsSavingNotes] = useState(false);
-  const [isUpdating, setIsUpdating] = useState(false);
 
   const contactName = contact
     ? `${contact.first_name} ${contact.last_name}`.trim()
@@ -216,30 +215,6 @@ function ContactSidePanel({
       await onUpdateRelationship(contact.id, { notes });
     } finally {
       setIsSavingNotes(false);
-    }
-  };
-
-  const handleToggleStar = async () => {
-    if (!contact || !onUpdateRelationship || !relationship) return;
-    setIsUpdating(true);
-    try {
-      await onUpdateRelationship(contact.id, {
-        is_starred: !relationship.is_starred,
-      });
-    } finally {
-      setIsUpdating(false);
-    }
-  };
-
-  const handleToggleCanRefer = async () => {
-    if (!contact || !onUpdateRelationship || !relationship) return;
-    setIsUpdating(true);
-    try {
-      await onUpdateRelationship(contact.id, {
-        can_refer_me: !relationship.can_refer_me,
-      });
-    } finally {
-      setIsUpdating(false);
     }
   };
 
@@ -317,36 +292,6 @@ function ContactSidePanel({
           </Button>
         )}
 
-        {/* Relationship toggles */}
-        {relationship && (
-          <div className="flex gap-2">
-            <Button
-              variant={relationship.is_starred ? 'default' : 'outline'}
-              size="sm"
-              className="flex-1"
-              onClick={handleToggleStar}
-              disabled={isUpdating}
-            >
-              <Star
-                className={cn(
-                  'h-4 w-4 mr-1',
-                  relationship.is_starred && 'fill-current'
-                )}
-              />
-              Star
-            </Button>
-            <Button
-              variant={relationship.can_refer_me ? 'default' : 'outline'}
-              size="sm"
-              className="flex-1"
-              onClick={handleToggleCanRefer}
-              disabled={isUpdating}
-            >
-              <UserCheck className="h-4 w-4 mr-1" />
-              Can Refer
-            </Button>
-          </div>
-        )}
 
         {/* Notes */}
         {relationship && onUpdateRelationship && (
