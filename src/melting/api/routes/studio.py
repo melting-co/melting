@@ -4,7 +4,7 @@ The studio provides an interface for crafting personalized outreach emails
 with AI assistance. Sessions track the composition workflow.
 """
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
@@ -37,11 +37,20 @@ class ChatRequest(BaseModel):
     message: str
 
 
+class DraftLink(BaseModel):
+    """Link to include in email."""
+
+    url: str
+    label: str
+
+
 class SaveDraftRequest(BaseModel):
     """Request to manually save/edit a draft."""
 
     subject: str
     body: str
+    include_resume: bool = False
+    links: Optional[List[DraftLink]] = None
 
 
 # =============================================================================
@@ -84,20 +93,43 @@ async def create_session(
         job_id=request.job_id,
     )
 
-    # Check for existing draft and load it
+    # Check for existing draft - first from messages table, then from sequence enrollment
     existing_draft = await message_manager.get_draft_for_contact(
         user_id=user_id,
         company_id=request.company_id,
         contact_id=request.contact_id,
     )
+
+    has_existing_draft = False
+
     if existing_draft:
+        attachments = existing_draft.get("attachments") or {}
         session.update_draft(
             subject=existing_draft.get("subject") or "",
             body=existing_draft.get("body_text") or "",
+            include_resume=bool(attachments.get("resume")),
+            links=attachments.get("links"),
         )
+        has_existing_draft = True
+    else:
+        # Check for sequence enrollment draft
+        from melting.core.outreach.sequence_manager import sequence_manager
+        enrollment_draft = await sequence_manager.get_enrollment_draft_for_contact(
+            user_id=user_id,
+            company_id=request.company_id,
+            contact_id=request.contact_id,
+        )
+        if enrollment_draft:
+            session.update_draft(
+                subject=enrollment_draft.get("subject") or "",
+                body=enrollment_draft.get("body") or "",
+                include_resume=False,
+                links=None,
+            )
+            has_existing_draft = True
 
     response = session.to_dict()
-    response["has_existing_draft"] = existing_draft is not None
+    response["has_existing_draft"] = has_existing_draft
     return response
 
 
@@ -177,6 +209,8 @@ async def generate_email(
             subject=result["subject"],
             body=result["body"],
             hooks_used=result["hooks_used"],
+            include_resume=result["include_resume"],
+            links=result["links"],
         )
 
     return {
@@ -235,6 +269,8 @@ async def chat_with_agent(
             subject=result["subject"],
             body=result["body"],
             hooks_used=result["hooks_used"],
+            include_resume=result["include_resume"],
+            links=result["links"],
         )
 
     # Add assistant response to history
@@ -299,6 +335,8 @@ async def chat_with_agent_stream(
                     subject=data["subject"],
                     body=data["body"],
                     hooks_used=data["hooks_used"],
+                    include_resume=data["include_resume"],
+                    links=data["links"],
                 )
 
             # Collect explanation
@@ -336,8 +374,16 @@ async def save_draft(
     if not session:
         raise ValidationException("Session not found")
 
+    # Convert links to list of dicts for storage
+    links_data = [{"url": link.url, "label": link.label} for link in request.links] if request.links else None
+
     # Update in-memory session
-    session.update_draft(subject=request.subject, body=request.body)
+    session.update_draft(
+        subject=request.subject,
+        body=request.body,
+        include_resume=request.include_resume,
+        links=links_data,
+    )
 
     # Persist to database (upserts - overwrites existing draft)
     result = await message_manager.create_draft(
@@ -346,6 +392,8 @@ async def save_draft(
         contact_id=session.contact_id,
         subject=request.subject,
         body=request.body,
+        include_resume=request.include_resume,
+        links=links_data,
     )
 
     return {
@@ -373,16 +421,26 @@ async def send_email(
     if not session.draft:
         raise ValidationException("No draft to send")
 
-    # Send via message_manager
+    # Look up the persisted draft to get its ID (for attachment processing)
+    existing_draft = await message_manager.get_draft_for_contact(
+        user_id=user_id,
+        company_id=session.company_id,
+        contact_id=session.contact_id,
+    )
+    draft_id = existing_draft["id"] if existing_draft else None
+
+    # Send via message_manager (passing draft_id enables attachment processing)
     result = await message_manager.send_message(
         user_id=user_id,
         contact_id=session.contact_id,
         subject=session.draft["subject"],
         body=session.draft["body"],
         company_id=session.company_id,
+        draft_id=draft_id,
     )
 
     return {
         "status": "sent",
-        "message_id": result["message_id"],
+        "message_id": str(result.id),
+        "to": result.to_email,
     }

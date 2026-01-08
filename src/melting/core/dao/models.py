@@ -384,6 +384,12 @@ class Message(BaseModel):
             return str(v)
         return v
 
+    @field_validator('attachments', mode='before')
+    @classmethod
+    def parse_attachments_jsonb(cls, v):
+        """Convert JSON string from DB to dict if needed"""
+        return jsonb_to_dict(v)
+
     user_id: str
     contact_id: Optional[str] = None
     company_id: Optional[str] = None
@@ -407,6 +413,10 @@ class Message(BaseModel):
 
     # Template tracking
     template_id: Optional[str] = None
+
+    # Attachments (resume files, links)
+    # Structure: {"resume": {...}, "links": [...]}
+    attachments: Optional[Dict[str, Any]] = None
 
     # Timestamps
     sent_at: Optional[datetime] = None

@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.45.0
+-- Schema Version: v0.46.0
 -- Last Updated: 2026-01-07
 --
 -- Version History:
+-- v0.46.0 - Add attachments JSONB column to email_messages for resume and link attachments
 -- v0.45.0 - Add contact_relationships table for user-specific contact metadata (notes, tags, etc.)
 -- v0.44.0 - Consolidate contact tracking into sequence_enrollments, drop user_contacts table
 -- v0.43.0 - Simplify applications form: replace text fields with multiple choice
@@ -703,6 +704,10 @@ CREATE TABLE email_messages (
 
     -- Template tracking
     template_id VARCHAR(50),
+
+    -- Attachments (resume files, links)
+    -- Structure: {"resume": {"gcs_key": "...", "filename": "...", ...}, "links": [{"url": "...", "label": "..."}]}
+    attachments JSONB DEFAULT NULL,
 
     -- Timestamps
     sent_at TIMESTAMP,

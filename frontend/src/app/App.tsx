@@ -208,6 +208,11 @@ function AppContent() {
     }
   }, [navState.studioCompanyId, openCompanyExpert, goToDashboard]);
 
+  // Close studio and go to settings (for Gmail reconnect)
+  const closeStudioAndGoToSettings = useCallback(() => {
+    handleNavigate('settings');
+  }, [handleNavigate]);
+
   // Open studio for a contact
   const openStudio = useCallback((params: {
     contactId: string;
@@ -280,6 +285,7 @@ function AppContent() {
         context={navState.studioContext || undefined}
         onClose={closeStudio}
         onSent={closeStudio}
+        onReconnectGmail={closeStudioAndGoToSettings}
       />
     );
   }

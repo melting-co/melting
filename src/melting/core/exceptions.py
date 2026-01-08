@@ -254,3 +254,26 @@ class WaitForTokenRefreshException(Exception):
         self.detail = detail
         # Log as info since this is expected during normal token rotation
         app_logger.info(f"Token refresh required: {detail}")
+
+
+class ExternalServiceAuthException(Exception):
+    """
+    Exception for external service authentication failures that require user action.
+
+    This exception is used when an external service (Gmail, Apollo, etc.) returns
+    an authentication error that cannot be automatically resolved. The user needs
+    to re-authenticate with the external service.
+
+    Examples include:
+    - Gmail refresh token revoked (invalid_grant error)
+    - Gmail access revoked by user
+    - OAuth token expired and cannot be refreshed
+
+    The error_code helps the frontend determine which service needs re-authentication.
+    """
+
+    def __init__(self, service: str, detail: str):
+        super().__init__(detail)
+        self.service = service
+        self.detail = detail
+        app_logger.warning(f"External service auth failed ({service}): {detail}")

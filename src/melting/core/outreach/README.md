@@ -129,9 +129,15 @@ await sequence_manager.update_draft(
     body="Updated body"
 )
 
-# Send the draft
-result = await sequence_manager.send_draft(user_id, company_id, enrollment_id)
-# Returns: {"status": "sent", "next_step": 2, "next_step_at": "...", "completed": False}
+# Send the draft via message_manager (enrollment advances automatically)
+enrollment = await sequence_manager.get_enrollment(user_id, company_id, enrollment_id)
+await message_manager.send_message(
+    user_id=user_id,
+    contact_id=enrollment["contact_id"],
+    subject=enrollment["draft_subject"],
+    body=enrollment["draft_body"],
+    company_id=company_id,
+)
 
 # Skip a step without sending
 await sequence_manager.skip_step(user_id, company_id, enrollment_id)

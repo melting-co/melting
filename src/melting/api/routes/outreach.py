@@ -917,15 +917,49 @@ async def send_draft(
     Send the draft email and advance the enrollment.
 
     - Sends email via Gmail
-    - Advances to next step
-    - Calculates next_step_at
-    - Clears draft fields
+    - Advances to next step (handled automatically by message_manager)
+    - Returns next_step info from updated enrollment
     """
-    return await sequence_manager.send_draft(
+    # Fetch enrollment via manager
+    enrollment = await sequence_manager.get_enrollment(
         user_id=current_user.user_id,
         company_id=company_id,
         enrollment_id=enrollment_id,
     )
+    if not enrollment:
+        raise ValidationException("Enrollment not found")
+
+    if enrollment["status"] != "draft_pending":
+        raise ValidationException("No draft pending for this enrollment")
+
+    # Send email via message_manager (handles enrollment advancement automatically)
+    await message_manager.send_message(
+        user_id=current_user.user_id,
+        contact_id=enrollment["contact_id"],
+        subject=enrollment["draft_subject"],
+        body=enrollment["draft_body"],
+        company_id=company_id,
+    )
+
+    # Query updated enrollment to get next_step info
+    updated = await sequence_manager.get_enrollment(
+        user_id=current_user.user_id,
+        company_id=company_id,
+        enrollment_id=enrollment_id,
+    )
+
+    is_completed = updated["status"] == "completed"
+    next_step = None if is_completed else updated["current_step"]
+    next_step_at = None
+    if updated.get("next_step_at"):
+        next_step_at = updated["next_step_at"].isoformat()
+
+    return {
+        "status": "sent",
+        "next_step": next_step,
+        "next_step_at": next_step_at,
+        "completed": is_completed,
+    }
 
 
 @handle_exceptions()

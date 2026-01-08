@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import { Sparkles, Save } from 'lucide-react';
+import { Sparkles, Save, Paperclip, Link } from 'lucide-react';
 import type { StudioDraft } from '@/types/studio';
 
 interface DraftEditorProps {
@@ -37,9 +37,14 @@ export function DraftEditor({ draft, hooksUsed, isLoading, onSave }: DraftEditor
   }, []);
 
   const handleSave = useCallback(() => {
-    onSave({ subject, body });
+    onSave({
+      subject,
+      body,
+      include_resume: draft?.include_resume ?? false,
+      links: draft?.links ?? null,
+    });
     setIsDirty(false);
-  }, [subject, body, onSave]);
+  }, [subject, body, draft, onSave]);
 
   const wordCount = body.split(/\s+/).filter(Boolean).length;
   const charCount = subject.length;
@@ -107,6 +112,32 @@ export function DraftEditor({ draft, hooksUsed, isLoading, onSave }: DraftEditor
             </span>
           </div>
         </div>
+
+        {/* Attachments */}
+        {draft && (draft.include_resume || (draft.links && draft.links.length > 0)) && (
+          <div className="space-y-2 pt-2 border-t border-border">
+            <p className="text-xs font-medium text-secondary uppercase tracking-wide">
+              Attachments
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {draft.include_resume && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                  <Paperclip className="w-3 h-3" />
+                  Resume attached
+                </span>
+              )}
+              {draft.links && draft.links.map((link, i) => (
+                <span
+                  key={i}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs bg-purple-500/10 text-purple-400 border border-purple-500/20"
+                >
+                  <Link className="w-3 h-3" />
+                  {link.label}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Personalization Hooks */}
         {hooksUsed.length > 0 && (

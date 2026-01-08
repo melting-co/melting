@@ -613,6 +613,44 @@ class SequenceManager:
     # Draft Management
     # ==========================================================================
 
+    async def get_enrollment_draft_for_contact(
+        self,
+        user_id: str,
+        company_id: str,
+        contact_id: str,
+    ) -> Optional[Dict[str, str]]:
+        """
+        Get the draft from a sequence enrollment for a contact.
+
+        Used by the studio to pre-populate with existing sequence draft.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+            contact_id: Contact UUID
+
+        Returns:
+            Dict with 'subject' and 'body' if draft exists, None otherwise
+        """
+        sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
+        if not sequence:
+            return None
+
+        enrollment = await sequences_dao.get_enrollment_for_contact(
+            sequence.id, contact_id
+        )
+        if not enrollment:
+            return None
+
+        # Only return if there's actually a draft
+        if not enrollment.draft_subject and not enrollment.draft_body:
+            return None
+
+        return {
+            "subject": enrollment.draft_subject or "",
+            "body": enrollment.draft_body or "",
+        }
+
     async def update_draft(
         self,
         user_id: str,
@@ -653,90 +691,95 @@ class SequenceManager:
         app_logger.info(f"Updated draft for enrollment {enrollment_id}")
         return True
 
-    async def send_draft(
+    async def advance_enrollment_after_external_send(
         self,
         user_id: str,
         company_id: str,
-        enrollment_id: str,
-    ) -> Dict[str, Any]:
+        contact_id: str,
+        subject: str,
+    ) -> bool:
         """
-        Send the draft email and advance the enrollment.
+        Advance a sequence enrollment after an email was sent externally (e.g., via studio).
+
+        If the contact is enrolled in a sequence with a pending draft, this advances
+        the enrollment to the next step without re-sending the email.
 
         Args:
-            user_id: The user ID
-            company_id: The company ID
-            enrollment_id: The enrollment ID
+            user_id: User UUID
+            company_id: Company UUID
+            contact_id: Contact UUID
+            subject: Email subject (used for thread tracking on first send)
 
         Returns:
-            Send result with next_step info
+            True if an enrollment was advanced, False otherwise
         """
-        from melting.core.outreach.message_manager import message_manager
+        try:
+            # Check if there's a sequence for this company
+            sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
+            if not sequence:
+                return False
 
-        sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
-        if not sequence:
-            raise ValidationException("Sequence not found")
-
-        enrollment = await sequences_dao.get_enrollment_by_id(enrollment_id)
-        if not enrollment or enrollment.sequence_id != sequence.id:
-            raise ValidationException("Enrollment not found")
-
-        if enrollment.status != EnrollmentStatus.DRAFT_PENDING:
-            raise ValidationException("No draft pending for this enrollment")
-
-        # Send email via message_manager (handles contact lookup and email sending)
-        await message_manager.send_message(
-            user_id=user_id,
-            contact_id=enrollment.contact_id,
-            subject=enrollment.draft_subject,
-            body=enrollment.draft_body,
-            company_id=company_id,
-        )
-
-        # Advance enrollment
-        current_step = enrollment.current_step
-        next_step = current_step + 1
-        is_last_step = next_step > len(sequence.steps)
-
-        # Save original subject for Re: threading on first send
-        original_subject = enrollment.original_subject
-        if current_step == 1:
-            original_subject = enrollment.draft_subject
-
-        now = datetime.utcnow()
-        next_step_at = None
-
-        if is_last_step:
-            await sequences_dao.complete_enrollment(
-                enrollment_id=enrollment_id,
-                completed_at=now,
+            # Check if contact is enrolled
+            enrollment = await sequences_dao.get_enrollment_for_contact(
+                sequence.id, contact_id
             )
-            await sequences_dao.increment_completed_count(sequence.id, 1)
-        else:
-            next_step_def = sequence.steps[next_step - 1]
-            next_step_at = add_business_days(now, next_step_def.delay_days)
+            if not enrollment:
+                return False
 
-            await sequences_dao.advance_enrollment_step(
-                enrollment_id=enrollment_id,
-                current_step=next_step,
-                next_step_at=next_step_at,
-                last_sent_at=now,
-                original_subject=original_subject,
+            # Only advance if there's a pending draft
+            if enrollment.status != EnrollmentStatus.DRAFT_PENDING:
+                return False
+
+            app_logger.info(
+                f"Advancing sequence enrollment {enrollment.id} after external send"
             )
 
-        # Clear draft and decrement pending count
-        await sequences_dao.clear_enrollment_draft(enrollment_id)
-        await sequences_dao.increment_pending_draft_count(sequence.id, -1)
+            # Calculate next step
+            current_step = enrollment.current_step
+            next_step = current_step + 1
+            is_last_step = next_step > len(sequence.steps)
 
-        app_logger.info(
-            f"Sent email for enrollment {enrollment_id}, advanced to step {next_step}"
-        )
+            # Save original subject for Re: threading on first send
+            original_subject = enrollment.original_subject
+            if current_step == 1:
+                original_subject = subject
 
-        return {
-            "status": "sent",
-            "next_step": next_step if not is_last_step else None,
-            "next_step_at": next_step_at.isoformat() if next_step_at else None,
-            "completed": is_last_step,
-        }
+            now = datetime.utcnow()
+
+            if is_last_step:
+                await sequences_dao.complete_enrollment(
+                    enrollment_id=enrollment.id,
+                    completed_at=now,
+                )
+                await sequences_dao.increment_completed_count(sequence.id, 1)
+            else:
+                next_step_def = sequence.steps[next_step - 1]
+                next_step_at = add_business_days(now, next_step_def.delay_days)
+
+                await sequences_dao.advance_enrollment_step(
+                    enrollment_id=enrollment.id,
+                    current_step=next_step,
+                    next_step_at=next_step_at,
+                    last_sent_at=now,
+                    original_subject=original_subject,
+                )
+
+            # Clear draft and decrement pending count
+            await sequences_dao.clear_enrollment_draft(enrollment.id)
+            await sequences_dao.increment_pending_draft_count(sequence.id, -1)
+
+            app_logger.info(
+                f"Advanced enrollment {enrollment.id} to step {next_step}, "
+                f"completed={is_last_step}"
+            )
+            return True
+
+        except Exception as e:
+            # Log but don't fail - enrollment update is secondary to the send
+            app_logger.error(
+                f"Failed to advance sequence enrollment after external send: {e}"
+            )
+            return False
 
     async def skip_step(
         self,

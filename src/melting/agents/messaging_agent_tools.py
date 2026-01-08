@@ -36,6 +36,19 @@ class UpdateDraftInput(BaseModel):
         "'recent_news', 'job_specific', 'mutual_connection', 'company_research', "
         "'previous_conversation', 'personal_relationship'"
     )
+    include_resume: bool = Field(
+        default=False,
+        description="Whether to attach the user's resume to this email. "
+        "Set to True for job applications, recruiter outreach, or when the contact "
+        "is a hiring manager. Leave False for casual networking."
+    )
+    links: Optional[List[Dict[str, str]]] = Field(
+        default=None,
+        description="Links to append to the email (e.g., LinkedIn, GitHub, portfolio). "
+        "Each link should have 'url' and 'label' keys. Example: "
+        "[{'url': 'https://linkedin.com/in/user', 'label': 'LinkedIn'}]. "
+        "Include when the contact may want to verify background or see work samples."
+    )
 
 
 class GetEmailThreadHistoryInput(BaseModel):
@@ -530,6 +543,8 @@ def get_messaging_tools(
         subject: str,
         body: str,
         hooks_used: List[str],
+        include_resume: bool = False,
+        links: Optional[List[Dict[str, str]]] = None,
     ) -> Dict[str, Any]:
         """
         Save and return the composed email draft.
@@ -540,6 +555,8 @@ def get_messaging_tools(
             subject: Email subject line
             body: Email body content
             hooks_used: List of personalization hooks used (e.g., ["company_research", "shared_school"])
+            include_resume: Whether to attach user's resume (for job applications, recruiter outreach)
+            links: Links to append to email [{"url": "...", "label": "..."}] (LinkedIn, GitHub, portfolio)
 
         Returns:
             Dict with status and the saved draft
@@ -575,14 +592,25 @@ def get_messaging_tools(
                 contact_id=contact_id,
                 subject=subject,
                 body=body,
+                include_resume=include_resume,
+                links=links,
             )
             draft_id = result["draft"]["id"]
             action = result["action"]
 
+            # Build attachment summary for logging
+            attachment_info = []
+            if include_resume:
+                attachment_info.append("resume")
+            if links:
+                attachment_info.append(f"{len(links)} links")
+            attachment_str = ", ".join(attachment_info) if attachment_info else "none"
+
             app_logger.info(
                 f"[MESSAGING_AGENT] >>> update_draft CALLED <<< "
                 f"draft_id={draft_id}, action={action}, "
-                f"subject='{subject[:50]}...', body_words={word_count}, hooks={hooks_used}"
+                f"subject='{subject[:50]}...', body_words={word_count}, "
+                f"hooks={hooks_used}, attachments={attachment_str}"
             )
 
             return {
@@ -593,7 +621,9 @@ def get_messaging_tools(
                 "word_count": word_count,
                 "subject_length": subject_length,
                 "hooks_used": hooks_used,
-                "message": f"Draft {action} ({word_count} words, {subject_length} char subject)",
+                "include_resume": include_resume,
+                "links": links,
+                "message": f"Draft {action} ({word_count} words, {subject_length} char subject, attachments: {attachment_str})",
             }
 
         except Exception as e:

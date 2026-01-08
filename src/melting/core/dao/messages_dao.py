@@ -1,5 +1,6 @@
 """Data Access Object for email_messages table"""
 
+import json
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
@@ -37,6 +38,10 @@ class MessagesDAO(BaseDAO):
             Created Message model with all fields including generated id
         """
         async def query(conn):
+            # Convert attachments dict to JSON string for JSONB column
+            attachments = data.get("attachments")
+            attachments_json = json.dumps(attachments) if attachments else None
+
             row = await conn.fetchrow(
                 """
                 INSERT INTO email_messages (
@@ -44,9 +49,9 @@ class MessagesDAO(BaseDAO):
                     from_email, to_email, to_name, subject, body_text,
                     gmail_message_id, gmail_thread_id,
                     direction, status, message_type, template_id,
-                    sent_at, received_at
+                    attachments, sent_at, received_at
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
                 RETURNING *
                 """,
                 data["user_id"],
@@ -63,6 +68,7 @@ class MessagesDAO(BaseDAO):
                 data.get("status"),
                 data.get("message_type"),
                 data.get("template_id"),
+                attachments_json,
                 data.get("sent_at"),
                 data.get("received_at")
             )
@@ -249,13 +255,18 @@ class MessagesDAO(BaseDAO):
             allowed_fields = [
                 "subject", "body_text", "to_name", "to_email",
                 "gmail_message_id", "gmail_thread_id",
-                "status", "message_type", "sent_at", "received_at"
+                "status", "message_type", "sent_at", "received_at",
+                "attachments"
             ]
 
             for field in allowed_fields:
                 if field in data:
                     update_fields.append(f"{field} = ${param_num}")
-                    values.append(data[field])
+                    # Convert attachments dict to JSON string for JSONB column
+                    if field == "attachments" and data[field] is not None:
+                        values.append(json.dumps(data[field]))
+                    else:
+                        values.append(data[field])
                     param_num += 1
 
             if not update_fields:
@@ -405,13 +416,18 @@ class MessagesDAO(BaseDAO):
             allowed_fields = [
                 "subject", "body_text", "to_name", "to_email",
                 "status", "message_type", "sent_at",
-                "gmail_message_id", "gmail_thread_id"
+                "gmail_message_id", "gmail_thread_id",
+                "attachments"
             ]
 
             for field in allowed_fields:
                 if field in data:
                     update_fields.append(f"{field} = ${param_num}")
-                    values.append(data[field])
+                    # Convert attachments dict to JSON string for JSONB column
+                    if field == "attachments" and data[field] is not None:
+                        values.append(json.dumps(data[field]))
+                    else:
+                        values.append(data[field])
                     param_num += 1
 
             if not update_fields:

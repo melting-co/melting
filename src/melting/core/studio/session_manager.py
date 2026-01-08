@@ -63,9 +63,16 @@ class StudioSession:
         subject: str,
         body: str,
         hooks_used: Optional[List[str]] = None,
+        include_resume: bool = False,
+        links: Optional[List[Dict[str, str]]] = None,
     ) -> None:
         """Update the current draft."""
-        self.draft = {"subject": subject, "body": body}
+        self.draft = {
+            "subject": subject,
+            "body": body,
+            "include_resume": include_resume,
+            "links": links,
+        }
         if hooks_used is not None:
             self.hooks_used = hooks_used
         self.updated_at = datetime.utcnow()

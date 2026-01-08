@@ -160,11 +160,24 @@ async def run_messaging_agent(
         # Build the user message
         if current_draft:
             # Refinement mode - include current draft in message
+            # Build attachments info
+            attachments_info = ""
+            if current_draft.get("include_resume") or current_draft.get("links"):
+                attachment_parts = []
+                if current_draft.get("include_resume"):
+                    attachment_parts.append("Resume attached")
+                if current_draft.get("links"):
+                    link_labels = [link["label"] for link in current_draft["links"]]
+                    attachment_parts.append(f"Links: {', '.join(link_labels)}")
+                attachments_info = f"\nAttachments: {'; '.join(attachment_parts)}"
+
             full_message = f"""Current draft:
 Subject: {current_draft['subject']}
-Body: {current_draft['body']}
+Body: {current_draft['body']}{attachments_info}
 
-User request: {message}"""
+User request: {message}
+
+IMPORTANT: Preserve existing attachments unless the user explicitly asks to remove them."""
         else:
             # Initial generation mode
             full_message = message
@@ -244,6 +257,8 @@ User request: {message}"""
                                 "body": output["body"],
                                 "hooks_used": output["hooks_used"],
                                 "word_count": output["word_count"],
+                                "include_resume": output["include_resume"],
+                                "links": output["links"],
                             },
                         }
 

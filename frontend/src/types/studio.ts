@@ -16,9 +16,16 @@ export interface StudioSession {
   updated_at: string;
 }
 
+export interface StudioDraftLink {
+  url: string;
+  label: string;
+}
+
 export interface StudioDraft {
   subject: string;
   body: string;
+  include_resume: boolean;
+  links: StudioDraftLink[] | null;
 }
 
 export interface StudioDraftResponse {

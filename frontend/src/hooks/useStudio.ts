@@ -22,6 +22,7 @@ interface UseStudioReturn {
   isSaving: boolean;
   isSending: boolean;
   error: string | null;
+  needsGmailReauth: boolean;
   chatHistory: StudioChatMessage[];
   createSession: () => Promise<void>;
   generateDraft: () => Promise<StudioDraftResponse | null>;
@@ -46,10 +47,12 @@ export function useStudio({ contactId, companyId, jobId }: UseStudioParams): Use
   const [isSaving, setIsSaving] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsGmailReauth, setNeedsGmailReauth] = useState(false);
   const [chatHistory, setChatHistory] = useState<StudioChatMessage[]>([]);
 
   const clearError = useCallback(() => {
     setError(null);
+    setNeedsGmailReauth(false);
   }, []);
 
   // Create a new session
@@ -262,7 +265,17 @@ export function useStudio({ contactId, companyId, jobId }: UseStudioParams): Use
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to send email');
+        // FastAPI returns errors in { detail: { error_code, message, ... } } format
+        const detail = errorData.detail || errorData;
+
+        // Check if this is a Gmail reauth required error
+        if (detail.error_code === 'gmail_reauth_required') {
+          setNeedsGmailReauth(true);
+          setError(detail.message || 'Your Gmail connection has expired. Please reconnect your Gmail account.');
+          return null;
+        }
+
+        throw new Error(detail.message || 'Failed to send email');
       }
 
       const data = await response.json();
@@ -301,6 +314,7 @@ export function useStudio({ contactId, companyId, jobId }: UseStudioParams): Use
     isSaving,
     isSending,
     error,
+    needsGmailReauth,
     chatHistory,
     createSession,
     generateDraft,

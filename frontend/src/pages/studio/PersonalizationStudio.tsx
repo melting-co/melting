@@ -1,6 +1,6 @@
 import { useEffect, useCallback, useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Send, X, User, Building2, Mail } from 'lucide-react';
+import { ArrowLeft, Send, X, User, Building2, Mail, RefreshCw } from 'lucide-react';
 import { useStudio } from '@/hooks/useStudio';
 import { DraftEditor } from './DraftEditor';
 import { AgentChat } from './AgentChat';
@@ -25,6 +25,7 @@ interface PersonalizationStudioProps {
   context?: StudioContext;
   onClose: () => void;
   onSent?: () => void;
+  onReconnectGmail?: () => void;
 }
 
 /**
@@ -40,6 +41,7 @@ export function PersonalizationStudio({
   context,
   onClose,
   onSent,
+  onReconnectGmail,
 }: PersonalizationStudioProps) {
   const {
     session,
@@ -48,6 +50,7 @@ export function PersonalizationStudio({
     isChatting,
     isSending,
     error,
+    needsGmailReauth,
     chatHistory,
     createSession,
     generateDraft,
@@ -148,8 +151,24 @@ export function PersonalizationStudio({
       {/* Error Banner */}
       {error && (
         <div className="mx-6 mt-4 px-4 py-3 rounded-lg bg-error/10 border border-error/20 flex items-center justify-between">
-          <span className="text-sm text-error">{error}</span>
-          <button onClick={clearError} className="text-error hover:text-error/80">
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-error">{error}</span>
+            {needsGmailReauth && onReconnectGmail && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  clearError();
+                  onReconnectGmail();
+                }}
+                className="border-error/30 text-error hover:bg-error/10"
+              >
+                <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                Reconnect Gmail
+              </Button>
+            )}
+          </div>
+          <button onClick={clearError} className="text-error hover:text-error/80 ml-2">
             <X className="w-4 h-4" />
           </button>
         </div>

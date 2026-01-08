@@ -10,7 +10,9 @@ Consolidates per-company messaging including:
 
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
+from melting.connectors.gcs_client import gcs_client
 from melting.connectors.gmail_client import gmail_client
 from melting.core.exceptions import (
     ResourceNotFoundException,
@@ -19,6 +21,11 @@ from melting.core.exceptions import (
 from melting.core.infrastructure.logging import app_logger
 from melting.core.usage_tracking.gmail_usage_tracker import gmail_usage_tracker
 from melting.core.users.user_manager import user_manager
+
+# Attachment validation constants
+MAX_LINKS = 5
+MAX_URL_LENGTH = 2048
+MAX_LABEL_LENGTH = 100
 
 
 class MessageManager:
@@ -205,6 +212,7 @@ class MessageManager:
             raise ValidationException("Email body is required")
 
         # If draft_id provided, validate it exists and is a draft
+        draft = None
         if draft_id:
             draft = await messages_dao.get_by_id_and_user(draft_id, user_id)
             if not draft:
@@ -215,14 +223,34 @@ class MessageManager:
         # Get valid credentials from UserManager - raises ValidationException if not connected
         access_token, from_email = await user_manager.get_valid_gmail_credentials(user_id)
 
+        # Process attachments if present (from draft)
+        gmail_attachments = None
+        final_body = body
+
+        if draft and draft.attachments:
+            attachments = draft.attachments
+
+            # Append links to body if present
+            if attachments.get("links"):
+                links_text = self._format_links_for_body(attachments["links"])
+                final_body = body + links_text
+
+            # Fetch resume for attachment if present
+            if attachments.get("resume"):
+                resume_attachment = await self._fetch_resume_for_attachment(
+                    attachments["resume"]
+                )
+                gmail_attachments = [resume_attachment]
+
         # Send via Gmail API directly
         gmail_result = await gmail_client.send_email(
             access_token=access_token,
             from_email=from_email,
             to_email=to_email,
             subject=subject,
-            body=body,
-            thread_id=gmail_thread_id
+            body=final_body,
+            thread_id=gmail_thread_id,
+            attachments=gmail_attachments
         )
 
         # Track Gmail API usage (fire-and-forget, non-blocking)
@@ -264,13 +292,23 @@ class MessageManager:
 
         app_logger.info(
             f"Email sent - user: {user_id}, to: {to_email}, "
-            f"message_id: {message['id']}"
+            f"message_id: {message.id}"
         )
 
         # Mark received message as handled (for reply flow)
         if received_message_id:
             await messages_dao.mark_as_handled(received_message_id, user_id)
             app_logger.info(f"Marked received message as handled: {received_message_id}")
+
+        # If contact is enrolled in a sequence, advance the enrollment
+        if company_id and contact_id:
+            from melting.core.outreach.sequence_manager import sequence_manager
+            await sequence_manager.advance_enrollment_after_external_send(
+                user_id=user_id,
+                company_id=company_id,
+                contact_id=contact_id,
+                subject=subject,
+            )
 
         return message
 
@@ -322,6 +360,8 @@ class MessageManager:
         body: str,
         message_type: str = "cold_outreach",
         create_new: bool = False,
+        include_resume: bool = False,
+        links: Optional[List[Dict[str, str]]] = None,
     ) -> Dict[str, Any]:
         """
         Create a new draft or update existing draft for a contact.
@@ -338,16 +378,20 @@ class MessageManager:
             body: Email body text
             message_type: 'cold_outreach', 'followup', or 'thank_you'
             create_new: Force create new draft even if one exists
+            include_resume: Whether to attach user's resume when sending
+            links: List of links to append to email [{"url": "...", "label": "..."}]
 
         Returns:
             {"draft": {...}, "action": "created" | "updated"}
 
         Raises:
-            ValidationException: If contact has no email or Gmail not connected
+            ValidationException: If contact has no email, Gmail not connected,
+                                resume requested but not uploaded, or invalid links
             ResourceNotFoundException: If contact not found
         """
         from melting.core.dao.contacts_dao import contacts_dao
         from melting.core.dao.messages_dao import messages_dao
+        from melting.core.dao.users_dao import users_dao
 
         # Get contact to get email and to_name
         contact = await contacts_dao.get_by_id(contact_id)
@@ -366,6 +410,31 @@ class MessageManager:
             raise ValidationException("Gmail not connected. Please connect your Gmail account first.")
         from_email = credentials["gmail_email"]
 
+        # Build attachments metadata
+        attachments = None
+        if include_resume or links:
+            attachments = {}
+
+            # Validate and store resume metadata if requested
+            if include_resume:
+                resume_meta = await users_dao.get_resume_metadata(user_id)
+                if not resume_meta or not resume_meta.get("resume_gcs_key"):
+                    raise ValidationException(
+                        "Cannot include resume - no resume has been uploaded. "
+                        "Please upload your resume in Settings first."
+                    )
+                attachments["resume"] = {
+                    "gcs_key": resume_meta["resume_gcs_key"],
+                    "gcs_bucket": resume_meta["resume_gcs_bucket"],
+                    "filename": resume_meta["resume_filename"],
+                    "size_bytes": resume_meta["resume_size_bytes"],
+                }
+
+            # Validate and store links if provided
+            if links:
+                self._validate_links(links)
+                attachments["links"] = links
+
         # Check for existing draft (unless create_new is True)
         existing_draft = None
         if not create_new:
@@ -377,21 +446,25 @@ class MessageManager:
 
         if existing_draft:
             # Update existing draft (existing_draft is a Message model, use dot notation)
+            update_data = {
+                "subject": subject,
+                "body_text": body,
+                "message_type": message_type,
+                "to_name": to_name,
+                "to_email": to_email,
+            }
+            # Always update attachments (even to None to clear them)
+            update_data["attachments"] = attachments
+
             updated = await messages_dao.update_message_with_user_check(
                 message_id=existing_draft.id,
                 user_id=user_id,
-                data={
-                    "subject": subject,
-                    "body_text": body,
-                    "message_type": message_type,
-                    "to_name": to_name,
-                    "to_email": to_email
-                }
+                data=update_data
             )
 
             app_logger.info(
                 f"Updated draft - user: {user_id}, draft_id: {existing_draft.id}, "
-                f"contact: {contact_id}"
+                f"contact: {contact_id}, has_attachments: {attachments is not None}"
             )
 
             return {
@@ -411,14 +484,16 @@ class MessageManager:
                 "body_text": body,
                 "direction": "sent",
                 "status": "draft",
-                "message_type": message_type
+                "message_type": message_type,
+                "attachments": attachments,
             }
 
             draft = await messages_dao.create_message(draft_data)
 
             app_logger.info(
                 f"Created draft - user: {user_id}, draft_id: {draft.id}, "
-                f"contact: {contact_id}, type: {message_type}"
+                f"contact: {contact_id}, type: {message_type}, "
+                f"has_attachments: {attachments is not None}"
             )
 
             return {
@@ -533,6 +608,106 @@ class MessageManager:
         if draft:
             return draft.model_dump()
         return None
+
+    # =========================================================================
+    # ATTACHMENT HELPERS
+    # =========================================================================
+
+    def _validate_links(self, links: List[Dict[str, str]]) -> None:
+        """
+        Validate link attachments.
+
+        Args:
+            links: List of link dicts with url and label
+
+        Raises:
+            ValidationException: If links are invalid
+        """
+        if len(links) > MAX_LINKS:
+            raise ValidationException(f"Maximum {MAX_LINKS} links allowed")
+
+        for link in links:
+            url = link.get("url", "")
+            label = link.get("label", "")
+
+            if not url:
+                raise ValidationException("Link URL is required")
+
+            if len(url) > MAX_URL_LENGTH:
+                raise ValidationException(f"Link URL exceeds maximum length of {MAX_URL_LENGTH}")
+
+            if len(label) > MAX_LABEL_LENGTH:
+                raise ValidationException(f"Link label exceeds maximum length of {MAX_LABEL_LENGTH}")
+
+            # Validate URL format
+            parsed = urlparse(url)
+            if not parsed.scheme or not parsed.netloc:
+                raise ValidationException(f"Invalid URL format: {url}")
+            if parsed.scheme not in ("http", "https"):
+                raise ValidationException(f"URL must use http or https: {url}")
+
+    def _format_links_for_body(self, links: List[Dict[str, str]]) -> str:
+        """
+        Format links as text to append to email body.
+
+        Args:
+            links: List of link dicts with url and label
+
+        Returns:
+            Formatted string to append to email body
+        """
+        if not links:
+            return ""
+
+        lines = ["\n\n---"]
+        for link in links:
+            label = link.get("label", link["url"])
+            url = link["url"]
+            lines.append(f"{label}: {url}")
+
+        return "\n".join(lines)
+
+    async def _fetch_resume_for_attachment(
+        self, resume_meta: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """
+        Fetch resume from GCS for email attachment.
+
+        Args:
+            resume_meta: Resume metadata with gcs_key, filename, etc.
+
+        Returns:
+            Attachment dict ready for Gmail: {filename, data, content_type}
+
+        Raises:
+            ValidationException: If resume cannot be fetched
+        """
+        try:
+            gcs_key = resume_meta["gcs_key"]
+            filename = resume_meta["filename"]
+
+            # Download resume bytes from GCS
+            resume_bytes = await gcs_client.download_blob(gcs_key)
+
+            # Determine content type from filename
+            if filename.lower().endswith(".pdf"):
+                content_type = "application/pdf"
+            elif filename.lower().endswith(".docx"):
+                content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            elif filename.lower().endswith(".doc"):
+                content_type = "application/msword"
+            else:
+                content_type = "application/octet-stream"
+
+            return {
+                "filename": filename,
+                "data": resume_bytes,
+                "content_type": content_type,
+            }
+
+        except Exception as e:
+            app_logger.error(f"Failed to fetch resume for attachment: {e}")
+            raise ValidationException("Failed to attach resume. Please try again.")
 
 
 # Singleton instance
