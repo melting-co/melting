@@ -466,9 +466,10 @@ class SequenceManager:
                     )
                     # Continue with enrollment even if enrichment fails
 
-            # Track contacts with no email (after enrichment attempt)
+            # Cannot enroll contacts without email (after enrichment attempt)
             if not contact.get("email"):
                 contacts_no_email.append(contact_id)
+                continue
 
             # Calculate next_step_at if sequence is active
             next_step_at = None

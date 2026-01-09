@@ -8,6 +8,16 @@ import type {
   DraftResponse,
 } from '@/types/pursuit';
 
+export interface EnrollResult {
+  enrolled: string[];
+  already_enrolled: string[];
+  errors: Array<{ contact_id: string; error: string }>;
+  enrolled_count: number;
+  drafts_generated: number;
+  contacts_enriched: number;
+  contacts_no_email: string[];
+}
+
 interface UseSequenceReturn {
   sequence: Sequence | null;
   enrollments: SequenceEnrollment[];
@@ -18,7 +28,7 @@ interface UseSequenceReturn {
   pauseSequence: () => Promise<void>;
   deleteSequence: () => Promise<void>;
   // Enrollment actions
-  enrollContacts: (contactIds: string[]) => Promise<void>;
+  enrollContacts: (contactIds: string[]) => Promise<EnrollResult>;
   pauseEnrollment: (enrollmentId: string) => Promise<void>;
   resumeEnrollment: (enrollmentId: string) => Promise<void>;
   unenrollContact: (enrollmentId: string) => Promise<void>;
@@ -106,7 +116,7 @@ export function useSequence(companyId: string): UseSequenceReturn {
   }, [authenticatedFetch, companyId]);
 
   const enrollContacts = useCallback(
-    async (contactIds: string[]) => {
+    async (contactIds: string[]): Promise<EnrollResult> => {
       const response = await authenticatedFetch(API_ENDPOINTS.SEQUENCE.ENROLL(companyId), {
         method: 'POST',
         body: JSON.stringify({ contact_ids: contactIds }),
@@ -117,8 +127,12 @@ export function useSequence(companyId: string): UseSequenceReturn {
         throw new Error(errorData.message || 'Failed to enroll contacts');
       }
 
+      const result: EnrollResult = await response.json();
+
       // Refetch to get updated enrollments
       await fetchSequence();
+
+      return result;
     },
     [authenticatedFetch, companyId, fetchSequence]
   );

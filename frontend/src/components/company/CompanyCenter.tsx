@@ -8,6 +8,7 @@ import { ContactsList } from './ContactsList';
 import { HuntResultsTab } from '@/components/hunt/HuntResultsTab';
 import { PipelineTab } from '@/components/pursuit/PipelineTab';
 import { useSequence } from '@/hooks/useSequence';
+import { useToast } from '@/contexts/ToastContext';
 import { cn } from '@/lib/utils';
 import type { TrackedCompany, Job } from '@/types/company';
 import type { UseHuntReturn } from '@/hooks/useHunt';
@@ -93,6 +94,7 @@ export function CompanyCenter({
 
   // Sequence state for contact enrollment
   const { enrollments, enrollContacts, refetch: refetchSequence } = useSequence(companyId);
+  const { toast } = useToast();
 
   // Switch tab when initialTab prop changes (e.g., returning from studio)
   useEffect(() => {
@@ -224,7 +226,14 @@ export function CompanyCenter({
                 highlightContactId={highlightContactId}
                 enrollments={enrollments}
                 onEnrollContact={async (contactId) => {
-                  await enrollContacts([contactId]);
+                  const result = await enrollContacts([contactId]);
+                  if (result.contacts_no_email.length > 0) {
+                    toast({
+                      title: 'Contact has no email',
+                      description: 'Cannot add to sequence without an email address.',
+                      variant: 'error',
+                    });
+                  }
                   await refetchSequence();
                 }}
                 onNavigateToPipeline={() => handleTabChange('pipeline')}

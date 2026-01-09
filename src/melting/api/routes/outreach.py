@@ -145,13 +145,12 @@ async def send_new_message(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
-    Send a new email directly to a contact.
+    Create and send a new email in one step.
 
-    Unlike /{message_id}/send which sends an existing draft, this endpoint
-    creates and sends a message in one step. Used for template-based sending
-    from the contact card.
+    Use this endpoint when composing a message directly (e.g., template-based
+    sending, replies). For sending an existing draft, use POST /messages/{id}/send.
 
-    If contact is enrolled in a sequence with DRAFT_PENDING status,
+    If the contact is enrolled in a sequence with DRAFT_PENDING status,
     auto-advances to the next step.
 
     Requires:
@@ -298,9 +297,18 @@ async def send_message(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
-    Send a draft message via Gmail.
+    Send an existing draft message via Gmail.
 
-    Only draft messages can be sent. Requires Gmail to be connected.
+    Use this endpoint when a draft already exists in the database (e.g., from
+    sequence draft generation or studio). For creating and sending a message
+    in one step, use POST /messages/send instead.
+
+    If the contact is enrolled in a sequence with DRAFT_PENDING status,
+    auto-advances to the next step.
+
+    Requires:
+        - Message must exist and have status='draft'
+        - Gmail to be connected
 
     Returns:
         {"status": "success", "data": {...}, "message": "Message sent"}
@@ -309,6 +317,15 @@ async def send_message(
         user_id=current_user.user_id,
         message_id=message_id
     )
+
+    # Handle sequence enrollment if contact is enrolled (auto-advances DRAFT_PENDING)
+    if sent_message.company_id and sent_message.contact_id:
+        await sequence_manager.handle_send_for_enrolled_contact(
+            user_id=current_user.user_id,
+            company_id=sent_message.company_id,
+            contact_id=sent_message.contact_id,
+            sent_subject=sent_message.subject,
+        )
 
     return {
         "status": "success",
@@ -324,10 +341,13 @@ async def batch_send_messages(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
-    Send multiple draft messages via Gmail.
+    Send multiple existing draft messages via Gmail.
 
     Sends up to 10 messages with a small delay between each to respect
     Gmail rate limits. Returns results for each message (partial success possible).
+
+    If any contact is enrolled in a sequence with DRAFT_PENDING status,
+    auto-advances to the next step.
 
     Returns:
         {"status": "success", "data": {"results": [...], "sent": N, "failed": N}}
@@ -351,6 +371,16 @@ async def batch_send_messages(
                 user_id=current_user.user_id,
                 message_id=message_id
             )
+
+            # Handle sequence enrollment if contact is enrolled
+            if sent_message.company_id and sent_message.contact_id:
+                await sequence_manager.handle_send_for_enrolled_contact(
+                    user_id=current_user.user_id,
+                    company_id=sent_message.company_id,
+                    contact_id=sent_message.contact_id,
+                    sent_subject=sent_message.subject,
+                )
+
             results.append({
                 "message_id": message_id,
                 "status": "sent",

@@ -335,9 +335,17 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState, o
   const handleEnrollContact = useCallback(async (contactId: string) => {
     setEnrollingContacts(prev => new Set(prev).add(contactId));
     try {
-      await enrollContactsInSequence([contactId]);
+      const result = await enrollContactsInSequence([contactId]);
       await refetchSequence();
-      toast({ title: 'Contact enrolled in sequence', variant: 'success' });
+      if (result.contacts_no_email.length > 0) {
+        toast({
+          title: 'Contact has no email',
+          description: 'Cannot add to sequence without an email address.',
+          variant: 'error',
+        });
+      } else {
+        toast({ title: 'Contact enrolled in sequence', variant: 'success' });
+      }
     } catch (err) {
       console.warn('Failed to enroll contact:', err);
       toast({ title: 'Failed to enroll contact', variant: 'error' });
@@ -359,12 +367,28 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState, o
 
     setIsEnrollingAllContacts(true);
     try {
-      await enrollContactsInSequence(contactIds);
+      const result = await enrollContactsInSequence(contactIds);
       await refetchSequence();
-      toast({
-        title: `${contactIds.length} contact${contactIds.length === 1 ? '' : 's'} enrolled in sequence`,
-        variant: 'success',
-      });
+      const enrolledCount = result.enrolled_count;
+      const noEmailCount = result.contacts_no_email.length;
+      if (noEmailCount > 0 && enrolledCount === 0) {
+        toast({
+          title: 'No contacts enrolled',
+          description: `${noEmailCount} contact${noEmailCount === 1 ? ' has' : 's have'} no email address.`,
+          variant: 'error',
+        });
+      } else if (noEmailCount > 0) {
+        toast({
+          title: `${enrolledCount} contact${enrolledCount === 1 ? '' : 's'} enrolled`,
+          description: `${noEmailCount} contact${noEmailCount === 1 ? '' : 's'} skipped (no email).`,
+          variant: 'success',
+        });
+      } else {
+        toast({
+          title: `${enrolledCount} contact${enrolledCount === 1 ? '' : 's'} enrolled in sequence`,
+          variant: 'success',
+        });
+      }
     } catch (err) {
       console.warn('Failed to enroll all contacts:', err);
       toast({ title: 'Failed to enroll contacts', variant: 'error' });
@@ -458,14 +482,55 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState, o
 
       {/* Empty state - no hunt run yet */}
       {status === 'idle' && !hasResults && (
-        <div className="text-center py-12">
-          <div className="h-16 w-16 rounded-full bg-elevated flex items-center justify-center mx-auto mb-4">
-            <Sparkles className="h-8 w-8 text-muted" />
+        <div className="py-8 max-w-lg mx-auto">
+          <h4 className="text-lg font-medium text-primary mb-6 text-center">How to use this page</h4>
+
+          <div className="space-y-4">
+            {/* Step 1 */}
+            <div className="flex items-start gap-4 p-4 rounded-lg bg-elevated/50 border border-accent/30">
+              <div className="h-8 w-8 rounded-full bg-accent/20 flex items-center justify-center flex-shrink-0">
+                <span className="text-sm font-semibold text-accent">1</span>
+              </div>
+              <div>
+                <h5 className="font-medium text-primary mb-1">Discover</h5>
+                <p className="text-sm text-secondary">
+                  Click "Start Discovery" to find jobs that match your profile and contacts who can help you get in.
+                </p>
+              </div>
+            </div>
+
+            {/* Arrow */}
+            <div className="flex justify-center text-muted">↓</div>
+
+            {/* Step 2 */}
+            <div className="flex items-start gap-4 p-4 rounded-lg bg-elevated/30">
+              <div className="h-8 w-8 rounded-full bg-muted/20 flex items-center justify-center flex-shrink-0">
+                <span className="text-sm font-semibold text-muted">2</span>
+              </div>
+              <div>
+                <h5 className="font-medium text-primary mb-1">Pipeline</h5>
+                <p className="text-sm text-secondary">
+                  Track jobs in a kanban board and add contacts to outreach sequences for automated follow-ups.
+                </p>
+              </div>
+            </div>
+
+            {/* Arrow */}
+            <div className="flex justify-center text-muted">↓</div>
+
+            {/* Step 3 */}
+            <div className="flex items-start gap-4 p-4 rounded-lg bg-elevated/30">
+              <div className="h-8 w-8 rounded-full bg-muted/20 flex items-center justify-center flex-shrink-0">
+                <span className="text-sm font-semibold text-muted">3</span>
+              </div>
+              <div>
+                <h5 className="font-medium text-primary mb-1">Research</h5>
+                <p className="text-sm text-secondary">
+                  Use the AI assistant to learn about the company, their products, culture, and recent news.
+                </p>
+              </div>
+            </div>
           </div>
-          <h4 className="text-lg font-medium text-primary mb-2">No discovery results yet</h4>
-          <p className="text-secondary max-w-md mx-auto mb-4">
-            Click "Start Discovery" to find jobs that match your profile and contacts who can help.
-          </p>
         </div>
       )}
 

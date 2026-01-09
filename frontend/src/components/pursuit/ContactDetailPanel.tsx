@@ -286,7 +286,7 @@ export function ContactDetailPanel({
   const notesChanged = notes !== (enrollment?.relationship?.notes || '');
 
   const isPaused = status === 'paused';
-  const isInProgress = status === 'awaiting_response';
+  const needsDraftGeneration = status === 'active' || status === 'awaiting_response';
   const isActive = status === 'active' || status === 'draft_pending' || status === 'awaiting_response';
   const isExited = status === 'exhausted' || status === 'engaged';
   const isDraftPending = status === 'draft_pending';
@@ -462,12 +462,12 @@ export function ContactDetailPanel({
                   All steps sent. Waiting for response or expiration.
                 </p>
               )}
-              {isSequenceDraft && isInProgress && !isAwaitingFinalResponse && (
+              {isSequenceDraft && needsDraftGeneration && !isAwaitingFinalResponse && (
                 <p className="w-full text-xs text-muted-foreground">
                   Start the sequence to generate drafts
                 </p>
               )}
-              {isInProgress && onRegenerateDraft && !isAwaitingFinalResponse && (
+              {needsDraftGeneration && onRegenerateDraft && !isAwaitingFinalResponse && (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -597,11 +597,32 @@ export function ContactDetailPanel({
                 </div>
               ) : (
                 <>
+                  {/* Studio tip banner */}
+                  {onOpenStudio && isEnriched && (
+                    <div className="flex items-center gap-2 p-2 rounded-md bg-accent/10 border border-accent/20 text-xs">
+                      <Sparkles className="h-3.5 w-3.5 text-accent flex-shrink-0" />
+                      <span className="text-secondary">
+                        Want to refine this draft? <button onClick={handleOpenStudio} className="text-accent hover:underline font-medium cursor-pointer">Open Studio</button> for AI-powered editing.
+                      </span>
+                    </div>
+                  )}
+
                   {/* Subject */}
                   <div>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">
-                      Subject
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-medium text-muted-foreground">
+                        Subject
+                      </label>
+                      {onOpenStudio && isEnriched && (
+                        <button
+                          onClick={handleOpenStudio}
+                          className="text-muted-foreground hover:text-accent transition-colors"
+                          title="Edit in Studio"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                     <input
                       type="text"
                       value={draftSubject}
@@ -619,9 +640,20 @@ export function ContactDetailPanel({
 
                   {/* Body */}
                   <div>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">
-                      Body
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-medium text-muted-foreground">
+                        Body
+                      </label>
+                      {onOpenStudio && isEnriched && (
+                        <button
+                          onClick={handleOpenStudio}
+                          className="text-muted-foreground hover:text-accent transition-colors"
+                          title="Edit in Studio"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                     <textarea
                       value={draftBody}
                       onChange={(e) => {
@@ -648,22 +680,6 @@ export function ContactDetailPanel({
                       )}
                     </div>
                   </div>
-
-                  {/* Studio button */}
-                  {onOpenStudio && (
-                    <div className="flex justify-end">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={handleOpenStudio}
-                        disabled={!isEnriched}
-                        className="text-xs"
-                      >
-                        <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-                        Edit in Studio
-                      </Button>
-                    </div>
-                  )}
                 </>
               )}
             </div>
