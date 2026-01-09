@@ -2,12 +2,13 @@
 
 This module handles automated draft generation for sequences.
 A scheduler runs every 3 hours:
-1. Scans Gmail inboxes to detect responses (updates contact statuses)
-2. Finds enrollments ready for their next step
-3. Auto-pauses enrollments for contacts who responded
+1. Scans Gmail inboxes to detect responses (marks as ENGAGED)
+2. Auto-exhausts enrollments past their final response window (marks as EXHAUSTED)
+3. Finds enrollments ready for their next step
 4. Generates drafts for remaining active enrollments
 """
 
+import json
 from datetime import datetime
 from typing import Any, Dict, Optional
 
@@ -53,6 +54,11 @@ class SequenceExecutor:
         inbox_stats = await self._scan_all_user_inboxes()
         app_logger.info(f"Inbox scan complete: {inbox_stats}")
 
+        # Auto-exhaust enrollments past their final response window
+        # This marks contacts who completed all steps with no reply as EXHAUSTED
+        exhaust_stats = await self.auto_exhaust_expired_enrollments()
+        app_logger.info(f"Auto-exhaust complete: {exhaust_stats}")
+
         # Find enrollments ready for draft
         enrollments = await sequences_dao.get_enrollments_ready_for_draft(limit)
 
@@ -86,6 +92,7 @@ class SequenceExecutor:
             "skipped": skipped,
             "errors": errors,
             "total_processed": len(enrollments),
+            "exhausted": exhaust_stats["exhausted"],
         }
 
     async def generate_draft_for_enrollment(
@@ -138,9 +145,13 @@ class SequenceExecutor:
         # by get_enrollments_ready_for_draft() since it only returns ACTIVE.
 
         # Check if enrollment is past last step
+        # Note: These are handled by auto_exhaust_expired_enrollments() instead
+        # They're in "Awaiting Response" state until response window expires
         if enrollment.current_step > len(sequence.steps):
-            app_logger.info(f"Enrollment {enrollment.id} past last step, completing")
-            await self._complete_enrollment(enrollment, sequence)
+            app_logger.debug(
+                f"Enrollment {enrollment.id} past last step, "
+                "waiting for response window to expire"
+            )
             return None
 
         # Get current step
@@ -379,6 +390,72 @@ Thanks,
         await sequences_dao.increment_completed_count(sequence.id, 1)
 
         app_logger.info(f"Completed enrollment {enrollment.id}")
+
+    async def auto_exhaust_expired_enrollments(
+        self, limit: int = 100
+    ) -> Dict[str, Any]:
+        """
+        Mark enrollments as EXHAUSTED after their final response window expires.
+
+        Called by scheduler after inbox scan but before draft generation.
+        Finds AWAITING_RESPONSE enrollments that:
+        - Are past their last step (current_step > total steps)
+        - Have expired next_step_at (response window passed)
+        - Contact has not engaged (is_engaged = FALSE)
+
+        Returns:
+            Stats dict: {"exhausted": N, "errors": N}
+        """
+        app_logger.info("Checking for enrollments past response window")
+
+        # Get enrollments past their response window
+        enrollments = await sequences_dao.get_enrollments_past_response_window(limit)
+
+        exhausted = 0
+        errors = 0
+
+        for enrollment_data in enrollments:
+            try:
+                # Parse steps to get total count
+                steps = enrollment_data["steps"]
+                if isinstance(steps, str):
+                    steps = json.loads(steps)
+                total_steps = len(steps)
+                current_step = enrollment_data["current_step"]
+
+                # Only exhaust if past the last step
+                # (On last step but not sent yet = waiting for draft, not exhausted)
+                if current_step > total_steps:
+                    enrollment_id = str(enrollment_data["enrollment_id"])
+                    sequence_id = str(enrollment_data["sequence_id"])
+
+                    await sequences_dao.complete_enrollment(
+                        enrollment_id=enrollment_id,
+                        completed_at=datetime.utcnow(),
+                        status="exhausted",
+                    )
+                    await sequences_dao.increment_completed_count(sequence_id, 1)
+
+                    app_logger.info(
+                        f"Auto-exhausted enrollment {enrollment_id} "
+                        f"(step {current_step}/{total_steps}, no response)"
+                    )
+                    exhausted += 1
+
+            except Exception as e:
+                app_logger.error(
+                    f"Error exhausting enrollment {enrollment_data.get('enrollment_id')}: {e}"
+                )
+                errors += 1
+
+        app_logger.info(
+            f"Auto-exhaust complete: {exhausted} exhausted, {errors} errors"
+        )
+
+        return {
+            "exhausted": exhausted,
+            "errors": errors,
+        }
 
     async def _scan_all_user_inboxes(self) -> Dict[str, Any]:
         """

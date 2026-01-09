@@ -173,7 +173,7 @@ class TestScanUserInbox:
             mock_sequences_dao.get_active_enrollments_for_user = AsyncMock(
                 return_value=mock_active_enrollments
             )
-            mock_sequence_manager.mark_enrollment_responded = AsyncMock(return_value=True)
+            mock_sequence_manager.advance_enrollment = AsyncMock(return_value={"status": "engaged"})
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
                 return_value=mock_sent_messages
             )
@@ -196,9 +196,11 @@ class TestScanUserInbox:
             # Verify response was detected
             assert result["responses_detected"] == 1
 
-            # Verify enrollment was marked as responded with contact info
-            mock_sequence_manager.mark_enrollment_responded.assert_called_once_with(
-                "enrollment-1",
+            # Verify enrollment was advanced with RESPONSE_RECEIVED reason
+            from melting.core.outreach.sequence_manager import AdvanceReason
+            mock_sequence_manager.advance_enrollment.assert_called_once_with(
+                enrollment_id="enrollment-1",
+                reason=AdvanceReason.RESPONSE_RECEIVED,
                 contact_info={
                     "first_name": "John",
                     "last_name": "Doe",
@@ -369,7 +371,7 @@ class TestScanUserInbox:
             mock_sequences_dao.get_active_enrollments_for_user = AsyncMock(
                 return_value=mock_active_enrollments
             )
-            mock_sequence_manager.mark_enrollment_responded = AsyncMock(return_value=True)
+            mock_sequence_manager.advance_enrollment = AsyncMock(return_value={"status": "engaged"})
             mock_messages_dao.get_sent_messages_with_thread_ids = AsyncMock(
                 return_value=mock_sent_messages
             )
@@ -397,4 +399,4 @@ class TestScanUserInbox:
 
             # Should detect 2 responses
             assert result["responses_detected"] == 2
-            assert mock_sequence_manager.mark_enrollment_responded.call_count == 2
+            assert mock_sequence_manager.advance_enrollment.call_count == 2

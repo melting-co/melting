@@ -1,9 +1,12 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useConversation } from '@/hooks/useConversation';
+import { useConversation, type EnrollmentContext } from '@/hooks/useConversation';
+import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
+import { API_ENDPOINTS } from '@/lib/constants';
 import { ConversationThread } from './ConversationThread';
+import { EnrollmentAdvanceModal } from './EnrollmentAdvanceModal';
 import type {
   EnrollmentContact,
   ContactRelationship,
@@ -48,8 +51,12 @@ export function ConversationModal({
   onUpdateRelationship,
 }: ConversationModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const authenticatedFetch = useAuthenticatedFetch();
   const { messages, isLoading, isSending, error, sendReply } =
     useConversation(open ? contactId : null);
+
+  // State for enrollment advance modal
+  const [enrollmentAdvanceContext, setEnrollmentAdvanceContext] = useState<EnrollmentContext | null>(null);
 
   // Handle escape key
   useEffect(() => {
@@ -70,10 +77,40 @@ export function ConversationModal({
 
   const handleSendReply = useCallback(
     async (subject: string, body: string, receivedMessageId?: string) => {
-      return sendReply(subject, body, companyId, receivedMessageId);
+      const result = await sendReply(subject, body, companyId, receivedMessageId);
+
+      // If we got enrollment context, show the advance modal
+      if (result.success && result.enrollmentContext) {
+        setEnrollmentAdvanceContext(result.enrollmentContext);
+      }
+
+      return result.success;
     },
     [sendReply, companyId]
   );
+
+  // Handle advancing enrollment from active status
+  const handleAdvanceEnrollment = useCallback(async () => {
+    if (!enrollmentAdvanceContext || !companyId) return;
+
+    const response = await authenticatedFetch(
+      API_ENDPOINTS.SEQUENCE.ADVANCE_FROM_ACTIVE(
+        companyId,
+        enrollmentAdvanceContext.enrollment_id
+      ),
+      { method: 'POST' }
+    );
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.message || 'Failed to advance enrollment');
+    }
+  }, [authenticatedFetch, companyId, enrollmentAdvanceContext]);
+
+  // Handle closing the enrollment modal without advancing
+  const handleKeepAwaiting = useCallback(() => {
+    // Just close the modal - no action needed
+  }, []);
 
   if (!open || !contactId) return null;
 
@@ -147,7 +184,23 @@ export function ConversationModal({
     </div>
   );
 
-  return createPortal(modalContent, document.body);
+  return (
+    <>
+      {createPortal(modalContent, document.body)}
+
+      {/* Enrollment advance modal - shown when sending to ACTIVE contact */}
+      {enrollmentAdvanceContext && companyId && (
+        <EnrollmentAdvanceModal
+          open={!!enrollmentAdvanceContext}
+          enrollmentContext={enrollmentAdvanceContext}
+          companyId={companyId}
+          onAdvance={handleAdvanceEnrollment}
+          onKeepAwaiting={handleKeepAwaiting}
+          onClose={() => setEnrollmentAdvanceContext(null)}
+        />
+      )}
+    </>
+  );
 }
 
 // ============================================================================
@@ -170,7 +223,6 @@ interface ContactSidePanelProps {
   ) => Promise<void>;
 }
 
-import { useState } from 'react';
 import {
   User,
   Mail,
@@ -333,22 +385,28 @@ function ContactSidePanel({
               <span
                 className={cn(
                   'text-xs px-2 py-0.5 rounded-full',
-                  enrollment.status === 'responded' &&
-                    'bg-green-100 text-green-700',
-                  enrollment.status === 'active' && 'bg-blue-100 text-blue-700',
+                  enrollment.status === 'active' && 'bg-amber-100 text-amber-700',
                   enrollment.status === 'draft_pending' &&
                     'bg-amber-100 text-amber-700',
+                  enrollment.status === 'awaiting_response' &&
+                    'bg-blue-100 text-blue-700',
                   enrollment.status === 'paused' && 'bg-gray-100 text-gray-700',
-                  enrollment.status === 'completed' &&
-                    'bg-gray-100 text-gray-700'
+                  enrollment.status === 'engaged' && 'bg-green-100 text-green-700',
+                  enrollment.status === 'exhausted' && 'bg-gray-100 text-gray-700'
                 )}
               >
-                {enrollment.status === 'draft_pending'
-                  ? 'Draft Ready'
-                  : enrollment.status === 'responded'
-                    ? 'Responded'
-                    : enrollment.status.charAt(0).toUpperCase() +
-                      enrollment.status.slice(1)}
+                {enrollment.status === 'active'
+                  ? 'Ready for Draft'
+                  : enrollment.status === 'draft_pending'
+                    ? 'Draft Ready'
+                    : enrollment.status === 'awaiting_response'
+                      ? 'Awaiting Response'
+                      : enrollment.status === 'engaged'
+                        ? 'Replied'
+                        : enrollment.status === 'exhausted'
+                          ? 'Exhausted'
+                          : enrollment.status.charAt(0).toUpperCase() +
+                            enrollment.status.slice(1)}
               </span>
             </div>
 

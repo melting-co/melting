@@ -15,8 +15,6 @@ interface UseSequenceReturn {
   isLoading: boolean;
   error: string | null;
   // Sequence actions
-  createSequence: (templateType: string, personalizationLevel: string, name?: string) => Promise<void>;
-  activateSequence: () => Promise<void>;
   pauseSequence: () => Promise<void>;
   deleteSequence: () => Promise<void>;
   // Enrollment actions
@@ -77,42 +75,6 @@ export function useSequence(companyId: string): UseSequenceReturn {
   useEffect(() => {
     fetchSequence();
   }, [fetchSequence]);
-
-  const createSequence = useCallback(
-    async (templateType: string, personalizationLevel: string, name?: string) => {
-      const response = await authenticatedFetch(API_ENDPOINTS.SEQUENCE.CREATE(companyId), {
-        method: 'POST',
-        body: JSON.stringify({
-          template_type: templateType,
-          personalization_level: personalizationLevel,
-          name,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to create sequence');
-      }
-
-      const data = await response.json();
-      setSequence(data.sequence);
-    },
-    [authenticatedFetch, companyId]
-  );
-
-  const activateSequence = useCallback(async () => {
-    const response = await authenticatedFetch(API_ENDPOINTS.SEQUENCE.ACTIVATE(companyId), {
-      method: 'POST',
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.message || 'Failed to activate sequence');
-    }
-
-    // Refetch to get updated enrollments with generated drafts
-    await fetchSequence();
-  }, [authenticatedFetch, companyId, fetchSequence]);
 
   const pauseSequence = useCallback(async () => {
     const response = await authenticatedFetch(API_ENDPOINTS.SEQUENCE.PAUSE(companyId), {
@@ -328,8 +290,6 @@ export function useSequence(companyId: string): UseSequenceReturn {
     stats,
     isLoading,
     error,
-    createSequence,
-    activateSequence,
     pauseSequence,
     deleteSequence,
     enrollContacts,

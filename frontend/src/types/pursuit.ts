@@ -4,13 +4,14 @@
 
 export type SequenceStatus = 'draft' | 'active' | 'paused' | 'completed';
 export type EnrollmentStatus =
-  | 'active'
-  | 'draft_pending'
-  | 'paused'
-  | 'completed'
-  | 'responded'
-  | 'bounced'
-  | 'error';
+  | 'active'  // Ready for draft generation
+  | 'draft_pending'  // Draft ready for review
+  | 'awaiting_response'  // Sent, waiting for reply
+  | 'paused'  // User paused
+  | 'engaged'  // Contact replied
+  | 'exhausted'  // No response, sequence completed
+  | 'bounced'  // Email bounced
+  | 'error';  // Generation error
 export type JobStatus =
   | 'interested'
   | 'applied'
@@ -129,6 +130,8 @@ export interface SequenceEnrollment {
     updated_at: string;
   };
   next_step_at?: string;
+  last_sent_at?: string;  // When last message was sent (for "Sent X days ago" display)
+  completed_at?: string;  // When enrollment was completed/exited
   contact: EnrollmentContact;
   relationship?: ContactRelationship;
   step_info?: {
@@ -181,6 +184,8 @@ export interface EngagedContact {
   how_we_met: string | null;
   company_id?: string;
   company_name?: string;
+  /** Direction of the most recent message: 'sent' means user sent last (awaiting response), 'received' means contact replied last */
+  last_message_direction?: 'sent' | 'received' | null;
 }
 
 // =============================================================================
@@ -194,8 +199,8 @@ export interface SequenceWithEnrollments {
     total_enrolled: number;
     active: number;
     draft_pending: number;
-    completed: number;
-    responded: number;
+    exited: number;  // Renamed from 'completed'
+    engaged: number;  // Contacts who replied (is_engaged = true)
   };
 }
 

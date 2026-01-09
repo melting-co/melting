@@ -85,7 +85,7 @@ class SequencesDAO(BaseDAO):
     async def update_sequence_status(
         self, sequence_id: str, status: str
     ) -> CompanySequence:
-        """Set status to draft/active/paused/completed."""
+        """Set status to draft/active/paused/exited."""
 
         async def query(conn):
             row = await conn.fetchrow(
@@ -347,7 +347,7 @@ class SequencesDAO(BaseDAO):
     async def update_enrollment_status(
         self, enrollment_id: str, status: str
     ) -> SequenceEnrollment:
-        """Set status (active/draft_pending/paused/completed/responded/bounced/error)."""
+        """Set status (active/draft_pending/paused/exited/bounced/error)."""
 
         async def query(conn):
             row = await conn.fetchrow(
@@ -416,7 +416,7 @@ class SequencesDAO(BaseDAO):
         last_sent_at: datetime,
         original_subject: Optional[str] = None,
     ) -> SequenceEnrollment:
-        """Advance enrollment to next step after sending."""
+        """Advance enrollment to next step after sending. Sets status to AWAITING_RESPONSE."""
 
         async def query(conn):
             row = await conn.fetchrow(
@@ -426,7 +426,7 @@ class SequencesDAO(BaseDAO):
                     next_step_at = $2,
                     last_sent_at = $3,
                     original_subject = COALESCE($4, original_subject),
-                    status = 'active'
+                    status = 'awaiting_response'
                 WHERE id = $5
                 RETURNING *
                 """,
@@ -441,20 +441,31 @@ class SequencesDAO(BaseDAO):
         return await self._execute_query(query, "Failed to advance enrollment step")
 
     async def complete_enrollment(
-        self, enrollment_id: str, completed_at: datetime
+        self,
+        enrollment_id: str,
+        completed_at: datetime,
+        status: str = "exhausted",
     ) -> SequenceEnrollment:
-        """Mark enrollment as completed."""
+        """
+        Mark enrollment as completed (ENGAGED or EXHAUSTED).
+
+        Args:
+            enrollment_id: Enrollment UUID
+            completed_at: Completion timestamp
+            status: 'engaged' (contact replied) or 'exhausted' (no response)
+        """
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE sequence_enrollments
-                SET status = 'completed',
-                    completed_at = $1,
+                SET status = $1,
+                    completed_at = $2,
                     next_step_at = NULL
-                WHERE id = $2
+                WHERE id = $3
                 RETURNING *
                 """,
+                status,
                 completed_at,
                 enrollment_id,
             )
@@ -630,6 +641,103 @@ class SequencesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get users with pending drafts")
 
+    async def get_awaiting_response_enrollments(
+        self, sequence_id: str
+    ) -> List[SequenceEnrollment]:
+        """Get enrollments with AWAITING_RESPONSE status (sent message, waiting for reply)."""
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT * FROM sequence_enrollments
+                WHERE sequence_id = $1
+                  AND status = 'awaiting_response'
+                ORDER BY last_sent_at DESC
+                """,
+                sequence_id,
+            )
+            return [self._row_to_enrollment(row) for row in rows]
+
+        return await self._execute_query(
+            query, "Failed to get awaiting response enrollments"
+        )
+
+    async def get_exhausted_enrollments(
+        self, sequence_id: str, user_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get exhausted enrollments (completed without response).
+
+        Returns enrollment data with contact info for contacts with EXHAUSTED status.
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    e.*,
+                    c.first_name,
+                    c.last_name,
+                    c.email as contact_email,
+                    c.title
+                FROM sequence_enrollments e
+                JOIN contacts c ON e.contact_id = c.id
+                WHERE e.sequence_id = $1
+                  AND e.status = 'exhausted'
+                ORDER BY e.completed_at DESC
+                """,
+                sequence_id,
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(
+            query, "Failed to get exhausted enrollments"
+        )
+
+    async def get_enrollments_past_response_window(
+        self, limit: int = 100
+    ) -> List[Dict[str, Any]]:
+        """
+        Get AWAITING_RESPONSE enrollments past their final response window.
+
+        Finds enrollments where:
+        - status = 'awaiting_response'
+        - next_step_at has passed (response window expired)
+        - is_engaged = FALSE (safety check - no response detected)
+
+        Used by scheduler to auto-mark as EXHAUSTED.
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    e.id as enrollment_id,
+                    e.sequence_id,
+                    e.contact_id,
+                    e.current_step,
+                    s.user_id,
+                    s.company_id,
+                    s.steps,
+                    COALESCE(cr.is_engaged, FALSE) as is_engaged
+                FROM sequence_enrollments e
+                JOIN company_sequences s ON e.sequence_id = s.id
+                LEFT JOIN contact_relationships cr ON cr.contact_id = e.contact_id AND cr.user_id = s.user_id
+                WHERE e.status = 'awaiting_response'
+                  AND e.next_step_at IS NOT NULL
+                  AND e.next_step_at <= NOW()
+                  AND COALESCE(cr.is_engaged, FALSE) = FALSE
+                ORDER BY e.next_step_at ASC
+                LIMIT $1
+                """,
+                limit,
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(
+            query, "Failed to get enrollments past response window"
+        )
+
     # =========================================================================
     # Helpers
     # =========================================================================
@@ -654,6 +762,7 @@ class SequencesDAO(BaseDAO):
             completed_count=row["completed_count"],
             responded_count=row["responded_count"],
             pending_draft_count=row["pending_draft_count"],
+            final_response_window_days=row["final_response_window_days"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )

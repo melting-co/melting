@@ -5,7 +5,6 @@ import { HuntJobCard } from './HuntJobCard';
 import { HuntContactCard } from './HuntContactCard';
 import { HuntProgress } from './HuntProgress';
 import { HuntDetailModal } from './HuntDetailModal';
-import { SequenceSetupWizard, type SequenceConfig } from '@/components/pursuit/SequenceSetupWizard';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useJobPipeline } from '@/hooks/useJobPipeline';
 import { useSequence } from '@/hooks/useSequence';
@@ -47,8 +46,6 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState, o
   const [enrollingContacts, setEnrollingContacts] = useState<Set<string>>(new Set());
   const [isAddingAllJobs, setIsAddingAllJobs] = useState(false);
   const [isEnrollingAllContacts, setIsEnrollingAllContacts] = useState(false);
-  const [showSequenceWizard, setShowSequenceWizard] = useState(false);
-  const [pendingEnrollContactIds, setPendingEnrollContactIds] = useState<string[]>([]);
 
   const authenticatedFetch = useAuthenticatedFetch();
   const { toast } = useToast();
@@ -65,7 +62,6 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState, o
   const {
     sequence,
     enrollments,
-    createSequence,
     enrollContacts: enrollContactsInSequence,
     refetch: refetchSequence,
   } = useSequence(companyId);
@@ -335,15 +331,8 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState, o
     }
   }, [jobMatches, isJobInPipeline, addJobsToPipeline, refetchPipeline, toast]);
 
-  // Handler: Enroll single contact (or trigger wizard if no sequence)
+  // Handler: Enroll single contact (auto-creates sequence if needed)
   const handleEnrollContact = useCallback(async (contactId: string) => {
-    if (!sequence) {
-      // No sequence exists - trigger wizard and remember the contact to enroll
-      setPendingEnrollContactIds([contactId]);
-      setShowSequenceWizard(true);
-      return;
-    }
-
     setEnrollingContacts(prev => new Set(prev).add(contactId));
     try {
       await enrollContactsInSequence([contactId]);
@@ -359,21 +348,14 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState, o
         return updated;
       });
     }
-  }, [sequence, enrollContactsInSequence, refetchSequence, toast]);
+  }, [enrollContactsInSequence, refetchSequence, toast]);
 
-  // Handler: Enroll all contacts (or trigger wizard if no sequence)
+  // Handler: Enroll all contacts (auto-creates sequence if needed)
   const handleEnrollAllContacts = useCallback(async () => {
     const contactsNotEnrolled = contactMatches.filter(m => !getContactEnrollment(m.contact_id));
     if (contactsNotEnrolled.length === 0) return;
 
     const contactIds = contactsNotEnrolled.map(m => m.contact_id);
-
-    if (!sequence) {
-      // No sequence exists - trigger wizard and remember contacts to enroll
-      setPendingEnrollContactIds(contactIds);
-      setShowSequenceWizard(true);
-      return;
-    }
 
     setIsEnrollingAllContacts(true);
     try {
@@ -389,32 +371,7 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState, o
     } finally {
       setIsEnrollingAllContacts(false);
     }
-  }, [contactMatches, getContactEnrollment, sequence, enrollContactsInSequence, refetchSequence, toast]);
-
-  // Handler: Create sequence via wizard, then enroll pending contacts
-  const handleCreateSequence = useCallback(async (config: SequenceConfig) => {
-    await createSequence(config.templateType, config.personalizationLevel, config.name);
-    await refetchSequence();
-
-    // Now enroll the pending contacts
-    if (pendingEnrollContactIds.length > 0) {
-      try {
-        await enrollContactsInSequence(pendingEnrollContactIds);
-        await refetchSequence();
-        toast({
-          title: `Sequence created and ${pendingEnrollContactIds.length} contact${pendingEnrollContactIds.length === 1 ? '' : 's'} enrolled`,
-          variant: 'success',
-        });
-      } catch (err) {
-        console.warn('Failed to enroll contacts after sequence creation:', err);
-        toast({ title: 'Sequence created, but failed to enroll contacts', variant: 'error' });
-      }
-    } else {
-      toast({ title: 'Sequence created', variant: 'success' });
-    }
-
-    setPendingEnrollContactIds([]);
-  }, [createSequence, refetchSequence, pendingEnrollContactIds, enrollContactsInSequence, toast]);
+  }, [contactMatches, getContactEnrollment, enrollContactsInSequence, refetchSequence, toast]);
 
   // Computed: Count jobs not in pipeline
   const jobsNotInPipelineCount = jobMatches.filter(m => !isJobInPipeline(m.job_id)).length;
@@ -666,16 +623,6 @@ export function HuntResultsTab({ companyId, companyName, onRefetch, huntState, o
           onClose={closeModal}
         />
       )}
-
-      {/* Sequence Setup Wizard */}
-      <SequenceSetupWizard
-        open={showSequenceWizard}
-        onClose={() => {
-          setShowSequenceWizard(false);
-          setPendingEnrollContactIds([]);
-        }}
-        onComplete={handleCreateSequence}
-      />
     </div>
   );
 }

@@ -61,13 +61,14 @@ class SequenceStatus(str, Enum):
 
 
 class EnrollmentStatus(str, Enum):
-    ACTIVE = "active"
-    DRAFT_PENDING = "draft_pending"
-    PAUSED = "paused"
-    COMPLETED = "completed"
-    RESPONDED = "responded"
-    BOUNCED = "bounced"
-    ERROR = "error"
+    ACTIVE = "active"  # Ready for draft generation
+    DRAFT_PENDING = "draft_pending"  # Draft ready for review
+    AWAITING_RESPONSE = "awaiting_response"  # Sent, waiting for reply
+    PAUSED = "paused"  # User paused
+    ENGAGED = "engaged"  # Contact replied
+    EXHAUSTED = "exhausted"  # No response, sequence completed
+    BOUNCED = "bounced"  # Email bounced
+    ERROR = "error"  # Generation error
 
 
 class User(BaseModel):
@@ -553,6 +554,7 @@ class CompanySequence(BaseModel):
     completed_count: int = 0
     responded_count: int = 0
     pending_draft_count: int = 0
+    final_response_window_days: int = 7  # Days to wait after last step before marking exhausted
     created_at: datetime
     updated_at: datetime
 

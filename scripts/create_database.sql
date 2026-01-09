@@ -2,10 +2,12 @@
 -- Creates all tables for the job search automation platform
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v0.48.0
--- Last Updated: 2026-01-08
+-- Schema Version: v0.50.0
+-- Last Updated: 2025-01-08
 --
 -- Version History:
+-- v0.50.0 - Explicit enrollment statuses: awaiting_response, engaged, exhausted (removes implicit status determination)
+-- v0.49.0 - Sequence contact flow refactor: rename completed->exited, add final_response_window_days
 -- v0.48.0 - Add engaged tracking to contact_relationships for response handling
 -- v0.47.0 - Consolidate drafts: replace draft_subject/body/generated_at with draft_message_id FK in sequence_enrollments
 -- v0.46.0 - Add attachments JSONB column to email_messages for resume and link attachments
@@ -948,6 +950,9 @@ CREATE TABLE company_sequences (
     responded_count INT DEFAULT 0,
     pending_draft_count INT DEFAULT 0,
 
+    -- Final response window: days to wait after last step before marking as exhausted
+    final_response_window_days INT DEFAULT 7,
+
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),
@@ -976,7 +981,15 @@ CREATE TABLE sequence_enrollments (
     -- Progress tracking
     current_step INT DEFAULT 1,
     status VARCHAR(20) DEFAULT 'active',
-    -- 'active', 'draft_pending', 'paused', 'completed', 'responded', 'bounced', 'error'
+    -- Status values:
+    --   'active' - Ready for draft generation
+    --   'draft_pending' - Draft ready for review
+    --   'awaiting_response' - Sent, waiting for reply
+    --   'paused' - User paused
+    --   'engaged' - Contact replied
+    --   'exhausted' - No response, sequence completed
+    --   'bounced' - Email bounced
+    --   'error' - Generation error
 
     -- Draft reference (points to email_messages table, all draft content lives there)
     draft_message_id UUID REFERENCES email_messages(id) ON DELETE SET NULL,

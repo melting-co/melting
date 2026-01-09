@@ -124,6 +124,8 @@ export const API_ENDPOINTS = {
       `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/skip`,
     REGENERATE_DRAFT: (companyId: string, enrollmentId: string) =>
       `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/regenerate`,
+    ADVANCE_FROM_ACTIVE: (companyId: string, enrollmentId: string) =>
+      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/advance-from-active`,
     // Templates
     TEMPLATES: '/api/outreach/sequence-templates',
     // Notifications

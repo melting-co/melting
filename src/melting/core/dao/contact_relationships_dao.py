@@ -128,7 +128,8 @@ class ContactRelationshipsDAO(BaseDAO):
         """Get all engaged contacts for a company with contact details.
 
         Returns contacts who have responded to outreach sequences.
-        Includes relationship data (notes, tags, etc.) and enrichment status.
+        Includes relationship data (notes, tags, etc.), enrichment status,
+        and last_message_direction to determine if user is awaiting response.
         """
 
         async def query(conn):
@@ -141,7 +142,15 @@ class ContactRelationshipsDAO(BaseDAO):
                     c.email,
                     c.title,
                     c.linkedin_url,
-                    c.enriched_at
+                    c.enriched_at,
+                    (
+                        SELECT em.direction
+                        FROM email_messages em
+                        WHERE em.user_id = cr.user_id
+                          AND em.contact_id = cr.contact_id
+                        ORDER BY COALESCE(em.sent_at, em.received_at, em.created_at) DESC
+                        LIMIT 1
+                    ) as last_message_direction
                 FROM contact_relationships cr
                 JOIN contacts c ON cr.contact_id = c.id
                 WHERE cr.user_id = $1

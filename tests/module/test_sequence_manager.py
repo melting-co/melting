@@ -15,6 +15,7 @@ from melting.core.dao.models import (
 )
 from melting.core.exceptions import ValidationException
 from melting.core.outreach.sequence_manager import (
+    AdvanceReason,
     CreateSequenceRequest,
     SequenceManager,
     UpdateSequenceRequest,
@@ -266,13 +267,15 @@ class TestSequenceManagerEnroll:
         """Test enrolling contacts in a sequence."""
         manager = SequenceManager()
 
-        mock_sequence = create_mock_sequence()
+        # Use ACTIVE status to skip auto-activation path
+        mock_sequence = create_mock_sequence(status=SequenceStatus.ACTIVE)
         mock_contact = {
             "id": "contact-123",
             "company_id": "company-123",
             "first_name": "John",
             "last_name": "Doe",
             "email": "john@example.com",
+            "enriched_at": datetime.utcnow(),  # Already enriched to skip enrichment
         }
 
         with patch(
@@ -305,7 +308,8 @@ class TestSequenceManagerEnroll:
         """Test enrolling already enrolled contact."""
         manager = SequenceManager()
 
-        mock_sequence = create_mock_sequence()
+        # Use ACTIVE status to skip auto-activation path
+        mock_sequence = create_mock_sequence(status=SequenceStatus.ACTIVE)
 
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
@@ -331,7 +335,8 @@ class TestSequenceManagerEnroll:
         """Test enrolling non-existent contact."""
         manager = SequenceManager()
 
-        mock_sequence = create_mock_sequence()
+        # Use ACTIVE status to skip auto-activation path
+        mock_sequence = create_mock_sequence(status=SequenceStatus.ACTIVE)
 
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
@@ -359,7 +364,8 @@ class TestSequenceManagerEnroll:
         """Test enrolling contact from different company."""
         manager = SequenceManager()
 
-        mock_sequence = create_mock_sequence()
+        # Use ACTIVE status to skip auto-activation path
+        mock_sequence = create_mock_sequence(status=SequenceStatus.ACTIVE)
         mock_contact = {
             "id": "contact-123",
             "company_id": "other-company",  # Different company
@@ -449,19 +455,24 @@ class TestSequenceManagerPauseResume:
 
         mock_sequence = create_mock_sequence()
         mock_enrollment = create_mock_enrollment(status=EnrollmentStatus.PAUSED)
+        mock_resumed_enrollment = create_mock_enrollment(
+            status=EnrollmentStatus.DRAFT_PENDING
+        )
 
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao:
+        ) as mock_sequences_dao, patch(
+            "melting.core.outreach.sequence_executor.sequence_executor"
+        ) as mock_executor:
             mock_sequences_dao.get_sequence_for_company = AsyncMock(
                 return_value=mock_sequence
             )
+            # First call returns paused enrollment, second call returns resumed
             mock_sequences_dao.get_enrollment_by_id = AsyncMock(
-                return_value=mock_enrollment
+                side_effect=[mock_enrollment, mock_resumed_enrollment]
             )
-            mock_sequences_dao.advance_enrollment_step = AsyncMock(
-                return_value=create_mock_enrollment(status=EnrollmentStatus.ACTIVE)
-            )
+            mock_sequences_dao.update_enrollment_status = AsyncMock()
+            mock_executor.generate_draft_for_enrollment = AsyncMock()
 
             result = await manager.resume_enrollment(
                 user_id="user-123",
@@ -469,7 +480,10 @@ class TestSequenceManagerPauseResume:
                 enrollment_id="enroll-123",
             )
 
-            assert result.status == EnrollmentStatus.ACTIVE
+            # Resume sets status to ACTIVE, then generate_draft sets to DRAFT_PENDING
+            assert result.status == EnrollmentStatus.DRAFT_PENDING
+            mock_sequences_dao.update_enrollment_status.assert_called_once()
+            mock_executor.generate_draft_for_enrollment.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_resume_enrollment_not_paused(self):
@@ -495,23 +509,6 @@ class TestSequenceManagerPauseResume:
                     company_id="company-123",
                     enrollment_id="enroll-123",
                 )
-
-
-class TestSequenceManagerTemplates:
-    """Tests for template functionality."""
-
-    def test_get_available_templates(self):
-        """Test getting available templates."""
-        manager = SequenceManager()
-
-        templates = manager.get_available_templates()
-
-        assert len(templates) == 4
-        types = [t["type"] for t in templates]
-        assert SequenceTemplateType.STANDARD_OUTREACH in types
-        assert SequenceTemplateType.WARM_INTRODUCTION in types
-        assert SequenceTemplateType.POST_APPLICATION in types
-        assert SequenceTemplateType.RECONNECTION in types
 
 
 class TestSequenceManagerValidation:
@@ -573,12 +570,12 @@ class TestSequenceManagerValidation:
             manager._validate_steps(steps)
 
 
-class TestSequenceManagerSkipStep:
-    """Tests for skipping steps."""
+class TestSequenceManagerAdvanceEnrollment:
+    """Tests for the unified advance_enrollment method."""
 
     @pytest.mark.asyncio
-    async def test_skip_step_success(self):
-        """Test successfully skipping a step."""
+    async def test_advance_skip_success(self):
+        """Test skipping a step via advance_enrollment."""
         manager = SequenceManager()
 
         mock_sequence = create_mock_sequence(status=SequenceStatus.ACTIVE)
@@ -590,81 +587,142 @@ class TestSequenceManagerSkipStep:
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
         ) as mock_sequences_dao:
-            mock_sequences_dao.get_sequence_for_company = AsyncMock(
-                return_value=mock_sequence
-            )
             mock_sequences_dao.get_enrollment_by_id = AsyncMock(
                 return_value=mock_enrollment
             )
-            mock_sequences_dao.increment_pending_draft_count = AsyncMock()
-            mock_sequences_dao.advance_enrollment_step = AsyncMock(
-                return_value=mock_enrollment
+            mock_sequences_dao.get_sequence_by_id = AsyncMock(
+                return_value=mock_sequence
             )
+            mock_sequences_dao.increment_pending_draft_count = AsyncMock()
+            mock_sequences_dao.advance_enrollment_step = AsyncMock()
             mock_sequences_dao.clear_enrollment_draft = AsyncMock()
 
-            result = await manager.skip_step(
-                user_id="user-123",
-                company_id="company-123",
+            result = await manager.advance_enrollment(
                 enrollment_id="enroll-123",
+                reason=AdvanceReason.SKIP,
             )
 
-            assert result["status"] == "skipped"
-            assert result["next_step"] == 2
-            assert result["completed"] is False
-            mock_sequences_dao.increment_pending_draft_count.assert_called_once_with(
-                mock_sequence.id, -1
-            )
+            assert result["status"] == "advanced"
+            assert result["current_step"] == 2
+            # SKIP should NOT update last_sent_at
+            call_args = mock_sequences_dao.advance_enrollment_step.call_args
+            assert call_args.kwargs.get("last_sent_at") is None
 
     @pytest.mark.asyncio
-    async def test_skip_step_completes_sequence(self):
-        """Test skipping last step completes the sequence."""
+    async def test_advance_draft_sent_success(self):
+        """Test advancing after draft sent via advance_enrollment."""
         manager = SequenceManager()
 
         mock_sequence = create_mock_sequence(status=SequenceStatus.ACTIVE)
         mock_enrollment = create_mock_enrollment(
             status=EnrollmentStatus.DRAFT_PENDING,
-            current_step=2,  # Last step
+            current_step=1,
         )
 
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
         ) as mock_sequences_dao:
-            mock_sequences_dao.get_sequence_for_company = AsyncMock(
-                return_value=mock_sequence
-            )
             mock_sequences_dao.get_enrollment_by_id = AsyncMock(
                 return_value=mock_enrollment
             )
+            mock_sequences_dao.get_sequence_by_id = AsyncMock(
+                return_value=mock_sequence
+            )
             mock_sequences_dao.increment_pending_draft_count = AsyncMock()
-            mock_sequences_dao.complete_enrollment = AsyncMock()
-            mock_sequences_dao.increment_completed_count = AsyncMock()
+            mock_sequences_dao.advance_enrollment_step = AsyncMock()
             mock_sequences_dao.clear_enrollment_draft = AsyncMock()
 
-            result = await manager.skip_step(
-                user_id="user-123",
-                company_id="company-123",
+            result = await manager.advance_enrollment(
                 enrollment_id="enroll-123",
+                reason=AdvanceReason.DRAFT_SENT,
+                sent_subject="Test Subject",
             )
 
-            assert result["status"] == "skipped"
-            assert result["completed"] is True
-            mock_sequences_dao.complete_enrollment.assert_called_once()
+            assert result["status"] == "advanced"
+            assert result["current_step"] == 2
+            # DRAFT_SENT should update last_sent_at
+            call_args = mock_sequences_dao.advance_enrollment_step.call_args
+            assert call_args.kwargs.get("last_sent_at") is not None
 
     @pytest.mark.asyncio
-    async def test_skip_step_sequence_not_found(self):
-        """Test skipping fails when sequence not found."""
+    async def test_advance_manual_send_success(self):
+        """Test advancing via manual send (ACTIVE -> next step)."""
+        manager = SequenceManager()
+
+        mock_sequence = create_mock_sequence(status=SequenceStatus.ACTIVE)
+        mock_enrollment = create_mock_enrollment(
+            status=EnrollmentStatus.ACTIVE,
+            current_step=1,
+        )
+
+        with patch(
+            "melting.core.outreach.sequence_manager.sequences_dao"
+        ) as mock_sequences_dao:
+            mock_sequences_dao.get_enrollment_by_id = AsyncMock(
+                return_value=mock_enrollment
+            )
+            mock_sequences_dao.get_sequence_by_id = AsyncMock(
+                return_value=mock_sequence
+            )
+            mock_sequences_dao.advance_enrollment_step = AsyncMock()
+            mock_sequences_dao.clear_enrollment_draft = AsyncMock()
+
+            result = await manager.advance_enrollment(
+                enrollment_id="enroll-123",
+                reason=AdvanceReason.MANUAL_SEND,
+            )
+
+            assert result["status"] == "advanced"
+            assert result["current_step"] == 2
+            mock_sequences_dao.advance_enrollment_step.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_advance_past_last_step_enters_response_window(self):
+        """Test advancing past last step enters response window."""
+        manager = SequenceManager()
+
+        mock_sequence = create_mock_sequence(status=SequenceStatus.ACTIVE)
+        mock_enrollment = create_mock_enrollment(
+            status=EnrollmentStatus.DRAFT_PENDING,
+            current_step=2,  # Last step (sequence has 2 steps)
+        )
+
+        with patch(
+            "melting.core.outreach.sequence_manager.sequences_dao"
+        ) as mock_sequences_dao:
+            mock_sequences_dao.get_enrollment_by_id = AsyncMock(
+                return_value=mock_enrollment
+            )
+            mock_sequences_dao.get_sequence_by_id = AsyncMock(
+                return_value=mock_sequence
+            )
+            mock_sequences_dao.increment_pending_draft_count = AsyncMock()
+            mock_sequences_dao.advance_enrollment_step = AsyncMock()
+            mock_sequences_dao.clear_enrollment_draft = AsyncMock()
+
+            result = await manager.advance_enrollment(
+                enrollment_id="enroll-123",
+                reason=AdvanceReason.DRAFT_SENT,
+            )
+
+            assert result["status"] == "advanced"
+            assert result["current_step"] == 3  # Past last step
+            assert result["is_past_last_step"] is True
+
+    @pytest.mark.asyncio
+    async def test_advance_enrollment_not_found(self):
+        """Test advancing fails when enrollment not found."""
         manager = SequenceManager()
 
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
         ) as mock_sequences_dao:
-            mock_sequences_dao.get_sequence_for_company = AsyncMock(return_value=None)
+            mock_sequences_dao.get_enrollment_by_id = AsyncMock(return_value=None)
 
-            with pytest.raises(ValidationException, match="Sequence not found"):
-                await manager.skip_step(
-                    user_id="user-123",
-                    company_id="company-123",
+            with pytest.raises(ValidationException, match="Enrollment not found"):
+                await manager.advance_enrollment(
                     enrollment_id="enroll-123",
+                    reason=AdvanceReason.SKIP,
                 )
 
 
@@ -774,12 +832,12 @@ class TestSequenceManagerUnenroll:
                 )
 
 
-class TestSequenceManagerMarkResponded:
-    """Tests for marking enrollments as engaged (responded)."""
+class TestSequenceManagerResponseReceived:
+    """Tests for advancing enrollments due to response (RESPONSE_RECEIVED)."""
 
     @pytest.mark.asyncio
-    async def test_mark_responded_success(self):
-        """Test marking enrollment as engaged (completed) when contact responds."""
+    async def test_response_received_exits_enrollment(self):
+        """Test response received exits enrollment and marks as engaged."""
         manager = SequenceManager()
 
         mock_enrollment = create_mock_enrollment(status=EnrollmentStatus.ACTIVE)
@@ -790,7 +848,7 @@ class TestSequenceManagerMarkResponded:
         ) as mock_sequences_dao, patch(
             "melting.core.outreach.sequence_manager.contact_relationships_dao"
         ) as mock_contact_rel_dao, patch(
-            "melting.core.dao.notifications_dao.notifications_dao"
+            "melting.core.outreach.sequence_manager.notifications_dao"
         ) as mock_notifications_dao:
             mock_sequences_dao.get_enrollment_by_id = AsyncMock(
                 return_value=mock_enrollment
@@ -803,10 +861,19 @@ class TestSequenceManagerMarkResponded:
             mock_contact_rel_dao.set_engaged = AsyncMock()
             mock_notifications_dao.create = AsyncMock()
 
-            result = await manager.mark_enrollment_responded("enroll-123")
+            result = await manager.advance_enrollment(
+                enrollment_id="enroll-123",
+                reason=AdvanceReason.RESPONSE_RECEIVED,
+                contact_info={
+                    "first_name": "John",
+                    "last_name": "Doe",
+                    "company_name": "Acme Corp",
+                },
+            )
 
-            assert result is True
-            # Should complete enrollment (not just update status)
+            assert result["status"] == "engaged"
+            assert result["is_engaged"] is True
+            # Should complete enrollment with engaged status
             mock_sequences_dao.complete_enrollment.assert_called_once()
             mock_sequences_dao.increment_completed_count.assert_called_once_with(
                 mock_enrollment.sequence_id, 1
@@ -819,8 +886,8 @@ class TestSequenceManagerMarkResponded:
             mock_notifications_dao.create.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_mark_responded_clears_pending_draft(self):
-        """Test marking responded clears pending draft and decrements count."""
+    async def test_response_received_clears_pending_draft(self):
+        """Test response received clears pending draft and decrements count."""
         manager = SequenceManager()
 
         mock_enrollment = create_mock_enrollment(status=EnrollmentStatus.DRAFT_PENDING)
@@ -831,7 +898,7 @@ class TestSequenceManagerMarkResponded:
         ) as mock_sequences_dao, patch(
             "melting.core.outreach.sequence_manager.contact_relationships_dao"
         ) as mock_contact_rel_dao, patch(
-            "melting.core.dao.notifications_dao.notifications_dao"
+            "melting.core.outreach.sequence_manager.notifications_dao"
         ) as mock_notifications_dao:
             mock_sequences_dao.get_enrollment_by_id = AsyncMock(
                 return_value=mock_enrollment
@@ -846,10 +913,13 @@ class TestSequenceManagerMarkResponded:
             mock_contact_rel_dao.set_engaged = AsyncMock()
             mock_notifications_dao.create = AsyncMock()
 
-            await manager.mark_enrollment_responded("enroll-123")
+            await manager.advance_enrollment(
+                enrollment_id="enroll-123",
+                reason=AdvanceReason.RESPONSE_RECEIVED,
+            )
 
             mock_sequences_dao.clear_enrollment_draft.assert_called_once_with(
-                "enroll-123"
+                mock_enrollment.id
             )
             mock_sequences_dao.increment_pending_draft_count.assert_called_once_with(
                 mock_enrollment.sequence_id, -1
@@ -859,8 +929,8 @@ class TestSequenceManagerMarkResponded:
             )
 
     @pytest.mark.asyncio
-    async def test_mark_responded_enrollment_not_found(self):
-        """Test marking responded returns False when enrollment not found."""
+    async def test_response_received_enrollment_not_found(self):
+        """Test response received raises when enrollment not found."""
         manager = SequenceManager()
 
         with patch(
@@ -868,9 +938,11 @@ class TestSequenceManagerMarkResponded:
         ) as mock_sequences_dao:
             mock_sequences_dao.get_enrollment_by_id = AsyncMock(return_value=None)
 
-            result = await manager.mark_enrollment_responded("nonexistent")
-
-            assert result is False
+            with pytest.raises(ValidationException, match="Enrollment not found"):
+                await manager.advance_enrollment(
+                    enrollment_id="nonexistent",
+                    reason=AdvanceReason.RESPONSE_RECEIVED,
+                )
 
 
 class TestSequenceManagerRegenerateDraft:
@@ -1011,3 +1083,5 @@ class TestSequenceManagerNotifications:
             assert len(result) == 1  # One company
             assert result[0]["company_id"] == "company-1"
             assert len(result[0]["drafts"]) == 2
+
+

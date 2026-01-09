@@ -9,10 +9,12 @@ interface DraftEditorProps {
   draft: StudioDraft | null;
   hooksUsed: string[];
   isLoading: boolean;
+  isGenerating: boolean;
   onSave: (draft: StudioDraft) => void;
+  onGenerate: () => Promise<unknown>;
 }
 
-export function DraftEditor({ draft, hooksUsed, isLoading, onSave }: DraftEditorProps) {
+export function DraftEditor({ draft, hooksUsed, isLoading, isGenerating, onSave, onGenerate }: DraftEditorProps) {
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [isDirty, setIsDirty] = useState(false);
@@ -49,7 +51,26 @@ export function DraftEditor({ draft, hooksUsed, isLoading, onSave }: DraftEditor
   const wordCount = body.split(/\s+/).filter(Boolean).length;
   const charCount = subject.length;
 
+  // Loading state (creating session)
   if (isLoading) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 bg-surface rounded-lg border border-border p-8">
+        <div className="relative">
+          <div className="w-12 h-12 rounded-full border-2 border-accent/30 animate-spin border-t-accent" />
+          <Sparkles className="absolute inset-0 m-auto w-5 h-5 text-accent" />
+        </div>
+        <div className="text-center">
+          <p className="text-primary font-medium">Setting up studio...</p>
+          <p className="text-secondary text-sm mt-1">
+            Loading contact and company context
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Generating state
+  if (isGenerating) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 bg-surface rounded-lg border border-border p-8">
         <div className="relative">
@@ -62,6 +83,25 @@ export function DraftEditor({ draft, hooksUsed, isLoading, onSave }: DraftEditor
             Analyzing contact, company, and your profile
           </p>
         </div>
+      </div>
+    );
+  }
+
+  // Empty state - no draft yet
+  if (!draft) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 bg-surface rounded-lg border border-border p-8">
+        <Sparkles className="w-12 h-12 text-muted" />
+        <div className="text-center">
+          <p className="text-primary font-medium">Ready to compose</p>
+          <p className="text-secondary text-sm mt-1">
+            Generate a personalized draft or start writing from scratch
+          </p>
+        </div>
+        <Button onClick={onGenerate} className="mt-2">
+          <Sparkles className="w-4 h-4 mr-2" />
+          Generate Draft
+        </Button>
       </div>
     );
   }

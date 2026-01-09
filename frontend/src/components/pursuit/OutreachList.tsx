@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Zap, Send, CheckCircle, PauseCircle, ChevronDown, ChevronRight, Plus, Play } from 'lucide-react';
+import { Zap, Clock, PauseCircle, UserX, ChevronDown, ChevronRight } from 'lucide-react';
 import { ContactOutreachCard } from './ContactOutreachCard';
 import { Spinner } from '@/components/ui/spinner';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { Sequence, SequenceEnrollment, EnrollmentStatus } from '@/types/pursuit';
 
@@ -12,8 +11,6 @@ interface OutreachListProps {
   isLoading: boolean;
   onReviewDraft: (enrollment: SequenceEnrollment) => void;
   onViewDetails: (enrollment: SequenceEnrollment) => void;
-  onCreateSequence?: () => void;
-  onActivateSequence?: () => Promise<void>;
 }
 
 interface Section {
@@ -29,28 +26,28 @@ const SECTIONS: Section[] = [
     id: 'action',
     title: 'Needs Action',
     icon: <Zap className="h-4 w-4 text-amber-500" />,
-    statuses: ['draft_pending'],
+    statuses: ['draft_pending', 'active'],
     defaultExpanded: true,
   },
   {
-    id: 'progress',
-    title: 'In Progress',
-    icon: <Send className="h-4 w-4 text-blue-500" />,
-    statuses: ['active'],
+    id: 'awaiting',
+    title: 'Awaiting Response',
+    icon: <Clock className="h-4 w-4 text-blue-500" />,
+    statuses: ['awaiting_response'],
     defaultExpanded: true,
-  },
-  {
-    id: 'completed',
-    title: 'Completed',
-    icon: <CheckCircle className="h-4 w-4 text-green-500" />,
-    statuses: ['completed'],
-    defaultExpanded: false,
   },
   {
     id: 'paused',
     title: 'Paused',
     icon: <PauseCircle className="h-4 w-4 text-gray-400" />,
     statuses: ['paused'],
+    defaultExpanded: false,
+  },
+  {
+    id: 'exhausted',
+    title: 'Exhausted',
+    icon: <UserX className="h-4 w-4 text-gray-400" />,
+    statuses: ['exhausted'],
     defaultExpanded: false,
   },
 ];
@@ -61,27 +58,13 @@ export function OutreachList({
   isLoading,
   onReviewDraft,
   onViewDetails,
-  onCreateSequence,
-  onActivateSequence,
 }: OutreachListProps) {
-  const [isActivating, setIsActivating] = useState(false);
-
-  const handleActivate = async () => {
-    if (!onActivateSequence) return;
-    setIsActivating(true);
-    try {
-      await onActivateSequence();
-    } catch (err) {
-      console.error('Failed to activate sequence:', err);
-    } finally {
-      setIsActivating(false);
-    }
-  };
   const [expandedSections, setExpandedSections] = useState<Set<string>>(() => {
     return new Set(SECTIONS.filter((s) => s.defaultExpanded).map((s) => s.id));
   });
 
-  // Group enrollments by section
+  // Group enrollments by section based on explicit status
+  // Engaged contacts (status='engaged') are shown separately in EngagedContactsList
   const enrollmentsBySection = useMemo(() => {
     const grouped: Record<string, SequenceEnrollment[]> = {};
 
@@ -114,47 +97,19 @@ export function OutreachList({
     );
   }
 
-  if (!sequence) {
+  if (!sequence || enrollments.length === 0) {
     return (
       <div className="text-center py-8">
-        <p className="text-sm text-muted-foreground mb-2">No outreach sequence yet.</p>
-        <p className="text-xs text-muted-foreground mb-4">
-          Create a sequence to start reaching out to contacts.
+        <p className="text-sm text-muted-foreground">No contacts enrolled yet.</p>
+        <p className="text-xs text-muted-foreground mt-1">
+          Add contacts from the Contacts tab to start outreach.
         </p>
-        {onCreateSequence && (
-          <Button
-            size="sm"
-            onClick={onCreateSequence}
-            className="gap-1"
-          >
-            <Plus className="h-4 w-4" />
-            Create Sequence
-          </Button>
-        )}
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      {/* Sequence header */}
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-sm font-medium text-muted-foreground">
-          {sequence.name || 'Outreach Sequence'}
-        </span>
-        {sequence.status === 'draft' && onActivateSequence && (
-          <Button
-            size="sm"
-            variant="default"
-            onClick={handleActivate}
-            disabled={isActivating}
-            className="h-7 text-xs px-3"
-          >
-            <Play className="h-3.5 w-3.5 mr-1.5" />
-            {isActivating ? 'Starting...' : 'Start Sequence'}
-          </Button>
-        )}
-      </div>
 
       {/* Sections */}
       {SECTIONS.map((section) => {
@@ -193,13 +148,7 @@ export function OutreachList({
             {isExpanded && (
               <div className="mt-2 space-y-2 ml-5">
                 {isEmpty ? (
-                  section.id === 'action' && sequence.status === 'draft' && enrollments.length > 0 ? (
-                    <p className="text-xs text-muted-foreground py-2">
-                      Click "Start Sequence" to generate drafts for your enrolled contacts
-                    </p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground py-2">No contacts</p>
-                  )
+                  <p className="text-xs text-muted-foreground py-2">No contacts</p>
                 ) : (
                   sectionEnrollments.map((enrollment) => (
                     <ContactOutreachCard

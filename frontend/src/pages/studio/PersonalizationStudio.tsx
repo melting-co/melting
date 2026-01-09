@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useRef } from 'react';
+import { useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Send, X, User, Building2, Mail, RefreshCw } from 'lucide-react';
 import { useStudio } from '@/hooks/useStudio';
@@ -60,21 +60,10 @@ export function PersonalizationStudio({
     clearError,
   } = useStudio({ contactId, companyId, jobId });
 
-  // Track if we've already triggered draft generation
-  const hasTriggeredGenerate = useRef(false);
-
   // Create session on mount
   useEffect(() => {
     createSession();
   }, [createSession]);
-
-  // Generate draft after session created (only once)
-  useEffect(() => {
-    if (session && !session.draft && !isGenerating && !hasTriggeredGenerate.current) {
-      hasTriggeredGenerate.current = true;
-      generateDraft();
-    }
-  }, [session?.id, isGenerating]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSend = useCallback(async () => {
     const result = await sendEmail();
@@ -179,8 +168,10 @@ export function PersonalizationStudio({
         <DraftEditor
           draft={session?.draft || null}
           hooksUsed={session?.hooks_used || []}
-          isLoading={isCreatingSession || isGenerating}
+          isLoading={isCreatingSession}
+          isGenerating={isGenerating}
           onSave={saveDraft}
+          onGenerate={generateDraft}
         />
         <AgentChat
           chatHistory={chatHistory}

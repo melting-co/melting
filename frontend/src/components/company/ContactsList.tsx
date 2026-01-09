@@ -12,7 +12,7 @@ import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useFilter } from '@/hooks/useFilter';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { cn } from '@/lib/utils';
-import type { Sequence, SequenceEnrollment, ContactRelationship } from '@/types/pursuit';
+import type { SequenceEnrollment, ContactRelationship } from '@/types/pursuit';
 
 export interface Contact {
   id: string;
@@ -59,13 +59,12 @@ interface ContactsListProps {
     context?: StudioContext;
   }) => void;
   // Sequence enrollment
-  sequence?: Sequence | null;
   enrollments?: SequenceEnrollment[];
   onEnrollContact?: (contactId: string) => Promise<void>;
   onNavigateToPipeline?: () => void;
 }
 
-export function ContactsList({ contacts, companyId, companyName, companyDomain, isLoading, onFindContacts, onContactEnriched, highlightContactId, lastContactsSearchAt, onOpenStudio, sequence, enrollments = [], onEnrollContact, onNavigateToPipeline }: ContactsListProps) {
+export function ContactsList({ contacts, companyId, companyName, companyDomain, isLoading, onFindContacts, onContactEnriched, highlightContactId, lastContactsSearchAt, onOpenStudio, enrollments = [], onEnrollContact, onNavigateToPipeline }: ContactsListProps) {
   const [sendEmailContact, setSendEmailContact] = useState<Contact | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const contactRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -302,7 +301,6 @@ export function ContactsList({ contacts, companyId, companyName, companyDomain, 
                   });
                 } : undefined}
                 isHighlighted={highlightedId === contact.id}
-                hasSequence={!!sequence}
                 enrollment={enrollment}
                 onEnroll={onEnrollContact}
                 onNavigateToPipeline={onNavigateToPipeline}
@@ -398,7 +396,6 @@ interface ContactCardProps {
   onCompose?: (contact: Contact) => void;
   isHighlighted?: boolean;
   // Sequence enrollment
-  hasSequence?: boolean;
   enrollment?: SequenceEnrollment;
   onEnroll?: (contactId: string) => Promise<void>;
   onNavigateToPipeline?: () => void;
@@ -406,7 +403,7 @@ interface ContactCardProps {
 }
 
 const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function ContactCard(
-  { contact, onEnriched, onSendEmail, onCompose, isHighlighted, hasSequence, enrollment, onEnroll, onNavigateToPipeline, onOpenNotes },
+  { contact, onEnriched, onSendEmail, onCompose, isHighlighted, enrollment, onEnroll, onNavigateToPipeline, onOpenNotes },
   ref
 ) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -540,7 +537,7 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
 
           {/* Actions */}
           <div className="flex items-center gap-1">
-            {/* Enroll button - show based on sequence state */}
+            {/* Enroll button - sequences auto-create on enrollment */}
             {isEnrolled ? (
               <button
                 onClick={(e) => {
@@ -553,7 +550,7 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
                 <Check className="h-3.5 w-3.5" />
                 Enrolled
               </button>
-            ) : hasSequence ? (
+            ) : (
               <Button
                 variant="ghost"
                 size="sm"
@@ -571,18 +568,6 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
                   </>
                 )}
               </Button>
-            ) : (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onNavigateToPipeline?.();
-                }}
-                className="h-8 px-2 text-xs text-muted hover:text-secondary rounded-md flex items-center gap-1 transition-colors cursor-pointer"
-                title="Create a sequence in Pipeline first"
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                Create sequence
-              </button>
             )}
             {!isEnriched && (
               <Button

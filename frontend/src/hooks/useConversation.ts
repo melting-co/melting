@@ -3,6 +3,21 @@ import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { Message } from '@/types/message';
 
+/** Context returned when sending to a contact in ACTIVE enrollment status */
+export interface EnrollmentContext {
+  enrollment_id: string;
+  contact_name: string;
+  current_step: number;
+  total_steps: number;
+  sequence_name: string;
+  status: string;
+}
+
+interface SendReplyResult {
+  success: boolean;
+  enrollmentContext?: EnrollmentContext;
+}
+
 interface UseConversationReturn {
   messages: Message[];
   isLoading: boolean;
@@ -13,7 +28,7 @@ interface UseConversationReturn {
     body: string,
     companyId?: string,
     receivedMessageId?: string
-  ) => Promise<boolean>;
+  ) => Promise<SendReplyResult>;
   refetch: () => Promise<void>;
 }
 
@@ -62,15 +77,15 @@ export function useConversation(contactId: string | null): UseConversationReturn
       body: string,
       companyId?: string,
       receivedMessageId?: string
-    ): Promise<boolean> => {
+    ): Promise<SendReplyResult> => {
       if (!contactId) {
         setError('No contact selected');
-        return false;
+        return { success: false };
       }
 
       if (!subject.trim() || !body.trim()) {
         setError('Subject and body are required');
-        return false;
+        return { success: false };
       }
 
       setIsSending(true);
@@ -98,14 +113,21 @@ export function useConversation(contactId: string | null): UseConversationReturn
         if (data.status === 'success') {
           // Refetch to get the new message in the thread
           await fetchConversation();
-          return true;
+
+          // Check if backend returned enrollment context (contact was in ACTIVE status)
+          const enrollmentContext = data.data?.enrollment_context as EnrollmentContext | undefined;
+
+          return {
+            success: true,
+            enrollmentContext,
+          };
         } else {
           setError(data.message || 'Failed to send message');
-          return false;
+          return { success: false };
         }
       } catch (err) {
         setError('Failed to send message');
-        return false;
+        return { success: false };
       } finally {
         setIsSending(false);
       }

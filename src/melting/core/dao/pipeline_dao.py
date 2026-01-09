@@ -258,12 +258,12 @@ class PipelineDAO(BaseDAO):
                         WHERE cs.user_id = uc.user_id AND cs.company_id = uc.company_id
                     ) as contacts_count,
                     (
-                        SELECT COUNT(DISTINCT se.contact_id)
-                        FROM sequence_enrollments se
-                        JOIN company_sequences cs ON cs.id = se.sequence_id
-                        WHERE cs.user_id = uc.user_id
-                          AND cs.company_id = uc.company_id
-                          AND se.status = 'responded'
+                        SELECT COUNT(DISTINCT cr.contact_id)
+                        FROM contact_relationships cr
+                        JOIN contacts con ON con.id = cr.contact_id
+                        WHERE cr.user_id = uc.user_id
+                          AND con.company_id = uc.company_id
+                          AND cr.is_engaged = TRUE
                     ) as contacts_responded
                 FROM user_companies uc
                 JOIN companies c ON c.id = uc.company_id

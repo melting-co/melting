@@ -301,16 +301,6 @@ class MessageManager:
             await messages_dao.mark_as_handled(received_message_id, user_id)
             app_logger.info(f"Marked received message as handled: {received_message_id}")
 
-        # If contact is enrolled in a sequence, advance the enrollment
-        if company_id and contact_id:
-            from melting.core.outreach.sequence_manager import sequence_manager
-            await sequence_manager.advance_enrollment_after_external_send(
-                user_id=user_id,
-                company_id=company_id,
-                contact_id=contact_id,
-                subject=subject,
-            )
-
         return message
 
     async def send_draft(self, user_id: str, message_id: str) -> Dict[str, Any]:

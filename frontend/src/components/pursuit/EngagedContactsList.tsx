@@ -112,13 +112,15 @@ function EngagedContactCard({
   onViewConversation,
 }: EngagedContactCardProps) {
   const fullName = `${contact.first_name} ${contact.last_name}`.trim();
+  const isAwaitingResponse = contact.last_message_direction === 'sent';
 
   return (
     <div
       className={cn(
         'bg-card border border-border rounded-md p-3 cursor-pointer',
         'hover:border-primary/50 transition-all',
-        'border-l-2 border-l-green-500'
+        'border-l-2',
+        isAwaitingResponse ? 'border-l-blue-500' : 'border-l-green-500'
       )}
       onClick={() => onViewConversation?.()}
     >
@@ -144,14 +146,20 @@ function EngagedContactCard({
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           )}
-          <MessageCircle className="h-3.5 w-3.5 text-green-500" />
+          <MessageCircle className={cn('h-3.5 w-3.5', isAwaitingResponse ? 'text-blue-500' : 'text-green-500')} />
         </div>
       </div>
 
       {/* Status info */}
       <div className="mt-2 flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs">
-          <span className="font-medium text-green-600">Replied</span>
+          {contact.last_message_direction === 'sent' ? (
+            // User sent the last message - awaiting response from contact
+            <span className="font-medium text-blue-600">Awaiting response</span>
+          ) : (
+            // Contact sent the last message (replied) or no messages
+            <span className="font-medium text-green-600">Replied</span>
+          )}
           {contact.engaged_at && (
             <span className="text-muted-foreground">
               {formatEngagedDate(contact.engaged_at)}

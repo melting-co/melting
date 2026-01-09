@@ -285,21 +285,22 @@ async def test_advance_enrollment_step(test_sequence, test_contact):
 
     assert updated.current_step == 2
     assert updated.original_subject == "Re: Hello"
-    assert updated.status == "active"
+    assert updated.status == "awaiting_response"
 
 
 @pytest.mark.asyncio
 async def test_complete_enrollment(test_sequence, test_contact):
-    """Test marking enrollment as completed"""
+    """Test marking enrollment as exhausted (default) or engaged"""
     enrollment = await sequences_dao.create_enrollment(
         sequence_id=test_sequence.id,
         contact_id=test_contact["id"],
     )
 
     now = datetime.now(timezone.utc)
+    # Default status is "exhausted"
     completed = await sequences_dao.complete_enrollment(enrollment.id, now)
 
-    assert completed.status == "completed"
+    assert completed.status == "exhausted"
     assert completed.completed_at is not None
     assert completed.next_step_at is None
 

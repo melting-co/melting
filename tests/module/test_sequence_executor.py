@@ -125,7 +125,13 @@ class TestSequenceExecutorGenerateDrafts:
 
         with patch(
             "melting.core.outreach.sequence_executor.sequences_dao"
-        ) as mock_dao:
+        ) as mock_dao, patch(
+            "melting.core.outreach.sequence_executor.users_dao"
+        ) as mock_users_dao:
+            # Mock inbox scanning
+            mock_users_dao.get_users_with_gmail_connected = AsyncMock(return_value=[])
+            # Mock auto-exhaust
+            mock_dao.get_enrollments_past_response_window = AsyncMock(return_value=[])
             mock_dao.get_enrollments_ready_for_draft = AsyncMock(return_value=[])
 
             result = await executor.generate_pending_drafts()
@@ -161,6 +167,9 @@ class TestSequenceExecutorGenerateDrafts:
         ) as mock_message_manager:
             # Mock inbox scanning (called before draft generation)
             mock_users_dao.get_users_with_gmail_connected = AsyncMock(return_value=[])
+
+            # Mock auto-exhaust
+            mock_seq_dao.get_enrollments_past_response_window = AsyncMock(return_value=[])
 
             mock_seq_dao.get_enrollments_ready_for_draft = AsyncMock(
                 return_value=[mock_enrollment]
@@ -207,7 +216,14 @@ class TestSequenceExecutorGenerateDrafts:
 
         with patch(
             "melting.core.outreach.sequence_executor.sequences_dao"
-        ) as mock_dao:
+        ) as mock_dao, patch(
+            "melting.core.outreach.sequence_executor.users_dao"
+        ) as mock_users_dao:
+            # Mock inbox scanning
+            mock_users_dao.get_users_with_gmail_connected = AsyncMock(return_value=[])
+            # Mock auto-exhaust
+            mock_dao.get_enrollments_past_response_window = AsyncMock(return_value=[])
+
             mock_dao.get_enrollments_ready_for_draft = AsyncMock(
                 return_value=[mock_enrollment]
             )
@@ -219,8 +235,8 @@ class TestSequenceExecutorGenerateDrafts:
             assert result["skipped"] == 1
 
     @pytest.mark.asyncio
-    async def test_generate_draft_past_last_step(self):
-        """Test enrollment completed when past last step."""
+    async def test_generate_draft_past_last_step_skips(self):
+        """Test enrollment past last step is skipped (handled by auto_exhaust)."""
         executor = SequenceExecutor()
 
         mock_enrollment = create_mock_enrollment(current_step=3)  # Past 2 steps
@@ -228,19 +244,24 @@ class TestSequenceExecutorGenerateDrafts:
 
         with patch(
             "melting.core.outreach.sequence_executor.sequences_dao"
-        ) as mock_dao:
+        ) as mock_dao, patch(
+            "melting.core.outreach.sequence_executor.users_dao"
+        ) as mock_users_dao:
+            # Mock inbox scanning (called before draft generation)
+            mock_users_dao.get_users_with_gmail_connected = AsyncMock(return_value=[])
+
             mock_dao.get_enrollments_ready_for_draft = AsyncMock(
                 return_value=[mock_enrollment]
             )
             mock_dao.get_sequence_by_id = AsyncMock(return_value=mock_sequence)
-            mock_dao.complete_enrollment = AsyncMock()
-            mock_dao.increment_completed_count = AsyncMock()
+            mock_dao.get_enrollments_past_response_window = AsyncMock(return_value=[])
 
             result = await executor.generate_pending_drafts()
 
+            # Should skip - not complete (handled by auto_exhaust_expired_enrollments)
             assert result["skipped"] == 1
-            mock_dao.complete_enrollment.assert_called_once()
-            mock_dao.increment_completed_count.assert_called_once()
+            # complete_enrollment should NOT be called here anymore
+            mock_dao.complete_enrollment.assert_not_called()
 
 
 class TestSequenceExecutorDraftContent:
@@ -368,7 +389,14 @@ class TestSequenceExecutorErrorHandling:
 
         with patch(
             "melting.core.outreach.sequence_executor.sequences_dao"
-        ) as mock_dao:
+        ) as mock_dao, patch(
+            "melting.core.outreach.sequence_executor.users_dao"
+        ) as mock_users_dao:
+            # Mock inbox scanning
+            mock_users_dao.get_users_with_gmail_connected = AsyncMock(return_value=[])
+            # Mock auto-exhaust
+            mock_dao.get_enrollments_past_response_window = AsyncMock(return_value=[])
+
             mock_dao.get_enrollments_ready_for_draft = AsyncMock(
                 return_value=[mock_enrollment]
             )
@@ -403,6 +431,8 @@ class TestSequenceExecutorErrorHandling:
         ) as mock_inbox:
             # Mock inbox scanning (called before draft generation)
             mock_users_dao.get_users_with_gmail_connected = AsyncMock(return_value=[])
+            # Mock auto-exhaust
+            mock_seq_dao.get_enrollments_past_response_window = AsyncMock(return_value=[])
 
             mock_seq_dao.get_enrollments_ready_for_draft = AsyncMock(
                 return_value=[mock_enrollment]
@@ -426,5 +456,133 @@ class TestSequenceExecutorErrorHandling:
             result = await executor.generate_pending_drafts()
 
             assert result["skipped"] == 1
+
+
+class TestSequenceExecutorAutoExhaust:
+    """Tests for auto_exhaust_expired_enrollments."""
+
+    @pytest.mark.asyncio
+    async def test_auto_exhaust_no_expired_enrollments(self):
+        """Test auto_exhaust with no expired enrollments."""
+        executor = SequenceExecutor()
+
+        with patch(
+            "melting.core.outreach.sequence_executor.sequences_dao"
+        ) as mock_dao:
+            mock_dao.get_enrollments_past_response_window = AsyncMock(return_value=[])
+
+            result = await executor.auto_exhaust_expired_enrollments()
+
+            assert result["exhausted"] == 0
+            assert result["errors"] == 0
+
+    @pytest.mark.asyncio
+    async def test_auto_exhaust_exhausts_past_last_step(self):
+        """Test auto_exhaust marks past-last-step enrollments as EXHAUSTED."""
+        executor = SequenceExecutor()
+
+        # Enrollment is on step 3 of 2-step sequence (past last step)
+        mock_enrollment_data = {
+            "enrollment_id": "enroll-123",
+            "sequence_id": "seq-123",
+            "contact_id": "contact-123",
+            "current_step": 3,  # Past 2 steps
+            "steps": [
+                {"step_number": 1, "delay_days": 0, "email_type": "initial"},
+                {"step_number": 2, "delay_days": 4, "email_type": "followup"},
+            ],
+            "user_id": "user-123",
+            "company_id": "company-123",
+            "is_engaged": False,
+        }
+
+        with patch(
+            "melting.core.outreach.sequence_executor.sequences_dao"
+        ) as mock_dao:
+            mock_dao.get_enrollments_past_response_window = AsyncMock(
+                return_value=[mock_enrollment_data]
+            )
+            mock_dao.complete_enrollment = AsyncMock()
+            mock_dao.increment_completed_count = AsyncMock()
+
+            result = await executor.auto_exhaust_expired_enrollments()
+
+            assert result["exhausted"] == 1
+            assert result["errors"] == 0
+            mock_dao.complete_enrollment.assert_called_once()
+            mock_dao.increment_completed_count.assert_called_once_with("seq-123", 1)
+
+    @pytest.mark.asyncio
+    async def test_auto_exhaust_skips_not_past_last_step(self):
+        """Test auto_exhaust skips enrollments still on a valid step."""
+        executor = SequenceExecutor()
+
+        # Enrollment is on step 2 of 3-step sequence (not past last step)
+        mock_enrollment_data = {
+            "enrollment_id": "enroll-123",
+            "sequence_id": "seq-123",
+            "contact_id": "contact-123",
+            "current_step": 2,  # Still on valid step
+            "steps": [
+                {"step_number": 1, "delay_days": 0, "email_type": "initial"},
+                {"step_number": 2, "delay_days": 4, "email_type": "followup"},
+                {"step_number": 3, "delay_days": 7, "email_type": "final"},
+            ],
+            "user_id": "user-123",
+            "company_id": "company-123",
+            "is_engaged": False,
+        }
+
+        with patch(
+            "melting.core.outreach.sequence_executor.sequences_dao"
+        ) as mock_dao:
+            mock_dao.get_enrollments_past_response_window = AsyncMock(
+                return_value=[mock_enrollment_data]
+            )
+            mock_dao.complete_enrollment = AsyncMock()
+
+            result = await executor.auto_exhaust_expired_enrollments()
+
+            # Should not exhaust since not past last step
+            assert result["exhausted"] == 0
+            mock_dao.complete_enrollment.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_auto_exhaust_handles_json_string_steps(self):
+        """Test auto_exhaust handles steps as JSON string."""
+        executor = SequenceExecutor()
+
+        import json
+
+        # Steps as JSON string (as returned from database)
+        steps_json = json.dumps([
+            {"step_number": 1, "delay_days": 0, "email_type": "initial"},
+            {"step_number": 2, "delay_days": 4, "email_type": "followup"},
+        ])
+
+        mock_enrollment_data = {
+            "enrollment_id": "enroll-123",
+            "sequence_id": "seq-123",
+            "contact_id": "contact-123",
+            "current_step": 3,  # Past 2 steps
+            "steps": steps_json,  # JSON string
+            "user_id": "user-123",
+            "company_id": "company-123",
+            "is_engaged": False,
+        }
+
+        with patch(
+            "melting.core.outreach.sequence_executor.sequences_dao"
+        ) as mock_dao:
+            mock_dao.get_enrollments_past_response_window = AsyncMock(
+                return_value=[mock_enrollment_data]
+            )
+            mock_dao.complete_enrollment = AsyncMock()
+            mock_dao.increment_completed_count = AsyncMock()
+
+            result = await executor.auto_exhaust_expired_enrollments()
+
+            assert result["exhausted"] == 1
+            mock_dao.complete_enrollment.assert_called_once()
 
 

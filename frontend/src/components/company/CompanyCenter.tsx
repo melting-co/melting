@@ -81,8 +81,18 @@ export function CompanyCenter({
   const [activeTab, setActiveTab] = useState(getInitialTab);
   const [discoverSubTab, setDiscoverSubTab] = useState<DiscoverSubTab>('hunt');
 
+  // Notify parent of initial tab state on mount
+  useEffect(() => {
+    if (activeTab === 'discover') {
+      onActiveTabChange?.(`discover:${discoverSubTab}`);
+    } else {
+      onActiveTabChange?.(activeTab);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Only on mount
+
   // Sequence state for contact enrollment
-  const { sequence, enrollments, enrollContacts, refetch: refetchSequence } = useSequence(companyId);
+  const { enrollments, enrollContacts, refetch: refetchSequence } = useSequence(companyId);
 
   // Switch tab when initialTab prop changes (e.g., returning from studio)
   useEffect(() => {
@@ -212,7 +222,6 @@ export function CompanyCenter({
                 onFindContacts={onFindContacts}
                 lastContactsSearchAt={company.last_contacts_search_at}
                 highlightContactId={highlightContactId}
-                sequence={sequence}
                 enrollments={enrollments}
                 onEnrollContact={async (contactId) => {
                   await enrollContacts([contactId]);

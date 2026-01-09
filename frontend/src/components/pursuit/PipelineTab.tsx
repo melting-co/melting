@@ -4,10 +4,7 @@ import { JobDetailPanel } from './JobDetailPanel';
 import { OutreachList } from './OutreachList';
 import { EngagedContactsList } from './EngagedContactsList';
 import { ContactDetailPanel } from './ContactDetailPanel';
-import { DraftReviewPanel } from './DraftReviewPanel';
-import { SequenceSetupWizard } from './SequenceSetupWizard';
 import { ConversationModal } from './ConversationModal';
-import type { SequenceConfig } from './SequenceSetupWizard';
 import { useJobPipeline } from '@/hooks/useJobPipeline';
 import { useSequence } from '@/hooks/useSequence';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
@@ -50,13 +47,11 @@ export function PipelineTab({
   company,
 }: PipelineTabProps) {
   const [selectedEnrollment, setSelectedEnrollment] = useState<SequenceEnrollment | null>(null);
-  const [draftPanelOpen, setDraftPanelOpen] = useState(false);
   const [contactDetailPanelOpen, setContactDetailPanelOpen] = useState(false);
   const [conversationModalOpen, setConversationModalOpen] = useState(false);
   const [engagedContact, setEngagedContact] = useState<EngagedContact | null>(null);
   const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
   const [jobDetailPanelOpen, setJobDetailPanelOpen] = useState(false);
-  const [sequenceWizardOpen, setSequenceWizardOpen] = useState(false);
   const [enrichingContactId, setEnrichingContactId] = useState<string | null>(null);
 
   const authenticatedFetch = useAuthenticatedFetch();
@@ -79,8 +74,6 @@ export function PipelineTab({
     sequence,
     enrollments,
     isLoading: sequenceLoading,
-    createSequence,
-    activateSequence,
     getDraft,
     updateDraft,
     sendDraft,
@@ -131,11 +124,6 @@ export function PipelineTab({
     }
   };
 
-  const handleReviewDraft = (enrollment: SequenceEnrollment) => {
-    setSelectedEnrollment(enrollment);
-    setDraftPanelOpen(true);
-  };
-
   const handleViewDetails = (enrollment: SequenceEnrollment) => {
     setSelectedEnrollment(enrollment);
     setContactDetailPanelOpen(true);
@@ -155,23 +143,6 @@ export function PipelineTab({
 
   const handleCloseContactDetailPanel = () => {
     setContactDetailPanelOpen(false);
-    setSelectedEnrollment(null);
-  };
-
-  const handleOpenSequenceWizard = () => {
-    setSequenceWizardOpen(true);
-  };
-
-  const handleCloseSequenceWizard = () => {
-    setSequenceWizardOpen(false);
-  };
-
-  const handleCreateSequence = async (config: SequenceConfig) => {
-    await createSequence(config.templateType, config.personalizationLevel, config.name);
-  };
-
-  const handleCloseDraftPanel = () => {
-    setDraftPanelOpen(false);
     setSelectedEnrollment(null);
   };
 
@@ -231,32 +202,6 @@ export function PipelineTab({
     }
   }, [authenticatedFetch, refetchSequence, toast]);
 
-  // Open draft panel for composing message
-  const handleComposeFromPanel = useCallback((enrollment: SequenceEnrollment) => {
-    setSelectedEnrollment(enrollment);
-    setContactDetailPanelOpen(false);
-    setDraftPanelOpen(true);
-  }, []);
-
-  // Start sequence with toast feedback
-  const handleStartSequence = useCallback(async () => {
-    try {
-      await activateSequence();
-      toast({
-        title: 'Sequence started',
-        description: 'Drafts are ready for review in Needs Action',
-        variant: 'success',
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to start sequence';
-      toast({
-        title: 'Failed to start sequence',
-        description: message,
-        variant: 'error',
-      });
-    }
-  }, [activateSequence, toast]);
-
   return (
     <div className="h-full flex flex-col overflow-y-auto">
       {/* Jobs Pipeline section */}
@@ -284,10 +229,8 @@ export function PipelineTab({
           sequence={sequence}
           enrollments={enrollments}
           isLoading={sequenceLoading}
-          onReviewDraft={handleReviewDraft}
+          onReviewDraft={handleViewDetails}
           onViewDetails={handleViewDetails}
-          onCreateSequence={handleOpenSequenceWizard}
-          onActivateSequence={handleStartSequence}
         />
 
         {/* Engaged contacts - contacts who replied */}
@@ -296,22 +239,6 @@ export function PipelineTab({
           onViewConversation={handleViewEngagedConversation}
         />
       </div>
-
-      {/* Draft review panel */}
-      <DraftReviewPanel
-        open={draftPanelOpen}
-        enrollment={selectedEnrollment}
-        onClose={handleCloseDraftPanel}
-        getDraft={getDraft}
-        updateDraft={updateDraft}
-        sendDraft={sendDraft}
-        regenerateDraft={regenerateDraft}
-        onEnrich={handleEnrichContact}
-        isEnriching={enrichingContactId === selectedEnrollment?.contact_id}
-        onOpenStudio={onOpenStudio}
-        companyId={companyId}
-        company={company}
-      />
 
       {/* Job detail panel */}
       <JobDetailPanel
@@ -331,26 +258,20 @@ export function PipelineTab({
         open={contactDetailPanelOpen}
         enrollment={selectedEnrollment}
         sequenceStatus={sequence?.status}
+        companyId={companyId}
+        company={company}
         onClose={handleCloseContactDetailPanel}
         onPause={pauseEnrollment}
         onResume={resumeEnrollment}
         onUnenroll={unenrollContact}
         onEnrich={handleEnrichContact}
         isEnriching={enrichingContactId === selectedEnrollment?.contact_id}
-        onCompose={handleComposeFromPanel}
-        onReviewDraft={(enrollment) => {
-          setContactDetailPanelOpen(false);
-          handleReviewDraft(enrollment);
-        }}
         onRegenerateDraft={regenerateDraft}
         onUpdateRelationship={handleUpdateRelationship}
-      />
-
-      {/* Sequence setup wizard */}
-      <SequenceSetupWizard
-        open={sequenceWizardOpen}
-        onClose={handleCloseSequenceWizard}
-        onComplete={handleCreateSequence}
+        getDraft={getDraft}
+        updateDraft={updateDraft}
+        sendDraft={sendDraft}
+        onOpenStudio={onOpenStudio}
       />
 
       {/* Conversation modal */}

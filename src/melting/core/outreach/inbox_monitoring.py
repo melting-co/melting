@@ -157,9 +157,13 @@ class InboxMonitoringService:
             })
 
             # Mark enrollment as engaged (handles draft clearing, status update, notification)
-            from melting.core.outreach.sequence_manager import sequence_manager
-            await sequence_manager.mark_enrollment_responded(
-                enrollment["enrollment_id"],
+            from melting.core.outreach.sequence_manager import (
+                AdvanceReason,
+                sequence_manager,
+            )
+            await sequence_manager.advance_enrollment(
+                enrollment_id=enrollment["enrollment_id"],
+                reason=AdvanceReason.RESPONSE_RECEIVED,
                 contact_info={
                     "first_name": enrollment.get("first_name", ""),
                     "last_name": enrollment.get("last_name", ""),
