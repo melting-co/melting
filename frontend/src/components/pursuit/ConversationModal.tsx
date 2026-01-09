@@ -2,11 +2,8 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useConversation, type EnrollmentContext } from '@/hooks/useConversation';
-import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
-import { API_ENDPOINTS } from '@/lib/constants';
+import { useConversation } from '@/hooks/useConversation';
 import { ConversationThread } from './ConversationThread';
-import { EnrollmentAdvanceModal } from './EnrollmentAdvanceModal';
 import type {
   EnrollmentContact,
   ContactRelationship,
@@ -51,12 +48,8 @@ export function ConversationModal({
   onUpdateRelationship,
 }: ConversationModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
-  const authenticatedFetch = useAuthenticatedFetch();
   const { messages, isLoading, isSending, error, sendReply } =
     useConversation(open ? contactId : null);
-
-  // State for enrollment advance modal
-  const [enrollmentAdvanceContext, setEnrollmentAdvanceContext] = useState<EnrollmentContext | null>(null);
 
   // Handle escape key
   useEffect(() => {
@@ -77,40 +70,10 @@ export function ConversationModal({
 
   const handleSendReply = useCallback(
     async (subject: string, body: string, receivedMessageId?: string) => {
-      const result = await sendReply(subject, body, companyId, receivedMessageId);
-
-      // If we got enrollment context, show the advance modal
-      if (result.success && result.enrollmentContext) {
-        setEnrollmentAdvanceContext(result.enrollmentContext);
-      }
-
-      return result.success;
+      return sendReply(subject, body, companyId, receivedMessageId);
     },
     [sendReply, companyId]
   );
-
-  // Handle advancing enrollment from active status
-  const handleAdvanceEnrollment = useCallback(async () => {
-    if (!enrollmentAdvanceContext || !companyId) return;
-
-    const response = await authenticatedFetch(
-      API_ENDPOINTS.SEQUENCE.ADVANCE_FROM_ACTIVE(
-        companyId,
-        enrollmentAdvanceContext.enrollment_id
-      ),
-      { method: 'POST' }
-    );
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.message || 'Failed to advance enrollment');
-    }
-  }, [authenticatedFetch, companyId, enrollmentAdvanceContext]);
-
-  // Handle closing the enrollment modal without advancing
-  const handleKeepAwaiting = useCallback(() => {
-    // Just close the modal - no action needed
-  }, []);
 
   if (!open || !contactId) return null;
 
@@ -184,23 +147,7 @@ export function ConversationModal({
     </div>
   );
 
-  return (
-    <>
-      {createPortal(modalContent, document.body)}
-
-      {/* Enrollment advance modal - shown when sending to ACTIVE contact */}
-      {enrollmentAdvanceContext && companyId && (
-        <EnrollmentAdvanceModal
-          open={!!enrollmentAdvanceContext}
-          enrollmentContext={enrollmentAdvanceContext}
-          companyId={companyId}
-          onAdvance={handleAdvanceEnrollment}
-          onKeepAwaiting={handleKeepAwaiting}
-          onClose={() => setEnrollmentAdvanceContext(null)}
-        />
-      )}
-    </>
-  );
+  return createPortal(modalContent, document.body);
 }
 
 // ============================================================================

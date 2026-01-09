@@ -6,7 +6,7 @@ When a response is detected:
 1. Records the message in email_messages
 2. Sets sequence_enrollments.status = RESPONDED
 
-Called by sequence_executor before generating drafts to ensure enrollments are current.
+Called by sequence_processing task before generating drafts to ensure enrollments are current.
 """
 
 from datetime import datetime, timedelta

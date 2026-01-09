@@ -1,5 +1,6 @@
-"""Manager for sequence CRUD and enrollment operations."""
+"""Manager for sequence CRUD, enrollment operations, and draft generation."""
 
+import json
 from collections import Counter
 from datetime import datetime
 from enum import Enum
@@ -7,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
 
+from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.contact_relationships_dao import contact_relationships_dao
 from melting.core.dao.contacts_dao import contacts_dao
 from melting.core.dao.models import (
@@ -20,14 +22,71 @@ from melting.core.dao.models import (
 )
 from melting.core.dao.notifications_dao import notifications_dao
 from melting.core.dao.sequences_dao import sequences_dao
+from melting.core.dao.templates_dao import templates_dao
+from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ValidationException
 from melting.core.infrastructure.logging import app_logger
-from melting.core.outreach.sequence_templates import (
-    DEFAULT_TEMPLATE_TYPE,
-    get_default_steps,
-    get_default_template,
-)
 from melting.core.utils.datetime_utils import add_business_days
+
+
+# =============================================================================
+# Default Sequence Template
+# =============================================================================
+
+_INITIAL_TEMPLATE = """Hi {{contact_first_name}},
+
+I came across {{company_name}} and was impressed by what you're building. I'm currently exploring opportunities and would love to learn more about the team.
+
+Would you have 15 minutes for a quick chat?
+
+Thanks,
+{{user_first_name}}"""
+
+_FOLLOWUP_1_TEMPLATE = """Hi {{contact_first_name}},
+
+Just floating this back up - I know things get busy!
+
+Would still love to connect if you have a few minutes. Happy to work around your schedule.
+
+Thanks,
+{{user_first_name}}"""
+
+_FINAL_TEMPLATE = """Hi {{contact_first_name}},
+
+I'll keep this brief - I know you're busy.
+
+Just wanted to express my continued interest in connecting. If now isn't a good time, no worries at all. Feel free to reach out if things open up on your end.
+
+Thanks for your time,
+{{user_first_name}}"""
+
+DEFAULT_SEQUENCE_TEMPLATE: Dict[str, Any] = {
+    "name": "Outreach Sequence",
+    "description": "3-step outreach: initial email + 2 follow-ups",
+    "steps": [
+        {
+            "step_number": 1,
+            "delay_days": 0,
+            "email_type": "initial",
+            "subject_template": "Quick question about {{company_name}}",
+            "body_template": _INITIAL_TEMPLATE,
+        },
+        {
+            "step_number": 2,
+            "delay_days": 4,
+            "email_type": "followup_1",
+            "subject_template": "Re: {{original_subject}}",
+            "body_template": _FOLLOWUP_1_TEMPLATE,
+        },
+        {
+            "step_number": 3,
+            "delay_days": 6,  # Day 10 total
+            "email_type": "final",
+            "subject_template": "Re: {{original_subject}}",
+            "body_template": _FINAL_TEMPLATE,
+        },
+    ],
+}
 
 
 # =============================================================================
@@ -39,7 +98,6 @@ class AdvanceReason(str, Enum):
     """Reason for advancing an enrollment to the next step."""
 
     DRAFT_SENT = "draft_sent"  # User sent the expected draft (DRAFT_PENDING -> next)
-    MANUAL_SEND = "manual_send"  # User sent manually while ACTIVE, confirmed advance
     SKIP = "skip"  # User skipped without sending
     RESPONSE_RECEIVED = "response_received"  # Contact replied (exits sequence)
 
@@ -188,16 +246,15 @@ class SequenceManager:
             raise ValidationException("Sequence already exists for this company")
 
         # Use default template
-        template = get_default_template()
-        steps = get_default_steps()
+        steps = [step.copy() for step in DEFAULT_SEQUENCE_TEMPLATE["steps"]]
 
         # Create sequence with defaults
-        name = (request.name if request else None) or template["name"]
+        name = (request.name if request else None) or DEFAULT_SEQUENCE_TEMPLATE["name"]
         sequence = await sequences_dao.create_sequence(
             user_id=user_id,
             company_id=company_id,
             name=name,
-            template_type=DEFAULT_TEMPLATE_TYPE,
+            template_type=SequenceTemplateType.STANDARD_OUTREACH,
             personalization_level=PersonalizationLevel.TEMPLATES_ONLY,
             steps=steps,
         )
@@ -249,8 +306,6 @@ class SequenceManager:
         Returns:
             Dict with 'sequence' and 'drafts_generated' count
         """
-        from melting.core.outreach.sequence_executor import sequence_executor
-
         sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
         if not sequence:
             raise ValidationException("Sequence not found")
@@ -273,9 +328,7 @@ class SequenceManager:
             if enrollment.status == EnrollmentStatus.ACTIVE and enrollment.current_step == 1:
                 # Generate draft immediately for step 1 enrollments
                 try:
-                    draft = await sequence_executor.generate_draft_for_enrollment(
-                        enrollment.id
-                    )
+                    draft = await self.generate_draft_for_enrollment(enrollment.id)
                     if draft:
                         drafts_generated += 1
                 except Exception as e:
@@ -353,7 +406,6 @@ class SequenceManager:
             Summary of enrollments including enrichment results
         """
         from melting.core.company.company_manager import company_manager
-        from melting.core.outreach.sequence_executor import sequence_executor
 
         # Auto-create sequence if none exists
         sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
@@ -435,9 +487,7 @@ class SequenceManager:
             # Auto-generate draft if sequence is active
             if sequence.status == SequenceStatus.ACTIVE:
                 try:
-                    draft = await sequence_executor.generate_draft_for_enrollment(
-                        enrollment.id
-                    )
+                    draft = await self.generate_draft_for_enrollment(enrollment.id)
                     if draft:
                         drafts_generated += 1
                 except Exception as e:
@@ -537,8 +587,6 @@ class SequenceManager:
         Generates a draft for the current step and moves to DRAFT_PENDING.
         Contact will appear in "Needs Action" after resume.
         """
-        from melting.core.outreach.sequence_executor import sequence_executor
-
         sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
         if not sequence:
             raise ValidationException("Sequence not found")
@@ -557,7 +605,7 @@ class SequenceManager:
 
         # Generate draft for current step - this will set status to DRAFT_PENDING
         try:
-            await sequence_executor.generate_draft_for_enrollment(enrollment_id)
+            await self.generate_draft_for_enrollment(enrollment_id)
             app_logger.info(f"Resumed enrollment {enrollment_id}, draft generated")
         except Exception as e:
             app_logger.warning(
@@ -585,7 +633,7 @@ class SequenceManager:
 
         Args:
             enrollment_id: Enrollment UUID
-            reason: Why we're advancing (DRAFT_SENT, MANUAL_SEND, SKIP, RESPONSE_RECEIVED)
+            reason: Why we're advancing (DRAFT_SENT, SKIP, RESPONSE_RECEIVED)
             sent_subject: Email subject for thread tracking (only needed on first send)
             contact_info: Contact details for notification (only for RESPONSE_RECEIVED)
                          Keys: first_name, last_name, company_name
@@ -632,7 +680,7 @@ class SequenceManager:
         subject: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Core advancement logic - shared by DRAFT_SENT, MANUAL_SEND, and SKIP.
+        Core advancement logic - shared by DRAFT_SENT and SKIP.
 
         Args:
             enrollment: The enrollment to advance
@@ -764,36 +812,30 @@ class SequenceManager:
         company_id: str,
         contact_id: str,
         sent_subject: str,
-    ) -> Optional[Dict[str, Any]]:
+    ) -> None:
         """
         Handle sequence enrollment after an email is sent to a contact.
 
         Called by API layer after MessageManager.send_message() succeeds.
 
-        Behavior depends on enrollment status:
-        - DRAFT_PENDING: Auto-advance (user sent the expected draft)
-        - ACTIVE: Return enrollment context for modal (let user decide)
-        - Other statuses or not enrolled: No action
+        If enrollment is DRAFT_PENDING, auto-advances to next step.
+        Other statuses are ignored.
 
         Args:
             user_id: User UUID
             company_id: Company UUID
             contact_id: Contact UUID
             sent_subject: Email subject (for thread tracking on first send)
-
-        Returns:
-            None if not enrolled or auto-advanced
-            Dict with enrollment_context if ACTIVE (for modal)
         """
         sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
         if not sequence:
-            return None
+            return
 
         enrollment = await sequences_dao.get_enrollment_for_contact(
             sequence.id, contact_id
         )
         if not enrollment:
-            return None
+            return
 
         # DRAFT_PENDING: Auto-advance (user sent the expected draft)
         if enrollment.status == EnrollmentStatus.DRAFT_PENDING:
@@ -805,29 +847,6 @@ class SequenceManager:
             app_logger.info(
                 f"Auto-advanced enrollment {enrollment.id} after send (DRAFT_PENDING)"
             )
-            return None
-
-        # ACTIVE: Return context for modal (let user decide to advance or not)
-        if enrollment.status == EnrollmentStatus.ACTIVE:
-            contact = await contacts_dao.get_by_id(contact_id)
-            contact_name = (
-                f"{contact['first_name']} {contact['last_name']}".strip()
-                if contact
-                else "Contact"
-            )
-            return {
-                "enrollment_context": {
-                    "enrollment_id": enrollment.id,
-                    "contact_name": contact_name,
-                    "current_step": enrollment.current_step,
-                    "total_steps": len(sequence.steps),
-                    "sequence_name": sequence.name,
-                    "status": enrollment.status.value,
-                }
-            }
-
-        # Other statuses (paused, engaged, exhausted, etc.) - no action
-        return None
 
     async def get_enrollment(
         self,
@@ -863,10 +882,10 @@ class SequenceManager:
         }
 
     # ==========================================================================
-    # Draft Management
+    # Enrollment Draft Management
     # ==========================================================================
 
-    async def update_draft(
+    async def update_enrollment_draft(
         self,
         user_id: str,
         company_id: str,
@@ -910,7 +929,7 @@ class SequenceManager:
         app_logger.info(f"Updated draft for enrollment {enrollment_id}")
         return True
 
-    async def regenerate_draft(
+    async def regenerate_enrollment_draft(
         self,
         user_id: str,
         company_id: str,
@@ -927,8 +946,6 @@ class SequenceManager:
         Returns:
             Regenerated draft content
         """
-        from melting.core.outreach.sequence_executor import sequence_executor
-
         sequence = await sequences_dao.get_sequence_for_company(user_id, company_id)
         if not sequence:
             raise ValidationException("Sequence not found")
@@ -948,7 +965,7 @@ class SequenceManager:
         )
 
         # Regenerate draft
-        draft = await sequence_executor.generate_draft_for_enrollment(enrollment_id)
+        draft = await self.generate_draft_for_enrollment(enrollment_id)
 
         if not draft:
             raise ValidationException("Failed to regenerate draft")
@@ -1003,6 +1020,7 @@ class SequenceManager:
             for company_id, count in by_company.items()
         }
 
+    # maybe dead
     async def get_pending_drafts_summary(
         self,
         user_id: str,
@@ -1051,6 +1069,251 @@ class SequenceManager:
                 raise ValidationException(
                     f"Step {i + 1} must have at least 1 day delay"
                 )
+
+    # ==========================================================================
+    # Draft Generation (merged from SequenceExecutor)
+    # ==========================================================================
+
+    async def generate_draft_for_enrollment(
+        self,
+        enrollment_id: str,
+    ) -> Optional[Dict[str, str]]:
+        """
+        Generate a draft for an enrollment using step templates.
+
+        Args:
+            enrollment_id: The enrollment ID
+
+        Returns:
+            Draft content (subject, body) or None if skipped
+        """
+        from melting.core.outreach.message_manager import message_manager
+        from melting.core.outreach.template_renderer import template_renderer
+
+        enrollment = await sequences_dao.get_enrollment_by_id(enrollment_id)
+        if not enrollment:
+            app_logger.warning(f"Enrollment not found: {enrollment_id}")
+            return None
+
+        sequence = await sequences_dao.get_sequence_by_id(enrollment.sequence_id)
+        if not sequence or sequence.status != SequenceStatus.ACTIVE:
+            app_logger.debug(
+                f"Sequence not found or not active for enrollment {enrollment_id}"
+            )
+            return None
+
+        # Past last step = in response window, no draft needed
+        if enrollment.current_step > len(sequence.steps):
+            app_logger.debug(
+                f"Enrollment {enrollment_id} past last step, waiting for response window"
+            )
+            return None
+
+        step = sequence.steps[enrollment.current_step - 1]
+
+        # Get context
+        contact = await contacts_dao.get_by_id(enrollment.contact_id)
+        company = await companies_dao.get_by_id(sequence.company_id)
+        user = await users_dao.get_by_id(sequence.user_id)
+        user_context = await users_dao.get_user_context(sequence.user_id)
+
+        if not contact or not company or not user:
+            app_logger.warning(
+                f"Missing context for enrollment {enrollment.id}: "
+                f"contact={bool(contact)}, company={bool(company)}, user={bool(user)}"
+            )
+            return None
+
+        # Get templates - prefer user template, fallback to inline
+        if step.template_id:
+            template = await templates_dao.get_by_id(step.template_id)
+            if not template:
+                app_logger.warning(f"Template {step.template_id} not found")
+                return None
+            subject_template = template.subject_template
+            body_template = template.body_template
+        else:
+            subject_template = step.subject_template
+            body_template = step.body_template
+
+        # Build variables and render
+        variables = template_renderer.build_variables_from_data(
+            user=user,
+            user_context=user_context,
+            contact=contact,
+            company=company,
+            include_underscore_notation=True,
+        )
+        original_subject = (
+            enrollment.original_subject
+            if enrollment.original_subject
+            else f"Interested in {company.name}"
+        )
+        variables["original_subject"] = original_subject
+
+        # Render subject and body
+        subject = await template_renderer.render(subject_template, variables)
+        body = await template_renderer.render(body_template, variables)
+
+        # Create draft via message_manager
+        result = await message_manager.create_draft(
+            user_id=sequence.user_id,
+            company_id=sequence.company_id,
+            contact_id=enrollment.contact_id,
+            subject=subject,
+            body=body,
+            message_type="cold_outreach",
+            create_new=False,  # upsert
+        )
+
+        # Link draft to enrollment
+        await sequences_dao.update_enrollment_draft(
+            enrollment_id=enrollment.id,
+            draft_message_id=result["draft"]["id"],
+            status=EnrollmentStatus.DRAFT_PENDING.value,
+        )
+
+        if result["action"] == "created":
+            await sequences_dao.increment_pending_draft_count(sequence.id, 1)
+
+        app_logger.info(
+            f"Generated draft for enrollment {enrollment.id}, step {step.step_number}"
+        )
+
+        return {"subject": subject, "body": body}
+
+    async def auto_exhaust_expired_enrollments(
+        self, limit: int = 100
+    ) -> Dict[str, Any]:
+        """
+        Mark enrollments as EXHAUSTED after their final response window expires.
+
+        Called by scheduler after inbox scan but before draft generation.
+        Finds AWAITING_RESPONSE enrollments that:
+        - Are past their last step (current_step > total steps)
+        - Have expired next_step_at (response window passed)
+        - Contact has not engaged (is_engaged = FALSE)
+
+        Returns:
+            Stats dict: {"exhausted": N, "errors": N}
+        """
+        app_logger.info("Checking for enrollments past response window")
+
+        # Get enrollments past their response window
+        enrollments = await sequences_dao.get_enrollments_past_response_window(limit)
+
+        exhausted = 0
+        errors = 0
+
+        for enrollment_data in enrollments:
+            try:
+                # Parse steps to get total count
+                steps = enrollment_data["steps"]
+                if isinstance(steps, str):
+                    steps = json.loads(steps)
+                total_steps = len(steps)
+                current_step = enrollment_data["current_step"]
+
+                # Only exhaust if past the last step
+                # (On last step but not sent yet = waiting for draft, not exhausted)
+                if current_step > total_steps:
+                    enrollment_id = str(enrollment_data["enrollment_id"])
+                    sequence_id = str(enrollment_data["sequence_id"])
+
+                    await sequences_dao.complete_enrollment(
+                        enrollment_id=enrollment_id,
+                        completed_at=datetime.utcnow(),
+                        status="exhausted",
+                    )
+                    await sequences_dao.increment_completed_count(sequence_id, 1)
+
+                    app_logger.info(
+                        f"Auto-exhausted enrollment {enrollment_id} "
+                        f"(step {current_step}/{total_steps}, no response)"
+                    )
+                    exhausted += 1
+
+            except Exception as e:
+                app_logger.error(
+                    f"Error exhausting enrollment {enrollment_data.get('enrollment_id')}: {e}"
+                )
+                errors += 1
+
+        app_logger.info(
+            f"Auto-exhaust complete: {exhausted} exhausted, {errors} errors"
+        )
+
+        return {
+            "exhausted": exhausted,
+            "errors": errors,
+        }
+
+    async def process_pending_enrollments(self, limit: int = 100) -> Dict[str, Any]:
+        """
+        Process all pending enrollments: exhaust expired, generate drafts.
+
+        Called by scheduler after inbox scanning.
+
+        Args:
+            limit: Maximum number of enrollments to process
+
+        Returns:
+            Stats dict with generated, skipped, errors, exhausted counts
+        """
+        # 1. Auto-exhaust expired enrollments
+        exhaust_stats = await self.auto_exhaust_expired_enrollments(limit)
+
+        # 2. Find enrollments ready for draft
+        enrollments = await sequences_dao.get_enrollments_ready_for_draft(limit)
+
+        app_logger.info(f"Found {len(enrollments)} enrollments ready for draft")
+
+        generated = 0
+        errors = 0
+        skipped = 0
+
+        for enrollment in enrollments:
+            try:
+                result = await self.generate_draft_for_enrollment(enrollment.id)
+                if result:
+                    generated += 1
+                else:
+                    skipped += 1
+            except Exception as e:
+                app_logger.error(
+                    f"Error generating draft for enrollment {enrollment.id}: {e}"
+                )
+                await self._handle_generation_error(enrollment, str(e))
+                errors += 1
+
+        app_logger.info(
+            f"Processed enrollments: {generated} generated, {skipped} skipped, {errors} errors"
+        )
+
+        return {
+            "generated": generated,
+            "skipped": skipped,
+            "errors": errors,
+            "exhausted": exhaust_stats["exhausted"],
+        }
+
+    async def _handle_generation_error(
+        self,
+        enrollment: SequenceEnrollment,
+        error_message: str,
+    ) -> None:
+        """Handle error during draft generation."""
+        new_count = enrollment.error_count + 1
+
+        if new_count >= 3:
+            # Mark as error after too many failures
+            await sequences_dao.set_enrollment_error(enrollment.id, error_message)
+            app_logger.warning(
+                f"Enrollment {enrollment.id} marked as error after {new_count} failures"
+            )
+        else:
+            # Just increment error count, will retry next run
+            await sequences_dao.set_enrollment_error(enrollment.id, error_message)
 
 
 # Singleton instance

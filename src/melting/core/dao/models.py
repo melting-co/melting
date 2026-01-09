@@ -534,9 +534,9 @@ class SequenceStep(BaseModel):
     step_number: int
     delay_days: int
     email_type: str  # "initial", "followup_1", "final"
-    use_personalization: bool = True
-    subject_template: Optional[str] = None
-    body_template: Optional[str] = None
+    template_id: Optional[str] = None  # References email_templates.id for user templates
+    subject_template: Optional[str] = None  # Inline fallback
+    body_template: Optional[str] = None  # Inline fallback
 
 
 class CompanySequence(BaseModel):

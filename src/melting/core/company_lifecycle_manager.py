@@ -19,13 +19,10 @@ from melting.core.dao.sequences_dao import sequences_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.infrastructure.logging import app_logger
 from melting.core.job_lifecycle_manager import job_lifecycle_manager
+from melting.core.dao.models import PersonalizationLevel, SequenceTemplateType
 from melting.core.outreach.sequence_manager import (
     CreateSequenceRequest,
     sequence_manager,
-)
-from melting.core.outreach.sequence_templates import (
-    PersonalizationLevel,
-    SequenceTemplateType,
 )
 
 # Valid priorities

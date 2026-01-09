@@ -175,7 +175,7 @@ enrollment = await sequence_manager.get_enrollment(user_id, company_id, enrollme
 # enrollment["draft_message_id"] = the message ID
 
 # Update draft content
-await sequence_manager.update_draft(
+await sequence_manager.update_enrollment_draft(
     user_id, company_id, enrollment_id,
     subject="Updated subject",
     body="Updated body"
@@ -198,7 +198,7 @@ await sequence_manager.update_draft(
 await sequence_manager.skip_step(user_id, company_id, enrollment_id)
 
 # Regenerate draft (creates new message draft, updates enrollment reference)
-await sequence_manager.regenerate_draft(user_id, company_id, enrollment_id)
+await sequence_manager.regenerate_enrollment_draft(user_id, company_id, enrollment_id)
 ```
 
 **Key points:**

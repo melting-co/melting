@@ -41,13 +41,13 @@ def create_mock_sequence(
                 step_number=1,
                 delay_days=0,
                 email_type="initial",
-                use_personalization=True,
+                subject_template="Quick question about {{company_name}}",
+                body_template="Hi {{contact_first_name}}, interested in {{company_name}}.",
             ),
             SequenceStep(
                 step_number=2,
                 delay_days=4,
                 email_type="followup_1",
-                use_personalization=False,
                 subject_template="Re: {{original_subject}}",
                 body_template="Follow up template",
             ),
@@ -181,9 +181,9 @@ class TestSequenceManagerActivate:
 
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao, patch(
-            "melting.core.outreach.sequence_executor.sequence_executor"
-        ) as mock_executor:
+        ) as mock_sequences_dao, patch.object(
+            manager, "generate_draft_for_enrollment", new_callable=AsyncMock
+        ) as mock_generate:
             mock_sequences_dao.get_sequence_for_company = AsyncMock(
                 return_value=mock_sequence
             )
@@ -196,7 +196,7 @@ class TestSequenceManagerActivate:
             mock_sequences_dao.update_sequence_status = AsyncMock(
                 return_value=create_mock_sequence(status=SequenceStatus.ACTIVE)
             )
-            mock_executor.generate_draft_for_enrollment = AsyncMock(return_value=None)
+            mock_generate.return_value = None
 
             result = await manager.activate_sequence(
                 user_id="user-123",
@@ -461,9 +461,9 @@ class TestSequenceManagerPauseResume:
 
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao, patch(
-            "melting.core.outreach.sequence_executor.sequence_executor"
-        ) as mock_executor:
+        ) as mock_sequences_dao, patch.object(
+            manager, "generate_draft_for_enrollment", new_callable=AsyncMock
+        ) as mock_generate:
             mock_sequences_dao.get_sequence_for_company = AsyncMock(
                 return_value=mock_sequence
             )
@@ -472,7 +472,7 @@ class TestSequenceManagerPauseResume:
                 side_effect=[mock_enrollment, mock_resumed_enrollment]
             )
             mock_sequences_dao.update_enrollment_status = AsyncMock()
-            mock_executor.generate_draft_for_enrollment = AsyncMock()
+            mock_generate.return_value = None
 
             result = await manager.resume_enrollment(
                 user_id="user-123",
@@ -483,7 +483,7 @@ class TestSequenceManagerPauseResume:
             # Resume sets status to ACTIVE, then generate_draft sets to DRAFT_PENDING
             assert result.status == EnrollmentStatus.DRAFT_PENDING
             mock_sequences_dao.update_enrollment_status.assert_called_once()
-            mock_executor.generate_draft_for_enrollment.assert_called_once()
+            mock_generate.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_resume_enrollment_not_paused(self):
@@ -949,7 +949,7 @@ class TestSequenceManagerRegenerateDraft:
     """Tests for regenerating drafts."""
 
     @pytest.mark.asyncio
-    async def test_regenerate_draft_success(self):
+    async def test_regenerate_enrollment_draft_success(self):
         """Test successfully regenerating a draft."""
         manager = SequenceManager()
 
@@ -958,9 +958,9 @@ class TestSequenceManagerRegenerateDraft:
 
         with patch(
             "melting.core.outreach.sequence_manager.sequences_dao"
-        ) as mock_sequences_dao, patch(
-            "melting.core.outreach.sequence_executor.sequence_executor"
-        ) as mock_executor:
+        ) as mock_sequences_dao, patch.object(
+            manager, "generate_draft_for_enrollment", new_callable=AsyncMock
+        ) as mock_generate:
             mock_sequences_dao.get_sequence_for_company = AsyncMock(
                 return_value=mock_sequence
             )
@@ -970,11 +970,9 @@ class TestSequenceManagerRegenerateDraft:
             mock_sequences_dao.increment_pending_draft_count = AsyncMock()
             mock_sequences_dao.clear_enrollment_draft = AsyncMock()
             mock_sequences_dao.update_enrollment_status = AsyncMock()
-            mock_executor.generate_draft_for_enrollment = AsyncMock(
-                return_value={"subject": "New subject", "body": "New body"}
-            )
+            mock_generate.return_value = {"subject": "New subject", "body": "New body"}
 
-            result = await manager.regenerate_draft(
+            result = await manager.regenerate_enrollment_draft(
                 user_id="user-123",
                 company_id="company-123",
                 enrollment_id="enroll-123",
@@ -985,10 +983,10 @@ class TestSequenceManagerRegenerateDraft:
             mock_sequences_dao.increment_pending_draft_count.assert_called_once_with(
                 mock_sequence.id, -1
             )
-            mock_executor.generate_draft_for_enrollment.assert_called_once()
+            mock_generate.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_regenerate_draft_sequence_not_found(self):
+    async def test_regenerate_enrollment_draft_sequence_not_found(self):
         """Test regeneration fails when sequence not found."""
         manager = SequenceManager()
 
@@ -998,7 +996,7 @@ class TestSequenceManagerRegenerateDraft:
             mock_sequences_dao.get_sequence_for_company = AsyncMock(return_value=None)
 
             with pytest.raises(ValidationException, match="Sequence not found"):
-                await manager.regenerate_draft(
+                await manager.regenerate_enrollment_draft(
                     user_id="user-123",
                     company_id="company-123",
                     enrollment_id="enroll-123",

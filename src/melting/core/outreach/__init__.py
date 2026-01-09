@@ -6,12 +6,14 @@
 # - MessageManager: Message CRUD, sending via Gmail, drafts
 # - TemplateManager: Template CRUD operations
 # - TemplateRenderer: Template rendering (templates + variables -> rendered message)
-# - SequenceManager: Sequence CRUD, enrollment management, and notification counts
+# - SequenceManager: Sequence CRUD, enrollment management, draft generation, default templates
 #   Import directly: from melting.core.outreach.sequence_manager import sequence_manager
-# - SequenceExecutor: Automated draft generation for sequences
-#   Import directly: from melting.core.outreach.sequence_executor import sequence_executor
 # - InboxMonitoringService: Gmail inbox scanning for replies
 #   Import directly: from melting.core.outreach.inbox_monitoring import inbox_monitoring
+#
+# Scheduling:
+# - run_sequence_processing() is in tasks/scheduler.py (inbox scan + enrollment processing)
+#   Runs every 3 hours
 
 from melting.core.outreach.message_manager import (
     MessageManager,

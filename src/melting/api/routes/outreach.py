@@ -151,9 +151,8 @@ async def send_new_message(
     creates and sends a message in one step. Used for template-based sending
     from the contact card.
 
-    If contact is enrolled in a sequence:
-    - DRAFT_PENDING: Auto-advances to next step
-    - ACTIVE: Returns enrollment_context for modal (let user decide)
+    If contact is enrolled in a sequence with DRAFT_PENDING status,
+    auto-advances to the next step.
 
     Requires:
         - Gmail to be connected
@@ -161,7 +160,6 @@ async def send_new_message(
 
     Returns:
         {"status": "success", "data": {...}, "message": "Message sent"}
-        If ACTIVE: includes enrollment_context for modal display
     """
     # Send the email
     sent_message = await message_manager.send_message(
@@ -175,21 +173,18 @@ async def send_new_message(
         received_message_id=request.received_message_id,
     )
 
-    # Handle sequence enrollment if contact is enrolled
-    response_data: Dict[str, Any] = {"message": sent_message}
+    # Handle sequence enrollment if contact is enrolled (auto-advances DRAFT_PENDING)
     if request.company_id:
-        enrollment_result = await sequence_manager.handle_send_for_enrolled_contact(
+        await sequence_manager.handle_send_for_enrolled_contact(
             user_id=current_user.user_id,
             company_id=request.company_id,
             contact_id=request.contact_id,
             sent_subject=request.subject,
         )
-        if enrollment_result and enrollment_result.get("enrollment_context"):
-            response_data["enrollment_context"] = enrollment_result["enrollment_context"]
 
     return {
         "status": "success",
-        "data": response_data,
+        "data": {"message": sent_message},
         "message": "Message sent"
     }
 
@@ -937,7 +932,7 @@ async def update_draft(
     """
     Update the draft content (save user edits).
     """
-    await sequence_manager.update_draft(
+    await sequence_manager.update_enrollment_draft(
         user_id=current_user.user_id,
         company_id=company_id,
         enrollment_id=enrollment_id,
@@ -977,32 +972,10 @@ async def regenerate_draft(
 
     Useful if user wants a fresh draft.
     """
-    return await sequence_manager.regenerate_draft(
+    return await sequence_manager.regenerate_enrollment_draft(
         user_id=current_user.user_id,
         company_id=company_id,
         enrollment_id=enrollment_id,
-    )
-
-
-@handle_exceptions()
-@outreach_router.post("/companies/{company_id}/sequence/enrollments/{enrollment_id}/advance-from-active")
-async def advance_enrollment_from_active(
-    company_id: str,
-    enrollment_id: str,
-    current_user: RequestContext = Depends(get_current_user),
-) -> Dict[str, Any]:
-    """
-    Advance an enrollment from ACTIVE status after user confirms via modal.
-
-    Called when user sends a manual message to an ACTIVE contact and chooses
-    "Advance to next step" in the modal dialog (vs "Keep awaiting response").
-
-    Returns:
-        Dict with status and next_step info
-    """
-    return await sequence_manager.advance_enrollment(
-        enrollment_id=enrollment_id,
-        reason=AdvanceReason.MANUAL_SEND,
     )
 
 
