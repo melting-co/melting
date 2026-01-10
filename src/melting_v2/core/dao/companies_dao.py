@@ -1,0 +1,1005 @@
+"""
+Companies DAO - manages company entities and related objects.
+
+V2 Design:
+- Handles company/job/contact entity CRUD only
+- NO user tracking methods (those go to company_tracking_dao, job_tracking_dao, contact_tracking_dao)
+- Simplified schema: enrichment JSONB, signals JSONB
+
+Tables accessed:
+- companies
+- jobs
+- contacts
+- company_news
+"""
+
+import json
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from melting_v2.core.dao.base_dao import BaseDAO
+from melting_v2.core.dao.models import Company, Contact, Job
+from melting_v2.core.utils.jsonb_utils import dict_to_jsonb, row_to_dict
+
+
+class CompaniesDAO(BaseDAO):
+    """Data access for company entities and related objects."""
+
+    # =========================================================================
+    # COMPANY CRUD
+    # =========================================================================
+
+    async def get_by_id(self, company_id: str) -> Optional[Company]:
+        """Get company by ID."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM companies WHERE id = $1",
+                company_id,
+            )
+            return Company(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch company")
+
+    async def get_by_domain(self, domain: str) -> Optional[Company]:
+        """Get company by domain (case-insensitive)."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM companies WHERE LOWER(domain) = LOWER($1) LIMIT 1",
+                domain,
+            )
+            return Company(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch company by domain")
+
+    async def get_by_name(self, name: str) -> Optional[Company]:
+        """Get company by name (case-insensitive exact match)."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM companies WHERE LOWER(name) = LOWER($1) LIMIT 1",
+                name,
+            )
+            return Company(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch company by name")
+
+    async def create(self, data: Dict[str, Any]) -> Company:
+        """Insert company record with basic info fields."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                INSERT INTO companies (
+                    name, domain, website, career_page_url, logo_url,
+                    description, industry, company_size, location,
+                    job_board_url
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                RETURNING *
+                """,
+                data["name"],
+                data.get("domain"),
+                data.get("website"),
+                data.get("career_page_url"),
+                data.get("logo_url"),
+                data.get("description"),
+                data.get("industry"),
+                data.get("company_size"),
+                data.get("location"),
+                data.get("job_board_url"),
+            )
+            return Company(**dict(row))
+
+        return await self._execute_query(query, "Failed to create company")
+
+    async def update(self, company_id: str, updates: Dict[str, Any]) -> Optional[Company]:
+        """Update company fields."""
+
+        async def query(conn):
+            # Build dynamic UPDATE query
+            update_fields = []
+            values = [company_id]
+            param_num = 2
+
+            # Allowed update fields
+            allowed_fields = {
+                "name",
+                "domain",
+                "website",
+                "career_page_url",
+                "logo_url",
+                "description",
+                "industry",
+                "company_size",
+                "location",
+                "job_board_url",
+                "jobs_scrape_status",
+                "jobs_scrape_error",
+                "last_jobs_scrape_at",
+                "contact_search_status",
+                "contact_search_error",
+                "last_contact_search_at",
+                "apollo_id",
+                "enrichment",
+                "enriched_at",
+                "research_status",
+                "research_report",
+                "research_generated_at",
+                "news_status",
+                "news_error",
+                "blog_url",
+                "news_updated_at",
+                "signals",
+                "signals_updated_at",
+            }
+
+            for field, value in updates.items():
+                if field not in allowed_fields:
+                    continue
+
+                # Handle JSONB fields
+                if field in {"enrichment", "research_report", "signals"}:
+                    value = dict_to_jsonb(value)
+
+                update_fields.append(f"{field} = ${param_num}")
+                values.append(value)
+                param_num += 1
+
+            if not update_fields:
+                row = await conn.fetchrow(
+                    "SELECT * FROM companies WHERE id = $1",
+                    company_id,
+                )
+                return Company(**dict(row)) if row else None
+
+            query_str = f"""
+                UPDATE companies
+                SET {', '.join(update_fields)}, updated_at = NOW()
+                WHERE id = $1
+                RETURNING *
+            """  # noqa: SQL-safe - field names from allowed_fields whitelist
+
+            row = await conn.fetchrow(query_str, *values)
+            return Company(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to update company")
+
+    async def search(self, query_str: str, limit: int = 20) -> List[Company]:
+        """Search companies by name (case-insensitive partial match)."""
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT * FROM companies
+                WHERE name ILIKE $1
+                ORDER BY name
+                LIMIT $2
+                """,
+                f"%{query_str}%",
+                limit,
+            )
+            return [Company(**dict(row)) for row in rows]
+
+        return await self._execute_query(query, "Failed to search companies")
+
+    async def upsert_by_domain(
+        self,
+        domain: str,
+        name: str,
+        data: Optional[Dict[str, Any]] = None,
+    ) -> Company:
+        """
+        Insert or update company by domain.
+
+        Used when discovering companies - creates if new, updates if exists.
+        """
+
+        async def query(conn):
+            extra_data = data or {}
+            row = await conn.fetchrow(
+                """
+                INSERT INTO companies (
+                    name, domain, website, description, industry,
+                    company_size, location, logo_url
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                ON CONFLICT (domain) DO UPDATE SET
+                    name = COALESCE(EXCLUDED.name, companies.name),
+                    website = COALESCE(EXCLUDED.website, companies.website),
+                    description = COALESCE(EXCLUDED.description, companies.description),
+                    industry = COALESCE(EXCLUDED.industry, companies.industry),
+                    company_size = COALESCE(EXCLUDED.company_size, companies.company_size),
+                    location = COALESCE(EXCLUDED.location, companies.location),
+                    logo_url = COALESCE(EXCLUDED.logo_url, companies.logo_url),
+                    updated_at = NOW()
+                RETURNING *
+                """,
+                name,
+                domain,
+                extra_data["website"],
+                extra_data.get("description"),
+                extra_data.get("industry"),
+                extra_data.get("company_size"),
+                extra_data.get("location"),
+                extra_data.get("logo_url"),
+            )
+            return Company(**dict(row))
+
+        return await self._execute_query(query, "Failed to upsert company")
+
+    # =========================================================================
+    # JOB CRUD (entity only)
+    # =========================================================================
+
+    async def create_job(self, data: Dict[str, Any]) -> Job:
+        """Create new job."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                INSERT INTO jobs (
+                    company_id, title, location, department, seniority,
+                    employment_type, remote_policy, salary_min, salary_max,
+                    salary_currency, application_url, source, external_id,
+                    posted_at, discovered_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                RETURNING *
+                """,
+                data["company_id"],
+                data["title"],
+                data.get("location"),
+                data.get("department"),
+                data.get("seniority"),
+                data.get("employment_type"),
+                data.get("remote_policy"),
+                data.get("salary_min"),
+                data.get("salary_max"),
+                data.get("salary_currency"),  # DB default: 'USD'
+                data["application_url"],
+                data.get("source"),
+                data.get("external_id"),
+                data.get("posted_at"),
+                data.get("discovered_at"),  # DB default: NOW()
+            )
+            return Job(**dict(row))
+
+        return await self._execute_query(query, "Failed to create job")
+
+    async def get_job(self, job_id: str) -> Optional[Job]:
+        """Fetch single job record by UUID."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM jobs WHERE id = $1",
+                job_id,
+            )
+            return Job(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch job")
+
+    async def get_jobs(
+        self,
+        company_id: str,
+        department: Optional[str] = None,
+        active_only: bool = True,
+        limit: int = 100,
+    ) -> List[Job]:
+        """Get jobs for a company with optional filters."""
+
+        async def query(conn):
+            conditions = ["company_id = $1"]
+            params = [company_id]
+            param_idx = 2
+
+            if active_only:
+                conditions.append("is_active = TRUE")
+
+            if department:
+                conditions.append(f"department ILIKE ${param_idx}")
+                params.append(f"%{department}%")
+                param_idx += 1
+
+            params.append(limit)
+
+            rows = await conn.fetch(
+                f"""
+                SELECT * FROM jobs
+                WHERE {' AND '.join(conditions)}
+                ORDER BY posted_at DESC NULLS LAST, discovered_at DESC
+                LIMIT ${param_idx}
+                """,  # noqa: SQL-safe - conditions built from hardcoded strings
+                *params,
+            )
+            return [Job(**dict(row)) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch jobs")
+
+    async def get_job_by_url(self, company_id: str, application_url: str) -> Optional[Job]:
+        """Get job by company and application URL (unique constraint)."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT * FROM jobs
+                WHERE company_id = $1 AND application_url = $2
+                """,
+                company_id,
+                application_url,
+            )
+            return Job(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch job by URL")
+
+    async def update_job(self, job_id: str, updates: Dict[str, Any]) -> Optional[Job]:
+        """Apply partial updates to job record. Only allowed fields are updated."""
+
+        async def query(conn):
+            update_fields = []
+            values = [job_id]
+            param_num = 2
+
+            allowed_fields = {
+                "title",
+                "location",
+                "department",
+                "seniority",
+                "employment_type",
+                "remote_policy",
+                "salary_min",
+                "salary_max",
+                "salary_currency",
+                "application_url",
+                "enrichment",
+                "enrichment_status",
+                "enrichment_error",
+                "enriched_at",
+                "source",
+                "external_id",
+                "is_active",
+                "deactivated_at",
+                "posted_at",
+            }
+
+            for field, value in updates.items():
+                if field not in allowed_fields:
+                    continue
+
+                if field == "enrichment":
+                    value = dict_to_jsonb(value)
+
+                update_fields.append(f"{field} = ${param_num}")
+                values.append(value)
+                param_num += 1
+
+            if not update_fields:
+                row = await conn.fetchrow("SELECT * FROM jobs WHERE id = $1", job_id)
+                return Job(**dict(row)) if row else None
+
+            query_str = f"""
+                UPDATE jobs
+                SET {', '.join(update_fields)}, updated_at = NOW()
+                WHERE id = $1
+                RETURNING *
+            """  # noqa: SQL-safe - field names from allowed_fields whitelist
+
+            row = await conn.fetchrow(query_str, *values)
+            return Job(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to update job")
+
+    async def bulk_upsert_jobs(self, jobs: List[Dict[str, Any]]) -> int:
+        """
+        Bulk upsert jobs from scraper.
+
+        Uses ON CONFLICT on (company_id, application_url) unique constraint.
+
+        Returns:
+            Number of jobs inserted/updated
+        """
+
+        async def transaction(conn):
+            count = 0
+            for data in jobs:
+                await conn.fetchrow(
+                    """
+                    INSERT INTO jobs (
+                        company_id, title, location, department, seniority,
+                        employment_type, remote_policy, salary_min, salary_max,
+                        salary_currency, application_url, source, external_id,
+                        posted_at, discovered_at
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                    ON CONFLICT (company_id, application_url) DO UPDATE SET
+                        title = EXCLUDED.title,
+                        location = EXCLUDED.location,
+                        department = EXCLUDED.department,
+                        seniority = EXCLUDED.seniority,
+                        employment_type = EXCLUDED.employment_type,
+                        remote_policy = EXCLUDED.remote_policy,
+                        salary_min = EXCLUDED.salary_min,
+                        salary_max = EXCLUDED.salary_max,
+                        source = EXCLUDED.source,
+                        external_id = EXCLUDED.external_id,
+                        is_active = TRUE,
+                        updated_at = NOW()
+                    RETURNING id
+                    """,
+                    data["company_id"],
+                    data["title"],
+                    data.get("location"),
+                    data.get("department"),
+                    data.get("seniority"),
+                    data.get("employment_type"),
+                    data.get("remote_policy"),
+                    data.get("salary_min"),
+                    data.get("salary_max"),
+                    data.get("salary_currency"),  # DB default: 'USD'
+                    data["application_url"],
+                    data.get("source"),
+                    data.get("external_id"),
+                    data.get("posted_at"),
+                    data.get("discovered_at"),  # DB default: NOW()
+                )
+                count += 1
+            return count
+
+        return await self._execute_in_transaction(transaction, "Failed to bulk upsert jobs")
+
+    async def deactivate_missing_jobs(
+        self,
+        company_id: str,
+        active_urls: List[str],
+    ) -> int:
+        """
+        Mark jobs as inactive if not in active_urls list.
+
+        Used after scraping to deactivate jobs that were removed from career page.
+
+        Returns:
+            Number of jobs deactivated
+        """
+
+        async def query(conn):
+            result = await conn.execute(
+                """
+                UPDATE jobs
+                SET is_active = FALSE, deactivated_at = NOW()
+                WHERE company_id = $1
+                  AND is_active = TRUE
+                  AND application_url != ALL($2)
+                """,
+                company_id,
+                active_urls,
+            )
+            # Result is "UPDATE N"
+            return int(result.split()[-1]) if result else 0
+
+        return await self._execute_query(query, "Failed to deactivate missing jobs")
+
+    async def search_jobs_by_title(
+        self,
+        company_id: str,
+        keywords: List[str],
+        active_only: bool = True,
+        limit: int = 50,
+    ) -> List[Job]:
+        """Search jobs by title keywords (OR match)."""
+
+        async def query(conn):
+            if not keywords:
+                return []
+
+            conditions = []
+            params = [company_id]
+            param_idx = 2
+
+            for keyword in keywords:
+                conditions.append(f"title ILIKE ${param_idx}")
+                params.append(f"%{keyword}%")
+                param_idx += 1
+
+            active_clause = "AND is_active = TRUE" if active_only else ""
+            params.append(limit)
+
+            rows = await conn.fetch(
+                f"""
+                SELECT * FROM jobs
+                WHERE company_id = $1
+                  AND ({' OR '.join(conditions)})
+                  {active_clause}
+                ORDER BY posted_at DESC NULLS LAST, discovered_at DESC
+                LIMIT ${param_idx}
+                """,  # noqa: SQL-safe - conditions built from loop, values parameterized
+                *params,
+            )
+            return [Job(**dict(row)) for row in rows]
+
+        return await self._execute_query(query, "Failed to search jobs by title")
+
+    # =========================================================================
+    # CONTACT CRUD (entity only)
+    # =========================================================================
+
+    async def create_contact(self, data: Dict[str, Any]) -> Contact:
+        """Create new contact."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                INSERT INTO contacts (
+                    company_id, first_name, last_name, email, linkedin_url,
+                    title, department, seniority, apollo_id, enrichment,
+                    enriched_at, source, discovered_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                RETURNING *
+                """,
+                data["company_id"],
+                data.get("first_name"),
+                data.get("last_name"),
+                data.get("email"),
+                data.get("linkedin_url"),
+                data.get("title"),
+                data.get("department"),
+                data.get("seniority"),
+                data.get("apollo_id"),
+                dict_to_jsonb(data.get("enrichment")),
+                data.get("enriched_at"),
+                data.get("source"),  # Caller must specify source
+                data.get("discovered_at"),  # DB default: NOW()
+            )
+            return Contact(**dict(row))
+
+        return await self._execute_query(query, "Failed to create contact")
+
+    async def get_contact(self, contact_id: str) -> Optional[Contact]:
+        """Fetch single contact record by UUID."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT * FROM contacts WHERE id = $1",
+                contact_id,
+            )
+            return Contact(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch contact")
+
+    async def get_contacts(
+        self,
+        company_id: str,
+        title_filter: Optional[str] = None,
+        limit: int = 100,
+    ) -> List[Contact]:
+        """Get contacts for a company with optional title filter."""
+
+        async def query(conn):
+            if title_filter:
+                rows = await conn.fetch(
+                    """
+                    SELECT * FROM contacts
+                    WHERE company_id = $1 AND title ILIKE $2
+                    ORDER BY created_at DESC
+                    LIMIT $3
+                    """,
+                    company_id,
+                    f"%{title_filter}%",
+                    limit,
+                )
+            else:
+                rows = await conn.fetch(
+                    """
+                    SELECT * FROM contacts
+                    WHERE company_id = $1
+                    ORDER BY created_at DESC
+                    LIMIT $2
+                    """,
+                    company_id,
+                    limit,
+                )
+            return [Contact(**dict(row)) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch contacts")
+
+    async def get_contact_by_email(
+        self,
+        company_id: str,
+        email: str,
+    ) -> Optional[Contact]:
+        """Get contact by company and email (unique constraint)."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT * FROM contacts
+                WHERE company_id = $1 AND LOWER(email) = LOWER($2)
+                """,
+                company_id,
+                email,
+            )
+            return Contact(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch contact by email")
+
+    async def update_contact(self, contact_id: str, updates: Dict[str, Any]) -> Optional[Contact]:
+        """Apply partial updates to contact record. Only allowed fields are updated."""
+
+        async def query(conn):
+            update_fields = []
+            values = [contact_id]
+            param_num = 2
+
+            allowed_fields = {
+                "first_name",
+                "last_name",
+                "email",
+                "linkedin_url",
+                "title",
+                "department",
+                "seniority",
+                "apollo_id",
+                "enrichment",
+                "enriched_at",
+                "source",
+            }
+
+            for field, value in updates.items():
+                if field not in allowed_fields:
+                    continue
+
+                if field == "enrichment":
+                    value = dict_to_jsonb(value)
+
+                update_fields.append(f"{field} = ${param_num}")
+                values.append(value)
+                param_num += 1
+
+            if not update_fields:
+                row = await conn.fetchrow("SELECT * FROM contacts WHERE id = $1", contact_id)
+                return Contact(**dict(row)) if row else None
+
+            query_str = f"""
+                UPDATE contacts
+                SET {', '.join(update_fields)}, updated_at = NOW()
+                WHERE id = $1
+                RETURNING *
+            """  # noqa: SQL-safe - field names from allowed_fields whitelist
+
+            row = await conn.fetchrow(query_str, *values)
+            return Contact(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to update contact")
+
+    async def bulk_upsert_contacts(self, contacts: List[Dict[str, Any]]) -> int:
+        """
+        Bulk upsert contacts from Apollo.
+
+        Uses ON CONFLICT on (company_id, email) unique constraint.
+
+        Returns:
+            Number of contacts inserted/updated
+        """
+
+        async def transaction(conn):
+            count = 0
+            for data in contacts:
+                # Skip contacts without email (can't upsert without unique key)
+                if not data.get("email"):
+                    continue
+
+                await conn.fetchrow(
+                    """
+                    INSERT INTO contacts (
+                        company_id, first_name, last_name, email, linkedin_url,
+                        title, department, seniority, apollo_id, enrichment,
+                        enriched_at, source, discovered_at
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                    ON CONFLICT (company_id, email) DO UPDATE SET
+                        first_name = COALESCE(EXCLUDED.first_name, contacts.first_name),
+                        last_name = COALESCE(EXCLUDED.last_name, contacts.last_name),
+                        linkedin_url = COALESCE(EXCLUDED.linkedin_url, contacts.linkedin_url),
+                        title = COALESCE(EXCLUDED.title, contacts.title),
+                        department = COALESCE(EXCLUDED.department, contacts.department),
+                        seniority = COALESCE(EXCLUDED.seniority, contacts.seniority),
+                        apollo_id = COALESCE(EXCLUDED.apollo_id, contacts.apollo_id),
+                        enrichment = COALESCE(EXCLUDED.enrichment, contacts.enrichment),
+                        enriched_at = COALESCE(EXCLUDED.enriched_at, contacts.enriched_at),
+                        updated_at = NOW()
+                    RETURNING id
+                    """,
+                    data["company_id"],
+                    data.get("first_name"),
+                    data.get("last_name"),
+                    data["email"],
+                    data.get("linkedin_url"),
+                    data.get("title"),
+                    data.get("department"),
+                    data.get("seniority"),
+                    data.get("apollo_id"),
+                    dict_to_jsonb(data.get("enrichment")),
+                    data.get("enriched_at"),
+                    data.get("source"),  # Caller must specify source
+                    data.get("discovered_at"),  # DB default: NOW()
+                )
+                count += 1
+            return count
+
+        return await self._execute_in_transaction(transaction, "Failed to bulk upsert contacts")
+
+    async def search_contacts_by_title(
+        self,
+        company_id: str,
+        keywords: List[str],
+        limit: int = 50,
+    ) -> List[Contact]:
+        """Search contacts by title keywords (OR match)."""
+
+        async def query(conn):
+            if not keywords:
+                return []
+
+            conditions = []
+            params = [company_id]
+            param_idx = 2
+
+            for keyword in keywords:
+                conditions.append(f"title ILIKE ${param_idx}")
+                params.append(f"%{keyword}%")
+                param_idx += 1
+
+            params.append(limit)
+
+            rows = await conn.fetch(
+                f"""
+                SELECT * FROM contacts
+                WHERE company_id = $1 AND ({' OR '.join(conditions)})
+                ORDER BY created_at DESC
+                LIMIT ${param_idx}
+                """,  # noqa: SQL-safe - conditions built from loop, values parameterized
+                *params,
+            )
+            return [Contact(**dict(row)) for row in rows]
+
+        return await self._execute_query(query, "Failed to search contacts by title")
+
+    # =========================================================================
+    # NEWS
+    # =========================================================================
+
+    async def upsert_news_article(
+        self,
+        company_id: str,
+        url: str,
+        title: str,
+        summary: Optional[str] = None,
+        published_date: Optional[datetime] = None,
+    ) -> Dict[str, Any]:
+        """Upsert news article by company + URL unique constraint."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                INSERT INTO company_news (company_id, url, title, summary, published_date)
+                VALUES ($1, $2, $3, $4, $5)
+                ON CONFLICT (company_id, url) DO UPDATE SET
+                    title = EXCLUDED.title,
+                    summary = COALESCE(EXCLUDED.summary, company_news.summary),
+                    published_date = COALESCE(EXCLUDED.published_date, company_news.published_date)
+                RETURNING *
+                """,
+                company_id,
+                url,
+                title,
+                summary,
+                published_date,
+            )
+            return row_to_dict(row)
+
+        return await self._execute_query(query, "Failed to upsert news article")
+
+    async def get_news_articles(
+        self,
+        company_id: str,
+        limit: int = 10,
+    ) -> List[Dict[str, Any]]:
+        """Get news articles for a company, newest first."""
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT * FROM company_news
+                WHERE company_id = $1
+                ORDER BY published_date DESC NULLS LAST, discovered_at DESC
+                LIMIT $2
+                """,
+                company_id,
+                limit,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch news articles")
+
+    async def update_news_status(
+        self,
+        company_id: str,
+        status: str,
+        blog_url: Optional[str] = None,
+        error: Optional[str] = None,
+    ) -> None:
+        """Update company news discovery status."""
+
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE companies
+                SET news_status = $2,
+                    news_updated_at = NOW(),
+                    blog_url = COALESCE($3, blog_url),
+                    news_error = $4
+                WHERE id = $1
+                """,
+                company_id,
+                status,
+                blog_url,
+                error,
+            )
+
+        await self._execute_query(query, "Failed to update news status")
+
+    # =========================================================================
+    # RESEARCH REPORTS
+    # =========================================================================
+
+    async def save_research_report(
+        self,
+        company_id: str,
+        report: Dict[str, Any],
+    ) -> Company:
+        """Store Claude web search research report as JSONB on company."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE companies
+                SET research_report = $2::jsonb,
+                    research_generated_at = NOW(),
+                    research_status = 'complete'
+                WHERE id = $1
+                RETURNING *
+                """,
+                company_id,
+                json.dumps(report),
+            )
+            return Company(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to save research report")
+
+    async def get_research_report(self, company_id: str) -> Optional[Dict[str, Any]]:
+        """Get research report for a company."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT research_report, research_generated_at, research_status
+                FROM companies
+                WHERE id = $1
+                """,
+                company_id,
+            )
+            if row and row["research_report"]:
+                return {
+                    "report": row_to_dict(row)["research_report"],
+                    "generated_at": row["research_generated_at"],
+                    "status": row["research_status"],
+                }
+            return None
+
+        return await self._execute_query(query, "Failed to fetch research report")
+
+    async def set_research_status(self, company_id: str, status: str) -> bool:
+        """
+        Set research status atomically.
+
+        Only succeeds if not already 'processing' (prevents race conditions).
+
+        Returns:
+            True if status was set, False if already processing
+        """
+
+        async def query(conn):
+            result = await conn.execute(
+                """
+                UPDATE companies
+                SET research_status = $2
+                WHERE id = $1
+                AND (research_status IS NULL OR research_status != 'processing')
+                """,
+                company_id,
+                status,
+            )
+            return result == "UPDATE 1"
+
+        return await self._execute_query(query, "Failed to set research status")
+
+    # =========================================================================
+    # JOBS SCRAPING STATUS
+    # =========================================================================
+
+    async def set_jobs_scrape_status(
+        self,
+        company_id: str,
+        status: str,
+        error: Optional[str] = None,
+    ) -> None:
+        """Update jobs scrape status on company."""
+
+        async def query(conn):
+            if status == "complete":
+                await conn.execute(
+                    """
+                    UPDATE companies
+                    SET jobs_scrape_status = $2,
+                        jobs_scrape_error = NULL,
+                        last_jobs_scrape_at = NOW()
+                    WHERE id = $1
+                    """,
+                    company_id,
+                    status,
+                )
+            else:
+                await conn.execute(
+                    """
+                    UPDATE companies
+                    SET jobs_scrape_status = $2,
+                        jobs_scrape_error = $3
+                    WHERE id = $1
+                    """,
+                    company_id,
+                    status,
+                    error,
+                )
+
+        await self._execute_query(query, "Failed to update jobs scrape status")
+
+    async def set_contact_search_status(
+        self,
+        company_id: str,
+        status: str,
+        error: Optional[str] = None,
+    ) -> None:
+        """Update contact search status on company."""
+
+        async def query(conn):
+            if status == "complete":
+                await conn.execute(
+                    """
+                    UPDATE companies
+                    SET contact_search_status = $2,
+                        contact_search_error = NULL,
+                        last_contact_search_at = NOW()
+                    WHERE id = $1
+                    """,
+                    company_id,
+                    status,
+                )
+            else:
+                await conn.execute(
+                    """
+                    UPDATE companies
+                    SET contact_search_status = $2,
+                        contact_search_error = $3
+                    WHERE id = $1
+                    """,
+                    company_id,
+                    status,
+                    error,
+                )
+
+        await self._execute_query(query, "Failed to update contact search status")
+
+
+# Singleton instance
+companies_dao = CompaniesDAO()
