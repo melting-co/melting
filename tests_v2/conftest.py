@@ -224,3 +224,175 @@ async def test_template(test_user):
     )
 
     return template
+
+
+# =============================================================================
+# MANAGER TEST FIXTURES
+# =============================================================================
+
+
+@pytest.fixture
+async def second_user(clean_database) -> User:
+    """
+    Create a second user for ownership/permission tests.
+    """
+    from melting_v2.core.auth.auth_utils import generate_password_hash
+
+    user = await users_dao.create(
+        email="other@example.com",
+        password_hash=generate_password_hash("OtherPass123!"),
+    )
+    return user
+
+
+@pytest.fixture
+async def second_job(test_company):
+    """
+    Create a second job for multi-job tests.
+    """
+    from melting_v2.core.dao.companies_dao import companies_dao
+
+    job = await companies_dao.create_job({
+        "company_id": test_company.id,
+        "title": "Senior Engineer",
+        "location": "New York, NY",
+        "department": "Engineering",
+        "seniority": "senior",
+        "remote_policy": "remote",
+        "application_url": "https://testcompany.com/jobs/2",
+        "source": "lever",
+    })
+    return job
+
+
+@pytest.fixture
+async def user_with_gmail(test_user):
+    """
+    Test user with Gmail OAuth connected.
+    """
+    from datetime import datetime, timezone, timedelta
+
+    await users_dao.update_gmail_credentials(
+        user_id=test_user.id,
+        access_token_encrypted=b"test_access_token",
+        refresh_token_encrypted=b"test_refresh_token",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        gmail_email="testuser@gmail.com",
+    )
+    return test_user
+
+
+@pytest.fixture
+async def contact_with_email(test_company):
+    """
+    Contact with valid email for sending tests.
+    """
+    from melting_v2.core.dao.companies_dao import companies_dao
+
+    contact = await companies_dao.create_contact({
+        "company_id": test_company.id,
+        "first_name": "Bob",
+        "last_name": "Jones",
+        "email": "bob@testcompany.com",
+        "title": "VP Engineering",
+        "source": "apollo",
+    })
+    return contact
+
+
+@pytest.fixture
+async def contact_without_email(test_company):
+    """
+    Contact without email (for error case tests).
+    """
+    from melting_v2.core.dao.companies_dao import companies_dao
+
+    contact = await companies_dao.create_contact({
+        "company_id": test_company.id,
+        "first_name": "NoEmail",
+        "last_name": "Person",
+        "email": None,
+        "title": "Unknown",
+        "source": "manual",
+    })
+    return contact
+
+
+@pytest.fixture
+async def tracked_job(test_user, test_job):
+    """
+    Create a tracked job for status update tests.
+    """
+    from melting_v2.core.dao.job_tracking_dao import job_tracking_dao
+
+    tracking = await job_tracking_dao.track_job(
+        user_id=test_user.id,
+        job_id=test_job.id,
+        status="saved",
+    )
+    return tracking
+
+
+@pytest.fixture
+async def existing_template(test_user):
+    """
+    Create an existing template for update/delete tests.
+    """
+    from melting_v2.core.dao.outreach_templates_dao import outreach_templates_dao
+
+    template = await outreach_templates_dao.create(
+        user_id=test_user.id,
+        name="Existing Template",
+        subject="Hello {{first_name}}",
+        body="Hi {{first_name}},\n\nI wanted to reach out about {{company_name}}.\n\nBest,\n{{sender_name}}",
+        channel="email",
+        category="initial",
+    )
+    return template
+
+
+@pytest.fixture
+async def existing_draft(user_with_gmail, contact_with_email):
+    """
+    Create an existing draft message for send/update tests.
+    """
+    from melting_v2.core.dao.outreach_messages_dao import outreach_messages_dao
+
+    draft = await outreach_messages_dao.create(
+        user_id=user_with_gmail.id,
+        contact_id=contact_with_email.id,
+        subject="Draft Subject",
+        body="Draft body content",
+        channel="email",
+        direction="outbound",
+        status="draft",
+    )
+    return draft
+
+
+@pytest.fixture
+async def sent_message(user_with_gmail, contact_with_email):
+    """
+    Create a sent message for query tests.
+    """
+    from melting_v2.core.dao.outreach_messages_dao import outreach_messages_dao
+
+    message = await outreach_messages_dao.create(
+        user_id=user_with_gmail.id,
+        contact_id=contact_with_email.id,
+        subject="Sent Subject",
+        body="Sent body content",
+        channel="email",
+        direction="outbound",
+        status="sent",
+        gmail_message_id="msg_sent123",
+        gmail_thread_id="thread_sent456",
+    )
+    # Mark as sent with timestamp
+    await outreach_messages_dao.mark_sent(
+        message_id=message.id,
+        user_id=user_with_gmail.id,
+        gmail_message_id="msg_sent123",
+        gmail_thread_id="thread_sent456",
+    )
+    return message

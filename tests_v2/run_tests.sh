@@ -171,12 +171,8 @@ if [ -n "$SPECIFIC_TEST" ]; then
     # Specific test
     print_info "Running specific test: $SPECIFIC_TEST\n"
 
-    # Determine test directory based on TEST_TYPE
-    if [ "$TEST_TYPE" = "module" ]; then
-        TEST_DIR="tests_v2/module/dao"
-    else
-        TEST_DIR="tests_v2/module/dao"  # Default to DAO tests for V2
-    fi
+    # All module tests are in tests_v2/module/ (flat structure)
+    TEST_DIR="tests_v2/module"
 
     if [[ "$SPECIFIC_TEST" == *":"* ]]; then
         # Full test path with function
