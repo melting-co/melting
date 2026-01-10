@@ -14,7 +14,7 @@ Tables accessed:
 """
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from melting_v2.core.dao.base_dao import BaseDAO
@@ -766,61 +766,8 @@ class CompaniesDAO(BaseDAO):
         return await self._execute_query(query, "Failed to search contacts by title")
 
     # =========================================================================
-    # NEWS
+    # NEWS STATUS (news content stored in signals JSONB via MCP)
     # =========================================================================
-
-    async def upsert_news_article(
-        self,
-        company_id: str,
-        url: str,
-        title: str,
-        summary: Optional[str] = None,
-        published_date: Optional[datetime] = None,
-    ) -> Dict[str, Any]:
-        """Upsert news article by company + URL unique constraint."""
-
-        async def query(conn):
-            row = await conn.fetchrow(
-                """
-                INSERT INTO company_news (company_id, url, title, summary, published_date)
-                VALUES ($1, $2, $3, $4, $5)
-                ON CONFLICT (company_id, url) DO UPDATE SET
-                    title = EXCLUDED.title,
-                    summary = COALESCE(EXCLUDED.summary, company_news.summary),
-                    published_date = COALESCE(EXCLUDED.published_date, company_news.published_date)
-                RETURNING *
-                """,
-                company_id,
-                url,
-                title,
-                summary,
-                published_date,
-            )
-            return row_to_dict(row)
-
-        return await self._execute_query(query, "Failed to upsert news article")
-
-    async def get_news_articles(
-        self,
-        company_id: str,
-        limit: int = 10,
-    ) -> List[Dict[str, Any]]:
-        """Get news articles for a company, newest first."""
-
-        async def query(conn):
-            rows = await conn.fetch(
-                """
-                SELECT * FROM company_news
-                WHERE company_id = $1
-                ORDER BY published_date DESC NULLS LAST, discovered_at DESC
-                LIMIT $2
-                """,
-                company_id,
-                limit,
-            )
-            return [row_to_dict(row) for row in rows]
-
-        return await self._execute_query(query, "Failed to fetch news articles")
 
     async def update_news_status(
         self,
@@ -848,6 +795,90 @@ class CompaniesDAO(BaseDAO):
             )
 
         await self._execute_query(query, "Failed to update news status")
+
+    async def upsert_news_article(
+        self,
+        company_id: str,
+        article_url: str,
+        headline: Optional[str] = None,
+        tldr: Optional[str] = None,
+        published_date: Optional[datetime] = None,
+    ) -> Dict[str, Any]:
+        """
+        Upsert a news article for a company.
+
+        Uses ON CONFLICT on (company_id, article_url) unique constraint.
+
+        Args:
+            company_id: Company UUID
+            article_url: URL of the article (unique per company)
+            headline: Article headline
+            tldr: Claude-generated summary
+            published_date: When the article was published
+
+        Returns:
+            Dict with article data including id
+        """
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                INSERT INTO company_news (
+                    company_id, article_url, headline, tldr, published_date,
+                    generated_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $6)
+                ON CONFLICT (company_id, article_url) DO UPDATE SET
+                    headline = COALESCE(EXCLUDED.headline, company_news.headline),
+                    tldr = COALESCE(EXCLUDED.tldr, company_news.tldr),
+                    published_date = COALESCE(EXCLUDED.published_date, company_news.published_date),
+                    generated_at = CASE
+                        WHEN EXCLUDED.tldr IS NOT NULL THEN NOW()
+                        ELSE company_news.generated_at
+                    END
+                RETURNING *
+                """,
+                company_id,
+                article_url,
+                headline,
+                tldr,
+                published_date.date() if published_date else None,
+                datetime.now(timezone.utc) if tldr else None,
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to upsert news article")
+
+    async def get_news_articles(
+        self,
+        company_id: str,
+        limit: int = 10,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get news articles for a company, ordered by published date (newest first).
+
+        Args:
+            company_id: Company UUID
+            limit: Maximum number of articles to return (default 10)
+
+        Returns:
+            List of article dicts with id, article_url, headline, tldr, published_date, etc.
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT * FROM company_news
+                WHERE company_id = $1
+                ORDER BY published_date DESC NULLS LAST, discovered_at DESC
+                LIMIT $2
+                """,
+                company_id,
+                limit,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch news articles")
 
     # =========================================================================
     # RESEARCH REPORTS

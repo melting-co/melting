@@ -206,6 +206,52 @@ class LLMManager:
 
         return response
 
+    async def chat_untracked(
+        self,
+        messages: List[LLMMessage],
+        model: str = "gpt-4o",
+        temperature: float = 0.3,
+        tools: Optional[List] = None,
+        tool_choice: Optional[Union[str, Dict[str, Any]]] = None,
+        max_tokens: Optional[int] = None,
+        context_label: str = "UNTRACKED",
+    ) -> LLMResponse:
+        """
+        Chat completion WITHOUT quota checking or usage tracking.
+
+        Use for system operations (job extraction, news summarization) where
+        we don't have a user to bill. Still applies rate limiting to protect
+        against hitting provider limits.
+
+        Args:
+            messages: Conversation messages
+            model: Model to use (default: gpt-4o)
+            temperature: Sampling temperature
+            tools: OpenAI-format tool definitions for function calling
+            tool_choice: Tool selection strategy
+            max_tokens: Max completion tokens
+            context_label: Label for logging only
+
+        Returns:
+            LLMResponse with message, usage, cost
+        """
+        # Rate limit using a global key (not per-user)
+        await self.rate_limiter.acquire_for_user("__system__")
+
+        app_logger.debug(f"LLM untracked call: {context_label}, model={model}")
+
+        # CALL PROVIDER (no quota check, no usage tracking)
+        response = await self.provider.chat_completion(
+            messages=messages,
+            model=model,
+            temperature=temperature,
+            tools=tools,
+            tool_choice=tool_choice,
+            max_tokens=max_tokens,
+        )
+
+        return response
+
     async def structured(
         self,
         user_id: str,

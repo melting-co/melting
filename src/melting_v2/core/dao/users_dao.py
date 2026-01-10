@@ -148,6 +148,41 @@ class UsersDAO(BaseDAO):
 
         await self._execute_query(query, "Failed to update user info")
 
+    async def update(self, user_id: str, updates: Dict[str, Any]) -> Optional[User]:
+        """
+        Generic update for allowed user fields.
+
+        Allowed fields: is_active, password_hash, must_change_password
+        """
+        async def query(conn):
+            allowed_fields = {"is_active", "password_hash", "must_change_password"}
+
+            update_fields = []
+            values = [user_id]
+            param_num = 2
+
+            for field, value in updates.items():
+                if field not in allowed_fields:
+                    continue
+                update_fields.append(f"{field} = ${param_num}")
+                values.append(value)
+                param_num += 1
+
+            if not update_fields:
+                row = await conn.fetchrow("SELECT * FROM users WHERE id = $1", user_id)
+                return User(**dict(row)) if row else None
+
+            query_str = f"""
+                UPDATE users
+                SET {', '.join(update_fields)}, updated_at = NOW()
+                WHERE id = $1
+                RETURNING *
+            """
+            row = await conn.fetchrow(query_str, *values)
+            return User(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to update user")
+
     # =========================================================================
     # AUTHENTICATION & PASSWORD
     # =========================================================================

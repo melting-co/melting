@@ -212,6 +212,27 @@ CREATE TRIGGER update_companies_updated_at
     EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================
+-- COMPANY NEWS
+-- ============================================
+
+CREATE TABLE company_news (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    article_url TEXT NOT NULL,
+    headline TEXT,
+    tldr TEXT,                    -- Claude-generated summary
+    published_date DATE,          -- When article was published
+    discovered_at TIMESTAMPTZ DEFAULT NOW(),
+    generated_at TIMESTAMPTZ,     -- When TLDR was generated
+
+    UNIQUE(company_id, article_url)
+);
+
+-- Company news indexes
+CREATE INDEX idx_company_news_company ON company_news(company_id);
+CREATE INDEX idx_company_news_date ON company_news(published_date DESC);
+
+-- ============================================
 -- CONTACTS (Global - no user_id)
 -- ============================================
 
@@ -728,7 +749,7 @@ CREATE TABLE applications (
 
     -- Application status & review
     status VARCHAR(50) NOT NULL DEFAULT 'pending'
-        CHECK (status IN ('pending', 'approved', 'waitlisted')),
+        CHECK (status IN ('pending', 'approved', 'waitlisted', 'rejected')),
     reviewed_at TIMESTAMPTZ,
     reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
     admin_notes TEXT,
@@ -812,7 +833,7 @@ SELECT
 FROM pg_tables
 WHERE schemaname = 'public'
     AND tablename IN (
-        'users', 'companies', 'contacts', 'jobs',
+        'users', 'companies', 'company_news', 'contacts', 'jobs',
         'company_tracking', 'job_tracking', 'contact_tracking',
         'sequences', 'outreach_messages', 'outreach_templates',
         'job_activities', 'contact_activities',
