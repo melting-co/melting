@@ -112,7 +112,7 @@ class UserManager:
         )
 
         # Generate signed URL for download
-        download_url = gcs_client.generate_signed_url(gcs_key, expires_in_seconds=3600)
+        download_url = await gcs_client.get_signed_url(gcs_key, expires_in_seconds=3600)
 
         # Store in database
         await users_dao.update_resume(
@@ -151,7 +151,7 @@ class UserManager:
             return None
 
         # Generate fresh signed URL
-        download_url = gcs_client.generate_signed_url(
+        download_url = await gcs_client.get_signed_url(
             resume["gcs_key"], expires_in_seconds=3600
         )
 
@@ -266,10 +266,35 @@ class UserManager:
 
         return new_access_token, gmail_email
 
+    async def update_gmail_credentials(
+        self,
+        user_id: str,
+        access_token_encrypted: bytes,
+        refresh_token_encrypted: bytes,
+        expires_at: datetime,
+        gmail_email: str,
+    ) -> None:
+        """Store Gmail OAuth credentials after successful OAuth flow."""
+        await users_dao.update_gmail_credentials(
+            user_id=user_id,
+            access_token_encrypted=access_token_encrypted,
+            refresh_token_encrypted=refresh_token_encrypted,
+            expires_at=expires_at,
+            gmail_email=gmail_email,
+        )
+        app_logger.info(f"Gmail credentials updated for user {user_id}")
+
     async def clear_gmail_credentials(self, user_id: str) -> None:
         """Disconnect Gmail (clear credentials)."""
         await users_dao.clear_gmail_credentials(user_id)
         app_logger.info(f"Gmail disconnected for user {user_id}")
+
+    async def get_gmail_info(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Get Gmail connection info (email only, no tokens)."""
+        creds = await users_dao.get_gmail_credentials(user_id)
+        if not creds:
+            return None
+        return {"gmail_email": creds.get("gmail_email")}
 
     # =========================================================================
     # USER INFO

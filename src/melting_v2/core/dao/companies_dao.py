@@ -66,17 +66,21 @@ class CompaniesDAO(BaseDAO):
         return await self._execute_query(query, "Failed to fetch company by name")
 
     async def create(self, data: Dict[str, Any]) -> Company:
-        """Insert company record with basic info fields."""
+        """Insert company record with basic info and optional enrichment fields."""
 
         async def query(conn):
+            # Convert enrichment dict to JSONB if present
+            enrichment = data.get("enrichment")
+            enrichment_json = json.dumps(enrichment) if enrichment else None
+
             row = await conn.fetchrow(
                 """
                 INSERT INTO companies (
                     name, domain, website, career_page_url, logo_url,
                     description, industry, company_size, location,
-                    job_board_url
+                    job_board_url, apollo_id, enrichment, enriched_at
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                 RETURNING *
                 """,
                 data["name"],
@@ -89,6 +93,9 @@ class CompaniesDAO(BaseDAO):
                 data.get("company_size"),
                 data.get("location"),
                 data.get("job_board_url"),
+                data.get("apollo_id"),
+                enrichment_json,
+                data.get("enriched_at"),
             )
             return Company(**dict(row))
 
@@ -676,7 +683,8 @@ class CompaniesDAO(BaseDAO):
         """
         Bulk upsert contacts from Apollo.
 
-        Uses ON CONFLICT on (company_id, email) unique constraint.
+        Uses apollo_id to check for existing contacts (manual upsert).
+        Contacts are saved even without email - can be enriched later.
 
         Returns:
             Number of contacts inserted/updated
@@ -685,45 +693,70 @@ class CompaniesDAO(BaseDAO):
         async def transaction(conn):
             count = 0
             for data in contacts:
-                # Skip contacts without email (can't upsert without unique key)
-                if not data.get("email"):
+                # Skip contacts without apollo_id (need unique identifier)
+                if not data.get("apollo_id"):
                     continue
 
-                await conn.fetchrow(
-                    """
-                    INSERT INTO contacts (
-                        company_id, first_name, last_name, email, linkedin_url,
-                        title, department, seniority, apollo_id, enrichment,
-                        enriched_at, source, discovered_at
-                    )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-                    ON CONFLICT (company_id, email) DO UPDATE SET
-                        first_name = COALESCE(EXCLUDED.first_name, contacts.first_name),
-                        last_name = COALESCE(EXCLUDED.last_name, contacts.last_name),
-                        linkedin_url = COALESCE(EXCLUDED.linkedin_url, contacts.linkedin_url),
-                        title = COALESCE(EXCLUDED.title, contacts.title),
-                        department = COALESCE(EXCLUDED.department, contacts.department),
-                        seniority = COALESCE(EXCLUDED.seniority, contacts.seniority),
-                        apollo_id = COALESCE(EXCLUDED.apollo_id, contacts.apollo_id),
-                        enrichment = COALESCE(EXCLUDED.enrichment, contacts.enrichment),
-                        enriched_at = COALESCE(EXCLUDED.enriched_at, contacts.enriched_at),
-                        updated_at = NOW()
-                    RETURNING id
-                    """,
+                # Check if contact exists by apollo_id
+                existing = await conn.fetchrow(
+                    "SELECT id FROM contacts WHERE company_id = $1 AND apollo_id = $2",
                     data["company_id"],
-                    data.get("first_name"),
-                    data.get("last_name"),
-                    data["email"],
-                    data.get("linkedin_url"),
-                    data.get("title"),
-                    data.get("department"),
-                    data.get("seniority"),
-                    data.get("apollo_id"),
-                    dict_to_jsonb(data.get("enrichment")),
-                    data.get("enriched_at"),
-                    data.get("source"),  # Caller must specify source
-                    data.get("discovered_at"),  # DB default: NOW()
+                    data["apollo_id"],
                 )
+
+                if existing:
+                    # Update existing contact
+                    await conn.execute(
+                        """
+                        UPDATE contacts SET
+                            first_name = COALESCE($2, first_name),
+                            last_name = COALESCE($3, last_name),
+                            email = COALESCE($4, email),
+                            linkedin_url = COALESCE($5, linkedin_url),
+                            title = COALESCE($6, title),
+                            department = COALESCE($7, department),
+                            seniority = COALESCE($8, seniority),
+                            enrichment = COALESCE($9, enrichment),
+                            enriched_at = COALESCE($10, enriched_at),
+                            updated_at = NOW()
+                        WHERE id = $1
+                        """,
+                        existing["id"],
+                        data.get("first_name"),
+                        data.get("last_name"),
+                        data.get("email"),
+                        data.get("linkedin_url"),
+                        data.get("title"),
+                        data.get("department"),
+                        data.get("seniority"),
+                        dict_to_jsonb(data.get("enrichment")),
+                        data.get("enriched_at"),
+                    )
+                else:
+                    # Insert new contact
+                    await conn.execute(
+                        """
+                        INSERT INTO contacts (
+                            company_id, first_name, last_name, email, linkedin_url,
+                            title, department, seniority, apollo_id, enrichment,
+                            enriched_at, source, discovered_at
+                        )
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                        """,
+                        data["company_id"],
+                        data.get("first_name"),
+                        data.get("last_name"),
+                        data.get("email"),
+                        data.get("linkedin_url"),
+                        data.get("title"),
+                        data.get("department"),
+                        data.get("seniority"),
+                        data["apollo_id"],
+                        dict_to_jsonb(data.get("enrichment")),
+                        data.get("enriched_at"),
+                        data.get("source"),
+                        data.get("discovered_at"),
+                    )
                 count += 1
             return count
 

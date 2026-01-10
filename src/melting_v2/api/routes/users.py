@@ -1,0 +1,264 @@
+"""
+User API Routes - V2
+
+Handles current user profile, resume, stats, and usage.
+All operations are on the authenticated user (no user_id in path).
+
+Note: Auth is handled by JWTAuthMiddleware for all /api/* routes.
+"""
+
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, File, UploadFile
+from pydantic import BaseModel
+
+from melting_v2.api.response_handler import handle_exceptions
+from melting_v2.core.auth.request_context import RequestContext
+from melting_v2.core.auth.user_context import get_current_user
+from melting_v2.core.user_manager import user_manager
+
+router = APIRouter()
+
+
+# =============================================================================
+# REQUEST/RESPONSE MODELS
+# =============================================================================
+
+
+class UpdateProfileRequest(BaseModel):
+    """Update profile request"""
+
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    github_username: Optional[str] = None
+    phone_number: Optional[str] = None
+    # Profile fields (merged into profile JSONB)
+    skills: Optional[List[str]] = None
+    experience_years: Optional[int] = None
+    job_search_stage: Optional[str] = None
+    target_roles: Optional[List[str]] = None
+    target_industries: Optional[List[str]] = None
+    target_company_sizes: Optional[List[str]] = None
+    salary_min: Optional[int] = None
+    salary_max: Optional[int] = None
+    remote_preference: Optional[str] = None
+    location_preferences: Optional[List[str]] = None
+
+
+class UpdatePreferencesRequest(BaseModel):
+    """Update preferences request"""
+
+    email_notifications: Optional[bool] = None
+    daily_digest: Optional[bool] = None
+    weekly_summary: Optional[bool] = None
+
+
+# =============================================================================
+# ROUTES
+# =============================================================================
+
+
+@router.get("/me")
+@handle_exceptions
+async def get_current_user_profile(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get current user's full context (profile, resume, gmail)."""
+    context = await user_manager.get_user_context(current_user.user_id)
+
+    return {
+        "status": "success",
+        "data": context,
+    }
+
+
+@router.patch("/me")
+@handle_exceptions
+async def update_current_user_profile(
+    request: UpdateProfileRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Update current user's profile."""
+    # Update basic info fields
+    await user_manager.update_user_info(
+        user_id=current_user.user_id,
+        first_name=request.first_name,
+        last_name=request.last_name,
+        linkedin_url=request.linkedin_url,
+        github_username=request.github_username,
+        phone_number=request.phone_number,
+    )
+
+    # Build profile updates from remaining fields
+    profile_updates = {}
+    profile_fields = [
+        "skills",
+        "experience_years",
+        "job_search_stage",
+        "target_roles",
+        "target_industries",
+        "target_company_sizes",
+        "salary_min",
+        "salary_max",
+        "remote_preference",
+        "location_preferences",
+    ]
+    for field in profile_fields:
+        value = getattr(request, field, None)
+        if value is not None:
+            profile_updates[field] = value
+
+    if profile_updates:
+        await user_manager.update_profile(current_user.user_id, profile_updates)
+
+    # Return updated context
+    context = await user_manager.get_user_context(current_user.user_id)
+
+    return {
+        "status": "success",
+        "message": "Profile updated",
+        "data": context,
+    }
+
+
+# =============================================================================
+# RESUME
+# =============================================================================
+
+
+@router.get("/me/resume")
+@handle_exceptions
+async def get_resume(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get current user's resume info and download URL."""
+    resume_info = await user_manager.get_resume_info(current_user.user_id)
+
+    return {
+        "status": "success",
+        "data": resume_info,
+    }
+
+
+@router.post("/me/resume")
+@handle_exceptions
+async def upload_resume(
+    file: UploadFile = File(...),
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Upload resume (PDF or DOCX)."""
+    content = await file.read()
+
+    result = await user_manager.upload_resume(
+        user_id=current_user.user_id,
+        file_content=content,
+        filename=file.filename or "resume",
+    )
+
+    return {
+        "status": "success",
+        "message": "Resume uploaded successfully",
+        "data": result,
+    }
+
+
+@router.delete("/me/resume")
+@handle_exceptions
+async def delete_resume(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Delete current user's resume."""
+    await user_manager.delete_resume(current_user.user_id)
+
+    return {
+        "status": "success",
+        "message": "Resume deleted",
+    }
+
+
+# =============================================================================
+# STATS & USAGE
+# =============================================================================
+
+
+@router.get("/me/stats")
+@handle_exceptions
+async def get_user_stats(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Get dashboard/pipeline stats for current user.
+
+    Returns counts of tracked companies, jobs by status, contacts, etc.
+    """
+    # Import here to avoid circular imports
+    from melting_v2.core.company_tracking_manager import company_tracking_manager
+    from melting_v2.core.job_tracking_manager import job_tracking_manager
+
+    # Get company tracking counts
+    company_counts = await company_tracking_manager.get_tracking_counts(current_user.user_id)
+
+    # Get job tracking counts
+    job_counts = await job_tracking_manager.get_status_counts(current_user.user_id)
+
+    return {
+        "status": "success",
+        "data": {
+            "companies": company_counts,
+            "jobs": job_counts,
+        },
+    }
+
+
+@router.get("/me/usage")
+@handle_exceptions
+async def get_user_usage(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Get API usage stats for current user.
+
+    Returns usage for Apollo, Gmail, LLM services.
+    """
+    # Import usage trackers
+    from melting_v2.core.usage_tracking.apollo_usage_tracker import apollo_usage_tracker
+    from melting_v2.core.usage_tracking.gmail_usage_tracker import gmail_usage_tracker
+    from melting_v2.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
+
+    apollo_usage = await apollo_usage_tracker.get_user_usage(current_user.user_id)
+    gmail_usage = await gmail_usage_tracker.get_user_usage(current_user.user_id)
+    llm_usage = await llm_usage_tracker.get_user_usage(current_user.user_id)
+
+    return {
+        "status": "success",
+        "data": {
+            "apollo": apollo_usage,
+            "gmail": gmail_usage,
+            "llm": llm_usage,
+        },
+    }
+
+
+@router.patch("/me/preferences")
+@handle_exceptions
+async def update_preferences(
+    request: UpdatePreferencesRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Update user preferences."""
+    preferences = {}
+    if request.email_notifications is not None:
+        preferences["email_notifications"] = request.email_notifications
+    if request.daily_digest is not None:
+        preferences["daily_digest"] = request.daily_digest
+    if request.weekly_summary is not None:
+        preferences["weekly_summary"] = request.weekly_summary
+
+    if preferences:
+        await user_manager.update_preferences(current_user.user_id, preferences)
+
+    return {
+        "status": "success",
+        "message": "Preferences updated",
+    }

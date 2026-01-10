@@ -117,6 +117,7 @@ class CompanyManager:
         self,
         query: str,
         limit: int = 20,
+        include_apollo: bool = False,
     ) -> List[Dict[str, Any]]:
         """
         Search companies by name.
@@ -124,15 +125,46 @@ class CompanyManager:
         Args:
             query: Search query string
             limit: Max results (default 20)
+            include_apollo: If True, also search Apollo when no/few local results
 
         Returns:
-            List of matching companies
+            List of companies with 'source' field ('local' or 'apollo')
         """
         if not query or not query.strip():
             return []
 
-        companies = await companies_dao.search(query.strip(), limit=limit)
-        return [self._company_to_dict(c) for c in companies]
+        query = query.strip()
+
+        # Search local DB first
+        companies = await companies_dao.search(query, limit=limit)
+
+        results = []
+        local_domains = set()
+
+        for c in companies:
+            company_dict = self._company_to_dict(c)
+            company_dict["source"] = "local"
+            results.append(company_dict)
+            if c.domain:
+                local_domains.add(c.domain.lower())
+
+        app_logger.info(f"Local search '{query}' found {len(results)} results")
+
+        # When include_apollo=True, also search Apollo
+        if include_apollo:
+            apollo_results = await apollo_client.search_organizations(query, limit=limit)
+
+            # Add Apollo results that aren't already in local results (by domain)
+            for ar in apollo_results:
+                domain = ar.get("domain", "").lower()
+                if domain and domain not in local_domains:
+                    ar["source"] = "apollo"
+                    results.append(ar)
+                    local_domains.add(domain)
+
+            app_logger.info(f"Combined search '{query}' found {len(results)} total results")
+
+        return results
 
     async def update(
         self,
@@ -207,7 +239,7 @@ class CompanyManager:
 
         Raises:
             ResourceNotFoundException: Company not found
-            ValidationException: Company has no career page URL
+            ValidationException: Company has no career page URL or domain
         """
         company = await companies_dao.get_by_id(company_id)
         if not company:
@@ -219,9 +251,17 @@ class CompanyManager:
                 "Please set career_page_url first."
             )
 
+        if not company.domain:
+            raise ValidationException(
+                "Company does not have a domain configured. "
+                "Please set domain first."
+            )
+
         # Queue scrape job
         await scraper_client.queue_career_scrape(
             company_id=company_id,
+            domain=company.domain,
+            company_name=company.name,
             career_page_url=company.career_page_url,
         )
 
@@ -308,21 +348,55 @@ class CompanyManager:
         await companies_dao.set_contact_search_status(company_id, "processing")
 
         try:
-            # Search via Apollo
-            result = await apollo_client.search_contacts(
-                domain=company.domain,
-                title_keywords=title_keywords,
-            )
+            # Get Apollo org ID - either from company or via enrichment
+            apollo_org_id = company.apollo_id
+            if not apollo_org_id:
+                org_data = await apollo_client.enrich_organization(company.domain)
+                organization = org_data.get("organization")
+                if organization:
+                    apollo_org_id = organization.get("id")
+                    await companies_dao.update(company_id, {"apollo_id": apollo_org_id})
 
-            people = result.get("people", [])  # noqa: fallback-ok - Apollo may return empty result
+            if not apollo_org_id:
+                raise ValidationException(f"Could not find Apollo organization for domain: {company.domain}")
+
+            # Search people via Apollo with pagination (up to 10 pages = 1000 contacts)
+            all_people = []
+            page = 1
+            per_page = 100
+
+            while True:
+                result = await apollo_client.search_people(
+                    organization_ids=[apollo_org_id],
+                    person_titles=title_keywords,
+                    page=page,
+                    per_page=per_page,
+                )
+
+                people = result.get("people") or []
+                all_people.extend(people)
+
+                pagination = result.get("pagination") or {}
+                total_pages = pagination.get("total_pages") or 1
+
+                if page >= total_pages or page >= 10:  # Max 10 pages = 1000 contacts
+                    break
+
+                page += 1
+
             contacts_data = []
 
-            for person in people:
+            for person in all_people:
+                # Filter out Apollo placeholder emails (not real emails)
+                email = person.get("email")
+                if email and ("not_unlocked" in email or "email_not_" in email):
+                    email = None
+
                 contacts_data.append({
                     "company_id": company_id,
                     "first_name": person.get("first_name"),
                     "last_name": person.get("last_name"),
-                    "email": person.get("email"),
+                    "email": email,
                     "linkedin_url": person.get("linkedin_url"),
                     "title": person.get("title"),
                     "department": person.get("department"),
@@ -339,12 +413,12 @@ class CompanyManager:
             # Update status
             await companies_dao.set_contact_search_status(company_id, "complete")
 
-            app_logger.info(f"Contact search complete for company {company_id}: {len(people)} found")
+            app_logger.info(f"Contact search complete for company {company_id}: {len(all_people)} found")
 
             return {
                 "status": "complete",
                 "company_id": company_id,
-                "contacts_found": len(people),
+                "contacts_found": len(all_people),
             }
 
         except Exception as e:
@@ -404,21 +478,27 @@ class CompanyManager:
 
         return self._company_to_dict(company)
 
-    async def enrich_contact(self, contact_id: str) -> Dict[str, Any]:
+    async def enrich_contact(self, contact_id: str, user_id: str) -> Dict[str, Any]:
         """
         Enrich contact with Apollo data.
 
         Uses Apollo person enrichment to get additional info like
         email, phone, employment history, etc.
 
+        Supports enrichment via:
+        - apollo_id (person_id) if available
+        - name + company domain lookup
+        - email lookup
+
         Args:
             contact_id: Contact UUID
+            user_id: User ID for quota tracking
 
         Returns:
             Enriched contact dict
 
         Raises:
-            ValidationException: Empty contact_id or contact has no email/linkedin
+            ValidationException: Empty contact_id or insufficient identifiers
             ResourceNotFoundException: Contact not found
         """
         if not contact_id or not contact_id.strip():
@@ -428,19 +508,44 @@ class CompanyManager:
         if not contact:
             raise ResourceNotFoundException("Contact not found")
 
-        # Need email or LinkedIn URL for enrichment
-        if not contact.email and not contact.linkedin_url:
+        # Build identifiers for Apollo enrichment (like V1)
+        identifiers: Dict[str, Any] = {}
+
+        # Use apollo_id if available (most reliable)
+        if contact.apollo_id:
+            identifiers["person_id"] = contact.apollo_id
+
+        # Add email if available
+        if contact.email:
+            identifiers["email"] = contact.email
+
+        # Add name if available
+        if contact.first_name:
+            identifiers["first_name"] = contact.first_name
+        if contact.last_name:
+            identifiers["last_name"] = contact.last_name
+
+        # Add company domain if available
+        if contact.company_id:
+            company = await companies_dao.get_by_id(contact.company_id)
+            if company and company.domain:
+                identifiers["domain"] = company.domain
+
+        # Need at least person_id OR (name + domain) OR email
+        has_person_id = "person_id" in identifiers
+        has_name_domain = ("first_name" in identifiers and "last_name" in identifiers and "domain" in identifiers)
+        has_email = "email" in identifiers
+
+        if not (has_person_id or has_name_domain or has_email):
             raise ValidationException(
-                "Contact must have email or LinkedIn URL for enrichment"
+                "Contact must have apollo_id, email, or name with company domain for enrichment"
             )
 
         # Enrich with Apollo
-        apollo_data = await apollo_client.enrich_person(
-            email=contact.email,
-            linkedin_url=contact.linkedin_url,
+        person = await apollo_client.enrich_person(
+            user_id=user_id,
+            **identifiers,
         )
-
-        person = apollo_data.get("person")
 
         if person:
             enrichment = {
@@ -492,16 +597,22 @@ class CompanyManager:
 
         Raises:
             ResourceNotFoundException: Company not found
+            ValidationException: Company has no domain
         """
         company = await companies_dao.get_by_id(company_id)
         if not company:
             raise ResourceNotFoundException("Company not found")
 
-        # Queue news discovery
-        await scraper_client.queue_news_discovery(
+        if not company.domain:
+            raise ValidationException(
+                "Company does not have a domain configured. "
+                "Please set domain first."
+            )
+
+        # Queue news discovery (site crawl)
+        await scraper_client.queue_site_crawl(
             company_id=company_id,
             domain=company.domain,
-            website=company.website,
         )
 
         # Update status
@@ -841,9 +952,9 @@ class CompanyManager:
             raise ValidationException("Job does not have an application URL")
 
         # Queue enrichment job
-        await scraper_client.queue_job_enrichment(
+        await scraper_client.queue_job_detail_scrape(
             job_id=job_id,
-            job_url=job.application_url,
+            application_url=job.application_url,
         )
 
         # Update status
@@ -881,6 +992,8 @@ class CompanyManager:
         data: Dict[str, Any] = {
             "domain": domain,
             "name": org.get("name") or domain,
+            "apollo_id": org.get("id"),
+            "enriched_at": datetime.now(timezone.utc),
         }
 
         if org.get("website_url"):
@@ -899,6 +1012,22 @@ class CompanyManager:
         location_parts = [p for p in location_parts if p]
         if location_parts:
             data["location"] = ", ".join(location_parts)
+
+        # V2: Store detailed enrichment fields in JSONB enrichment column
+        enrichment: Dict[str, Any] = {}
+        if org.get("estimated_annual_revenue"):
+            enrichment["revenue"] = org["estimated_annual_revenue"]
+        if org.get("funding_stage"):
+            enrichment["funding_stage"] = org["funding_stage"]
+        if org.get("total_funding"):
+            enrichment["funding_total"] = org["total_funding"]
+        if org.get("phone"):
+            enrichment["phone"] = org["phone"]
+        if org.get("technologies"):
+            enrichment["technologies"] = org["technologies"]
+
+        if enrichment:
+            data["enrichment"] = enrichment
 
         return data
 
