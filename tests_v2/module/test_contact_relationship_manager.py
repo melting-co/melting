@@ -976,3 +976,213 @@ class TestGetEnrolledContacts:
 
         assert len(results) >= 1
         assert any(c["contact_id"] == test_contact.id for c in results)
+
+
+# =============================================================================
+# INBOX MONITORING TESTS
+# =============================================================================
+
+
+class TestProcessInboxResponses:
+    """Tests for inbox monitoring and response processing."""
+
+    @pytest.mark.asyncio
+    async def test_process_inbox_no_enrolled_contacts(self, user_with_gmail):
+        """Process inbox with no enrolled contacts returns empty."""
+        from melting_v2.core.contact_relationship_manager import contact_relationship_manager
+
+        result = await contact_relationship_manager.process_inbox_responses(
+            user_id=user_with_gmail.id,
+        )
+
+        assert result["responses_detected"] == 0
+        assert result["contacts_processed"] == []
+
+    @pytest.mark.asyncio
+    async def test_process_inbox_with_response(
+        self, test_contact, test_sequence, user_with_gmail, test_company
+    ):
+        """Process inbox detects response and updates contact status."""
+        from melting_v2.core.contact_relationship_manager import contact_relationship_manager
+        from melting_v2.core.dao.contact_tracking_dao import contact_tracking_dao
+        from melting_v2.core.dao.outreach_messages_dao import outreach_messages_dao
+
+        # Track and enroll contact
+        await contact_relationship_manager.track_contact(
+            user_id=user_with_gmail.id,
+            contact_id=test_contact.id,
+        )
+        await contact_relationship_manager.enroll_contact(
+            user_id=user_with_gmail.id,
+            contact_id=test_contact.id,
+            sequence_id=test_sequence.id,
+            subject="Hello",
+            body="Initial message",
+        )
+
+        # Approve draft to create a sent message with thread_id
+        with patch("melting_v2.core.contact_relationship_manager.send_email") as mock_send:
+            mock_send.return_value = {
+                "id": mock_uuid(),
+                "status": "sent",
+                "gmail_message_id": "gmail_sent_123",
+                "gmail_thread_id": "thread_inbox_test",
+            }
+            await contact_relationship_manager.approve_draft(
+                user_id=user_with_gmail.id,
+                contact_id=test_contact.id,
+            )
+
+        # Create a sent message record with thread_id (simulating what send does)
+        await outreach_messages_dao.create(
+            user_id=user_with_gmail.id,
+            contact_id=test_contact.id,
+            subject="Hello",
+            body="Initial message",
+            channel="email",
+            direction="outbound",
+            status="sent",
+            gmail_message_id="gmail_sent_456",
+            gmail_thread_id="thread_inbox_test",
+        )
+
+        # Mock scan_inbox_for_responses to return a response
+        with patch(
+            "melting_v2.core.contact_relationship_manager.scan_inbox_for_responses"
+        ) as mock_scan:
+            mock_scan.return_value = [
+                {
+                    "gmail_message_id": "msg_response_789",
+                    "gmail_thread_id": "thread_inbox_test",
+                    "contact_id": test_contact.id,
+                    "company_id": test_company.id,
+                    "from_email": "alice@testcompany.com",
+                    "subject": "Re: Hello",
+                    "body": "Thanks for reaching out!",
+                }
+            ]
+
+            result = await contact_relationship_manager.process_inbox_responses(
+                user_id=user_with_gmail.id,
+            )
+
+        assert result["responses_detected"] == 1
+        assert test_contact.id in result["contacts_processed"]
+
+        # Verify contact status updated to engaged
+        tracking = await contact_tracking_dao.get_tracked_contact(
+            user_id=user_with_gmail.id,
+            contact_id=test_contact.id,
+        )
+        assert tracking.status == "engaged"
+
+    @pytest.mark.asyncio
+    async def test_process_inbox_no_sent_messages(
+        self, test_contact, test_sequence, user_with_gmail
+    ):
+        """Process inbox with enrolled contacts but no sent messages."""
+        from melting_v2.core.contact_relationship_manager import contact_relationship_manager
+
+        # Track and enroll contact (draft_pending, not sent yet)
+        await contact_relationship_manager.track_contact(
+            user_id=user_with_gmail.id,
+            contact_id=test_contact.id,
+        )
+        await contact_relationship_manager.enroll_contact(
+            user_id=user_with_gmail.id,
+            contact_id=test_contact.id,
+            sequence_id=test_sequence.id,
+            subject="Hello",
+            body="Initial message",
+        )
+
+        # Should return empty since no messages have been sent (no thread_ids)
+        result = await contact_relationship_manager.process_inbox_responses(
+            user_id=user_with_gmail.id,
+        )
+
+        assert result["responses_detected"] == 0
+
+    @pytest.mark.asyncio
+    async def test_response_changes_status_to_engaged(
+        self, test_contact, test_sequence, user_with_gmail, test_company
+    ):
+        """After response is processed, contact status changes to engaged (unenrolled)."""
+        from melting_v2.core.contact_relationship_manager import contact_relationship_manager
+        from melting_v2.core.dao.contact_tracking_dao import contact_tracking_dao
+        from melting_v2.core.dao.outreach_messages_dao import outreach_messages_dao
+
+        # Track and enroll contact
+        await contact_relationship_manager.track_contact(
+            user_id=user_with_gmail.id,
+            contact_id=test_contact.id,
+        )
+        await contact_relationship_manager.enroll_contact(
+            user_id=user_with_gmail.id,
+            contact_id=test_contact.id,
+            sequence_id=test_sequence.id,
+            subject="Hello",
+            body="Initial message",
+        )
+
+        # Simulate sent message
+        with patch("melting_v2.core.contact_relationship_manager.send_email") as mock_send:
+            mock_send.return_value = {
+                "id": mock_uuid(),
+                "status": "sent",
+                "gmail_message_id": "gmail_dup_123",
+                "gmail_thread_id": "thread_dup_test",
+            }
+            await contact_relationship_manager.approve_draft(
+                user_id=user_with_gmail.id,
+                contact_id=test_contact.id,
+            )
+
+        # Create sent message record
+        await outreach_messages_dao.create(
+            user_id=user_with_gmail.id,
+            contact_id=test_contact.id,
+            subject="Hello",
+            body="Initial message",
+            channel="email",
+            direction="outbound",
+            status="sent",
+            gmail_message_id="gmail_dup_456",
+            gmail_thread_id="thread_dup_test",
+        )
+
+        response_data = {
+            "gmail_message_id": "msg_dup_response",
+            "gmail_thread_id": "thread_dup_test",
+            "contact_id": test_contact.id,
+            "company_id": test_company.id,
+            "from_email": "alice@testcompany.com",
+            "subject": "Re: Hello",
+            "body": "First response!",
+        }
+
+        # Process response
+        with patch(
+            "melting_v2.core.contact_relationship_manager.scan_inbox_for_responses"
+        ) as mock_scan:
+            mock_scan.return_value = [response_data]
+            result = await contact_relationship_manager.process_inbox_responses(
+                user_id=user_with_gmail.id,
+            )
+
+        assert result["responses_detected"] == 1
+        assert test_contact.id in result["contacts_processed"]
+
+        # Verify contact is now "engaged" (no longer enrolled)
+        tracking = await contact_tracking_dao.get_tracked_contact(
+            user_id=user_with_gmail.id,
+            contact_id=test_contact.id,
+        )
+        assert tracking.status == "engaged"
+        assert tracking.is_enrolled is False
+
+        # Second scan finds no enrolled contacts (correct behavior)
+        result2 = await contact_relationship_manager.process_inbox_responses(
+            user_id=user_with_gmail.id,
+        )
+        assert result2["responses_detected"] == 0

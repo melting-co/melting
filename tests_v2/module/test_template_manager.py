@@ -340,3 +340,156 @@ class TestVariableExtraction:
         assert "job_title" in variables
         assert "company_name" in variables
         assert "first_name" in variables
+
+
+# =============================================================================
+# TEMPLATE RENDERING
+# =============================================================================
+
+
+class TestTemplateRender:
+    """Tests for template rendering with variable substitution."""
+
+    @pytest.mark.asyncio
+    async def test_render_template(self, template_manager, test_user, test_contact, test_company):
+        """Render saved template with real data."""
+        # Create template with valid placeholders
+        template = await template_manager.create_template(
+            user_id=test_user.id,
+            name="Outreach",
+            subject="Hello {{contact.first_name}}",
+            body="Hi {{contact.first_name}},\n\nI wanted to reach out about {{company.name}}.",
+        )
+
+        result = await template_manager.render_template(
+            user_id=test_user.id,
+            template_id=template["id"],
+            contact_id=test_contact.id,
+            company_id=test_company.id,
+        )
+
+        assert result["subject"] == "Hello Alice"
+        assert "Alice" in result["body"]
+        assert "Test Company" in result["body"]
+        assert result["template_id"] == template["id"]
+
+    @pytest.mark.asyncio
+    async def test_render_template_increments_usage(self, template_manager, test_user, existing_template):
+        """Rendering increments template usage counter."""
+        # Check initial usage
+        initial = await template_manager.get_template(
+            user_id=test_user.id,
+            template_id=existing_template.id,
+        )
+        assert initial["times_used"] == 0
+
+        # Render template
+        await template_manager.render_template(
+            user_id=test_user.id,
+            template_id=existing_template.id,
+        )
+
+        # Check usage incremented
+        updated = await template_manager.get_template(
+            user_id=test_user.id,
+            template_id=existing_template.id,
+        )
+        assert updated["times_used"] == 1
+
+    @pytest.mark.asyncio
+    async def test_render_template_not_found(self, template_manager, test_user):
+        """Render non-existent template raises ResourceNotFoundException."""
+        from melting_v2.core.exceptions import ResourceNotFoundException
+
+        with pytest.raises(ResourceNotFoundException):
+            await template_manager.render_template(
+                user_id=test_user.id,
+                template_id="00000000-0000-0000-0000-000000000000",
+            )
+
+    @pytest.mark.asyncio
+    async def test_render_template_wrong_owner(self, template_manager, existing_template, second_user):
+        """Render another user's template raises ResourceNotFoundException."""
+        from melting_v2.core.exceptions import ResourceNotFoundException
+
+        with pytest.raises(ResourceNotFoundException):
+            await template_manager.render_template(
+                user_id=second_user.id,
+                template_id=existing_template.id,
+            )
+
+
+class TestTemplatePreview:
+    """Tests for template preview without saving."""
+
+    @pytest.mark.asyncio
+    async def test_preview_template_with_sample_data(self, template_manager, test_user):
+        """Preview uses sample data when requested."""
+        result = await template_manager.preview_template(
+            user_id=test_user.id,
+            subject_template="Hello {{contact.first_name}}",
+            body_template="From {{company.name}}",
+            use_sample_data=True,
+        )
+
+        assert result["subject"] == "Hello Jane"
+        assert result["body"] == "From Acme Corp"
+
+    @pytest.mark.asyncio
+    async def test_preview_template_with_real_data(self, template_manager, test_user, test_contact):
+        """Preview uses real contact data."""
+        result = await template_manager.preview_template(
+            user_id=test_user.id,
+            subject_template="Hello {{contact.first_name}}",
+            body_template="Your title: {{contact.title}}",
+            contact_id=test_contact.id,
+            use_sample_data=False,
+        )
+
+        assert result["subject"] == "Hello Alice"
+        assert "Engineering Manager" in result["body"]
+
+
+class TestPlaceholderValidation:
+    """Tests for placeholder validation."""
+
+    def test_validate_placeholders_valid(self, template_manager):
+        """Valid placeholders pass validation."""
+        result = template_manager.validate_placeholders(
+            subject_template="Hello {{contact.first_name}}",
+            body_template="From {{user.name}} at {{company.name}}",
+        )
+
+        assert result["valid"] is True
+        assert result["invalid_placeholders"] == []
+
+    def test_validate_placeholders_invalid(self, template_manager):
+        """Invalid placeholders are detected."""
+        result = template_manager.validate_placeholders(
+            subject_template="Hello {{invalid.field}}",
+            body_template="Also {{wrong.placeholder}}",
+        )
+
+        assert result["valid"] is False
+        assert "{{invalid.field}}" in result["invalid_placeholders"]
+        assert "{{wrong.placeholder}}" in result["invalid_placeholders"]
+
+    def test_get_available_placeholders(self, template_manager):
+        """Get list of available placeholders for UI."""
+        placeholders = template_manager.get_available_placeholders()
+
+        assert len(placeholders) > 0
+
+        # Check structure
+        placeholder = placeholders[0]
+        assert "key" in placeholder
+        assert "description" in placeholder
+        assert "sample_value" in placeholder
+        assert "category" in placeholder
+
+        # Check categories exist
+        categories = {p["category"] for p in placeholders}
+        assert "user" in categories
+        assert "contact" in categories
+        assert "company" in categories
+        assert "job" in categories

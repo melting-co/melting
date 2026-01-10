@@ -18,7 +18,13 @@ from melting_v2.core.dao.contact_tracking_dao import (
     CONTACT_STATUSES,
     contact_tracking_dao,
 )
-from melting_v2.core.email_operations import save_draft, send_email
+from melting_v2.core.dao.outreach_messages_dao import outreach_messages_dao
+from melting_v2.core.email_operations import (
+    record_inbound_message,
+    save_draft,
+    scan_inbox_for_responses,
+    send_email,
+)
 from melting_v2.core.exceptions import ResourceNotFoundException, ValidationException
 from melting_v2.infra.logging import app_logger
 
@@ -608,6 +614,143 @@ class ContactRelationshipManager:
         return await contact_tracking_dao.get_recent_activities(
             user_id=user_id,
             limit=limit,
+        )
+
+    # =========================================================================
+    # INBOX MONITORING
+    # =========================================================================
+
+    async def process_inbox_responses(self, user_id: str) -> Dict[str, Any]:
+        """
+        Scan user's inbox for responses and process them.
+
+        This is the main entry point for inbox monitoring. It:
+        1. Gets enrolled contacts for the user
+        2. Finds sent messages with thread IDs
+        3. Scans Gmail inbox for responses in those threads
+        4. For each response: records message, updates status to engaged, logs activity
+
+        Args:
+            user_id: User UUID
+
+        Returns:
+            {
+                "responses_detected": N,
+                "contacts_processed": [contact_id, ...],
+            }
+
+        Raises:
+            ValidationException: Gmail not connected
+        """
+        # Get enrolled contacts (active in sequences)
+        enrolled_contacts = await contact_tracking_dao.get_tracked_contacts(
+            user_id=user_id,
+            is_enrolled=True,
+            limit=500,
+        )
+
+        if not enrolled_contacts:
+            app_logger.info(f"User {user_id}: no enrolled contacts to monitor")
+            return {"responses_detected": 0, "contacts_processed": []}
+
+        # Extract contact IDs
+        contact_ids = [c["contact_id"] for c in enrolled_contacts]
+
+        # Get sent messages with thread IDs for these contacts
+        sent_messages = await outreach_messages_dao.get_sent_messages_with_thread_ids(
+            user_id=user_id,
+            contact_ids=contact_ids,
+        )
+
+        if not sent_messages:
+            app_logger.info(f"User {user_id}: no sent messages with thread IDs")
+            return {"responses_detected": 0, "contacts_processed": []}
+
+        # Build thread_id -> contact info lookup
+        thread_lookup: Dict[str, Dict[str, Any]] = {}
+        for msg in sent_messages:
+            thread_id = msg["gmail_thread_id"]
+            if thread_id and thread_id not in thread_lookup:
+                thread_lookup[thread_id] = {
+                    "contact_id": msg["contact_id"],
+                    "company_id": msg["company_id"],
+                    "first_name": msg["first_name"],
+                    "last_name": msg["last_name"],
+                    "company_name": msg["company_name"],
+                }
+
+        # Scan inbox for responses
+        responses = await scan_inbox_for_responses(
+            user_id=user_id,
+            thread_lookup=thread_lookup,
+        )
+
+        # Process each response
+        contacts_processed = []
+        for response in responses:
+            await self._handle_contact_response(user_id, response, thread_lookup)
+            contacts_processed.append(response["contact_id"])
+
+        app_logger.info(
+            f"User {user_id}: inbox scan complete, "
+            f"{len(responses)} responses detected"
+        )
+
+        return {
+            "responses_detected": len(responses),
+            "contacts_processed": contacts_processed,
+        }
+
+    async def _handle_contact_response(
+        self,
+        user_id: str,
+        response: Dict[str, Any],
+        thread_lookup: Dict[str, Dict[str, Any]],
+    ) -> None:
+        """
+        Handle a single contact response.
+
+        Records the inbound message, updates contact status to engaged,
+        and logs an activity.
+        """
+        contact_id = response["contact_id"]
+        contact_info = thread_lookup[response["gmail_thread_id"]]
+
+        # Record the inbound message
+        message = await record_inbound_message(
+            user_id=user_id,
+            contact_id=contact_id,
+            gmail_message_id=response["gmail_message_id"],
+            gmail_thread_id=response["gmail_thread_id"],
+            from_email=response["from_email"],
+            subject=response["subject"],
+            body=response["body"],
+        )
+
+        # If message was already recorded (duplicate), skip status update
+        if message is None:
+            return
+
+        # Update contact status to engaged
+        await contact_tracking_dao.update_status(
+            user_id=user_id,
+            contact_id=contact_id,
+            status="engaged",
+        )
+
+        # Log activity
+        contact_name = f"{contact_info['first_name']} {contact_info['last_name']}".strip()
+        await contact_tracking_dao.create_activity(
+            user_id=user_id,
+            contact_id=contact_id,
+            activity_type="email_replied",
+            title=f"Response received from {contact_name}",
+            message_id=message["id"],
+            metadata={"from_email": response["from_email"]},
+        )
+
+        app_logger.info(
+            f"Contact {contact_id} responded, status updated to engaged"
         )
 
     # =========================================================================

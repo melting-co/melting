@@ -482,3 +482,7 @@ class JobTrackingManager:
             "occurred_at": activity.occurred_at,
             "created_at": activity.created_at,
         }
+
+
+# Singleton instance
+job_tracking_manager = JobTrackingManager()

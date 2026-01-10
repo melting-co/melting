@@ -335,6 +335,153 @@ async def mark_bounced(
 
 
 # =============================================================================
+# INBOX SCANNING
+# =============================================================================
+
+
+async def scan_inbox_for_responses(
+    user_id: str,
+    thread_lookup: Dict[str, Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """
+    Scan Gmail inbox for responses in tracked threads.
+
+    Pure email operation - reads from Gmail, returns detected responses.
+    Does NOT update database state (caller handles that).
+
+    Args:
+        user_id: User UUID
+        thread_lookup: Dict mapping gmail_thread_id -> {contact_id, company_id, ...}
+                      Only threads in this dict will be checked for responses.
+
+    Returns:
+        List of detected responses, each with:
+        {
+            "gmail_message_id": "...",
+            "gmail_thread_id": "...",
+            "contact_id": "...",
+            "company_id": "...",
+            "from_email": "...",
+            "subject": "...",
+            "body": "...",
+        }
+
+    Raises:
+        ValidationException: Gmail not connected
+    """
+    from melting_v2.core.user_manager import user_manager
+
+    if not thread_lookup:
+        return []
+
+    # Get valid Gmail credentials (handles token refresh)
+    access_token, user_email = await user_manager.get_valid_gmail_credentials(user_id)
+
+    # Search inbox for recent messages (4h buffer for 3h scheduler)
+    inbox_messages = await gmail_client.list_messages(
+        access_token=access_token,
+        query="in:inbox newer_than:4h",
+        max_results=200,
+    )
+
+    # Filter to messages in our tracked threads
+    our_thread_ids = set(thread_lookup.keys())
+    matching_messages = [
+        msg for msg in inbox_messages
+        if msg.get("threadId") in our_thread_ids
+    ]
+
+    responses = []
+    seen_contacts = set()  # Dedupe by contact (one response per contact per scan)
+
+    for msg_meta in matching_messages:
+        thread_id = msg_meta["threadId"]
+        thread_info = thread_lookup[thread_id]
+        contact_id = thread_info["contact_id"]
+
+        # Skip if we already found a response from this contact
+        if contact_id in seen_contacts:
+            continue
+
+        # Get full message details
+        full_msg = await gmail_client.get_message(access_token, msg_meta["id"])
+        headers = gmail_client.parse_message_headers(full_msg)
+        body = gmail_client.parse_message_body(full_msg)
+
+        from_addr = headers["from"]
+
+        # Skip if this is our own sent message (not a response)
+        if user_email.lower() in from_addr.lower():
+            continue
+
+        responses.append({
+            "gmail_message_id": msg_meta["id"],
+            "gmail_thread_id": thread_id,
+            "contact_id": contact_id,
+            "company_id": thread_info["company_id"],
+            "from_email": from_addr,
+            "subject": headers["subject"],
+            "body": body[:5000] if body else "",
+        })
+
+        seen_contacts.add(contact_id)
+
+    app_logger.info(f"Inbox scan for user {user_id}: {len(responses)} responses detected")
+
+    return responses
+
+
+async def record_inbound_message(
+    user_id: str,
+    contact_id: str,
+    gmail_message_id: str,
+    gmail_thread_id: str,
+    from_email: str,
+    subject: str,
+    body: str,
+) -> Optional[Dict[str, Any]]:
+    """
+    Record an inbound message (contact response).
+
+    Args:
+        user_id: User UUID
+        contact_id: Contact UUID
+        gmail_message_id: Gmail message ID
+        gmail_thread_id: Gmail thread ID
+        from_email: Sender email
+        subject: Email subject
+        body: Email body text
+
+    Returns:
+        Created message dict
+
+    Note:
+        Caller is responsible for:
+        - Checking if message already exists (deduplication)
+        - Updating contact status
+        - Logging activity
+    """
+    # Check for duplicate
+    exists = await outreach_messages_dao.has_message_by_gmail_id(user_id, gmail_message_id)
+    if exists:
+        app_logger.debug(f"Inbound message already recorded: {gmail_message_id}")
+        return None
+
+    message = await outreach_messages_dao.create_inbound(
+        user_id=user_id,
+        contact_id=contact_id,
+        subject=subject,
+        body=body,
+        gmail_message_id=gmail_message_id,
+        gmail_thread_id=gmail_thread_id,
+    )
+
+    app_logger.info(f"Inbound message recorded: {message.id} from {from_email}")
+
+    return _message_to_dict(message)
+
+
+# =============================================================================
 # HELPERS
 # =============================================================================
 

@@ -263,6 +263,133 @@ class TemplateManager:
         return self._to_dict(template)
 
     # =========================================================================
+    # RENDER
+    # =========================================================================
+
+    async def render_template(
+        self,
+        user_id: str,
+        template_id: str,
+        contact_id: Optional[str] = None,
+        company_id: Optional[str] = None,
+        job_id: Optional[str] = None,
+    ) -> Dict[str, str]:
+        """
+        Render a template with variable substitution.
+
+        Fetches the template and substitutes {{variable}} placeholders
+        with real data from contact/company/job.
+
+        Args:
+            user_id: User UUID
+            template_id: Template UUID
+            contact_id: Optional contact for variable substitution
+            company_id: Optional company for variable substitution
+            job_id: Optional job for variable substitution
+
+        Returns:
+            {"subject": "...", "body": "...", "template_id": "..."}
+
+        Raises:
+            ResourceNotFoundException: Template not found
+        """
+        from melting_v2.core.template_renderer import template_renderer
+
+        template = await outreach_templates_dao.get_by_id(template_id)
+        if not template or template.user_id != user_id:
+            raise ResourceNotFoundException("Template not found")
+
+        # Render with real data
+        rendered = await template_renderer.preview_template_content(
+            user_id=user_id,
+            subject_template=template.subject or "",
+            body_template=template.body,
+            contact_id=contact_id,
+            company_id=company_id,
+            job_id=job_id,
+            use_sample_data=False,
+        )
+
+        # Increment usage counter
+        await outreach_templates_dao.increment_usage(template_id)
+
+        return {
+            "subject": rendered["subject"],
+            "body": rendered["body"],
+            "template_id": template_id,
+        }
+
+    async def preview_template(
+        self,
+        user_id: str,
+        subject_template: str,
+        body_template: str,
+        contact_id: Optional[str] = None,
+        company_id: Optional[str] = None,
+        job_id: Optional[str] = None,
+        use_sample_data: bool = False,
+    ) -> Dict[str, str]:
+        """
+        Preview template content without saving.
+
+        Args:
+            user_id: User UUID
+            subject_template: Subject with {{variable}} placeholders
+            body_template: Body with {{variable}} placeholders
+            contact_id: Optional contact for real data
+            company_id: Optional company for real data
+            job_id: Optional job for real data
+            use_sample_data: Use sample values instead of real data
+
+        Returns:
+            {"subject": "...", "body": "..."}
+        """
+        from melting_v2.core.template_renderer import template_renderer
+
+        return await template_renderer.preview_template_content(
+            user_id=user_id,
+            subject_template=subject_template,
+            body_template=body_template,
+            contact_id=contact_id,
+            company_id=company_id,
+            job_id=job_id,
+            use_sample_data=use_sample_data,
+        )
+
+    def validate_placeholders(
+        self,
+        subject_template: str,
+        body_template: str,
+    ) -> Dict[str, Any]:
+        """
+        Validate placeholders in template content.
+
+        Args:
+            subject_template: Subject to validate
+            body_template: Body to validate
+
+        Returns:
+            {"valid": bool, "invalid_placeholders": [...]}
+        """
+        from melting_v2.core.template_renderer import template_renderer
+
+        return template_renderer.validate_template_placeholders(
+            subject_template=subject_template,
+            body_template=body_template,
+        )
+
+    def get_available_placeholders(self) -> List[Dict[str, str]]:
+        """
+        Get list of available placeholders for UI.
+
+        Returns:
+            List of {"key": "...", "description": "...", "sample_value": "...", "category": "..."}
+        """
+        from melting_v2.core.template_renderer import template_renderer
+
+        return template_renderer.get_available_placeholders()
+
+    # =========================================================================
     # HELPERS
     # =========================================================================
 
@@ -282,3 +409,7 @@ class TemplateManager:
             "created_at": template.created_at,
             "updated_at": template.updated_at,
         }
+
+
+# Singleton instance
+template_manager = TemplateManager()

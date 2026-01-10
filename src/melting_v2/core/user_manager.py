@@ -342,3 +342,7 @@ class UserManager:
         if "." not in filename:
             return ""
         return "." + filename.rsplit(".", 1)[-1].lower()
+
+
+# Singleton instance
+user_manager = UserManager()

@@ -338,3 +338,213 @@ class TestMessageStatus:
 
         assert result["status"] == "bounced"
         assert result["bounce_type"] == "hard"
+
+
+# =============================================================================
+# INBOX SCANNING
+# =============================================================================
+
+
+@pytest.fixture
+def mock_gmail_client_inbox():
+    """Mock Gmail client for inbox scanning tests."""
+    with patch("melting_v2.core.email_operations.gmail_client") as mock:
+        mock.list_messages = AsyncMock(return_value=[])
+        mock.get_message = AsyncMock(return_value={})
+        mock.parse_message_headers = lambda msg: {}
+        mock.parse_message_body = lambda msg: ""
+        yield mock
+
+
+@pytest.fixture
+def mock_user_manager():
+    """Mock user_manager for Gmail credentials."""
+    with patch("melting_v2.core.email_operations.user_manager") as mock:
+        mock.get_valid_gmail_credentials = AsyncMock(
+            return_value=("test_access_token", "testuser@gmail.com")
+        )
+        yield mock
+
+
+class TestScanInboxForResponses:
+    """Tests for inbox scanning."""
+
+    @pytest.mark.asyncio
+    async def test_scan_empty_thread_lookup(self, user_with_gmail):
+        """Empty thread lookup returns empty results."""
+        from melting_v2.core.email_operations import scan_inbox_for_responses
+
+        # Empty thread_lookup returns early without calling Gmail
+        result = await scan_inbox_for_responses(
+            user_id=user_with_gmail.id,
+            thread_lookup={},
+        )
+
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_scan_finds_response(self, user_with_gmail, contact_with_email, test_company):
+        """Scan finds response in tracked thread."""
+        from melting_v2.core.email_operations import scan_inbox_for_responses
+
+        thread_lookup = {
+            "thread_123": {
+                "contact_id": contact_with_email.id,
+                "company_id": test_company.id,
+                "first_name": "Bob",
+                "last_name": "Jones",
+                "company_name": "Test Company",
+            }
+        }
+
+        with patch("melting_v2.core.user_manager.user_manager") as mock_um, \
+             patch("melting_v2.core.email_operations.gmail_client") as mock_gmail:
+
+            mock_um.get_valid_gmail_credentials = AsyncMock(
+                return_value=("token", "testuser@gmail.com")
+            )
+            mock_gmail.list_messages = AsyncMock(return_value=[
+                {"id": "msg_abc", "threadId": "thread_123"},
+            ])
+            mock_gmail.get_message = AsyncMock(return_value={"payload": {}})
+            mock_gmail.parse_message_headers = lambda msg: {
+                "from": "bob@testcompany.com",
+                "subject": "Re: Hello",
+            }
+            mock_gmail.parse_message_body = lambda msg: "Thanks for reaching out!"
+
+            result = await scan_inbox_for_responses(
+                user_id=user_with_gmail.id,
+                thread_lookup=thread_lookup,
+            )
+
+            assert len(result) == 1
+            assert result[0]["gmail_message_id"] == "msg_abc"
+            assert result[0]["gmail_thread_id"] == "thread_123"
+            assert result[0]["contact_id"] == contact_with_email.id
+            assert result[0]["from_email"] == "bob@testcompany.com"
+
+    @pytest.mark.asyncio
+    async def test_scan_ignores_own_messages(self, user_with_gmail, contact_with_email, test_company):
+        """Scan ignores messages from own email (not responses)."""
+        from melting_v2.core.email_operations import scan_inbox_for_responses
+
+        thread_lookup = {
+            "thread_123": {
+                "contact_id": contact_with_email.id,
+                "company_id": test_company.id,
+                "first_name": "Bob",
+                "last_name": "Jones",
+                "company_name": "Test Company",
+            }
+        }
+
+        with patch("melting_v2.core.user_manager.user_manager") as mock_um, \
+             patch("melting_v2.core.email_operations.gmail_client") as mock_gmail:
+
+            mock_um.get_valid_gmail_credentials = AsyncMock(
+                return_value=("token", "testuser@gmail.com")
+            )
+            mock_gmail.list_messages = AsyncMock(return_value=[
+                {"id": "msg_abc", "threadId": "thread_123"},
+            ])
+            mock_gmail.get_message = AsyncMock(return_value={"payload": {}})
+            # Message is FROM the user, not a response
+            mock_gmail.parse_message_headers = lambda msg: {
+                "from": "testuser@gmail.com",
+                "subject": "Hello",
+            }
+            mock_gmail.parse_message_body = lambda msg: "Sending you a message"
+
+            result = await scan_inbox_for_responses(
+                user_id=user_with_gmail.id,
+                thread_lookup=thread_lookup,
+            )
+
+            assert len(result) == 0
+
+    @pytest.mark.asyncio
+    async def test_scan_ignores_untracked_threads(self, user_with_gmail, contact_with_email, test_company):
+        """Scan ignores messages in threads not in lookup."""
+        from melting_v2.core.email_operations import scan_inbox_for_responses
+
+        thread_lookup = {
+            "thread_123": {
+                "contact_id": contact_with_email.id,
+                "company_id": test_company.id,
+                "first_name": "Bob",
+                "last_name": "Jones",
+                "company_name": "Test Company",
+            }
+        }
+
+        with patch("melting_v2.core.user_manager.user_manager") as mock_um, \
+             patch("melting_v2.core.email_operations.gmail_client") as mock_gmail:
+
+            mock_um.get_valid_gmail_credentials = AsyncMock(
+                return_value=("token", "testuser@gmail.com")
+            )
+            # Message is in a different thread
+            mock_gmail.list_messages = AsyncMock(return_value=[
+                {"id": "msg_xyz", "threadId": "thread_other"},
+            ])
+
+            result = await scan_inbox_for_responses(
+                user_id=user_with_gmail.id,
+                thread_lookup=thread_lookup,
+            )
+
+            assert len(result) == 0
+
+
+class TestRecordInboundMessage:
+    """Tests for recording inbound messages."""
+
+    @pytest.mark.asyncio
+    async def test_record_inbound_message(self, user_with_gmail, contact_with_email):
+        """Record new inbound message."""
+        from melting_v2.core.email_operations import record_inbound_message
+
+        result = await record_inbound_message(
+            user_id=user_with_gmail.id,
+            contact_id=contact_with_email.id,
+            gmail_message_id="msg_inbound_123",
+            gmail_thread_id="thread_abc",
+            from_email="bob@testcompany.com",
+            subject="Re: Hello",
+            body="Thanks for reaching out!",
+        )
+
+        assert result is not None
+        assert result["direction"] == "inbound"
+        assert result["gmail_message_id"] == "msg_inbound_123"
+        assert result["subject"] == "Re: Hello"
+
+    @pytest.mark.asyncio
+    async def test_record_inbound_message_deduplication(self, user_with_gmail, contact_with_email):
+        """Recording same message twice returns None (deduplication)."""
+        from melting_v2.core.email_operations import record_inbound_message
+
+        # First record
+        result1 = await record_inbound_message(
+            user_id=user_with_gmail.id,
+            contact_id=contact_with_email.id,
+            gmail_message_id="msg_duplicate_123",
+            gmail_thread_id="thread_abc",
+            from_email="bob@testcompany.com",
+            subject="Re: Hello",
+            body="Thanks!",
+        )
+        assert result1 is not None
+
+        # Second record of same message
+        result2 = await record_inbound_message(
+            user_id=user_with_gmail.id,
+            contact_id=contact_with_email.id,
+            gmail_message_id="msg_duplicate_123",
+            gmail_thread_id="thread_abc",
+            from_email="bob@testcompany.com",
+            subject="Re: Hello",
+            body="Thanks!",
+        )
+        assert result2 is None

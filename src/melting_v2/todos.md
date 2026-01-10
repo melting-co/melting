@@ -1,0 +1,97 @@
+# V2 Deferred Features
+
+Features intentionally deferred from V2 initial launch. Can be added post-launch.
+
+---
+
+## Sourcing Manager (Company Discovery)
+
+**V1 Location:** `src/melting/core/sourcing/sourcing_manager.py`
+
+**What it does:**
+- Receives discovered companies from startups.gallery scraper via webhook
+- For each company: create/find → Apollo enrich → queue job discovery
+- Waits for job scrapes to complete
+- Creates "daily intelligence report" with stats
+
+**Dependencies:**
+- `intelligence_dao` - Stores daily reports
+- `scraping_dao` - Tracks scraper state (for local scraper workaround)
+
+**Why deferred:**
+- Automated discovery feature, not core CRUD
+- V2 works without it - users can manually add companies
+- Only 2 call sites (webhook + reports endpoint)
+
+**If added later:**
+```python
+# tasks/company_sourcing.py
+async def process_discovered_companies(companies: List[Dict]) -> Dict:
+    """Process discovered companies - called by webhook."""
+    for company_data in companies:
+        company = await company_manager.create(company_data["domain"])
+        await company_manager.find_jobs(company_id=company["id"])
+```
+
+**Tables needed:**
+- `daily_intelligence_reports` (optional - could skip daily reports entirely)
+
+---
+
+## Inbox Monitoring (Gmail Response Detection)
+
+**V1 Location:** `src/melting/core/outreach/inbox_monitoring.py`
+
+**What it does:**
+- Scheduled task (every 3 hours via APScheduler)
+- Scans Gmail inbox for responses from contacts in active sequences
+- Updates contact enrollment status to "responded"
+
+**Why deferred:**
+- Background automation, not core functionality
+- Email sending/drafting works without response detection
+- Can be added as enhancement after launch
+
+**If added later:**
+- Add to `tasks/` directory
+- Schedule via APScheduler in `tasks/scheduler.py`
+
+---
+
+## Notifications
+
+**V1 Location:** `src/melting/core/dao/notifications_dao.py`
+
+**What it does:**
+- User notifications (response detected, application approved, etc.)
+- Used by sequence_manager and onboarding_manager
+
+**Why deferred:**
+- Nice-to-have feature, not core functionality
+- App works without in-app notifications
+
+**If added later:**
+- Add `notifications` table to schema
+- Add `notifications_dao.py` to V2
+- Integrate with relevant managers
+
+---
+
+## Template Favorites/System Templates
+
+**V1 had:**
+- System templates (shared across all users)
+- User can hide system templates
+- User can favorite templates
+
+**V2 simplified to:**
+- All templates are user-owned
+- Usage-based sorting (most used first)
+- No favorites/hidden complexity
+
+**Why removed:**
+- Simplifies template management
+- Usage sorting achieves similar goal as favorites
+- System templates added complexity without much value
+
+---
