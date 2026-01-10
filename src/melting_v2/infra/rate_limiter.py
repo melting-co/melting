@@ -13,7 +13,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from melting_v2.core.infrastructure.logging import app_logger
+from melting_v2.infra.logging import app_logger
 
 
 class GlobalRateLimitMiddleware(BaseHTTPMiddleware):

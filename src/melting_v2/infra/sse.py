@@ -8,7 +8,7 @@ from typing import Dict, Optional, Set
 from fastapi import Request
 from fastapi.responses import StreamingResponse
 
-from melting_v2.core.infrastructure.logging import app_logger
+from melting_v2.infra.logging import app_logger
 
 STALE_STATE_TTL_SECONDS = 300  # 5 minutes
 

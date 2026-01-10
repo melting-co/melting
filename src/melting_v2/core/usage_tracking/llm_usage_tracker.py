@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict
 
 from melting_v2.core.exceptions import ValidationException
-from melting_v2.core.infrastructure.logging import app_logger
+from melting_v2.infra.logging import app_logger
 from melting_v2.core.usage_tracking.base_usage_tracker import BaseUsageTracker
 
 

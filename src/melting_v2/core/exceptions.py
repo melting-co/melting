@@ -7,7 +7,7 @@ This module provides standardized exception classes for different error scenario
 import os
 from typing import Optional
 
-from melting_v2.core.infrastructure.logging import app_logger, log_exception_with_trace
+from melting_v2.infra.logging import app_logger, log_exception_with_trace
 
 
 class AuthenticationException(Exception):

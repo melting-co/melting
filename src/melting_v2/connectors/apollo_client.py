@@ -9,8 +9,8 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from melting_v2.core.exceptions import SystemOperationException
-from melting_v2.core.infrastructure.client_rate_limiter import InMemoryRateLimiter
-from melting_v2.core.infrastructure.logging import app_logger
+from melting_v2.infra.client_rate_limiter import InMemoryRateLimiter
+from melting_v2.infra.logging import app_logger
 
 
 class ApolloClient:

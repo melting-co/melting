@@ -28,8 +28,8 @@ os.environ["APOLLO_API_KEY"] = "test-apollo-key"
 os.environ["OPENAI_API_KEY"] = "test-openai-key"
 
 # Import V2 infrastructure after environment is set
-from melting_v2.core.infrastructure.database import acquire_connection, release_connection
-from melting_v2.core.infrastructure.pool_manager import ThreadAwarePoolManager
+from melting_v2.infra.database import acquire_connection, release_connection
+from melting_v2.infra.pool_manager import ThreadAwarePoolManager
 from melting_v2.core.dao.users_dao import users_dao
 from melting_v2.core.dao.models import User
 
