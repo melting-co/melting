@@ -46,7 +46,8 @@ class TestTrackContact:
         assert result["user_id"] == test_user.id
         assert result["contact_id"] == test_contact.id
         assert result["notes"] == "Met at conference"
-        assert result["status"] == "identified"
+        assert result["temperature"] == "cold"
+        assert result["enrollment_status"] is None
 
     @pytest.mark.asyncio
     async def test_track_contact_idempotent(self, test_user, test_contact):
@@ -246,8 +247,8 @@ class TestGetTrackedContacts:
         assert all(c["company_id"] == test_company.id for c in results)
 
     @pytest.mark.asyncio
-    async def test_get_tracked_contacts_by_status(self, test_user, test_contact):
-        """Get tracked contacts filtered by status."""
+    async def test_get_tracked_contacts_by_temperature(self, test_user, test_contact):
+        """Get tracked contacts filtered by temperature."""
         from melting_v2.core.contact_relationship_manager import contact_relationship_manager
 
         await contact_relationship_manager.track_contact(
@@ -256,11 +257,11 @@ class TestGetTrackedContacts:
         )
         results = await contact_relationship_manager.get_tracked_contacts(
             user_id=test_user.id,
-            status="identified",
+            temperature="cold",
         )
 
         assert len(results) >= 1
-        assert all(c["status"] == "identified" for c in results)
+        assert all(c["temperature"] == "cold" for c in results)
 
 
 # =============================================================================
@@ -473,10 +474,11 @@ class TestEnrollContact:
             body="Initial outreach message",
         )
 
-        assert result["status"] == "draft_pending"
+        assert result["enrollment_status"] == "draft_pending"
         assert result["sequence_id"] == test_sequence.id
         assert result["current_step"] == 1
         assert result["draft_message_id"] is not None
+        assert result["is_enrolled"] is True
 
     @pytest.mark.asyncio
     async def test_enroll_contact_not_tracked(self, test_user, test_contact, test_sequence):
@@ -541,8 +543,11 @@ class TestUnenrollContact:
             contact_id=test_contact.id,
         )
 
-        assert result["status"] == "contacted"
+        # Enrollment cleared but temperature unchanged
+        assert result["enrollment_status"] is None
         assert result["sequence_id"] is None
+        assert result["is_enrolled"] is False
+        assert result["temperature"] == "cold"  # Unchanged by unenroll
 
     @pytest.mark.asyncio
     async def test_unenroll_contact_not_enrolled(self, test_user, test_contact):
@@ -602,7 +607,8 @@ class TestApproveDraft:
                 contact_id=test_contact.id,
             )
 
-            assert result["status"] == "awaiting_response"
+            assert result["enrollment_status"] == "awaiting_response"
+            assert result["times_contacted"] == 1  # Incremented on send
             mock_send.assert_called_once()
 
     @pytest.mark.asyncio
@@ -697,7 +703,7 @@ class TestAdvanceStep:
         )
 
         assert result["current_step"] == 2
-        assert result["status"] == "draft_pending"
+        assert result["enrollment_status"] == "draft_pending"
         assert result["draft_message_id"] is not None
 
     @pytest.mark.asyncio
@@ -756,7 +762,7 @@ class TestAdvanceStep:
             next_step_at=datetime.now(timezone.utc) - timedelta(hours=1),
         )
 
-        # Try to advance beyond sequence - should mark as exhausted
+        # Try to advance beyond sequence - should mark as exhausted (enrollment cleared)
         result = await contact_relationship_manager.advance_step(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
@@ -765,7 +771,10 @@ class TestAdvanceStep:
             body="This should exhaust",
         )
 
-        assert result["status"] == "exhausted"
+        # Enrollment is cleared (exhausted = sequence done, no response)
+        assert result["enrollment_status"] is None
+        assert result["sequence_id"] is None
+        assert result["is_enrolled"] is False
 
 
 # =============================================================================
@@ -870,16 +879,16 @@ class TestGetActivities:
 
 
 # =============================================================================
-# STATUS UPDATE TESTS
+# TEMPERATURE UPDATE TESTS
 # =============================================================================
 
 
-class TestUpdateStatus:
-    """Tests for updating contact status."""
+class TestSetTemperature:
+    """Tests for setting contact temperature."""
 
     @pytest.mark.asyncio
-    async def test_update_status_engaged(self, test_user, test_contact):
-        """Update status to engaged (contact responded)."""
+    async def test_set_temperature_warm(self, test_user, test_contact):
+        """Set temperature to warm (contact engaged)."""
         from melting_v2.core.contact_relationship_manager import contact_relationship_manager
 
         await contact_relationship_manager.track_contact(
@@ -887,17 +896,17 @@ class TestUpdateStatus:
             contact_id=test_contact.id,
         )
 
-        result = await contact_relationship_manager.update_status(
+        result = await contact_relationship_manager.set_temperature(
             user_id=test_user.id,
             contact_id=test_contact.id,
-            status="engaged",
+            temperature="warm",
         )
 
-        assert result["status"] == "engaged"
+        assert result["temperature"] == "warm"
 
     @pytest.mark.asyncio
-    async def test_update_status_invalid(self, test_user, test_contact):
-        """Update to invalid status raises ValidationException."""
+    async def test_set_temperature_invalid(self, test_user, test_contact):
+        """Set invalid temperature raises ValidationException."""
         from melting_v2.core.contact_relationship_manager import contact_relationship_manager
 
         await contact_relationship_manager.track_contact(
@@ -906,27 +915,27 @@ class TestUpdateStatus:
         )
 
         with pytest.raises(ValidationException):
-            await contact_relationship_manager.update_status(
+            await contact_relationship_manager.set_temperature(
                 user_id=test_user.id,
                 contact_id=test_contact.id,
-                status="invalid_status",
+                temperature="lukewarm",  # Invalid
             )
 
     @pytest.mark.asyncio
-    async def test_update_status_not_tracked(self, test_user, test_contact):
-        """Update status for untracked contact raises ResourceNotFoundException."""
+    async def test_set_temperature_not_tracked(self, test_user, test_contact):
+        """Set temperature for untracked contact raises ResourceNotFoundException."""
         from melting_v2.core.contact_relationship_manager import contact_relationship_manager
 
         with pytest.raises(ResourceNotFoundException):
-            await contact_relationship_manager.update_status(
+            await contact_relationship_manager.set_temperature(
                 user_id=test_user.id,
                 contact_id=test_contact.id,
-                status="engaged",
+                temperature="warm",
             )
 
     @pytest.mark.asyncio
-    async def test_update_status_converted(self, test_user, test_contact):
-        """Update status to converted (successful outcome)."""
+    async def test_set_temperature_hot(self, test_user, test_contact):
+        """Set temperature to hot (strong relationship)."""
         from melting_v2.core.contact_relationship_manager import contact_relationship_manager
 
         await contact_relationship_manager.track_contact(
@@ -934,13 +943,13 @@ class TestUpdateStatus:
             contact_id=test_contact.id,
         )
 
-        result = await contact_relationship_manager.update_status(
+        result = await contact_relationship_manager.set_temperature(
             user_id=test_user.id,
             contact_id=test_contact.id,
-            status="converted",
+            temperature="hot",
         )
 
-        assert result["status"] == "converted"
+        assert result["temperature"] == "hot"
 
 
 # =============================================================================
@@ -1069,12 +1078,13 @@ class TestProcessInboxResponses:
         assert result["responses_detected"] == 1
         assert test_contact.id in result["contacts_processed"]
 
-        # Verify contact status updated to engaged
+        # Verify contact temperature updated to warm and enrollment cleared
         tracking = await contact_tracking_dao.get_tracked_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
-        assert tracking.status == "engaged"
+        assert tracking.temperature == "warm"
+        assert tracking.is_enrolled is False
 
     @pytest.mark.asyncio
     async def test_process_inbox_no_sent_messages(
@@ -1173,13 +1183,14 @@ class TestProcessInboxResponses:
         assert result["responses_detected"] == 1
         assert test_contact.id in result["contacts_processed"]
 
-        # Verify contact is now "engaged" (no longer enrolled)
+        # Verify contact is now "warm" (no longer enrolled)
         tracking = await contact_tracking_dao.get_tracked_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
-        assert tracking.status == "engaged"
+        assert tracking.temperature == "warm"
         assert tracking.is_enrolled is False
+        assert tracking.enrollment_status is None
 
         # Second scan finds no enrolled contacts (correct behavior)
         result2 = await contact_relationship_manager.process_inbox_responses(

@@ -548,15 +548,12 @@ CREATE TABLE contact_tracking (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
 
-    -- Unified status (lifecycle + enrollment state combined)
-    -- Enrollment states: draft_pending, awaiting_response, paused
-    -- Terminal states: identified, contacted, engaged, exhausted, converted, bounced
-    status VARCHAR(50) DEFAULT 'identified',
+    -- =========================================================================
+    -- RELATIONSHIP STATE (user-controlled, independent of enrollment)
+    -- =========================================================================
 
-    -- Generated column: TRUE when actively in a sequence
-    is_enrolled BOOLEAN GENERATED ALWAYS AS (
-        status IN ('draft_pending', 'awaiting_response', 'paused')
-    ) STORED,
+    -- Relationship warmth: how well do we know this person?
+    temperature VARCHAR(20) DEFAULT 'cold',  -- 'cold', 'warm', 'hot'
 
     -- User bookmark
     is_starred BOOLEAN DEFAULT FALSE,
@@ -567,45 +564,73 @@ CREATE TABLE contact_tracking (
     how_we_met TEXT,
     can_refer_me BOOLEAN DEFAULT FALSE,
 
-    -- === SEQUENCE STATE (only relevant when is_enrolled = true) ===
+    -- Communication history (updated on any message, not just sequences)
+    times_contacted INT DEFAULT 0,        -- count of emails sent to this contact
+    last_contacted_at TIMESTAMPTZ,        -- when we last sent them a message
+    last_response_at TIMESTAMPTZ,         -- when they last responded to us
+
+    -- =========================================================================
+    -- ENROLLMENT STATE (system-controlled, nullable = not enrolled)
+    -- =========================================================================
+
+    -- Active sequence (NULL = not enrolled in any sequence)
     sequence_id UUID REFERENCES sequences(id) ON DELETE SET NULL,
+
+    -- Enrollment status (NULL when sequence_id is NULL)
+    -- 'draft_pending' = draft waiting for user approval
+    -- 'awaiting_response' = sent, waiting for response or next step
+    -- 'paused' = user paused this enrollment
+    enrollment_status VARCHAR(20),
+
+    -- Sequence progress
     current_step INT DEFAULT 0,
     next_step_at TIMESTAMPTZ,
-    last_sent_at TIMESTAMPTZ,
     draft_message_id UUID REFERENCES outreach_messages(id) ON DELETE SET NULL,
     original_subject TEXT,          -- For threading follow-ups
+
+    -- Error tracking
     error_message TEXT,
     error_count INT DEFAULT 0,
 
-    -- Timestamps
+    -- =========================================================================
+    -- TIMESTAMPS
+    -- =========================================================================
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),
 
-    PRIMARY KEY (user_id, contact_id)
+    PRIMARY KEY (user_id, contact_id),
+
+    -- Constraint: enrollment_status must be NULL when sequence_id is NULL
+    CONSTRAINT enrollment_requires_sequence CHECK (
+        (sequence_id IS NULL AND enrollment_status IS NULL) OR
+        (sequence_id IS NOT NULL AND enrollment_status IS NOT NULL)
+    )
 );
 
 -- Contact tracking indexes
 CREATE INDEX idx_contact_tracking_user_id ON contact_tracking(user_id);
 CREATE INDEX idx_contact_tracking_contact_id ON contact_tracking(contact_id);
-CREATE INDEX idx_contact_tracking_status ON contact_tracking(user_id, status);
-CREATE INDEX idx_contact_tracking_sequence_id ON contact_tracking(sequence_id)
-    WHERE sequence_id IS NOT NULL;
 
--- Enrolled contacts (generated column)
-CREATE INDEX idx_contact_tracking_enrolled ON contact_tracking(user_id)
-    WHERE is_enrolled = TRUE;
-
--- Starred contacts
+-- Relationship queries
+CREATE INDEX idx_contact_tracking_temperature ON contact_tracking(user_id, temperature);
 CREATE INDEX idx_contact_tracking_starred ON contact_tracking(user_id)
     WHERE is_starred = TRUE;
 
--- Sequence executor: contacts ready for next step
+-- Enrollment queries
+CREATE INDEX idx_contact_tracking_sequence_id ON contact_tracking(sequence_id)
+    WHERE sequence_id IS NOT NULL;
+CREATE INDEX idx_contact_tracking_enrolled ON contact_tracking(user_id)
+    WHERE sequence_id IS NOT NULL;
+CREATE INDEX idx_contact_tracking_enrollment_status ON contact_tracking(user_id, enrollment_status)
+    WHERE enrollment_status IS NOT NULL;
+
+-- Background task: contacts ready for next step
 CREATE INDEX idx_contact_tracking_next_step ON contact_tracking(next_step_at)
-    WHERE status = 'awaiting_response' AND next_step_at IS NOT NULL;
+    WHERE enrollment_status = 'awaiting_response' AND next_step_at IS NOT NULL;
 
 -- Pending drafts
 CREATE INDEX idx_contact_tracking_drafts ON contact_tracking(user_id)
-    WHERE status = 'draft_pending';
+    WHERE enrollment_status = 'draft_pending';
 
 -- Trigger for contact_tracking table
 CREATE TRIGGER update_contact_tracking_updated_at

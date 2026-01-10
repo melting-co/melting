@@ -1,13 +1,11 @@
 """
 Contact Tracking DAO - manages user's contact tracking, sequences, and outreach.
 
-V2 Design:
-- contact_tracking: user's relationship with contacts + unified enrollment state
-- sequences: outreach sequence definitions
-- contact_activities: contact outreach timeline events
-
-Note: `is_enrolled` is a generated column computed by PostgreSQL from status.
-Never set it directly - just update `status` and it auto-updates.
+V2 Redesign:
+- contact_tracking: user's relationship with contacts (temperature) + enrollment state
+- Two distinct concerns:
+  1. Relationship state (temperature): cold/warm/hot - user-controlled
+  2. Enrollment state (enrollment_status): draft_pending/awaiting_response/paused/NULL - system-controlled
 
 Tables accessed:
 - contact_tracking (user's relationship with contacts + enrollment state)
@@ -15,7 +13,7 @@ Tables accessed:
 - contact_activities (contact outreach timeline events)
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from melting_v2.core.dao.base_dao import BaseDAO
@@ -23,18 +21,11 @@ from melting_v2.core.dao.models import ContactActivity, ContactTracking, Sequenc
 from melting_v2.core.utils.jsonb_utils import dict_to_jsonb, row_to_dict
 
 
-# Valid contact tracking statuses
-CONTACT_STATUSES = {
-    "identified",       # User added contact, no outreach
-    "draft_pending",    # Enrolled, draft awaiting approval
-    "awaiting_response",  # Message sent, waiting for reply
-    "paused",           # User paused sequence
-    "contacted",        # Exited sequence, no response
-    "engaged",          # Contact responded
-    "exhausted",        # Sequence completed, no response
-    "converted",        # Successful outcome
-    "bounced",          # Email bounced
-}
+# Valid temperature values
+CONTACT_TEMPERATURES = {"cold", "warm", "hot"}
+
+# Valid enrollment status values (NULL = not enrolled)
+ENROLLMENT_STATUSES = {"draft_pending", "awaiting_response", "paused"}
 
 
 class ContactTrackingDAO(BaseDAO):
@@ -155,29 +146,106 @@ class ContactTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to update contact tracking")
 
-    async def update_status(
+    async def update_temperature(
         self,
         user_id: str,
         contact_id: str,
-        status: str,
+        temperature: str,
     ) -> Optional[ContactTracking]:
-        """Update contact status. Triggers is_enrolled recomputation."""
+        """Update contact relationship warmth (cold/warm/hot)."""
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE contact_tracking
-                SET status = $3, updated_at = NOW()
+                SET temperature = $3, updated_at = NOW()
                 WHERE user_id = $1 AND contact_id = $2
                 RETURNING *
                 """,
                 user_id,
                 contact_id,
-                status,
+                temperature,
             )
             return ContactTracking(**dict(row)) if row else None
 
-        return await self._execute_query(query, "Failed to update contact status")
+        return await self._execute_query(query, "Failed to update contact temperature")
+
+    async def increment_times_contacted(
+        self,
+        user_id: str,
+        contact_id: str,
+    ) -> Optional[ContactTracking]:
+        """Atomically increment times_contacted and update last_contacted_at."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE contact_tracking
+                SET times_contacted = times_contacted + 1,
+                    last_contacted_at = NOW(),
+                    updated_at = NOW()
+                WHERE user_id = $1 AND contact_id = $2
+                RETURNING *
+                """,
+                user_id,
+                contact_id,
+            )
+            return ContactTracking(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to increment times contacted")
+
+    async def clear_enrollment(
+        self,
+        user_id: str,
+        contact_id: str,
+    ) -> Optional[ContactTracking]:
+        """Clear all enrollment fields (exit sequence without changing temperature)."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE contact_tracking
+                SET sequence_id = NULL,
+                    enrollment_status = NULL,
+                    current_step = 0,
+                    next_step_at = NULL,
+                    draft_message_id = NULL,
+                    original_subject = NULL,
+                    error_message = NULL,
+                    error_count = 0,
+                    updated_at = NOW()
+                WHERE user_id = $1 AND contact_id = $2
+                RETURNING *
+                """,
+                user_id,
+                contact_id,
+            )
+            return ContactTracking(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to clear enrollment")
+
+    async def update_response_timestamp(
+        self,
+        user_id: str,
+        contact_id: str,
+    ) -> Optional[ContactTracking]:
+        """Update last_response_at to now (called when contact responds)."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE contact_tracking
+                SET last_response_at = NOW(),
+                    updated_at = NOW()
+                WHERE user_id = $1 AND contact_id = $2
+                RETURNING *
+                """,
+                user_id,
+                contact_id,
+            )
+            return ContactTracking(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to update response timestamp")
 
     async def get_tracked_contact(
         self,
@@ -203,7 +271,7 @@ class ContactTrackingDAO(BaseDAO):
         self,
         user_id: str,
         company_id: Optional[str] = None,
-        status: Optional[str] = None,
+        temperature: Optional[str] = None,
         is_enrolled: Optional[bool] = None,
         is_starred: Optional[bool] = None,
         limit: int = 100,
@@ -220,15 +288,16 @@ class ContactTrackingDAO(BaseDAO):
                 params.append(company_id)
                 param_idx += 1
 
-            if status:
-                conditions.append(f"ct.status = ${param_idx}")
-                params.append(status)
+            if temperature:
+                conditions.append(f"ct.temperature = ${param_idx}")
+                params.append(temperature)
                 param_idx += 1
 
             if is_enrolled is not None:
-                conditions.append(f"ct.is_enrolled = ${param_idx}")
-                params.append(is_enrolled)
-                param_idx += 1
+                if is_enrolled:
+                    conditions.append("ct.sequence_id IS NOT NULL")
+                else:
+                    conditions.append("ct.sequence_id IS NULL")
 
             if is_starred is not None:
                 conditions.append(f"ct.is_starred = ${param_idx}")
@@ -262,7 +331,7 @@ class ContactTrackingDAO(BaseDAO):
         return await self._execute_query(query, "Failed to fetch tracked contacts")
 
     async def get_contacts_ready_for_next_step(self) -> List[Dict[str, Any]]:
-        """Get contacts where status='awaiting_response' and next_step_at <= NOW()."""
+        """Get contacts where enrollment_status='awaiting_response' and next_step_at <= NOW()."""
 
         async def query(conn):
             rows = await conn.fetch(
@@ -274,7 +343,7 @@ class ContactTrackingDAO(BaseDAO):
                     c.last_name
                 FROM contact_tracking ct
                 JOIN contacts c ON c.id = ct.contact_id
-                WHERE ct.status = 'awaiting_response'
+                WHERE ct.enrollment_status = 'awaiting_response'
                   AND ct.next_step_at IS NOT NULL
                   AND ct.next_step_at <= NOW()
                 ORDER BY ct.next_step_at ASC
@@ -285,7 +354,7 @@ class ContactTrackingDAO(BaseDAO):
         return await self._execute_query(query, "Failed to get contacts ready for next step")
 
     async def get_pending_drafts(self, user_id: str) -> List[Dict[str, Any]]:
-        """Get contacts with draft_pending status for a user."""
+        """Get contacts with enrollment_status='draft_pending' for a user."""
 
         async def query(conn):
             rows = await conn.fetch(
@@ -301,7 +370,7 @@ class ContactTrackingDAO(BaseDAO):
                 FROM contact_tracking ct
                 JOIN contacts c ON c.id = ct.contact_id
                 JOIN companies co ON co.id = c.company_id
-                WHERE ct.user_id = $1 AND ct.status = 'draft_pending'
+                WHERE ct.user_id = $1 AND ct.enrollment_status = 'draft_pending'
                 ORDER BY ct.updated_at ASC
                 """,
                 user_id,
@@ -448,15 +517,15 @@ class ContactTrackingDAO(BaseDAO):
         """
         Enroll contact in sequence.
 
-        Sets status='draft_pending', sequence_id, current_step=1, draft_message_id.
+        Sets sequence_id, enrollment_status='draft_pending', current_step=1, draft_message_id.
         """
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE contact_tracking
-                SET status = 'draft_pending',
-                    sequence_id = $3,
+                SET sequence_id = $3,
+                    enrollment_status = 'draft_pending',
                     current_step = 1,
                     draft_message_id = $4,
                     original_subject = $5,
@@ -484,18 +553,20 @@ class ContactTrackingDAO(BaseDAO):
         """
         Unenroll contact from sequence.
 
-        Sets status='contacted', clears sequence fields.
+        Clears all enrollment fields (sequence_id, enrollment_status, etc.).
+        Does NOT change temperature - that's relationship state.
         """
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE contact_tracking
-                SET status = 'contacted',
-                    sequence_id = NULL,
+                SET sequence_id = NULL,
+                    enrollment_status = NULL,
                     current_step = 0,
                     next_step_at = NULL,
                     draft_message_id = NULL,
+                    original_subject = NULL,
                     error_message = NULL,
                     error_count = 0,
                     updated_at = NOW()
@@ -519,14 +590,14 @@ class ContactTrackingDAO(BaseDAO):
         """
         Advance contact to next step after threshold passes.
 
-        Sets status='draft_pending', current_step=new_step, draft_message_id.
+        Sets enrollment_status='draft_pending', current_step=new_step, draft_message_id.
         """
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE contact_tracking
-                SET status = 'draft_pending',
+                SET enrollment_status = 'draft_pending',
                     current_step = $3,
                     draft_message_id = $4,
                     next_step_at = NULL,
@@ -552,15 +623,17 @@ class ContactTrackingDAO(BaseDAO):
         """
         Mark draft as sent.
 
-        Sets status='awaiting_response', last_sent_at=NOW(), next_step_at, clears draft_message_id.
+        Sets enrollment_status='awaiting_response', increments times_contacted,
+        updates last_contacted_at, sets next_step_at, clears draft_message_id.
         """
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE contact_tracking
-                SET status = 'awaiting_response',
-                    last_sent_at = NOW(),
+                SET enrollment_status = 'awaiting_response',
+                    times_contacted = times_contacted + 1,
+                    last_contacted_at = NOW(),
                     next_step_at = $3,
                     draft_message_id = NULL,
                     updated_at = NOW()
@@ -583,17 +656,21 @@ class ContactTrackingDAO(BaseDAO):
         """
         Mark contact as exhausted (sequence complete, no response).
 
-        Sets status='exhausted', clears sequence fields.
+        Clears all enrollment fields. Temperature stays cold (they never engaged).
         """
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE contact_tracking
-                SET status = 'exhausted',
-                    sequence_id = NULL,
+                SET sequence_id = NULL,
+                    enrollment_status = NULL,
+                    current_step = 0,
                     next_step_at = NULL,
                     draft_message_id = NULL,
+                    original_subject = NULL,
+                    error_message = NULL,
+                    error_count = 0,
                     updated_at = NOW()
                 WHERE user_id = $1 AND contact_id = $2
                 RETURNING *
@@ -609,7 +686,7 @@ class ContactTrackingDAO(BaseDAO):
         self,
         sequence_id: str,
     ) -> List[Dict[str, Any]]:
-        """Get contacts enrolled in a sequence (is_enrolled=true)."""
+        """Get contacts enrolled in a sequence (sequence_id matches)."""
 
         async def query(conn):
             rows = await conn.fetch(
@@ -621,7 +698,7 @@ class ContactTrackingDAO(BaseDAO):
                     c.email
                 FROM contact_tracking ct
                 JOIN contacts c ON c.id = ct.contact_id
-                WHERE ct.sequence_id = $1 AND ct.is_enrolled = TRUE
+                WHERE ct.sequence_id = $1
                 ORDER BY ct.updated_at DESC
                 """,
                 sequence_id,

@@ -26,17 +26,18 @@ from melting_v2.core.utils.jsonb_utils import jsonb_to_dict
 # =============================================================================
 
 
-class ContactStatus(str, Enum):
-    """Unified contact status (lifecycle + enrollment combined)."""
-    IDENTIFIED = "identified"
-    DRAFT_PENDING = "draft_pending"
-    AWAITING_RESPONSE = "awaiting_response"
-    PAUSED = "paused"
-    CONTACTED = "contacted"
-    ENGAGED = "engaged"
-    EXHAUSTED = "exhausted"
-    CONVERTED = "converted"
-    BOUNCED = "bounced"
+class ContactTemperature(str, Enum):
+    """Relationship warmth - how well do we know this person?"""
+    COLD = "cold"
+    WARM = "warm"
+    HOT = "hot"
+
+
+class EnrollmentStatus(str, Enum):
+    """Sequence enrollment status - is the contact in an active outreach sequence?"""
+    DRAFT_PENDING = "draft_pending"      # Draft awaiting user approval
+    AWAITING_RESPONSE = "awaiting_response"  # Sent, waiting for response or next step
+    PAUSED = "paused"                    # User paused this enrollment
 
 
 class JobTrackingStatus(str, Enum):
@@ -454,8 +455,9 @@ class ContactTracking(BaseModel):
     """
     User's tracking relationship with a contact.
 
-    V2: Includes sequence enrollment state (no separate sequence_enrollments table).
-    is_enrolled is a generated column computed from status.
+    V2 Redesign: Separates relationship state (temperature) from enrollment state.
+    - temperature: How well do we know this person? (cold/warm/hot)
+    - enrollment_status: Is this contact in an outreach sequence? (draft_pending/awaiting_response/paused/NULL)
     """
     user_id: str
     contact_id: str
@@ -475,28 +477,50 @@ class ContactTracking(BaseModel):
             return []
         return v
 
-    # Unified status
-    status: str = "identified"
-    is_enrolled: bool = False  # Generated column
+    # =========================================================================
+    # RELATIONSHIP STATE (user-controlled, independent of enrollment)
+    # =========================================================================
 
-    # User relationship
+    # Relationship warmth
+    temperature: str = "cold"  # 'cold', 'warm', 'hot'
+
+    # User bookmark
     is_starred: bool = False
+
+    # User's relationship data
     notes: Optional[str] = None
     tags: List[str] = []
     how_we_met: Optional[str] = None
     can_refer_me: bool = False
 
-    # Sequence state (when is_enrolled = true)
+    # Communication history
+    times_contacted: int = 0
+    last_contacted_at: Optional[datetime] = None
+    last_response_at: Optional[datetime] = None
+
+    # =========================================================================
+    # ENROLLMENT STATE (system-controlled, nullable = not enrolled)
+    # =========================================================================
+
+    # Active sequence (NULL = not enrolled)
     sequence_id: Optional[str] = None
+
+    # Enrollment status (NULL when sequence_id is NULL)
+    enrollment_status: Optional[str] = None  # 'draft_pending', 'awaiting_response', 'paused'
+
+    # Sequence progress
     current_step: int = 0
     next_step_at: Optional[datetime] = None
-    last_sent_at: Optional[datetime] = None
     draft_message_id: Optional[str] = None
     original_subject: Optional[str] = None
+
+    # Error tracking
     error_message: Optional[str] = None
     error_count: int = 0
 
-    # Timestamps
+    # =========================================================================
+    # TIMESTAMPS
+    # =========================================================================
     created_at: datetime
     updated_at: datetime
 
@@ -504,13 +528,9 @@ class ContactTracking(BaseModel):
         from_attributes = True
 
     @property
-    def temperature(self) -> str:
-        """Derive temperature from status."""
-        if self.status == "converted":
-            return "hot"
-        if self.status == "engaged":
-            return "warm"
-        return "cold"
+    def is_enrolled(self) -> bool:
+        """Derived: True when actively in a sequence."""
+        return self.sequence_id is not None
 
 
 # =============================================================================

@@ -409,7 +409,7 @@ class TestPursuitStatus:
         assert status["jobs"]["by_status"] == {}
         assert status["contacts"]["total"] == 0
         assert status["contacts"]["enrolled"] == 0
-        assert status["contacts"]["by_status"] == {}
+        assert status["contacts"]["by_temperature"] == {}
         assert status["tracked_at"] is not None
 
     @pytest.mark.asyncio
@@ -464,7 +464,7 @@ class TestPursuitStatus:
 
         assert status["contacts"]["total"] == 1
         assert status["contacts"]["enrolled"] == 0
-        assert "identified" in status["contacts"]["by_status"]
+        assert "cold" in status["contacts"]["by_temperature"]
 
     @pytest.mark.asyncio
     async def test_get_pursuit_status_not_tracked(self, test_user, test_company):

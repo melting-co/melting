@@ -3,11 +3,15 @@ ContactRelationshipManager - V2
 
 Manages user's relationships with contacts - tracking, notes, sequences, and outreach.
 
-V2 Design:
-- Contact relationship separate from entity (contact_tracking_dao tracks user relationships)
-- Unified enrollment state on contact_tracking record
-- Draft approval flow: enroll → draft_pending → approve → awaiting_response
-- Step advancement: after threshold passes, advance to next step
+V2 Redesign - Separated Concerns:
+1. Relationship state (temperature: cold/warm/hot) - How well do we know this person?
+2. Enrollment state (enrollment_status: draft_pending/awaiting_response/paused/NULL) - Are they in a sequence?
+
+Key flows:
+- Track contact → set temperature manually or via response
+- Enroll in sequence → draft_pending → approve → awaiting_response → advance steps
+- One-off emails → send without enrollment, increment times_contacted
+- Response handling → set temperature to warm, clear enrollment, log activity
 """
 
 from datetime import datetime, timedelta, timezone
@@ -15,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from melting_v2.core.dao.companies_dao import companies_dao
 from melting_v2.core.dao.contact_tracking_dao import (
-    CONTACT_STATUSES,
+    CONTACT_TEMPERATURES,
     contact_tracking_dao,
 )
 from melting_v2.core.dao.outreach_messages_dao import outreach_messages_dao
@@ -152,7 +156,7 @@ class ContactRelationshipManager:
         self,
         user_id: str,
         company_id: Optional[str] = None,
-        status: Optional[str] = None,
+        temperature: Optional[str] = None,
         is_enrolled: Optional[bool] = None,
         is_starred: Optional[bool] = None,
         limit: int = 100,
@@ -165,7 +169,7 @@ class ContactRelationshipManager:
         contacts = await contact_tracking_dao.get_tracked_contacts(
             user_id=user_id,
             company_id=company_id,
-            status=status,
+            temperature=temperature,
             is_enrolled=is_enrolled,
             is_starred=is_starred,
             limit=limit,
@@ -349,7 +353,12 @@ class ContactRelationshipManager:
         """
         Unenroll contact from sequence.
 
-        Sets status to 'contacted' and clears sequence fields.
+        Effects:
+        1. Delete pending draft (if exists)
+        2. Clear enrollment fields (sequence_id, enrollment_status, etc.)
+        3. Log activity
+
+        Does NOT change temperature - that's relationship state.
 
         Raises:
             ValidationException: Contact not enrolled
@@ -359,7 +368,20 @@ class ContactRelationshipManager:
         if not tracking or not tracking.is_enrolled:
             raise ValidationException("Contact is not enrolled in a sequence")
 
+        # Delete pending draft if exists
+        if tracking.draft_message_id:
+            await outreach_messages_dao.delete(tracking.draft_message_id, user_id)
+
+        # Clear enrollment fields
         updated = await contact_tracking_dao.unenroll_contact(user_id, contact_id)
+
+        # Log activity
+        await contact_tracking_dao.create_activity(
+            user_id=user_id,
+            contact_id=contact_id,
+            activity_type="unenrolled",
+            title="Removed from sequence",
+        )
 
         app_logger.info(f"Contact unenrolled: {contact_id}")
 
@@ -373,14 +395,15 @@ class ContactRelationshipManager:
         """
         Approve pending draft and send email.
 
-        Sends the draft email and sets status to awaiting_response.
+        Sends the draft email and sets enrollment_status to awaiting_response.
+        Also increments times_contacted (handled by mark_sent in DAO).
 
         Raises:
             ValidationException: No pending draft
         """
         # Get tracking record
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking or tracking.status != "draft_pending":
+        if not tracking or tracking.enrollment_status != "draft_pending":
             raise ValidationException("No pending draft for this contact")
 
         if not tracking.draft_message_id:
@@ -511,39 +534,200 @@ class ContactRelationshipManager:
         return self._tracking_to_dict(updated)
 
     # =========================================================================
-    # STATUS UPDATES
+    # TEMPERATURE & RESPONSE HANDLING
     # =========================================================================
 
-    async def update_status(
+    async def set_temperature(
         self,
         user_id: str,
         contact_id: str,
-        status: str,
+        temperature: str,
     ) -> Dict[str, Any]:
         """
-        Update contact status.
+        Set contact relationship temperature (cold/warm/hot).
 
-        Valid statuses: identified, draft_pending, awaiting_response, paused,
-                       contacted, engaged, exhausted, converted, bounced
+        Temperature is relationship state - how well do we know this person?
+        This is independent of enrollment state.
 
         Raises:
-            ValidationException: Invalid status
+            ValidationException: Invalid temperature
             ResourceNotFoundException: Contact not tracked
         """
-        if status not in CONTACT_STATUSES:
+        if temperature not in CONTACT_TEMPERATURES:
             raise ValidationException(
-                f"Invalid status '{status}'. Valid: {', '.join(CONTACT_STATUSES)}"
+                f"Invalid temperature '{temperature}'. Valid: {', '.join(CONTACT_TEMPERATURES)}"
             )
 
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking:
             raise ResourceNotFoundException("Contact not tracked")
 
-        updated = await contact_tracking_dao.update_status(user_id, contact_id, status)
+        updated = await contact_tracking_dao.update_temperature(user_id, contact_id, temperature)
 
-        app_logger.info(f"Contact status updated: {contact_id} -> {status}")
+        app_logger.info(f"Contact temperature updated: {contact_id} -> {temperature}")
 
         return self._tracking_to_dict(updated)
+
+    async def mark_responded(
+        self,
+        user_id: str,
+        contact_id: str,
+        temperature: str = "warm",
+    ) -> Dict[str, Any]:
+        """
+        Mark contact as having responded.
+
+        Effects:
+        1. Update last_response_at
+        2. Set temperature (defaults to 'warm')
+        3. Clear enrollment (exit sequence)
+
+        Used when a contact replies to any email (sequence or one-off).
+
+        Raises:
+            ResourceNotFoundException: Contact not tracked
+        """
+        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
+        if not tracking:
+            raise ResourceNotFoundException("Contact not tracked")
+
+        # Update response timestamp
+        await contact_tracking_dao.update_response_timestamp(user_id, contact_id)
+
+        # Set temperature (response = they engaged with us)
+        await contact_tracking_dao.update_temperature(user_id, contact_id, temperature)
+
+        # Clear enrollment if enrolled (they responded, sequence is done)
+        if tracking.is_enrolled:
+            updated = await contact_tracking_dao.clear_enrollment(user_id, contact_id)
+        else:
+            updated = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
+
+        app_logger.info(f"Contact marked as responded: {contact_id}, temp={temperature}")
+
+        return self._tracking_to_dict(updated)
+
+    # =========================================================================
+    # ONE-OFF MESSAGING (without sequence enrollment)
+    # =========================================================================
+
+    async def create_one_off_draft(
+        self,
+        user_id: str,
+        contact_id: str,
+        subject: str,
+        body: str,
+        template_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Create a draft email for manual sending (without sequence enrollment).
+
+        This creates a draft that the user can review and send manually.
+        Does NOT enroll the contact in any sequence.
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+            subject: Email subject
+            body: Email body
+            template_id: Optional template used
+
+        Returns:
+            Draft message dict
+
+        Raises:
+            ResourceNotFoundException: Contact not tracked
+        """
+        # Verify contact is tracked
+        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
+        if not tracking:
+            raise ResourceNotFoundException("Contact not tracked")
+
+        # Create draft message
+        draft = await save_draft(
+            user_id=user_id,
+            contact_id=contact_id,
+            subject=subject,
+            body=body,
+            template_id=template_id,
+        )
+
+        # Log activity
+        await contact_tracking_dao.create_activity(
+            user_id=user_id,
+            contact_id=contact_id,
+            activity_type="draft_created",
+            title="One-off email draft created",
+            message_id=draft["id"],
+        )
+
+        app_logger.info(f"One-off draft created for contact: {contact_id}")
+
+        return draft
+
+    async def send_one_off_email(
+        self,
+        user_id: str,
+        contact_id: str,
+        subject: str,
+        body: str,
+        template_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Send a one-off email without enrolling in a sequence.
+
+        Creates and immediately sends an email, incrementing times_contacted.
+        Does NOT create enrollment - just sends the message.
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+            subject: Email subject
+            body: Email body
+            template_id: Optional template used
+
+        Returns:
+            Sent message dict
+
+        Raises:
+            ResourceNotFoundException: Contact not tracked
+        """
+        # Verify contact is tracked
+        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
+        if not tracking:
+            raise ResourceNotFoundException("Contact not tracked")
+
+        # Create draft
+        draft = await save_draft(
+            user_id=user_id,
+            contact_id=contact_id,
+            subject=subject,
+            body=body,
+            template_id=template_id,
+        )
+
+        # Send immediately
+        await send_email(
+            user_id=user_id,
+            draft_id=draft["id"],
+        )
+
+        # Increment times_contacted
+        await contact_tracking_dao.increment_times_contacted(user_id, contact_id)
+
+        # Log activity
+        await contact_tracking_dao.create_activity(
+            user_id=user_id,
+            contact_id=contact_id,
+            activity_type="email_sent",
+            title="One-off email sent",
+            message_id=draft["id"],
+        )
+
+        app_logger.info(f"One-off email sent to contact: {contact_id}")
+
+        # Return the updated message
+        return await outreach_messages_dao.get_by_id(draft["id"])
 
     # =========================================================================
     # ACTIVITY LOGGING
@@ -710,8 +894,8 @@ class ContactRelationshipManager:
         """
         Handle a single contact response.
 
-        Records the inbound message, updates contact status to engaged,
-        and logs an activity.
+        Records the inbound message, marks contact as responded (sets temperature
+        to 'warm', clears enrollment), and logs an activity.
         """
         contact_id = response["contact_id"]
         contact_info = thread_lookup[response["gmail_thread_id"]]
@@ -727,15 +911,15 @@ class ContactRelationshipManager:
             body=response["body"],
         )
 
-        # If message was already recorded (duplicate), skip status update
+        # If message was already recorded (duplicate), skip update
         if message is None:
             return
 
-        # Update contact status to engaged
-        await contact_tracking_dao.update_status(
+        # Mark contact as responded (sets temp='warm', clears enrollment)
+        await self.mark_responded(
             user_id=user_id,
             contact_id=contact_id,
-            status="engaged",
+            temperature="warm",
         )
 
         # Log activity
@@ -750,7 +934,7 @@ class ContactRelationshipManager:
         )
 
         app_logger.info(
-            f"Contact {contact_id} responded, status updated to engaged"
+            f"Contact {contact_id} responded, temperature set to warm"
         )
 
     # =========================================================================
@@ -762,21 +946,28 @@ class ContactRelationshipManager:
         return {
             "user_id": tracking.user_id,
             "contact_id": tracking.contact_id,
-            "status": tracking.status,
-            "is_enrolled": tracking.is_enrolled,
+            # Relationship state
+            "temperature": tracking.temperature,
+            "is_starred": tracking.is_starred,
             "notes": tracking.notes,
             "tags": tracking.tags,
-            "is_starred": tracking.is_starred,
             "how_we_met": tracking.how_we_met,
             "can_refer_me": tracking.can_refer_me,
+            # Communication history
+            "times_contacted": tracking.times_contacted,
+            "last_contacted_at": tracking.last_contacted_at,
+            "last_response_at": tracking.last_response_at,
+            # Enrollment state
+            "is_enrolled": tracking.is_enrolled,  # Derived property
             "sequence_id": tracking.sequence_id,
+            "enrollment_status": tracking.enrollment_status,
             "current_step": tracking.current_step,
+            "next_step_at": tracking.next_step_at,
             "draft_message_id": tracking.draft_message_id,
             "original_subject": tracking.original_subject,
-            "last_sent_at": tracking.last_sent_at,
-            "next_step_at": tracking.next_step_at,
             "error_message": tracking.error_message,
             "error_count": tracking.error_count,
+            # Timestamps
             "created_at": tracking.created_at,
             "updated_at": tracking.updated_at,
         }

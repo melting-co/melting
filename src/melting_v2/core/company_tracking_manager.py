@@ -265,9 +265,9 @@ class CompanyTrackingManager:
             company_id=company_id,
         )
 
-        # Count contacts by status and enrollment
-        contacts_by_status = Counter(contact["status"] for contact in contacts)
-        enrolled_count = sum(1 for contact in contacts if contact["is_enrolled"])
+        # Count contacts by temperature and enrollment
+        contacts_by_temperature = Counter(contact["temperature"] for contact in contacts)
+        enrolled_count = sum(1 for contact in contacts if contact.get("sequence_id") is not None)
 
         return {
             "company_id": company_id,
@@ -280,7 +280,7 @@ class CompanyTrackingManager:
             "contacts": {
                 "total": len(contacts),
                 "enrolled": enrolled_count,
-                "by_status": dict(contacts_by_status),
+                "by_temperature": dict(contacts_by_temperature),
             },
             "tracked_at": tracking.tracked_at,
         }

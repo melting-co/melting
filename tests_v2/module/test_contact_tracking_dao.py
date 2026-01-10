@@ -2,7 +2,7 @@
 Tests for ContactTrackingDAO - V2 Schema
 
 Tests user contact tracking, sequences, enrollment, and activities.
-V2 Design: is_enrolled is a generated column computed from status.
+V2 Redesign: Separate temperature (relationship) from enrollment_status (sequence state).
 """
 import uuid
 import pytest
@@ -44,9 +44,10 @@ class TestContactTrackingCRUD:
         assert tracking is not None
         assert tracking.user_id == test_user.id
         assert tracking.contact_id == test_contact.id
-        assert tracking.status == "identified"  # Default status
+        assert tracking.temperature == "cold"  # Default temperature
         assert tracking.notes == "Met at conference"
-        assert tracking.is_enrolled is False  # Generated column
+        assert tracking.is_enrolled is False  # Derived from sequence_id
+        assert tracking.enrollment_status is None
 
     @pytest.mark.asyncio
     async def test_track_contact_upsert(self, test_user, test_contact):
@@ -112,22 +113,23 @@ class TestContactTrackingCRUD:
         assert tracking.can_refer_me is True
 
     @pytest.mark.asyncio
-    async def test_update_status(self, test_user, test_contact):
-        """Status update triggers is_enrolled recomputation."""
+    async def test_update_temperature(self, test_user, test_contact):
+        """Temperature update changes relationship warmth."""
         await contact_tracking_dao.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
 
-        # Set to draft_pending (enrolled status)
-        tracking = await contact_tracking_dao.update_status(
+        # Set to warm
+        tracking = await contact_tracking_dao.update_temperature(
             user_id=test_user.id,
             contact_id=test_contact.id,
-            status="draft_pending",
+            temperature="warm",
         )
 
-        assert tracking.status == "draft_pending"
-        assert tracking.is_enrolled is True  # Generated column auto-updates
+        assert tracking.temperature == "warm"
+        # Temperature is independent of enrollment
+        assert tracking.is_enrolled is False
 
 
 class TestContactTrackingQueries:
@@ -332,7 +334,7 @@ class TestEnrollmentOperations:
 
     @pytest.mark.asyncio
     async def test_enroll_contact(self, test_user, test_contact, test_sequence):
-        """Enroll contact sets status=draft_pending and sequence fields."""
+        """Enroll contact sets enrollment_status=draft_pending and sequence fields."""
         await contact_tracking_dao.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
@@ -349,7 +351,7 @@ class TestEnrollmentOperations:
             original_subject="Hello {{first_name}}",
         )
 
-        assert tracking.status == "draft_pending"
+        assert tracking.enrollment_status == "draft_pending"
         assert tracking.is_enrolled is True
         assert tracking.sequence_id == test_sequence.id
         assert tracking.current_step == 1
@@ -358,7 +360,7 @@ class TestEnrollmentOperations:
 
     @pytest.mark.asyncio
     async def test_unenroll_contact(self, test_user, test_contact, test_sequence):
-        """Unenroll sets status=contacted and clears sequence fields."""
+        """Unenroll clears enrollment fields but preserves temperature."""
         await contact_tracking_dao.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
@@ -380,15 +382,16 @@ class TestEnrollmentOperations:
             contact_id=test_contact.id,
         )
 
-        assert tracking.status == "contacted"
+        assert tracking.enrollment_status is None
         assert tracking.is_enrolled is False
         assert tracking.sequence_id is None
         assert tracking.current_step == 0
         assert tracking.draft_message_id is None
+        assert tracking.temperature == "cold"  # Unchanged
 
     @pytest.mark.asyncio
     async def test_mark_sent(self, test_user, test_contact, test_sequence):
-        """Mark draft as sent updates status and schedules next step."""
+        """Mark draft as sent updates enrollment_status and schedules next step."""
         await contact_tracking_dao.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
@@ -412,9 +415,10 @@ class TestEnrollmentOperations:
             next_step_at=next_step_at,
         )
 
-        assert tracking.status == "awaiting_response"
+        assert tracking.enrollment_status == "awaiting_response"
         assert tracking.is_enrolled is True
-        assert tracking.last_sent_at is not None
+        assert tracking.times_contacted == 1  # Incremented
+        assert tracking.last_contacted_at is not None
         assert tracking.next_step_at is not None
         assert tracking.draft_message_id is None
 
@@ -451,7 +455,7 @@ class TestEnrollmentOperations:
             draft_message_id=draft_id_2,
         )
 
-        assert tracking.status == "draft_pending"
+        assert tracking.enrollment_status == "draft_pending"
         assert tracking.current_step == 2
         assert tracking.draft_message_id == draft_id_2
         assert tracking.next_step_at is None
@@ -480,9 +484,11 @@ class TestEnrollmentOperations:
             contact_id=test_contact.id,
         )
 
-        assert tracking.status == "exhausted"
+        # Exhausted = enrollment cleared, temperature unchanged
+        assert tracking.enrollment_status is None
         assert tracking.is_enrolled is False
         assert tracking.sequence_id is None
+        assert tracking.temperature == "cold"
 
     @pytest.mark.asyncio
     async def test_get_enrolled_contacts(self, test_user, test_company, test_sequence):
@@ -745,7 +751,8 @@ class TestEnrollmentWorkflow:
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        assert tracking.status == "identified"
+        assert tracking.temperature == "cold"
+        assert tracking.enrollment_status is None
         assert tracking.is_enrolled is False
 
         # 2. Enroll in sequence
@@ -756,7 +763,7 @@ class TestEnrollmentWorkflow:
             draft_message_id=draft_id_1,
             original_subject="Initial outreach",
         )
-        assert tracking.status == "draft_pending"
+        assert tracking.enrollment_status == "draft_pending"
         assert tracking.is_enrolled is True
         assert tracking.current_step == 1
 
@@ -766,8 +773,9 @@ class TestEnrollmentWorkflow:
             contact_id=test_contact.id,
             next_step_at=datetime.now(timezone.utc) + timedelta(days=3),
         )
-        assert tracking.status == "awaiting_response"
+        assert tracking.enrollment_status == "awaiting_response"
         assert tracking.is_enrolled is True
+        assert tracking.times_contacted == 1
 
         # 4. Advance to step 2
         tracking = await contact_tracking_dao.advance_step(
@@ -776,7 +784,7 @@ class TestEnrollmentWorkflow:
             new_step=2,
             draft_message_id=draft_id_2,
         )
-        assert tracking.status == "draft_pending"
+        assert tracking.enrollment_status == "draft_pending"
         assert tracking.current_step == 2
 
         # 5. Send step 2
@@ -785,21 +793,23 @@ class TestEnrollmentWorkflow:
             contact_id=test_contact.id,
             next_step_at=datetime.now(timezone.utc) + timedelta(days=7),
         )
-        assert tracking.status == "awaiting_response"
+        assert tracking.enrollment_status == "awaiting_response"
+        assert tracking.times_contacted == 2
 
         # 6. No response - mark exhausted
         tracking = await contact_tracking_dao.mark_exhausted(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        assert tracking.status == "exhausted"
+        assert tracking.enrollment_status is None
         assert tracking.is_enrolled is False
+        assert tracking.temperature == "cold"
 
     @pytest.mark.asyncio
     async def test_engagement_workflow(
         self, test_user, test_contact, test_sequence
     ):
-        """Workflow when contact responds (engaged)."""
+        """Workflow when contact responds (warm relationship)."""
         await contact_tracking_dao.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
@@ -821,13 +831,23 @@ class TestEnrollmentWorkflow:
             next_step_at=datetime.now(timezone.utc) + timedelta(days=3),
         )
 
-        # Contact responds - update to engaged
-        tracking = await contact_tracking_dao.update_status(
+        # Contact responds - update temperature to warm and clear enrollment
+        await contact_tracking_dao.update_response_timestamp(
             user_id=test_user.id,
             contact_id=test_contact.id,
-            status="engaged",
+        )
+        await contact_tracking_dao.update_temperature(
+            user_id=test_user.id,
+            contact_id=test_contact.id,
+            temperature="warm",
+        )
+        tracking = await contact_tracking_dao.clear_enrollment(
+            user_id=test_user.id,
+            contact_id=test_contact.id,
         )
 
-        assert tracking.status == "engaged"
-        # Engaged is not an enrolled status
+        assert tracking.temperature == "warm"
+        assert tracking.last_response_at is not None
+        # No longer enrolled after response
         assert tracking.is_enrolled is False
+        assert tracking.enrollment_status is None
