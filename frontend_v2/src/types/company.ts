@@ -1,0 +1,77 @@
+/** Company entity (from companies table) */
+export interface Company {
+  id: string;
+  name: string;
+  domain: string;
+  description?: string;
+  industry?: string;
+  location?: string;
+  employee_count?: number;
+  founded_year?: number;
+  funding_stage?: string;
+  total_funding?: number;
+  linkedin_url?: string;
+  careers_page_url?: string;
+  logo_url?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Company tracking record (from company_tracking table) */
+export interface CompanyTracking {
+  id: string;
+  user_id: string;
+  company_id: string;
+  status: CompanyTrackingStatus;
+  priority: CompanyPriority;
+  notes?: string;
+  created_at: string;
+  updated_at: string;
+  // Joined data
+  company?: Company;
+}
+
+export type CompanyTrackingStatus =
+  | 'interested'
+  | 'researching'
+  | 'pursuing'
+  | 'archived';
+
+export type CompanyPriority = 'low' | 'medium' | 'high';
+
+/** Company with tracking info for dashboard display */
+export interface TrackedCompany extends Company {
+  tracking: {
+    status: CompanyTrackingStatus;
+    priority: CompanyPriority;
+    notes?: string;
+  };
+  stats: {
+    jobs_saved: number;
+    contacts_enrolled: number;
+    drafts_pending: number;
+  };
+  /** Activity score 1-5 for sorting (higher = more recent activity) */
+  activityScore: number;
+  /** Most recent signal for this company */
+  latestSignal?: Signal;
+}
+
+/** Signal - funding/hiring news */
+export interface Signal {
+  id: string;
+  type: 'funding' | 'hiring' | 'news';
+  company_id: string;
+  company_name: string;
+  company_domain: string;
+  title: string;
+  description?: string;
+  date: string;
+  url?: string;
+  /** Number of roles matching user's profile (for hiring signals) */
+  matchingRoles?: number;
+  /** Actionable insight for the user */
+  insight?: string;
+  /** Whether this company is already tracked by the user */
+  isTracked?: boolean;
+}
