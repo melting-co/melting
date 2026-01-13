@@ -6,9 +6,10 @@ import type { TrackedCompany } from '@/types';
 interface CompaniesSectionProps {
   companies: TrackedCompany[];
   onAddCompany?: () => void;
+  onUntrackCompany?: (companyId: string) => void;
 }
 
-export function CompaniesSection({ companies, onAddCompany }: CompaniesSectionProps) {
+export function CompaniesSection({ companies, onAddCompany, onUntrackCompany }: CompaniesSectionProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Sort by activity score (descending) and filter by search
@@ -99,7 +100,7 @@ export function CompaniesSection({ companies, onAddCompany }: CompaniesSectionPr
           </div>
         ) : (
           filteredCompanies.map((company) => (
-            <CompanyCard key={company.id} company={company} />
+            <CompanyCard key={company.id} company={company} onUntrack={onUntrackCompany} />
           ))
         )}
       </div>

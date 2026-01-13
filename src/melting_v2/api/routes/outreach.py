@@ -10,15 +10,20 @@ Note: Sending emails is done via contact tracking routes
 Note: Auth is handled by JWTAuthMiddleware for all /api/* routes.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from melting_v2.api.response_handler import handle_exceptions
+from melting_v2.core import email_operations
 from melting_v2.core.auth.request_context import RequestContext
 from melting_v2.core.auth.user_context import get_current_user
-from melting_v2.core.dao.outreach_messages_dao import outreach_messages_dao
+from melting_v2.core.exceptions import ResourceNotFoundException
+from melting_v2.core.sequence_manager import (
+    DEFAULT_SEQUENCE_TEMPLATES,
+    sequence_manager,
+)
 from melting_v2.core.template_manager import template_manager
 
 router = APIRouter()
@@ -37,6 +42,7 @@ class CreateTemplateRequest(BaseModel):
     subject: Optional[str] = None
     channel: str = "email"  # email, linkedin, sms
     category: Optional[str] = None  # initial, follow_up, final, custom
+    attach_resume: bool = False  # Attach user's resume when sending
 
 
 class UpdateTemplateRequest(BaseModel):
@@ -47,6 +53,7 @@ class UpdateTemplateRequest(BaseModel):
     subject: Optional[str] = None
     channel: Optional[str] = None
     category: Optional[str] = None
+    attach_resume: Optional[bool] = None
 
 
 class PreviewTemplateRequest(BaseModel):
@@ -81,6 +88,12 @@ class UpdateDraftRequest(BaseModel):
 
     subject: Optional[str] = None
     body: Optional[str] = None
+
+
+class SetSequenceTemplateRequest(BaseModel):
+    """Set sequence template preference for a step"""
+
+    template_id: str
 
 
 # =============================================================================
@@ -142,6 +155,7 @@ async def create_template(
         subject=request.subject,
         channel=request.channel,
         category=request.category,
+        attach_resume=request.attach_resume,
     )
 
     return {
@@ -185,6 +199,7 @@ async def update_template(
         subject=request.subject,
         channel=request.channel,
         category=request.category,
+        attach_resume=request.attach_resume,
     )
 
     return {
@@ -299,6 +314,88 @@ async def validate_placeholders(
 
 
 # =============================================================================
+# SEQUENCE TEMPLATE PREFERENCES
+# =============================================================================
+
+
+@router.get("/sequence-templates")
+@handle_exceptions
+async def get_sequence_template_preferences(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get user's sequence template preferences.
+
+    Returns each step with its configured template or default content.
+    """
+    prefs = await sequence_manager.get_sequence_template_preferences(current_user.user_id)
+
+    # Build response with template details for each step
+    result = []
+    for default in DEFAULT_SEQUENCE_TEMPLATES:
+        step_num = default["step"]
+        template_id = prefs.get(str(step_num))
+
+        step_data = {
+            "step": step_num,
+            "name": default["name"],
+            "category": default["category"],
+            "is_default": template_id is None,
+        }
+
+        if template_id:
+            # User has customized this step - get their template
+            try:
+                template = await template_manager.get_template(
+                    current_user.user_id, template_id
+                )
+                step_data["template"] = template
+            except ResourceNotFoundException:
+                # Template was deleted - show default
+                step_data["is_default"] = True
+                step_data["default_subject"] = default["subject"]
+                step_data["default_body"] = default["body"]
+                step_data["attach_resume"] = default["attach_resume"]
+        else:
+            # No preference set - show default content
+            step_data["default_subject"] = default["subject"]
+            step_data["default_body"] = default["body"]
+            step_data["attach_resume"] = default["attach_resume"]
+
+        result.append(step_data)
+
+    return {
+        "status": "success",
+        "data": result,
+    }
+
+
+@router.put("/sequence-templates/{step_number}")
+@handle_exceptions
+async def set_sequence_template_preference(
+    step_number: int,
+    request: SetSequenceTemplateRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Set user's preferred template for a sequence step.
+
+    This is a global preference - affects all future sequences.
+    """
+    # Verify template exists and belongs to user
+    await template_manager.get_template(current_user.user_id, request.template_id)
+
+    await sequence_manager.set_sequence_template_preference(
+        user_id=current_user.user_id,
+        step_number=step_number,
+        template_id=request.template_id,
+    )
+
+    return {
+        "status": "success",
+        "message": f"Template preference set for step {step_number}",
+    }
+
+
+# =============================================================================
 # DRAFTS
 # =============================================================================
 
@@ -309,11 +406,11 @@ async def list_drafts(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get all pending drafts for the user."""
-    drafts = await outreach_messages_dao.get_drafts_for_user(current_user.user_id)
+    drafts = await email_operations.get_all_drafts(current_user.user_id)
 
     return {
         "status": "success",
-        "data": [_message_to_dict(d) for d in drafts],
+        "data": drafts,
     }
 
 
@@ -324,18 +421,13 @@ async def get_draft(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get a draft by ID."""
-    draft = await outreach_messages_dao.get_by_id_and_user(draft_id, current_user.user_id)
-
-    if not draft or draft.status != "draft":
-        return {
-            "status": "success",
-            "data": None,
-        }
-
-    return {
-        "status": "success",
-        "data": _message_to_dict(draft),
-    }
+    try:
+        draft = await email_operations.get_message(current_user.user_id, draft_id)
+        if draft["status"] != "draft":
+            return {"status": "success", "data": None}
+        return {"status": "success", "data": draft}
+    except ResourceNotFoundException:
+        return {"status": "success", "data": None}
 
 
 @router.patch("/drafts/{draft_id}")
@@ -346,23 +438,16 @@ async def update_draft(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Edit subject/body of an unsent draft before approval."""
-    draft = await outreach_messages_dao.update_content(
-        message_id=draft_id,
-        user_id=current_user.user_id,
-        subject=request.subject,
-        body=request.body,
-    )
-
-    if not draft:
-        return {
-            "status": "failed",
-            "message": "Draft not found or cannot be edited",
-        }
-
-    return {
-        "status": "success",
-        "data": _message_to_dict(draft),
-    }
+    try:
+        draft = await email_operations.update_draft(
+            user_id=current_user.user_id,
+            message_id=draft_id,
+            subject=request.subject,
+            body=request.body,
+        )
+        return {"status": "success", "data": draft}
+    except ResourceNotFoundException:
+        return {"status": "failed", "message": "Draft not found or cannot be edited"}
 
 
 @router.delete("/drafts/{draft_id}")
@@ -372,7 +457,7 @@ async def delete_draft(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Delete a draft."""
-    deleted = await outreach_messages_dao.delete(draft_id, current_user.user_id)
+    deleted = await email_operations.delete_draft(current_user.user_id, draft_id)
 
     return {
         "status": "success",
@@ -392,14 +477,14 @@ async def get_conversations(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get message history with a contact."""
-    messages = await outreach_messages_dao.get_conversation_with_contact(
+    messages = await email_operations.get_conversation(
         user_id=current_user.user_id,
         contact_id=contact_id,
     )
 
     return {
         "status": "success",
-        "data": [_message_to_dict(m) for m in messages],
+        "data": messages,
     }
 
 
@@ -410,21 +495,14 @@ async def get_message(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get a single message by ID."""
-    message = await outreach_messages_dao.get_by_id_and_user(
-        message_id=message_id,
-        user_id=current_user.user_id,
-    )
-
-    if not message:
-        return {
-            "status": "success",
-            "data": None,
-        }
-
-    return {
-        "status": "success",
-        "data": _message_to_dict(message),
-    }
+    try:
+        message = await email_operations.get_message(
+            user_id=current_user.user_id,
+            message_id=message_id,
+        )
+        return {"status": "success", "data": message}
+    except ResourceNotFoundException:
+        return {"status": "success", "data": None}
 
 
 # =============================================================================

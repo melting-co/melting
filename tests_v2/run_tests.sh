@@ -42,8 +42,8 @@ show_usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  --module             Run only module tests (fast, no server needed)"
-    echo "  --test TEST_NAME     Run specific test (e.g., test_companies_dao:test_create)"
+    echo "  --integration        Run only integration tests (fast, no server needed)"
+    echo "  --test TEST_NAME     Run specific test file or test (e.g., test_companies_dao or test_companies_dao:test_create)"
     echo "  --coverage           Generate coverage report"
     echo "  --verbose            Show detailed output"
     echo "  --info-logs          Show INFO level logs"
@@ -52,7 +52,7 @@ show_usage() {
     echo ""
     echo "Examples:"
     echo "  $0                                    Run all V2 tests"
-    echo "  $0 --module                           Run module tests only"
+    echo "  $0 --integration                      Run integration tests only"
     echo "  $0 --test test_companies_dao          Run specific test file"
     echo "  $0 --test test_companies_dao:test_create  Run specific test"
     echo "  $0 --info-logs --test-output          Run with full debug output"
@@ -70,8 +70,8 @@ TEST_OUTPUT=false
 # Parse arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --module)
-            TEST_TYPE="module"
+        --integration)
+            TEST_TYPE="integration"
             shift
             ;;
         --test)
@@ -171,21 +171,21 @@ if [ -n "$SPECIFIC_TEST" ]; then
     # Specific test
     print_info "Running specific test: $SPECIFIC_TEST\n"
 
-    # All module tests are in tests_v2/module/ (flat structure)
-    TEST_DIR="tests_v2/module"
+    # All integration tests are in tests_v2/integration/ (flat structure)
+    TEST_DIR="tests_v2/integration"
 
     if [[ "$SPECIFIC_TEST" == *":"* ]]; then
-        # Full test path with function
+        # File with test function - use -k for keyword matching (works with test classes)
         TEST_FILE="${SPECIFIC_TEST%%:*}"
         TEST_FUNCTION="${SPECIFIC_TEST#*:}"
-        PYTEST_ARGS="$PYTEST_ARGS $TEST_DIR/$TEST_FILE.py::$TEST_FUNCTION"
+        PYTEST_ARGS="$PYTEST_ARGS $TEST_DIR/$TEST_FILE.py -k $TEST_FUNCTION"
     else
         # Just file name
         PYTEST_ARGS="$PYTEST_ARGS $TEST_DIR/$SPECIFIC_TEST.py"
     fi
-elif [ "$TEST_TYPE" = "module" ]; then
-    print_info "Running V2 module tests...\n"
-    PYTEST_ARGS="$PYTEST_ARGS tests_v2/module/"
+elif [ "$TEST_TYPE" = "integration" ]; then
+    print_info "Running V2 integration tests...\n"
+    PYTEST_ARGS="$PYTEST_ARGS tests_v2/integration/"
 else
     print_info "Running all V2 tests...\n"
     PYTEST_ARGS="$PYTEST_ARGS tests_v2/"

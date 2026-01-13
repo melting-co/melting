@@ -8,8 +8,10 @@ V2 Design:
 - Uses admin_dao for applications
 - Uses users_dao for user management
 - Platform stats computed on-demand
+- Uses system Gmail for invite emails (like password reset)
 """
 
+import os
 from typing import Any, Dict, List, Optional
 
 from melting_v2.core.auth.auth_utils import (
@@ -18,7 +20,11 @@ from melting_v2.core.auth.auth_utils import (
 )
 from melting_v2.core.dao.admin_dao import admin_dao
 from melting_v2.core.dao.users_dao import users_dao
-from melting_v2.core.exceptions import ResourceNotFoundException, ValidationException
+from melting_v2.core.exceptions import (
+    ResourceNotFoundException,
+    SystemOperationException,
+    ValidationException,
+)
 from melting_v2.infra.logging import app_logger
 
 
@@ -172,6 +178,18 @@ class AdminManager:
             admin_notes=f"User account created: {user.id}",
             reviewed_by=admin_user_id,
         )
+
+        # Send invite email
+        try:
+            await self._send_invite_email(
+                to_email=application.email,
+                to_name=application.name,
+                temp_password=temp_password,
+            )
+        except Exception as e:
+            # Log error but don't fail approval - user was created successfully
+            # Admin can use "Reset Password" to send new credentials if needed
+            app_logger.error(f"Failed to send invite email to {application.email}: {e}")
 
         app_logger.info(f"Application {application_id} approved, user {user.id} created")
 
@@ -374,6 +392,84 @@ class AdminManager:
     async def get_sourcing_stats(self, days: int = 30) -> Dict[str, Any]:
         """Get sourcing pipeline metrics over a period."""
         return await admin_dao.get_sourcing_stats(days=days)
+
+    # =========================================================================
+    # EMAIL SENDING
+    # =========================================================================
+
+    async def _send_invite_email(
+        self,
+        to_email: str,
+        to_name: str,
+        temp_password: str,
+    ) -> None:
+        """
+        Send invite email with temporary credentials using system Gmail account.
+
+        Args:
+            to_email: Recipient email address
+            to_name: Recipient name
+            temp_password: Temporary password for first login
+
+        Raises:
+            SystemOperationException: If system email is not configured or sending fails
+        """
+        from melting_v2.connectors.gmail_client import gmail_client
+        from melting_v2.core.config import Config
+        from melting_v2.core.utils.encryption import decrypt_token
+
+        # Get system email credentials
+        system_email = Config.get_system_gmail_email()
+        encrypted_refresh_token = Config.get_system_gmail_refresh_token()
+
+        if not system_email or not encrypted_refresh_token:
+            raise SystemOperationException(
+                "Invite email cannot be sent: system email not configured"
+            )
+
+        # Decrypt the refresh token and get access token
+        encrypted_bytes = encrypted_refresh_token.encode('utf-8')
+        refresh_token = decrypt_token(encrypted_bytes)
+        token_response = await gmail_client.refresh_access_token(refresh_token)
+        access_token = token_response["access_token"]
+
+        # Build login link
+        frontend_url = os.getenv("FRONTEND_URL", "https://melting.live")
+        login_link = f"{frontend_url}/login"
+
+        # Compose the email
+        subject = "You're in! Complete your Melting account"
+        body = f"""Hi {to_name},
+
+Great news! Your application to Melting has been approved.
+
+Here are your temporary login credentials:
+
+Email: {to_email}
+Temporary Password: {temp_password}
+
+Please log in and complete your profile setup. You'll be prompted to set a new password on your first login.
+
+Important: This temporary password expires in 7 days.
+
+Login here: {login_link}
+
+Welcome to Melting!
+
+Best regards,
+The Melting Team
+"""
+
+        # Send the email
+        await gmail_client.send_email(
+            access_token=access_token,
+            to_email=to_email,
+            subject=subject,
+            body=body,
+            from_email=system_email,
+        )
+
+        app_logger.info(f"Sent invite email to {to_email}")
 
     # =========================================================================
     # HELPERS

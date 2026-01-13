@@ -20,7 +20,6 @@ from pydantic import BaseModel, Field, field_validator
 
 from melting_v2.core.utils.jsonb_utils import jsonb_to_dict
 
-
 # =============================================================================
 # Enums
 # =============================================================================
@@ -469,9 +468,9 @@ class ContactTracking(BaseModel):
             return v
         return convert_uuid(v)
 
-    @field_validator('tags', mode='before')
+    @field_validator('tags', 'gmail_thread_ids', mode='before')
     @classmethod
-    def convert_tags(cls, v):
+    def convert_list_fields(cls, v):
         """Convert NULL from database to empty list."""
         if v is None:
             return []
@@ -512,7 +511,7 @@ class ContactTracking(BaseModel):
     current_step: int = 0
     next_step_at: Optional[datetime] = None
     draft_message_id: Optional[str] = None
-    original_subject: Optional[str] = None
+    gmail_thread_ids: List[str] = []  # All Gmail thread IDs with this contact
 
     # Error tracking
     error_message: Optional[str] = None
@@ -672,6 +671,9 @@ class OutreachTemplate(BaseModel):
             import json
             return json.loads(v)
         return v
+
+    # Attachment settings
+    attach_resume: bool = False
 
     times_used: int = 0
     last_used_at: Optional[datetime] = None

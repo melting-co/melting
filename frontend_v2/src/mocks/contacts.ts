@@ -22,6 +22,7 @@ export const mockTrackedContacts: TrackedContact[] = [
     tracking: {
       id: 'ct-1',
       status: 'draft_pending',
+      warmth: 'cold',
       sequence_id: 'seq-1',
       sequence_step: 1,
       is_enrolled: true,
@@ -54,6 +55,7 @@ export const mockTrackedContacts: TrackedContact[] = [
     tracking: {
       id: 'ct-2',
       status: 'awaiting_response',
+      warmth: 'warm',
       sequence_id: 'seq-1',
       sequence_step: 1,
       is_enrolled: true,
@@ -87,6 +89,7 @@ export const mockTrackedContacts: TrackedContact[] = [
     tracking: {
       id: 'ct-3',
       status: 'responded',
+      warmth: 'hot',
       sequence_id: 'seq-1',
       sequence_step: 1,
       is_enrolled: false,
@@ -119,6 +122,7 @@ export const mockTrackedContacts: TrackedContact[] = [
     tracking: {
       id: 'ct-4',
       status: 'identified',
+      warmth: 'cold',
       is_enrolled: false,
     },
   },
@@ -143,6 +147,7 @@ export const mockTrackedContacts: TrackedContact[] = [
     tracking: {
       id: 'ct-5',
       status: 'identified',
+      warmth: 'cold',
       is_enrolled: false,
     },
   },
@@ -168,6 +173,7 @@ export const mockTrackedContacts: TrackedContact[] = [
     tracking: {
       id: 'ct-6',
       status: 'awaiting_response',
+      warmth: 'warm',
       sequence_id: 'seq-1',
       sequence_step: 2,
       is_enrolled: true,

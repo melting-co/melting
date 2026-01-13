@@ -4,9 +4,9 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Type, TypeVar, Unio
 from pydantic import BaseModel
 
 from melting_v2.core.exceptions import SystemOperationException
+from melting_v2.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
 from melting_v2.infra.client_rate_limiter import PerUserRateLimiter
 from melting_v2.infra.logging import app_logger
-from melting_v2.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
 
 if TYPE_CHECKING:
     from melting_v2.core.llm.providers.base import LLMProvider

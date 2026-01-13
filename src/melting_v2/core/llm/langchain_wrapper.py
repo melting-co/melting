@@ -200,8 +200,8 @@ class MeltingChatModel(BaseChatModel):
         Returns:
             New MeltingChatModel instance with tools bound
         """
-        from melting_v2.infra.logging import app_logger
         from melting_v2.core.llm import convert_tools_to_openai_format
+        from melting_v2.infra.logging import app_logger
 
         # Convert LangChain tools to OpenAI format
         openai_tools = convert_tools_to_openai_format(tools)

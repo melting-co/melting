@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import {
   ArrowLeft,
-  Sparkles,
   Linkedin,
   FileText,
   SkipForward,
   Pause,
   Send,
-  RefreshCw,
+  Loader2,
+  AlertCircle,
+  Pencil,
+  FileStack,
 } from 'lucide-react';
 import {
   Dialog,
@@ -19,8 +21,11 @@ import {
   Textarea,
   Badge,
 } from '@/components/ui';
+import { TemplateSelector } from './TemplateSelector';
+import { PlaceholderPicker } from './PlaceholderPicker';
+import { usePreviewContent } from '@/hooks';
 import { cn } from '@/lib/utils';
-import type { TrackedContact, PendingDraft } from '@/types';
+import type { TrackedContact, PendingDraft, Template } from '@/types';
 
 interface DraftReviewPanelProps {
   open: boolean;
@@ -28,10 +33,13 @@ interface DraftReviewPanelProps {
   draft: PendingDraft | null;
   contact?: TrackedContact | null;
   companyName?: string;
-  onSend?: () => void;
-  onSkip?: () => void;
-  onPause?: () => void;
-  onRegenerate?: () => void;
+  onSend?: (editedSubject?: string, editedBody?: string, attachResume?: boolean) => void | Promise<void>;
+  onSkip?: () => void | Promise<void>;
+  onPause?: () => void | Promise<void>;
+  isSending?: boolean;
+  isSkipping?: boolean;
+  isPausing?: boolean;
+  error?: string | null;
 }
 
 function SequenceProgressIndicator({
@@ -85,12 +93,31 @@ export function DraftReviewPanel({
   onSend,
   onSkip,
   onPause,
-  onRegenerate,
+  isSending = false,
+  isSkipping = false,
+  isPausing = false,
+  error,
 }: DraftReviewPanelProps) {
+  // Only attach resume for initial outreach (step 1), not follow-ups
+  const isInitialOutreach = (draft?.sequence.step ?? 1) === 1;
+
   const [subject, setSubject] = useState(draft?.subject || '');
   const [body, setBody] = useState(draft?.body || '');
-  const [attachResume, setAttachResume] = useState(true);
+  const [attachResume, setAttachResume] = useState(isInitialOutreach);
   const [isEditing, setIsEditing] = useState(false);
+  const [showTemplateSelector, setShowTemplateSelector] = useState(false);
+
+  const bodyTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Template preview hook - renders placeholders with real data
+  const { previewContent, isPreviewing } = usePreviewContent();
+
+  // Reset form when draft changes
+  if (draft && (subject !== draft.subject || body !== draft.body) && !isEditing) {
+    setSubject(draft.subject);
+    setBody(draft.body);
+    setAttachResume(draft.sequence.step === 1);
+  }
 
   if (!draft) return null;
 
@@ -116,19 +143,78 @@ export function DraftReviewPanel({
     }
   };
 
-  // Mock personalization hooks - in real app this would come from the draft
-  const personalizationHooks = [
-    'Referenced their recent blog post on payments infrastructure',
-    'Mentioned shared Stanford connection via mutual contact',
-  ];
-
-  const handleSend = () => {
-    onSend?.();
-    onClose();
+  const handleSend = async () => {
+    // Pass edited content if user made changes OR is in editing mode (template selected)
+    const editedSubject = (subject !== draft.subject || isEditing) ? subject : undefined;
+    const editedBody = (body !== draft.body || isEditing) ? body : undefined;
+    await onSend?.(editedSubject, editedBody, attachResume);
   };
 
+  const handleSkip = async () => {
+    await onSkip?.();
+  };
+
+  const handlePause = async () => {
+    await onPause?.();
+  };
+
+  const handleTemplateSelect = async (template: Template) => {
+    setShowTemplateSelector(false);
+
+    // Render template with real contact/company data
+    const rendered = await previewContent({
+      subject_template: template.subject || '',
+      body_template: template.body,
+      contact_id: draft?.contact_id,
+    });
+
+    if (rendered) {
+      setSubject(rendered.subject || template.subject || '');
+      setBody(rendered.body || template.body);
+    } else {
+      // Fallback to raw template if preview fails
+      if (template.subject) {
+        setSubject(template.subject);
+      }
+      setBody(template.body);
+    }
+    setIsEditing(true);
+  };
+
+  const handleInsertPlaceholder = async (placeholder: string) => {
+    // Render the placeholder with real contact data
+    const rendered = await previewContent({
+      subject_template: '',
+      body_template: placeholder,
+      contact_id: draft?.contact_id,
+    });
+
+    const valueToInsert = rendered?.body || placeholder;
+
+    const textarea = bodyTextareaRef.current;
+    if (!textarea) {
+      // Fallback: append to end
+      setBody(body + valueToInsert);
+      return;
+    }
+
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const newBody = body.slice(0, start) + valueToInsert + body.slice(end);
+    setBody(newBody);
+
+    // Restore cursor position after the inserted value
+    setTimeout(() => {
+      textarea.focus();
+      textarea.selectionStart = textarea.selectionEnd = start + valueToInsert.length;
+    }, 0);
+  };
+
+  const isLoading = isSending || isSkipping || isPausing || isPreviewing;
+
   return (
-    <Dialog open={open} onClose={onClose} className="max-w-2xl">
+    <>
+    <Dialog open={open && !showTemplateSelector} onClose={onClose} className="max-w-2xl">
       <DialogHeader onClose={onClose}>
         <div className="flex items-center gap-2">
           <button
@@ -192,27 +278,6 @@ export function DraftReviewPanel({
             )}
           </div>
 
-          {/* Personalization hooks */}
-          <div className="bg-accent/10 rounded-lg border border-accent/20 p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <Sparkles className="h-4 w-4 text-accent" />
-              <span className="text-sm font-medium text-accent">
-                Personalization hooks used
-              </span>
-            </div>
-            <ul className="space-y-1.5">
-              {personalizationHooks.map((hook, i) => (
-                <li
-                  key={i}
-                  className="text-sm text-secondary flex items-start gap-2"
-                >
-                  <span className="text-accent mt-1">•</span>
-                  {hook}
-                </li>
-              ))}
-            </ul>
-          </div>
-
           {/* Subject */}
           <div>
             <label className="text-sm font-medium text-secondary mb-1.5 block">
@@ -236,17 +301,41 @@ export function DraftReviewPanel({
               <label className="text-sm font-medium text-secondary">
                 Message
               </label>
-              {!isEditing && (
-                <button
-                  onClick={() => setIsEditing(true)}
-                  className="text-xs text-accent hover:text-accent-hover"
+              <div className="flex items-center gap-2">
+                {isEditing && (
+                  <PlaceholderPicker
+                    onSelect={handleInsertPlaceholder}
+                    disabled={isLoading}
+                  />
+                )}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setShowTemplateSelector(true)}
+                  disabled={isPreviewing}
                 >
-                  Edit
-                </button>
-              )}
+                  {isPreviewing ? (
+                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                  ) : (
+                    <FileStack className="h-3.5 w-3.5 mr-1.5" />
+                  )}
+                  {isPreviewing ? 'Loading...' : 'Use Template'}
+                </Button>
+                {!isEditing && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setIsEditing(true)}
+                  >
+                    <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                    Edit
+                  </Button>
+                )}
+              </div>
             </div>
             {isEditing ? (
               <Textarea
+                ref={bodyTextareaRef}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 rows={10}
@@ -291,40 +380,56 @@ export function DraftReviewPanel({
             </div>
           </label>
 
-          {/* AI generation note */}
-          <div className="flex items-center gap-2 text-xs text-muted">
-            <Sparkles className="h-3 w-3" />
-            <span>
-              This draft was generated based on your profile and the contact's
-              context
-            </span>
-          </div>
         </div>
       </DialogContent>
+
+      {/* Error message */}
+      {error && (
+        <div className="mx-6 mb-4 p-3 rounded-lg bg-error/10 border border-error/20 flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 text-error flex-shrink-0" />
+          <p className="text-sm text-error">{error}</p>
+        </div>
+      )}
 
       {/* Footer actions */}
       <div className="flex items-center justify-between p-6 border-t border-border">
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={onSkip}>
-            <SkipForward className="h-4 w-4 mr-1" />
+          <Button variant="ghost" size="sm" onClick={handleSkip} disabled={isLoading}>
+            {isSkipping ? (
+              <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+            ) : (
+              <SkipForward className="h-4 w-4 mr-1" />
+            )}
             Skip Contact
           </Button>
-          <Button variant="ghost" size="sm" onClick={onPause}>
-            <Pause className="h-4 w-4 mr-1" />
+          <Button variant="ghost" size="sm" onClick={handlePause} disabled={isLoading}>
+            {isPausing ? (
+              <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+            ) : (
+              <Pause className="h-4 w-4 mr-1" />
+            )}
             Pause Sequence
           </Button>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" onClick={onRegenerate}>
-            <RefreshCw className="h-4 w-4 mr-1" />
-            Regenerate
-          </Button>
-          <Button onClick={handleSend}>
+        <Button onClick={handleSend} disabled={isLoading}>
+          {isSending ? (
+            <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+          ) : (
             <Send className="h-4 w-4 mr-1" />
-            Send Now
-          </Button>
-        </div>
+          )}
+          Send Now
+        </Button>
       </div>
+
     </Dialog>
+
+    {/* Template Selector Modal - outside Dialog to avoid z-index issues */}
+    <TemplateSelector
+      open={showTemplateSelector}
+      onClose={() => setShowTemplateSelector(false)}
+      onSelect={handleTemplateSelect}
+      channel="email"
+    />
+    </>
   );
 }

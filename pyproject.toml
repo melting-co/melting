@@ -180,6 +180,14 @@ ignore = [
 "src/melting/core/dao/companies_dao.py" = ["S608"]
 "src/melting/core/dao/users_dao.py" = ["S608"]
 "tests/**/*.py" = ["S101"]  # Allow assert in tests
+# V2 paths
+"src/melting_v2/api/servers/main.py" = ["E402", "S104"]  # Late imports; 0.0.0.0 for containers
+"src/melting_v2/api/routes/**/*.py" = ["B008"]  # Depends() in defaults is standard FastAPI pattern
+"src/melting_v2/core/auth/auth_config.py" = ["S105"]  # Checking against placeholder, not hardcoding
+"src/melting_v2/connectors/gmail_client.py" = ["S105"]  # URL mistaken for password
+"src/melting_v2/infra/rate_limiter.py" = ["S311"]  # random for probability, not crypto
+"src/melting_v2/core/dao/*.py" = ["S608"]  # DAOs use parameterized queries ($1, $2)
+"tests_v2/**/*.py" = ["S101"]  # Allow assert in tests
 
 # Bandit security scanning
 # Note: Ruff already runs bandit rules (S* = B*). Standalone bandit kept for CI/auditing.

@@ -10,9 +10,11 @@ import {
   Heart,
   TrendingUp,
   Link2,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { Button, Badge } from '@/components/ui';
-import { mockResearch } from '@/mocks/contacts';
+import { useCompanyResearch } from '@/hooks/useCompanyResearch';
 
 interface ResearchTabProps {
   companyId: string;
@@ -187,17 +189,38 @@ function ResearchSection({
 }
 
 export function ResearchTab({ companyId }: ResearchTabProps) {
-  const research = mockResearch[companyId];
+  const { research, isLoading, error, refetch } = useCompanyResearch(companyId);
+
+  if (isLoading) {
+    return (
+      <div className="rounded-lg border border-border bg-surface p-12 text-center">
+        <Loader2 className="h-6 w-6 animate-spin text-muted mx-auto mb-3" />
+        <p className="text-secondary text-sm">Loading research report...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-lg border border-border bg-surface p-12 text-center">
+        <AlertCircle className="h-6 w-6 text-red-500 mx-auto mb-3" />
+        <p className="text-primary font-medium mb-2">Failed to load research</p>
+        <p className="text-secondary text-sm mb-4">{error}</p>
+        <Button variant="secondary" onClick={refetch}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Try Again
+        </Button>
+      </div>
+    );
+  }
 
   if (!research) {
     return (
       <div className="rounded-lg border border-border bg-surface p-12 text-center">
         <p className="text-primary font-medium mb-2">No research report yet</p>
-        <p className="text-secondary text-sm mb-4">Ask Claude to research this company.</p>
-        <Button>
-          Research with Claude
-          <ExternalLink className="h-4 w-4 ml-2" />
-        </Button>
+        <p className="text-secondary text-sm">
+          Use Claude Desktop to research this company. The report will appear here once generated.
+        </p>
       </div>
     );
   }
@@ -218,7 +241,7 @@ export function ResearchTab({ companyId }: ResearchTabProps) {
           </h3>
           <p className="text-xs text-muted mt-1">Generated {formattedDate}</p>
         </div>
-        <Button variant="secondary" size="sm">
+        <Button variant="secondary" size="sm" onClick={refetch}>
           <RefreshCw className="h-4 w-4 mr-2" />
           Refresh
         </Button>

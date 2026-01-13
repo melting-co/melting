@@ -853,6 +853,21 @@ class CompaniesDAO(BaseDAO):
             Dict with article data including id
         """
 
+        # Parse published_date if it's a string
+        parsed_date = None
+        if published_date:
+            if isinstance(published_date, str):
+                try:
+                    parsed_date = datetime.fromisoformat(published_date.replace('Z', '+00:00')).date()
+                except ValueError:
+                    # Try parsing as date only
+                    try:
+                        parsed_date = datetime.strptime(published_date[:10], '%Y-%m-%d').date()
+                    except ValueError:
+                        parsed_date = None
+            elif hasattr(published_date, 'date'):
+                parsed_date = published_date.date()
+
         async def query(conn):
             row = await conn.fetchrow(
                 """
@@ -875,7 +890,7 @@ class CompaniesDAO(BaseDAO):
                 article_url,
                 headline,
                 tldr,
-                published_date.date() if published_date else None,
+                parsed_date,
                 datetime.now(timezone.utc) if tldr else None,
             )
             return row_to_dict(row) if row else None

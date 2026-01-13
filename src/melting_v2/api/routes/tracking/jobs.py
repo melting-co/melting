@@ -7,7 +7,7 @@ Note: Auth is handled by JWTAuthMiddleware for all /api/* routes.
 """
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel

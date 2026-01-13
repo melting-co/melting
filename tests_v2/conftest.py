@@ -52,10 +52,10 @@ async def clear_db_pools():
 @pytest.fixture
 async def clean_database():
     """
-    Clean database fixture for MODULE tests only.
+    Clean database fixture for integration tests.
 
-    This fixture truncates tables to ensure test isolation for module tests
-    that test individual components.
+    This fixture truncates tables to ensure test isolation for integration tests
+    that test managers and DAOs against the real database.
 
     V2 Tables:
     - Core entities: users, companies, contacts, jobs
@@ -64,7 +64,7 @@ async def clean_database():
     - Activities: job_activities, contact_activities
     - Admin: applications
 
-    Usage: Add as parameter to module test functions that need clean database.
+    Usage: Add as parameter to integration test functions that need clean database.
     """
     managed_conn = await acquire_connection()
     try:
@@ -188,7 +188,8 @@ async def test_contact(test_company):
 @pytest.fixture
 async def test_sequence(test_user, test_company):
     """
-    Create a test sequence for tests that need sequence data.
+    Create a test sequence for tests that need sequence data (no templates).
+    For enrollment tests that need templates, use test_sequence_with_template.
     """
     from melting_v2.core.dao.contact_tracking_dao import contact_tracking_dao
 
@@ -202,6 +203,28 @@ async def test_sequence(test_user, test_company):
             {"step_number": 3, "delay_days": 7, "template_id": None, "description": "Final follow-up"},
         ],
         status="draft",
+    )
+
+    return sequence
+
+
+@pytest.fixture
+async def test_sequence_with_template(test_user, test_company, test_template):
+    """
+    Create a test sequence with templates on steps (required for enrollment).
+    """
+    from melting_v2.core.dao.contact_tracking_dao import contact_tracking_dao
+
+    sequence = await contact_tracking_dao.create_sequence(
+        user_id=test_user.id,
+        company_id=test_company.id,
+        name="Test Outreach Sequence With Template",
+        steps=[
+            {"step_number": 1, "delay_days": 0, "template_id": test_template.id, "description": "Initial outreach"},
+            {"step_number": 2, "delay_days": 3, "template_id": test_template.id, "description": "Follow-up 1"},
+            {"step_number": 3, "delay_days": 7, "template_id": test_template.id, "description": "Final follow-up"},
+        ],
+        status="active",
     )
 
     return sequence

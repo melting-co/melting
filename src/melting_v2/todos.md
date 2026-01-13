@@ -95,3 +95,42 @@ async def process_discovered_companies(companies: List[Dict]) -> Dict:
 - System templates added complexity without much value
 
 ---
+
+## SECURITY: Sequences IDOR Vulnerability (CRITICAL)
+
+**Location:** `src/melting_v2/api/routes/sequences.py`
+
+**Issue:** 4 endpoints don't validate user ownership - any authenticated user can access any sequence by ID:
+
+| Endpoint | Risk |
+|----------|------|
+| `GET /{sequence_id}` | View any user's outreach sequence |
+| `PATCH /{sequence_id}` | Modify any user's sequence |
+| `DELETE /{sequence_id}` | Delete any user's sequence |
+| `GET /{sequence_id}/enrollments` | View who any user is targeting |
+
+**Root cause:** DAO queries filter only by `sequence_id`, not `user_id`:
+```sql
+SELECT * FROM sequences WHERE id = $1  -- Missing: AND user_id = $2
+```
+
+The manager even has a comment: `"user_id: User UUID (for authorization, not currently enforced)"`
+
+**Attack scenario:**
+1. Attacker signs up for legitimate account
+2. Obtains victim's sequence UUID (network inspection, enumeration)
+3. Calls API directly to view/modify/delete victim's sequences
+
+**Risk level:** Low with single user, **CRITICAL** in multi-user production
+
+**Fix required:**
+1. Update DAO methods to validate `user_id` in WHERE clauses
+2. Update manager methods to require and pass `user_id`
+3. Update routes to pass `current_user.user_id` to all sequence operations
+
+**Files to modify:**
+- `src/melting_v2/core/dao/contact_tracking_dao.py` (sequence queries)
+- `src/melting_v2/core/sequence_manager.py`
+- `src/melting_v2/api/routes/sequences.py`
+
+---

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Mail,
   Linkedin,
@@ -6,10 +7,11 @@ import {
   MapPin,
   Copy,
   Check,
-  Edit3,
   Send,
-  Pause,
-  MessageSquare,
+  Loader2,
+  Sparkles,
+  ArrowRight,
+  UserPlus,
 } from 'lucide-react';
 import {
   Dialog,
@@ -18,18 +20,21 @@ import {
   DialogContent,
   Button,
   Badge,
-  Textarea,
 } from '@/components/ui';
+import { WarmthStepper } from '@/components/contact';
+import { EnrollSequenceModal } from '@/components/contact/modals';
 import { cn } from '@/lib/utils';
-import type { TrackedContact, ContactTrackingStatus } from '@/types';
+import { useEnrichContact, useTrackedContactDetails, useContactEnrollment, useTrackContact } from '@/hooks';
+import type { Contact, TrackedContact, ContactTrackingStatus, ContactWarmth } from '@/types';
 
 interface ContactDetailPanelProps {
-  contact: TrackedContact | null;
+  contact: Contact | TrackedContact | null;
   open: boolean;
   onClose: () => void;
   companyName?: string;
-  onReviewDraft?: () => void;
-  onViewConversation?: () => void;
+  isTracked?: boolean;
+  onContactUpdated?: (contact: Contact) => void;
+  onContactTracked?: () => void;
 }
 
 function SequenceProgressStepper({
@@ -74,23 +79,81 @@ function SequenceProgressStepper({
   );
 }
 
+// Type guard to check if contact is a TrackedContact
+function isTrackedContact(contact: Contact | TrackedContact | null): contact is TrackedContact {
+  return contact !== null && 'tracking' in contact && contact.tracking !== undefined;
+}
+
 export function ContactDetailPanel({
   contact,
   open,
   onClose,
   companyName,
-  onReviewDraft,
-  onViewConversation,
+  isTracked = false,
+  onContactUpdated,
+  onContactTracked,
 }: ContactDetailPanelProps) {
-  const [isEditingNotes, setIsEditingNotes] = useState(false);
-  const [notes, setNotes] = useState(contact?.tracking?.notes || '');
+  const tracked = contact && isTrackedContact(contact) ? contact : null;
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [enrichedData, setEnrichedData] = useState<Partial<Contact> | null>(null);
+  const [showEnrollModal, setShowEnrollModal] = useState(false);
+  const { enrichContact, isEnriching } = useEnrichContact();
+
+  // Reset enriched data when contact changes
+  useEffect(() => {
+    setEnrichedData(null);
+    setCopiedEmail(false);
+  }, [contact?.id]);
+  const { trackContact, isLoading: isTracking } = useTrackContact();
+
+  // Fetch tracking details for tracked contacts
+  const { tracking: trackingDetails, refetch: refetchTracking } = useTrackedContactDetails(
+    contact?.id,
+    isTracked
+  );
+
+  // Enrollment functionality
+  const { enrollContact, isEnrolling } = useContactEnrollment(
+    contact?.id ?? '',
+    () => {
+      setShowEnrollModal(false);
+      refetchTracking(); // Refresh tracking details to update enrollment status
+    }
+  );
+
+  const handleEnroll = async (sequenceId: string) => {
+    return await enrollContact({ sequence_id: sequenceId });
+  };
+
+  // Check if contact can be enrolled (tracked but not enrolled)
+  const isEnrolled = tracked?.tracking?.is_enrolled || trackingDetails?.is_enrolled;
+  const canEnroll = (isTracked || tracked) && !isEnrolled;
+
+  // Merge enriched data with original contact
+  const displayContact = contact ? { ...contact, ...enrichedData } : null;
+
+  const handleEnrich = async () => {
+    if (!contact) return;
+    const result = await enrichContact(contact.id);
+    if (result) {
+      setEnrichedData(result);
+      onContactUpdated?.(result);
+    }
+  };
+
+  const handleTrackContact = async () => {
+    if (!contact) return;
+    const result = await trackContact({ contactId: contact.id });
+    if (result) {
+      onContactTracked?.();
+    }
+  };
 
   if (!contact) return null;
 
   const handleCopyEmail = async () => {
-    if (contact.email) {
-      await navigator.clipboard.writeText(contact.email);
+    if (displayContact?.email) {
+      await navigator.clipboard.writeText(displayContact.email);
       setCopiedEmail(true);
       setTimeout(() => setCopiedEmail(false), 2000);
     }
@@ -138,27 +201,36 @@ export function ContactDetailPanel({
     }
   };
 
-  const fullName = `${contact.first_name} ${contact.last_name}`;
+  const fullName = `${displayContact?.first_name ?? ''} ${displayContact?.last_name ?? ''}`;
+  const warmth: ContactWarmth = tracked?.tracking?.warmth || trackingDetails?.warmth || 'cold';
 
   return (
-    <Dialog open={open} onClose={onClose} position="right">
+    <>
+    <Dialog open={open && !showEnrollModal} onClose={onClose} position="right">
       <DialogHeader onClose={onClose}>
         <DialogTitle>{fullName}</DialogTitle>
         <p className="text-sm text-secondary mt-1">
-          {contact.title}
+          {displayContact?.title}
           {companyName && ` · ${companyName}`}
         </p>
       </DialogHeader>
 
       <DialogContent>
         <div className="space-y-6">
+          {/* Warmth Stepper - for tracked contacts */}
+          {(isTracked || tracked) && (
+            <div className="py-2">
+              <WarmthStepper warmth={warmth} size="sm" />
+            </div>
+          )}
+
           {/* Contact Info */}
           <div className="space-y-3">
-            {contact.email && (
+            {displayContact?.email ? (
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm">
                   <Mail className="h-4 w-4 text-muted" />
-                  <span className="text-primary">{contact.email}</span>
+                  <span className="text-primary">{displayContact.email}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <button
@@ -173,7 +245,7 @@ export function ContactDetailPanel({
                     )}
                   </button>
                   <a
-                    href={`mailto:${contact.email}`}
+                    href={`mailto:${displayContact.email}`}
                     className="p-1.5 rounded hover:bg-elevated text-muted hover:text-secondary transition-colors"
                     title="Send email"
                   >
@@ -181,18 +253,38 @@ export function ContactDetailPanel({
                   </a>
                 </div>
               </div>
+            ) : (
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm">
+                  <Mail className="h-4 w-4 text-muted" />
+                  <span className="text-muted italic">No email</span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleEnrich}
+                  disabled={isEnriching}
+                >
+                  {isEnriching ? (
+                    <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                  ) : (
+                    <Sparkles className="h-3 w-3 mr-1" />
+                  )}
+                  Get Email
+                </Button>
+              </div>
             )}
 
-            {contact.linkedin_url && (
+            {displayContact?.linkedin_url && (
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm">
                   <Linkedin className="h-4 w-4 text-muted" />
                   <span className="text-primary truncate max-w-[200px]">
-                    {contact.linkedin_url.replace('https://linkedin.com/in/', '')}
+                    {displayContact.linkedin_url.replace('https://linkedin.com/in/', '')}
                   </span>
                 </div>
                 <a
-                  href={contact.linkedin_url}
+                  href={displayContact.linkedin_url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-xs text-accent hover:text-accent-hover"
@@ -202,177 +294,138 @@ export function ContactDetailPanel({
               </div>
             )}
 
-            {contact.phone && (
+            {displayContact?.phone && (
               <div className="flex items-center gap-2 text-sm">
                 <Phone className="h-4 w-4 text-muted" />
-                <span className="text-primary">{contact.phone}</span>
+                <span className="text-primary">{displayContact.phone}</span>
               </div>
             )}
 
-            {contact.location && (
+            {displayContact?.location && (
               <div className="flex items-center gap-2 text-sm">
                 <MapPin className="h-4 w-4 text-muted" />
-                <span className="text-secondary">{contact.location}</span>
-              </div>
-            )}
-
-            {contact.seniority && (
-              <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted">Seniority:</span>
-                <span className="text-secondary">{contact.seniority}</span>
-              </div>
-            )}
-
-            {contact.department && (
-              <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted">Department:</span>
-                <span className="text-secondary">{contact.department}</span>
+                <span className="text-secondary">{displayContact.location}</span>
               </div>
             )}
           </div>
 
-          {/* Outreach Status */}
-          <div className="bg-surface rounded-lg border border-border p-4">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-sm font-medium text-primary">
-                Outreach Status
-              </span>
-              <Badge variant={getStatusBadgeVariant(contact.tracking.status)}>
-                {getStatusLabel(contact.tracking.status)}
-              </Badge>
-            </div>
+          {/* Outreach Status - for tracked contacts */}
+          {tracked?.tracking && (
+            <div className="bg-surface rounded-lg border border-border p-4">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-sm font-medium text-primary">
+                  Outreach Status
+                </span>
+                <Badge variant={getStatusBadgeVariant(tracked.tracking.status)}>
+                  {getStatusLabel(tracked.tracking.status)}
+                </Badge>
+              </div>
 
-            {contact.sequence_progress && (
-              <>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs text-muted">
-                    {contact.sequence_progress.sequence_name}
-                  </span>
-                  <SequenceProgressStepper
-                    progress={contact.sequence_progress}
-                  />
-                </div>
-                {contact.sequence_progress.last_action && (
-                  <p className="text-xs text-secondary">
-                    Last: {contact.sequence_progress.last_action}
-                  </p>
-                )}
-                {contact.sequence_progress.next_action_date && (
-                  <p className="text-xs text-muted mt-1">
-                    Next step:{' '}
-                    {new Date(
-                      contact.sequence_progress.next_action_date
-                    ).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                    })}
-                  </p>
-                )}
-              </>
-            )}
-
-            {!contact.tracking.is_enrolled &&
-              contact.tracking.status === 'identified' && (
-                <p className="text-xs text-muted">Not enrolled in any sequence</p>
+              {tracked?.sequence_progress && (
+                <>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs text-muted">
+                      {tracked?.sequence_progress.sequence_name}
+                    </span>
+                    <SequenceProgressStepper
+                      progress={tracked?.sequence_progress}
+                    />
+                  </div>
+                  {tracked?.sequence_progress.last_action && (
+                    <p className="text-xs text-secondary">
+                      Last: {tracked?.sequence_progress.last_action}
+                    </p>
+                  )}
+                  {tracked?.sequence_progress.next_action_date && (
+                    <p className="text-xs text-muted mt-1">
+                      Next step:{' '}
+                      {new Date(
+                        tracked?.sequence_progress.next_action_date
+                      ).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                      })}
+                    </p>
+                  )}
+                </>
               )}
-          </div>
 
-          {/* Notes */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="text-sm font-medium text-primary">Your Notes</h4>
-              {!isEditingNotes && (
-                <button
-                  onClick={() => setIsEditingNotes(true)}
-                  className="text-muted hover:text-secondary"
-                >
-                  <Edit3 className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-            {isEditingNotes ? (
-              <div className="space-y-2">
-                <Textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Add notes about this contact..."
-                  rows={3}
-                />
-                <div className="flex justify-end gap-2">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setNotes(contact.tracking?.notes || '');
-                      setIsEditingNotes(false);
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      // TODO: Save notes via API
-                      setIsEditingNotes(false);
-                    }}
-                  >
-                    Save
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <p className="text-sm text-secondary">
-                {notes || (
-                  <span className="text-muted italic">No notes yet</span>
+              {!tracked.tracking.is_enrolled &&
+                tracked.tracking.status === 'identified' && (
+                  <p className="text-xs text-muted">Not enrolled in any sequence</p>
                 )}
-              </p>
-            )}
-          </div>
-
-          {/* Conversation History Placeholder */}
-          {contact.tracking.is_enrolled && (
-            <div>
-              <h4 className="text-sm font-medium text-primary mb-2">
-                Conversation History
-              </h4>
-              <div className="bg-surface rounded-lg border border-border p-4">
-                <div className="flex items-center gap-2 text-sm text-muted">
-                  <MessageSquare className="h-4 w-4" />
-                  <span>View full conversation thread</span>
-                </div>
-              </div>
             </div>
           )}
         </div>
       </DialogContent>
 
-      {/* Footer actions */}
-      <div className="flex items-center justify-between p-6 border-t border-border">
-        <div className="flex items-center gap-2">
-          {contact.tracking.status === 'draft_pending' && (
-            <Button onClick={onReviewDraft}>Review Draft</Button>
-          )}
-          {contact.tracking.status === 'responded' && (
-            <Button variant="secondary" onClick={onViewConversation}>
-              <MessageSquare className="h-4 w-4 mr-2" />
-              View Conversation
+      {/* Footer */}
+      <div className="p-6 border-t border-border">
+        {/* Track Contact button (untracked) or Manage Relationship link (tracked) */}
+        {isTracked || tracked ? (
+          <Link
+            to={`/contacts/${contact.id}`}
+            onClick={onClose}
+            className="flex items-center justify-between w-full p-3 bg-accent/10 hover:bg-accent/20 rounded-lg transition-colors group"
+          >
+            <span className="font-medium text-accent">Manage Relationship</span>
+            <ArrowRight className="h-4 w-4 text-accent group-hover:translate-x-1 transition-transform" />
+          </Link>
+        ) : (
+          <Button
+            className="w-full"
+            onClick={handleTrackContact}
+            disabled={isTracking}
+          >
+            {isTracking ? (
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            ) : (
+              <UserPlus className="h-4 w-4 mr-2" />
+            )}
+            Track Contact
+          </Button>
+        )}
+
+        {/* Enroll in Sequence Button */}
+        {canEnroll && (
+          <Button
+            variant="secondary"
+            className="w-full mt-4"
+            onClick={() => setShowEnrollModal(true)}
+          >
+            <UserPlus className="h-4 w-4 mr-2" />
+            Enroll in Sequence
+          </Button>
+        )}
+
+        {/* Quick Actions */}
+        {displayContact?.phone && (
+          <div className="flex items-center gap-2 mt-4">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="flex-1"
+              onClick={() => window.location.href = `tel:${displayContact.phone}`}
+            >
+              <Phone className="h-4 w-4 mr-1" />
+              Call
             </Button>
-          )}
-          {!contact.tracking.is_enrolled &&
-            contact.tracking.status === 'identified' && (
-              <Button>Enroll in Sequence</Button>
-            )}
-        </div>
-        <div className="flex items-center gap-2">
-          {contact.tracking.is_enrolled &&
-            contact.tracking.status !== 'responded' && (
-              <Button variant="ghost" size="sm">
-                <Pause className="h-4 w-4 mr-1" />
-                Pause
-              </Button>
-            )}
-        </div>
+          </div>
+        )}
       </div>
     </Dialog>
+
+    {/* Enroll in Sequence Modal - must be outside Dialog to avoid z-index issues */}
+    {contact && (
+      <EnrollSequenceModal
+        open={showEnrollModal}
+        onClose={() => setShowEnrollModal(false)}
+        companyId={contact.company_id}
+        contactEmail={displayContact?.email}
+        onSubmit={handleEnroll}
+        isLoading={isEnrolling}
+      />
+    )}
+  </>
   );
 }

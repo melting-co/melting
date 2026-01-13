@@ -10,7 +10,7 @@ V2 Design:
 """
 
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional, Tuple
 
 from melting_v2.connectors.gcs_client import gcs_client
@@ -23,12 +23,9 @@ from melting_v2.infra.logging import app_logger
 
 
 # Convenience function for mocking in tests
-def parse_resume_text(file_content: bytes, content_type: str) -> str:
+async def parse_resume_text(file_content: bytes, content_type: str) -> str:
     """Wrapper for resume parser to enable mocking in tests."""
-    import asyncio
-    return asyncio.get_event_loop().run_until_complete(
-        resume_parser.extract_text_from_bytes(file_content, content_type)
-    )
+    return await resume_parser.extract_text_from_bytes(file_content, content_type)
 
 
 # Valid file extensions and their MIME types
@@ -98,7 +95,7 @@ class UserManager:
                 app_logger.warning(f"Failed to delete old resume: {existing_resume['gcs_key']}")
 
         # Extract text from resume
-        extracted_text = parse_resume_text(file_content, content_type)
+        extracted_text = await parse_resume_text(file_content, content_type)
 
         # Generate GCS key
         unique_id = str(uuid.uuid4())[:8]

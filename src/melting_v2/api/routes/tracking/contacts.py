@@ -53,21 +53,21 @@ class SetTemperatureRequest(BaseModel):
 
 
 class EnrollContactRequest(BaseModel):
-    """Enroll contact in sequence request"""
+    """Enroll contact in sequence request.
+
+    Draft is auto-generated from the sequence's step 1 template.
+    """
 
     sequence_id: str
-    subject: str
-    body: str
-    template_id: Optional[str] = None
 
 
 class AdvanceStepRequest(BaseModel):
-    """Advance to next sequence step request"""
+    """Advance to next sequence step request.
+
+    Draft is auto-generated from the sequence step's template.
+    """
 
     next_step: int
-    subject: str
-    body: str
-    template_id: Optional[str] = None
 
 
 class CreateDraftRequest(BaseModel):
@@ -78,12 +78,23 @@ class CreateDraftRequest(BaseModel):
     template_id: Optional[str] = None
 
 
+class ApproveDraftRequest(BaseModel):
+    """Approve draft request with optional edits"""
+
+    subject: Optional[str] = None
+    body: Optional[str] = None
+    attach_resume: bool = False
+
+
 class SendOneOffRequest(BaseModel):
     """Send one-off email request"""
 
     subject: str
     body: str
     template_id: Optional[str] = None
+    attach_resume: bool = False
+    links: Optional[List[Dict[str, str]]] = None  # [{"url": "...", "label": "..."}]
+    gmail_thread_id: Optional[str] = None  # To continue existing conversation
 
 
 class MarkRespondedRequest(BaseModel):
@@ -301,14 +312,11 @@ async def enroll_contact(
     request: EnrollContactRequest,
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Enroll contact in a sequence (creates draft)."""
+    """Enroll contact in a sequence (auto-creates draft from template)."""
     tracking = await contact_relationship_manager.enroll_contact(
         user_id=current_user.user_id,
         contact_id=contact_id,
         sequence_id=request.sequence_id,
-        subject=request.subject,
-        body=request.body,
-        template_id=request.template_id,
     )
 
     return {
@@ -337,16 +345,58 @@ async def unenroll_contact(
     }
 
 
+@router.post("/{contact_id}/pause")
+@handle_exceptions
+async def pause_enrollment(
+    contact_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Pause contact's sequence enrollment."""
+    tracking = await contact_relationship_manager.pause_enrollment(
+        user_id=current_user.user_id,
+        contact_id=contact_id,
+    )
+
+    return {
+        "status": "success",
+        "message": "Sequence paused",
+        "data": tracking,
+    }
+
+
+@router.post("/{contact_id}/resume")
+@handle_exceptions
+async def resume_enrollment(
+    contact_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Resume contact's paused sequence enrollment."""
+    tracking = await contact_relationship_manager.resume_enrollment(
+        user_id=current_user.user_id,
+        contact_id=contact_id,
+    )
+
+    return {
+        "status": "success",
+        "message": "Sequence resumed",
+        "data": tracking,
+    }
+
+
 @router.post("/{contact_id}/approve")
 @handle_exceptions
 async def approve_draft(
     contact_id: str,
+    request: ApproveDraftRequest,
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Approve pending draft and send email."""
+    """Approve pending draft and send email with optional edits."""
     tracking = await contact_relationship_manager.approve_draft(
         user_id=current_user.user_id,
         contact_id=contact_id,
+        edited_subject=request.subject,
+        edited_body=request.body,
+        attach_resume=request.attach_resume,
     )
 
     return {
@@ -363,14 +413,11 @@ async def advance_step(
     request: AdvanceStepRequest,
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Advance contact to next sequence step."""
+    """Advance contact to next sequence step (auto-creates draft from template)."""
     tracking = await contact_relationship_manager.advance_step(
         user_id=current_user.user_id,
         contact_id=contact_id,
         next_step=request.next_step,
-        subject=request.subject,
-        body=request.body,
-        template_id=request.template_id,
     )
 
     return {
@@ -383,6 +430,28 @@ async def advance_step(
 # =============================================================================
 # ONE-OFF MESSAGING
 # =============================================================================
+
+
+@router.get("/{contact_id}/threads")
+@handle_exceptions
+async def get_contact_threads(
+    contact_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get Gmail threads for thread picker UI.
+
+    Returns list of existing conversation threads with this contact,
+    for "New conversation" or "Continue conversation: [Subject]" picker.
+    """
+    threads = await contact_relationship_manager.get_contact_threads(
+        user_id=current_user.user_id,
+        contact_id=contact_id,
+    )
+
+    return {
+        "status": "success",
+        "data": threads,
+    }
 
 
 @router.post("/{contact_id}/draft")
@@ -415,13 +484,19 @@ async def send_one_off_email(
     request: SendOneOffRequest,
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Send a one-off email (without enrollment)."""
+    """Send a one-off email (without enrollment).
+
+    Pass gmail_thread_id to continue an existing conversation thread.
+    """
     message = await contact_relationship_manager.send_one_off_email(
         user_id=current_user.user_id,
         contact_id=contact_id,
         subject=request.subject,
         body=request.body,
         template_id=request.template_id,
+        attach_resume=request.attach_resume,
+        links=request.links,
+        gmail_thread_id=request.gmail_thread_id,
     )
 
     return {

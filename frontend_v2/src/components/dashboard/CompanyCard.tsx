@@ -1,10 +1,12 @@
+import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { MoreHorizontal, Briefcase, Rocket, Newspaper } from 'lucide-react';
+import { MoreHorizontal, Briefcase, Rocket, Newspaper, Building2, UserMinus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { TrackedCompany, Signal } from '@/types';
 
 interface CompanyCardProps {
   company: TrackedCompany;
+  onUntrack?: (companyId: string) => void;
 }
 
 /** Activity score badge with fire indicator */
@@ -63,13 +65,43 @@ function formatStats(stats: TrackedCompany['stats']): string {
   return parts.join(' · ');
 }
 
-export function CompanyCard({ company }: CompanyCardProps) {
+export function CompanyCard({ company, onUntrack }: CompanyCardProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close menu on click outside
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+
+    if (menuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [menuOpen]);
+
   return (
     <Link
       to={`/companies/${company.id}`}
       className="block rounded-lg border border-border bg-surface p-4 hover:bg-elevated hover:border-border/80 transition-all duration-200 group"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start gap-3">
+        {/* Logo */}
+        <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-elevated flex items-center justify-center">
+          {company.logo_url ? (
+            <img
+              src={company.logo_url}
+              alt={company.name}
+              className="w-8 h-8 rounded object-contain"
+            />
+          ) : (
+            <Building2 className="w-5 h-5 text-secondary" />
+          )}
+        </div>
+
         <div className="flex-1 min-w-0">
           {/* Header row */}
           <div className="flex items-center gap-2">
@@ -103,20 +135,40 @@ export function CompanyCard({ company }: CompanyCardProps) {
         {/* Right side: Activity score and menu */}
         <div className="flex flex-col items-end gap-2">
           <ActivityScore score={company.activityScore} />
-          <button
-            className={cn(
-              'p-1.5 rounded-md text-secondary hover:text-primary hover:bg-background transition-all',
-              'opacity-0 group-hover:opacity-100'
+          <div className="relative" ref={menuRef}>
+            <button
+              className={cn(
+                'p-1.5 rounded-md text-secondary hover:text-primary hover:bg-background transition-all',
+                'opacity-0 group-hover:opacity-100',
+                menuOpen && 'opacity-100'
+              )}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setMenuOpen(!menuOpen);
+              }}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+
+            {/* Dropdown menu */}
+            {menuOpen && (
+              <div className="absolute right-0 top-full mt-1 w-36 rounded-md border border-border bg-surface shadow-lg z-50">
+                <button
+                  className="flex w-full items-center gap-2 px-3 py-2 text-sm text-error hover:bg-elevated transition-colors rounded-md"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setMenuOpen(false);
+                    onUntrack?.(company.id);
+                  }}
+                >
+                  <UserMinus className="h-4 w-4" />
+                  Untrack
+                </button>
+              </div>
             )}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              // TODO: Show company menu
-              console.log('Show company menu');
-            }}
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
+          </div>
         </div>
       </div>
     </Link>
@@ -126,7 +178,9 @@ export function CompanyCard({ company }: CompanyCardProps) {
 export function CompanyCardSkeleton() {
   return (
     <div className="rounded-lg border border-border bg-surface p-4">
-      <div className="flex items-start justify-between">
+      <div className="flex items-start gap-3">
+        {/* Logo placeholder */}
+        <div className="flex-shrink-0 w-10 h-10 bg-elevated rounded-lg animate-pulse" />
         <div className="flex-1">
           <div className="h-5 w-32 bg-elevated rounded animate-pulse" />
           <div className="h-4 w-48 bg-elevated rounded animate-pulse mt-2" />

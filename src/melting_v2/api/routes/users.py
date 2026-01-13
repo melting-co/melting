@@ -41,7 +41,6 @@ class UpdateProfileRequest(BaseModel):
     target_industries: Optional[List[str]] = None
     target_company_sizes: Optional[List[str]] = None
     salary_min: Optional[int] = None
-    salary_max: Optional[int] = None
     remote_preference: Optional[str] = None
     location_preferences: Optional[List[str]] = None
 
@@ -100,7 +99,6 @@ async def update_current_user_profile(
         "target_industries",
         "target_company_sizes",
         "salary_min",
-        "salary_max",
         "remote_preference",
         "location_preferences",
     ]

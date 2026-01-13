@@ -17,7 +17,6 @@ from melting_v2.core.exceptions import SystemOperationException
 from melting_v2.core.llm_sanitizer import sanitize_scraped_content
 from melting_v2.infra.logging import app_logger
 
-
 # =============================================================================
 # Extraction Schema
 # =============================================================================

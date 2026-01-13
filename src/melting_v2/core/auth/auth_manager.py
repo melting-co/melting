@@ -520,7 +520,10 @@ The Melting Team
         """
         import os
 
-        from melting_v2.core.auth.auth_utils import generate_reset_token, hash_reset_token
+        from melting_v2.core.auth.auth_utils import (
+            generate_reset_token,
+            hash_reset_token,
+        )
         from melting_v2.core.dao import users_dao
 
         app_logger.info(f"Password reset requested for email: {email}")

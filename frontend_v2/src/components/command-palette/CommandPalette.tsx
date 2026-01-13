@@ -1,21 +1,20 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
-  Clock,
-  Plus,
   Briefcase,
   Settings,
   Building2,
   ChevronRight,
   ExternalLink,
   X,
+  Loader2,
+  Globe,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
-import { mockTrackedCompanies } from '@/mocks';
-import { mockTrackedJobs } from '@/mocks/jobs';
+import { useSearchCompanies, useCreateCompany, useTrackCompany, useTrackedCompanies } from '@/hooks';
 
 type ResultItem = {
   id: string;
@@ -23,7 +22,9 @@ type ResultItem = {
   title: string;
   subtitle?: string;
   icon: React.ReactNode;
+  logoUrl?: string | null;
   tracked?: boolean;
+  isLocal?: boolean; // true if from local DB (vs Apollo)
   shortcut?: string;
   action: () => void;
 };
@@ -39,38 +40,79 @@ export function CommandPalette() {
   const { isOpen, close } = useCommandPalette();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [apolloSearchedQuery, setApolloSearchedQuery] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
+  // API hooks
+  const { results: searchResults, isSearching, search, clearResults } = useSearchCompanies();
+  const { createCompany, isCreating } = useCreateCompany();
+  const { trackCompany } = useTrackCompany();
+  const { companies: trackedCompanies, refetch: refetchTracked } = useTrackedCompanies();
+
+  // Set of tracked company IDs for quick lookup
+  const trackedCompanyIds = useMemo(
+    () => new Set(trackedCompanies.map((c) => c.id)),
+    [trackedCompanies]
+  );
+
   const isCommandMode = query.startsWith('>');
   const searchQuery = isCommandMode ? query.slice(1).trim() : query.trim();
+
+  // Check if we've already searched Apollo for current query
+  const hasSearchedApollo = apolloSearchedQuery === searchQuery;
 
   // Reset state when opening
   useEffect(() => {
     if (isOpen) {
       setQuery('');
       setSelectedIndex(0);
+      setApolloSearchedQuery(null);
+      clearResults();
+      refetchTracked(); // Refresh tracked companies to get latest status
       setTimeout(() => inputRef.current?.focus(), 10);
     }
-  }, [isOpen]);
+  }, [isOpen, clearResults, refetchTracked]);
+
+  // Trigger search when query changes (local DB only for typeahead)
+  useEffect(() => {
+    if (!isCommandMode && searchQuery) {
+      // Only do local search if query changed (not after Apollo search)
+      if (apolloSearchedQuery !== searchQuery) {
+        search(searchQuery, false);
+      }
+    } else {
+      clearResults();
+      setApolloSearchedQuery(null);
+    }
+  }, [searchQuery, isCommandMode, search, clearResults, apolloSearchedQuery]);
+
+  // Search Apollo (explicit action)
+  const searchWithApollo = useCallback(() => {
+    if (searchQuery) {
+      setApolloSearchedQuery(searchQuery);
+      search(searchQuery, true);
+    }
+  }, [searchQuery, search]);
+
+  // Handle adding company by domain
+  const handleAddByDomain = async (domain: string) => {
+    const company = await createCompany(domain);
+    if (company) {
+      // Track the company and navigate to it
+      await trackCompany({ companyId: company.id });
+      close();
+      navigate(`/companies/${company.id}`);
+    }
+  };
 
   // Quick actions
   const quickActions: ResultItem[] = [
     {
-      id: 'action-track',
-      type: 'action',
-      title: 'Track a company',
-      icon: <Plus className="h-4 w-4" />,
-      action: () => {
-        close();
-        // TODO: Open track company modal
-      },
-    },
-    {
       id: 'action-search',
       type: 'action',
       title: 'Search companies',
-      shortcut: '/',
+      subtitle: 'Type to search for companies',
       icon: <Search className="h-4 w-4" />,
       action: () => setQuery(''),
     },
@@ -94,43 +136,6 @@ export function CommandPalette() {
       action: () => {
         close();
         navigate('/settings');
-      },
-    },
-  ];
-
-  // Recent items
-  const recentItems: ResultItem[] = [
-    {
-      id: 'recent-1',
-      type: 'recent',
-      title: 'Stripe',
-      subtitle: 'Fintech · San Francisco',
-      icon: <Clock className="h-4 w-4" />,
-      action: () => {
-        close();
-        navigate('/companies/comp-1');
-      },
-    },
-    {
-      id: 'recent-2',
-      type: 'recent',
-      title: 'Notion',
-      subtitle: 'Productivity · San Francisco',
-      icon: <Clock className="h-4 w-4" />,
-      action: () => {
-        close();
-        navigate('/companies/comp-2');
-      },
-    },
-    {
-      id: 'recent-3',
-      type: 'recent',
-      title: 'Senior Backend Engineer',
-      subtitle: 'Stripe · San Francisco',
-      icon: <Briefcase className="h-4 w-4" />,
-      action: () => {
-        close();
-        navigate('/companies/comp-1?tab=jobs');
       },
     },
   ];
@@ -163,59 +168,30 @@ export function CommandPalette() {
     },
   ];
 
-  // Filter results based on query
-  const results = useMemo(() => {
-    if (!searchQuery) {
-      return [];
-    }
-
-    const lowerQuery = searchQuery.toLowerCase();
-    const items: ResultItem[] = [];
-
-    // Search companies
-    const matchingCompanies = mockTrackedCompanies.filter(
-      (c) =>
-        c.name.toLowerCase().includes(lowerQuery) ||
-        c.domain.toLowerCase().includes(lowerQuery)
-    );
-    matchingCompanies.forEach((company) => {
-      items.push({
-        id: `company-${company.id}`,
-        type: 'company',
-        title: company.name,
-        subtitle: `${company.industry} · ${company.location?.split(',')[0]}`,
-        icon: <Building2 className="h-4 w-4" />,
-        tracked: true,
-        action: () => {
+  // Transform API search results to ResultItems
+  const results = useMemo((): ResultItem[] => {
+    return searchResults.map((company) => ({
+      id: `company-${company.id}`,
+      type: 'company' as const,
+      title: company.name,
+      subtitle: [company.industry, company.location?.split(',')[0]].filter(Boolean).join(' · ') || company.domain || '',
+      icon: <Building2 className="h-4 w-4" />,
+      logoUrl: company.logo_url,
+      tracked: trackedCompanyIds.has(company.id),
+      isLocal: company.source === 'local',
+      action: async () => {
+        if (company.source === 'apollo' && company.domain) {
+          // For Apollo results, create the company first then navigate
+          await handleAddByDomain(company.domain);
+        } else {
+          // For local results, navigate directly and track
+          await trackCompany({ companyId: company.id });
           close();
           navigate(`/companies/${company.id}`);
-        },
-      });
-    });
-
-    // Search jobs
-    const matchingJobs = mockTrackedJobs.filter(
-      (j) =>
-        j.title.toLowerCase().includes(lowerQuery) ||
-        j.company?.name.toLowerCase().includes(lowerQuery)
-    );
-    matchingJobs.forEach((job) => {
-      items.push({
-        id: `job-${job.id}`,
-        type: 'job',
-        title: job.title,
-        subtitle: `${job.company?.name} · ${job.location}`,
-        icon: <Briefcase className="h-4 w-4" />,
-        tracked: !!job.tracking,
-        action: () => {
-          close();
-          navigate(`/companies/${job.company_id}?tab=jobs`);
-        },
-      });
-    });
-
-    return items;
-  }, [searchQuery, close, navigate]);
+        }
+      },
+    }));
+  }, [searchResults, close, navigate, trackCompany, handleAddByDomain, trackedCompanyIds]);
 
   // Filter commands in command mode
   const filteredCommands = useMemo(() => {
@@ -242,11 +218,8 @@ export function CommandPalette() {
       }));
     }
 
-    return [
-      ...recentItems.map((r) => ({ id: r.id, action: r.action })),
-      ...quickActions.map((a) => ({ id: a.id, action: a.action })),
-    ];
-  }, [isCommandMode, searchQuery, results, filteredCommands, recentItems, quickActions]);
+    return quickActions.map((a) => ({ id: a.id, action: a.action }));
+  }, [isCommandMode, searchQuery, results, filteredCommands, quickActions]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -270,16 +243,26 @@ export function CommandPalette() {
         return;
       }
 
-      if (e.key === 'Enter' && allItems[selectedIndex]) {
+      if (e.key === 'Enter') {
         e.preventDefault();
-        allItems[selectedIndex].action();
-        return;
+
+        // If there's a selected item, execute its action
+        if (allItems[selectedIndex]) {
+          allItems[selectedIndex].action();
+          return;
+        }
+
+        // If no results and we have a search query, trigger Apollo search
+        if (!isCommandMode && searchQuery && !hasSearchedApollo) {
+          searchWithApollo();
+          return;
+        }
       }
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, close, allItems, selectedIndex]);
+  }, [isOpen, close, allItems, selectedIndex, isCommandMode, searchQuery, hasSearchedApollo, searchWithApollo]);
 
   // Reset selected index when items change
   useEffect(() => {
@@ -321,26 +304,9 @@ export function CommandPalette() {
 
         {/* Results */}
         <div className="max-h-[360px] overflow-y-auto">
-          {/* Default state: recent + quick actions */}
+          {/* Default state: quick actions */}
           {!isCommandMode && !searchQuery && (
             <div className="py-2">
-              {/* Recent */}
-              {recentItems.length > 0 && (
-                <div className="mb-2">
-                  <div className="px-4 py-2 text-xs font-medium text-muted uppercase tracking-wider">
-                    Recent
-                  </div>
-                  {recentItems.map((item, index) => (
-                    <ResultRow
-                      key={item.id}
-                      item={item}
-                      selected={selectedIndex === index}
-                      onClick={item.action}
-                    />
-                  ))}
-                </div>
-              )}
-
               {/* Quick actions */}
               <div>
                 <div className="px-4 py-2 text-xs font-medium text-muted uppercase tracking-wider">
@@ -350,7 +316,7 @@ export function CommandPalette() {
                   <ResultRow
                     key={item.id}
                     item={item}
-                    selected={selectedIndex === recentItems.length + index}
+                    selected={selectedIndex === index}
                     onClick={item.action}
                   />
                 ))}
@@ -361,60 +327,73 @@ export function CommandPalette() {
           {/* Search results */}
           {!isCommandMode && searchQuery && (
             <div className="py-2">
-              {results.length === 0 ? (
-                <div className="px-4 py-12 text-center">
-                  <p className="text-secondary text-sm">No results for "{searchQuery}"</p>
-                  <p className="text-muted text-xs mt-1">Try a different search term</p>
+              {isSearching ? (
+                <div className="px-4 py-12 flex items-center justify-center">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted" />
+                </div>
+              ) : results.length === 0 ? (
+                <div className="px-4 py-8 text-center">
+                  <p className="text-secondary text-sm mb-3">
+                    {hasSearchedApollo
+                      ? `No companies found for "${searchQuery}"`
+                      : `No local matches for "${searchQuery}"`}
+                  </p>
+                  {/* If haven't searched Apollo yet, show search button */}
+                  {!hasSearchedApollo && (
+                    <button
+                      onClick={searchWithApollo}
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-accent text-white text-sm rounded-lg hover:bg-accent-hover transition-colors mb-3"
+                    >
+                      <Search className="h-4 w-4" />
+                      Search online
+                      <kbd className="ml-2 px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono">↵</kbd>
+                    </button>
+                  )}
+                  {/* Show option to add by domain if query looks like a domain */}
+                  {hasSearchedApollo && searchQuery.includes('.') && (
+                    <button
+                      onClick={() => handleAddByDomain(searchQuery)}
+                      disabled={isCreating}
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-accent text-white text-sm rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50"
+                    >
+                      {isCreating ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Globe className="h-4 w-4" />
+                      )}
+                      Add {searchQuery}
+                    </button>
+                  )}
+                  {hasSearchedApollo && !searchQuery.includes('.') && (
+                    <p className="text-muted text-xs">Try entering a company domain (e.g., stripe.com)</p>
+                  )}
                 </div>
               ) : (
                 <>
-                  {(() => {
-                    const companies = results.filter((r) => r.type === 'company');
-                    const jobs = results.filter((r) => r.type === 'job');
-                    let runningIndex = 0;
+                  <div className="px-4 py-2 text-xs font-medium text-muted uppercase tracking-wider">
+                    Companies
+                  </div>
+                  {results.map((item, index) => (
+                    <ResultRow
+                      key={item.id}
+                      item={item}
+                      selected={selectedIndex === index}
+                      onClick={item.action}
+                    />
+                  ))}
 
-                    return (
-                      <>
-                        {companies.length > 0 && (
-                          <div className="mb-2">
-                            <div className="px-4 py-2 text-xs font-medium text-muted uppercase tracking-wider">
-                              Companies
-                            </div>
-                            {companies.map((item) => {
-                              const idx = runningIndex++;
-                              return (
-                                <ResultRow
-                                  key={item.id}
-                                  item={item}
-                                  selected={selectedIndex === idx}
-                                  onClick={item.action}
-                                />
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {jobs.length > 0 && (
-                          <div>
-                            <div className="px-4 py-2 text-xs font-medium text-muted uppercase tracking-wider">
-                              Jobs
-                            </div>
-                            {jobs.map((item) => {
-                              const idx = runningIndex++;
-                              return (
-                                <ResultRow
-                                  key={item.id}
-                                  item={item}
-                                  selected={selectedIndex === idx}
-                                  onClick={item.action}
-                                />
-                              );
-                            })}
-                          </div>
-                        )}
-                      </>
-                    );
-                  })()}
+                  {/* Option to search Apollo if only local results and haven't searched yet */}
+                  {!hasSearchedApollo && results.every(r => r.isLocal) && (
+                    <div className="px-4 py-3 border-t border-border mt-2">
+                      <button
+                        onClick={searchWithApollo}
+                        className="text-sm text-accent hover:underline flex items-center gap-2"
+                      >
+                        Search more companies online...
+                        <kbd className="px-1.5 py-0.5 rounded bg-elevated text-muted text-[10px] font-mono">↵</kbd>
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -514,12 +493,26 @@ function ResultRow({
       )}
       onClick={onClick}
     >
-      <span className={cn(
-        'text-muted',
-        (item.type === 'company' || item.type === 'job') && item.tracked && 'text-accent'
+      {/* Logo or icon */}
+      <div className={cn(
+        'flex-shrink-0 w-8 h-8 rounded-md flex items-center justify-center',
+        item.logoUrl ? 'bg-white' : 'bg-elevated'
       )}>
-        {item.icon}
-      </span>
+        {item.logoUrl ? (
+          <img
+            src={item.logoUrl}
+            alt={item.title}
+            className="w-6 h-6 rounded object-contain"
+          />
+        ) : (
+          <span className={cn(
+            'text-muted',
+            (item.type === 'company' || item.type === 'job') && item.tracked && 'text-accent'
+          )}>
+            {item.icon}
+          </span>
+        )}
+      </div>
       <div className="flex-1 min-w-0">
         <div className="text-sm text-primary truncate">{item.title}</div>
         {item.subtitle && (

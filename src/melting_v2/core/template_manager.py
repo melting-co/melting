@@ -39,6 +39,7 @@ class TemplateManager:
         subject: Optional[str] = None,
         channel: str = "email",
         category: Optional[str] = None,
+        attach_resume: bool = False,
     ) -> Dict[str, Any]:
         """
         Create a new template.
@@ -50,6 +51,7 @@ class TemplateManager:
             subject: Optional subject line
             channel: email/linkedin/sms
             category: initial/follow_up/final/custom
+            attach_resume: Whether to attach user's resume when sending
 
         Returns:
             Template dict with auto-extracted variables
@@ -77,6 +79,7 @@ class TemplateManager:
             subject=subject,
             channel=channel,
             category=category,
+            attach_resume=attach_resume,
         )
 
         app_logger.info(f"Template created: {template.id} for user {user_id}")
@@ -161,6 +164,7 @@ class TemplateManager:
         subject: Optional[str] = None,
         channel: Optional[str] = None,
         category: Optional[str] = None,
+        attach_resume: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """
         Update template fields.
@@ -175,6 +179,7 @@ class TemplateManager:
             subject: New subject
             channel: New channel
             category: New category
+            attach_resume: Whether to attach user's resume when sending
 
         Returns:
             Updated template dict
@@ -190,6 +195,7 @@ class TemplateManager:
             subject=subject,
             channel=channel,
             category=category,
+            attach_resume=attach_resume,
         )
 
         if not template:
@@ -404,6 +410,7 @@ class TemplateManager:
             "subject": template.subject,
             "body": template.body,
             "variables": template.variables or [],
+            "attach_resume": template.attach_resume,
             "times_used": template.times_used,
             "last_used_at": template.last_used_at,
             "created_at": template.created_at,

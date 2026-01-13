@@ -1,141 +1,123 @@
-import { useState, useMemo } from 'react';
-import { Search, Star, ChevronRight } from 'lucide-react';
+import { useState } from 'react';
+import { Search, ChevronRight, Loader2, Plus, Copy, Trash2, Pencil } from 'lucide-react';
 import { Dialog, DialogHeader, DialogTitle, DialogContent, Input, Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { useTemplates, useTemplateMutations, useTemplatePlaceholders } from '@/hooks';
+import type { Template, TemplateCategory, CreateTemplateRequest, UpdateTemplateRequest } from '@/types';
 
-export interface Template {
-  id: string;
-  name: string;
-  description: string;
-  category: 'outreach' | 'followup' | 'thank_you' | 'general';
-  subjectTemplate: string;
-  bodyTemplate: string;
-  isSystem: boolean;
-  isFavorite: boolean;
-}
+// Map backend category to display label
+const CATEGORY_LABELS: Record<TemplateCategory, string> = {
+  initial: 'Initial',
+  follow_up: 'Follow-up',
+  final: 'Final',
+  custom: 'Custom',
+};
 
 interface TemplateSelectorProps {
   open: boolean;
   onClose: () => void;
   onSelect: (template: Template) => void;
-  templates?: Template[];
+  /** Optional: pre-filter by channel */
+  channel?: 'email' | 'linkedin' | 'sms';
 }
-
-// Mock templates for demo
-const mockTemplates: Template[] = [
-  {
-    id: 'cold_outreach',
-    name: 'Cold Outreach',
-    description: 'Professional intro for first contact with someone at a target company',
-    category: 'outreach',
-    subjectTemplate: 'Interested in {{job.title}} at {{company.name}}',
-    bodyTemplate: `Hi {{contact.first_name}},
-
-I came across {{company.name}} while researching companies in the {{company.industry}} space, and I was impressed by your work on [specific project/initiative].
-
-With my background in [your expertise], I'd love to learn more about opportunities on your team.
-
-Would you have 15 minutes for a quick chat?
-
-Best,
-{{user.name}}`,
-    isSystem: true,
-    isFavorite: true,
-  },
-  {
-    id: 'followup_1',
-    name: 'First Follow-up',
-    description: 'Gentle nudge after no response to initial outreach',
-    category: 'followup',
-    subjectTemplate: 'Re: {{original_subject}}',
-    bodyTemplate: `Hi {{contact.first_name}},
-
-I wanted to follow up on my previous note. I understand you're busy, but I'd still love the opportunity to connect briefly about {{company.name}}.
-
-Would next week work for a quick 10-minute call?
-
-Best,
-{{user.name}}`,
-    isSystem: true,
-    isFavorite: false,
-  },
-  {
-    id: 'followup_final',
-    name: 'Final Follow-up',
-    description: 'Last attempt before closing the loop',
-    category: 'followup',
-    subjectTemplate: 'Re: {{original_subject}}',
-    bodyTemplate: `Hi {{contact.first_name}},
-
-I know how hectic things can get, so I wanted to send one final note. If the timing isn't right, no worries at all.
-
-If things change in the future, I'd love to reconnect. Feel free to reach out anytime.
-
-Best,
-{{user.name}}`,
-    isSystem: true,
-    isFavorite: false,
-  },
-  {
-    id: 'thank_you',
-    name: 'Thank You - Interview',
-    description: 'Post-interview gratitude and reinforcement',
-    category: 'thank_you',
-    subjectTemplate: 'Thank you for your time',
-    bodyTemplate: `Hi {{contact.first_name}},
-
-Thank you so much for taking the time to meet with me today. I really enjoyed learning more about {{company.name}} and the exciting work your team is doing.
-
-Our conversation about [specific topic discussed] particularly resonated with me, and I'm even more excited about the opportunity to contribute to your team.
-
-Please don't hesitate to reach out if you need any additional information from me.
-
-Best,
-{{user.name}}`,
-    isSystem: true,
-    isFavorite: false,
-  },
-];
-
-const CATEGORY_LABELS: Record<string, string> = {
-  outreach: 'Outreach',
-  followup: 'Follow-up',
-  thank_you: 'Thank You',
-  general: 'General',
-};
 
 export function TemplateSelector({
   open,
   onClose,
   onSelect,
-  templates = mockTemplates,
+  channel,
 }: TemplateSelectorProps) {
   const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<TemplateCategory | null>(null);
   const [previewTemplate, setPreviewTemplate] = useState<Template | null>(null);
+  const [showEditor, setShowEditor] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
 
-  const filteredTemplates = useMemo(() => {
-    return templates.filter((t) => {
-      const matchesSearch =
-        !search ||
-        t.name.toLowerCase().includes(search.toLowerCase()) ||
-        t.description.toLowerCase().includes(search.toLowerCase());
-      const matchesCategory =
-        !selectedCategory || t.category === selectedCategory;
-      const matchesFavorites = !showFavoritesOnly || t.isFavorite;
-      return matchesSearch && matchesCategory && matchesFavorites;
-    });
-  }, [templates, search, selectedCategory, showFavoritesOnly]);
+  // Fetch templates from API
+  const { templates, isLoading, error, refetch } = useTemplates({
+    channel,
+    category: selectedCategory ?? undefined,
+    search: search || undefined,
+  });
 
-  const systemTemplates = filteredTemplates.filter((t) => t.isSystem);
-  const userTemplates = filteredTemplates.filter((t) => !t.isSystem);
+  // Template mutations
+  const {
+    createTemplate,
+    updateTemplate,
+    deleteTemplate,
+    duplicateTemplate,
+    isLoading: isMutating,
+  } = useTemplateMutations();
+
+  // Placeholders for editor
+  const { placeholders } = useTemplatePlaceholders();
 
   const handleSelect = (template: Template) => {
     onSelect(template);
     onClose();
   };
 
+  const handleCreateNew = () => {
+    setEditingTemplate(null);
+    setShowEditor(true);
+  };
+
+  const handleEdit = (template: Template) => {
+    setEditingTemplate(template);
+    setShowEditor(true);
+  };
+
+  const handleDelete = async (template: Template) => {
+    if (!confirm(`Delete template "${template.name}"?`)) return;
+    const success = await deleteTemplate(template.id);
+    if (success) {
+      refetch();
+    }
+  };
+
+  const handleDuplicate = async (template: Template) => {
+    const duplicated = await duplicateTemplate(template.id);
+    if (duplicated) {
+      refetch();
+    }
+  };
+
+  const handleSaveTemplate = async (data: CreateTemplateRequest | UpdateTemplateRequest) => {
+    if (editingTemplate) {
+      const updated = await updateTemplate(editingTemplate.id, data);
+      if (updated) {
+        setShowEditor(false);
+        setEditingTemplate(null);
+        refetch();
+      }
+    } else {
+      const created = await createTemplate(data as CreateTemplateRequest);
+      if (created) {
+        setShowEditor(false);
+        refetch();
+      }
+    }
+  };
+
+  // Template Editor Modal
+  if (showEditor) {
+    return (
+      <TemplateEditorModal
+        open={open}
+        onClose={() => {
+          setShowEditor(false);
+          setEditingTemplate(null);
+        }}
+        onSave={handleSaveTemplate}
+        template={editingTemplate}
+        placeholders={placeholders}
+        isSaving={isMutating}
+        defaultChannel={channel}
+      />
+    );
+  }
+
+  // Template Preview
   if (previewTemplate) {
     return (
       <Dialog open={open} onClose={onClose} position="right">
@@ -149,23 +131,27 @@ export function TemplateSelector({
             </button>
             <DialogTitle>{previewTemplate.name}</DialogTitle>
           </div>
-          <p className="text-sm text-secondary mt-1">
-            {previewTemplate.description}
-          </p>
+          {previewTemplate.category && (
+            <span className="inline-block mt-1 px-2 py-0.5 text-xs bg-surface rounded text-secondary">
+              {CATEGORY_LABELS[previewTemplate.category]}
+            </span>
+          )}
         </DialogHeader>
 
         <DialogContent>
           <div className="space-y-4">
-            <div>
-              <label className="text-xs font-medium text-muted uppercase tracking-wide">
-                Subject
-              </label>
-              <div className="mt-1 p-3 rounded-lg bg-surface border border-border">
-                <p className="text-sm text-primary font-mono">
-                  {previewTemplate.subjectTemplate}
-                </p>
+            {previewTemplate.subject && (
+              <div>
+                <label className="text-xs font-medium text-muted uppercase tracking-wide">
+                  Subject
+                </label>
+                <div className="mt-1 p-3 rounded-lg bg-surface border border-border">
+                  <p className="text-sm text-primary font-mono">
+                    {previewTemplate.subject}
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
 
             <div>
               <label className="text-xs font-medium text-muted uppercase tracking-wide">
@@ -173,7 +159,7 @@ export function TemplateSelector({
               </label>
               <div className="mt-1 p-3 rounded-lg bg-surface border border-border">
                 <pre className="text-sm text-primary whitespace-pre-wrap font-sans">
-                  {previewTemplate.bodyTemplate}
+                  {previewTemplate.body}
                 </pre>
               </div>
             </div>
@@ -183,19 +169,13 @@ export function TemplateSelector({
                 Available Variables
               </label>
               <div className="mt-1 flex flex-wrap gap-2">
-                {[
-                  '{{contact.first_name}}',
-                  '{{contact.last_name}}',
-                  '{{company.name}}',
-                  '{{company.industry}}',
-                  '{{job.title}}',
-                  '{{user.name}}',
-                ].map((variable) => (
+                {placeholders.map((p) => (
                   <code
-                    key={variable}
+                    key={p.key}
                     className="px-2 py-1 text-xs bg-elevated rounded text-secondary"
+                    title={p.description}
                   >
-                    {variable}
+                    {`{{${p.key}}}`}
                   </code>
                 ))}
               </div>
@@ -234,26 +214,9 @@ export function TemplateSelector({
             />
           </div>
 
-          {/* Filters */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowFavoritesOnly(!showFavoritesOnly)}
-              className={cn(
-                'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm transition-colors',
-                showFavoritesOnly
-                  ? 'bg-accent text-white'
-                  : 'bg-surface border border-border text-secondary hover:bg-elevated'
-              )}
-            >
-              <Star
-                className={cn(
-                  'h-3.5 w-3.5',
-                  showFavoritesOnly && 'fill-current'
-                )}
-              />
-              Favorites
-            </button>
-            {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
+          {/* Category Filters */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {(Object.entries(CATEGORY_LABELS) as [TemplateCategory, string][]).map(([key, label]) => (
               <button
                 key={key}
                 onClick={() =>
@@ -271,50 +234,48 @@ export function TemplateSelector({
             ))}
           </div>
 
-          {/* System Templates */}
-          {systemTemplates.length > 0 && (
-            <div>
-              <h3 className="text-xs font-medium text-muted uppercase tracking-wide mb-2">
-                System Templates
-              </h3>
-              <div className="space-y-2">
-                {systemTemplates.map((template) => (
-                  <TemplateCard
-                    key={template.id}
-                    template={template}
-                    onSelect={() => handleSelect(template)}
-                    onPreview={() => setPreviewTemplate(template)}
-                  />
-                ))}
-              </div>
+          {/* Loading State */}
+          {isLoading && (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted" />
             </div>
           )}
 
-          {/* User Templates */}
-          {userTemplates.length > 0 && (
-            <div>
-              <h3 className="text-xs font-medium text-muted uppercase tracking-wide mb-2">
-                Your Templates
-              </h3>
-              <div className="space-y-2">
-                {userTemplates.map((template) => (
-                  <TemplateCard
-                    key={template.id}
-                    template={template}
-                    onSelect={() => handleSelect(template)}
-                    onPreview={() => setPreviewTemplate(template)}
-                    showActions
-                  />
-                ))}
-              </div>
+          {/* Error State */}
+          {error && (
+            <div className="text-center py-8">
+              <p className="text-error">{error}</p>
+              <Button variant="ghost" onClick={() => refetch()} className="mt-2">
+                Try Again
+              </Button>
             </div>
           )}
 
-          {filteredTemplates.length === 0 && (
+          {/* Templates List */}
+          {!isLoading && !error && templates.length > 0 && (
+            <div className="space-y-2">
+              {templates.map((template) => (
+                <TemplateCard
+                  key={template.id}
+                  template={template}
+                  onSelect={() => handleSelect(template)}
+                  onPreview={() => setPreviewTemplate(template)}
+                  onEdit={() => handleEdit(template)}
+                  onDelete={() => handleDelete(template)}
+                  onDuplicate={() => handleDuplicate(template)}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Empty State */}
+          {!isLoading && !error && templates.length === 0 && (
             <div className="text-center py-8">
               <p className="text-secondary">No templates found</p>
               <p className="text-sm text-muted mt-1">
-                Try adjusting your search or filters
+                {search || selectedCategory
+                  ? 'Try adjusting your search or filters'
+                  : 'Create your first template to get started'}
               </p>
             </div>
           )}
@@ -322,8 +283,14 @@ export function TemplateSelector({
       </DialogContent>
 
       <div className="p-6 border-t border-border">
-        <Button variant="secondary" className="w-full">
-          + Create New Template
+        <Button
+          variant="secondary"
+          className="w-full"
+          onClick={handleCreateNew}
+          disabled={isMutating}
+        >
+          <Plus className="h-4 w-4 mr-2" />
+          Create New Template
         </Button>
       </div>
     </Dialog>
@@ -334,14 +301,18 @@ interface TemplateCardProps {
   template: Template;
   onSelect: () => void;
   onPreview: () => void;
-  showActions?: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  onDuplicate: () => void;
 }
 
 function TemplateCard({
   template,
   onSelect,
   onPreview,
-  showActions,
+  onEdit,
+  onDelete,
+  onDuplicate,
 }: TemplateCardProps) {
   return (
     <div
@@ -349,45 +320,259 @@ function TemplateCard({
       className="p-3 rounded-lg border border-border bg-surface hover:bg-elevated transition-colors cursor-pointer group"
     >
       <div className="flex items-start justify-between">
-        <div className="flex items-center gap-2">
-          {template.isFavorite && (
-            <Star className="h-4 w-4 text-accent fill-current" />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <h4 className="text-sm font-medium text-primary truncate">{template.name}</h4>
+            {template.category && (
+              <span className="px-1.5 py-0.5 text-xs bg-elevated rounded text-muted shrink-0">
+                {CATEGORY_LABELS[template.category]}
+              </span>
+            )}
+          </div>
+          {template.subject && (
+            <p className="text-xs text-secondary mt-1 truncate">{template.subject}</p>
           )}
-          <h4 className="text-sm font-medium text-primary">{template.name}</h4>
         </div>
         <button
           onClick={(e) => {
             e.stopPropagation();
             onPreview();
           }}
-          className="text-xs text-accent hover:text-accent-hover opacity-0 group-hover:opacity-100 transition-opacity"
+          className="text-xs text-accent hover:text-accent-hover opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-2"
         >
           Preview
         </button>
       </div>
-      <p className="text-xs text-secondary mt-1">{template.description}</p>
-      {showActions && (
-        <div className="flex items-center gap-2 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              // TODO: Edit template
-            }}
-            className="text-xs text-muted hover:text-secondary"
-          >
-            Edit
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              // TODO: Delete template
-            }}
-            className="text-xs text-error hover:text-error/80"
-          >
-            Delete
-          </button>
-        </div>
-      )}
+
+      {/* Action buttons */}
+      <div className="flex items-center gap-3 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit();
+          }}
+          className="flex items-center gap-1 text-xs text-muted hover:text-secondary"
+        >
+          <Pencil className="h-3 w-3" />
+          Edit
+        </button>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onDuplicate();
+          }}
+          className="flex items-center gap-1 text-xs text-muted hover:text-secondary"
+        >
+          <Copy className="h-3 w-3" />
+          Duplicate
+        </button>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
+          className="flex items-center gap-1 text-xs text-error hover:text-error/80"
+        >
+          <Trash2 className="h-3 w-3" />
+          Delete
+        </button>
+      </div>
     </div>
+  );
+}
+
+// =============================================================================
+// Template Editor Modal
+// =============================================================================
+
+interface TemplateEditorModalProps {
+  open: boolean;
+  onClose: () => void;
+  onSave: (data: CreateTemplateRequest | UpdateTemplateRequest) => Promise<void>;
+  template: Template | null;
+  placeholders: { key: string; description: string; sample_value: string; category: string }[];
+  isSaving: boolean;
+  defaultChannel?: 'email' | 'linkedin' | 'sms';
+}
+
+function TemplateEditorModal({
+  open,
+  onClose,
+  onSave,
+  template,
+  placeholders,
+  isSaving,
+  defaultChannel = 'email',
+}: TemplateEditorModalProps) {
+  const [name, setName] = useState(template?.name ?? '');
+  const [subject, setSubject] = useState(template?.subject ?? '');
+  const [body, setBody] = useState(template?.body ?? '');
+  const [channel, setChannel] = useState<'email' | 'linkedin' | 'sms'>(
+    template?.channel ?? defaultChannel
+  );
+  const [category, setCategory] = useState<TemplateCategory | ''>(
+    template?.category ?? ''
+  );
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !body.trim()) return;
+
+    await onSave({
+      name: name.trim(),
+      body: body.trim(),
+      subject: subject.trim() || undefined,
+      channel,
+      category: category || undefined,
+    });
+  };
+
+  const insertPlaceholder = (placeholder: string) => {
+    setBody((prev) => prev + `{{${placeholder}}}`);
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} position="right">
+      <DialogHeader onClose={onClose}>
+        <DialogTitle>{template ? 'Edit Template' : 'Create Template'}</DialogTitle>
+      </DialogHeader>
+
+      <DialogContent>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Name */}
+          <div>
+            <label className="text-xs font-medium text-muted uppercase tracking-wide">
+              Name *
+            </label>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g., Cold Outreach"
+              className="mt-1"
+              required
+            />
+          </div>
+
+          {/* Channel */}
+          <div>
+            <label className="text-xs font-medium text-muted uppercase tracking-wide">
+              Channel
+            </label>
+            <div className="flex gap-2 mt-1">
+              {(['email', 'linkedin', 'sms'] as const).map((ch) => (
+                <button
+                  key={ch}
+                  type="button"
+                  onClick={() => setChannel(ch)}
+                  className={cn(
+                    'px-3 py-1.5 rounded text-sm transition-colors capitalize',
+                    channel === ch
+                      ? 'bg-accent text-white'
+                      : 'bg-surface border border-border text-secondary hover:bg-elevated'
+                  )}
+                >
+                  {ch}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Category */}
+          <div>
+            <label className="text-xs font-medium text-muted uppercase tracking-wide">
+              Category
+            </label>
+            <div className="flex gap-2 mt-1 flex-wrap">
+              {(Object.entries(CATEGORY_LABELS) as [TemplateCategory, string][]).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setCategory(category === key ? '' : key)}
+                  className={cn(
+                    'px-3 py-1.5 rounded text-sm transition-colors',
+                    category === key
+                      ? 'bg-accent text-white'
+                      : 'bg-surface border border-border text-secondary hover:bg-elevated'
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Subject (for email) */}
+          {channel === 'email' && (
+            <div>
+              <label className="text-xs font-medium text-muted uppercase tracking-wide">
+                Subject
+              </label>
+              <Input
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="e.g., Interested in {{job.title}} at {{company.name}}"
+                className="mt-1 font-mono text-sm"
+              />
+            </div>
+          )}
+
+          {/* Body */}
+          <div>
+            <label className="text-xs font-medium text-muted uppercase tracking-wide">
+              Body *
+            </label>
+            <textarea
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="Write your message here..."
+              className="mt-1 w-full p-3 rounded-lg bg-surface border border-border text-primary text-sm font-mono resize-none focus:outline-none focus:ring-2 focus:ring-accent"
+              rows={8}
+              required
+            />
+          </div>
+
+          {/* Placeholders */}
+          <div>
+            <label className="text-xs font-medium text-muted uppercase tracking-wide">
+              Insert Placeholder
+            </label>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {placeholders.slice(0, 10).map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => insertPlaceholder(p.key)}
+                  className="px-2 py-1 text-xs bg-elevated rounded text-secondary hover:bg-surface transition-colors"
+                  title={p.description}
+                >
+                  {`{{${p.key}}}`}
+                </button>
+              ))}
+            </div>
+          </div>
+        </form>
+      </DialogContent>
+
+      <div className="flex items-center justify-end gap-2 p-6 border-t border-border">
+        <Button variant="ghost" onClick={onClose} disabled={isSaving}>
+          Cancel
+        </Button>
+        <Button
+          onClick={handleSubmit}
+          disabled={isSaving || !name.trim() || !body.trim()}
+        >
+          {isSaving ? (
+            <>
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              Saving...
+            </>
+          ) : template ? (
+            'Save Changes'
+          ) : (
+            'Create Template'
+          )}
+        </Button>
+      </div>
+    </Dialog>
   );
 }

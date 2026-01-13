@@ -110,6 +110,40 @@ async def get_tracked_companies(
     }
 
 
+@router.get("/with-stats")
+@handle_exceptions
+async def get_tracked_companies_with_stats(
+    interest_level: Optional[str] = None,
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    List user's tracked companies with activity stats.
+
+    Returns companies with inline stats:
+    - jobs_count: Total tracked jobs at company
+    - jobs_active: Jobs in applied/interviewing/offer states
+    - contacts_count: Total tracked contacts at company
+    - contacts_enrolled: Contacts enrolled in sequences
+    - drafts_pending: Draft messages for contacts at company
+    - activity_score: Computed score 1-5 (higher = more activity)
+
+    Companies are sorted by activity_score DESC, then updated_at DESC.
+    """
+    companies = await company_tracking_manager.get_tracked_companies_with_stats(
+        user_id=current_user.user_id,
+        interest_level=interest_level,
+        limit=limit,
+        offset=offset,
+    )
+
+    return {
+        "status": "success",
+        "data": companies,
+    }
+
+
 @router.get("/counts")
 @handle_exceptions
 async def get_tracking_counts(

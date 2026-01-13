@@ -167,6 +167,36 @@ async def delete_sequence(
 
 
 # =============================================================================
+# STEP TEMPLATE MANAGEMENT
+# =============================================================================
+
+
+@router.delete("/{sequence_id}/steps/{step_number}/template")
+@handle_exceptions
+async def reset_step_template(
+    sequence_id: str,
+    step_number: int,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Reset a step's template to user preference or default.
+
+    This is sequence-scoped - does NOT affect user's global preferences.
+    Re-links the step to the template from user's preferences (or creates from default).
+    """
+    sequence = await sequence_manager.reset_step_template(
+        user_id=current_user.user_id,
+        sequence_id=sequence_id,
+        step_number=step_number,
+    )
+
+    return {
+        "status": "success",
+        "message": f"Step {step_number} template reset",
+        "data": sequence,
+    }
+
+
+# =============================================================================
 # ENROLLMENTS
 # =============================================================================
 

@@ -14,7 +14,7 @@ Usage in FastAPI:
         await stop_scheduler()
 """
 
-from typing import Any, Callable, Dict, List
+from typing import Any, Dict, List
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger

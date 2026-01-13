@@ -19,9 +19,9 @@ from melting_v2.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
+from melting_v2.core.llm.providers.base import LLMProvider
 from melting_v2.infra.client_rate_limiter import InMemoryRateLimiter
 from melting_v2.infra.logging import app_logger
-from melting_v2.core.llm.providers.base import LLMProvider
 
 if TYPE_CHECKING:
     from melting_v2.core.llm.llm_manager import LLMMessage, LLMResponse

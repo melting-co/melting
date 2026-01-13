@@ -89,9 +89,10 @@ class JWTAuthMiddleware:
             return
 
         path = scope["path"]
+        method = scope.get("method", "")
 
         # Skip authentication for excluded paths
-        if not self._is_protected_endpoint(path):
+        if not self._is_protected_endpoint(path, method):
             # Clear any existing user context for public endpoints
             clear_current_user()
             await self.app(scope, receive, send)
@@ -197,8 +198,7 @@ class JWTAuthMiddleware:
         set_current_user(user_session)
 
         # Check if this is a protected endpoint that requires authentication
-        path = scope.get("path", "")  # ASGI scope
-        if self._is_protected_endpoint(path) and not user_session:
+        if self._is_protected_endpoint(path, method) and not user_session:
             response = JSONResponse(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 content={"detail": "Authentication required"},
@@ -208,15 +208,14 @@ class JWTAuthMiddleware:
             return
 
         # Log request for protected endpoints
-        if user_session and self._is_protected_endpoint(path):
-            method = scope.get("method", "")  # ASGI scope
+        if user_session and self._is_protected_endpoint(path, method):
             app_logger.info(
                 f"📍 {method} {path} - User: '{user_session.email}'"
             )
 
         await self.app(scope, receive, send)
 
-    def _is_protected_endpoint(self, path: str) -> bool:
+    def _is_protected_endpoint(self, path: str, method: str = "") -> bool:
         """Check if endpoint requires authentication"""
         # Public endpoints that don't require authentication
         public_endpoints = [
@@ -227,8 +226,7 @@ class JWTAuthMiddleware:
             "/api/auth/admin/login",
             "/api/auth/mfa/verify-login",  # MFA verification during login
             "/api/gmail/callback",  # OAuth callback from Google (no JWT in browser redirect)
-            "/api/applications/submit",  # Public application submission
-            "/api/webhooks/",  # Microservice webhooks (authenticated via HMAC, not JWT)
+            "/api/internal/",  # Internal microservice callbacks (authenticated via Bearer token, not JWT)
             "/api/health",
             "/health",
             "/assets/",
@@ -238,9 +236,20 @@ class JWTAuthMiddleware:
             # "/openapi.json"
         ]
 
+        # Method-specific public endpoints (tuple of path, method)
+        # These are only public for specific HTTP methods
+        method_specific_public = [
+            ("/api/admin/applications", "POST"),  # Public application submission
+        ]
+
         # Special case for root path
         if path == "/":
             return False
+
+        # Check method-specific public endpoints first
+        for public_path, allowed_method in method_specific_public:
+            if path == public_path and method.upper() == allowed_method:
+                return False
 
         # Check if path starts with any public endpoint
         for public_path in public_endpoints:

@@ -12,12 +12,83 @@ V2 Design:
 
 from typing import Any, Dict, List, Optional
 
+from melting_v2.connectors.gcs_client import gcs_client
 from melting_v2.connectors.gmail_client import gmail_client
 from melting_v2.core.dao.companies_dao import companies_dao
 from melting_v2.core.dao.outreach_messages_dao import outreach_messages_dao
 from melting_v2.core.dao.users_dao import users_dao
 from melting_v2.core.exceptions import ResourceNotFoundException, ValidationException
 from melting_v2.infra.logging import app_logger
+
+# =============================================================================
+# ATTACHMENT HELPERS
+# =============================================================================
+
+
+def _format_links_for_body(links: List[Dict[str, str]]) -> str:
+    """
+    Format links as text to append to email body.
+
+    Args:
+        links: List of link dicts with url and label (both required)
+
+    Returns:
+        Formatted string to append to email body
+    """
+    if not links:
+        return ""
+
+    lines = ["\n\n---"]
+    for link in links:
+        label = link["label"]
+        url = link["url"]
+        lines.append(f"{label}: {url}")
+
+    return "\n".join(lines)
+
+
+async def _fetch_resume_for_attachment(user_id: str) -> Optional[Dict[str, Any]]:
+    """
+    Fetch user's resume from GCS for email attachment.
+
+    Args:
+        user_id: User UUID
+
+    Returns:
+        Attachment dict ready for Gmail: {filename, data, content_type}
+        or None if no resume uploaded
+
+    Raises:
+        ValidationException: If resume requested but not uploaded
+    """
+    resume_meta = await users_dao.get_resume(user_id)
+    if not resume_meta or not resume_meta.get("gcs_key"):
+        raise ValidationException(
+            "Cannot attach resume - no resume has been uploaded. "
+            "Please upload your resume in Settings first."
+        )
+
+    gcs_key = resume_meta["gcs_key"]
+    filename = resume_meta["file_name"]
+
+    # Download resume bytes from GCS
+    resume_bytes = await gcs_client.download_blob(gcs_key)
+
+    # Determine content type from filename
+    if filename.lower().endswith(".pdf"):
+        content_type = "application/pdf"
+    elif filename.lower().endswith(".docx"):
+        content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    elif filename.lower().endswith(".doc"):
+        content_type = "application/msword"
+    else:
+        content_type = "application/octet-stream"
+
+    return {
+        "filename": filename,
+        "data": resume_bytes,
+        "content_type": content_type,
+    }
 
 
 # =============================================================================
@@ -35,6 +106,8 @@ async def send_email(
     template_id: Optional[str] = None,
     sequence_id: Optional[str] = None,
     sequence_step: Optional[int] = None,
+    attach_resume: bool = False,
+    links: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
     """
     Send email via Gmail.
@@ -51,6 +124,8 @@ async def send_email(
         template_id: Optional template used
         sequence_id: Optional sequence ID
         sequence_step: Optional sequence step number
+        attach_resume: Whether to attach user's resume
+        links: Optional list of links to append to body [{"url": "...", "label": "..."}]
 
     Returns:
         Message dict with status='sent' and gmail_message_id
@@ -59,20 +134,33 @@ async def send_email(
         ValidationException: Gmail not connected or contact has no email
         ResourceNotFoundException: Draft not found
     """
-    # Get user's Gmail credentials
-    gmail_creds = await users_dao.get_gmail_credentials(user_id)
-    if not gmail_creds:
-        raise ValidationException("Gmail not connected. Please connect Gmail to send emails.")
+    # Get valid Gmail credentials (handles token refresh)
+    from melting_v2.core.user_manager import user_manager
+
+    access_token, from_email = await user_manager.get_valid_gmail_credentials(user_id)
 
     if draft_id:
-        # Send existing draft
+        # Send existing draft (optionally with edited content)
         draft = await outreach_messages_dao.get_by_id_and_user(draft_id, user_id)
         if not draft or draft.status != "draft":
             raise ResourceNotFoundException("Draft not found")
 
         contact_id = draft.contact_id
-        subject = draft.subject or ""
-        body = draft.body
+        # Use provided subject/body if given, otherwise use draft's content
+        subject = subject if subject is not None else (draft.subject or "")
+        body = body if body is not None else draft.body
+        # Use draft's thread_id if not overridden by parameter (for sequence follow-ups)
+        gmail_thread_id = gmail_thread_id or draft.gmail_thread_id
+
+        # Update draft message with edited content if changed
+        if subject != draft.subject or body != draft.body:
+            draft = await outreach_messages_dao.update_content(
+                message_id=draft_id,
+                user_id=user_id,
+                subject=subject,
+                body=body,
+            )
+
         message = draft
     else:
         # Create new message
@@ -97,14 +185,28 @@ async def send_email(
     if not contact or not contact.email:
         raise ValidationException("Contact does not have an email address")
 
+    # Process attachments
+    final_body = body
+    gmail_attachments = None
+
+    # Append links to body if provided
+    if links:
+        final_body = body + _format_links_for_body(links)
+
+    # Fetch resume for attachment if requested
+    if attach_resume:
+        resume_attachment = await _fetch_resume_for_attachment(user_id)
+        gmail_attachments = [resume_attachment]
+
     # Send via Gmail
     gmail_result = await gmail_client.send_email(
-        access_token=gmail_creds["gmail_email"],  # Simplified - real impl uses decrypted token
+        access_token=access_token,
         to_email=contact.email,
         subject=subject,
-        body=body,
-        from_email=gmail_creds["gmail_email"],
+        body=final_body,
+        from_email=from_email,
         thread_id=gmail_thread_id,
+        attachments=gmail_attachments,
     )
 
     # Mark as sent
@@ -131,6 +233,7 @@ async def save_draft(
     subject: str,
     body: str,
     template_id: Optional[str] = None,
+    gmail_thread_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Create a new draft message.
@@ -141,6 +244,7 @@ async def save_draft(
         subject: Email subject
         body: Email body
         template_id: Optional template used
+        gmail_thread_id: Optional thread ID to continue existing conversation
 
     Returns:
         Message dict with status='draft'
@@ -162,6 +266,7 @@ async def save_draft(
         direction="outbound",
         template_id=template_id,
         status="draft",
+        gmail_thread_id=gmail_thread_id,
     )
 
     app_logger.info(f"Draft saved: {message.id}")
@@ -279,6 +384,34 @@ async def get_drafts_for_contact(
         status="draft",
     )
     return [_message_to_dict(m) for m in messages]
+
+
+async def get_all_drafts(user_id: str) -> List[Dict[str, Any]]:
+    """
+    Get all draft messages for a user.
+
+    Args:
+        user_id: User UUID
+
+    Returns:
+        List of draft message dicts
+    """
+    drafts = await outreach_messages_dao.get_drafts_for_user(user_id)
+    return [_message_to_dict(d) for d in drafts]
+
+
+async def delete_draft(user_id: str, message_id: str) -> bool:
+    """
+    Delete a draft message.
+
+    Args:
+        user_id: User UUID
+        message_id: Draft message UUID
+
+    Returns:
+        True if deleted, False if not found
+    """
+    return await outreach_messages_dao.delete(message_id, user_id)
 
 
 # =============================================================================

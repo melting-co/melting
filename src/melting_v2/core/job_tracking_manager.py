@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from melting_v2.core.dao.companies_dao import companies_dao
-from melting_v2.core.dao.job_tracking_dao import job_tracking_dao, JOB_STATUSES
+from melting_v2.core.dao.job_tracking_dao import JOB_STATUSES, job_tracking_dao
 from melting_v2.core.exceptions import ResourceNotFoundException, ValidationException
 from melting_v2.infra.logging import app_logger
 
@@ -102,13 +102,73 @@ class JobTrackingManager:
         user_id: str,
         job_id: str,
     ) -> Optional[Dict[str, Any]]:
-        """Get tracking record for a single job."""
+        """
+        Get full tracked job data for the Job Page.
+
+        Returns job data + tracking info + company + activities.
+        """
         tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
 
         if not tracking:
             return None
 
-        return self._tracking_to_dict(tracking)
+        # Get full job details
+        job = await companies_dao.get_job(job_id)
+        if not job:
+            return None
+
+        # Get company info
+        company = await companies_dao.get_by_id(job.company_id)
+
+        # Get activities/timeline for this job
+        activities = await job_tracking_dao.get_activities(user_id, job_id, limit=50)
+
+        # Build the full response matching frontend FullTrackedJob type
+        return {
+            # Job fields
+            "id": job.id,
+            "company_id": job.company_id,
+            "title": job.title,
+            "location": job.location,
+            "department": job.department,
+            "seniority": job.seniority,
+            "employment_type": job.employment_type,
+            "remote_policy": job.remote_policy,
+            "salary_min": job.salary_min,
+            "salary_max": job.salary_max,
+            "salary_currency": job.salary_currency,
+            "application_url": job.application_url,
+            "source": job.source,
+            "external_id": job.external_id,
+            "is_active": job.is_active,
+            "posted_at": job.posted_at.isoformat() if job.posted_at else None,
+            "discovered_at": job.discovered_at.isoformat() if job.discovered_at else None,
+            "enrichment": job.enrichment,
+            "enrichment_status": job.enrichment_status,
+            "created_at": job.created_at.isoformat() if job.created_at else None,
+            "updated_at": job.updated_at.isoformat() if job.updated_at else None,
+            # Tracking object
+            "tracking": {
+                "status": tracking.status,
+                "applied_at": tracking.applied_at.isoformat() if tracking.applied_at else None,
+                "interview_date": tracking.interview_date.isoformat() if tracking.interview_date else None,
+                "notes": tracking.notes,
+                "offer_details": tracking.offer,
+                "created_at": tracking.created_at.isoformat() if tracking.created_at else None,
+                "updated_at": tracking.updated_at.isoformat() if tracking.updated_at else None,
+            },
+            # Company info
+            "company": {
+                "id": company.id,
+                "name": company.name,
+                "domain": company.domain,
+                "logo_url": company.logo_url,
+            } if company else None,
+            # Activities timeline
+            "activities": [self._activity_to_dict(a) for a in activities],
+            # Interviews (extracted from activities for convenience)
+            "interviews": [],  # TODO: Add when interview model is implemented
+        }
 
     # =========================================================================
     # STATUS UPDATES
@@ -479,8 +539,8 @@ class JobTrackingManager:
             "title": activity.title,
             "notes": activity.notes,
             "metadata": activity.metadata,
-            "occurred_at": activity.occurred_at,
-            "created_at": activity.created_at,
+            "occurred_at": activity.occurred_at.isoformat() if activity.occurred_at else None,
+            "created_at": activity.created_at.isoformat() if activity.created_at else None,
         }
 
 

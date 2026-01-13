@@ -340,7 +340,11 @@ from melting_v2.api.routes import (
 )
 from melting_v2.api.routes.tracking import (
     companies as tracking_companies,
+)
+from melting_v2.api.routes.tracking import (
     contacts as tracking_contacts,
+)
+from melting_v2.api.routes.tracking import (
     jobs as tracking_jobs,
 )
 

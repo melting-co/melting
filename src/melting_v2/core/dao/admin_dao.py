@@ -14,7 +14,6 @@ Company signals moved to companies.signals JSONB.
 Admin metrics computed on-demand from existing tables.
 """
 
-from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting_v2.core.dao.base_dao import BaseDAO

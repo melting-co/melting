@@ -17,7 +17,6 @@ from melting_v2.core.dao.base_dao import BaseDAO
 from melting_v2.core.dao.models import JobActivity, JobTracking
 from melting_v2.core.utils.jsonb_utils import dict_to_jsonb, row_to_dict
 
-
 # Valid job tracking statuses
 JOB_STATUSES = {"saved", "applied", "interviewing", "offer", "rejected", "withdrawn"}
 

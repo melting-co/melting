@@ -16,9 +16,12 @@ from collections import Counter
 from typing import Any, Dict, List, Optional
 
 from melting_v2.core.dao.companies_dao import companies_dao
-from melting_v2.core.dao.company_tracking_dao import company_tracking_dao, INTEREST_LEVELS
-from melting_v2.core.dao.job_tracking_dao import job_tracking_dao
+from melting_v2.core.dao.company_tracking_dao import (
+    INTEREST_LEVELS,
+    company_tracking_dao,
+)
 from melting_v2.core.dao.contact_tracking_dao import contact_tracking_dao
+from melting_v2.core.dao.job_tracking_dao import job_tracking_dao
 from melting_v2.core.exceptions import ResourceNotFoundException, ValidationException
 from melting_v2.infra.logging import app_logger
 
@@ -62,7 +65,7 @@ class CompanyTrackingManager:
             ValidationException: Invalid interest level
         """
         # Validate interest level
-        if interest_level not in INTEREST_LEVELS:
+        if interest_level not in INTEREST_LEVELS: #DEPRECATE?
             raise ValidationException(
                 f"Invalid interest level '{interest_level}'. "
                 f"Valid: {', '.join(sorted(INTEREST_LEVELS))}"
@@ -90,14 +93,7 @@ class CompanyTrackingManager:
         user_id: str,
         company_id: str,
     ) -> bool:
-        """
-        Stop tracking a company.
-
-        Returns:
-            True if removed, False if not tracked
-        """
         result = await company_tracking_dao.untrack_company(user_id, company_id)
-
         if result:
             app_logger.info(f"Company untracked: {company_id} for user {user_id}")
 
@@ -109,20 +105,7 @@ class CompanyTrackingManager:
         company_id: str,
         interest_level: str,
     ) -> Dict[str, Any]:
-        """
-        Update interest level for a company.
-
-        Args:
-            user_id: User UUID
-            company_id: Company UUID
-            interest_level: New interest level (interested/priority/paused/not_interested)
-
-        Returns:
-            Updated tracking record
-
-        Raises:
-            ValidationException: Invalid interest level or company not tracked
-        """
+        """Update interest level for a company -- (interested/priority/paused/not_interested)"""
         # Validate interest level
         if interest_level not in INTEREST_LEVELS:
             raise ValidationException(
@@ -152,15 +135,7 @@ class CompanyTrackingManager:
         company_id: str,
         notes: str,
     ) -> Dict[str, Any]:
-        """
-        Update notes about a company.
-
-        Returns:
-            Updated tracking record
-
-        Raises:
-            ValidationException: Company not tracked
-        """
+        """Update notes about a company."""
         tracking = await company_tracking_dao.update_tracking(
             user_id=user_id,
             company_id=company_id,
@@ -214,6 +189,39 @@ class CompanyTrackingManager:
     async def get_tracking_counts(self, user_id: str) -> Dict[str, int]:
         """Get counts by interest level."""
         return await company_tracking_dao.get_tracked_companies_count(user_id)
+
+    async def get_tracked_companies_with_stats(
+        self,
+        user_id: str,
+        interest_level: Optional[str] = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all tracked companies with activity stats.
+
+        More efficient than calling get_pursuit_status per company.
+        Returns activity stats inline with each company record.
+
+        Returns list of dicts with:
+        - All company tracking fields
+        - All company fields
+        - jobs_count, jobs_active, contacts_count, contacts_enrolled, drafts_pending
+        - activity_score (1-5)
+        """
+        # Validate interest level if provided
+        if interest_level is not None and interest_level not in INTEREST_LEVELS:
+            raise ValidationException(
+                f"Invalid interest level '{interest_level}'. "
+                f"Valid: {', '.join(sorted(INTEREST_LEVELS))}"
+            )
+
+        return await company_tracking_dao.get_tracked_companies_with_stats(
+            user_id=user_id,
+            interest_level=interest_level,
+            limit=limit,
+            offset=offset,
+        )
 
     # =========================================================================
     # PURSUIT STATUS (aggregates from job + contact tracking)

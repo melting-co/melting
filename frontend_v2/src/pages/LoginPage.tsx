@@ -1,13 +1,22 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button, Input } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const { login, isAuthenticated, isLoading: authLoading } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
+      navigate('/');
+    }
+  }, [isAuthenticated, authLoading, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -18,23 +27,33 @@ export function LoginPage() {
       return;
     }
 
-    setIsLoading(true);
+    setIsSubmitting(true);
 
-    // Mock login - in real app, this would call the auth API
-    setTimeout(() => {
-      // For demo, accept any credentials
+    try {
+      await login(email, password);
       navigate('/');
-      setIsLoading(false);
-    }, 500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Login failed');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
+  // Show nothing while checking auth status
+  if (authLoading) {
+    return null;
+  }
 
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center px-4">
       <div className="w-full max-w-sm">
         {/* Logo */}
-        <h1 className="text-2xl font-semibold text-primary text-center mb-12">
-          melting
-        </h1>
+        <div className="flex flex-col items-center gap-2 mb-12">
+          <div className="flex items-center">
+            <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
+            <h1 className="text-2xl font-semibold text-primary -ml-0.5">elting</h1>
+          </div>
+        </div>
 
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -61,23 +80,20 @@ export function LoginPage() {
           <Button
             type="submit"
             className="w-full"
-            disabled={isLoading}
+            disabled={isSubmitting}
           >
-            {isLoading ? 'Signing in...' : 'Continue'}
+            {isSubmitting ? 'Signing in...' : 'Continue'}
           </Button>
         </form>
 
         {/* Forgot password link */}
         <div className="mt-6 text-center">
-          <button
-            type="button"
+          <Link
+            to="/forgot-password"
             className="text-sm text-muted hover:text-secondary transition-colors"
-            onClick={() => {
-              // Would open forgot password modal/page
-            }}
           >
             Forgot password?
-          </button>
+          </Link>
         </div>
       </div>
     </div>

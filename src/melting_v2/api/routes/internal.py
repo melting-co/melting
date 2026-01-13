@@ -16,6 +16,11 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
 from melting_v2.api.response_handler import handle_exceptions
+from melting_v2.api.routes.companies import (
+    publish_job_enrich_event,
+    publish_job_scrape_event,
+    publish_news_event,
+)
 from melting_v2.core.company_manager import company_manager
 from melting_v2.infra.logging import app_logger
 
@@ -51,6 +56,7 @@ class JobDetailWebhookPayload(BaseModel):
     job_id: str  # Melting job UUID
     status: Literal["completed", "failed"]
     raw_content: Optional[str] = None  # Raw job page content
+    content_type: Optional[str] = None  # Content type (html, markdown, etc.)
     scraper_source: Optional[str] = None
     error: Optional[str] = None
 
@@ -158,6 +164,15 @@ async def handle_scraper_jobs_complete(
             f"Career scrape completed for company {payload.company_id}: "
             f"{len(payload.jobs or [])} jobs"
         )
+        # Publish SSE event for frontend
+        await publish_job_scrape_event(
+            payload.company_id,
+            {
+                "status": "success",
+                "job_count": len(payload.jobs or []),
+                "ats_type": payload.ats_type,
+            },
+        )
     else:
         result = await company_manager.process_career_scrape_failure(
             company_id=payload.company_id,
@@ -165,6 +180,14 @@ async def handle_scraper_jobs_complete(
         )
         app_logger.warning(
             f"Career scrape failed for company {payload.company_id}: {payload.error}"
+        )
+        # Publish SSE failure event for frontend
+        await publish_job_scrape_event(
+            payload.company_id,
+            {
+                "status": "failed",
+                "error": payload.error or "Job discovery failed",
+            },
         )
 
     return {"status": "success", "data": result}
@@ -209,6 +232,10 @@ async def handle_scraper_job_detail_complete(
                 job_id=payload.job_id,
                 error="Job content too large to process",
             )
+            await publish_job_enrich_event(
+                payload.job_id,
+                {"status": "failed", "error": "Job content too large to process"},
+            )
         else:
             result = await company_manager.process_job_enrichment_result(
                 job_id=payload.job_id,
@@ -216,6 +243,8 @@ async def handle_scraper_job_detail_complete(
                 scraper_source=payload.scraper_source,
             )
             app_logger.info(f"Job detail enrichment completed for job {payload.job_id}")
+            # result already contains {status, job} - pass it directly
+            await publish_job_enrich_event(payload.job_id, result)
     else:
         result = await company_manager.process_job_enrichment_failure(
             job_id=payload.job_id,
@@ -223,6 +252,10 @@ async def handle_scraper_job_detail_complete(
         )
         app_logger.warning(
             f"Job detail scrape failed for job {payload.job_id}: {payload.error}"
+        )
+        await publish_job_enrich_event(
+            payload.job_id,
+            {"status": "failed", "error": payload.error or "Job enrichment failed"},
         )
 
     return {"status": "success", "data": result}
@@ -276,6 +309,14 @@ async def handle_scraper_news_complete(
             f"News crawl completed for company {payload.company_id}: "
             f"{len(payload.articles)} articles"
         )
+        await publish_news_event(
+            payload.company_id,
+            {
+                "status": "success",
+                "article_count": len(payload.articles),
+                "blog_url": payload.blog_url,
+            },
+        )
     else:
         result = await company_manager.process_news_crawl_failure(
             company_id=payload.company_id,
@@ -283,6 +324,10 @@ async def handle_scraper_news_complete(
         )
         app_logger.warning(
             f"News crawl failed for company {payload.company_id}: {payload.error}"
+        )
+        await publish_news_event(
+            payload.company_id,
+            {"status": "failed", "error": payload.error or "News discovery failed"},
         )
 
     return {"status": "success", "data": result}

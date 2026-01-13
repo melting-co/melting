@@ -7,6 +7,7 @@ import {
   Send,
   ChevronDown,
   Check,
+  Loader2,
 } from 'lucide-react';
 import {
   Dialog,
@@ -41,7 +42,8 @@ interface ConversationViewProps {
   contact: TrackedContact | null;
   companyName?: string;
   messages?: Message[];
-  onSendReply?: (body: string) => void;
+  onSendReply?: (body: string) => void | Promise<void>;
+  isSending?: boolean;
 }
 
 // Mock messages for demo
@@ -100,6 +102,7 @@ export function ConversationView({
   companyName: _companyName,
   messages = mockMessages,
   onSendReply,
+  isSending = false,
 }: ConversationViewProps) {
   const [replyBody, setReplyBody] = useState('');
   const [showReplyBox, setShowReplyBox] = useState(false);
@@ -146,9 +149,9 @@ export function ConversationView({
     setExpandedMessages(newExpanded);
   };
 
-  const handleSendReply = () => {
-    if (replyBody.trim()) {
-      onSendReply?.(replyBody);
+  const handleSendReply = async () => {
+    if (replyBody.trim() && !isSending) {
+      await onSendReply?.(replyBody);
       setReplyBody('');
       setShowReplyBox(false);
     }
@@ -345,19 +348,18 @@ export function ConversationView({
               >
                 Cancel
               </Button>
-              <div className="flex items-center gap-2">
-                <Button variant="secondary" size="sm">
-                  Use Template
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleSendReply}
-                  disabled={!replyBody.trim()}
-                >
+              <Button
+                size="sm"
+                onClick={handleSendReply}
+                disabled={!replyBody.trim() || isSending}
+              >
+                {isSending ? (
+                  <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                ) : (
                   <Send className="h-4 w-4 mr-1" />
-                  Send Reply
-                </Button>
-              </div>
+                )}
+                {isSending ? 'Sending...' : 'Send Reply'}
+              </Button>
             </div>
           </div>
         ) : (

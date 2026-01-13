@@ -16,7 +16,39 @@ from melting_v2.connectors.apollo_client import apollo_client
 from melting_v2.connectors.scraper_client import scraper_client
 from melting_v2.core.dao.companies_dao import companies_dao
 from melting_v2.core.exceptions import ResourceNotFoundException, ValidationException
+from melting_v2.core.llm.llm_manager import LLMMessage, get_llm_manager
 from melting_v2.infra.logging import app_logger
+
+
+async def _summarize_article(title: str, content: str) -> Optional[str]:
+    """
+    Generate 2-3 sentence summary using cheap LLM model.
+
+    Returns None if summarization fails (caller should use content preview fallback).
+    """
+    if not content or len(content.strip()) < 50:
+        return None
+
+    try:
+        llm_manager = get_llm_manager()
+        response = await llm_manager.chat_untracked(
+            messages=[
+                LLMMessage(
+                    role="user",
+                    content=f"""Write a concise TLDR (2-3 sentences) of this article. Focus on the key points and what's newsworthy.
+
+Title: {title}
+Content: {content[:2000]}""",
+                )
+            ],
+            model="gpt-4o-mini",
+            temperature=0.3,
+            context_label="NEWS_SUMMARY",
+        )
+        return response.message.content
+    except Exception as e:
+        app_logger.warning(f"LLM summarization failed for article '{title}': {e}")
+        return None
 
 
 class CompanyManager:
@@ -237,19 +269,16 @@ class CompanyManager:
         """
         Trigger job discovery for company via scraper microservice.
 
+        The scraper will find the career page if not already known.
+        Results arrive via webhook and are persisted to the jobs table.
+
         Raises:
             ResourceNotFoundException: Company not found
-            ValidationException: Company has no career page URL or domain
+            ValidationException: Company has no domain configured
         """
         company = await companies_dao.get_by_id(company_id)
         if not company:
             raise ResourceNotFoundException("Company not found")
-
-        if not company.career_page_url:
-            raise ValidationException(
-                "Company does not have a career page URL configured. "
-                "Please set career_page_url first."
-            )
 
         if not company.domain:
             raise ValidationException(
@@ -257,8 +286,19 @@ class CompanyManager:
                 "Please set domain first."
             )
 
-        # Queue scrape job
-        await scraper_client.queue_career_scrape(
+        # Check if job discovery already in progress
+        if company.jobs_scrape_status in ("queued", "processing"):
+            app_logger.info(
+                f"Job discovery already in progress for {company.name} (ID: {company_id})"
+            )
+            return {
+                "status": "pending",
+                "company_id": company_id,
+                "message": "Job discovery already in progress. Results will appear shortly.",
+            }
+
+        # Queue scrape job (career_page_url is optional - scraper will find it)
+        queue_result = await scraper_client.queue_career_scrape(
             company_id=company_id,
             domain=company.domain,
             company_name=company.name,
@@ -266,11 +306,15 @@ class CompanyManager:
         )
 
         # Update status
-        await companies_dao.set_jobs_scrape_status(company_id, "processing")
+        await companies_dao.set_jobs_scrape_status(company_id, "queued")
 
         app_logger.info(f"Queued job discovery for company: {company_id}")
 
-        return {"status": "queued", "company_id": company_id}
+        return {
+            "status": "queued",
+            "company_id": company_id,
+            "job_id": queue_result.get("job_id"),
+        }
 
     # =========================================================================
     # CONTACT OPERATIONS
@@ -463,6 +507,7 @@ class CompanyManager:
                 "funding_stage": organization.get("funding_stage"),
                 "funding_total": organization.get("total_funding"),
                 "technologies": organization.get("technologies"),
+                "linkedin_url": organization.get("linkedin_url"),
             }
 
             # Update company with enrichment data
@@ -867,8 +912,7 @@ class CompanyManager:
         """
         Process successful news crawl from scraper microservice.
 
-        Stores articles in DB and updates company status.
-        Note: Article summarization via LLM is skipped in V2 (will use MCP+Claude).
+        Stores articles in DB with LLM-generated summaries.
 
         Args:
             company_id: Company UUID
@@ -879,11 +923,18 @@ class CompanyManager:
             Result dict for SSE: {status, article_count}
         """
         for article in articles:
+            title = article.get("title", "") #FALLBACK
+            content_preview = article.get("content_preview", "") #FALLBACK
+
+            # Generate LLM summary, fallback to truncated content preview
+            summary = await _summarize_article(title, content_preview)
+            tldr = summary if summary else (content_preview[:500] if content_preview else None)
+
             await companies_dao.upsert_news_article(
                 company_id=company_id,
                 article_url=article["url"],
-                headline=article.get("title"),
-                tldr=article.get("content_preview", "")[:500] if article.get("content_preview") else None,
+                headline=title,
+                tldr=tldr,
                 published_date=article.get("published_date"),
             )
 
@@ -1025,6 +1076,8 @@ class CompanyManager:
             enrichment["phone"] = org["phone"]
         if org.get("technologies"):
             enrichment["technologies"] = org["technologies"]
+        if org.get("linkedin_url"):
+            enrichment["linkedin_url"] = org["linkedin_url"]
 
         if enrichment:
             data["enrichment"] = enrichment
@@ -1083,6 +1136,7 @@ class CompanyManager:
             "posted_at": job.posted_at,
             "discovered_at": job.discovered_at,
             "enrichment": job.enrichment,
+            "enrichment_status": job.enrichment_status,
             "created_at": job.created_at,
             "updated_at": job.updated_at,
         }

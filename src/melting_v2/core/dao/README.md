@@ -170,7 +170,7 @@ User's tracking relationship with contacts, sequence management, and contact tim
 | `enroll_contact(user_id, contact_id, sequence_id, draft_message_id)` | Start contact in sequence |
 | `unenroll_contact(user_id, contact_id, new_status)` | Remove from sequence |
 | `advance_step(user_id, contact_id, next_step, next_step_at, draft_message_id)` | Move to next step |
-| `mark_sent(user_id, contact_id, next_step_at, original_subject)` | Record message sent |
+| `mark_sent(user_id, contact_id, next_step_at, gmail_thread_id)` | Record message sent, append thread ID |
 | `mark_exhausted(user_id, contact_id)` | Mark sequence complete |
 | `get_enrolled_contacts(sequence_id)` | Get contacts in sequence |
 

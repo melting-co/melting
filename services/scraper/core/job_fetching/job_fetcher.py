@@ -403,18 +403,29 @@ async def _scrape_jobs_with_browser(
     async with browser_pool.acquire() as browser:
         logger.info(f"Using Playwright for {company_name}")
 
-        result = await career_page_scraper.scrape_with_browser(
-            domain=domain,
-            company_name=company_name,
-            browser=browser,
-            career_page_url=career_page_url,
-        )
+        try:
+            result = await career_page_scraper.scrape_with_browser(
+                domain=domain,
+                company_name=company_name,
+                browser=browser,
+                career_page_url=career_page_url,
+            )
 
-        return {
-            "jobs": [j.model_dump() for j in result.jobs],
-            "career_page_url": result.career_page_url,
-            "source": "company_site",
-        }
+            return {
+                "jobs": [j.model_dump() for j in result.jobs],
+                "career_page_url": result.career_page_url,
+                "source": "company_site",
+            }
+        except ValueError as e:
+            # No careers page found - this is expected for some companies
+            if "No careers page found" in str(e):
+                logger.info(f"No careers page found for {company_name} ({domain})")
+                return {
+                    "jobs": [],
+                    "career_page_url": None,
+                    "source": "company_site",
+                }
+            raise
 
 
 async def _fetch_content_with_playwright(application_url: str) -> Dict:

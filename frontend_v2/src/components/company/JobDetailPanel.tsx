@@ -1,15 +1,15 @@
-import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ExternalLink,
   MapPin,
   Calendar,
   Clock,
-  Briefcase,
   DollarSign,
-  Edit3,
   ChevronRight,
   RefreshCw,
   Sparkles,
+  Loader2,
+  ArrowRight,
 } from 'lucide-react';
 import {
   Dialog,
@@ -18,13 +18,17 @@ import {
   DialogContent,
   Button,
   Badge,
-  Textarea,
 } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import type { TrackedJob, JobTrackingStatus } from '@/types';
+import type { Job, TrackedJob, JobTrackingStatus } from '@/types';
+
+// Type guard to check if job is a TrackedJob
+function isTrackedJob(job: Job | TrackedJob | null): job is TrackedJob {
+  return job !== null && 'tracking' in job && job.tracking !== undefined;
+}
 
 interface JobDetailPanelProps {
-  job: TrackedJob | null;
+  job: Job | TrackedJob | null;
   open: boolean;
   onClose: () => void;
   companyName?: string;
@@ -32,6 +36,10 @@ interface JobDetailPanelProps {
   onEnrich?: () => Promise<void> | void;
   /** Whether enrichment is in progress */
   isEnriching?: boolean;
+  /** Called when user updates status */
+  onUpdateStatus?: (jobId: string, status: JobTrackingStatus) => Promise<void>;
+  /** Whether status update is in progress */
+  isUpdatingStatus?: boolean;
 }
 
 const PIPELINE_STAGES: { key: JobTrackingStatus; label: string }[] = [
@@ -85,12 +93,18 @@ export function JobDetailPanel({
   companyName,
   onEnrich,
   isEnriching = false,
+  onUpdateStatus,
+  isUpdatingStatus = false,
 }: JobDetailPanelProps) {
-  const [isEditingNotes, setIsEditingNotes] = useState(false);
-  const [notes, setNotes] = useState(job?.tracking?.notes || '');
-  const [showFullDescription, setShowFullDescription] = useState(false);
+  const tracked = job && isTrackedJob(job) ? job : null;
 
   if (!job) return null;
+
+  const handleUpdateStatus = async (status: JobTrackingStatus) => {
+    if (onUpdateStatus && job) {
+      await onUpdateStatus(job.id, status);
+    }
+  };
 
   const formatSalary = () => {
     const min = job.salary_min;
@@ -100,13 +114,6 @@ export function JobDetailPanel({
     if (min && max) return `${format(min)} - ${format(max)}`;
     if (min) return `${format(min)}+`;
     return `Up to ${format(max!)}`;
-  };
-
-  const formatEmploymentType = (type?: string) => {
-    if (!type) return null;
-    return type
-      .replace('_', ' ')
-      .replace(/\b\w/g, (l) => l.toUpperCase());
   };
 
   const formatPostedDate = (dateStr?: string) => {
@@ -135,7 +142,6 @@ export function JobDetailPanel({
   };
 
   const salary = formatSalary();
-  const employmentType = formatEmploymentType(job.employment_type);
   const postedDate = formatPostedDate(job.posted_at);
 
   const getStatusBadgeVariant = (status: JobTrackingStatus) => {
@@ -153,13 +159,35 @@ export function JobDetailPanel({
   };
 
   const getNextActionButton = () => {
-    switch (job.tracking?.status) {
+    if (!tracked?.tracking || !onUpdateStatus) return null;
+
+    switch (tracked.tracking.status) {
       case 'saved':
-        return <Button>Mark as Applied</Button>;
+        return (
+          <Button
+            size="sm"
+            onClick={() => handleUpdateStatus('applied')}
+            disabled={isUpdatingStatus}
+          >
+            {isUpdatingStatus ? (
+              <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+            ) : null}
+            Mark Applied
+          </Button>
+        );
       case 'applied':
-        return <Button>Schedule Interview</Button>;
-      case 'interviewing':
-        return <Button>Record Outcome</Button>;
+        return (
+          <Button
+            size="sm"
+            onClick={() => handleUpdateStatus('interviewing')}
+            disabled={isUpdatingStatus}
+          >
+            {isUpdatingStatus ? (
+              <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+            ) : null}
+            Mark Interviewing
+          </Button>
+        );
       default:
         return null;
     }
@@ -176,8 +204,8 @@ export function JobDetailPanel({
       </DialogHeader>
 
       <DialogContent>
-        <div className="space-y-6">
-          {/* Location, Salary, Type row */}
+        <div className="space-y-5">
+          {/* Quick Info */}
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
             {job.location && (
               <div className="flex items-center gap-1.5 text-secondary">
@@ -195,18 +223,6 @@ export function JobDetailPanel({
                 <span>{salary}</span>
               </div>
             )}
-            {employmentType && (
-              <div className="flex items-center gap-1.5 text-secondary">
-                <Briefcase className="h-4 w-4" />
-                <span>{employmentType}</span>
-              </div>
-            )}
-            {job.experience_level && (
-              <div className="flex items-center gap-1.5 text-secondary">
-                <span className="text-muted">Level:</span>
-                <span>{job.experience_level}</span>
-              </div>
-            )}
             {postedDate && (
               <div className="flex items-center gap-1.5 text-muted">
                 <Clock className="h-4 w-4" />
@@ -215,21 +231,21 @@ export function JobDetailPanel({
             )}
           </div>
 
-          {/* Status section */}
-          {job.tracking && (
+          {/* Status section - for tracked jobs */}
+          {tracked?.tracking && (
             <div className="bg-surface rounded-lg border border-border p-4">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-sm font-medium text-primary">Status</span>
-                <Badge variant={getStatusBadgeVariant(job.tracking.status)}>
-                  {job.tracking.status.charAt(0).toUpperCase() +
-                    job.tracking.status.slice(1)}
+                <Badge variant={getStatusBadgeVariant(tracked.tracking.status)}>
+                  {tracked.tracking.status.charAt(0).toUpperCase() +
+                    tracked.tracking.status.slice(1)}
                 </Badge>
               </div>
-              <PipelineStepper status={job.tracking.status} />
-              {job.tracking.applied_at && (
+              <PipelineStepper status={tracked.tracking.status} />
+              {tracked.tracking.applied_at && (
                 <p className="text-xs text-muted mt-2">
                   Applied{' '}
-                  {new Date(job.tracking.applied_at).toLocaleDateString(
+                  {new Date(tracked.tracking.applied_at).toLocaleDateString(
                     'en-US',
                     { month: 'short', day: 'numeric' }
                   )}
@@ -238,8 +254,8 @@ export function JobDetailPanel({
             </div>
           )}
 
-          {/* Next Interview */}
-          {job.next_interview && (
+          {/* Next Interview Preview */}
+          {tracked?.next_interview && (
             <div className="bg-accent/10 rounded-lg border border-accent/20 p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Calendar className="h-4 w-4 text-accent" />
@@ -248,104 +264,68 @@ export function JobDetailPanel({
                 </span>
               </div>
               <p className="text-sm text-primary font-medium">
-                {job.next_interview.type}
+                {tracked.next_interview.type}
               </p>
               <p className="text-sm text-secondary">
-                {formatInterviewDate(job.next_interview.date)}
+                {formatInterviewDate(tracked.next_interview.date)}
               </p>
-              {job.next_interview.with && (
+              {tracked.next_interview.with && (
                 <p className="text-xs text-muted mt-1">
-                  With: {job.next_interview.with}
+                  With: {tracked.next_interview.with}
                 </p>
               )}
             </div>
           )}
 
-          {/* Description */}
-          {job.description && (
+          {/* Enrichment status */}
+          {job.enrichment_status === 'processing' && (
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
+              <Loader2 className="h-4 w-4 text-amber-600 animate-spin" />
+              <p className="text-sm text-amber-800 dark:text-amber-200">
+                Fetching job details...
+              </p>
+            </div>
+          )}
+
+          {/* Brief description preview */}
+          {job.enrichment?.description && (
             <div>
               <h4 className="text-sm font-medium text-primary mb-2">
                 Description
               </h4>
-              <div
-                className={cn(
-                  'text-sm text-secondary',
-                  !showFullDescription && 'line-clamp-4'
-                )}
-              >
-                {job.description}
-              </div>
-              {job.description.length > 200 && (
-                <button
-                  onClick={() => setShowFullDescription(!showFullDescription)}
-                  className="text-sm text-accent hover:text-accent-hover mt-1"
-                >
-                  {showFullDescription ? 'Show less' : 'Show more'}
-                </button>
-              )}
+              <p className="text-sm text-secondary line-clamp-3">
+                {job.enrichment.description}
+              </p>
             </div>
           )}
 
-          {/* Notes */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="text-sm font-medium text-primary">Your Notes</h4>
-              {!isEditingNotes && (
-                <button
-                  onClick={() => setIsEditingNotes(true)}
-                  className="text-muted hover:text-secondary"
-                >
-                  <Edit3 className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-            {isEditingNotes ? (
-              <div className="space-y-2">
-                <Textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Add notes about this job..."
-                  rows={3}
-                />
-                <div className="flex justify-end gap-2">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setNotes(job.tracking?.notes || '');
-                      setIsEditingNotes(false);
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      // TODO: Save notes via API
-                      setIsEditingNotes(false);
-                    }}
-                  >
-                    Save
-                  </Button>
-                </div>
+          {/* Manage Application CTA - for tracked jobs */}
+          {tracked && (
+            <Link
+              to={`/jobs/${job.id}`}
+              onClick={onClose}
+              className="flex items-center justify-between p-4 bg-accent/5 hover:bg-accent/10 rounded-lg border border-accent/20 transition-colors group"
+            >
+              <div>
+                <p className="text-sm font-medium text-accent">
+                  Manage Application
+                </p>
+                <p className="text-xs text-muted">
+                  View timeline, interviews, offer details, and notes
+                </p>
               </div>
-            ) : (
-              <p className="text-sm text-secondary">
-                {notes || (
-                  <span className="text-muted italic">No notes yet</span>
-                )}
-              </p>
-            )}
-          </div>
+              <ArrowRight className="h-5 w-5 text-accent group-hover:translate-x-1 transition-transform" />
+            </Link>
+          )}
         </div>
       </DialogContent>
 
       {/* Footer actions */}
       <div className="flex items-center justify-between p-6 border-t border-border">
         <div className="flex items-center gap-3">
-          {job.url && (
+          {job.application_url && (
             <a
-              href={job.url}
+              href={job.application_url}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-sm text-accent hover:text-accent-hover"
@@ -354,7 +334,7 @@ export function JobDetailPanel({
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           )}
-          {onEnrich && (
+          {onEnrich && job.enrichment_status !== 'complete' && (
             <Button
               variant="ghost"
               size="sm"

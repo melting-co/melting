@@ -44,6 +44,16 @@ class TemplateRenderer:
             "sample": "Alex Johnson",
             "category": "user",
         },
+        "user.first_name": {
+            "description": "User's first name",
+            "sample": "Alex",
+            "category": "user",
+        },
+        "user.last_name": {
+            "description": "User's last name",
+            "sample": "Johnson",
+            "category": "user",
+        },
         "user.email": {
             "description": "User's email address",
             "sample": "alex@example.com",
@@ -52,6 +62,11 @@ class TemplateRenderer:
         "user.gmail_email": {
             "description": "User's connected Gmail",
             "sample": "alex.johnson@gmail.com",
+            "category": "user",
+        },
+        "user.linkedin_url": {
+            "description": "User's LinkedIn profile URL",
+            "sample": "https://linkedin.com/in/alexjohnson",
             "category": "user",
         },
         # Contact variables
@@ -263,25 +278,32 @@ class TemplateRenderer:
 
         # User variables
         if user:
-            user_first = user_context.get("first_name") if user_context else None
-            user_last = user_context.get("last_name") if user_context else None
+            # V2: Use first_name/last_name from User model directly
+            user_first = user.first_name
+            user_last = user.last_name
 
             if user_first or user_last:
                 full_name = f"{user_first or ''} {user_last or ''}".strip()
-            else:
-                full_name = None
+                variables["user.name"] = full_name
 
-            variables["user.name"] = full_name if full_name else user.username
+            if user_first:
+                variables["user.first_name"] = user_first
+            if user_last:
+                variables["user.last_name"] = user_last
+
             variables["user.email"] = user.email
 
             if user_context and user_context.get("gmail_email"):
                 variables["user.gmail_email"] = user_context["gmail_email"]
 
+            if user.linkedin_url:
+                variables["user.linkedin_url"] = user.linkedin_url
+
             if include_underscore_notation:
-                variables["user_first_name"] = (
-                    user_first if user_first else user.username
-                )
-                variables["user_last_name"] = user_last if user_last else ""
+                if user_first:
+                    variables["user_first_name"] = user_first
+                if user_last:
+                    variables["user_last_name"] = user_last
 
         # Contact variables (expects Contact model from companies_dao)
         if contact:

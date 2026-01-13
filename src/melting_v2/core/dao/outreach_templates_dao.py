@@ -12,8 +12,7 @@ Renamed from templates_dao. V2 changes:
 import json
 import re
 import uuid
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
 
 from melting_v2.core.dao.base_dao import BaseDAO
 from melting_v2.core.dao.models import OutreachTemplate
@@ -32,7 +31,7 @@ class OutreachTemplatesDAO(BaseDAO):
             row = await conn.fetchrow(
                 """
                 SELECT id, user_id, name, channel, category, subject, body,
-                       variables, times_used, last_used_at, created_at, updated_at
+                       variables, attach_resume, times_used, last_used_at, created_at, updated_at
                 FROM outreach_templates
                 WHERE id = $1
                 """,
@@ -92,7 +91,7 @@ class OutreachTemplatesDAO(BaseDAO):
 
             query_sql = f"""
                 SELECT id, user_id, name, channel, category, subject, body,
-                       variables, times_used, last_used_at, created_at, updated_at
+                       variables, attach_resume, times_used, last_used_at, created_at, updated_at
                 FROM outreach_templates
                 WHERE {where_clause}
                 ORDER BY times_used DESC, updated_at DESC
@@ -115,7 +114,7 @@ class OutreachTemplatesDAO(BaseDAO):
             rows = await conn.fetch(
                 """
                 SELECT id, user_id, name, channel, category, subject, body,
-                       variables, times_used, last_used_at, created_at, updated_at
+                       variables, attach_resume, times_used, last_used_at, created_at, updated_at
                 FROM outreach_templates
                 WHERE user_id = $1 AND category = $2 AND channel = $3
                 ORDER BY times_used DESC, name ASC
@@ -152,6 +151,7 @@ class OutreachTemplatesDAO(BaseDAO):
         subject: Optional[str] = None,
         channel: str = "email",
         category: Optional[str] = None,
+        attach_resume: bool = False,
     ) -> OutreachTemplate:
         """
         Create a new template.
@@ -165,13 +165,13 @@ class OutreachTemplatesDAO(BaseDAO):
             row = await conn.fetchrow(
                 """
                 INSERT INTO outreach_templates
-                    (id, user_id, name, channel, category, subject, body, variables)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                    (id, user_id, name, channel, category, subject, body, variables, attach_resume)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                 RETURNING id, user_id, name, channel, category, subject, body,
-                          variables, times_used, last_used_at, created_at, updated_at
+                          variables, attach_resume, times_used, last_used_at, created_at, updated_at
                 """,
                 template_id, user_id, name, channel, category, subject, body,
-                json.dumps(variables)
+                json.dumps(variables), attach_resume
             )
             return OutreachTemplate(**dict(row))
 
@@ -190,6 +190,7 @@ class OutreachTemplatesDAO(BaseDAO):
         body: Optional[str] = None,
         channel: Optional[str] = None,
         category: Optional[str] = None,
+        attach_resume: Optional[bool] = None,
     ) -> Optional[OutreachTemplate]:
         """
         Update template fields. Only updates provided fields.
@@ -219,13 +220,14 @@ class OutreachTemplatesDAO(BaseDAO):
                     channel = COALESCE($4, channel),
                     category = COALESCE($5, category),
                     variables = $6,
+                    attach_resume = COALESCE($7, attach_resume),
                     updated_at = NOW()
-                WHERE id = $7 AND user_id = $8
+                WHERE id = $8 AND user_id = $9
                 RETURNING id, user_id, name, channel, category, subject, body,
-                          variables, times_used, last_used_at, created_at, updated_at
+                          variables, attach_resume, times_used, last_used_at, created_at, updated_at
                 """,
                 name, subject, body, channel, category, json.dumps(new_variables),
-                template_id, user_id
+                attach_resume, template_id, user_id
             )
             return OutreachTemplate(**dict(row)) if row else None
 
@@ -289,7 +291,7 @@ class OutreachTemplatesDAO(BaseDAO):
             # Get source template
             source = await conn.fetchrow(
                 """
-                SELECT name, channel, category, subject, body, variables
+                SELECT name, channel, category, subject, body, variables, attach_resume
                 FROM outreach_templates
                 WHERE id = $1
                 """,
@@ -323,13 +325,13 @@ class OutreachTemplatesDAO(BaseDAO):
             row = await conn.fetchrow(
                 """
                 INSERT INTO outreach_templates
-                    (id, user_id, name, channel, category, subject, body, variables)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                    (id, user_id, name, channel, category, subject, body, variables, attach_resume)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                 RETURNING id, user_id, name, channel, category, subject, body,
-                          variables, times_used, last_used_at, created_at, updated_at
+                          variables, attach_resume, times_used, last_used_at, created_at, updated_at
                 """,
                 new_id, user_id, final_name, source["channel"], source["category"],
-                source["subject"], source["body"], source["variables"]
+                source["subject"], source["body"], source["variables"], source["attach_resume"]
             )
             return OutreachTemplate(**dict(row))
 

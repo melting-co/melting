@@ -10,15 +10,40 @@ Routes just use get_current_user() to access user context when needed.
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
 from melting_v2.api.response_handler import handle_exceptions
 from melting_v2.core.auth.request_context import RequestContext
 from melting_v2.core.auth.user_context import get_current_user
 from melting_v2.core.company_manager import company_manager
+from melting_v2.infra.sse import SSEChannel
 
 router = APIRouter()
+
+
+# =============================================================================
+# SSE CHANNELS
+# =============================================================================
+
+job_scrape_channel = SSEChannel("job_scrape")
+job_enrich_channel = SSEChannel("job_enrich")
+news_channel = SSEChannel("news_discovery")
+
+
+async def publish_job_scrape_event(company_id: str, event: dict) -> None:
+    """Publish job scrape event to SSE subscribers."""
+    await job_scrape_channel.publish(company_id, event)
+
+
+async def publish_job_enrich_event(job_id: str, event: dict) -> None:
+    """Publish job enrichment event to SSE subscribers."""
+    await job_enrich_channel.publish(job_id, event)
+
+
+async def publish_news_event(company_id: str, event: dict) -> None:
+    """Publish news discovery event to SSE subscribers."""
+    await news_channel.publish(company_id, event)
 
 
 # =============================================================================
@@ -62,6 +87,7 @@ async def enrich_job(job_id: str) -> Dict[str, Any]:
     Trigger job detail enrichment via scraper.
 
     Fetches full job description and extracts structured data.
+    Subscribe to GET /jobs/{job_id}/enrich/events for real-time results.
     """
     result = await company_manager.trigger_job_enrichment(job_id)
 
@@ -70,6 +96,12 @@ async def enrich_job(job_id: str) -> Dict[str, Any]:
         "message": "Job enrichment queued",
         "data": result,
     }
+
+
+@router.get("/jobs/{job_id}/enrich/events")
+async def job_enrich_events(job_id: str, request: Request):
+    """SSE endpoint for job enrichment completion events."""
+    return job_enrich_channel.create_response(job_id, request)
 
 
 # =============================================================================
@@ -209,7 +241,7 @@ async def discover_jobs(company_id: str) -> Dict[str, Any]:
     Trigger job discovery via scraper microservice.
 
     Scrapes company's career page and populates jobs table.
-    Results delivered via SSE or webhook.
+    Subscribe to GET /{company_id}/jobs/events for real-time results.
     """
     result = await company_manager.trigger_job_discovery(company_id)
 
@@ -220,12 +252,18 @@ async def discover_jobs(company_id: str) -> Dict[str, Any]:
     }
 
 
+@router.get("/{company_id}/jobs/events")
+async def job_scrape_events(company_id: str, request: Request):
+    """SSE endpoint for job scrape completion events."""
+    return job_scrape_channel.create_response(company_id, request)
+
+
 @router.get("/{company_id}/contacts")
 @handle_exceptions
 async def get_company_contacts(
     company_id: str,
     title_filter: Optional[str] = None,
-    limit: int = Query(100, ge=1, le=500),
+    limit: int = Query(100, ge=1, le=2000),
 ) -> Dict[str, Any]:
     """Get contacts at a company."""
     contacts = await company_manager.get_contacts(
@@ -290,6 +328,7 @@ async def discover_news(company_id: str) -> Dict[str, Any]:
     Trigger news discovery via scraper microservice.
 
     Crawls company blog/news pages for recent articles.
+    Subscribe to GET /{company_id}/news/events for real-time results.
     """
     result = await company_manager.trigger_news_discovery(company_id)
 
@@ -298,6 +337,12 @@ async def discover_news(company_id: str) -> Dict[str, Any]:
         "message": "News discovery queued",
         "data": result,
     }
+
+
+@router.get("/{company_id}/news/events")
+async def news_discovery_events(company_id: str, request: Request):
+    """SSE endpoint for news discovery completion events."""
+    return news_channel.create_response(company_id, request)
 
 
 # =============================================================================

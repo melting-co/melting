@@ -13,8 +13,34 @@ export interface Company {
   linkedin_url?: string;
   careers_page_url?: string;
   logo_url?: string;
+  /** When contacts were last searched via Apollo */
+  last_contacts_search_at?: string;
+  /** When jobs were last scraped */
+  last_jobs_scrape_at?: string;
+  /** Job scraping status */
+  jobs_scrape_status?: 'queued' | 'processing' | 'complete' | 'failed';
+  /** News discovery status */
+  news_status?: 'processing' | 'completed' | 'failed' | null;
+  /** News discovery error message */
+  news_error?: string;
+  /** Discovered blog URL */
+  blog_url?: string;
+  /** When news was last updated */
+  news_updated_at?: string;
   created_at: string;
   updated_at: string;
+}
+
+/** News article (from company_news table) */
+export interface NewsArticle {
+  id: string;
+  company_id: string;
+  article_url: string;
+  headline?: string;
+  published_date?: string;
+  /** Content preview (~500 chars) */
+  tldr?: string;
+  discovered_at: string;
 }
 
 /** Company tracking record (from company_tracking table) */

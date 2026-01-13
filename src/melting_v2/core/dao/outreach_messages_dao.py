@@ -91,19 +91,59 @@ class OutreachMessagesDAO(BaseDAO):
         user_id: str,
         contact_id: str
     ) -> List[OutreachMessage]:
-        """Get all messages exchanged with a contact."""
+        """Get all messages exchanged with a contact (newest first)."""
         async def query(conn):
             rows = await conn.fetch(
                 """
                 SELECT * FROM outreach_messages
                 WHERE user_id = $1 AND contact_id = $2
-                ORDER BY COALESCE(sent_at, created_at) ASC
+                ORDER BY COALESCE(sent_at, created_at) DESC
                 """,
                 user_id, contact_id
             )
             return [OutreachMessage(**dict(row)) for row in rows]
 
         return await self._execute_query(query, "Failed to fetch conversation")
+
+    async def get_contact_threads(
+        self,
+        user_id: str,
+        contact_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get distinct Gmail threads for a contact (for thread picker UI).
+
+        Returns list of threads with subject and last activity, sorted by most recent first.
+        Only includes threads that have at least one sent message (excludes draft-only threads).
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT DISTINCT ON (gmail_thread_id)
+                    gmail_thread_id,
+                    subject,
+                    COALESCE(sent_at, created_at) as last_message_at
+                FROM outreach_messages
+                WHERE user_id = $1
+                  AND contact_id = $2
+                  AND gmail_thread_id IS NOT NULL
+                  AND status = 'sent'
+                ORDER BY gmail_thread_id, COALESCE(sent_at, created_at) DESC
+                """,
+                user_id, contact_id
+            )
+            # Re-sort by most recent thread first
+            results = [
+                {
+                    "gmail_thread_id": row["gmail_thread_id"],
+                    "subject": row["subject"],
+                    "last_message_at": row["last_message_at"],
+                }
+                for row in rows
+            ]
+            return sorted(results, key=lambda x: x["last_message_at"] or "", reverse=True)
+
+        return await self._execute_query(query, "Failed to fetch contact threads")
 
     async def get_user_messages(  # noqa: DAOStringCheck
         self,

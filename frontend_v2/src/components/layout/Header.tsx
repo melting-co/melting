@@ -1,25 +1,40 @@
-import { Link, useLocation } from 'react-router-dom';
-import { Command, ChevronDown, Bell, Menu, Search, X } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Command, ChevronDown, Menu, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { mockUser } from '@/mocks';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
-import { NotificationsDropdown, mockNotifications } from '@/components/notifications';
+import { useAuth } from '@/contexts/AuthContext';
 
-const navItems = [
+const baseNavItems = [
   { label: 'Companies', path: '/' },
   { label: 'Pipeline', path: '/pipeline' },
 ];
 
 export function Header() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, logout, isAdmin } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [showNotifications, setShowNotifications] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const { open: openCommandPalette } = useCommandPalette();
 
-  // Count unread notifications
-  const notificationCount = mockNotifications.filter((n) => !n.read).length;
+  // Build nav items - include Admin link for admin users
+  const navItems = useMemo(() => {
+    if (isAdmin) {
+      return [...baseNavItems, { label: 'Admin', path: '/admin' }];
+    }
+    return baseNavItems;
+  }, [isAdmin]);
+
+  // Derive display name from email (before the @)
+  const displayName = user?.email.split('@')[0] || 'User';
+  const displayInitial = displayName[0]?.toUpperCase() || 'U';
+
+  const handleLogout = async () => {
+    setShowUserMenu(false);
+    await logout();
+    navigate('/login');
+  };
 
   return (
     <header className="h-14 border-b border-border bg-background flex items-center justify-between px-4">
@@ -36,8 +51,9 @@ export function Header() {
         </button>
 
         {/* Logo */}
-        <Link to="/" className="text-primary font-semibold text-lg">
-          melting
+        <Link to="/" className="flex items-center">
+          <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
+          <span className="text-primary font-semibold text-lg hidden sm:inline -ml-0.5">elting</span>
         </Link>
 
         {/* Desktop Navigation */}
@@ -86,27 +102,6 @@ export function Header() {
           </kbd>
         </button>
 
-        {/* Notifications */}
-        <div className="relative">
-          <button
-            className="relative p-2 rounded-md text-secondary hover:text-primary hover:bg-elevated transition-colors"
-            onClick={() => setShowNotifications(!showNotifications)}
-            title="Notifications"
-            aria-label={`Notifications${notificationCount > 0 ? ` (${notificationCount} unread)` : ''}`}
-          >
-            <Bell className="h-5 w-5" />
-            {notificationCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center h-4 w-4 rounded-full bg-accent text-white text-xs font-medium">
-                {notificationCount}
-              </span>
-            )}
-          </button>
-          <NotificationsDropdown
-            isOpen={showNotifications}
-            onClose={() => setShowNotifications(false)}
-          />
-        </div>
-
         {/* User Menu */}
         <div className="relative">
           <button
@@ -114,9 +109,9 @@ export function Header() {
             onClick={() => setShowUserMenu(!showUserMenu)}
           >
             {/* Avatar circle on mobile, name on desktop */}
-            <span className="hidden md:inline">{mockUser.first_name}</span>
+            <span className="hidden md:inline">{displayName}</span>
             <span className="md:hidden flex items-center justify-center h-7 w-7 rounded-full bg-accent text-white text-xs font-medium">
-              {mockUser.first_name[0]}
+              {displayInitial}
             </span>
             <ChevronDown className="hidden md:block h-4 w-4 text-secondary" />
           </button>
@@ -143,9 +138,9 @@ export function Header() {
             >
                 <div className="p-3 border-b border-border">
                   <p className="text-sm font-medium text-primary">
-                    {mockUser.first_name} {mockUser.last_name}
+                    {displayName}
                   </p>
-                  <p className="text-xs text-secondary">{mockUser.email}</p>
+                  <p className="text-xs text-secondary">{user?.email}</p>
                 </div>
                 <div className="p-1">
                   <Link
@@ -157,11 +152,7 @@ export function Header() {
                   </Link>
                   <button
                     className="w-full text-left px-3 py-2 text-sm text-secondary hover:text-primary hover:bg-elevated rounded-md transition-colors"
-                    onClick={() => {
-                      setShowUserMenu(false);
-                      // TODO: Sign out
-                      console.log('Sign out');
-                    }}
+                    onClick={handleLogout}
                   >
                     Sign out
                   </button>

@@ -1,7 +1,7 @@
 """
 Frontend static file serving for Melting V2
 
-Serves the built React app from ./frontend/build
+Serves the built React app from ./frontend_v2/build
 """
 
 import os
@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 router = APIRouter()
 
-BUILD_DIR = "./frontend/build"
+BUILD_DIR = "./frontend_v2/build"
 
 
 async def _serve_spa_index():

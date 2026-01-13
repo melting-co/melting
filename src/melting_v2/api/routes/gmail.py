@@ -202,11 +202,11 @@ async def gmail_callback_get(
 
         app_logger.info(f"Gmail connected for user: {user_id}, email: {tokens['email']}")
 
-        return RedirectResponse(url=f"{frontend_url}/?tab=settings&gmail=connected")
+        return RedirectResponse(url=f"{frontend_url}/settings?gmail=connected")
 
     except Exception as e:
         app_logger.error(f"Gmail OAuth callback failed: {e}")
-        return RedirectResponse(url=f"{frontend_url}/?tab=settings&gmail=error")
+        return RedirectResponse(url=f"{frontend_url}/settings?gmail=error")
 
 
 @router.delete("/disconnect")
