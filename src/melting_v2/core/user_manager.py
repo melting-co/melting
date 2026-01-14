@@ -16,10 +16,22 @@ from typing import Any, Dict, Optional, Tuple
 from melting_v2.connectors.gcs_client import gcs_client
 from melting_v2.connectors.gmail_client import gmail_client
 from melting_v2.core.dao.users_dao import users_dao
-from melting_v2.core.exceptions import ValidationException
+from melting_v2.core.exceptions import ExternalServiceAuthException, ValidationException
 from melting_v2.core.utils.encryption import decrypt_token, encrypt_token
 from melting_v2.core.utils.resume_parser import resume_parser
 from melting_v2.infra.logging import app_logger
+
+# Required fields for profile completeness - single source of truth
+REQUIRED_USER_FIELDS = ["first_name", "last_name", "linkedin_url"]
+REQUIRED_PROFILE_FIELDS = [
+    "experience_years",
+    "skills",
+    "target_roles",
+    "salary_min",
+    "remote_preference",
+    "location_preferences",
+]
+COMPANY_PREF_FIELDS = ["target_industries", "target_company_sizes"]
 
 
 # Convenience function for mocking in tests
@@ -249,7 +261,13 @@ class UserManager:
         # Token expired or expiring soon - refresh it
         app_logger.info(f"Refreshing Gmail token for user {user_id}")
 
-        refresh_result = await gmail_client.refresh_access_token(refresh_token)
+        try:
+            refresh_result = await gmail_client.refresh_access_token(refresh_token)
+        except ExternalServiceAuthException:
+            # Token revoked or invalid - clear credentials so onboarding wizard reappears
+            app_logger.warning(f"Gmail token revoked for user {user_id}, clearing credentials")
+            await users_dao.clear_gmail_credentials(user_id)
+            raise
 
         new_access_token = refresh_result["access_token"]
         new_expires_at = refresh_result["expires_at"]
@@ -330,6 +348,94 @@ class UserManager:
             }
         """
         return await users_dao.get_user_context(user_id)
+
+    # =========================================================================
+    # PROFILE STATUS (Onboarding)
+    # =========================================================================
+
+    async def get_profile_status(self, user_id: str) -> Dict[str, Any]:
+        """
+        Compute profile completeness for onboarding wizard.
+
+        Returns:
+            {
+                "profile_complete": bool,
+                "missing_fields": ["field1", "field2", ...]
+            }
+        """
+        # Gather all data needed for completeness check
+        user_context = await users_dao.get_user_context(user_id)
+        resume = await users_dao.get_resume(user_id)
+        gmail_creds = await users_dao.get_gmail_credentials(user_id)
+
+        return self._compute_profile_status(
+            user_info={
+                "first_name": user_context.get("first_name"),
+                "last_name": user_context.get("last_name"),
+                "linkedin_url": user_context.get("linkedin_url"),
+            },
+            resume_info=resume,
+            gmail_connected=gmail_creds is not None,
+            profile=user_context.get("profile"),
+        )
+
+    def _compute_profile_status(
+        self,
+        user_info: Dict[str, Any],
+        resume_info: Optional[Dict[str, Any]],
+        gmail_connected: bool,
+        profile: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """
+        Compute profile completeness from gathered data.
+
+        Note: gmail_connected is a simple bool check. If token is revoked,
+        GmailClient clears it from DB, so this check will fail on next load.
+        """
+        missing = []
+
+        # User info checks
+        for field in REQUIRED_USER_FIELDS:
+            if not user_info.get(field):
+                missing.append(field)
+
+        # Resume check
+        if not resume_info:
+            missing.append("resume")
+
+        # Gmail check - token cleared by GmailClient on revocation
+        if not gmail_connected:
+            missing.append("gmail_connected")
+
+        # Profile checks
+        if not profile:
+            # If entire profile is missing, add all profile fields
+            missing.extend(REQUIRED_PROFILE_FIELDS)
+            missing.append("company_preferences")
+        else:
+            # Check individual profile fields (0 is valid for fresh grads)
+            if profile.get("experience_years") is None:
+                missing.append("experience_years")
+            if not profile.get("skills"):
+                missing.append("skills")
+            if not profile.get("target_roles"):
+                missing.append("target_roles")
+            if not profile.get("salary_min") or profile["salary_min"] <= 0:
+                missing.append("salary_min")
+            if not profile.get("remote_preference"):
+                missing.append("remote_preference")
+            if not profile.get("location_preferences"):
+                missing.append("location_preferences")
+
+            # Company preferences - any one satisfies the requirement
+            has_company_pref = any(profile.get(field) for field in COMPANY_PREF_FIELDS)
+            if not has_company_pref:
+                missing.append("company_preferences")
+
+        return {
+            "profile_complete": len(missing) == 0,
+            "missing_fields": missing,
+        }
 
     # =========================================================================
     # PREFERENCES

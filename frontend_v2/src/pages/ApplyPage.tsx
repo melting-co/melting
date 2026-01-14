@@ -198,7 +198,7 @@ export function ApplyPage() {
               We'll review your application and reach out to {formData.email} soon.
             </p>
             <Button variant="outline" className="w-full" asChild>
-              <Link to="/landing">Back to Home</Link>
+              <Link to="/">Back to Home</Link>
             </Button>
           </CardContent>
         </Card>
@@ -211,7 +211,7 @@ export function ApplyPage() {
       <div className="max-w-xl mx-auto">
         {/* Header with logo */}
         <div className="flex items-center justify-center mb-8">
-          <Link to="/landing" className="flex items-center">
+          <Link to="/" className="flex items-center">
             <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
             <span className="text-xl font-semibold text-primary -ml-0.5">elting</span>
           </Link>
@@ -327,7 +327,7 @@ export function ApplyPage() {
                   )}
                 </Button>
                 <Button variant="ghost" className="w-full" asChild>
-                  <Link to="/landing">Back to Home</Link>
+                  <Link to="/">Back to Home</Link>
                 </Button>
               </div>
             </form>

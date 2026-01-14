@@ -14,7 +14,7 @@ export function AppLayout() {
 
   // Redirect to landing if not authenticated
   if (!isAuthenticated) {
-    return <Navigate to="/landing" replace />;
+    return <Navigate to="/" replace />;
   }
 
   return (

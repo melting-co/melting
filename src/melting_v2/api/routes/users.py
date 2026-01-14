@@ -10,7 +10,7 @@ Note: Auth is handled by JWTAuthMiddleware for all /api/* routes.
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, File, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from melting_v2.api.response_handler import handle_exceptions
 from melting_v2.core.auth.request_context import RequestContext
@@ -44,6 +44,20 @@ class UpdateProfileRequest(BaseModel):
     remote_preference: Optional[str] = None
     location_preferences: Optional[List[str]] = None
 
+    @field_validator("experience_years")
+    @classmethod
+    def experience_years_not_negative(cls, v):
+        if v is not None and v < 0:
+            raise ValueError("Years of experience cannot be negative")
+        return v
+
+    @field_validator("salary_min")
+    @classmethod
+    def salary_min_not_negative(cls, v):
+        if v is not None and v < 0:
+            raise ValueError("Minimum salary cannot be negative")
+        return v
+
 
 class UpdatePreferencesRequest(BaseModel):
     """Update preferences request"""
@@ -63,12 +77,17 @@ class UpdatePreferencesRequest(BaseModel):
 async def get_current_user_profile(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Get current user's full context (profile, resume, gmail)."""
+    """Get current user's full context (profile, resume, gmail) and profile status."""
     context = await user_manager.get_user_context(current_user.user_id)
+    profile_status = await user_manager.get_profile_status(current_user.user_id)
 
     return {
         "status": "success",
-        "data": context,
+        "data": {
+            **context,
+            "profile_complete": profile_status["profile_complete"],
+            "missing_fields": profile_status["missing_fields"],
+        },
     }
 
 

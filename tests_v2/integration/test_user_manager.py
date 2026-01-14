@@ -237,19 +237,19 @@ class TestProfileOperations:
             user_id=test_user.id,
             profile_updates={
                 "summary": "Original summary",
-                "target_titles": ["Engineer"],
+                "target_roles": ["Engineer"],
             },
         )
 
         # Partial update
         result = await user_manager.update_profile(
             user_id=test_user.id,
-            updates={"min_salary": 150000},
+            updates={"salary_min": 150000},
         )
 
         assert result["summary"] == "Original summary"  # Preserved
-        assert result["target_titles"] == ["Engineer"]  # Preserved
-        assert result["min_salary"] == 150000  # Added
+        assert result["target_roles"] == ["Engineer"]  # Preserved
+        assert result["salary_min"] == 150000  # Added
 
     @pytest.mark.asyncio
     async def test_update_profile_sets_timestamp(self, user_manager, test_user):
@@ -485,18 +485,18 @@ class TestPreferences:
         await user_manager.update_preferences(
             user_id=test_user.id,
             preferences={
-                "target_titles": ["Software Engineer", "Backend Engineer"],
-                "min_salary": 150000,
+                "target_roles": ["Software Engineer", "Backend Engineer"],
+                "salary_min": 150000,
                 "remote_preference": "hybrid",
-                "locations": ["San Francisco", "New York"],
+                "location_preferences": ["San Francisco", "New York"],
             },
         )
 
         profile = await users_dao.get_profile(test_user.id)
 
         assert profile["summary"] == "Engineer"  # Preserved
-        assert profile["target_titles"] == ["Software Engineer", "Backend Engineer"]
-        assert profile["min_salary"] == 150000
+        assert profile["target_roles"] == ["Software Engineer", "Backend Engineer"]
+        assert profile["salary_min"] == 150000
         assert profile["remote_preference"] == "hybrid"
 
     @pytest.mark.asyncio
@@ -509,3 +509,336 @@ class TestPreferences:
             )
 
         assert "dict" in str(exc_info.value).lower()
+
+
+# =============================================================================
+# PROFILE STATUS (Onboarding)
+# =============================================================================
+
+
+class TestProfileStatus:
+    """Tests for get_profile_status() - profile completeness for onboarding wizard."""
+
+    @pytest.mark.asyncio
+    async def test_profile_status_complete_all_fields(self, user_manager, test_user, mock_gcs_client):
+        """Profile with all required fields returns complete=True."""
+        # Set user info
+        await users_dao.update_user_info(
+            user_id=test_user.id,
+            first_name="John",
+            last_name="Doe",
+            linkedin_url="https://linkedin.com/in/johndoe",
+        )
+        # Set resume
+        await users_dao.update_resume(
+            user_id=test_user.id,
+            gcs_key="key",
+            gcs_bucket="bucket",
+            file_name="resume.pdf",
+            size_bytes=1000,
+            text="Resume text",
+        )
+        # Set Gmail
+        await users_dao.update_gmail_credentials(
+            user_id=test_user.id,
+            access_token_encrypted=b"token",
+            refresh_token_encrypted=b"refresh",
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+            gmail_email="john@gmail.com",
+        )
+        # Set profile with all required fields
+        await users_dao.update_profile(
+            user_id=test_user.id,
+            profile_updates={
+                "experience_years": 5,
+                "skills": ["Python", "FastAPI"],
+                "target_roles": ["Software Engineer"],
+                "salary_min": 150000,
+                "remote_preference": "hybrid",
+                "location_preferences": ["San Francisco"],
+                "target_company_sizes": ["Series A"],
+            },
+        )
+
+        result = await user_manager.get_profile_status(test_user.id)
+
+        assert result["profile_complete"] is True
+        assert result["missing_fields"] == []
+
+    @pytest.mark.asyncio
+    async def test_profile_status_missing_single_field(self, user_manager, test_user, mock_gcs_client):
+        """Missing one field returns complete=False with field in missing_fields."""
+        # Set user info with missing linkedin
+        await users_dao.update_user_info(
+            user_id=test_user.id,
+            first_name="John",
+            last_name="Doe",
+        )
+        # Set resume
+        await users_dao.update_resume(
+            user_id=test_user.id,
+            gcs_key="key",
+            gcs_bucket="bucket",
+            file_name="resume.pdf",
+            size_bytes=1000,
+            text="Resume text",
+        )
+        # Set Gmail
+        await users_dao.update_gmail_credentials(
+            user_id=test_user.id,
+            access_token_encrypted=b"token",
+            refresh_token_encrypted=b"refresh",
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+            gmail_email="john@gmail.com",
+        )
+        # Set complete profile
+        await users_dao.update_profile(
+            user_id=test_user.id,
+            profile_updates={
+                "experience_years": 5,
+                "skills": ["Python"],
+                "target_roles": ["Engineer"],
+                "salary_min": 150000,
+                "remote_preference": "hybrid",
+                "location_preferences": ["NYC"],
+                "target_company_sizes": ["Series A"],
+            },
+        )
+
+        result = await user_manager.get_profile_status(test_user.id)
+
+        assert result["profile_complete"] is False
+        assert "linkedin_url" in result["missing_fields"]
+
+    @pytest.mark.asyncio
+    async def test_profile_status_missing_multiple_fields(self, user_manager, test_user):
+        """Multiple missing fields all appear in missing_fields array."""
+        # Clear last_name (test_user fixture sets it to "User")
+        # and set only first_name
+        await users_dao.update_user_info(
+            user_id=test_user.id,
+            first_name="John",
+            last_name="",  # Clear it
+        )
+
+        result = await user_manager.get_profile_status(test_user.id)
+
+        assert result["profile_complete"] is False
+        assert "last_name" in result["missing_fields"]
+        assert "linkedin_url" in result["missing_fields"]
+        assert "resume" in result["missing_fields"]
+        assert "gmail_connected" in result["missing_fields"]
+
+    @pytest.mark.asyncio
+    async def test_profile_status_missing_resume(self, user_manager, test_user):
+        """User without resume returns 'resume' in missing_fields."""
+        result = await user_manager.get_profile_status(test_user.id)
+        assert "resume" in result["missing_fields"]
+
+    @pytest.mark.asyncio
+    async def test_profile_status_gmail_not_connected(self, user_manager, test_user):
+        """User without gmail_token returns 'gmail_connected' in missing_fields."""
+        result = await user_manager.get_profile_status(test_user.id)
+        assert "gmail_connected" in result["missing_fields"]
+
+    @pytest.mark.asyncio
+    async def test_profile_status_gmail_connected(self, user_manager, test_user, mock_gcs_client):
+        """User with gmail_token does not have 'gmail_connected' in missing_fields."""
+        await users_dao.update_gmail_credentials(
+            user_id=test_user.id,
+            access_token_encrypted=b"token",
+            refresh_token_encrypted=b"refresh",
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+            gmail_email="john@gmail.com",
+        )
+
+        result = await user_manager.get_profile_status(test_user.id)
+        assert "gmail_connected" not in result["missing_fields"]
+
+    @pytest.mark.asyncio
+    async def test_profile_status_skills_empty_array(self, user_manager, test_user):
+        """skills = [] counts as missing."""
+        await users_dao.update_profile(
+            user_id=test_user.id,
+            profile_updates={
+                "skills": [],  # Empty array
+                "experience_years": 5,
+            },
+        )
+
+        result = await user_manager.get_profile_status(test_user.id)
+        assert "skills" in result["missing_fields"]
+
+    @pytest.mark.asyncio
+    async def test_profile_status_experience_years_zero_is_valid(self, user_manager, test_user):
+        """experience_years = 0 is valid (fresh grads)."""
+        await users_dao.update_profile(
+            user_id=test_user.id,
+            profile_updates={
+                "experience_years": 0,
+            },
+        )
+
+        result = await user_manager.get_profile_status(test_user.id)
+        assert "experience_years" not in result["missing_fields"]
+
+    @pytest.mark.asyncio
+    async def test_profile_status_company_prefs_stages_only(self, user_manager, test_user):
+        """Having target_company_sizes alone satisfies company_preferences."""
+        await users_dao.update_profile(
+            user_id=test_user.id,
+            profile_updates={
+                "target_company_sizes": ["Series A", "Series B"],
+            },
+        )
+
+        result = await user_manager.get_profile_status(test_user.id)
+        assert "company_preferences" not in result["missing_fields"]
+
+    @pytest.mark.asyncio
+    async def test_profile_status_company_prefs_sizes_only(self, user_manager, test_user):
+        """Having target_company_sizes alone satisfies company_preferences."""
+        await users_dao.update_profile(
+            user_id=test_user.id,
+            profile_updates={
+                "target_company_sizes": ["50-200", "200-500"],
+            },
+        )
+
+        result = await user_manager.get_profile_status(test_user.id)
+        assert "company_preferences" not in result["missing_fields"]
+
+    @pytest.mark.asyncio
+    async def test_profile_status_company_prefs_industries_only(self, user_manager, test_user):
+        """Having target_industries alone satisfies company_preferences."""
+        await users_dao.update_profile(
+            user_id=test_user.id,
+            profile_updates={
+                "target_industries": ["Technology", "Healthcare"],
+            },
+        )
+
+        result = await user_manager.get_profile_status(test_user.id)
+        assert "company_preferences" not in result["missing_fields"]
+
+    @pytest.mark.asyncio
+    async def test_profile_status_company_prefs_none(self, user_manager, test_user):
+        """No company preferences returns 'company_preferences' in missing_fields."""
+        await users_dao.update_profile(
+            user_id=test_user.id,
+            profile_updates={
+                "experience_years": 5,
+                # No company preferences at all
+            },
+        )
+
+        result = await user_manager.get_profile_status(test_user.id)
+        assert "company_preferences" in result["missing_fields"]
+
+    @pytest.mark.asyncio
+    async def test_profile_status_no_profile(self, user_manager, test_user):
+        """User with no profile JSONB returns all profile fields as missing."""
+        result = await user_manager.get_profile_status(test_user.id)
+
+        # All profile fields should be missing
+        assert "experience_years" in result["missing_fields"]
+        assert "skills" in result["missing_fields"]
+        assert "target_roles" in result["missing_fields"]
+        assert "salary_min" in result["missing_fields"]
+        assert "remote_preference" in result["missing_fields"]
+        assert "location_preferences" in result["missing_fields"]
+        assert "company_preferences" in result["missing_fields"]
+
+
+# =============================================================================
+# GMAIL TOKEN REVOCATION
+# =============================================================================
+
+
+class TestGmailTokenRevocation:
+    """Tests for Gmail token revocation handling."""
+
+    @pytest.mark.asyncio
+    async def test_token_cleared_on_invalid_grant(self, user_manager, test_user, mock_gmail_client, mock_encryption):
+        """Gmail token is cleared from DB when refresh returns invalid_grant."""
+        from melting_v2.core.exceptions import ExternalServiceAuthException
+
+        # Set up expired token to trigger refresh
+        expires_at = datetime.now(timezone.utc) - timedelta(hours=1)
+        await users_dao.update_gmail_credentials(
+            user_id=test_user.id,
+            access_token_encrypted=b"expired_token",
+            refresh_token_encrypted=b"revoked_refresh_token",
+            expires_at=expires_at,
+            gmail_email="user@gmail.com",
+        )
+
+        # Mock refresh to raise ExternalServiceAuthException (token revoked)
+        mock_gmail_client.refresh_access_token.side_effect = ExternalServiceAuthException(
+            service="gmail",
+            detail="Your Gmail connection has expired. Please reconnect your Gmail account."
+        )
+
+        # Should raise the exception
+        with pytest.raises(ExternalServiceAuthException):
+            await user_manager.get_valid_gmail_credentials(test_user.id)
+
+        # Token should be cleared from DB
+        creds = await users_dao.get_gmail_credentials(test_user.id)
+        assert creds is None
+
+    @pytest.mark.asyncio
+    async def test_profile_incomplete_after_token_cleared(self, user_manager, test_user, mock_gmail_client, mock_encryption):
+        """profile_complete becomes false after gmail_token is cleared."""
+        from melting_v2.core.exceptions import ExternalServiceAuthException
+
+        # Set up complete profile with Gmail
+        await users_dao.update_user_info(
+            user_id=test_user.id,
+            first_name="John",
+            last_name="Doe",
+            linkedin_url="https://linkedin.com/in/johndoe",
+        )
+        await users_dao.update_resume(
+            user_id=test_user.id,
+            gcs_key="key",
+            gcs_bucket="bucket",
+            file_name="resume.pdf",
+            size_bytes=1000,
+            text="Resume text",
+        )
+        expires_at = datetime.now(timezone.utc) - timedelta(hours=1)  # Expired to trigger refresh
+        await users_dao.update_gmail_credentials(
+            user_id=test_user.id,
+            access_token_encrypted=b"expired_token",
+            refresh_token_encrypted=b"revoked_refresh_token",
+            expires_at=expires_at,
+            gmail_email="john@gmail.com",
+        )
+        await users_dao.update_profile(
+            user_id=test_user.id,
+            profile_updates={
+                "experience_years": 5,
+                "skills": ["Python"],
+                "target_roles": ["Engineer"],
+                "salary_min": 150000,
+                "remote_preference": "hybrid",
+                "location_preferences": ["NYC"],
+                "target_company_sizes": ["Series A"],
+            },
+        )
+
+        # Mock refresh to raise ExternalServiceAuthException (token revoked)
+        mock_gmail_client.refresh_access_token.side_effect = ExternalServiceAuthException(
+            service="gmail",
+            detail="Token revoked"
+        )
+
+        # Trigger token revocation
+        with pytest.raises(ExternalServiceAuthException):
+            await user_manager.get_valid_gmail_credentials(test_user.id)
+
+        # Profile should now be incomplete
+        result = await user_manager.get_profile_status(test_user.id)
+        assert result["profile_complete"] is False
+        assert "gmail_connected" in result["missing_fields"]

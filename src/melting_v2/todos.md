@@ -134,3 +134,40 @@ The manager even has a comment: `"user_id: User UUID (for authorization, not cur
 - `src/melting_v2/api/routes/sequences.py`
 
 ---
+
+## Frontend Testing: Onboarding Flow
+
+**Related plan:** `src/melting_v2/plans/ux_improvements_jan14/onboarding_flow.md`
+
+### SetPasswordPage Tests
+**File:** `frontend/src/pages/__tests__/SetPasswordPage.test.tsx`
+
+- Disables submit button when password requirements not met
+- Shows validation errors for mismatched passwords
+- Shows all password requirement indicators
+- Enables submit when all requirements met
+- Calls onComplete after successful password change
+- Displays API error messages on failure
+
+### ProfileWizard Tests
+**File:** `frontend/src/components/onboarding/__tests__/ProfileWizard.test.tsx`
+
+- Shows welcome message when all fields missing (first login)
+- Shows missing fields checklist when some fields missing
+- Renders correct missing field labels
+- Calls onNavigateToSettings when CTA clicked
+- Cannot be dismissed via backdrop click
+- Cannot be dismissed via escape key
+
+### App Loading State Tests
+**File:** `frontend/src/app/__tests__/App.test.tsx`
+
+- Shows spinner while auth is loading
+- Shows spinner while profile status is loading (after auth)
+- Shows SetPasswordPage when mustChangePassword is true
+- Blocks all routes when mustChangePassword is true
+- Shows wizard over dashboard when profileComplete is false
+- Shows dashboard without wizard when profileComplete is true
+- Shows dashboard on profile fetch error (graceful degradation)
+
+---

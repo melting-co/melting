@@ -30,6 +30,7 @@ import {
   useSequenceTemplateMutations,
   useProfile,
 } from '@/hooks';
+import { useProfileStatus } from '@/contexts/ProfileStatusContext';
 import type { SequenceStepTemplate, UserContext, UpdateProfileRequest } from '@/hooks';
 import type { Template, TemplateCategory, CreateTemplateRequest, UpdateTemplateRequest } from '@/types';
 import { cn } from '@/lib/utils';
@@ -43,6 +44,9 @@ export function SettingsPage() {
   // Fetch user profile
   const { userContext, isLoading: profileLoading, error: profileError, updateProfile, isUpdating, refetch: refetchProfile } = useProfile();
 
+  // Profile status for onboarding wizard auto-close
+  const { refetch: refetchProfileStatus } = useProfileStatus();
+
   // Check for Gmail OAuth callback result
   const gmailParam = searchParams.get('gmail');
   const defaultTab = gmailParam ? 'connections' : 'profile';
@@ -54,11 +58,16 @@ export function SettingsPage() {
       searchParams.delete('gmail');
       setSearchParams(searchParams, { replace: true });
 
+      // Gmail connection affects profile completeness
+      if (gmailParam === 'connected') {
+        refetchProfileStatus();
+      }
+
       // Auto-dismiss notification after 5 seconds
       const timer = setTimeout(() => setGmailNotification(null), 5000);
       return () => clearTimeout(timer);
     }
-  }, [gmailParam, searchParams, setSearchParams]);
+  }, [gmailParam, searchParams, setSearchParams, refetchProfileStatus]);
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
@@ -109,6 +118,7 @@ export function SettingsPage() {
             onUpdate={updateProfile}
             isUpdating={isUpdating}
             onRefetch={refetchProfile}
+            onRefetchProfileStatus={refetchProfileStatus}
           />
         </TabsContent>
 
@@ -119,11 +129,12 @@ export function SettingsPage() {
             error={profileError}
             onUpdate={updateProfile}
             isUpdating={isUpdating}
+            onRefetchProfileStatus={refetchProfileStatus}
           />
         </TabsContent>
 
         <TabsContent value="connections">
-          <ConnectionsTab />
+          <ConnectionsTab onRefetchProfileStatus={refetchProfileStatus} />
         </TabsContent>
 
         <TabsContent value="templates">
@@ -141,9 +152,10 @@ interface ProfileTabProps {
   onUpdate: (updates: UpdateProfileRequest) => Promise<boolean>;
   isUpdating: boolean;
   onRefetch: () => Promise<void>;
+  onRefetchProfileStatus: () => Promise<void>;
 }
 
-function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRefetch }: ProfileTabProps) {
+function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRefetch, onRefetchProfileStatus }: ProfileTabProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const {
     resume,
@@ -184,11 +196,13 @@ function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRef
       last_name: lastName || undefined,
       linkedin_url: linkedinUrl || undefined,
       github_username: githubUsername || undefined,
-      skills: skills.length > 0 ? skills : undefined,
+      skills: skills, // Always send, even if empty (to allow clearing)
       experience_years: experienceYears !== '' ? experienceYears : undefined,
     });
     if (success) {
       setHasChanges(false);
+      // Refresh profile status for onboarding wizard auto-close
+      await onRefetchProfileStatus();
     }
   };
 
@@ -358,9 +372,12 @@ function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRef
           <label className="block text-sm text-secondary mb-1.5">Years of Experience</label>
           <Input
             type="number"
+            min={0}
             value={experienceYears}
             onChange={(e) => {
-              setExperienceYears(e.target.value ? parseInt(e.target.value, 10) : '');
+              const val = e.target.value ? parseInt(e.target.value, 10) : '';
+              // Prevent negative values
+              setExperienceYears(val === '' ? '' : Math.max(0, val));
               setHasChanges(true);
             }}
             placeholder="0"
@@ -520,9 +537,10 @@ interface PreferencesTabProps {
   error: string | null;
   onUpdate: (updates: UpdateProfileRequest) => Promise<boolean>;
   isUpdating: boolean;
+  onRefetchProfileStatus: () => Promise<void>;
 }
 
-function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating }: PreferencesTabProps) {
+function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, onRefetchProfileStatus }: PreferencesTabProps) {
   // Local form state
   const [targetRoles, setTargetRoles] = useState<string[]>([]);
   const [salaryMin, setSalaryMin] = useState<number | ''>('');
@@ -556,6 +574,8 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating }:
     });
     if (success) {
       setHasChanges(false);
+      // Refresh profile status for onboarding wizard auto-close
+      await onRefetchProfileStatus();
     }
   };
 
@@ -791,7 +811,11 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating }:
   );
 }
 
-function ConnectionsTab() {
+interface ConnectionsTabProps {
+  onRefetchProfileStatus: () => Promise<void>;
+}
+
+function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
   const { isConnected, email, isLoading: statusLoading, refetch } = useGmailStatus();
   const { connect, isConnecting } = useGmailConnect();
   const { disconnect, isDisconnecting } = useGmailDisconnect();
@@ -800,6 +824,8 @@ function ConnectionsTab() {
     const success = await disconnect();
     if (success) {
       refetch();
+      // Gmail disconnection affects profile completeness
+      await onRefetchProfileStatus();
     }
   };
 
