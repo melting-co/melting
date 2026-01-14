@@ -10,6 +10,7 @@ V2 Test Suite Configuration:
 """
 import os
 import pytest
+import httpx
 from typing import AsyncGenerator
 
 # Set test environment before any imports
@@ -419,3 +420,26 @@ async def sent_message(user_with_gmail, contact_with_email):
         gmail_thread_id="thread_sent456",
     )
     return message
+
+
+# =============================================================================
+# HTTP CLIENT FIXTURES
+# =============================================================================
+
+
+@pytest.fixture
+async def client() -> AsyncGenerator[httpx.AsyncClient, None]:
+    """
+    HTTP client for integration tests that need to make requests to the app.
+
+    Uses httpx.ASGITransport to test directly against the FastAPI app
+    without needing a running server.
+    """
+    from melting_v2.api.servers.main import app
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+        timeout=httpx.Timeout(120.0)
+    ) as http_client:
+        yield http_client
