@@ -51,6 +51,66 @@ async def serve_forgot_password():
     return await _serve_spa_index()
 
 
+# ============================================
+# SPA ROUTES - All frontend routes that need
+# to serve index.html for client-side routing
+# ============================================
+
+
+@router.get("/login")
+async def serve_login():
+    """Serve React app for login route."""
+    return await _serve_spa_index()
+
+
+@router.get("/apply")
+async def serve_apply():
+    """Serve React app for apply route."""
+    return await _serve_spa_index()
+
+
+@router.get("/onboarding")
+async def serve_onboarding():
+    """Serve React app for onboarding route."""
+    return await _serve_spa_index()
+
+
+@router.get("/pipeline")
+async def serve_pipeline():
+    """Serve React app for pipeline route."""
+    return await _serve_spa_index()
+
+
+@router.get("/settings")
+async def serve_settings():
+    """Serve React app for settings route."""
+    return await _serve_spa_index()
+
+
+@router.get("/admin")
+async def serve_admin():
+    """Serve React app for admin route."""
+    return await _serve_spa_index()
+
+
+@router.get("/companies/{company_id}")
+async def serve_company(company_id: str):
+    """Serve React app for company detail route."""
+    return await _serve_spa_index()
+
+
+@router.get("/jobs/{job_id}")
+async def serve_job(job_id: str):
+    """Serve React app for job detail route."""
+    return await _serve_spa_index()
+
+
+@router.get("/contacts/{contact_id}")
+async def serve_contact(contact_id: str):
+    """Serve React app for contact detail route."""
+    return await _serve_spa_index()
+
+
 def register_static_file_mounts(app: FastAPI):
     """
     Register static file mounts with the FastAPI app.
