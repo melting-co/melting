@@ -75,7 +75,7 @@ jobs:
         env:
           POSTGRES_USER: melting
           POSTGRES_PASSWORD: melting_dev_password
-          POSTGRES_DB: melting_test
+          POSTGRES_DB: melting_test_v2
         ports:
           - 5432:5432
         options: >-
@@ -108,7 +108,7 @@ jobs:
 
       - name: Setup test database
         run: |
-          PGPASSWORD=melting_dev_password psql -h localhost -U melting -d melting_test -f scripts/create_database.sql
+          PGPASSWORD=melting_dev_password psql -h localhost -U melting -d melting_test_v2 -f scripts/create_database.sql
 
       - name: Run tests with coverage
         shell: bash
@@ -153,7 +153,7 @@ jobs:
         env:
           DB_HOST: localhost
           DB_PORT: 5432
-          DB_NAME: melting_test
+          DB_NAME: melting_test_v2
           DB_USER: melting
           DB_PASSWORD: melting_dev_password
           ENVIRONMENT: test
