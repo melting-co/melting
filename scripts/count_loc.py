@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
 """
-Count lines of code in the Melting codebase.
+Count lines of code in the Melting V2 codebase.
+
+Scans only V2 directories:
+- src/melting_v2/
+- frontend_v2/
+- tests_v2/
+- services/ (scraper microservice)
+- scripts/ (excluding v1_archive)
 
 Excludes:
+- V1 code (src/melting/, frontend/, tests/)
 - Virtual environment (venv/)
 - Git metadata (.git/)
 - __pycache__ and .pyc files
@@ -21,7 +29,7 @@ from typing import Dict, List, Tuple
 
 
 class LOCCounter:
-    """Lines of code counter for Melting codebase."""
+    """Lines of code counter for Melting V2 codebase."""
 
     # File extensions to count
     EXTENSIONS = {
@@ -32,10 +40,19 @@ class LOCCounter:
         'shell': ['.sh'],
     }
 
-    # Directories to exclude
+    # Directories to exclude entirely
     EXCLUDE_DIRS = {
         'venv', '.git', '__pycache__', 'node_modules',
-        '.pytest_cache', '.mypy_cache', 'dist', 'build'
+        '.pytest_cache', '.mypy_cache', 'dist', 'build',
+        # V1 directories
+        'melting',  # src/melting/ (V1 backend)
+        'v1_archive',  # scripts/v1_archive/
+    }
+
+    # Top-level directories to exclude (V1 code)
+    EXCLUDE_TOP_LEVEL = {
+        'frontend',  # V1 frontend
+        'tests',  # V1 tests
     }
 
     # Files to exclude
@@ -48,8 +65,17 @@ class LOCCounter:
 
     def should_exclude_path(self, path: Path) -> bool:
         """Check if path should be excluded from counting."""
+        try:
+            rel_path = path.relative_to(self.root_dir)
+        except ValueError:
+            return True
+
+        # Check top-level directory exclusions (V1 code)
+        if rel_path.parts and rel_path.parts[0] in self.EXCLUDE_TOP_LEVEL:
+            return True
+
         # Check if any parent directory is excluded
-        for part in path.parts:
+        for part in rel_path.parts:
             if part in self.EXCLUDE_DIRS:
                 return True
 
@@ -60,7 +86,7 @@ class LOCCounter:
         return False
 
     def count_lines(self, file_path: Path) -> int:
-        """Count lines in a file."""
+        """Return total line count, handling encoding errors gracefully."""
         try:
             with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
                 return sum(1 for _ in f)
@@ -102,7 +128,7 @@ class LOCCounter:
     def print_results(self, results: Dict[str, List[Tuple[Path, int]]]):
         """Print formatted results."""
         print("=" * 80)
-        print("MELTING - LINES OF CODE REPORT")
+        print("MELTING V2 - LINES OF CODE REPORT")
         print("=" * 80)
         print()
 
@@ -175,12 +201,13 @@ class LOCCounter:
 
 
 def main():
-    """Main entry point."""
+    """Scan project root and print LOC report for V2 codebase."""
     # Get project root (parent of scripts directory)
     script_dir = Path(__file__).parent
     project_root = script_dir.parent
 
-    print(f"Scanning: {project_root}")
+    print(f"Scanning V2 codebase: {project_root}")
+    print("(Excluding V1: src/melting/, frontend/, tests/)")
     print()
 
     counter = LOCCounter(project_root)

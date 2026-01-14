@@ -7,7 +7,7 @@ set -e
 if [ -z "$1" ]; then
     echo "Usage: $0 <backup_file>"
     echo "Available backups:"
-    ls -lh backups/melting_db_*.sql.gz 2>/dev/null || echo "  No backups found"
+    ls -lh backups/melting_v2_db_*.sql.gz 2>/dev/null || echo "  No backups found"
     exit 1
 fi
 
@@ -23,7 +23,7 @@ if [ -f .env ]; then
     export $(grep -v '^#' .env | xargs)
 fi
 
-echo "=== Restoring melting_db from backup ==="
+echo "=== Restoring Melting V2 database from backup ==="
 echo "Backup file: $BACKUP_FILE"
 
 # Export password

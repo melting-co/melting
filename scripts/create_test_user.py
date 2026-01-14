@@ -1,5 +1,5 @@
 """
-Create a test user for development and testing
+Create a test user for development and testing (V2)
 """
 import asyncio
 import sys
@@ -15,35 +15,29 @@ load_dotenv()
 
 
 async def create_test_user():
-    """Create a test user with username 'test' and password 'test123'"""
-    from melting.core.dao.system.users_dao import UsersDAO
-
-    from melting.core.auth.auth_utils import generate_password_hash
+    """Create a test user with email 'test@example.com' and password 'test123'"""
+    from melting_v2.core.dao.users_dao import UsersDAO
+    from melting_v2.core.auth.auth_utils import generate_password_hash
 
     users_dao = UsersDAO()
 
-    # Check if user already exists
-    existing_user = await users_dao.get_by_username("test")
+    test_email = "test@example.com"
+
+    # Check if user already exists (V2 uses email as identifier, no username)
+    existing_user = await users_dao.get_by_email(test_email)
     if existing_user:
-        print(f"✅ Test user already exists: {existing_user['id']}")
+        print(f"✅ Test user already exists: {existing_user.id}")
         return existing_user
 
-    # Create test user
+    # Create test user (V2: email and password_hash as separate args)
     password_hash = generate_password_hash("test123")
+    user = await users_dao.create(test_email, password_hash)
 
-    user_data = {
-        "username": "test",
-        "email": "test@example.com",
-        "password_hash": password_hash,
-    }
-
-    user = await users_dao.create(user_data)
     print("✅ Test user created successfully!")
-    print(f"   User ID: {user['id']}")
-    print(f"   Username: {user['username']}")
-    print(f"   Email: {user['email']}")
+    print(f"   User ID: {user.id}")
+    print(f"   Email: {user.email}")
     print("\n   Login credentials:")
-    print("   Username: test")
+    print("   Email: test@example.com")
     print("   Password: test123")
 
     return user

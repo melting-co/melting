@@ -135,6 +135,8 @@ filterwarnings = [
 exclude = [
     "tests",
     "tests/**",
+    "tests_v2",
+    "tests_v2/**",
     ".venv",
     "venv",
     "__pycache__",
@@ -165,22 +167,6 @@ ignore = [
 
 # Per-file ignores (only add when necessary)
 [tool.ruff.lint.per-file-ignores]
-"src/melting/api/servers/main.py" = ["E402", "S104"]  # Late imports; 0.0.0.0 for containers
-"src/melting/api/routes/*.py" = ["B008"]  # Depends() in defaults is standard FastAPI pattern
-"src/melting/core/auth/auth_manager.py" = ["B008"]  # FastAPI dependency function
-"src/melting/core/auth/auth_config.py" = ["S105"]  # Checking against placeholder, not hardcoding
-"src/melting/core/common/pool_manager.py" = ["S110"]  # Intentional cleanup error suppression
-"src/melting/core/global_rate_limiter.py" = ["S311"]  # random for probability, not crypto
-"src/melting/core/scraping/scraping_manager.py" = ["S324"]  # md5 for content hashing, not crypto
-"src/melting/connectors/gmail_client.py" = ["S105"]  # URL mistaken for password
-# S608: DAOs use dynamic WHERE clause construction but values are parameterized ($1, $2)
-"src/melting/core/dao/contacts_dao.py" = ["S608"]
-"src/melting/core/dao/jobs_dao.py" = ["S608"]
-"src/melting/core/dao/messages_dao.py" = ["S608"]
-"src/melting/core/dao/companies_dao.py" = ["S608"]
-"src/melting/core/dao/users_dao.py" = ["S608"]
-"tests/**/*.py" = ["S101"]  # Allow assert in tests
-# V2 paths
 "src/melting_v2/api/servers/main.py" = ["E402", "S104"]  # Late imports; 0.0.0.0 for containers
 "src/melting_v2/api/routes/**/*.py" = ["B008"]  # Depends() in defaults is standard FastAPI pattern
 "src/melting_v2/core/auth/auth_config.py" = ["S105"]  # Checking against placeholder, not hardcoding
@@ -193,7 +179,7 @@ ignore = [
 # Note: Ruff already runs bandit rules (S* = B*). Standalone bandit kept for CI/auditing.
 # These skips match ruff's per-file-ignores for consistency.
 [tool.bandit]
-exclude_dirs = ["tests", "venv", ".venv"]
+exclude_dirs = ["tests", "tests_v2", "venv", ".venv"]
 skips = [
     "B101",  # assert used (ok in tests)
     "B104",  # 0.0.0.0 binding - required for containers
@@ -211,6 +197,6 @@ warn_return_any = false  # Disabled: DAO _execute_query pattern returns Any
 warn_unused_ignores = true
 disallow_untyped_defs = false  # Permissive start
 ignore_missing_imports = true
-exclude = ["tests/", "venv/", ".venv/"]
+exclude = ["tests/", "tests_v2/", "venv/", ".venv/"]
 # Disable noisy errors from DAO pattern where _execute_query returns Any
 disable_error_code = ["no-any-return"]

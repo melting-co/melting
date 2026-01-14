@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Check that routes and agent tools don't import DAOs directly.
+Check that routes don't import DAOs directly.
 
-Architecture rule: Routes and agents must go through the Manager layer,
+Architecture rule: Routes must go through the Manager layer,
 never directly accessing DAOs.
 """
 import ast
@@ -10,12 +10,7 @@ import sys
 from pathlib import Path
 
 # Paths where DAO imports are NOT allowed
-RESTRICTED_PATHS = ['api/routes/', 'agents/']
-
-# Files excluded from DAO check (managers that happen to be in agents/)
-EXCLUDED_FILES = [
-    'conversation_manager.py',  # This IS a manager, just located in agents/
-]
+RESTRICTED_PATHS = ['api/routes/']
 
 
 def check_file(filepath: Path) -> list:
@@ -30,25 +25,26 @@ def check_file(filepath: Path) -> list:
         return []
 
     for node in ast.walk(tree):
+        # AST node type checking - must use isinstance for AST parsing  # noqa: ignore principle linter
         if isinstance(node, ast.ImportFrom):
-            if node.module and 'melting.core.dao' in node.module:
+            if node.module and 'melting_v2.core.dao' in node.module:
                 violations.append(
                     f"{filepath}:{node.lineno}: DAO import violation - "
-                    f"routes/agents must use managers, not DAOs directly"
+                    f"routes must use managers, not DAOs directly"
                 )
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                if 'melting.core.dao' in alias.name:
+                if 'melting_v2.core.dao' in alias.name:
                     violations.append(
                         f"{filepath}:{node.lineno}: DAO import violation - "
-                        f"routes/agents must use managers, not DAOs directly"
+                        f"routes must use managers, not DAOs directly"
                     )
 
     return violations
 
 
 def main():
-    root = Path('src/melting')
+    root = Path('src/melting_v2')
 
     if not root.exists():
         print(f"Error: {root} does not exist", file=sys.stderr)
@@ -60,8 +56,6 @@ def main():
         search_path = root / pattern.rstrip('/')
         if search_path.exists():
             for pyfile in search_path.glob('**/*.py'):
-                if pyfile.name in EXCLUDED_FILES:
-                    continue
                 violations.extend(check_file(pyfile))
 
     if violations:
@@ -72,7 +66,7 @@ def main():
         print(f"\nTotal: {len(violations)} violation(s)")
         sys.exit(1)
     else:
-        print("✓ No DAO usage violations found")
+        print("No DAO usage violations found")
         sys.exit(0)
 
 
