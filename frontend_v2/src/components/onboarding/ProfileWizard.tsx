@@ -10,7 +10,7 @@
  */
 
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Circle, Sparkles } from 'lucide-react';
+import { ArrowRight, Circle, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProfileStatus } from '@/contexts/ProfileStatusContext';
