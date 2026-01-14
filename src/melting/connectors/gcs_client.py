@@ -134,6 +134,53 @@ class GCSClient:
         except Exception as e:
             raise SystemOperationException("Failed to delete from GCS", e)
 
+    async def download_blob(self, key: str) -> bytes:
+        """
+        Download blob content from GCS.
+
+        Args:
+            key: GCS object key
+
+        Returns:
+            File content as bytes
+
+        Raises:
+            SystemOperationException: Download failed
+        """
+        try:
+            blob = self._get_bucket().blob(key)
+            content = blob.download_as_bytes()
+            app_logger.info(f"Downloaded blob from GCS: {key}")
+            return content
+
+        except Exception as e:
+            raise SystemOperationException("Failed to download from GCS", e)
+
+    async def get_blob_metadata(self, key: str) -> Optional[dict]:
+        """
+        Get blob metadata from GCS.
+
+        Args:
+            key: GCS object key
+
+        Returns:
+            Metadata dict with content_type, size, etc. or None if not found
+
+        Raises:
+            SystemOperationException: Failed to get metadata
+        """
+        try:
+            blob = self._get_bucket().blob(key)
+            blob.reload()  # Fetch metadata from GCS
+            return {
+                "content_type": blob.content_type,
+                "size": blob.size,
+                "metadata": blob.metadata or {},
+            }
+
+        except Exception as e:
+            raise SystemOperationException("Failed to get blob metadata from GCS", e)
+
 
 # Singleton instance
 gcs_client = GCSClient()

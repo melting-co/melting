@@ -131,7 +131,7 @@ export function NewsSection({ companyId, companyName }: NewsSectionProps) {
   return (
     <Card className="overflow-hidden">
       <button
-        className="w-full flex items-center justify-between p-4 hover:bg-elevated/50 transition-colors"
+        className="w-full flex items-center justify-between p-4 hover:bg-elevated/50 transition-colors cursor-pointer"
         onClick={() => setIsExpanded(!isExpanded)}
       >
         <div className="flex items-center gap-2">
@@ -253,7 +253,7 @@ function ArticleCard({ article }: ArticleCardProps) {
           {isLongSummary && (
             <button
               onClick={() => setIsExpanded(!isExpanded)}
-              className="text-xs text-accent hover:underline mt-1 flex items-center gap-1"
+              className="text-xs text-accent hover:underline mt-1 flex items-center gap-1 cursor-pointer"
             >
               {isExpanded ? (
                 <>

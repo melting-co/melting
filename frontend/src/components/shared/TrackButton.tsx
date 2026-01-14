@@ -2,18 +2,12 @@ import { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Plus, X, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import {
-  type JobStatus,
-  type ContactStatus,
-  JOB_STATUSES,
-  CONTACT_STATUSES,
-} from './StatusBadge';
+import { type JobStatus, JOB_STATUSES } from './StatusBadge';
 
 type StatusOption = { value: string; label: string };
 
 interface TrackButtonProps {
-  currentStatus: JobStatus | ContactStatus | null;
-  type: 'job' | 'contact';
+  currentStatus: JobStatus | null;
   onTrack: (status: string) => Promise<void>;
   onUpdateStatus: (status: string) => Promise<void>;
   onUntrack: () => Promise<void>;
@@ -24,7 +18,6 @@ interface TrackButtonProps {
 
 export function TrackButton({
   currentStatus,
-  type,
   onTrack,
   onUpdateStatus,
   onUntrack,
@@ -36,7 +29,7 @@ export function TrackButton({
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const statuses: StatusOption[] = type === 'job' ? JOB_STATUSES : CONTACT_STATUSES;
+  const statuses: StatusOption[] = JOB_STATUSES;
   const isTracked = currentStatus !== null;
 
   useEffect(() => {

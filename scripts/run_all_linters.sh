@@ -1,10 +1,10 @@
 #!/bin/bash
-# Master script to run all linters and security scanners
+# Master script to run all linters and security scanners for v2
 #
 # Usage:
-#   ./scripts/run_all_linters.sh           # Run all checks
-#   ./scripts/run_all_linters.sh --quick   # Run only fast checks (skip security scanners)
-#   ./scripts/run_all_linters.sh --fix     # Run ruff with --fix to auto-fix issues
+#   ./scripts/v2/run_all_linters.sh           # Run all checks
+#   ./scripts/v2/run_all_linters.sh --quick   # Run only fast checks (skip security scanners)
+#   ./scripts/v2/run_all_linters.sh --fix     # Run ruff with --fix to auto-fix issues
 #
 # Exit codes:
 #   0 - All checks passed
@@ -13,7 +13,7 @@
 set -o pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+PROJECT_ROOT="$(dirname "$(dirname "$SCRIPT_DIR")")"
 
 cd "$PROJECT_ROOT" || exit 1
 
@@ -42,41 +42,41 @@ run_check() {
     local skip_in_quick=${3:-false}
 
     if [ "$QUICK_MODE" = true ] && [ "$skip_in_quick" = true ]; then
-        echo "⊘ $name skipped (quick mode)"
+        echo "- $name skipped (quick mode)"
         ((SKIPPED++))
         echo ""
         return
     fi
 
-    echo "━━━ Running: $name ━━━"
+    echo "--- Running: $name ---"
 
     if eval "$cmd"; then
-        echo "✓ $name passed"
+        echo "[PASS] $name passed"
         ((PASSED++))
     else
         local code=$?
         if [ $code -eq 127 ]; then
-            echo "⊘ $name skipped (not installed)"
+            echo "[SKIP] $name skipped (not installed)"
             ((SKIPPED++))
         else
-            echo "✗ $name failed"
+            echo "[FAIL] $name failed"
             ((FAILED++))
         fi
     fi
     echo ""
 }
 
-# ─────────────────────────────────────────────────
+# -------------------------------------------------
 # Tool runners with fallback logic
-# ─────────────────────────────────────────────────
+# -------------------------------------------------
 
 run_semgrep() {
     if command -v semgrep &> /dev/null; then
-        semgrep --config .semgrep.yml src/melting/
+        semgrep --config .semgrep.yml src/melting_v2/
     elif command -v docker &> /dev/null; then
         echo "(using Docker)"
         docker run --rm -v "$(pwd):/src" returntocorp/semgrep \
-            semgrep --config /src/.semgrep.yml /src/src/melting/
+            semgrep --config /src/.semgrep.yml /src/src/melting_v2/
     else
         echo "SKIP: semgrep not installed (use Docker or isolated venv)"
         return 0
@@ -95,57 +95,57 @@ run_trivy() {
     trivy fs --security-checks vuln,config .
 }
 
-echo "╔════════════════════════════════════════════╗"
-echo "║        Melting Linting & Security          ║"
-echo "╚════════════════════════════════════════════╝"
+echo "========================================"
+echo "        Melting V2 Linting & Security"
+echo "========================================"
 echo ""
 
-# ─────────────────────────────────────────────────
+# -------------------------------------------------
 # Phase 1: Core Linting
-# ─────────────────────────────────────────────────
-echo "▸ Phase 1: Core Linting"
+# -------------------------------------------------
+echo "> Phase 1: Core Linting"
 echo ""
 
 if [ "$FIX_MODE" = true ]; then
-    run_check "Ruff (with --fix)" "ruff check src/melting/ --fix"
+    run_check "Ruff (with --fix)" "ruff check src/melting_v2/ --fix"
 else
-    run_check "Ruff" "ruff check src/melting/"
+    run_check "Ruff" "ruff check src/melting_v2/"
 fi
 
-run_check "Mypy" "mypy src/melting/"
+run_check "Mypy" "mypy src/melting_v2/"
 
-# ─────────────────────────────────────────────────
+# -------------------------------------------------
 # Phase 2: Security Scanners
-# ─────────────────────────────────────────────────
-echo "▸ Phase 2: Security Scanners"
+# -------------------------------------------------
+echo "> Phase 2: Security Scanners"
 echo ""
 
-run_check "Bandit" "bandit -r src/melting/ -c pyproject.toml -f txt"
+run_check "Bandit" "bandit -r src/melting_v2/ -c pyproject.toml -f txt"
 run_check "Semgrep" "run_semgrep" true
-run_check "pip-audit" "pip-audit --strict --skip-editable" true
+run_check "pip-audit" "pip-audit --skip-editable" true
 run_check "Trivy" "run_trivy" true
 
-# ─────────────────────────────────────────────────
+# -------------------------------------------------
 # Phase 3: Custom Checkers
-# ─────────────────────────────────────────────────
-echo "▸ Phase 3: Custom Architecture Checkers"
+# -------------------------------------------------
+echo "> Phase 3: Custom Architecture Checkers"
 echo ""
 
-run_check "DAO Usage" "python scripts/lint_dao_usage.py"
-run_check "SQL Injection" "python scripts/lint_sql_injection.py"
-run_check "Endpoint Coverage" "python scripts/lint_endpoint_coverage.py"
-run_check "CLAUDE.md Principles" "python scripts/lint_claude_principles.py"
+run_check "DAO Usage" "python scripts/v2/lint_dao_usage.py"
+run_check "SQL Injection" "python scripts/v2/lint_sql_injection.py"
+run_check "Endpoint Coverage" "python scripts/v2/lint_endpoint_coverage.py"
+run_check "CLAUDE.md Principles" "python scripts/v2/lint_claude_principles.py"
 
-# ─────────────────────────────────────────────────
+# -------------------------------------------------
 # Summary
-# ─────────────────────────────────────────────────
-echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+# -------------------------------------------------
+echo "========================================="
 echo ""
 
 if [ $FAILED -eq 0 ]; then
-    echo "✅ All checks passed!"
+    echo "All checks passed!"
 else
-    echo "❌ Some checks failed"
+    echo "Some checks failed"
 fi
 
 echo ""

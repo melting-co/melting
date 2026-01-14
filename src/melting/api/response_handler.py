@@ -20,6 +20,7 @@ from melting.core.exceptions import (
     AuthenticationException,
     AuthorizationException,
     DataIntegrityException,
+    ExternalServiceAuthException,
     RateLimitException,
     ResourceNotFoundException,
     SystemConfigurationException,
@@ -182,6 +183,20 @@ def _handle_exception(exc, func_name):
                 "retry_after": exc.retry_after,
             },
             headers=headers,
+        )
+
+    elif isinstance(exc, ExternalServiceAuthException):
+        # External service requires re-authentication (e.g., Gmail token revoked)
+        # Use 400 (not 401) to avoid triggering app logout - 401 means "authenticate with our app"
+        # The error_code tells the frontend which external service needs reconnection
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "External Service Auth Required",
+                "error_code": f"{exc.service}_reauth_required",
+                "service": exc.service,
+                "message": exc.detail,
+            },
         )
 
     elif isinstance(

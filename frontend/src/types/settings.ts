@@ -10,29 +10,28 @@ export interface GmailStatus {
   connectedAt?: string;
 }
 
-export interface Profile {
-  full_name?: string;
+// User basic info (top-level columns)
+export interface UserInfo {
+  first_name?: string;
+  last_name?: string;
   linkedin_url?: string;
   github_username?: string;
+  phone_number?: string;
 }
 
 export interface JobPreferences {
-  titles: string[];
+  titles?: string[];
   salaryMin?: number;
-  locations: string[];
+  locations?: string[];
 }
 
 export interface EmailPreferences {
-  tone: 'professional' | 'friendly' | 'casual';
+  tone?: 'professional' | 'friendly' | 'casual';
   signature?: string;
 }
 
-export interface Details {
-  profile?: Profile;
-  job_preferences: JobPreferences;
-  email_preferences: EmailPreferences;
-  skills: string[];
+// Preferences stored in JSONB (job + email preferences)
+export interface Preferences {
+  job?: JobPreferences;
+  email?: EmailPreferences;
 }
-
-// Backward compatibility alias
-export type Preferences = Details;

@@ -121,20 +121,20 @@ class UpdateSummaryInput(BaseModel):
 @tool("get_profile")
 async def get_profile() -> Dict[str, Any]:
     """
-    Get the user's current profile.
+    Get the user's current AI profile.
 
-    Returns the full profile including summary, skills, passions, goals, values,
+    Returns the full AI profile including summary, skills, passions, goals, values,
     and all preferences. Use this to understand what the user has before making changes.
 
     Returns:
-        The user's profile as a dictionary, or None if no profile exists.
+        The user's AI profile as a dictionary, or None if no profile exists.
     """
     from melting.core.auth.user_context import get_current_user_id
     from melting.core.users.user_manager import user_manager
 
     try:
         user_id = get_current_user_id()
-        profile = await user_manager.get_profile(user_id)
+        profile = await user_manager.get_ai_profile(user_id)
         return {"status": "success", "data": {"profile": profile}}
     except Exception as e:
         app_logger.error(f"get_profile failed: {e}", exc_info=True)
@@ -144,7 +144,7 @@ async def get_profile() -> Dict[str, Any]:
 @tool("update_profile", args_schema=UpdateProfileInput)
 async def update_profile(updates: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Update specific fields in the user's profile.
+    Update specific fields in the user's AI profile.
 
     Use this for updating simple fields like function, seniority, remote_preference, etc.
     For adding skills, passions, goals, or values, use the specific add_* tools instead.
@@ -154,7 +154,7 @@ async def update_profile(updates: Dict[str, Any]) -> Dict[str, Any]:
 
     try:
         user_id = get_current_user_id()
-        profile = await user_manager.update_profile(user_id, updates)
+        profile = await user_manager.update_ai_profile(user_id, updates)
         return {
             "status": "success",
             "message": f"Updated fields: {', '.join(updates.keys())}",

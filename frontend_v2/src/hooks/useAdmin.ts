@@ -1,0 +1,359 @@
+/**
+ * Admin Hooks
+ *
+ * Hooks for admin functionality: users, applications, and platform stats.
+ */
+
+import { useState, useEffect, useCallback } from 'react';
+import { useAuthenticatedFetch } from './useAuthenticatedFetch';
+import { API_ENDPOINTS } from '@/lib/constants';
+import type { AdminUser, PlatformStats, UsageStats } from '@/types/admin';
+import type { Application, ApplicationStatus } from '@/types/application';
+
+// =============================================================================
+// Types
+// =============================================================================
+
+interface ApiResponse<T> {
+  status: 'success' | 'failed';
+  data?: T;
+  message?: string;
+}
+
+// =============================================================================
+// useAdminUsers Hook
+// =============================================================================
+
+interface UseAdminUsersResult {
+  users: AdminUser[];
+  isLoading: boolean;
+  error: string | null;
+  refetch: () => Promise<void>;
+  updateUser: (userId: string, data: { is_active?: boolean; is_admin?: boolean }) => Promise<boolean>;
+  deleteUser: (userId: string) => Promise<boolean>;
+  resetPassword: (userId: string) => Promise<{ temporary_password: string } | null>;
+  isUpdating: boolean;
+}
+
+export function useAdminUsers(): UseAdminUsersResult {
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const fetchUsers = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await authenticatedFetch<ApiResponse<AdminUser[]>>(
+        API_ENDPOINTS.ADMIN.USERS
+      );
+
+      if (response.status === 'success' && response.data) {
+        setUsers(response.data);
+      } else {
+        setError(response.message ?? 'Failed to fetch users');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch users');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authenticatedFetch]);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
+
+  const updateUser = useCallback(
+    async (userId: string, data: { is_active?: boolean; is_admin?: boolean }): Promise<boolean> => {
+      setIsUpdating(true);
+      try {
+        const response = await authenticatedFetch<ApiResponse<AdminUser>>(
+          API_ENDPOINTS.ADMIN.USER(userId),
+          { method: 'PATCH', body: data }
+        );
+
+        if (response.status === 'success') {
+          await fetchUsers();
+          return true;
+        }
+        setError(response.message ?? 'Failed to update user');
+        return false;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to update user');
+        return false;
+      } finally {
+        setIsUpdating(false);
+      }
+    },
+    [authenticatedFetch, fetchUsers]
+  );
+
+  const deleteUser = useCallback(
+    async (userId: string): Promise<boolean> => {
+      setIsUpdating(true);
+      try {
+        const response = await authenticatedFetch<ApiResponse<{ deleted: boolean }>>(
+          API_ENDPOINTS.ADMIN.USER(userId),
+          { method: 'DELETE' }
+        );
+
+        if (response.status === 'success') {
+          await fetchUsers();
+          return true;
+        }
+        setError(response.message ?? 'Failed to delete user');
+        return false;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to delete user');
+        return false;
+      } finally {
+        setIsUpdating(false);
+      }
+    },
+    [authenticatedFetch, fetchUsers]
+  );
+
+  const resetPassword = useCallback(
+    async (userId: string): Promise<{ temporary_password: string } | null> => {
+      setIsUpdating(true);
+      try {
+        const response = await authenticatedFetch<ApiResponse<{ temporary_password: string }>>(
+          API_ENDPOINTS.ADMIN.RESET_PASSWORD(userId),
+          { method: 'POST' }
+        );
+
+        if (response.status === 'success' && response.data) {
+          return response.data;
+        }
+        setError(response.message ?? 'Failed to reset password');
+        return null;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to reset password');
+        return null;
+      } finally {
+        setIsUpdating(false);
+      }
+    },
+    [authenticatedFetch]
+  );
+
+  return {
+    users,
+    isLoading,
+    error,
+    refetch: fetchUsers,
+    updateUser,
+    deleteUser,
+    resetPassword,
+    isUpdating,
+  };
+}
+
+// =============================================================================
+// useAdminApplications Hook
+// =============================================================================
+
+interface UseAdminApplicationsResult {
+  applications: Application[];
+  isLoading: boolean;
+  error: string | null;
+  refetch: () => Promise<void>;
+  approveApplication: (applicationId: string) => Promise<{ user_id: string; temporary_password: string } | null>;
+  rejectApplication: (applicationId: string, reason?: string) => Promise<boolean>;
+  updateNotes: (applicationId: string, notes: string) => Promise<boolean>;
+  isUpdating: boolean;
+  filter: ApplicationStatus | null;
+  setFilter: (status: ApplicationStatus | null) => void;
+}
+
+export function useAdminApplications(): UseAdminApplicationsResult {
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [filter, setFilter] = useState<ApplicationStatus | null>('pending');
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const fetchApplications = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const url = filter
+        ? `${API_ENDPOINTS.ADMIN.APPLICATIONS}?status=${filter}`
+        : API_ENDPOINTS.ADMIN.APPLICATIONS;
+
+      const response = await authenticatedFetch<ApiResponse<Application[]>>(url);
+
+      if (response.status === 'success' && response.data) {
+        setApplications(response.data);
+      } else {
+        setError(response.message ?? 'Failed to fetch applications');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch applications');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authenticatedFetch, filter]);
+
+  useEffect(() => {
+    fetchApplications();
+  }, [fetchApplications]);
+
+  const approveApplication = useCallback(
+    async (applicationId: string): Promise<{ user_id: string; temporary_password: string } | null> => {
+      setIsUpdating(true);
+      try {
+        const response = await authenticatedFetch<ApiResponse<{ user_id: string; temporary_password: string }>>(
+          API_ENDPOINTS.ADMIN.APPROVE_APPLICATION(applicationId),
+          { method: 'POST' }
+        );
+
+        if (response.status === 'success' && response.data) {
+          await fetchApplications();
+          return response.data;
+        }
+        setError(response.message ?? 'Failed to approve application');
+        return null;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to approve application');
+        return null;
+      } finally {
+        setIsUpdating(false);
+      }
+    },
+    [authenticatedFetch, fetchApplications]
+  );
+
+  const rejectApplication = useCallback(
+    async (applicationId: string, reason?: string): Promise<boolean> => {
+      setIsUpdating(true);
+      try {
+        const response = await authenticatedFetch<ApiResponse<Application>>(
+          API_ENDPOINTS.ADMIN.REJECT_APPLICATION(applicationId),
+          { method: 'POST', body: { reason } }
+        );
+
+        if (response.status === 'success') {
+          await fetchApplications();
+          return true;
+        }
+        setError(response.message ?? 'Failed to reject application');
+        return false;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to reject application');
+        return false;
+      } finally {
+        setIsUpdating(false);
+      }
+    },
+    [authenticatedFetch, fetchApplications]
+  );
+
+  const updateNotes = useCallback(
+    async (applicationId: string, notes: string): Promise<boolean> => {
+      setIsUpdating(true);
+      try {
+        const response = await authenticatedFetch<ApiResponse<Application>>(
+          API_ENDPOINTS.ADMIN.APPLICATION(applicationId),
+          { method: 'PATCH', body: { admin_notes: notes } }
+        );
+
+        if (response.status === 'success') {
+          await fetchApplications();
+          return true;
+        }
+        setError(response.message ?? 'Failed to update notes');
+        return false;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to update notes');
+        return false;
+      } finally {
+        setIsUpdating(false);
+      }
+    },
+    [authenticatedFetch, fetchApplications]
+  );
+
+  return {
+    applications,
+    isLoading,
+    error,
+    refetch: fetchApplications,
+    approveApplication,
+    rejectApplication,
+    updateNotes,
+    isUpdating,
+    filter,
+    setFilter,
+  };
+}
+
+// =============================================================================
+// useAdminStats Hook
+// =============================================================================
+
+interface UseAdminStatsResult {
+  stats: PlatformStats | null;
+  usage: UsageStats | null;
+  isLoading: boolean;
+  error: string | null;
+  refetch: () => Promise<void>;
+  usageDays: number;
+  setUsageDays: (days: number) => void;
+}
+
+export function useAdminStats(): UseAdminStatsResult {
+  const [stats, setStats] = useState<PlatformStats | null>(null);
+  const [usage, setUsage] = useState<UsageStats | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [usageDays, setUsageDays] = useState(30);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const fetchStats = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      // Fetch both stats and usage in parallel
+      const [statsResponse, usageResponse] = await Promise.all([
+        authenticatedFetch<ApiResponse<PlatformStats>>(API_ENDPOINTS.ADMIN.STATS),
+        authenticatedFetch<ApiResponse<UsageStats>>(`${API_ENDPOINTS.ADMIN.USAGE}?days=${usageDays}`),
+      ]);
+
+      if (statsResponse.status === 'success' && statsResponse.data) {
+        setStats(statsResponse.data);
+      } else {
+        setError(statsResponse.message ?? 'Failed to fetch stats');
+      }
+
+      if (usageResponse.status === 'success' && usageResponse.data) {
+        setUsage(usageResponse.data);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch stats');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authenticatedFetch, usageDays]);
+
+  useEffect(() => {
+    fetchStats();
+  }, [fetchStats]);
+
+  return {
+    stats,
+    usage,
+    isLoading,
+    error,
+    refetch: fetchStats,
+    usageDays,
+    setUsageDays,
+  };
+}

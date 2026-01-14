@@ -4,7 +4,7 @@ Applications API Routes
 Handles application submissions (public) and admin review operations.
 """
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, EmailStr
@@ -28,12 +28,13 @@ class SubmitApplicationRequest(BaseModel):
     email: EmailStr
     name: str
     linkedin_url: Optional[str] = None
-    why_join: str
-    current_activities: str
-    background: str
-    looking_for: str
-    job_search_process: str
-    job_priorities: str
+    # Multiple choice fields
+    job_search_stage: Literal['actively_interviewing', 'casually_looking', 'starting_soon', 'just_exploring']
+    urgency: Literal['asap', 'within_3_months', 'just_exploring']
+    current_status: Literal['employed', 'unemployed', 'freelancing', 'student']
+    # Optional text fields
+    referral_source: Optional[str] = None
+    additional_info: Optional[str] = None
 
 
 class UpdateApplicationRequest(BaseModel):
@@ -92,13 +93,12 @@ async def submit_application(
     result = await onboarding_manager.submit_application(
         email=request_body.email,
         name=request_body.name,
-        why_join=request_body.why_join,
-        current_activities=request_body.current_activities,
-        background=request_body.background,
-        looking_for=request_body.looking_for,
-        job_search_process=request_body.job_search_process,
-        job_priorities=request_body.job_priorities,
+        job_search_stage=request_body.job_search_stage,
+        urgency=request_body.urgency,
+        current_status=request_body.current_status,
         linkedin_url=request_body.linkedin_url,
+        referral_source=request_body.referral_source,
+        additional_info=request_body.additional_info,
         ip_address=ip_address
     )
 

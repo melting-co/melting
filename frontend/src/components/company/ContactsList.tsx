@@ -1,18 +1,18 @@
 import { useState, useEffect, useRef, forwardRef } from 'react';
-import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2, Search, Send, Clock } from 'lucide-react';
+import { Users, Mail, LinkedinIcon, MapPin, Phone, Sparkles, ChevronDown, ChevronUp, Check, Loader2, Search, Send, Clock, UserPlus, FileText } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogHeader, DialogTitle, DialogContent, DialogFooter } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { StatusBadge, type ContactStatus } from '@/components/shared/StatusBadge';
-import { TrackButton } from '@/components/shared/TrackButton';
 import { FilterBar } from '@/components/shared/FilterBar';
 import { FilterDropdown } from '@/components/shared/FilterDropdown';
 import { SendTemplateModal } from './SendTemplateModal';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
-import { useContactTracking } from '@/hooks/useContactTracking';
 import { useFilter } from '@/hooks/useFilter';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { cn } from '@/lib/utils';
+import type { SequenceEnrollment } from '@/types/pursuit';
 
 export interface Contact {
   id: string;
@@ -25,48 +25,55 @@ export interface Contact {
   linkedin_url?: string;
   location?: string;
   enriched_at?: string;
-  is_tracked?: boolean;
-  tracking_status?: string;
+  last_response_at?: string;
   last_activity_date?: string;
-  followup_count?: number;
+}
+
+interface StudioContext {
+  contact?: {
+    first_name: string;
+    last_name: string;
+    email: string;
+    title?: string;
+  };
+  company?: {
+    name: string;
+    domain?: string;
+  };
 }
 
 interface ContactsListProps {
   contacts: Contact[];
   companyId: string;
   companyName?: string;
+  companyDomain?: string;
   isLoading: boolean;
   onFindContacts: () => void;
   onContactEnriched?: (contact: Contact) => void;
-  onRefetch?: () => void;
   highlightContactId?: string | null;
   lastContactsSearchAt?: string;
+  onOpenStudio?: (params: {
+    contactId: string;
+    companyId: string;
+    jobId?: string;
+    context?: StudioContext;
+  }) => void;
+  // Sequence enrollment
+  enrollments?: SequenceEnrollment[];
+  onEnrollContact?: (contactId: string) => Promise<void>;
+  onNavigateToPipeline?: () => void;
 }
 
-type ViewTab = 'all' | 'my';
-
-export function ContactsList({ contacts, companyId, companyName, isLoading, onFindContacts, onContactEnriched, onRefetch, highlightContactId, lastContactsSearchAt }: ContactsListProps) {
-  const [activeTab, setActiveTab] = useState<ViewTab>('all');
+export function ContactsList({ contacts, companyId, companyName, companyDomain, isLoading, onFindContacts, onContactEnriched, highlightContactId, lastContactsSearchAt, onOpenStudio, enrollments = [], onEnrollContact, onNavigateToPipeline }: ContactsListProps) {
   const [sendEmailContact, setSendEmailContact] = useState<Contact | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const contactRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const {
-    trackContact,
-    untrackContact,
-    updateContactStatus,
-  } = useContactTracking(companyId);
 
   // Scroll to and highlight the specified contact
   useEffect(() => {
     if (highlightContactId && contacts.length > 0) {
-      // Find the contact in the list
       const targetContact = contacts.find(c => c.id === highlightContactId);
       if (targetContact) {
-        // If contact is tracked, switch to "my" tab if not already there
-        if (targetContact.is_tracked && activeTab !== 'my') {
-          // Could stay on 'all' tab since both show it
-        }
-
         // Small delay to ensure DOM is rendered
         setTimeout(() => {
           const element = contactRefs.current.get(highlightContactId);
@@ -82,26 +89,9 @@ export function ContactsList({ contacts, companyId, companyName, isLoading, onFi
         }, 100);
       }
     }
-  }, [highlightContactId, contacts, activeTab]);
+  }, [highlightContactId, contacts]);
 
-  // Wrap tracking operations to trigger refetch
-  const handleTrack = async (contactId: string, status: ContactStatus) => {
-    await trackContact(contactId, status);
-    onRefetch?.();
-  };
-
-  const handleUntrack = async (contactId: string) => {
-    await untrackContact(contactId);
-    onRefetch?.();
-  };
-
-  const handleUpdateStatus = async (contactId: string, status: ContactStatus) => {
-    await updateContactStatus(contactId, status);
-    onRefetch?.();
-  };
-
-  const myContacts = contacts.filter((contact) => contact.is_tracked);
-  const baseContacts = activeTab === 'all' ? contacts : myContacts;
+  const baseContacts = contacts;
 
   // Filtering
   const {
@@ -118,11 +108,6 @@ export function ContactsList({ contacts, companyId, companyName, isLoading, onFi
     searchFields: ['name'],
     filterableFields: ['location', 'title'],
   });
-
-  // Clear filters when tab changes
-  useEffect(() => {
-    clearFilters();
-  }, [activeTab, clearFilters]);
 
   const locations = getUniqueValues('location');
   const positions = getUniqueValues('title');
@@ -151,51 +136,20 @@ export function ContactsList({ contacts, companyId, companyName, isLoading, onFi
 
   return (
     <div className="space-y-4">
-      {/* Sub-tabs */}
-      <div className="flex gap-1 border-b border-border">
-        <button
-          onClick={() => setActiveTab('all')}
-          className={cn(
-            'px-3 py-2 text-sm font-medium transition-colors relative',
-            activeTab === 'all'
-              ? 'text-accent'
-              : 'text-secondary hover:text-primary'
-          )}
-        >
-          All Contacts {contacts.length > 0 && `(${contacts.length})`}
-          {activeTab === 'all' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent" />
-          )}
-        </button>
-        <button
-          onClick={() => setActiveTab('my')}
-          className={cn(
-            'px-3 py-2 text-sm font-medium transition-colors relative',
-            activeTab === 'my'
-              ? 'text-accent'
-              : 'text-secondary hover:text-primary'
-          )}
-        >
-          My Contacts {myContacts.length > 0 && `(${myContacts.length})`}
-          {activeTab === 'my' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent" />
-          )}
-        </button>
+      {/* Header with count */}
+      <div className="flex items-center justify-between">
+        <span className="text-sm text-secondary">
+          {contacts.length} contact{contacts.length !== 1 ? 's' : ''}
+        </span>
       </div>
 
       {/* Last searched info */}
       {lastContactsSearchAt && (
-        <div className="flex items-center justify-between text-xs text-muted">
+        <div className="flex items-center text-xs text-muted">
           <span className="flex items-center gap-1">
             <Clock className="h-3 w-3" />
             Last searched: {formatRelativeDate(lastContactsSearchAt)}
           </span>
-          <button
-            onClick={onFindContacts}
-            className="text-accent hover:text-accent-hover transition-colors"
-          >
-            Refresh
-          </button>
         </div>
       )}
 
@@ -237,7 +191,7 @@ export function ContactsList({ contacts, companyId, companyName, isLoading, onFi
               onClick: clearFilters,
             }}
           />
-        ) : activeTab === 'all' ? (
+        ) : (
           <EmptyState
             icon={Users}
             title="No contacts found"
@@ -247,35 +201,50 @@ export function ContactsList({ contacts, companyId, companyName, isLoading, onFi
               onClick: onFindContacts,
             }}
           />
-        ) : (
-          <EmptyState
-            icon={Users}
-            title="No tracked contacts"
-            description="Track contacts you're interested in to see them here."
-          />
         )
       ) : (
         <div className="space-y-3">
-          {displayContacts.map((contact) => (
-            <ContactCard
-              key={contact.id}
-              ref={(el) => {
-                if (el) {
-                  contactRefs.current.set(contact.id, el);
-                } else {
-                  contactRefs.current.delete(contact.id);
-                }
-              }}
-              contact={contact}
-              trackingStatus={(contact.tracking_status as ContactStatus) || null}
-              onTrack={(status) => handleTrack(contact.id, status as ContactStatus)}
-              onUpdateStatus={(status) => handleUpdateStatus(contact.id, status as ContactStatus)}
-              onUntrack={() => handleUntrack(contact.id)}
-              onEnriched={onContactEnriched}
-              onSendEmail={(c) => setSendEmailContact(c)}
-              isHighlighted={highlightedId === contact.id}
-            />
-          ))}
+          {displayContacts.map((contact) => {
+            const enrollment = enrollments.find(e => e.contact_id === contact.id);
+            return (
+              <ContactCard
+                key={contact.id}
+                ref={(el) => {
+                  if (el) {
+                    contactRefs.current.set(contact.id, el);
+                  } else {
+                    contactRefs.current.delete(contact.id);
+                  }
+                }}
+                contact={contact}
+                onEnriched={onContactEnriched}
+                onSendEmail={(c) => setSendEmailContact(c)}
+                onCompose={onOpenStudio ? (c) => {
+                  const nameParts = c.name.split(' ');
+                  onOpenStudio({
+                    contactId: c.id,
+                    companyId: companyId,
+                    context: {
+                      contact: {
+                        first_name: c.first_name ?? nameParts[0] ?? '',
+                        last_name: c.last_name ?? nameParts.slice(1).join(' '),
+                        email: c.email ?? '',
+                        title: c.title,
+                      },
+                      company: companyName ? {
+                        name: companyName,
+                        domain: companyDomain,
+                      } : undefined,
+                    },
+                  });
+                } : undefined}
+                isHighlighted={highlightedId === contact.id}
+                enrollment={enrollment}
+                onEnroll={onEnrollContact}
+                onNavigateToPipeline={onNavigateToPipeline}
+              />
+            );
+          })}
         </div>
       )}
 
@@ -290,35 +259,121 @@ export function ContactsList({ contacts, companyId, companyName, isLoading, onFi
           onSent={() => setSendEmailContact(null)}
         />
       )}
+
     </div>
   );
 }
 
 interface ContactCardProps {
   contact: Contact;
-  trackingStatus: ContactStatus | null;
-  onTrack: (status: string) => Promise<void>;
-  onUpdateStatus: (status: string) => Promise<void>;
-  onUntrack: () => Promise<void>;
   onEnriched?: (contact: Contact) => void;
   onSendEmail?: (contact: Contact) => void;
+  onCompose?: (contact: Contact) => void;
   isHighlighted?: boolean;
+  // Sequence enrollment
+  enrollment?: SequenceEnrollment;
+  onEnroll?: (contactId: string) => Promise<void>;
+  onNavigateToPipeline?: () => void;
 }
 
 const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function ContactCard(
-  { contact, trackingStatus, onTrack, onUpdateStatus, onUntrack, onEnriched, onSendEmail, isHighlighted },
+  { contact, onEnriched, onSendEmail, onCompose, isHighlighted, enrollment, onEnroll, onNavigateToPipeline },
   ref
 ) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isEnriching, setIsEnriching] = useState(false);
+  const [isEnrolling, setIsEnrolling] = useState(false);
   const [localContact, setLocalContact] = useState(contact);
+  const [showSendConfirm, setShowSendConfirm] = useState(false);
+  // Notes state
+  const [notes, setNotes] = useState('');
+  const [originalNotes, setOriginalNotes] = useState('');
+  const [isLoadingNotes, setIsLoadingNotes] = useState(false);
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [notesFetched, setNotesFetched] = useState(false);
   const authenticatedFetch = useAuthenticatedFetch();
 
   const isEnriched = !!localContact.enriched_at;
-  const isDeadLead = trackingStatus === 'dead_lead';
-  const daysSinceActivity = calculateDaysSinceActivity(contact.last_activity_date);
-  const needsFollowUp = daysSinceActivity !== null && daysSinceActivity >= 3 && !isDeadLead &&
-    (trackingStatus === 'waiting_for_response' || trackingStatus === 'needs_reply');
+  const hasResponded = !!localContact.last_response_at;
+  const isEnrolled = !!enrollment;
+  const notesChanged = notes !== originalNotes;
+
+  // Fetch notes when expanded for the first time
+  useEffect(() => {
+    if (isExpanded && !notesFetched) {
+      const fetchNotes = async () => {
+        setIsLoadingNotes(true);
+        try {
+          const response = await authenticatedFetch(API_ENDPOINTS.CONTACTS.RELATIONSHIP(contact.id));
+          if (response.ok) {
+            const data = await response.json();
+            if (data.status === 'success' && data.data) {
+              setNotes(data.data.notes || '');
+              setOriginalNotes(data.data.notes || '');
+            }
+          }
+        } catch (error) {
+          console.error('Failed to fetch notes:', error);
+        } finally {
+          setIsLoadingNotes(false);
+          setNotesFetched(true);
+        }
+      };
+      fetchNotes();
+    }
+  }, [isExpanded, notesFetched, authenticatedFetch, contact.id]);
+
+  // Save notes
+  const handleSaveNotes = async () => {
+    setIsSavingNotes(true);
+    try {
+      const response = await authenticatedFetch(
+        API_ENDPOINTS.CONTACTS.RELATIONSHIP(contact.id),
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ notes: notes || null }),
+        }
+      );
+      if (response.ok) {
+        setOriginalNotes(notes);
+      }
+    } catch (error) {
+      console.error('Failed to save notes:', error);
+    } finally {
+      setIsSavingNotes(false);
+    }
+  };
+
+  // Handle Send button click - show confirmation if not enrolled
+  const handleSendClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!isEnrolled && onEnroll) {
+      setShowSendConfirm(true);
+    } else {
+      onSendEmail?.(localContact);
+    }
+  };
+
+  const handleConfirmSendOnly = () => {
+    setShowSendConfirm(false);
+    onSendEmail?.(localContact);
+  };
+
+  const handleConfirmAddToOutreach = async () => {
+    setShowSendConfirm(false);
+    if (onEnroll) {
+      setIsEnrolling(true);
+      try {
+        await onEnroll(contact.id);
+        onNavigateToPipeline?.();
+      } catch (error) {
+        console.error('Failed to enroll contact:', error);
+      } finally {
+        setIsEnrolling(false);
+      }
+    }
+  };
 
   const handleEnrich = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -360,12 +415,25 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
     }
   };
 
+  const handleEnroll = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!onEnroll || isEnrolling || isEnrolled) return;
+
+    setIsEnrolling(true);
+    try {
+      await onEnroll(contact.id);
+    } catch (error) {
+      console.error('Failed to enroll contact:', error);
+    } finally {
+      setIsEnrolling(false);
+    }
+  };
+
   return (
     <div ref={ref}>
       <Card
         className={cn(
           'hover:bg-elevated/50 transition-all cursor-pointer',
-          isDeadLead && 'opacity-60',
           isHighlighted && 'ring-2 ring-accent ring-offset-2 ring-offset-background animate-pulse'
         )}
         onClick={() => setIsExpanded(!isExpanded)}
@@ -373,11 +441,8 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
           {/* Avatar */}
-          <div className={cn(
-            'h-10 w-10 rounded-full flex items-center justify-center flex-shrink-0',
-            isDeadLead ? 'bg-muted/20' : 'bg-accent/20'
-          )}>
-            <span className={cn('font-medium', isDeadLead ? 'text-muted' : 'text-accent')}>
+          <div className="h-10 w-10 rounded-full flex items-center justify-center flex-shrink-0 bg-accent/20">
+            <span className="font-medium text-accent">
               {getInitials(localContact.name)}
             </span>
           </div>
@@ -385,10 +450,7 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
           {/* Info */}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className={cn(
-                'font-medium',
-                isDeadLead ? 'text-muted line-through' : 'text-primary'
-              )}>
+              <h3 className="font-medium text-primary">
                 {localContact.name}
               </h3>
               {isEnriched && (
@@ -397,23 +459,15 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
                   Enriched
                 </span>
               )}
-              {trackingStatus && (
-                <StatusBadge status={trackingStatus} type="contact" />
-              )}
-              {needsFollowUp && (
-                <span className="text-xs bg-warning/20 text-warning px-1.5 py-0.5 rounded flex items-center gap-1">
-                  <Clock className="h-3 w-3" />
-                  Follow-up: {daysSinceActivity}d
-                </span>
-              )}
-              {contact.followup_count !== undefined && contact.followup_count > 0 && !isDeadLead && (
-                <span className="text-xs text-muted">
-                  {contact.followup_count}/3 follow-ups
+              {hasResponded && (
+                <span className="text-xs bg-success/20 text-success px-1.5 py-0.5 rounded flex items-center gap-1">
+                  <Check className="h-3 w-3" />
+                  Responded
                 </span>
               )}
             </div>
             {localContact.title && (
-              <p className={cn('text-sm mt-0.5', isDeadLead ? 'text-muted' : 'text-secondary')}>
+              <p className="text-sm mt-0.5 text-secondary">
                 {localContact.title}
               </p>
             )}
@@ -427,13 +481,38 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
 
           {/* Actions */}
           <div className="flex items-center gap-1">
-            <TrackButton
-              currentStatus={trackingStatus}
-              type="contact"
-              onTrack={onTrack}
-              onUpdateStatus={onUpdateStatus}
-              onUntrack={onUntrack}
-            />
+            {/* Add to Outreach button - sequences auto-create on enrollment */}
+            {isEnrolled ? (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onNavigateToPipeline?.();
+                }}
+                className="h-8 px-2 text-xs bg-accent/20 text-accent rounded-md flex items-center gap-1 hover:bg-accent/30 transition-colors cursor-pointer"
+                title="View in Pipeline"
+              >
+                <Check className="h-3.5 w-3.5" />
+                In Outreach
+              </button>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs hover:text-accent"
+                onClick={handleEnroll}
+                disabled={isEnrolling}
+                title="Add to outreach sequence for automatic follow-ups"
+              >
+                {isEnrolling ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <>
+                    <UserPlus className="h-3.5 w-3.5 mr-1" />
+                    Add to Sequence
+                  </>
+                )}
+              </Button>
+            )}
             {!isEnriched && (
               <Button
                 variant="ghost"
@@ -453,15 +532,27 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
                 )}
               </Button>
             )}
-            {localContact.email && onSendEmail && (
+            {localContact.email && onCompose && (
               <Button
                 variant="ghost"
                 size="sm"
                 className="h-8 px-2 text-xs hover:text-accent"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onSendEmail(localContact);
+                  onCompose(localContact);
                 }}
+                title="Compose personalized email with AI"
+              >
+                <Sparkles className="h-3.5 w-3.5 mr-1" />
+                Compose
+              </Button>
+            )}
+            {localContact.email && onSendEmail && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs hover:text-accent"
+                onClick={handleSendClick}
                 title="Send templated email"
               >
                 <Send className="h-3.5 w-3.5 mr-1" />
@@ -491,7 +582,7 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
               </a>
             )}
             <button
-              className="text-secondary hover:text-primary p-1"
+              className="text-secondary hover:text-primary p-1 cursor-pointer"
               onClick={(e) => {
                 e.stopPropagation();
                 setIsExpanded(!isExpanded);
@@ -568,10 +659,74 @@ const ContactCard = forwardRef<HTMLDivElement, ContactCardProps>(function Contac
                 </p>
               </div>
             )}
+
+            {/* Notes section */}
+            <div className="mt-4 pt-4 border-t border-border">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-muted text-xs flex items-center gap-1">
+                  <FileText className="h-3 w-3" />
+                  Notes
+                </p>
+                {notesChanged && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-2 text-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSaveNotes();
+                    }}
+                    disabled={isSavingNotes}
+                  >
+                    {isSavingNotes ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Save'}
+                  </Button>
+                )}
+              </div>
+              {isLoadingNotes ? (
+                <div className="flex items-center justify-center py-4">
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <Textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  onClick={(e) => e.stopPropagation()}
+                  placeholder="Add notes about this contact..."
+                  className="min-h-[80px] text-sm resize-none"
+                />
+              )}
+            </div>
           </div>
         )}
       </CardContent>
     </Card>
+
+    {/* Confirmation dialog for sending without enrollment */}
+    <Dialog open={showSendConfirm} onClose={() => setShowSendConfirm(false)}>
+      <DialogHeader onClose={() => setShowSendConfirm(false)}>
+        <DialogTitle>Send without outreach sequence?</DialogTitle>
+      </DialogHeader>
+      <DialogContent>
+        <p className="text-sm text-secondary">
+          This contact isn't in an outreach sequence. Adding them to outreach will schedule automatic follow-ups if they don't respond.
+        </p>
+      </DialogContent>
+      <DialogFooter>
+        <Button
+          variant="outline"
+          onClick={handleConfirmSendOnly}
+        >
+          Send One-Time
+        </Button>
+        <Button
+          onClick={handleConfirmAddToOutreach}
+          disabled={isEnrolling}
+        >
+          {isEnrolling ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <UserPlus className="h-4 w-4 mr-2" />}
+          Add to Sequence
+        </Button>
+      </DialogFooter>
+    </Dialog>
     </div>
   );
 });
@@ -583,15 +738,6 @@ function getInitials(name: string): string {
     .join('')
     .toUpperCase()
     .slice(0, 2);
-}
-
-function calculateDaysSinceActivity(lastActivityDate: string | undefined): number | null {
-  if (!lastActivityDate) return null;
-  const lastDate = new Date(lastActivityDate);
-  const now = new Date();
-  const diffMs = now.getTime() - lastDate.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  return diffDays;
 }
 
 function formatRelativeDate(dateString: string): string {

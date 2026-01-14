@@ -319,42 +319,6 @@ async def test_search_contacts_pagination(test_company):
 
 
 @pytest.mark.asyncio
-async def test_get_contacts_by_company(test_company, test_user):
-    """Test getting all contacts at a company with tracking status"""
-    company2 = await companies_dao.create({
-        "name": "Other Company",
-        "website": "https://other.com"
-    })
-
-    # Create contacts at test_company
-    await contacts_dao.create_contact({
-        "first_name": "Jane",
-        "last_name": "Smith",
-        "company_id": test_company.id
-    })
-    await contacts_dao.create_contact({
-        "first_name": "John",
-        "last_name": "Doe",
-        "company_id": test_company.id
-    })
-
-    # Create contact at other company
-    await contacts_dao.create_contact({
-        "first_name": "Bob",
-        "last_name": "Wilson",
-        "company_id": company2.id
-    })
-
-    contacts = await contacts_dao.get_contacts_by_company_with_tracking(test_company.id, test_user.id)
-
-    assert len(contacts) == 2
-    for contact in contacts:
-        assert contact["company_id"] == test_company.id
-        assert "is_tracked" in contact
-        assert "tracking_status" in contact
-
-
-@pytest.mark.asyncio
 async def test_update_contact(test_company):
     """Test updating a contact"""
     contact = await contacts_dao.create_contact({

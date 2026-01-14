@@ -12,13 +12,12 @@ class ApplicationsDAO(BaseDAO):
         self,
         email: str,
         name: str,
-        why_join: str,
-        current_activities: str,
-        background: str,
-        looking_for: str,
-        job_search_process: str,
-        job_priorities: str,
+        job_search_stage: str,
+        urgency: str,
+        current_status: str,
         linkedin_url: Optional[str] = None,
+        referral_source: Optional[str] = None,
+        additional_info: Optional[str] = None,
         ip_address: Optional[str] = None
     ) -> Dict[str, Any]:
         """Create a new application"""
@@ -26,22 +25,21 @@ class ApplicationsDAO(BaseDAO):
             row = await conn.fetchrow(
                 """
                 INSERT INTO applications (
-                    email, name, linkedin_url, why_join, current_activities,
-                    background, looking_for, job_search_process, job_priorities,
+                    email, name, linkedin_url, job_search_stage, urgency,
+                    current_status, referral_source, additional_info,
                     ip_address, status, created_at
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', NOW())
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending', NOW())
                 RETURNING *
                 """,
                 email,
                 name,
                 linkedin_url,
-                why_join,
-                current_activities,
-                background,
-                looking_for,
-                job_search_process,
-                job_priorities,
+                job_search_stage,
+                urgency,
+                current_status,
+                referral_source,
+                additional_info,
                 ip_address
             )
             return dict(row) if row else None

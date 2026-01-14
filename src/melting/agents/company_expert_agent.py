@@ -1,15 +1,14 @@
 """Company Expert Agent - LangGraph Implementation
 
-A LangGraph agent that helps users research companies, find jobs,
-contacts, and create outreach strategies.
+A LangGraph agent that helps users research companies, understand their
+culture and products, find job opportunities, and develop candidacy strategies.
 
 Architecture:
     START → agent_node (ChatOpenAI) → tools_condition → tools_node → agent_node → END
 
-The tools_node supports human-in-the-loop approval for sensitive operations
-(like enriching contacts which costs Apollo credits).
+This agent focuses on research and strategy - it does not handle contact
+discovery, outreach, or email operations (those are handled by other agents).
 """
-import json
 from typing import (
     Annotated,
     Any,
@@ -21,12 +20,11 @@ from typing import (
     TypedDict,
 )
 
-from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+from langchain_core.messages import BaseMessage
 from langchain_core.tools import BaseTool
 from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
-from langgraph.types import interrupt
 
 from melting.agents.agent_base import (
     execute_agent_node,
@@ -40,7 +38,6 @@ from melting.agents.conversation_manager import (
     ConversationManager,
     company_expert_conversation_manager,
 )
-from melting.core.infrastructure.logging import app_logger
 
 # =============================================================================
 # State Definition
@@ -50,7 +47,7 @@ class CompanyExpertState(TypedDict):
     """State for the company expert agent"""
     messages: Annotated[Sequence[BaseMessage], add_messages]  # Messages accumulate with add_messages reducer
     company_context: Optional[Dict[str, Any]]
-    conversation_id: Optional[str]  # For tool approval tracking
+    conversation_id: Optional[str]
 
 
 # =============================================================================
@@ -95,9 +92,6 @@ def create_company_expert_graph(
     """
     Create the LangGraph graph for the company expert agent.
 
-    Uses manual graph construction to support human-in-the-loop approval
-    for sensitive tools (like enrich_contacts which costs credits).
-
     Args:
         tools: List of tools to use (passed from execute_agent_prompt)
         company_context: Optional company context to inject into system prompt
@@ -105,111 +99,13 @@ def create_company_expert_graph(
     Returns:
         Uncompiled StateGraph (execute_agent_prompt will compile with checkpointer)
     """
-    from melting.agents.tool_approval import get_tool_approval_guard
-
     # Create graph
     graph = StateGraph(CompanyExpertState)
-
-    # Get approval guard
-    approval_guard = get_tool_approval_guard()
-
-    # Create base tool node
-    base_tool_node = ToolNode(tools)
-
-    async def tool_node(state: CompanyExpertState):
-        """
-        Approval-aware tool execution node.
-
-        Checks if any tools require approval before execution.
-        If approval is required, interrupts execution and waits for user response.
-        """
-        # Check if any pending tool calls require approval
-        messages = state.get("messages", [])  # noqa: ignore principle linter - LangGraph state
-        if not messages:
-            return await base_tool_node.ainvoke(state)
-
-        last_message = messages[-1]
-
-        # Only check for approval if the last message has tool_calls
-        if not isinstance(last_message, AIMessage) or not last_message.tool_calls:
-            return await base_tool_node.ainvoke(state)
-
-        # Check each tool call for approval requirements
-        for tool_call in last_message.tool_calls:
-            tool_name = tool_call.get("name")
-            if not tool_name:
-                continue
-
-            # Check if this tool requires approval
-            if not approval_guard.requires_approval(tool_name):
-                continue
-
-            tool_args = tool_call.get("args", {})  # noqa: ignore principle linter - LangChain tool call
-            app_logger.info(f"Tool '{tool_name}' requires human approval")
-
-            # Need approval - create interrupt request
-            conversation_id = state.get("conversation_id")
-
-            approval_request = approval_guard.create_approval_request(
-                tool_name=tool_name,
-                tool_args=tool_args,
-                conversation_id=conversation_id
-            )
-
-            app_logger.info(
-                f"Created approval request {approval_request['interrupt_id']} "
-                f"for tool '{tool_name}' in conversation {conversation_id}"
-            )
-
-            # Interrupt execution and wait for user response
-            # On first call: This pauses the graph and sends approval_request to UI
-            # On resume with Command(resume=approval_result): interrupt() returns approval_result
-            app_logger.info(f"Interrupting for approval: {approval_request['interrupt_id']}")
-            approval_response = interrupt(approval_request)
-
-            # This code only runs AFTER resume - approval_response contains the user's decision
-            approved = approval_response.get("approved", False)  # noqa: ignore principle linter - safe default (missing = rejected)
-            app_logger.info(f"Received approval response: approved={approved}")
-
-            if not approved:
-                # User rejected - return rejection message instead of executing
-                tool_id = tool_call.get("id", "unknown")  # noqa: ignore principle linter - LangChain tool call
-                user_comment = approval_response.get("user_comment")
-
-                rejection_message = (
-                    f"OPERATION REJECTED: The user rejected the {tool_name} operation. "
-                    f"Do NOT retry this operation. Accept the user's decision and ask what they would like to do instead."
-                )
-
-                if user_comment:
-                    rejection_message += f"\n\nUser's reason: {user_comment}"
-
-                rejection_msg = ToolMessage(
-                    content=json.dumps({
-                        "status": "failed",
-                        "reason": "user_rejected",
-                        "message": rejection_message,
-                        "user_comment": user_comment
-                    }),
-                    tool_call_id=tool_id
-                )
-
-                new_state = dict(state)
-                new_state["messages"] = list(messages) + [rejection_msg]
-
-                app_logger.info(f"Tool '{tool_name}' rejected by user")
-                return new_state
-
-            # Approved - proceed with tool execution
-            app_logger.info(f"Tool '{tool_name}' approved by user - proceeding with execution")
-
-        # No approval needed or all approvals granted - execute tools
-        return await base_tool_node.ainvoke(state)
 
     # Add nodes
     agent_node = create_agent_node(tools, company_context)
     graph.add_node("agent", agent_node)
-    graph.add_node("tools", tool_node)
+    graph.add_node("tools", ToolNode(tools))
 
     # Add edges
     graph.set_entry_point("agent")
@@ -324,7 +220,7 @@ def _get_welcome_prompt(company_context: Optional[Dict[str, Any]] = None) -> str
 
 The message should:
 - Be warm and welcoming
-- Briefly mention you can help find jobs, contacts, and research companies
+- Briefly mention you can help research companies and prepare for interviews
 - Be 2-3 sentences maximum
 - End with an invitation to ask about a company
 
@@ -333,7 +229,7 @@ Guidelines:
 - NO detailed capability lists
 - NO emojis
 
-Example output: "Welcome! I'm the Company Expert and I can help you research companies, find job opportunities, and discover key contacts. What company would you like to explore today?" """
+Example output: "Welcome! I'm the Company Expert and I can help you research companies, find job opportunities, and prepare your candidacy strategy. What company would you like to explore today?" """
 
     if company_context:
         company_name = company_context.get('name', 'a company')  # noqa: ignore principle linter - prompt fallback

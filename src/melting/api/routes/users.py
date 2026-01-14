@@ -223,47 +223,82 @@ async def delete_resume(
 
 
 # ============================================
-# DETAILS MANAGEMENT
+# PREFERENCES MANAGEMENT
 # ============================================
 
 
 @handle_exceptions()
-@router.put("/details")
-async def update_details(
+@router.put("/preferences")
+async def update_preferences(
     data: Dict[str, Any],
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """
-    Update user details (merges with existing).
+    Update user preferences (merges with existing).
 
     Request body example:
         {
-            "profile": {
-                "full_name": "Davis Cohen",
-                "linkedin_url": "linkedin.com/in/Davis-Cohen",
-                "github_username": "daviscohen"
-            },
-            "job_preferences": {
+            "job": {
                 "titles": ["Backend Engineer"],
-                "salary_min": 150000
+                "locations": ["San Francisco, CA"],
+                "salaryMin": 150000
             },
-            "email_preferences": {
-                "tone": "professional"
+            "email": {
+                "tone": "professional",
+                "signature": "Best regards,\\nDavis"
             }
         }
 
     Returns:
         {
             "status": "success",
-            "data": {"details": {...}}  // Full merged details
+            "data": {"preferences": {...}}  // Full merged preferences
         }
     """
-    updated_details = await user_manager.update_details(
+    updated_preferences = await user_manager.update_preferences(
         user_id=current_user.user_id,
-        details=data,
+        preferences=data,
     )
 
-    return {"status": "success", "data": {"details": updated_details}}
+    return {"status": "success", "data": {"preferences": updated_preferences}}
+
+
+@handle_exceptions()
+@router.put("/info")
+async def update_user_info(
+    data: Dict[str, Any],
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Update user's basic info (top-level columns).
+
+    Request body example:
+        {
+            "first_name": "Davis",
+            "last_name": "Cohen",
+            "linkedin_url": "https://linkedin.com/in/davis-cohen",
+            "github_username": "daviscohen",
+            "phone_number": "+1 555-123-4567"
+        }
+
+    Only non-null values are updated.
+
+    Returns:
+        {
+            "status": "success",
+            "message": "User info updated"
+        }
+    """
+    await user_manager.update_user_info(
+        user_id=current_user.user_id,
+        first_name=data.get("first_name"),
+        last_name=data.get("last_name"),
+        linkedin_url=data.get("linkedin_url"),
+        github_username=data.get("github_username"),
+        phone_number=data.get("phone_number"),
+    )
+
+    return {"status": "success", "message": "User info updated"}
 
 
 @handle_exceptions()
@@ -278,8 +313,17 @@ async def get_user_context(
         {
             "status": "success",
             "data": {
+                "first_name": "Davis",
+                "last_name": "Cohen",
+                "linkedin_url": "...",
+                "github_username": "...",
+                "gmail_email": "...",
                 "resume_text": "...",
-                "preferences": {...}
+                "preferences": {
+                    "job": {"titles": [...], "locations": [...], "salaryMin": ...},
+                    "email": {"tone": "...", "signature": "..."}
+                },
+                "ai_profile": {...}
             }
         }
     """
@@ -300,18 +344,20 @@ async def get_user_settings(
     """
     Consolidated endpoint for all user settings data.
 
-    Returns user details, resume info, and Gmail status in one request.
+    Returns user info, preferences, resume info, and Gmail status in one request.
     Uses asyncio.gather with return_exceptions=True for graceful degradation.
 
     Returns:
         {
             "status": "success",
             "data": {
-                "details": {...},
+                "user_info": {first_name, last_name, linkedin_url, github_username, phone_number},
+                "preferences": {job: {...}, email: {...}},
                 "resume_info": {...} or null,
                 "gmail_status": {...},
                 "errors": {
-                    "details": error_message or null,
+                    "user_info": error_message or null,
+                    "preferences": error_message or null,
                     "resume": error_message or null,
                     "gmail": error_message or null
                 }
@@ -338,14 +384,21 @@ async def get_user_settings(
     resume_info = results[1] if not isinstance(results[1], Exception) else None
     gmail_creds = results[2] if not isinstance(results[2], Exception) else None
 
-    # Extract details from user context
-    details = None
+    # Extract user_info and preferences from user context
+    user_info = None
+    preferences = None
     if user_context:
-        details = user_context.get("details") or {
-            "profile": {},
-            "job_preferences": {"titles": [], "locations": []},
-            "email_preferences": {"tone": "professional"},
-            "skills": []
+        user_info = {
+            "first_name": user_context.get("first_name"),
+            "last_name": user_context.get("last_name"),
+            "linkedin_url": user_context.get("linkedin_url"),
+            "github_username": user_context.get("github_username"),
+            "phone_number": user_context.get("phone_number"),
+        }
+        prefs = user_context.get("preferences") or {}
+        preferences = {
+            "job": prefs.get("job") or {"titles": [], "locations": []},
+            "email": prefs.get("email") or {"tone": "professional"},
         }
 
     # Format Gmail status
@@ -361,7 +414,8 @@ async def get_user_settings(
 
     # Build error details
     errors = {
-        "details": str(results[0]) if isinstance(results[0], Exception) else None,
+        "user_info": str(results[0]) if isinstance(results[0], Exception) else None,
+        "preferences": str(results[0]) if isinstance(results[0], Exception) else None,
         "resume": str(results[1]) if isinstance(results[1], Exception) else None,
         "gmail": str(results[2]) if isinstance(results[2], Exception) else None,
     }
@@ -375,7 +429,8 @@ async def get_user_settings(
     return {
         "status": "success",
         "data": {
-            "details": details,
+            "user_info": user_info,
+            "preferences": preferences,
             "resume_info": resume_info,
             "gmail_status": gmail_status,
             "errors": errors
@@ -440,7 +495,7 @@ async def get_profile(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """
-    Get user's current profile.
+    Get user's current AI profile (LLM-generated).
 
     Returns:
         {
@@ -450,7 +505,7 @@ async def get_profile(
             }
         }
     """
-    profile = await user_manager.get_profile(current_user.user_id)
+    profile = await user_manager.get_ai_profile(current_user.user_id)
 
     return {
         "status": "success",
@@ -467,7 +522,7 @@ async def update_profile(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """
-    Update specific fields in user's profile.
+    Update specific fields in user's AI profile.
 
     User can edit any field after generation.
 
@@ -479,7 +534,7 @@ async def update_profile(
             }
         }
     """
-    profile = await user_manager.update_profile(
+    profile = await user_manager.update_ai_profile(
         user_id=current_user.user_id,
         updates=request.updates,
     )

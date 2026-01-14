@@ -1,6 +1,5 @@
 """API routes for companies, jobs, contacts, and discovery"""
 import asyncio
-from datetime import datetime
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -10,10 +9,11 @@ from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.company import company_manager
+from melting.core.company_lifecycle_manager import company_lifecycle_manager
+from melting.core.contact_relationship_manager import contact_relationship_manager
 from melting.core.infrastructure.logging import app_logger
 from melting.core.infrastructure.sse import SSEChannel
-from melting.core.outreach import outreach_manager
-from melting.core.pipeline_manager import pipeline_manager
+from melting.core.outreach import message_manager
 
 # Multiple routers for different prefixes
 companies_router = APIRouter(prefix="/api/companies", tags=["companies"])
@@ -72,42 +72,21 @@ class UpdateCompanyTrackingRequest(BaseModel):
 
 
 # ============================================
-# REQUEST MODELS - JOBS
-# ============================================
-
-class TrackJobRequest(BaseModel):
-    status: Optional[str] = "interested"
-    notes: Optional[str] = None
-    applied_at: Optional[datetime] = None
-
-
-class UpdateJobTrackingRequest(BaseModel):
-    status: Optional[str] = None
-    notes: Optional[str] = None
-    applied_at: Optional[datetime] = None
-
-
-# ============================================
 # REQUEST MODELS - CONTACTS
 # ============================================
-
-class TrackContactRequest(BaseModel):
-    status: Optional[str] = "researching"
-    notes: Optional[str] = None
-    last_activity_date: Optional[datetime] = None
-    next_followup_date: Optional[datetime] = None
-
-
-class UpdateContactTrackingRequest(BaseModel):
-    status: Optional[str] = None
-    notes: Optional[str] = None
-    last_activity_date: Optional[datetime] = None
-    next_followup_date: Optional[datetime] = None
-
 
 class EnrichContactRequest(BaseModel):
     reveal_personal_emails: bool = False
     reveal_phone_number: bool = False
+
+
+class UpdateContactRelationshipRequest(BaseModel):
+    notes: Optional[str] = None
+    tags: Optional[list[str]] = None
+    how_we_met: Optional[str] = None
+    can_refer_me: Optional[bool] = None
+    is_starred: Optional[bool] = None
+    is_engaged: Optional[bool] = None
 
 
 # ============================================
@@ -154,7 +133,7 @@ async def get_tracked_companies(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get all companies user is tracking"""
-    result = await pipeline_manager.get_tracked_companies(
+    result = await company_lifecycle_manager.get_tracked_companies(
         user_id=current_user.user_id,
         status=status
     )
@@ -185,7 +164,7 @@ async def get_company(
         company_manager.get(company_id),
         company_manager.get_jobs(user_id, company_id),
         company_manager.get_contacts(user_id, company_id),
-        outreach_manager.get_messages_count(user_id, company_id),
+        message_manager.get_messages_count(user_id, company_id),
     )
 
     return {
@@ -207,7 +186,7 @@ async def track_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Track a company for the current user"""
-    tracking = await pipeline_manager.track_company(
+    tracking = await company_lifecycle_manager.track_company(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,
@@ -228,7 +207,7 @@ async def untrack_company(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Stop tracking a company"""
-    await pipeline_manager.untrack_company(
+    await company_lifecycle_manager.untrack_company(
         user_id=current_user.user_id,
         company_id=company_id
     )
@@ -247,7 +226,7 @@ async def update_company_tracking(
     current_user: RequestContext = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Update company tracking status or notes"""
-    updated = await pipeline_manager.update_company_tracking(
+    updated = await company_lifecycle_manager.update_company_tracking(
         user_id=current_user.user_id,
         company_id=company_id,
         status=request.status,
@@ -304,7 +283,6 @@ async def discover_company_jobs(
         "data": {
             "jobs": result["jobs"],
             "count": result["count"],
-            "source": result["source"],
         }
     }
 
@@ -358,7 +336,6 @@ async def discover_company_contacts(
         "data": {
             "contacts": result["contacts"],
             "count": result["count"],
-            "source": result["source"],
         }
     }
 
@@ -397,6 +374,9 @@ async def generate_company_research(
 
     If a fresh report exists (< 7 days old), returns the cached report immediately.
     """
+    # Capture user_id before background task (contextvars not available in background)
+    user_id = current_user.user_id
+
     # Check for cached fresh report first
     cached = await company_manager.get_research_report(company_id)
     has_report = "report" in cached and cached["report"]
@@ -410,7 +390,7 @@ async def generate_company_research(
     # Start background task for generation
     async def generate_and_publish():
         try:
-            result = await company_manager.generate_research_report(company_id)
+            result = await company_manager.generate_research_report(user_id, company_id)
             await publish_research_event(company_id, {
                 "status": "success",
                 "data": result
@@ -491,94 +471,9 @@ async def news_discovery_events(company_id: str, request: Request):
 
 
 # ============================================
-# JOB STATIC ROUTES (must come before /{job_id})
+# JOB ROUTES
+# Note: Job tracking endpoints moved to /api/pipeline/jobs/*
 # ============================================
-
-@handle_exceptions()
-@jobs_router.get("/tracked")
-async def get_tracked_jobs(
-    status: Optional[str] = None,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Get all jobs user is tracking"""
-    jobs = await pipeline_manager.get_tracked_jobs(
-        user_id=current_user.user_id,
-        status=status
-    )
-
-    return {
-        "status": "success",
-        "data": jobs
-    }
-
-
-# ============================================
-# JOB DYNAMIC ROUTES (/{job_id} must come after static routes)
-# ============================================
-
-@handle_exceptions()
-@jobs_router.post("/{job_id}/track")
-async def track_job(
-    job_id: str,
-    request: TrackJobRequest,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Track a job for the current user"""
-    tracking = await pipeline_manager.track_job(
-        user_id=current_user.user_id,
-        job_id=job_id,
-        status=request.status,
-        notes=request.notes,
-        applied_at=request.applied_at
-    )
-
-    return {
-        "status": "success",
-        "message": "Job tracked successfully",
-        "data": tracking
-    }
-
-
-@handle_exceptions()
-@jobs_router.delete("/{job_id}/track")
-async def untrack_job(
-    job_id: str,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Stop tracking a job"""
-    await pipeline_manager.untrack_job(
-        user_id=current_user.user_id,
-        job_id=job_id
-    )
-
-    return {
-        "status": "success",
-        "message": "Job untracked successfully"
-    }
-
-
-@handle_exceptions()
-@jobs_router.put("/{job_id}/track")
-async def update_job_tracking(
-    job_id: str,
-    request: UpdateJobTrackingRequest,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Update job tracking status, notes, or applied_at"""
-    tracking = await pipeline_manager.update_job_tracking(
-        user_id=current_user.user_id,
-        job_id=job_id,
-        status=request.status,
-        notes=request.notes,
-        applied_at=request.applied_at
-    )
-
-    return {
-        "status": "success",
-        "message": "Job tracking updated successfully",
-        "data": tracking
-    }
-
 
 @handle_exceptions()
 @jobs_router.post("/{job_id}/enrich")
@@ -620,91 +515,8 @@ async def job_enrich_events(job_id: str, request: Request):
 
 
 # ============================================
-# CONTACT STATIC ROUTES (must come before /{contact_id})
+# CONTACT ROUTES
 # ============================================
-
-@handle_exceptions()
-@contacts_router.get("/tracked")
-async def get_tracked_contacts(
-    status: Optional[str] = None,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Get all contacts user is tracking"""
-    contacts = await pipeline_manager.get_tracked_contacts(
-        user_id=current_user.user_id,
-        status=status
-    )
-
-    return {
-        "status": "success",
-        "data": contacts
-    }
-
-
-# ============================================
-# CONTACT DYNAMIC ROUTES (/{contact_id} must come after static routes)
-# ============================================
-
-@handle_exceptions()
-@contacts_router.post("/{contact_id}/track")
-async def track_contact(
-    contact_id: str,
-    request: TrackContactRequest,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Track a contact for the current user"""
-    tracking = await pipeline_manager.track_contact(
-        user_id=current_user.user_id,
-        contact_id=contact_id,
-        **request.model_dump()
-    )
-
-    return {
-        "status": "success",
-        "message": "Contact tracked successfully",
-        "data": tracking
-    }
-
-
-@handle_exceptions()
-@contacts_router.delete("/{contact_id}/track")
-async def untrack_contact(
-    contact_id: str,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Stop tracking a contact"""
-    await pipeline_manager.untrack_contact(
-        user_id=current_user.user_id,
-        contact_id=contact_id
-    )
-
-    return {
-        "status": "success",
-        "message": "Contact untracked successfully"
-    }
-
-
-@handle_exceptions()
-@contacts_router.put("/{contact_id}/track")
-async def update_contact_tracking(
-    contact_id: str,
-    request: UpdateContactTrackingRequest,
-    current_user: RequestContext = Depends(get_current_user)
-) -> Dict[str, Any]:
-    """Update contact tracking status or metadata"""
-    updates = {k: v for k, v in request.model_dump().items() if v is not None}
-    tracking = await pipeline_manager.update_contact_tracking(
-        user_id=current_user.user_id,
-        contact_id=contact_id,
-        **updates
-    )
-
-    return {
-        "status": "success",
-        "message": "Contact tracking updated successfully",
-        "data": tracking
-    }
-
 
 @handle_exceptions()
 @contacts_router.post("/{contact_id}/enrich")
@@ -734,4 +546,117 @@ async def enrich_contact(
         "status": "success",
         "message": "Contact enriched with Apollo data",
         "data": contact
+    }
+
+
+@handle_exceptions()
+@contacts_router.get("/{contact_id}/relationship")
+async def get_contact_relationship(
+    contact_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get user's relationship data for a contact.
+
+    Returns notes, tags, how_we_met, can_refer_me, is_starred.
+    """
+    relationship = await contact_relationship_manager.get_contact_relationship(
+        user_id=current_user.user_id,
+        contact_id=contact_id
+    )
+    return {
+        "status": "success",
+        "data": relationship
+    }
+
+
+@handle_exceptions()
+@contacts_router.put("/{contact_id}/relationship")
+async def update_contact_relationship(
+    contact_id: str,
+    request: UpdateContactRelationshipRequest,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Update user's relationship data for a contact.
+
+    All fields are optional - only provided fields will be updated.
+    """
+    relationship = await contact_relationship_manager.update_contact_relationship(
+        user_id=current_user.user_id,
+        contact_id=contact_id,
+        **request.model_dump()
+    )
+    return {
+        "status": "success",
+        "message": "Relationship updated",
+        "data": relationship
+    }
+
+
+@handle_exceptions()
+@contacts_router.post("/{contact_id}/relationship/toggle-starred")
+async def toggle_contact_starred(
+    contact_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Toggle starred status for a contact."""
+    relationship = await contact_relationship_manager.toggle_contact_starred(
+        user_id=current_user.user_id,
+        contact_id=contact_id
+    )
+    return {
+        "status": "success",
+        "data": relationship
+    }
+
+
+@handle_exceptions()
+@contacts_router.post("/{contact_id}/relationship/toggle-engaged")
+async def toggle_contact_engaged(
+    contact_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Toggle engaged status for a contact.
+
+    Engaged status is typically set automatically when a contact responds
+    to an outreach sequence, but can be manually toggled by user.
+    """
+    relationship = await contact_relationship_manager.toggle_contact_engaged(
+        user_id=current_user.user_id,
+        contact_id=contact_id
+    )
+    return {
+        "status": "success",
+        "data": relationship
+    }
+
+
+# ============================================
+# ENGAGED CONTACTS ROUTE
+# ============================================
+
+@handle_exceptions()
+@companies_router.get("/{company_id}/engaged")
+async def get_engaged_contacts_for_company(
+    company_id: str,
+    current_user: RequestContext = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """
+    Get engaged contacts for a company.
+
+    Returns contacts who have responded to outreach sequences.
+    Engaged status is set when a contact replies to a sequence email.
+    """
+    engaged_contacts = await contact_relationship_manager.get_engaged_contacts_for_company(
+        user_id=current_user.user_id,
+        company_id=company_id,
+    )
+
+    return {
+        "status": "success",
+        "data": {
+            "contacts": engaged_contacts,
+            "count": len(engaged_contacts),
+        }
     }

@@ -144,5 +144,43 @@ def calculate_business_days_since(from_date: datetime) -> int:
     return business_days
 
 
+def add_business_days(start_date: datetime, days: int) -> datetime:
+    """
+    Add business days to a date, skipping weekends.
+
+    Args:
+        start_date: Starting datetime
+        days: Number of business days to add
+
+    Returns:
+        Target datetime (same time of day)
+    """
+    if days <= 0:
+        return start_date
+
+    current = start_date
+    added = 0
+
+    while added < days:
+        current += timedelta(days=1)
+        # Skip weekends (Saturday=5, Sunday=6)
+        if current.weekday() < 5:
+            added += 1
+
+    return current
+
+
+def get_next_business_day(date_input: datetime) -> datetime:
+    """
+    Get the next business day from a date.
+
+    If the date is a business day, returns the same date.
+    If weekend, returns Monday.
+    """
+    while date_input.weekday() >= 5:  # Saturday or Sunday
+        date_input += timedelta(days=1)
+    return date_input
+
+
 # Create a singleton instance
 datetime_with_fallback = DateTimeModule()

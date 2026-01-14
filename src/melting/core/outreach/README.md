@@ -1,31 +1,68 @@
 # Outreach Module
 
-Communication workflows for email sending, inbox monitoring, and template rendering.
+Communication workflows for email sequences, message sending, inbox monitoring, and template management.
 
-## Module Overview
+## Architecture Overview
 
-The outreach module handles all email communication:
+### Single Source of Truth: `email_messages` Table
+
+**All messages and drafts are stored in the `email_messages` table.** This includes:
+- Sent emails
+- Received emails (from inbox monitoring)
+- Drafts (from Studio or sequence generation)
+
+There is no duplication - sequence enrollments hold a `draft_message_id` FK reference, not draft content.
+
+### Clear Separation of Concerns
+
+| Manager | Responsibility |
+|---------|----------------|
+| **MessageManager** | Message/draft CRUD, sending emails via Gmail |
+| **SequenceManager** | Sequence CRUD, enrollment logic, moving contacts through steps |
+| **SequenceExecutor** | Automated draft generation (scheduler) |
+
+### Unified Send Endpoint
+
+**One endpoint for sending all messages:** `POST /api/messages/{message_id}/send`
+
+This endpoint:
+- Sends the draft via Gmail
+- Converts draft status to `sent`
+- Automatically advances sequence enrollments (if the message is linked to one)
+
+No separate send endpoints for Studio or sequences - everything goes through the unified message endpoint.
+
+---
+
+## Module Files
 
 | File | Purpose |
 |------|---------|
-| `email_service.py` | Email sending, draft management, contact/company status updates |
-| `inbox_monitoring.py` | Daily inbox scans to detect responses and identify follow-ups |
-| `template_renderer.py` | Variable substitution for email templates |
+| `message_manager.py` | Message CRUD, email sending via Gmail, draft management |
+| `template_manager.py` | Template CRUD operations, user preferences (favorites, hidden) |
+| `template_renderer.py` | Variable substitution for email templates, placeholder validation |
+| `inbox_monitoring.py` | Response detection - scans Gmail to find contact replies |
+| `sequence_manager.py` | Sequence CRUD, enrollment management, and notification counts |
+| `sequence_executor.py` | Automated draft generation + inbox scanning (scheduler, every 3h) |
+| `sequence_templates.py` | Built-in sequence templates (Standard Outreach, Warm Intro, etc.) |
 
-## Email Service
+---
 
-### `send_email()` - Main Entry Point
+## Message Manager
+
+Handles all message operations: CRUD, sending via Gmail, and draft management.
+
+### `send_message()` - Main Entry Point
 
 ```python
-from melting.core.outreach import email_service
+from melting.core.outreach import message_manager
 
-message = await email_service.send_email(
+message = await message_manager.send_message(
     user_id="...",
-    to_email="jane@company.com",
+    contact_id="...",
     subject="Quick question",
     body="Hello...",
-    contact_id="...",           # Optional: links message to contact
-    company_id="...",           # Optional: links message to company
+    company_id="...",           # Optional: uses contact's company if not provided
     template_id="...",          # Optional: tracks which template was used
     draft_id="...",             # Optional: converts existing draft to sent
     gmail_thread_id="...",      # Optional: sends as reply in existing thread
@@ -34,41 +71,17 @@ message = await email_service.send_email(
 ```
 
 **What it does:**
-1. Validates inputs and Gmail connection
-2. Sends via Gmail API (uses `gmail_thread_id` for threading)
-3. Creates message record (or updates draft if `draft_id` provided)
-4. Marks received message as `handled` (if `received_message_id` provided)
-5. Updates contact status via `contact_pipeline.record_outreach()`
-6. Triggers company pipeline advancement
-
-### Threading Support
-
-Pass `gmail_thread_id` to send replies in an existing Gmail thread:
-
-```python
-# Reply to a received message
-await email_service.send_email(
-    user_id=user_id,
-    to_email=contact_email,
-    subject="Re: Original subject",
-    body="Thanks for your reply...",
-    gmail_thread_id=original_message["gmail_thread_id"],  # Same thread
-    received_message_id=original_message["id"]            # Marks as handled
-)
-```
-
-### Reply Flow
-
-When replying to a received message:
-1. Pass `gmail_thread_id` - ensures reply appears in same Gmail conversation
-2. Pass `received_message_id` - marks the original as `handled=True`
-3. Handled messages are excluded from the "Received" tab in the UI
+1. Validates contact exists and has an email
+2. Gets valid Gmail credentials (refreshes if needed)
+3. Sends via Gmail API (uses `gmail_thread_id` for threading)
+4. Creates message record (or updates draft if `draft_id` provided)
+5. Marks received message as `handled` (if `received_message_id` provided)
 
 ### Draft Management
 
 ```python
 # Create or update draft (upsert)
-result = await email_service.create_or_update_draft(
+result = await message_manager.create_draft(
     user_id="...",
     company_id="...",
     contact_id="...",
@@ -80,119 +93,237 @@ result = await email_service.create_or_update_draft(
 # Returns: {"draft": {...}, "action": "created" | "updated"}
 
 # Update existing draft
-await email_service.update_draft(user_id, message_id, {"subject": "New subject"})
+await message_manager.update_draft(user_id, message_id, {"subject": "New subject"})
 
 # Delete draft
-await email_service.delete_draft(user_id, message_id)
+await message_manager.delete_draft(user_id, message_id)
+
+# Send an existing draft
+await message_manager.send_draft(user_id, message_id)
 ```
 
-## Inbox Monitoring
-
-Detects responses from contacts and produces daily reports.
-
-### `scan_user_inbox()` - Single User Scan
+### Conversation & Message Queries
 
 ```python
-from melting.core.outreach.inbox_monitoring import inbox_monitoring
+# Get full conversation with a contact
+messages = await message_manager.get_conversation(user_id, contact_id)
 
-report = await inbox_monitoring.scan_user_inbox(user_id)
-# Returns:
-# {
-#     "user_id": "...",
-#     "scan_date": "2025-01-15",
-#     "respondents": [...],      # Contacts who replied
-#     "need_follow_ups": [...],  # Contacts needing follow-up
-#     "dead_leads": [...]        # Contacts marked as dead_lead
-# }
+# Get messages for a company
+result = await message_manager.list_messages_for_company(
+    user_id, company_id, status="draft", limit=50, offset=0
+)
+
+# Get specific message
+message = await message_manager.get_message(user_id, message_id)
 ```
 
-**Algorithm:**
-1. Get contacts to monitor (`waiting_for_response` + `needs_reply`)
-2. Get sent messages with `gmail_thread_id` for those contacts
-3. Search Gmail inbox for responses in those threads (last 24h)
-4. For each response:
-   - Check `gmail_message_id` to avoid duplicates (not thread_id - allows multiple responses per thread)
-   - Create received message record
-   - Update contact status via `mark_responded()` → sets to `needs_reply`
-   - Reset follow-up count (contact is engaged)
-5. Identify contacts needing follow-up (3+ business days since `last_activity_date`)
-6. Mark dead leads (3 follow-ups with no response while in `waiting_for_response`)
+## Sequences
 
-### Contact Categories for Monitoring
+Multi-step outreach campaigns with automated draft generation.
 
-| Category | Status | Description |
-|----------|--------|-------------|
-| Waiting | `waiting_for_response` | User sent, awaiting contact's reply |
-| Needs Reply | `needs_reply` | Contact replied, user should respond |
+**Important:** SequenceManager handles enrollment logic only - it does NOT send emails. All email sending goes through MessageManager via the unified `/api/messages/{id}/send` endpoint.
 
-**Note:** `researching` contacts are not monitored (no outreach yet). `dead_lead` contacts are excluded from monitoring.
+### Sequence Manager
 
-### `run_daily_inbox_scan()` - Batch Job
+Manages sequence CRUD and enrollment lifecycle (enroll, pause, resume, unenroll, advance).
 
 ```python
-# Called by scheduler at 7 AM daily
-summary = await inbox_monitoring.run_daily_inbox_scan()
-# Scans all users with Gmail connected
-# Creates notification for each user with activity
+from melting.core.outreach.sequence_manager import sequence_manager
+
+# Create a sequence for a company
+sequence = await sequence_manager.create_sequence(
+    user_id="...",
+    company_id="...",
+    request=CreateSequenceRequest(
+        template_type="standard_outreach",  # or warm_introduction, post_application, reconnection
+        personalization_level="light",       # full, light, or templates_only
+        name="Custom Name"                   # Optional
+    )
+)
+
+# Enroll contacts
+result = await sequence_manager.enroll_contacts(
+    user_id, company_id, contact_ids=["...", "..."]
+)
+# Returns: {"enrolled": [...], "already_enrolled": [...], "errors": [...]}
+
+# Activate sequence (starts draft generation)
+await sequence_manager.activate_sequence(user_id, company_id)
+
+# Pause/delete sequence
+await sequence_manager.pause_sequence(user_id, company_id)
+await sequence_manager.delete_sequence(user_id, company_id)
 ```
 
-### Daily Outreach Report Notification
+### Draft Workflow
 
-When the scan completes with activity, a notification is created:
+When a sequence is active, the scheduler (SequenceExecutor) generates drafts for enrollments ready for their next step.
+
+**Draft Storage:** All drafts are stored in the `email_messages` table. Enrollments hold only a `draft_message_id` FK reference - no draft content is duplicated.
+
+**Draft Generation Flow:**
+1. SequenceExecutor finds enrollments ready for next step
+2. Generates personalized content via messaging agent
+3. Calls `message_manager.create_draft()` to store in `email_messages`
+4. Links enrollment to draft via `draft_message_id`
+
+**Draft Review & Edit:**
+```python
+# Get enrollment with draft content (draft loaded from email_messages)
+enrollment = await sequence_manager.get_enrollment(user_id, company_id, enrollment_id)
+# enrollment["draft"] = {"id": "...", "subject": "...", "body_text": "...", "status": "draft"}
+# enrollment["draft_message_id"] = the message ID
+
+# Update draft content
+await sequence_manager.update_enrollment_draft(
+    user_id, company_id, enrollment_id,
+    subject="Updated subject",
+    body="Updated body"
+)
+# This calls message_manager.update_draft() under the hood
+```
+
+**Sending (via unified endpoint):**
+```python
+# Frontend calls: POST /api/messages/{draft_message_id}/send
+# This triggers message_manager.send_draft() which:
+#   1. Sends via Gmail
+#   2. Updates message status to 'sent'
+#   3. Calls advance_enrollment_after_external_send() to move enrollment to next step
+```
+
+**Other actions:**
+```python
+# Skip a step without sending (clears draft, advances enrollment)
+await sequence_manager.skip_step(user_id, company_id, enrollment_id)
+
+# Regenerate draft (creates new message draft, updates enrollment reference)
+await sequence_manager.regenerate_enrollment_draft(user_id, company_id, enrollment_id)
+```
+
+**Key points:**
+- Single source of truth: drafts live in `email_messages` only
+- Studio and sequences share the same draft storage (one draft per user+company+contact)
+- Unified send endpoint: `POST /api/messages/{id}/send`
+- Enrollment advancement is automatic when sending via the unified endpoint
+
+### Enrollment Management
 
 ```python
-{
-    "type": "daily_outreach_report",
-    "title": "Daily Outreach Report",
-    "message": "3 response(s), 4 need follow-up, 2 marked inactive",
-    "metadata": {
-        "scan_date": "2025-01-15",
-        "respondents": [
-            {
-                "contact_id": "...",
-                "contact_name": "Jane Smith",
-                "company_name": "Acme Corp",
-                "new_status": "needs_reply",
-                "message_preview": "Thanks for reaching out..."
-            }
-        ],
-        "need_follow_ups": [
-            {
-                "contact_id": "...",
-                "contact_name": "John Doe",
-                "company_name": "TechCo",
-                "days_since_activity": 5,
-                "followup_count": 1,
-                "last_activity_date": "2025-01-10"
-            }
-        ],
-        "dead_leads": [
-            {
-                "contact_id": "...",
-                "contact_name": "Bob Wilson",
-                "company_name": "StartupXYZ",
-                "followup_count": 3,
-                "marked_dead_lead_date": "2025-01-15"
-            }
-        ]
-    }
-}
+# Pause/resume individual enrollments
+await sequence_manager.pause_enrollment(user_id, company_id, enrollment_id)
+await sequence_manager.resume_enrollment(user_id, company_id, enrollment_id)
+
+# Unenroll contact
+await sequence_manager.unenroll_contact(user_id, company_id, enrollment_id)
+
+# Get sequence with all enrollments
+data = await sequence_manager.get_sequence_with_enrollments(user_id, company_id)
+# Returns: {"sequence": {...}, "enrollments": [...], "stats": {...}}
 ```
 
-**Frontend Integration:**
-- Dashboard fetches reports via `GET /api/notifications/daily-outreach-reports?days=7`
-- `OutreachReportWidget` displays the three categories with expandable contact lists
-- Clicking a contact navigates to the company page (planned feature)
+### Sequence Templates
 
-### Deduplication
+Four built-in templates:
 
-Uses `gmail_message_id` (unique per message) instead of `gmail_thread_id` to:
-- Allow multiple responses in the same thread to be recorded
-- Prevent duplicate records of the same message
+| Template | Steps | Use Case |
+|----------|-------|----------|
+| `standard_outreach` | 3 | Cold outreach to recruiters, hiring managers |
+| `warm_introduction` | 2 | Mutual connections, shared background |
+| `post_application` | 3 | Follow up after job application |
+| `reconnection` | 2 | Past colleagues, dormant connections |
+
+```python
+# Get available templates
+templates = sequence_manager.get_available_templates()
+```
+
+### Sequence Executor (Scheduler)
+
+Runs every 3 hours. Before generating drafts, scans all user inboxes to detect responses:
+
+```python
+from melting.core.outreach.sequence_executor import sequence_executor
+
+# Generate pending drafts (called by scheduler)
+# 1. Scans all user inboxes for responses
+# 2. Auto-pauses enrollments for contacts who responded
+# 3. Generates drafts for remaining active enrollments
+result = await sequence_executor.generate_pending_drafts(limit=100)
+# Returns: {"generated": N, "skipped": N, "errors": N, "total_processed": N}
+
+# Manually generate draft for specific enrollment
+draft = await sequence_executor.generate_draft_for_enrollment(enrollment_id)
+```
+
+**Auto-pause behavior:** When a contact responds (detected by inbox monitoring), their enrollment is marked `RESPONDED` and any pending draft is cleared.
+
+### Sequence Notifications
+
+Badge counts for UI (methods on sequence_manager):
+
+```python
+from melting.core.outreach.sequence_manager import sequence_manager
+
+# Get notification counts
+counts = await sequence_manager.get_notification_counts(user_id)
+# Returns: {"pending_drafts": N}
+
+# Get counts grouped by company
+by_company = await sequence_manager.get_notification_counts_by_company(user_id)
+# Returns: {"company-uuid": {"pending_drafts": N, "total": N}, ...}
+
+# Get pending drafts summary grouped by company
+summary = await sequence_manager.get_pending_drafts_summary(user_id)
+```
+
+## Template Manager
+
+CRUD operations for email templates.
+
+```python
+from melting.core.outreach import template_manager
+
+# Create template
+template = await template_manager.create(
+    user_id="...",
+    name="My Template",
+    subject_template="Hi {{contact.first_name}}",
+    body_template="I noticed {{company.name}}...",
+    description="Optional description",
+    category="outreach",  # outreach, followup, thank_you, general
+    is_admin=False,
+    create_as_system=False  # True for admin to create system template
+)
+
+# List templates
+result = await template_manager.list_all_for_user(
+    user_id, category="outreach", favorites_only=False
+)
+# Returns: {"user_templates": [...], "system_templates": [...]}
+
+# Update template
+await template_manager.update(
+    user_id, template_id,
+    name="New Name", body_template="Updated body"
+)
+
+# Delete user template or hide system template
+result = await template_manager.delete_or_hide(user_id, template_id)
+# Returns: {"action": "deleted" | "hidden", "template_id": "..."}
+
+# Duplicate template
+await template_manager.duplicate(user_id, template_id, new_name="Copy of...")
+
+# Toggle favorite
+await template_manager.toggle_favorite(user_id, template_id)
+```
 
 ## Template Renderer
 
-### Variable Substitution
+Variable substitution and validation for templates.
+
+### Render Template
 
 ```python
 from melting.core.outreach import template_renderer
@@ -206,22 +337,7 @@ rendered = await template_renderer.render_template(
 # Returns: {"subject": "...", "body": "...", "template_id": "..."}
 ```
 
-### Available Variables
-
-| Variable | Description | Sample |
-|----------|-------------|--------|
-| `{{user.name}}` | User's name | Alex Johnson |
-| `{{user.email}}` | User's email | alex@example.com |
-| `{{contact.first_name}}` | Contact's first name | Jane |
-| `{{contact.last_name}}` | Contact's last name | Smith |
-| `{{contact.name}}` | Contact's full name | Jane Smith |
-| `{{contact.title}}` | Job title | Engineering Manager |
-| `{{company.name}}` | Company name | Acme Corp |
-| `{{company.website}}` | Company website | https://acme.com |
-| `{{company.industry}}` | Industry | Technology |
-| `{{job.title}}` | Job title | Senior Software Engineer |
-
-### Preview
+### Preview Template Content
 
 ```python
 preview = await template_renderer.preview_template_content(
@@ -229,9 +345,36 @@ preview = await template_renderer.preview_template_content(
     subject_template="Hi {{contact.first_name}}",
     body_template="I noticed {{company.name}} is hiring...",
     contact_id="...",        # Optional: use real data
+    company_id="...",        # Optional: use real data
     use_sample_data=True     # Or use sample values
 )
 ```
+
+### Available Variables
+
+| Variable | Description | Sample |
+|----------|-------------|--------|
+| `{{user.name}}` | User's name | Alex Johnson |
+| `{{user.email}}` | User's email | alex@example.com |
+| `{{user.gmail_email}}` | User's connected Gmail | alex@gmail.com |
+| `{{contact.first_name}}` | Contact's first name | Jane |
+| `{{contact.last_name}}` | Contact's last name | Smith |
+| `{{contact.name}}` | Contact's full name | Jane Smith |
+| `{{contact.email}}` | Contact's email | jane@company.com |
+| `{{contact.title}}` | Job title | Engineering Manager |
+| `{{contact.phone}}` | Phone number | +1 (555) 123-4567 |
+| `{{contact.location}}` | Location | San Francisco, CA |
+| `{{contact.linkedin}}` | LinkedIn URL | https://linkedin.com/in/janesmith |
+| `{{company.name}}` | Company name | Acme Corp |
+| `{{company.website}}` | Company website | https://acme.com |
+| `{{company.industry}}` | Industry | Technology |
+| `{{company.size}}` | Company size | 500-1000 employees |
+| `{{company.location}}` | HQ location | San Francisco, CA |
+| `{{company.description}}` | Description (truncated) | A leading technology... |
+| `{{job.title}}` | Job title | Senior Software Engineer |
+| `{{job.location}}` | Job location | San Francisco, CA |
+| `{{job.seniority}}` | Seniority level | Senior |
+| `{{job.type}}` | Employment type | Full-time |
 
 ### Validation
 
@@ -241,7 +384,34 @@ result = template_renderer.validate_template_placeholders(
     body_template="Unknown: {{invalid.var}}"
 )
 # Returns: {"valid": False, "invalid_placeholders": ["{{invalid.var}}"]}
+
+# Get all available placeholders
+placeholders = template_renderer.get_available_placeholders()
 ```
+
+## Inbox Monitoring
+
+Detects responses from contacts by scanning Gmail. Called by sequence_executor before generating drafts.
+
+### `scan_user_inbox()` - Single User Scan
+
+```python
+from melting.core.outreach.inbox_monitoring import inbox_monitoring
+
+result = await inbox_monitoring.scan_user_inbox(user_id)
+# Returns: {"responses_detected": N}
+```
+
+**Algorithm:**
+1. Get active/draft_pending enrollments for the user (from `sequence_enrollments`)
+2. Get sent messages with `gmail_thread_id` for those contacts
+3. Search Gmail inbox for responses in those threads (last 4 hours)
+4. For each response:
+   - Check `gmail_message_id` to avoid duplicates
+   - Create received message record
+   - Mark enrollment as `RESPONDED` via `sequence_manager.mark_enrollment_responded()`
+
+**Note:** Inbox monitoring is integrated into the sequence executor scheduler (every 3 hours). It no longer runs as a separate daily job.
 
 ## Message Model
 
@@ -250,98 +420,23 @@ result = template_renderer.validate_template_placeholders(
 | Field | Type | Description |
 |-------|------|-------------|
 | `direction` | `sent` \| `received` | Message direction |
-| `status` | `draft` \| `sent` \| `failed` | Message status |
+| `status` | `draft` \| `sent` \| `received` \| `failed` | Message status |
 | `handled` | `boolean` | For received messages: true when user has replied |
 | `gmail_message_id` | `string` | Unique Gmail message ID |
 | `gmail_thread_id` | `string` | Gmail thread ID (same for all messages in thread) |
-
-### Key DAO Methods
-
-```python
-from melting.core.dao.messages_dao import messages_dao
-
-# Check if specific message already recorded
-exists = await messages_dao.has_received_message_by_gmail_id(user_id, gmail_message_id)
-
-# Mark received message as handled (after reply)
-await messages_dao.mark_as_handled(message_id, user_id)
-
-# List messages excluding handled received
-messages = await messages_dao.list_messages_for_company(
-    user_id, company_id,
-    exclude_handled_received=True  # Default
-)
-```
-
-## Contact Status Flow
-
-Simplified 4-state model with clear semantics about "whose turn" it is:
-
-```
-researching
-     │
-     │ (user sends outreach)
-     ▼
-waiting_for_response ◄────────────┐
-     │                            │
-     │ (contact replies)          │ (user replies/follows up)
-     ▼                            │
-needs_reply ──────────────────────┘
-     │
-     │ (3 follow-ups, no response while in waiting_for_response)
-     ▼
-dead_lead
-```
-
-**Statuses:**
-- `researching` - Pre-outreach, user hasn't contacted yet
-- `waiting_for_response` - User sent, waiting for contact to reply
-- `needs_reply` - Contact replied, user should respond
-- `dead_lead` - Max follow-ups reached with no response
-
-**The back-and-forth pattern:**
-1. User sends first email: `researching` → `waiting_for_response`
-2. Contact replies: `waiting_for_response` → `needs_reply`
-3. User replies back: `needs_reply` → `waiting_for_response`
-4. Contact replies again: `waiting_for_response` → `needs_reply`
-5. (repeat 3-4 for ongoing conversation)
-
-### Status Transitions
-
-| Action | From Status | To Status |
-|--------|-------------|-----------|
-| `record_outreach()` | any | `waiting_for_response` |
-| `mark_responded()` | any | `needs_reply` |
-| `mark_dead_lead()` | `waiting_for_response` | `dead_lead` |
-
-### Date Tracking
-
-Single `last_activity_date` field updated when:
-- User sends (via `record_outreach()`)
-- Contact replies (via `mark_responded()`)
-
-### Follow-up Logic
-
-| Status | Condition | Action |
-|--------|-----------|--------|
-| `waiting_for_response` | 3+ business days since activity | Flag for follow-up |
-| `needs_reply` | 3+ business days since activity | Flag for user to reply |
-| `waiting_for_response` | 3 follow-ups + threshold days | Mark as `dead_lead` |
-
-**Note:** Only `waiting_for_response` can become `dead_lead`. If contact replied (`needs_reply`), they're not a dead lead.
-
-### Thresholds
-
-```python
-FOLLOWUP_THRESHOLD_BUSINESS_DAYS = 3  # Days before flagging
-MAX_FOLLOWUP_ATTEMPTS = 3             # Follow-ups before dead_lead
-```
+| `message_type` | `string` | `cold_outreach`, `followup`, `thank_you` |
 
 ## Singletons
 
-All services are instantiated as singletons:
+All managers are instantiated as singletons:
 
 ```python
-from melting.core.outreach import email_service, template_renderer
+from melting.core.outreach import (
+    message_manager,
+    template_manager,
+    template_renderer,
+)
 from melting.core.outreach.inbox_monitoring import inbox_monitoring
+from melting.core.outreach.sequence_manager import sequence_manager
+from melting.core.outreach.sequence_executor import sequence_executor
 ```

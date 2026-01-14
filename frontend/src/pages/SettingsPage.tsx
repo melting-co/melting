@@ -18,12 +18,12 @@ interface SettingsPageProps {
 
 export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: SettingsPageProps) {
   const {
-    details,
+    preferences,
     gmailStatus,
     isLoading,
     isSaving,
     error,
-    updateDetails,
+    updatePreferences,
     connectGmail,
     disconnectGmail,
   } = useSettings();
@@ -34,13 +34,13 @@ export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: Setting
   });
   const [hasChanges, setHasChanges] = useState(false);
 
-  // Initialize local state from details
+  // Initialize local state from preferences
   useEffect(() => {
-    if (details) {
-      setLocalEmailPrefs(details.email_preferences);
+    if (preferences?.email) {
+      setLocalEmailPrefs(preferences.email);
       setHasChanges(false);
     }
-  }, [details]);
+  }, [preferences]);
 
   const handleEmailPrefsChange = (emailPrefs: EmailPreferences) => {
     setLocalEmailPrefs(emailPrefs);
@@ -48,12 +48,8 @@ export function SettingsPage({ onNavigate, activeTab, isAdmin = false }: Setting
   };
 
   const handleSave = async () => {
-    if (!details) return;
-    const success = await updateDetails({
-      profile: details.profile,
-      job_preferences: details.job_preferences,
-      skills: details.skills,
-      email_preferences: localEmailPrefs,
+    const success = await updatePreferences({
+      email: localEmailPrefs,
     });
     if (success) {
       setHasChanges(false);

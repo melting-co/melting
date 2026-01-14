@@ -20,7 +20,7 @@ export function LandingPage({ onLoginClick, onApplyClick }: LandingPageProps) {
       <section className="py-20 px-6">
         <div className="max-w-4xl mx-auto text-center">
           <h2 className="text-4xl md:text-5xl font-bold text-primary mb-6">
-            Your AI-Powered Job Search Partner
+            Your Job Search Co-Pilot
           </h2>
           <p className="text-xl text-secondary mb-10 max-w-2xl mx-auto">
             Melting automates the tedious parts of job hunting so you can focus on landing your dream role.
@@ -30,7 +30,7 @@ export function LandingPage({ onLoginClick, onApplyClick }: LandingPageProps) {
               Log In
             </Button>
             <Button variant="outline" size="lg" onClick={onApplyClick}>
-              Apply for Access
+              Get Access
             </Button>
           </div>
         </div>
@@ -110,16 +110,12 @@ export function LandingPage({ onLoginClick, onApplyClick }: LandingPageProps) {
           <h3 className="text-2xl font-semibold text-primary mb-6">
             How to Get Access
           </h3>
-          <p className="text-secondary mb-8 max-w-2xl mx-auto">
-            We're currently in private beta. To request access:
-          </p>
           <div className="space-y-4 max-w-md mx-auto text-left mb-10">
-            <Step number={1}>Click "Apply for Access" below</Step>
-            <Step number={2}>Tell us about your job search</Step>
+            <Step number={1}>Click "Get Access" below</Step>
             <Step number={3}>We'll review your application and reach out</Step>
           </div>
           <Button variant="outline" size="lg" onClick={onApplyClick}>
-            Apply for Access
+            Get Access
           </Button>
         </div>
       </section>

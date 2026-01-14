@@ -130,6 +130,15 @@ class MeltingChatModel(BaseChatModel):
         # Convert response to LangChain format
         ai_message = convert_llm_to_langchain_response(response)
 
+        # Debug: log what LLM returned
+        from melting.core.infrastructure.logging import app_logger
+        has_tools = hasattr(ai_message, 'tool_calls') and ai_message.tool_calls
+        tool_names = [tc['name'] for tc in ai_message.tool_calls] if has_tools else []
+        content_len = len(ai_message.content) if ai_message.content else 0
+        app_logger.info(
+            f"[{self.context_label}] LLM response: tool_calls={tool_names}, content_len={content_len}"
+        )
+
         return ChatResult(
             generations=[ChatGeneration(message=ai_message)],
             llm_output={"model": response.model, "usage": response.usage},
@@ -191,10 +200,15 @@ class MeltingChatModel(BaseChatModel):
         Returns:
             New MeltingChatModel instance with tools bound
         """
+        from melting.core.infrastructure.logging import app_logger
         from melting.core.llm import convert_tools_to_openai_format
 
         # Convert LangChain tools to OpenAI format
         openai_tools = convert_tools_to_openai_format(tools)
+
+        # Debug: log tools being bound
+        tool_names = [t["function"]["name"] for t in openai_tools]
+        app_logger.info(f"[{self.context_label}] Binding tools: {tool_names}")
 
         # Return new instance with tools
         return MeltingChatModel(

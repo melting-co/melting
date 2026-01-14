@@ -49,12 +49,11 @@ def create_mock_application(
         "email": email,
         "name": name,
         "linkedin_url": None,
-        "why_join": "Want to find a job",
-        "current_activities": "Currently searching",
-        "background": "5 years experience",
-        "looking_for": "Senior roles",
-        "job_search_process": "Networking",
-        "job_priorities": "Good culture",
+        "job_search_stage": "actively_interviewing",
+        "urgency": "asap",
+        "current_status": "employed",
+        "referral_source": None,
+        "additional_info": None,
         "status": status,
         "reviewed_at": reviewed_at,
         "reviewed_by": reviewed_by,
@@ -83,12 +82,9 @@ class TestOnboardingManagerSubmit:
             result = await manager.submit_application(
                 email="applicant@example.com",
                 name="Test Applicant",
-                why_join="I want to find a job",
-                current_activities="Currently searching",
-                background="5 years experience",
-                looking_for="Senior roles",
-                job_search_process="Networking",
-                job_priorities="Good culture"
+                job_search_stage="actively_interviewing",
+                urgency="asap",
+                current_status="employed"
             )
 
             assert "application_id" in result
@@ -106,12 +102,9 @@ class TestOnboardingManagerSubmit:
                 await manager.submit_application(
                     email="existing@example.com",
                     name="Test",
-                    why_join="Why",
-                    current_activities="Activities",
-                    background="Background",
-                    looking_for="Looking",
-                    job_search_process="Process",
-                    job_priorities="Priorities"
+                    job_search_stage="actively_interviewing",
+                    urgency="asap",
+                    current_status="employed"
                 )
 
     @pytest.mark.asyncio
@@ -128,12 +121,9 @@ class TestOnboardingManagerSubmit:
                 await manager.submit_application(
                     email="existing@example.com",
                     name="Test",
-                    why_join="Why",
-                    current_activities="Activities",
-                    background="Background",
-                    looking_for="Looking",
-                    job_search_process="Process",
-                    job_priorities="Priorities"
+                    job_search_stage="actively_interviewing",
+                    urgency="asap",
+                    current_status="employed"
                 )
 
     @pytest.mark.asyncio
@@ -145,12 +135,9 @@ class TestOnboardingManagerSubmit:
             await manager.submit_application(
                 email="not-an-email",
                 name="Test",
-                why_join="Why",
-                current_activities="Activities",
-                background="Background",
-                looking_for="Looking",
-                job_search_process="Process",
-                job_priorities="Priorities"
+                job_search_stage="actively_interviewing",
+                urgency="asap",
+                current_status="employed"
             )
 
     @pytest.mark.asyncio
@@ -166,47 +153,53 @@ class TestOnboardingManagerSubmit:
                 await manager.submit_application(
                     email="test@example.com",
                     name="Test",
-                    why_join="Why",
-                    current_activities="Activities",
-                    background="Background",
-                    looking_for="Looking",
-                    job_search_process="Process",
-                    job_priorities="Priorities",
+                    job_search_stage="actively_interviewing",
+                    urgency="asap",
+                    current_status="employed",
                     linkedin_url="https://facebook.com/user"
                 )
 
     @pytest.mark.asyncio
+    async def test_submit_application_invalid_mc_field(self):
+        """Test rejection of invalid multiple choice field"""
+        manager = OnboardingManager()
+
+        with pytest.raises(ValidationException, match="Invalid job_search_stage"):
+            await manager.submit_application(
+                email="test@example.com",
+                name="Test",
+                job_search_stage="invalid_stage",
+                urgency="asap",
+                current_status="employed"
+            )
+
+    @pytest.mark.asyncio
     async def test_submit_application_text_too_long(self):
-        """Test rejection of text exceeding max length"""
+        """Test rejection of optional text exceeding max length"""
         manager = OnboardingManager()
 
         with pytest.raises(ValidationException, match="2000 characters"):
             await manager.submit_application(
                 email="test@example.com",
                 name="Test",
-                why_join="x" * 2001,  # Too long
-                current_activities="Activities",
-                background="Background",
-                looking_for="Looking",
-                job_search_process="Process",
-                job_priorities="Priorities"
+                job_search_stage="actively_interviewing",
+                urgency="asap",
+                current_status="employed",
+                additional_info="x" * 2001  # Too long
             )
 
     @pytest.mark.asyncio
-    async def test_submit_application_required_field_empty(self):
-        """Test rejection of empty required field"""
+    async def test_submit_application_name_required(self):
+        """Test rejection of empty name"""
         manager = OnboardingManager()
 
-        with pytest.raises(ValidationException, match="required"):
+        with pytest.raises(ValidationException, match="Name is required"):
             await manager.submit_application(
                 email="test@example.com",
-                name="Test",
-                why_join="",  # Empty
-                current_activities="Activities",
-                background="Background",
-                looking_for="Looking",
-                job_search_process="Process",
-                job_priorities="Priorities"
+                name="",
+                job_search_stage="actively_interviewing",
+                urgency="asap",
+                current_status="employed"
             )
 
 
@@ -525,18 +518,18 @@ class TestOnboardingManagerProfileCompletion:
         with patch("melting.core.onboarding_manager.users_dao") as mock_dao:
             mock_dao.get_by_id = AsyncMock(return_value=mock_user)
             mock_dao.update_password_and_clear_temp = AsyncMock()
-            mock_dao.update_details = AsyncMock()
+            mock_dao.update_user_info = AsyncMock()
 
             # Password must meet strength requirements: 12+ chars, uppercase, lowercase, digit, special
             result = await manager.complete_profile(
                 user_id="user-123",
                 new_password="SecurePass12!",
-                display_name="John Doe"
+                phone_number="+1 555-123-4567"
             )
 
             assert result["status"] == "success"
             mock_dao.update_password_and_clear_temp.assert_called_once()
-            mock_dao.update_details.assert_called_once()
+            mock_dao.update_user_info.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_complete_profile_weak_password(self):
@@ -658,6 +651,26 @@ class TestOnboardingManagerValidation:
 
         with pytest.raises(ValidationException):
             manager._validate_linkedin_url("linkedin.com/in/user")
+
+    def test_validate_mc_field_valid(self):
+        """Test valid multiple choice field values pass"""
+        manager = OnboardingManager()
+        from melting.core.onboarding_manager import VALID_JOB_SEARCH_STAGES
+
+        # Should not raise
+        manager._validate_mc_field("job_search_stage", "actively_interviewing", VALID_JOB_SEARCH_STAGES)
+        manager._validate_mc_field("job_search_stage", "just_exploring", VALID_JOB_SEARCH_STAGES)
+
+    def test_validate_mc_field_invalid(self):
+        """Test invalid multiple choice field values fail"""
+        manager = OnboardingManager()
+        from melting.core.onboarding_manager import VALID_JOB_SEARCH_STAGES
+
+        with pytest.raises(ValidationException, match="Invalid job_search_stage"):
+            manager._validate_mc_field("job_search_stage", "invalid_value", VALID_JOB_SEARCH_STAGES)
+
+        with pytest.raises(ValidationException, match="required"):
+            manager._validate_mc_field("job_search_stage", "", VALID_JOB_SEARCH_STAGES)
 
     def test_generate_temp_password(self):
         """Test temp password generation"""

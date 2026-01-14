@@ -9,7 +9,6 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
-from melting.core.auth.user_context import get_current_user_id
 from melting.core.exceptions import SystemOperationException
 from melting.core.infrastructure.logging import app_logger
 from melting.core.llm.llm_manager import LLMManager, LLMMessage
@@ -67,6 +66,7 @@ class CompanyResearchService:
 
     async def generate(
         self,
+        user_id: str,
         company_name: str,
         company_domain: Optional[str],
         company_website: Optional[str],
@@ -75,6 +75,7 @@ class CompanyResearchService:
         Generate a research report for a company using Claude web search.
 
         Args:
+            user_id: User ID for usage tracking
             company_name: Company name
             company_domain: Company domain (e.g., 'stripe.com')
             company_website: Company website URL
@@ -82,7 +83,6 @@ class CompanyResearchService:
         Returns:
             Structured report dict matching CompanyResearchReport schema
         """
-        user_id = get_current_user_id()
 
         # Build context about the company
         company_info = f"Company: {company_name}"

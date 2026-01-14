@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 interface ThreeColumnLayoutProps {
   leftPanel: ReactNode;
   centerPanel: ReactNode;
-  rightPanel: ReactNode;
+  rightPanel?: ReactNode;
   className?: string;
 }
 
@@ -26,10 +26,12 @@ export function ThreeColumnLayout({
         {centerPanel}
       </main>
 
-      {/* Right Panel - Fixed 400px */}
-      <aside className="w-[400px] flex-shrink-0 overflow-hidden flex flex-col">
-        {rightPanel}
-      </aside>
+      {/* Right Panel - Fixed 400px (only if provided) */}
+      {rightPanel && (
+        <aside className="w-[400px] flex-shrink-0 overflow-hidden flex flex-col">
+          {rightPanel}
+        </aside>
+      )}
     </div>
   );
 }

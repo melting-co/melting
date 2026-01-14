@@ -1,6 +1,7 @@
 # Manager Method Classification
 
 **Generated:** 2025-12-01
+**Updated:** 2026-01-07 (Contact relationship data moved to SequenceManager + ContactRelationshipsDAO)
 **Purpose:** Track which manager methods add business value vs. pure pass-throughs
 
 ## Summary
@@ -11,13 +12,15 @@
 | CompanyManager | 14 | 1 | 13 |
 | JobManager | 13 | 0 | 13 |
 | ContactManager | 17 | 0 | 17 |
-| TrackingManager | 8 | 0 | 8 |
+| CompanyLifecycleManager | 8 | 0 | 8 |
+| SequenceManager | 10+ | 0 | 10+ |
+| JobLifecycleManager | 5 | 0 | 5 |
 | AuthManager | 14 | 0 | 14 |
 | ScrapingManager | 4 | 0 | 4 |
 | MessageManager | 15 | 1 | 14 |
 | DashboardManager | 1 | 0 | 1 |
 | DocumentManager | 3 | 0 | 3 |
-| **Total** | **97** | **4** | **93** |
+| **Total** | **109+** | **4** | **105+** |
 
 ---
 
@@ -123,21 +126,62 @@
 
 ---
 
-### TrackingManager (`src/melting/core/tracking_manager.py`)
+### CompanyLifecycleManager (`src/melting/core/company_lifecycle_manager.py`)
+
+*Note: Consolidated from TrackingManager (company tracking) + CompanyPursuitManager (pursuit workflow) on 2026-01-06*
 
 #### Pass-through Methods
 *None identified*
 
 #### Value-adding Methods
-| Method | Line | Value Added |
-|--------|------|-------------|
-| `get_pipeline_companies()` | 38 | Validates status/priority, gets count separately, enriches with interested jobs details |
-| `get_company_details()` | 113 | Coordinates multiple DAOs (companies, jobs, user_relations), builds comprehensive response with contacts and jobs |
-| `update_company_status()` | 193 | Validates new_status, gets current tracking, validates status transition rules, logging |
-| `update_company_priority()` | 275 | Validates priority, verifies company is tracked, logging |
-| `update_interested_jobs()` | 323 | Verifies company tracked, validates job IDs exist and belong to company, logging |
-| `maybe_advance_company_status()` | 391 | Auto-advancement logic: checks contact statuses, advances company status based on rules, logging |
-| `get_pipeline_stats()` | 483 | Aggregates multiple stats: pipeline summary, calculates response rate, gets priority breakdown |
+| Method | Value Added |
+|--------|-------------|
+| `track_company()` | Validates user_id/company_id, verifies company exists, validates status values, coordinates with user_relations_dao |
+| `untrack_company()` | Validates inputs |
+| `get_tracked_companies()` | Validates user_id, filters by status/priority |
+| `update_company_status()` | Validates new_status, gets current tracking, validates status transition rules, logging |
+| `update_company_priority()` | Validates priority, verifies company is tracked, logging |
+| `get_company_tracking_status()` | Validates inputs |
+| `start_pursuit()` | Initiates outreach sequence for company, enrolls contacts |
+| `stop_pursuit()` | Stops active pursuit, pauses sequences |
+
+---
+
+### SequenceManager (`src/melting/core/outreach/sequence_manager.py`)
+
+*Note: Handles outreach sequences, enrollments, and contact relationships (notes, tags, how_we_met)*
+
+#### Pass-through Methods
+*None identified*
+
+#### Value-adding Methods
+| Method | Value Added |
+|--------|-------------|
+| `create_sequence()` | Creates outreach sequence for company |
+| `get_sequence_with_stats()` | Gets sequence with enriched enrollments and contact relationship data |
+| `enroll_contact()` | Validates contact, creates enrollment, updates sequence stats |
+| `update_enrollment_status()` | Validates status transitions, updates enrollment |
+| `get_contact_relationship()` | Gets user's relationship data (notes, tags) for a contact via ContactRelationshipsDAO |
+| `update_contact_relationship()` | Upserts relationship data (notes, tags, how_we_met, can_refer_me, is_starred) |
+| `toggle_contact_starred()` | Toggles starred status for a contact |
+| `pause_enrollment()` | Pauses active enrollment |
+| `resume_enrollment()` | Resumes paused enrollment |
+
+---
+
+### JobLifecycleManager (`src/melting/core/job_lifecycle_manager.py`)
+
+#### Pass-through Methods
+*None identified*
+
+#### Value-adding Methods
+| Method | Value Added |
+|--------|-------------|
+| `add_activity()` | Validates job tracking, adds activity to job's activity log |
+| `update_status()` | Validates status transitions, updates job application status |
+| `get_activities()` | Retrieves activity history for a job |
+| `schedule_interview()` | Creates interview activity, updates job status |
+| `record_decision()` | Records offer/rejection, updates final job status |
 
 ---
 
@@ -285,10 +329,11 @@ The following patterns demonstrate excellent value-add and should be preserved:
    - Search local first, fallback to external
    - Transform and enrich results
 
-3. **Status transition enforcement** (TrackingManager.update_company_status)
+3. **Status transition enforcement** (CompanyLifecycleManager.update_company_status)
    - Validate transitions against rules
    - Prevent invalid state changes
 
-4. **Auto-advancement logic** (TrackingManager.maybe_advance_company_status)
-   - React to state changes
-   - Coordinate updates across entities
+4. **Lifecycle management** (SequenceManager, JobLifecycleManager)
+   - Track entity state through workflow
+   - Coordinate updates across related entities
+   - SequenceManager handles contact relationships (notes, tags, how_we_met) via ContactRelationshipsDAO

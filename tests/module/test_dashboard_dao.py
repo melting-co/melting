@@ -47,19 +47,31 @@ class TestSetupDAO(BaseDAO):
             )
         return await self._execute_query(query, "Failed to link user to job")
 
-    async def link_user_contact(self, user_id: str, contact_id: str, status: str):
-        """Insert into user_contacts table"""
+    async def create_sequence_and_enroll(self, user_id: str, company_id: str, contact_id: str, status: str = "active"):
+        """Create a sequence and enroll a contact for testing"""
         async def query(conn):
-            await conn.execute(
+            # Create sequence
+            sequence_row = await conn.fetchrow(
                 """
-                INSERT INTO user_contacts (user_id, contact_id, status)
-                VALUES ($1, $2, $3)
+                INSERT INTO company_sequences (user_id, company_id, name, template_type, status, personalization_level, steps)
+                VALUES ($1, $2, 'Test Sequence', 'standard_outreach', 'active', 'light', '[]'::jsonb)
+                RETURNING id
                 """,
                 user_id,
+                company_id
+            )
+            sequence_id = sequence_row["id"]
+            # Enroll contact
+            await conn.execute(
+                """
+                INSERT INTO sequence_enrollments (sequence_id, contact_id, status, current_step)
+                VALUES ($1, $2, $3, 1)
+                """,
+                sequence_id,
                 contact_id,
                 status
             )
-        return await self._execute_query(query, "Failed to link user to contact")
+        return await self._execute_query(query, "Failed to create sequence enrollment")
 
 
 test_setup_dao = TestSetupDAO()
@@ -252,19 +264,25 @@ async def test_get_contacts_by_status_with_data(dashboard_test_user):
     # Arrange
     user_id = str(dashboard_test_user.id)
 
-    # Create a contact and link it to the user
+    # Create a company first (contacts need company_id for sequences)
+    company = await companies_dao.create({"name": "Test Company", "website": "https://test.com"})
+
+    # Create a contact
     contact = await contacts_dao.create_contact({
         "first_name": "Test",
         "last_name": "Contact",
-        "email": "test@example.com"
+        "email": "test@example.com",
+        "company_id": str(company.id)
     })
-    await test_setup_dao.link_user_contact(user_id, str(contact["id"]), "contacted")
+
+    # Enroll contact in a sequence
+    await test_setup_dao.create_sequence_and_enroll(user_id, str(company.id), str(contact["id"]), "active")
 
     # Act
     result = await pipeline_dao.get_contacts_by_status(user_id)
 
-    # Assert
-    assert result["contacted"] == 1
+    # Assert - contact is in sequence with 'active' status
+    assert result["active"] == 1
     assert sum(result.values()) == 1
 
 
@@ -311,7 +329,7 @@ async def test_get_recent_activity(dashboard_test_user_with_data):
         assert "status" in activity
 
         # Verify activity_type is one of expected values
-        valid_types = {"company_tracked", "job_tracked", "contact_tracked", "message_sent", "message_received"}
+        valid_types = {"company_tracked", "job_tracked", "contact_enrolled", "message_sent", "message_received"}
         assert activity["activity_type"] in valid_types, f"Unexpected activity type: {activity['activity_type']}"
 
         # Verify entity_id is a string (UUID converted to str)

@@ -32,12 +32,12 @@ jobs:
       - name: Run Ruff
         run: |
           set -eo pipefail
-          ruff check src/melting/ 2>&1 | tee logs/ruff.log
+          ruff check src/melting_v2/ 2>&1 | tee logs/ruff.log
 
       - name: Run Bandit
         run: |
           set -eo pipefail
-          bandit -r src/melting/ -c pyproject.toml -f txt 2>&1 | tee logs/bandit.log
+          bandit -r src/melting_v2/ -c pyproject.toml -f txt 2>&1 | tee logs/bandit.log
 
       - name: Run Semgrep
         uses: semgrep/semgrep-action@v1
@@ -45,7 +45,7 @@ jobs:
           config: .semgrep.yml
 
       - name: Run Mypy (non-blocking)
-        run: mypy src/melting/ 2>&1 | tee logs/mypy.log || true
+        run: mypy src/melting_v2/ 2>&1 | tee logs/mypy.log || true
 
       - name: Run custom linters
         run: |
@@ -75,7 +75,7 @@ jobs:
         env:
           POSTGRES_USER: melting
           POSTGRES_PASSWORD: melting_dev_password
-          POSTGRES_DB: melting_test
+          POSTGRES_DB: melting_test_v2
         ports:
           - 5432:5432
         options: >-
@@ -108,14 +108,14 @@ jobs:
 
       - name: Setup test database
         run: |
-          PGPASSWORD=melting_dev_password psql -h localhost -U melting -d melting_test -f scripts/create_database.sql
+          PGPASSWORD=melting_dev_password psql -h localhost -U melting -d melting_test_v2 -f scripts/create_database.sql
 
       - name: Run tests with coverage
         shell: bash
         run: |
           mkdir -p logs
           # Start test server in background, logging to file
-          uvicorn melting.api.servers.main:app --host 0.0.0.0 --port 8001 > logs/test_server.log 2>&1 &
+          uvicorn melting_v2.api.servers.main:app --host 0.0.0.0 --port 8001 > logs/test_server.log 2>&1 &
           SERVER_PID=$!
 
           # Wait for server to be ready
@@ -137,8 +137,8 @@ jobs:
           fi
 
           # Run tests
-          pytest tests/ \
-            --cov=melting \
+          pytest tests_v2/ \
+            --cov=melting_v2 \
             --cov-report=xml \
             --cov-report=term-missing \
             -v \
@@ -153,7 +153,7 @@ jobs:
         env:
           DB_HOST: localhost
           DB_PORT: 5432
-          DB_NAME: melting_test
+          DB_NAME: melting_test_v2
           DB_USER: melting
           DB_PASSWORD: melting_dev_password
           ENVIRONMENT: test

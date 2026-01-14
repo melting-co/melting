@@ -37,6 +37,11 @@ EMAIL_PATTERN = re.compile(
     r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
 )
 
+# Valid options for multiple choice fields
+VALID_JOB_SEARCH_STAGES = {'actively_interviewing', 'casually_looking', 'starting_soon', 'just_exploring'}
+VALID_URGENCIES = {'asap', 'within_3_months', 'just_exploring'}
+VALID_CURRENT_STATUSES = {'employed', 'unemployed', 'freelancing', 'student'}
+
 
 
 class OnboardingManager:
@@ -50,13 +55,12 @@ class OnboardingManager:
         self,
         email: str,
         name: str,
-        why_join: str,
-        current_activities: str,
-        background: str,
-        looking_for: str,
-        job_search_process: str,
-        job_priorities: str,
+        job_search_stage: str,
+        urgency: str,
+        current_status: str,
         linkedin_url: Optional[str] = None,
+        referral_source: Optional[str] = None,
+        additional_info: Optional[str] = None,
         ip_address: Optional[str] = None
     ) -> Dict[str, Any]:
         """
@@ -65,13 +69,12 @@ class OnboardingManager:
         Args:
             email: Applicant email
             name: Applicant name
-            why_join: Why they want to join
-            current_activities: What they're currently doing
-            background: Their background
-            looking_for: What they're looking for
-            job_search_process: Their current job search process
-            job_priorities: Their job priorities
+            job_search_stage: Job search stage (actively_interviewing, casually_looking, starting_soon, just_exploring)
+            urgency: Job search urgency (asap, within_3_months, just_exploring)
+            current_status: Current employment status (employed, unemployed, freelancing, student)
             linkedin_url: Optional LinkedIn profile URL
+            referral_source: Optional - how they heard about us
+            additional_info: Optional - anything else they want to share
             ip_address: Optional IP address for fraud detection
 
         Returns:
@@ -83,19 +86,24 @@ class OnboardingManager:
         # Validate email
         self._validate_email(email)
 
+        # Validate name
+        if not name or not name.strip():
+            raise ValidationException("Name is required")
+
         # Validate LinkedIn URL if provided
         if linkedin_url:
             self._validate_linkedin_url(linkedin_url)
 
-        # Validate text field lengths
-        self._validate_text_fields({
-            "why_join": why_join,
-            "current_activities": current_activities,
-            "background": background,
-            "looking_for": looking_for,
-            "job_search_process": job_search_process,
-            "job_priorities": job_priorities,
-        })
+        # Validate multiple choice fields
+        self._validate_mc_field("job_search_stage", job_search_stage, VALID_JOB_SEARCH_STAGES)
+        self._validate_mc_field("urgency", urgency, VALID_URGENCIES)
+        self._validate_mc_field("current_status", current_status, VALID_CURRENT_STATUSES)
+
+        # Validate optional text field lengths
+        if referral_source and len(referral_source) > MAX_TEXT_FIELD_LENGTH:
+            raise ValidationException(f"referral_source must be {MAX_TEXT_FIELD_LENGTH} characters or less")
+        if additional_info and len(additional_info) > MAX_TEXT_FIELD_LENGTH:
+            raise ValidationException(f"additional_info must be {MAX_TEXT_FIELD_LENGTH} characters or less")
 
         # Check for duplicate email
         if await applications_dao.exists_by_email(email):
@@ -110,13 +118,12 @@ class OnboardingManager:
         application = await applications_dao.create(
             email=email.strip().lower(),
             name=name.strip(),
-            why_join=why_join.strip(),
-            current_activities=current_activities.strip(),
-            background=background.strip(),
-            looking_for=looking_for.strip(),
-            job_search_process=job_search_process.strip(),
-            job_priorities=job_priorities.strip(),
+            job_search_stage=job_search_stage,
+            urgency=urgency,
+            current_status=current_status,
             linkedin_url=linkedin_url.strip() if linkedin_url else None,
+            referral_source=referral_source.strip() if referral_source else None,
+            additional_info=additional_info.strip() if additional_info else None,
             ip_address=ip_address
         )
 
@@ -460,10 +467,7 @@ class OnboardingManager:
         self,
         user_id: str,
         new_password: str,
-        display_name: Optional[str] = None,
         phone_number: Optional[str] = None,
-        job_title: Optional[str] = None,
-        company: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Complete user profile after first login with temp password.
@@ -471,10 +475,7 @@ class OnboardingManager:
         Args:
             user_id: User UUID
             new_password: User's chosen permanent password
-            display_name: Optional display name
             phone_number: Optional phone number
-            job_title: Optional job title
-            company: Optional company name
 
         Returns:
             {"status": "success"}
@@ -502,19 +503,9 @@ class OnboardingManager:
         password_hash = generate_password_hash(new_password)
         await users_dao.update_password_and_clear_temp(user_id, password_hash)
 
-        # Update user details if provided
-        details = {}
-        if display_name:
-            details["display_name"] = display_name
+        # Update user info if provided (phone_number is now a top-level column)
         if phone_number:
-            details["phone_number"] = phone_number
-        if job_title:
-            details["job_title"] = job_title
-        if company:
-            details["company"] = company
-
-        if details:
-            await users_dao.update_details(user_id, {"profile": details})
+            await users_dao.update_user_info(user_id, phone_number=phone_number)
 
         app_logger.info(f"Profile completed for user {user_id}")
 
@@ -532,7 +523,8 @@ class OnboardingManager:
         temp_password: str
     ) -> None:
         """Send invite email via admin's Gmail."""
-        from melting.core.outreach.email_service import email_service
+        from melting.connectors.gmail_client import gmail_client
+        from melting.core.users.user_manager import user_manager
 
         subject = "You're in! Complete your Melting account"
         body = f"""Hi {to_name},
@@ -556,12 +548,18 @@ Best regards,
 The Melting Team
 """
 
-        await email_service.send_email(
-            user_id=admin_user_id,
+        # Get admin's Gmail credentials
+        access_token, from_email = await user_manager.get_valid_gmail_credentials(admin_user_id)
+
+        await gmail_client.send_email(
+            access_token=access_token,
+            from_email=from_email,
             to_email=to_email,
             subject=subject,
             body=body
         )
+
+        app_logger.info(f"Sent invite email to {to_email}")
 
     async def _send_waitlist_email(
         self,
@@ -570,7 +568,8 @@ The Melting Team
         to_name: str
     ) -> None:
         """Send waitlist email via admin's Gmail."""
-        from melting.core.outreach.email_service import email_service
+        from melting.connectors.gmail_client import gmail_client
+        from melting.core.users.user_manager import user_manager
 
         subject = "Your Melting application status"
         body = f"""Hi {to_name},
@@ -585,12 +584,18 @@ Best regards,
 The Melting Team
 """
 
-        await email_service.send_email(
-            user_id=admin_user_id,
+        # Get admin's Gmail credentials
+        access_token, from_email = await user_manager.get_valid_gmail_credentials(admin_user_id)
+
+        await gmail_client.send_email(
+            access_token=access_token,
+            from_email=from_email,
             to_email=to_email,
             subject=subject,
             body=body
         )
+
+        app_logger.info(f"Sent waitlist email to {to_email}")
 
     # ============================================
     # VALIDATION (PRIVATE)
@@ -610,15 +615,14 @@ The Melting Team
                 "LinkedIn URL must be in format: https://linkedin.com/in/username"
             )
 
-    def _validate_text_fields(self, fields: Dict[str, str]) -> None:
-        """Validate text field lengths."""
-        for field_name, value in fields.items():
-            if not value or not value.strip():
-                raise ValidationException(f"{field_name} is required")
-            if len(value) > MAX_TEXT_FIELD_LENGTH:
-                raise ValidationException(
-                    f"{field_name} must be {MAX_TEXT_FIELD_LENGTH} characters or less"
-                )
+    def _validate_mc_field(self, field_name: str, value: str, valid_options: set) -> None:
+        """Validate multiple choice field value."""
+        if not value:
+            raise ValidationException(f"{field_name} is required")
+        if value not in valid_options:
+            raise ValidationException(
+                f"Invalid {field_name}. Must be one of: {', '.join(sorted(valid_options))}"
+            )
 
 
     def _generate_temp_password(self) -> str:

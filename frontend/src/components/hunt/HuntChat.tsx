@@ -69,7 +69,7 @@ export function HuntChat({ companyName, huntState, onDataChanged }: HuntChatProp
       <CardHeader className="flex-shrink-0 flex flex-row items-center justify-between py-3 px-4 border-b border-border">
         <CardTitle className="flex items-center gap-2 text-base">
           <Sparkles className="h-4 w-4 text-accent" />
-          Hunt Assistant
+          Discovery Assistant
         </CardTitle>
         <Button
           variant="ghost"
@@ -131,7 +131,7 @@ export function HuntChat({ companyName, huntState, onDataChanged }: HuntChatProp
       <ChatInput
         onSend={handleSendMessage}
         disabled={isProcessing}
-        placeholder={hasContext ? `Ask about your hunt results at ${companyName}...` : `Start hunting at ${companyName} first...`}
+        placeholder={hasContext ? `Ask about your discovery results at ${companyName}...` : `Start discovery at ${companyName} first...`}
       />
     </Card>
   );
@@ -165,12 +165,12 @@ function WelcomeScreen({ companyName, hasContext, jobCount, contactCount, onActi
         <Sparkles className="h-6 w-6 text-accent" />
       </div>
       <h3 className="text-lg font-medium text-primary mb-2">
-        Hunt Assistant
+        Discovery Assistant
       </h3>
       {hasContext ? (
         <>
           <p className="text-sm text-secondary mb-2 max-w-[280px]">
-            I can help you understand your hunt results and plan your outreach at {companyName}.
+            I can help you understand your discovery results and plan your outreach at {companyName}.
           </p>
           <p className="text-xs text-muted mb-4">
             {jobCount} matched jobs, {contactCount} recommended contacts
@@ -178,7 +178,7 @@ function WelcomeScreen({ companyName, hasContext, jobCount, contactCount, onActi
         </>
       ) : (
         <p className="text-sm text-secondary mb-6 max-w-[280px]">
-          Run a hunt first to find jobs and contacts at {companyName}, then ask me questions about your matches.
+          Run discovery first to find jobs and contacts at {companyName}, then ask me questions about your matches.
         </p>
       )}
 

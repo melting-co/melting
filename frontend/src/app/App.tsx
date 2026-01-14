@@ -12,28 +12,69 @@ import { SettingsPage } from '@/pages/SettingsPage';
 import { AdminPage } from '@/pages/AdminPage';
 import { ReportsPage } from '@/pages/ReportsPage';
 import { ProfilePage } from '@/pages/ProfilePage';
+import { PersonalizationStudio } from '@/pages/studio';
 import { Spinner } from '@/components/ui/spinner';
 
-type ActiveTab = 'dashboard' | 'company-expert' | 'settings' | 'admin' | 'reports' | 'profile';
+type ActiveTab = 'dashboard' | 'company-expert' | 'settings' | 'admin' | 'reports' | 'profile' | 'studio';
 
 const STORAGE_KEY = 'melting_nav_state';
+
+interface StudioContext {
+  contact?: {
+    first_name: string;
+    last_name: string;
+    email: string;
+    title?: string;
+  };
+  company?: {
+    name: string;
+    domain?: string;
+  };
+}
 
 interface NavState {
   activeTab: ActiveTab;
   selectedCompanyId: string | null;
   highlightContactId: string | null;
+  // Which tab to show within company-expert page
+  companyTab: 'discover' | 'pipeline' | 'research' | null;
+  // Studio state
+  studioContactId: string | null;
+  studioCompanyId: string | null;
+  studioJobId: string | null;
+  studioContext: StudioContext | null;
 }
 
 function loadNavState(): NavState {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
-      return JSON.parse(stored);
+      const parsed = JSON.parse(stored);
+      // Ensure all fields exist (for backwards compatibility)
+      return {
+        activeTab: parsed.activeTab || 'dashboard',
+        selectedCompanyId: parsed.selectedCompanyId || null,
+        highlightContactId: parsed.highlightContactId || null,
+        companyTab: parsed.companyTab || null,
+        studioContactId: null, // Don't persist studio state
+        studioCompanyId: null,
+        studioJobId: null,
+        studioContext: null,
+      };
     }
   } catch {
     // Ignore parse errors
   }
-  return { activeTab: 'dashboard', selectedCompanyId: null, highlightContactId: null };
+  return {
+    activeTab: 'dashboard',
+    selectedCompanyId: null,
+    highlightContactId: null,
+    companyTab: null,
+    studioContactId: null,
+    studioCompanyId: null,
+    studioJobId: null,
+    studioContext: null,
+  };
 }
 
 function saveNavState(state: NavState) {
@@ -77,7 +118,16 @@ function AppContent() {
     }
 
     if (tab === 'settings') {
-      setNavState({ activeTab: 'settings', selectedCompanyId: null, highlightContactId: null });
+      setNavState({
+        activeTab: 'settings',
+        selectedCompanyId: null,
+        highlightContactId: null,
+        companyTab: null,
+        studioContactId: null,
+        studioCompanyId: null,
+        studioJobId: null,
+        studioContext: null,
+      });
       // Clean up URL parameters
       window.history.replaceState({}, '', window.location.pathname);
     }
@@ -93,24 +143,93 @@ function AppContent() {
   // Reset nav state on logout
   useEffect(() => {
     if (!isAuthenticated && !isLoading) {
-      setNavState({ activeTab: 'dashboard', selectedCompanyId: null, highlightContactId: null });
+      setNavState({
+        activeTab: 'dashboard',
+        selectedCompanyId: null,
+        highlightContactId: null,
+        companyTab: null,
+        studioContactId: null,
+        studioCompanyId: null,
+        studioJobId: null,
+        studioContext: null,
+      });
     }
   }, [isAuthenticated, isLoading]);
 
-  const openCompanyExpert = useCallback((companyId: string, highlightContactId?: string) => {
+  const openCompanyExpert = useCallback((
+    companyId: string,
+    highlightContactId?: string,
+    companyTab?: 'discover' | 'pipeline' | 'research'
+  ) => {
     setNavState({
       activeTab: 'company-expert',
       selectedCompanyId: companyId,
-      highlightContactId: highlightContactId || null
+      highlightContactId: highlightContactId || null,
+      companyTab: companyTab || null,
+      studioContactId: null,
+      studioCompanyId: null,
+      studioJobId: null,
+      studioContext: null,
     });
   }, []);
 
   const goToDashboard = useCallback(() => {
-    setNavState({ activeTab: 'dashboard', selectedCompanyId: null, highlightContactId: null });
+    setNavState({
+      activeTab: 'dashboard',
+      selectedCompanyId: null,
+      highlightContactId: null,
+      companyTab: null,
+      studioContactId: null,
+      studioCompanyId: null,
+      studioJobId: null,
+      studioContext: null,
+    });
   }, []);
 
   const handleNavigate = useCallback((tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile') => {
-    setNavState({ activeTab: tab, selectedCompanyId: null, highlightContactId: null });
+    setNavState({
+      activeTab: tab,
+      selectedCompanyId: null,
+      highlightContactId: null,
+      companyTab: null,
+      studioContactId: null,
+      studioCompanyId: null,
+      studioJobId: null,
+      studioContext: null,
+    });
+  }, []);
+
+  // Close studio and return to company page (Pipeline tab)
+  const closeStudio = useCallback(() => {
+    if (navState.studioCompanyId) {
+      openCompanyExpert(navState.studioCompanyId, undefined, 'pipeline');
+    } else {
+      goToDashboard();
+    }
+  }, [navState.studioCompanyId, openCompanyExpert, goToDashboard]);
+
+  // Close studio and go to settings (for Gmail reconnect)
+  const closeStudioAndGoToSettings = useCallback(() => {
+    handleNavigate('settings');
+  }, [handleNavigate]);
+
+  // Open studio for a contact
+  const openStudio = useCallback((params: {
+    contactId: string;
+    companyId: string;
+    jobId?: string;
+    context?: StudioContext;
+  }) => {
+    setNavState({
+      activeTab: 'studio',
+      selectedCompanyId: params.companyId,
+      highlightContactId: null,
+      companyTab: 'pipeline', // Return to pipeline when closing
+      studioContactId: params.contactId,
+      studioCompanyId: params.companyId,
+      studioJobId: params.jobId || null,
+      studioContext: params.context || null,
+    });
   }, []);
 
   // Helper to go back to login (and clean up URL)
@@ -157,12 +276,28 @@ function AppContent() {
   }
 
   // Render based on active tab
+  if (navState.activeTab === 'studio' && navState.studioContactId && navState.studioCompanyId) {
+    return (
+      <PersonalizationStudio
+        contactId={navState.studioContactId}
+        companyId={navState.studioCompanyId}
+        jobId={navState.studioJobId || undefined}
+        context={navState.studioContext || undefined}
+        onClose={closeStudio}
+        onSent={closeStudio}
+        onReconnectGmail={closeStudioAndGoToSettings}
+      />
+    );
+  }
+
   if (navState.activeTab === 'company-expert' && navState.selectedCompanyId) {
     return (
       <CompanyExpertPage
         companyId={navState.selectedCompanyId}
         highlightContactId={navState.highlightContactId}
+        initialTab={navState.companyTab}
         onBack={goToDashboard}
+        onOpenStudio={openStudio}
       />
     );
   }

@@ -2,7 +2,7 @@
 """
 Check endpoint coverage between frontend constants.ts and backend routes.
 
-Compares API endpoints defined in frontend/src/lib/constants.ts with
+Compares API endpoints defined in frontend_v2/src/lib/constants.ts with
 backend FastAPI routes to detect:
 - ERROR: Frontend endpoints not in backend (phantom endpoints)
 - WARNING: Backend endpoints not in frontend (unused endpoints)
@@ -45,11 +45,18 @@ def extract_frontend_endpoints(constants_file: Path) -> set:
 
 
 def extract_main_prefixes(main_file: Path) -> dict:
-    """Extract router prefixes from main.py include_router calls."""
+    """Extract router prefixes from main.py include_router calls.
+
+    Returns dict mapping both:
+    - Simple module name (e.g., 'auth') to prefix
+    - Aliased names (e.g., 'tracking_companies') to prefix
+    - Resolved paths (e.g., 'tracking/companies') to prefix for subdirectory routes
+    """
     if not main_file.exists():
         return {}
 
     prefixes = {}
+    import_aliases = {}  # Maps alias -> original module path
 
     try:
         content = main_file.read_text()
@@ -57,16 +64,36 @@ def extract_main_prefixes(main_file: Path) -> dict:
     except (SyntaxError, UnicodeDecodeError):
         return {}
 
+    # First pass: collect import aliases
+    # e.g., "from melting_v2.api.routes.tracking import companies as tracking_companies"
     for node in ast.walk(tree):
+        # AST node type checking required for parsing  # noqa: ignore principle linter
+        if isinstance(node, ast.ImportFrom):
+            if node.module and 'routes' in node.module:
+                for alias in node.names:
+                    # alias.name is the original name, alias.asname is the alias (or None)
+                    key = alias.asname if alias.asname else alias.name
+                    # Extract path after 'routes.' - e.g., 'tracking' from 'melting_v2.api.routes.tracking'
+                    parts = node.module.split('routes.')
+                    if len(parts) > 1:
+                        subpath = parts[1]  # e.g., 'tracking'
+                        # Full path is subpath/module_name, e.g., 'tracking/companies'
+                        import_aliases[key] = f"{subpath}/{alias.name}"
+                    else:
+                        import_aliases[key] = alias.name
+
+    # Second pass: collect include_router prefixes
+    for node in ast.walk(tree):
+        # AST node type checking required for parsing  # noqa: ignore principle linter
         if isinstance(node, ast.Call):
             # Look for app.include_router(router, prefix="...")
             if isinstance(node.func, ast.Attribute) and node.func.attr == 'include_router':
                 router_name = None
                 prefix = ""
 
-                # Get router name from first arg (e.g., auth.router)
+                # Get router name from first arg (e.g., auth.router or tracking_companies.router)
                 if node.args and isinstance(node.args[0], ast.Attribute):
-                    router_name = node.args[0].value.id  # e.g., 'auth' from 'auth.router'
+                    router_name = node.args[0].value.id
 
                 # Get prefix from keyword args
                 for keyword in node.keywords:
@@ -74,7 +101,11 @@ def extract_main_prefixes(main_file: Path) -> dict:
                         prefix = keyword.value.value
 
                 if router_name:
+                    # Store by alias name
                     prefixes[router_name] = prefix
+                    # Also store by resolved path if this is an aliased import
+                    if router_name in import_aliases:
+                        prefixes[import_aliases[router_name]] = prefix
 
     return prefixes
 
@@ -90,12 +121,16 @@ def extract_backend_endpoints(routes_dir: Path, main_file: Path) -> set:
 
     endpoints = set()
 
-    for pyfile in routes_dir.glob('*.py'):
+    for pyfile in routes_dir.glob('**/*.py'):
         if pyfile.name == '__init__.py':
             continue
 
         # Module name (e.g., 'auth' from 'auth.py')
         module_name = pyfile.stem
+
+        # Relative path from routes_dir (e.g., 'tracking/companies' for routes/tracking/companies.py)
+        rel_path = pyfile.relative_to(routes_dir).with_suffix('')
+        rel_path_str = str(rel_path).replace('\\', '/')  # Normalize for Windows
 
         try:
             content = pyfile.read_text()
@@ -110,6 +145,7 @@ def extract_backend_endpoints(routes_dir: Path, main_file: Path) -> set:
 
         for node in ast.walk(tree):
             # Look for: router = APIRouter(prefix="...") or xxx_router = APIRouter(prefix="...")
+            # AST node type checking required for parsing  # noqa: ignore principle linter
             if isinstance(node, ast.Assign):
                 for target in node.targets:
                     if isinstance(target, ast.Name) and isinstance(node.value, ast.Call):
@@ -123,13 +159,21 @@ def extract_backend_endpoints(routes_dir: Path, main_file: Path) -> set:
 
         # For routers with no prefix in the file, check main.py for prefix
         # This handles cases like auth.py where router = APIRouter() but main.py adds prefix
-        if module_name in main_prefixes:
+        # Check both simple module name and relative path (for subdirectory routes)
+        lookup_key = None
+        if rel_path_str in main_prefixes:
+            lookup_key = rel_path_str  # e.g., 'tracking/companies'
+        elif module_name in main_prefixes:
+            lookup_key = module_name  # e.g., 'auth'
+
+        if lookup_key:
             for router_name, prefix in router_prefixes.items():
                 if not prefix:  # Router has no prefix defined in file
-                    router_prefixes[router_name] = main_prefixes[module_name]
+                    router_prefixes[router_name] = main_prefixes[lookup_key]
 
         # Find route decorators: @router.get("/path"), @xxx_router.post("/path"), etc.
         for node in ast.walk(tree):
+            # AST node type checking required for parsing  # noqa: ignore principle linter
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 for decorator in node.decorator_list:
                     route_decorator = None
@@ -146,7 +190,9 @@ def extract_backend_endpoints(routes_dir: Path, main_file: Path) -> set:
                     if route_decorator and router_name:
                         # Get prefix for this specific router
                         # Router might not have a prefix (empty string is valid)
-                        router_prefix = router_prefixes[router_name] if router_name in router_prefixes else ""
+                        router_prefix = ""
+                        if router_name in router_prefixes:
+                            router_prefix = router_prefixes[router_name]
 
                         # Extract path from first argument
                         if route_decorator.args and isinstance(route_decorator.args[0], ast.Constant):
@@ -162,9 +208,9 @@ def extract_backend_endpoints(routes_dir: Path, main_file: Path) -> set:
 
 
 def main():
-    frontend_constants = Path('frontend/src/lib/constants.ts')
-    backend_routes = Path('src/melting/api/routes')
-    main_file = Path('src/melting/api/servers/main.py')
+    frontend_constants = Path('frontend_v2/src/lib/constants.ts')
+    backend_routes = Path('src/melting_v2/api/routes')
+    main_file = Path('src/melting_v2/api/servers/main.py')
 
     frontend_endpoints = extract_frontend_endpoints(frontend_constants)
     backend_endpoints = extract_backend_endpoints(backend_routes, main_file)
@@ -211,7 +257,7 @@ def main():
         else:
             sys.exit(0)
     else:
-        print(f"✓ All {len(frontend_endpoints)} frontend endpoints matched in backend")
+        print(f"All {len(frontend_endpoints)} frontend endpoints matched in backend")
         sys.exit(0)
 
 

@@ -670,6 +670,216 @@ class JobsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to check job tracking")
 
+    # ============================================
+    # JOB PIPELINE TRACKING METHODS (Pursuit Feature)
+    # ============================================
+
+    async def get_user_jobs_for_company(
+        self, user_id: str, company_id: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all jobs a user is tracking for a specific company.
+
+        Returns tracked jobs with full job details and pipeline fields.
+
+        Args:
+            user_id: User UUID
+            company_id: Company UUID
+
+        Returns:
+            List of dicts with job details + tracking fields (status, priority, etc.)
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    j.*,
+                    uj.status as tracking_status,
+                    uj.priority,
+                    uj.interview_date,
+                    uj.offer_details,
+                    uj.rejection_reason,
+                    uj.notes,
+                    uj.applied_at,
+                    uj.created_at as tracked_at,
+                    uj.updated_at as tracking_updated_at
+                FROM user_jobs uj
+                JOIN jobs j ON uj.job_id = j.id
+                WHERE uj.user_id = $1 AND j.company_id = $2
+                ORDER BY uj.created_at DESC
+                """,
+                user_id,
+                company_id,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get user jobs for company")
+
+    async def update_user_job_pipeline_fields(
+        self, user_id: str, job_id: str, updates: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Update pipeline-specific fields on a tracked job.
+
+        Supported fields: priority, interview_date, offer_details, rejection_reason, notes
+
+        Args:
+            user_id: User UUID
+            job_id: Job UUID
+            updates: Dict of fields to update
+
+        Returns:
+            Updated user_job record or None if not found
+        """
+        allowed_fields = {"priority", "interview_date", "offer_details", "rejection_reason", "notes"}
+
+        async def query(conn):
+            update_fields = []
+            values = [user_id, job_id]
+            param_num = 3
+
+            for field, value in updates.items():
+                if field not in allowed_fields:
+                    continue
+
+                # Handle JSONB field
+                if field == "offer_details":
+                    value = dict_to_jsonb(value) if value else None
+
+                update_fields.append(f"{field} = ${param_num}")
+                values.append(value)
+                param_num += 1
+
+            if not update_fields:
+                # No valid fields to update, return current record
+                row = await conn.fetchrow(
+                    "SELECT * FROM user_jobs WHERE user_id = $1 AND job_id = $2",
+                    user_id,
+                    job_id,
+                )
+                return row_to_dict(row) if row else None
+
+            query_str = f"""
+                UPDATE user_jobs
+                SET {', '.join(update_fields)}, updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+            """
+
+            row = await conn.fetchrow(query_str, *values)
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update job pipeline fields")
+
+    async def update_job_interview_date(
+        self, user_id: str, job_id: str, interview_date: Optional[datetime]
+    ) -> Optional[Dict[str, Any]]:
+        """Set or clear the scheduled interview date for a tracked job."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_jobs
+                SET interview_date = $3, updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+                """,
+                user_id,
+                job_id,
+                interview_date,
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update interview date")
+
+    async def update_job_offer_details(
+        self, user_id: str, job_id: str, offer_details: Optional[Dict[str, Any]]
+    ) -> Optional[Dict[str, Any]]:
+        """Store offer details (salary, equity, start_date, etc) as JSONB."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_jobs
+                SET offer_details = $3, updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+                """,
+                user_id,
+                job_id,
+                dict_to_jsonb(offer_details) if offer_details else None,
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update offer details")
+
+    async def update_job_rejection_reason(
+        self, user_id: str, job_id: str, rejection_reason: Optional[str]
+    ) -> Optional[Dict[str, Any]]:
+        """Record why user was rejected or withdrew from a job."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_jobs
+                SET rejection_reason = $3, updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+                """,
+                user_id,
+                job_id,
+                rejection_reason,
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update rejection reason")
+
+    async def update_job_priority(
+        self, user_id: str, job_id: str, priority: str
+    ) -> Optional[Dict[str, Any]]:
+        """Set job priority level (low/medium/high) for pipeline sorting."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE user_jobs
+                SET priority = $3, updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+                """,
+                user_id,
+                job_id,
+                priority,
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update job priority")
+
+    async def get_jobs_with_upcoming_interviews(
+        self, user_id: str, days_ahead: int = 7
+    ) -> List[Dict[str, Any]]:
+        """Get tracked jobs with interviews scheduled within N days."""
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT uj.*, j.title, j.company_id, c.name as company_name
+                FROM user_jobs uj
+                JOIN jobs j ON uj.job_id = j.id
+                JOIN companies c ON j.company_id = c.id
+                WHERE uj.user_id = $1
+                  AND uj.interview_date IS NOT NULL
+                  AND uj.interview_date >= NOW()
+                  AND uj.interview_date <= NOW() + INTERVAL '1 day' * $2
+                ORDER BY uj.interview_date ASC
+                """,
+                user_id,
+                days_ahead,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get upcoming interviews")
 
     # ============================================
     # JOB ENRICHMENT METHODS

@@ -731,6 +731,69 @@ class CompaniesDAO(BaseDAO):
         return await self._execute_query(query, "Failed to get users tracking company")
 
     # ============================================
+    # PURSUIT STATUS METHODS
+    # ============================================
+
+    async def set_pursuit_active(
+        self, user_id: str, company_id: str, active: bool
+    ) -> Optional[Dict[str, Any]]:
+        """Enable or disable pursuit mode for a company (tracks outreach workflow)."""
+        from datetime import datetime, timezone
+
+        async def query(conn):
+            if active:
+                # When activating, set started_at if not already set
+                row = await conn.fetchrow(
+                    """
+                    UPDATE user_companies
+                    SET pursuit_active = TRUE,
+                        pursuit_started_at = COALESCE(pursuit_started_at, $3),
+                        updated_at = NOW()
+                    WHERE user_id = $1 AND company_id = $2
+                    RETURNING *
+                    """,
+                    user_id,
+                    company_id,
+                    datetime.now(timezone.utc),
+                )
+            else:
+                # When deactivating, keep pursuit_started_at for history
+                row = await conn.fetchrow(
+                    """
+                    UPDATE user_companies
+                    SET pursuit_active = FALSE, updated_at = NOW()
+                    WHERE user_id = $1 AND company_id = $2
+                    RETURNING *
+                    """,
+                    user_id,
+                    company_id,
+                )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to update pursuit status")
+
+    async def get_active_pursuits(self, user_id: str) -> List[Dict[str, Any]]:
+        """Get all companies where pursuit is active for dashboard display."""
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    c.id, c.name, c.domain, c.logo_url,
+                    uc.status, uc.pursuit_started_at,
+                    uc.notes, uc.priority
+                FROM user_companies uc
+                JOIN companies c ON uc.company_id = c.id
+                WHERE uc.user_id = $1 AND uc.pursuit_active = TRUE
+                ORDER BY uc.pursuit_started_at DESC
+                """,
+                user_id,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get active pursuits")
+
+    # ============================================
     # COMPANY RESEARCH REPORT METHODS
     # ============================================
 

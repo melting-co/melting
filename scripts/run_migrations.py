@@ -39,7 +39,7 @@ class MigrationRunner:
         # Support both DB_* and SYSTEM_DB_* prefixes for compatibility
         self.db_host = os.environ.get('DB_HOST', 'localhost')
         self.db_port = os.environ.get('DB_PORT', '5432')
-        self.db_name = os.environ.get('DB_NAME', 'melting_db')
+        self.db_name = os.environ.get('DB_NAME', 'melting_db_v2')
         self.db_user = os.environ.get('DB_USER', 'melting')
         self.db_password = os.environ.get('DB_PASSWORD', 'melting')
 

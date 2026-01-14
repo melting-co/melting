@@ -85,34 +85,36 @@ export function ProfileForm({
 }: ProfileFormProps) {
   // Resume and basic profile operations from useSettings
   const {
-    details,
+    userInfo,
     resumeInfo,
     uploadResume,
     downloadResume,
     deleteResume,
-    updateDetails,
+    updateUserInfo,
     isSaving: isResumeSaving,
   } = useSettings();
 
-  // Local state for basic identity fields (from settings details)
+  // Local state for basic identity fields (from user_info)
   const [basicInfo, setBasicInfo] = useState({
-    full_name: '',
+    first_name: '',
+    last_name: '',
     linkedin_url: '',
     github_username: '',
   });
   const [hasBasicInfoChanges, setHasBasicInfoChanges] = useState(false);
 
-  // Initialize basic info from settings details
+  // Initialize basic info from user_info
   useEffect(() => {
-    if (details?.profile) {
+    if (userInfo) {
       setBasicInfo({
-        full_name: details.profile.full_name || '',
-        linkedin_url: details.profile.linkedin_url || '',
-        github_username: details.profile.github_username || '',
+        first_name: userInfo.first_name || '',
+        last_name: userInfo.last_name || '',
+        linkedin_url: userInfo.linkedin_url || '',
+        github_username: userInfo.github_username || '',
       });
       setHasBasicInfoChanges(false);
     }
-  }, [details]);
+  }, [userInfo]);
 
   // Default empty profile structure
   const emptyProfile: Partial<UserProfile> = {
@@ -174,16 +176,12 @@ export function ProfileForm({
     }
 
     // Save basic info changes
-    if (hasBasicInfoChanges && details) {
-      basicInfoSuccess = await updateDetails({
-        profile: {
-          full_name: basicInfo.full_name || undefined,
-          linkedin_url: basicInfo.linkedin_url || undefined,
-          github_username: basicInfo.github_username || undefined,
-        },
-        job_preferences: details.job_preferences,
-        skills: details.skills,
-        email_preferences: details.email_preferences,
+    if (hasBasicInfoChanges) {
+      basicInfoSuccess = await updateUserInfo({
+        first_name: basicInfo.first_name || undefined,
+        last_name: basicInfo.last_name || undefined,
+        linkedin_url: basicInfo.linkedin_url || undefined,
+        github_username: basicInfo.github_username || undefined,
       });
     }
 
@@ -240,12 +238,20 @@ export function ProfileForm({
       {/* Basic Information */}
       <CollapsibleCard title="Basic Information">
         <div className="space-y-4">
-          <Input
-            label="Full Name"
-            value={basicInfo.full_name}
-            onChange={(e) => updateBasicInfo('full_name', e.target.value)}
-            placeholder="Your full name"
-          />
+          <div className="grid grid-cols-2 gap-4">
+            <Input
+              label="First Name"
+              value={basicInfo.first_name}
+              onChange={(e) => updateBasicInfo('first_name', e.target.value)}
+              placeholder="Your first name"
+            />
+            <Input
+              label="Last Name"
+              value={basicInfo.last_name}
+              onChange={(e) => updateBasicInfo('last_name', e.target.value)}
+              placeholder="Your last name"
+            />
+          </div>
           <Input
             label="LinkedIn URL"
             value={basicInfo.linkedin_url}

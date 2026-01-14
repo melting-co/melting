@@ -8,6 +8,8 @@ Uses raw OAuth with httpx (no google-auth libraries).
 import base64
 import os
 from datetime import datetime, timedelta
+from email.mime.application import MIMEApplication
+from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
@@ -15,7 +17,10 @@ from urllib.parse import urlencode
 import httpx
 
 from melting.core.auth.user_context import get_current_user_id
-from melting.core.exceptions import SystemOperationException
+from melting.core.exceptions import (
+    ExternalServiceAuthException,
+    SystemOperationException,
+)
 from melting.core.infrastructure.client_rate_limiter import (
     InMemoryRateLimiter,
     PerUserRateLimiter,
@@ -172,6 +177,14 @@ class GmailClient:
                 if response.status_code != 200:
                     error_body = response.text
                     app_logger.error(f"Gmail token refresh failed: {error_body}")
+
+                    # Check if this is an invalid_grant error (token revoked or expired)
+                    if "invalid_grant" in error_body:
+                        raise ExternalServiceAuthException(
+                            service="gmail",
+                            detail="Your Gmail connection has expired. Please reconnect your Gmail account."
+                        )
+
                     raise SystemOperationException("Failed to refresh Gmail access")
 
                 data = response.json()
@@ -189,7 +202,7 @@ class GmailClient:
             raise SystemOperationException("Gmail token refresh timed out", e)
         except httpx.HTTPError as e:
             raise SystemOperationException("Gmail token refresh failed", e)
-        except SystemOperationException:
+        except (SystemOperationException, ExternalServiceAuthException):
             raise
         except Exception as e:
             raise SystemOperationException("Gmail token refresh failed", e)
@@ -229,6 +242,66 @@ class GmailClient:
     # EMAIL METHODS
     # ============================================
 
+    def _build_multipart_message(
+        self,
+        to_email: str,
+        from_email: str,
+        subject: str,
+        body: str,
+        attachments: List[Dict[str, Any]]
+    ) -> MIMEMultipart:
+        """
+        Build a multipart MIME message with attachments.
+
+        Args:
+            to_email: Recipient email
+            from_email: Sender email
+            subject: Email subject
+            body: Plain text body
+            attachments: List of attachment dicts with filename, data, content_type
+
+        Returns:
+            MIMEMultipart message ready for sending
+        """
+        # Create multipart message container
+        message = MIMEMultipart("mixed")
+        message["To"] = to_email
+        message["From"] = from_email
+        message["Subject"] = subject
+
+        # Add body as first part
+        text_part = MIMEText(body, "plain")
+        message.attach(text_part)
+
+        # Add each attachment
+        for attachment in attachments:
+            filename = attachment["filename"]
+            data = attachment["data"]
+            content_type = attachment.get("content_type", "application/octet-stream")
+
+            # Extract subtype from content_type (e.g., "pdf" from "application/pdf")
+            if "/" in content_type:
+                maintype, subtype = content_type.split("/", 1)
+            else:
+                maintype, subtype = "application", "octet-stream"
+
+            # Create attachment part
+            if maintype == "application":
+                part = MIMEApplication(data, _subtype=subtype)
+            else:
+                # Fallback for other types
+                part = MIMEApplication(data, _subtype="octet-stream")
+
+            # Set Content-Disposition header for attachment
+            part.add_header(
+                "Content-Disposition",
+                "attachment",
+                filename=filename
+            )
+            message.attach(part)
+
+        return message
+
     async def send_email(
         self,
         access_token: str,
@@ -236,7 +309,8 @@ class GmailClient:
         subject: str,
         body: str,
         from_email: str,
-        thread_id: Optional[str] = None
+        thread_id: Optional[str] = None,
+        attachments: Optional[List[Dict[str, Any]]] = None
     ) -> Dict[str, Any]:
         """
         Send an email via Gmail API.
@@ -248,6 +322,10 @@ class GmailClient:
             body: Email body (plain text)
             from_email: Sender email (Gmail address)
             thread_id: Optional Gmail thread ID to reply to an existing thread
+            attachments: Optional list of attachments, each with:
+                - filename: str (display name for attachment)
+                - data: bytes (file content)
+                - content_type: str (MIME type, e.g., "application/pdf")
 
         Returns:
             {
@@ -266,11 +344,16 @@ class GmailClient:
             await self._per_user_limiter.acquire_for_user(user_id)
 
         try:
-            # Build MIME message
-            message = MIMEText(body, "plain")
-            message["To"] = to_email
-            message["From"] = from_email
-            message["Subject"] = subject
+            # Build MIME message - multipart if attachments, simple text otherwise
+            if attachments:
+                message = self._build_multipart_message(
+                    to_email, from_email, subject, body, attachments
+                )
+            else:
+                message = MIMEText(body, "plain")
+                message["To"] = to_email
+                message["From"] = from_email
+                message["Subject"] = subject
 
             # Encode as base64url (Gmail API requirement)
             raw_message = base64.urlsafe_b64encode(

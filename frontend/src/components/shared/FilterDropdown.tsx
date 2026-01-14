@@ -50,7 +50,7 @@ export function FilterDropdown({
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className={cn(
-          'flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md border transition-colors',
+          'flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md border transition-colors cursor-pointer',
           hasSelection
             ? 'border-accent bg-accent/10 text-accent'
             : 'border-border bg-surface text-secondary hover:text-primary hover:border-muted'
@@ -71,7 +71,7 @@ export function FilterDropdown({
                 setIsOpen(false);
               }}
               className={cn(
-                'w-full px-3 py-1.5 text-left text-sm hover:bg-elevated transition-colors flex items-center justify-between',
+                'w-full px-3 py-1.5 text-left text-sm hover:bg-elevated transition-colors flex items-center justify-between cursor-pointer',
                 !selectedValue && 'text-accent'
               )}
             >
@@ -90,7 +90,7 @@ export function FilterDropdown({
                   setIsOpen(false);
                 }}
                 className={cn(
-                  'w-full px-3 py-1.5 text-left text-sm hover:bg-elevated transition-colors flex items-center justify-between',
+                  'w-full px-3 py-1.5 text-left text-sm hover:bg-elevated transition-colors flex items-center justify-between cursor-pointer',
                   selectedValue === option && 'text-accent'
                 )}
               >

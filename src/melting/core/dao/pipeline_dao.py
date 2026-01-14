@@ -10,8 +10,8 @@ class PipelineDAO(BaseDAO):
     """
     Data access object for pipeline-related queries.
 
-    Handles queries across user tracking tables (user_companies, user_jobs,
-    user_contacts) for pipeline status, dashboard stats, and activity feeds.
+    Handles queries across user tracking tables (user_companies, user_jobs)
+    and sequence_enrollments for pipeline status, dashboard stats, and activity feeds.
     """
 
     # ============================================
@@ -51,14 +51,21 @@ class PipelineDAO(BaseDAO):
         return await self._execute_query(query, "Failed to fetch job stats")
 
     async def get_contacts_by_status(self, user_id: str) -> Dict[str, int]:
-        """Get contact counts grouped by status for a user"""
+        """
+        Get contact counts grouped by enrollment status for a user.
+
+        Status is derived from sequence_enrollments status field.
+        """
         async def query(conn):
             rows = await conn.fetch(
                 """
-                SELECT status, COUNT(*) as count
-                FROM user_contacts
-                WHERE user_id = $1
-                GROUP BY status
+                SELECT
+                    se.status,
+                    COUNT(DISTINCT se.contact_id) as count
+                FROM sequence_enrollments se
+                JOIN company_sequences cs ON cs.id = se.sequence_id
+                WHERE cs.user_id = $1
+                GROUP BY se.status
                 """,
                 user_id
             )
@@ -89,7 +96,7 @@ class PipelineDAO(BaseDAO):
         Returns activities from:
         - user_companies (company_tracked)
         - user_jobs (job_tracked)
-        - user_contacts (contact_tracked)
+        - sequence_enrollments (contact_enrolled)
         - email_messages (message_sent, message_received)
         """
         async def query(conn):
@@ -125,15 +132,16 @@ class PipelineDAO(BaseDAO):
                 UNION ALL
                 (
                     SELECT
-                        'contact_tracked' as activity_type,
-                        uco.created_at as timestamp,
+                        'contact_enrolled' as activity_type,
+                        se.enrolled_at as timestamp,
                         co.id as entity_id,
                         co.first_name || ' ' || co.last_name as entity_name,
-                        uco.status as status
-                    FROM user_contacts uco
-                    JOIN contacts co ON co.id = uco.contact_id
-                    WHERE uco.user_id = $1
-                    ORDER BY uco.created_at DESC
+                        se.status as status
+                    FROM sequence_enrollments se
+                    JOIN company_sequences cs ON cs.id = se.sequence_id
+                    JOIN contacts co ON co.id = se.contact_id
+                    WHERE cs.user_id = $1
+                    ORDER BY se.enrolled_at DESC
                     LIMIT $2
                 )
                 UNION ALL
@@ -244,18 +252,18 @@ class PipelineDAO(BaseDAO):
                     c.domain,
                     c.logo_url,
                     (
-                        SELECT COUNT(*)
-                        FROM user_contacts ucont
-                        JOIN contacts cont ON cont.id = ucont.contact_id
-                        WHERE ucont.user_id = uc.user_id AND cont.company_id = uc.company_id
+                        SELECT COUNT(DISTINCT se.contact_id)
+                        FROM sequence_enrollments se
+                        JOIN company_sequences cs ON cs.id = se.sequence_id
+                        WHERE cs.user_id = uc.user_id AND cs.company_id = uc.company_id
                     ) as contacts_count,
                     (
-                        SELECT COUNT(*)
-                        FROM user_contacts ucont
-                        JOIN contacts cont ON cont.id = ucont.contact_id
-                        WHERE ucont.user_id = uc.user_id
-                          AND cont.company_id = uc.company_id
-                          AND ucont.status = 'responded'
+                        SELECT COUNT(DISTINCT cr.contact_id)
+                        FROM contact_relationships cr
+                        JOIN contacts con ON con.id = cr.contact_id
+                        WHERE cr.user_id = uc.user_id
+                          AND con.company_id = uc.company_id
+                          AND cr.is_engaged = TRUE
                     ) as contacts_responded
                 FROM user_companies uc
                 JOIN companies c ON c.id = uc.company_id

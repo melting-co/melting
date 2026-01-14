@@ -328,7 +328,8 @@ Melting follows a strict layered architecture: **Route → Manager → DAO**. **
 │  Business Logic Managers (core/)                    │
 │  - CompanyManager (company CRUD, enrichment, search,│
 │    contact discovery, contact enrichment)           │
-│  - PipelineManager (company/job/contact tracking)   │
+│  - TrackingManager (company/job/contact tracking)   │
+│  - JobLifecycleManager (job application workflow)   │
 │  - OutreachManager (messaging, email campaigns)     │
 │  - TemplateManager (email template CRUD)            │
 │  - SourcingManager (company discovery/sourcing)     │
@@ -363,7 +364,7 @@ Melting follows a strict layered architecture: **Route → Manager → DAO**. **
 
 #### Core Layer (core/)
 - **MUST**: Contain all business logic
-- **MUST**: Use managers pattern (CompanyManager, PipelineManager, etc.)
+- **MUST**: Use managers pattern (CompanyManager, TrackingManager, JobLifecycleManager, etc.)
 - **MUST**: Validate business rules
 - **MUST**: Use DAOs for all data access
 - **NEVER**: Import from api/routes
@@ -400,7 +401,7 @@ See `src/melting/core/dao/base_dao.py` for full documentation.
 ### Common Architecture Violations to AVOID
 
 #### ⚠️ CRITICAL RULE: Routes and Agent Tools NEVER Access DAO Directly
-**API Routes and Agent Tools MUST NEVER call the DAO layer directly. They MUST go through the Core layer managers (CompanyManager, PipelineManager, OutreachManager, etc.).**
+**API Routes and Agent Tools MUST NEVER call the DAO layer directly. They MUST go through the Core layer managers (CompanyManager, TrackingManager, JobLifecycleManager, OutreachManager, etc.).**
 
 This is non-negotiable. Direct DAO access from routes or tools:
 - Bypasses business logic and validation
@@ -426,9 +427,9 @@ async def search_jobs(data: dict):
 @router.post("/jobs/search")
 async def search_jobs(data: dict):
     # CORRECT: Delegate to manager
-    return await pipeline_manager.search_jobs(**data)
+    return await job_lifecycle_manager.search_jobs(**data)
 
-# core/pipeline_manager.py
+# core/job_lifecycle_manager.py
 async def search_jobs(self, salary_min: int, ...):
     # Business logic here
     if salary_min < 0:
@@ -437,7 +438,7 @@ async def search_jobs(self, salary_min: int, ...):
 
 #### ❌ WRONG: Direct database access in core managers
 ```python
-# core/pipeline_manager.py
+# core/job_lifecycle_manager.py
 async def get_job(self, id: str):
     # WRONG: Direct SQL in manager
     conn = await asyncpg.connect(...)
@@ -446,7 +447,7 @@ async def get_job(self, id: str):
 
 #### ✅ CORRECT: Core managers use DAO
 ```python
-# core/pipeline_manager.py
+# core/job_lifecycle_manager.py
 async def get_job(self, id: str):
     # CORRECT: Use DAO
     return await self.jobs_dao.get_by_id(id)
@@ -485,7 +486,8 @@ src/melting/
 │   │
 │   ├── scraper_webhook_handler.py  # Handles scraper service webhook callbacks
 │   │
-│   ├── pipeline_manager.py    # User's job search pipeline tracking
+│   ├── company_lifecycle_manager.py  # Company tracking + pursuit workflow
+│   ├── job_lifecycle_manager.py      # Job application workflow (activities, interviews)
 │   │
 │   ├── hunt_manager.py        # Hunt feature orchestration (job + contact matching)
 │   │
@@ -495,9 +497,10 @@ src/melting/
 │   │   └── sourcing_manager.py    # Source scraping (startups.gallery)
 │   │
 │   ├── outreach/              # Communication workflows
-│   │   ├── outreach_manager.py    # Messaging, email campaigns, send/reply
+│   │   ├── sequence_manager.py    # Sequence CRUD, enrollment, contact tracking
+│   │   ├── sequence_executor.py   # Sequence step execution, scheduling
+│   │   ├── message_manager.py     # Message sending, drafting, templates
 │   │   ├── template_manager.py    # Template CRUD, preferences, rendering
-│   │   ├── email_service.py       # Email sending with side effects
 │   │   ├── inbox_monitoring.py    # Gmail inbox scanning for responses
 │   │   └── template_renderer.py   # Template rendering (templates + variables)
 │   │
@@ -533,11 +536,12 @@ src/melting/
 │   │   ├── gmail_usage_tracker.py     # Gmail (no quotas, visibility only)
 │   │   └── llm_usage_tracker.py       # LLM (daily quotas, admin unlimited)
 │   │
-│   ├── dao/                   # Centralized data access layer (14 DAOs)
+│   ├── dao/                   # Centralized data access layer (17 DAOs)
 │   │   ├── base_dao.py
 │   │   ├── jobs_dao.py            # Jobs + user tracking
 │   │   ├── companies_dao.py       # Companies + user tracking
 │   │   ├── contacts_dao.py        # Contacts + user tracking
+│   │   ├── contact_relationships_dao.py  # User-contact relationship metadata (notes, tags)
 │   │   ├── users_dao.py
 │   │   ├── applications_dao.py    # User onboarding applications
 │   │   ├── messages_dao.py
@@ -548,6 +552,8 @@ src/melting/
 │   │   ├── scraping_dao.py        # Scraping queue + state
 │   │   ├── api_usage_dao.py       # Unified usage tracking (all services)
 │   │   ├── hunt_results_dao.py    # Hunt job + contact matches
+│   │   ├── sequences_dao.py       # Outreach sequences + enrollments
+│   │   ├── job_activities_dao.py  # Job application activities/timeline
 │   │   ├── agent_conversations_dao.py
 │   │   └── models.py
 │   │
@@ -577,13 +583,15 @@ src/melting/
 │   ├── company_expert_tools.py   # Tools for company agent
 │   ├── hunt_agent.py             # Unified job + contact matching agent
 │   ├── hunt_agent_tools.py       # Tools for hunt agent
+│   ├── messaging_agent.py        # Email composition agent
+│   ├── messaging_agent_tools.py  # Tools for messaging agent (incl. contact relationship)
 │   ├── profile_agent.py          # User profile management agent
 │   ├── profile_agent_tools.py    # Tools for profile agent
 │   ├── conversation_manager.py   # Agent conversation state
-│   ├── tool_approval.py          # Tool execution approval
 │   └── prompts/                  # System prompts (markdown files)
 │       ├── company_expert_system_prompt.md
 │       ├── hunt_agent_system_prompt.md
+│       ├── messaging_agent_system_prompt.md
 │       └── profile_agent_system_prompt.md
 │
 ├── connectors/                # External API clients
@@ -655,14 +663,16 @@ services/                      # Standalone microservices (run on GCE VMs)
   - DAOs handle all database operations
 - **Domain Managers** (core layer):
   - `company/` = CompanyManager - company CRUD, enrichment, search, contact discovery, contact enrichment, news discovery
-  - `pipeline_manager.py` = PipelineManager - company/job/contact tracking, pipeline status
+  - `company_lifecycle_manager.py` = CompanyLifecycleManager - company tracking + pursuit workflow
+  - `job_lifecycle_manager.py` = JobLifecycleManager - job application workflow (activities, timelines, interviews)
   - `hunt_manager.py` = HuntManager - hunt feature orchestration, job + contact match persistence
   - `sourcing/` = SourcingManager - company discovery from external sources
-  - `outreach/` = OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring
+  - `outreach/` = SequenceManager + MessageManager + TemplateManager - sequences, messaging, templates
 - **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
 - **Agents**: LangChain agents in `agents/` with tools and conversation management:
   - Company Expert - company research and analysis
   - Hunt Agent - unified job + contact matching (finds matching jobs and recommends contacts based on user profile)
+  - Messaging Agent - email composition with personalization (uses contact relationship data for context)
   - Profile Agent - user profile management and generation
 - **LLM Abstraction**: All LLM calls go through `core/llm/`:
   - `LLMManager` provides quota checking, rate limiting, usage tracking
@@ -701,8 +711,8 @@ services/                      # Standalone microservices (run on GCE VMs)
 ```
 tests/
 ├── module/          # Unit tests (no server required)
-│   ├── test_*_manager.py      # Manager tests (company, pipeline, outreach, template, sourcing)
-│   ├── test_email_service.py  # Email service tests
+│   ├── test_*_manager.py      # Manager tests (company, outreach, template, sourcing)
+│   ├── test_*_lifecycle_manager.py  # Lifecycle manager tests (company, job, contact)
 │   ├── test_template_renderer.py
 │   ├── test_*_dao.py          # DAO tests
 │   └── ...
@@ -740,7 +750,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from melting.core.company import CompanyManager
 
-class PipelineManager:
+class TrackingManager:
     def __init__(self, company_manager: Optional["CompanyManager"] = None):
         if company_manager is None:
             # Late import

@@ -75,6 +75,54 @@ class CompanyManager:
 
         return company.model_dump()
 
+    async def get_contact(self, contact_id: str) -> Dict[str, Any]:
+        """
+        Get a single contact by ID.
+
+        Args:
+            contact_id: Contact UUID
+
+        Returns:
+            Contact dict
+
+        Raises:
+            ResourceNotFoundException: If contact not found
+        """
+        from melting.core.dao.contacts_dao import contacts_dao
+
+        if not contact_id or not contact_id.strip():
+            raise ValidationException("Contact ID is required")
+
+        contact = await contacts_dao.get_by_id(contact_id)
+        if not contact:
+            raise ResourceNotFoundException("Contact not found")
+
+        return contact
+
+    async def get_job(self, job_id: str) -> Dict[str, Any]:
+        """
+        Get a single job by ID.
+
+        Args:
+            job_id: Job UUID
+
+        Returns:
+            Job dict
+
+        Raises:
+            ResourceNotFoundException: If job not found
+        """
+        from melting.core.dao.jobs_dao import jobs_dao
+
+        if not job_id or not job_id.strip():
+            raise ValidationException("Job ID is required")
+
+        job = await jobs_dao.get_by_id(job_id)
+        if not job:
+            raise ResourceNotFoundException("Job not found")
+
+        return job.model_dump()
+
     async def create(self, domain: str) -> Dict[str, Any]:
         """Get existing company by domain, or create with Apollo enrichment."""
         from melting.connectors.apollo_client import apollo_client
@@ -378,11 +426,11 @@ class CompanyManager:
                 if c.get("title") and filter_lower in c["title"].lower()
             ]
 
-        contacts_with_tracking = await self._with_user_contact_tracking(user_id, contacts)
+        contacts_with_name = self._with_computed_name(contacts)
 
         return {
-            "contacts": contacts_with_tracking,
-            "count": len(contacts_with_tracking),
+            "contacts": contacts_with_name,
+            "count": len(contacts_with_name),
         }
 
     async def find_contacts(
@@ -433,12 +481,10 @@ class CompanyManager:
                             c for c in contacts
                             if c.get("title") and filter_lower in c["title"].lower()
                         ]
-                    contacts_with_tracking = await self._with_user_contact_tracking(
-                        user_id, contacts
-                    )
+                    contacts_with_name = self._with_computed_name(contacts)
                     return {
-                        "contacts": contacts_with_tracking,
-                        "count": len(contacts_with_tracking),
+                        "contacts": contacts_with_name,
+                        "count": len(contacts_with_name),
                         "discovery_status": "cached",
                         "message": f"Contacts searched {age.days} days ago",
                     }
@@ -453,12 +499,10 @@ class CompanyManager:
                 )
                 await asyncio.sleep(5)
                 contacts = await contacts_dao.get_by_company(company_id)
-                contacts_with_tracking = await self._with_user_contact_tracking(
-                    user_id, contacts
-                )
+                contacts_with_name = self._with_computed_name(contacts)
                 return {
-                    "contacts": contacts_with_tracking,
-                    "count": len(contacts_with_tracking),
+                    "contacts": contacts_with_name,
+                    "count": len(contacts_with_name),
                     "discovery_status": "pending",
                     "message": "Another search was in progress",
                 }
@@ -487,9 +531,7 @@ class CompanyManager:
                     if c.get("title") and filter_lower in c["title"].lower()
                 ]
 
-            contacts_with_tracking = await self._with_user_contact_tracking(
-                user_id, contacts
-            )
+            contacts_with_name = self._with_computed_name(contacts)
 
             # Mark search complete
             await companies_dao.update(
@@ -502,8 +544,8 @@ class CompanyManager:
             )
 
             return {
-                "contacts": contacts_with_tracking,
-                "count": len(contacts_with_tracking),
+                "contacts": contacts_with_name,
+                "count": len(contacts_with_name),
                 "discovery_status": "triggered",
                 "total_discovered": discovery_result["total_discovered"],
                 "message": discovery_result["message"],
@@ -963,25 +1005,11 @@ class CompanyManager:
     # PRIVATE: Helpers
     # =========================================================================
 
-    async def _with_user_contact_tracking(
-        self, user_id: str, contacts: List[Dict[str, Any]]
+    def _with_computed_name(
+        self, contacts: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
-        """Add user tracking status to contacts."""
-        from melting.core.dao.contacts_dao import contacts_dao
-
-        contact_ids = [str(c["id"]) for c in contacts]
-        if not contact_ids:
-            return contacts
-
-        # Get tracking for all contacts at once
-        tracked_contacts = await contacts_dao.get_user_contacts(user_id)
-        tracked_map = {str(t["contact_id"]): t for t in tracked_contacts}
-
+        """Add computed name field to contacts for frontend display."""
         for contact in contacts:
-            contact_id = str(contact["id"])
-            tracking = tracked_map.get(contact_id)
-            contact["is_tracked"] = tracking is not None
-            contact["tracking_status"] = tracking["status"] if tracking else None
             # Compute name from first_name and last_name for frontend
             first = contact["first_name"] or ""
             last = contact["last_name"] or ""
@@ -1335,7 +1363,9 @@ class CompanyManager:
             "is_stale": is_stale,
         }
 
-    async def generate_research_report(self, company_id: str) -> Dict[str, Any]:
+    async def generate_research_report(
+        self, user_id: str, company_id: str
+    ) -> Dict[str, Any]:
         """
         Generate a research report for a company using Claude web search.
 
@@ -1345,6 +1375,7 @@ class CompanyManager:
         Uses atomic DB check to prevent concurrent generation for same company.
 
         Args:
+            user_id: User ID for usage tracking
             company_id: Company UUID
 
         Returns:
@@ -1394,6 +1425,7 @@ class CompanyManager:
             app_logger.info(f"Generating research report for company: {company.name}")
 
             report = await company_research_service.generate(
+                user_id=user_id,
                 company_name=company.name,
                 company_domain=company.domain,
                 company_website=company.website,

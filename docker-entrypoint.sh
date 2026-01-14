@@ -15,7 +15,7 @@ log() {
     echo "[$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)] [$component] [$level] $message"
 }
 
-log "INFO" "STARTUP" "Starting Melting..."
+log "INFO" "STARTUP" "Starting Melting V2..."
 log "INFO" "STARTUP" "Environment: ${ENVIRONMENT:-production}"
 
 # Function to wait for PostgreSQL
@@ -63,22 +63,26 @@ verify_database_exists() {
 
     log "SUCCESS" "DB_CHECK" "Database '$DB_NAME' exists"
 
-    # Check if users table exists (indicates initialized database)
-    local users_exists=$(PGPASSWORD=$DB_PASSWORD psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -tc \
-        "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'users'" 2>&1)
+    # Check if schema_migrations table exists (indicates initialized database)
+    local schema_exists=$(PGPASSWORD=$DB_PASSWORD psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -tc \
+        "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'schema_migrations'" 2>&1)
 
-    if ! echo "$users_exists" | grep -q "1"; then
-        log "ERROR" "DB_CHECK" "FATAL: Database is not initialized (missing 'users' table)!"
+    if ! echo "$schema_exists" | grep -q "1"; then
+        log "ERROR" "DB_CHECK" "FATAL: Database is not initialized (missing 'schema_migrations' table)!"
         log "ERROR" "DB_CHECK" "This entrypoint does NOT initialize databases - it only runs migrations."
         log "ERROR" "DB_CHECK" "Please run create_database.sql manually for new databases."
         exit 1
     fi
 
+    # Get current schema version
+    local version=$(PGPASSWORD=$DB_PASSWORD psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -tc \
+        "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1" 2>/dev/null | tr -d ' ')
+
     # Count tables for visibility
     local table_count=$(PGPASSWORD=$DB_PASSWORD psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -tc \
         "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public'" 2>/dev/null | tr -d ' ')
 
-    log "SUCCESS" "DB_CHECK" "Database is initialized (found ${table_count} tables)"
+    log "SUCCESS" "DB_CHECK" "Database initialized: ${table_count} tables, schema version ${version}"
 }
 
 # Function to run database migrations

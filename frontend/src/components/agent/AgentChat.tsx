@@ -4,7 +4,6 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { MessageList } from './MessageList';
 import { ChatInput } from './ChatInput';
-import { ApprovalPanel } from './ApprovalPanel';
 import { QuickActions } from './QuickActions';
 import { ConversationList } from './ConversationList';
 import { useAgentChat } from '@/hooks/useAgentChat';
@@ -32,11 +31,9 @@ export function AgentChat({
     messages,
     isStreaming,
     conversationId,
-    approvalRequest,
     sendMessage,
     createConversation,
     loadConversation,
-    respondToApproval,
     clearMessages,
   } = useAgentChat({
     companyId,
@@ -194,22 +191,10 @@ export function AgentChat({
         )}
       </div>
 
-      {/* Approval Panel */}
-      {approvalRequest && (
-        <div className="flex-shrink-0 p-4 border-t border-border">
-          <ApprovalPanel
-            request={approvalRequest}
-            onApprove={() => respondToApproval(true)}
-            onReject={() => respondToApproval(false)}
-            isLoading={isStreaming}
-          />
-        </div>
-      )}
-
       {/* Input Area */}
       <ChatInput
         onSend={handleSendMessage}
-        disabled={isStreaming || !!approvalRequest}
+        disabled={isStreaming}
         placeholder={`Ask about ${companyName}...`}
       />
     </Card>

@@ -60,15 +60,14 @@ def test_get_company_expert_tools():
     # Act
     tools = get_company_expert_tools()
 
-    # Assert - verify expected tools are present
-    assert len(tools) >= 5  # At least 5 tools defined
+    # Assert - verify expected tools are present (4 research-focused tools)
+    assert len(tools) == 4
 
     tool_names = [t.name for t in tools]
     assert "find_jobs" in tool_names
-    assert "find_contacts" in tool_names
     assert "get_company_profile" in tool_names
-    assert "search_contacts" in tool_names
-    assert "draft_email" in tool_names
+    assert "get_company_research" in tool_names
+    assert "get_company_news" in tool_names
 
 
 def test_create_company_expert_graph_structure():
@@ -118,8 +117,7 @@ def test_get_welcome_prompt_without_context():
     # Assert
     assert "welcome" in prompt.lower()
     assert "Company Expert" in prompt
-    assert "jobs" in prompt.lower()
-    assert "contacts" in prompt.lower()
+    assert "research" in prompt.lower() or "companies" in prompt.lower()
 
 
 def test_get_welcome_prompt_with_context():

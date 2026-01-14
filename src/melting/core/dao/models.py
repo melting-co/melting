@@ -3,12 +3,72 @@ Pydantic models for Melting
 These models provide type safety and automatic type conversion (e.g., UUID → str)
 """
 from datetime import datetime, timezone
+from enum import Enum
 from typing import Any, Dict, List, Optional, Set
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
 from melting.core.utils.jsonb_utils import jsonb_to_dict
+
+# =============================================================================
+# Job Lifecycle Enums
+# =============================================================================
+
+
+class JobActivityType(str, Enum):
+    STATUS_CHANGE = "status_change"
+    APPLIED = "applied"
+    INTERVIEW_SCHEDULED = "interview_scheduled"
+    INTERVIEW_COMPLETED = "interview_completed"
+    OFFER_RECEIVED = "offer_received"
+    REJECTED = "rejected"
+    NOTE_ADDED = "note_added"
+    FOLLOW_UP_SENT = "follow_up_sent"
+    ADDED_FROM_HUNT = "added_from_hunt"
+
+
+class JobPriority(str, Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+# =============================================================================
+# Sequence Enums
+# =============================================================================
+
+
+class SequenceTemplateType(str, Enum):
+    STANDARD_OUTREACH = "standard_outreach"
+    WARM_INTRODUCTION = "warm_introduction"
+    POST_APPLICATION = "post_application"
+    RECONNECTION = "reconnection"
+    CUSTOM = "custom"
+
+
+class PersonalizationLevel(str, Enum):
+    FULL = "full"
+    LIGHT = "light"
+    TEMPLATES_ONLY = "templates_only"
+
+
+class SequenceStatus(str, Enum):
+    DRAFT = "draft"
+    ACTIVE = "active"
+    PAUSED = "paused"
+    COMPLETED = "completed"
+
+
+class EnrollmentStatus(str, Enum):
+    ACTIVE = "active"  # Ready for draft generation
+    DRAFT_PENDING = "draft_pending"  # Draft ready for review
+    AWAITING_RESPONSE = "awaiting_response"  # Sent, waiting for reply
+    PAUSED = "paused"  # User paused
+    ENGAGED = "engaged"  # Contact replied
+    EXHAUSTED = "exhausted"  # No response, sequence completed
+    BOUNCED = "bounced"  # Email bounced
+    ERROR = "error"  # Generation error
 
 
 class User(BaseModel):
@@ -22,10 +82,10 @@ class User(BaseModel):
     @field_validator('id', mode='before')
     @classmethod
     def convert_uuid_to_str(cls, v):
-        """Convert UUID to string if needed"""
         if isinstance(v, UUID):
             return str(v)
         return v
+
     username: str
     email: str
     password_hash: str = Field(exclude=True)  # Hidden from API responses
@@ -35,10 +95,17 @@ class User(BaseModel):
     failed_login_attempts: int = 0
     locked_until: Optional[datetime] = None
 
+    # User info (top-level columns)
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    github_username: Optional[str] = None
+    phone_number: Optional[str] = None
+
     # Password reset fields
     password_reset_token_expires_at: Optional[datetime] = None
 
-    # Resume fields (for future)
+    # Resume fields
     resume_text: Optional[str] = None
     resume_file_url: Optional[str] = None
     resume_file_name: Optional[str] = None
@@ -47,12 +114,24 @@ class User(BaseModel):
     # Job enrichment stats
     jobs_enriched: int = 0
 
-    # User profile for matching (LLM-generated from resume + preferences)
-    profile: Optional[Dict[str, Any]] = None
+    # User preferences (job search and email preferences)
+    preferences: Optional[Dict[str, Any]] = None
+    # Structure: { "job": { "titles": [], "locations": [], "salaryMin": ... },
+    #              "email": { "tone": "...", "signature": "..." } }
 
-    @field_validator('profile', mode='before')
+    @field_validator('preferences', mode='before')
     @classmethod
-    def parse_profile_jsonb(cls, v):
+    def parse_preferences_jsonb(cls, v):
+        """Convert JSON string from DB to dict if needed"""
+        return jsonb_to_dict(v)
+
+    # AI-generated profile for matching (from resume + preferences)
+    ai_profile: Optional[Dict[str, Any]] = None
+    # Structure: UserProfile model (summary, function, seniority, skills, goals, passions, values, ...)
+
+    @field_validator('ai_profile', mode='before')
+    @classmethod
+    def parse_ai_profile_jsonb(cls, v):
         """Convert JSON string from DB to dict if needed"""
         return jsonb_to_dict(v)
 
@@ -60,6 +139,14 @@ class User(BaseModel):
     created_at: datetime
     updated_at: datetime
     last_login: Optional[datetime] = None
+
+    # Computed property for full name
+    @property
+    def full_name(self) -> Optional[str]:
+        """Get full name from first_name and last_name."""
+        if self.first_name and self.last_name:
+            return f"{self.first_name} {self.last_name}"
+        return self.first_name or self.last_name
 
     class Config:
         from_attributes = True  # Allows User(**dict(row))
@@ -298,6 +385,12 @@ class Message(BaseModel):
             return str(v)
         return v
 
+    @field_validator('attachments', mode='before')
+    @classmethod
+    def parse_attachments_jsonb(cls, v):
+        """Convert JSON string from DB to dict if needed"""
+        return jsonb_to_dict(v)
+
     user_id: str
     contact_id: Optional[str] = None
     company_id: Optional[str] = None
@@ -321,6 +414,10 @@ class Message(BaseModel):
 
     # Template tracking
     template_id: Optional[str] = None
+
+    # Attachments (resume files, links)
+    # Structure: {"resume": {...}, "links": [...]}
+    attachments: Optional[Dict[str, Any]] = None
 
     # Timestamps
     sent_at: Optional[datetime] = None
@@ -408,3 +505,96 @@ class Template(BaseModel):
         subject_vars = set(re.findall(pattern, self.subject_template))
         body_vars = set(re.findall(pattern, self.body_template))
         return subject_vars | body_vars
+
+
+# =============================================================================
+# Job Activity Models
+# =============================================================================
+
+
+class JobActivity(BaseModel):
+    """An activity entry in a job's timeline."""
+
+    id: str
+    user_id: str
+    job_id: str
+    activity_type: JobActivityType
+    details: Optional[Dict[str, Any]] = None
+    created_at: datetime
+
+
+# =============================================================================
+# Sequence Models
+# =============================================================================
+
+
+class SequenceStep(BaseModel):
+    """A single step in a sequence."""
+
+    step_number: int
+    delay_days: int
+    email_type: str  # "initial", "followup_1", "final"
+    template_id: Optional[str] = None  # References email_templates.id for user templates
+    subject_template: Optional[str] = None  # Inline fallback
+    body_template: Optional[str] = None  # Inline fallback
+
+
+class CompanySequence(BaseModel):
+    """A sequence for outreach to contacts at a company."""
+
+    id: str
+    user_id: str
+    company_id: str
+    name: str
+    template_type: SequenceTemplateType
+    status: SequenceStatus
+    personalization_level: PersonalizationLevel
+    steps: List[SequenceStep]
+    enrolled_count: int = 0
+    completed_count: int = 0
+    responded_count: int = 0
+    pending_draft_count: int = 0
+    final_response_window_days: int = 7  # Days to wait after last step before marking exhausted
+    created_at: datetime
+    updated_at: datetime
+
+
+class SequenceEnrollment(BaseModel):
+    """A contact enrolled in a sequence."""
+
+    id: str
+    sequence_id: str
+    contact_id: str
+    current_step: int
+    status: EnrollmentStatus
+    draft_message_id: Optional[str] = None  # FK to email_messages table
+    original_subject: Optional[str] = None
+    context_used: Optional[Dict[str, Any]] = None
+    hooks_used: Optional[List[str]] = None
+    enrolled_at: datetime
+    next_step_at: Optional[datetime] = None
+    last_sent_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    error_message: Optional[str] = None
+    error_count: int = 0
+
+
+class ContactRelationship(BaseModel):
+    """User-specific contact relationship metadata.
+
+    This is separate from sequence_enrollments which tracks outreach workflow state.
+    Relationship data persists across all sequences for a contact.
+    """
+
+    id: str
+    user_id: str
+    contact_id: str
+    notes: Optional[str] = None
+    tags: List[str] = []
+    how_we_met: Optional[str] = None
+    can_refer_me: bool = False
+    is_starred: bool = False
+    is_engaged: bool = False
+    engaged_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime

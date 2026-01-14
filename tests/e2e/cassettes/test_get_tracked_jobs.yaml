@@ -98,7 +98,7 @@ interactions:
       User-Agent:
       - python-httpx/0.28.1
     method: GET
-    uri: http://localhost:8001/api/jobs/tracked
+    uri: http://localhost:8001/api/pipeline/jobs/tracked
   response:
     body:
       string: '{"status":"success","data":[{"user_id":"f0efb17d-25c8-4914-b42a-e4aa94f8e0a9","job_id":"b4a07519-499d-4f7a-9b45-4e515bc8d74e","status":"interested","applied_at":null,"notes":"Found

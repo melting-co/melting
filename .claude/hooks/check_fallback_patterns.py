@@ -22,6 +22,7 @@ FILE_EXCLUSIONS = {
         "jsonb_utils.py",
         # LangGraph agents - output types vary based on framework internals
         "hunt_agent.py",
+        "messaging_agent.py",
     ],
     "dict_get": [
         "gmail_client.py",
@@ -33,6 +34,7 @@ FILE_EXCLUSIONS = {
         "auth_middleware.py",
         # LangGraph agents - streaming event data has optional fields
         "hunt_agent.py",
+        "messaging_agent.py",
     ],
 }
 

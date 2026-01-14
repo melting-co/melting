@@ -1,38 +1,47 @@
 import { CollapsibleCard } from '@/components/ui/collapsible-card';
 import { Input } from '@/components/ui/input';
-import type { Profile } from '@/types/settings';
+import type { UserInfo } from '@/types/settings';
 
 interface ProfileSectionProps {
-  profile: Profile;
-  onChange: (profile: Profile) => void;
+  userInfo: UserInfo;
+  onChange: (userInfo: UserInfo) => void;
 }
 
-export function ProfileSection({ profile, onChange }: ProfileSectionProps) {
-  const handleChange = (field: keyof Profile) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    onChange({ ...profile, [field]: e.target.value || undefined });
+export function ProfileSection({ userInfo, onChange }: ProfileSectionProps) {
+  const handleChange = (field: keyof UserInfo) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    onChange({ ...userInfo, [field]: e.target.value || undefined });
   };
 
   return (
     <CollapsibleCard title="Profile">
       <div className="space-y-4">
-        <Input
-          label="Full Name"
-          type="text"
-          value={profile.full_name || ''}
-          onChange={handleChange('full_name')}
-          placeholder="Your full name"
-        />
+        <div className="grid grid-cols-2 gap-4">
+          <Input
+            label="First Name"
+            type="text"
+            value={userInfo.first_name || ''}
+            onChange={handleChange('first_name')}
+            placeholder="Your first name"
+          />
+          <Input
+            label="Last Name"
+            type="text"
+            value={userInfo.last_name || ''}
+            onChange={handleChange('last_name')}
+            placeholder="Your last name"
+          />
+        </div>
         <Input
           label="LinkedIn URL"
           type="text"
-          value={profile.linkedin_url || ''}
+          value={userInfo.linkedin_url || ''}
           onChange={handleChange('linkedin_url')}
           placeholder="linkedin.com/in/your-profile"
         />
         <Input
           label="GitHub Username"
           type="text"
-          value={profile.github_username || ''}
+          value={userInfo.github_username || ''}
           onChange={handleChange('github_username')}
           placeholder="your-github-username"
         />

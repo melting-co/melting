@@ -3,20 +3,22 @@
 # Purpose: Handle all communication-related workflows.
 #
 # Contains:
-# - OutreachManager: Contact tracking, enrichment, inbox monitoring
+# - MessageManager: Message CRUD, sending via Gmail, drafts
 # - TemplateManager: Template CRUD operations
-# - EmailService: Email sending with side effects
 # - TemplateRenderer: Template rendering (templates + variables -> rendered message)
+# - SequenceManager: Sequence CRUD, enrollment management, draft generation, default templates
+#   Import directly: from melting.core.outreach.sequence_manager import sequence_manager
+# - InboxMonitoringService: Gmail inbox scanning for replies
+#   Import directly: from melting.core.outreach.inbox_monitoring import inbox_monitoring
+#
+# Scheduling:
+# - run_sequence_processing() is in tasks/scheduler.py (inbox scan + enrollment processing)
+#   Runs every 3 hours
 
-from melting.core.outreach.email_service import (
-    EmailService,
-    email_service,
-    get_email_service,
-)
-from melting.core.outreach.outreach_manager import (
-    OutreachManager,
-    get_outreach_manager,
-    outreach_manager,
+from melting.core.outreach.message_manager import (
+    MessageManager,
+    get_message_manager,
+    message_manager,
 )
 from melting.core.outreach.template_manager import (
     TemplateManager,
@@ -30,18 +32,14 @@ from melting.core.outreach.template_renderer import (
 )
 
 __all__ = [
-    # Outreach Manager (contact tracking, enrichment, inbox monitoring)
-    "OutreachManager",
-    "outreach_manager",
-    "get_outreach_manager",
+    # Message Manager (message CRUD, sending via Gmail, drafts)
+    "MessageManager",
+    "message_manager",
+    "get_message_manager",
     # Template Manager (template CRUD)
     "TemplateManager",
     "template_manager",
     "get_template_manager",
-    # Email Service
-    "EmailService",
-    "email_service",
-    "get_email_service",
     # Template Renderer
     "TemplateRenderer",
     "template_renderer",

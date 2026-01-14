@@ -27,7 +27,7 @@ export interface Conversation {
   updated_at: string;
 }
 
-export type SSEEventType = 'token' | 'tool_calls' | 'tool_result' | 'complete' | 'error' | 'interrupt' | 'approval_decision' | 'final_message';
+export type SSEEventType = 'token' | 'tool_calls' | 'tool_result' | 'complete' | 'error' | 'final_message';
 
 export interface SSEEvent {
   event: SSEEventType;
@@ -55,23 +55,4 @@ export interface CompleteEventData {
 export interface ErrorEventData {
   message: string;
   code?: string;
-}
-
-export interface InterruptEventData {
-  interrupt_id: string;
-  tool_name: string;
-  tool_args: Record<string, unknown>;
-  message: string;
-}
-
-export interface ApprovalDecisionEventData {
-  approved: boolean;
-  tool_name: string;
-}
-
-export interface ApprovalRequest {
-  interrupt_id: string;
-  tool_name: string;
-  tool_args: Record<string, unknown>;
-  message: string;
 }

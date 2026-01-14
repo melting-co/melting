@@ -22,17 +22,17 @@ async def test_create_application(clean_database):
     application = await applications_dao.create(
         email="applicant@example.com",
         name="Test Applicant",
-        why_join="I want to find a job",
-        current_activities="Currently working at a startup",
-        background="5 years of experience",
-        looking_for="Senior engineering roles",
-        job_search_process="Networking and applying online",
-        job_priorities="Good team culture"
+        job_search_stage="actively_interviewing",
+        urgency="asap",
+        current_status="employed"
     )
 
     assert application is not None
     assert application["email"] == "applicant@example.com"
     assert application["name"] == "Test Applicant"
+    assert application["job_search_stage"] == "actively_interviewing"
+    assert application["urgency"] == "asap"
+    assert application["current_status"] == "employed"
     assert application["status"] == "pending"
     assert application["reviewed_at"] is None
     assert application["reviewed_by"] is None
@@ -45,12 +45,9 @@ async def test_create_application_with_linkedin(clean_database):
     application = await applications_dao.create(
         email="applicant@example.com",
         name="Test Applicant",
-        why_join="Looking for opportunities",
-        current_activities="Job searching",
-        background="Background info",
-        looking_for="Any role",
-        job_search_process="Process",
-        job_priorities="Priorities",
+        job_search_stage="casually_looking",
+        urgency="within_3_months",
+        current_status="freelancing",
         linkedin_url="https://linkedin.com/in/testuser"
     )
 
@@ -63,12 +60,9 @@ async def test_create_application_with_ip(clean_database):
     application = await applications_dao.create(
         email="applicant@example.com",
         name="Test Applicant",
-        why_join="Why",
-        current_activities="Activities",
-        background="Background",
-        looking_for="Looking for",
-        job_search_process="Process",
-        job_priorities="Priorities",
+        job_search_stage="starting_soon",
+        urgency="just_exploring",
+        current_status="student",
         ip_address="192.168.1.1"
     )
 
@@ -81,12 +75,9 @@ async def test_get_by_id(clean_database):
     created = await applications_dao.create(
         email="test@example.com",
         name="Test",
-        why_join="Why",
-        current_activities="Activities",
-        background="Background",
-        looking_for="Looking",
-        job_search_process="Process",
-        job_priorities="Priorities"
+        job_search_stage="actively_interviewing",
+        urgency="asap",
+        current_status="unemployed"
     )
 
     fetched = await applications_dao.get_by_id(str(created["id"]))
@@ -109,12 +100,9 @@ async def test_get_by_email(clean_database):
     await applications_dao.create(
         email="findme@example.com",
         name="Find Me",
-        why_join="Why",
-        current_activities="Activities",
-        background="Background",
-        looking_for="Looking",
-        job_search_process="Process",
-        job_priorities="Priorities"
+        job_search_stage="just_exploring",
+        urgency="just_exploring",
+        current_status="employed"
     )
 
     result = await applications_dao.get_by_email("findme@example.com")
@@ -130,12 +118,9 @@ async def test_get_by_email_case_insensitive(clean_database):
     await applications_dao.create(
         email="Test@Example.com",
         name="Test",
-        why_join="Why",
-        current_activities="Activities",
-        background="Background",
-        looking_for="Looking",
-        job_search_process="Process",
-        job_priorities="Priorities"
+        job_search_stage="actively_interviewing",
+        urgency="asap",
+        current_status="employed"
     )
 
     result = await applications_dao.get_by_email("test@example.com")
@@ -155,18 +140,15 @@ async def test_get_all(clean_database):
     # Create 3 applications
     await applications_dao.create(
         email="one@example.com", name="One",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
     )
     await applications_dao.create(
         email="two@example.com", name="Two",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="casually_looking", urgency="within_3_months", current_status="freelancing"
     )
     await applications_dao.create(
         email="three@example.com", name="Three",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="just_exploring", urgency="just_exploring", current_status="student"
     )
 
     results = await applications_dao.get_all()
@@ -180,13 +162,11 @@ async def test_get_all_with_status_filter(clean_database, test_admin_user):
     # Create applications with different statuses
     app1 = await applications_dao.create(
         email="pending@example.com", name="Pending",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
     )
     app2 = await applications_dao.create(
         email="approved@example.com", name="Approved",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="casually_looking", urgency="within_3_months", current_status="employed"
     )
 
     # Approve one
@@ -212,8 +192,7 @@ async def test_get_all_pagination(clean_database):
     for i in range(5):
         await applications_dao.create(
             email=f"user{i}@example.com", name=f"User {i}",
-            why_join="W", current_activities="A", background="B",
-            looking_for="L", job_search_process="P", job_priorities="J"
+            job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
         )
 
     # Get first page
@@ -234,18 +213,15 @@ async def test_get_all_ordered_by_created_at(clean_database):
     """Test applications ordered newest first"""
     app1 = await applications_dao.create(
         email="first@example.com", name="First",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
     )
     app2 = await applications_dao.create(
         email="second@example.com", name="Second",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="casually_looking", urgency="within_3_months", current_status="employed"
     )
     app3 = await applications_dao.create(
         email="third@example.com", name="Third",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="just_exploring", urgency="just_exploring", current_status="employed"
     )
 
     results = await applications_dao.get_all()
@@ -267,8 +243,7 @@ async def test_get_count(clean_database):
     for i in range(3):
         await applications_dao.create(
             email=f"user{i}@example.com", name=f"User {i}",
-            why_join="W", current_activities="A", background="B",
-            looking_for="L", job_search_process="P", job_priorities="J"
+            job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
         )
 
     count = await applications_dao.get_count()
@@ -281,18 +256,15 @@ async def test_get_count_with_status(clean_database, test_admin_user):
     # Create 3 applications
     app1 = await applications_dao.create(
         email="one@example.com", name="One",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
     )
     await applications_dao.create(
         email="two@example.com", name="Two",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="casually_looking", urgency="within_3_months", current_status="employed"
     )
     app3 = await applications_dao.create(
         email="three@example.com", name="Three",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="just_exploring", urgency="just_exploring", current_status="employed"
     )
 
     # Approve one, waitlist one
@@ -309,8 +281,7 @@ async def test_update_status(clean_database, test_admin_user):
     """Test updating application status"""
     application = await applications_dao.create(
         email="test@example.com", name="Test",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
     )
 
     assert application["status"] == "pending"
@@ -333,8 +304,7 @@ async def test_update_admin_notes(clean_database):
     """Test updating admin notes"""
     application = await applications_dao.create(
         email="test@example.com", name="Test",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
     )
 
     assert application["admin_notes"] is None
@@ -352,8 +322,7 @@ async def test_update(clean_database, test_admin_user):
     """Test general update method"""
     application = await applications_dao.create(
         email="test@example.com", name="Test",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
     )
 
     # Update just admin_notes
@@ -381,8 +350,7 @@ async def test_update_no_changes(clean_database):
     """Test update with no changes returns current state"""
     application = await applications_dao.create(
         email="test@example.com", name="Test",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
     )
 
     # Update with no parameters
@@ -402,8 +370,7 @@ async def test_exists_by_email(clean_database):
     # Create application
     await applications_dao.create(
         email="test@example.com", name="Test",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
     )
 
     # Now exists
@@ -416,8 +383,7 @@ async def test_exists_by_email_case_insensitive(clean_database):
     """Test email existence check is case insensitive"""
     await applications_dao.create(
         email="Test@Example.com", name="Test",
-        why_join="W", current_activities="A", background="B",
-        looking_for="L", job_search_process="P", job_priorities="J"
+        job_search_stage="actively_interviewing", urgency="asap", current_status="employed"
     )
 
     # Should find regardless of case

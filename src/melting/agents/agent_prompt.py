@@ -8,19 +8,17 @@ Provides:
 
 Based on datalynx patterns for consistency.
 
-Supports human-in-the-loop approval via LangGraph's interrupt() mechanism.
 """
 
 import asyncio
 import json
 from datetime import datetime, timedelta, timezone
-from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, Union
+from typing import Any, AsyncGenerator, Callable, Dict, List, Optional
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph
-from langgraph.types import Command
 
 from melting.agents.conversation_manager import ConversationMessage, MessageRole
 from melting.core.infrastructure.logging import app_logger
@@ -281,7 +279,7 @@ def get_session_cache() -> ConversationSessionCache:
 # =============================================================================
 
 async def execute_agent_prompt(
-    prompt: Union[str, Command],
+    prompt: str,
     tools: List[BaseTool],
     conversation_manager: Any,
     create_graph_func: Callable[[List[BaseTool]], StateGraph],
@@ -296,12 +294,11 @@ async def execute_agent_prompt(
     This is a shared implementation used by all agents, providing:
     - MemorySaver checkpointing for state persistence
     - Conversation history loading with cache optimization
-    - SSE event streaming (token, tool_calls, tool_result, complete, error, interrupt)
+    - SSE event streaming (token, tool_calls, tool_result, complete, error)
     - Message persistence to database
-    - Human-in-the-loop tool approval via interrupt/resume
 
     Args:
-        prompt: The user prompt to execute (str) OR a Command object for resuming from interrupt
+        prompt: The user prompt to execute
         tools: List of tools available to the agent
         conversation_manager: The conversation manager instance
         create_graph_func: Function to create the agent graph (takes tools, returns StateGraph)
@@ -315,23 +312,13 @@ async def execute_agent_prompt(
         - {"event": "token", "data": {"content": "..."}}
         - {"event": "tool_calls", "data": {"tool_calls": [...]}}
         - {"event": "tool_result", "data": {"tool": "...", "content": "...", "status": "..."}}
-        - {"event": "interrupt", "data": {"interrupt_id": "...", "tool_name": "...", "message": "..."}}
         - {"event": "complete", "data": {"conversation_id": "...", "content": "..."}}
         - {"event": "error", "data": {"error": "..."}}
     """
-    # Check if this is a resume command
-    is_resume = isinstance(prompt, Command)
-
-    if is_resume:
-        app_logger.info(
-            f"[execute_{agent_type}_prompt] Resuming from interrupt with Command, "
-            f"conversation_id: {conversation_id}"
-        )
-    else:
-        app_logger.info(
-            f"[execute_{agent_type}_prompt] Starting with prompt: '{prompt[:50]}...', "
-            f"conversation_id: {conversation_id}"
-        )
+    app_logger.info(
+        f"[execute_{agent_type}_prompt] Starting with prompt: '{prompt[:50]}...', "
+        f"conversation_id: {conversation_id}"
+    )
 
     # Track state for SSE
     full_response = ""
@@ -351,87 +338,80 @@ async def execute_agent_prompt(
         graph = create_graph_func(tools)
         compiled_graph = graph.compile(checkpointer=memory)
 
-        # For resume, skip loading messages - LangGraph will load from checkpoint
-        if is_resume:
+        # Load conversation history from database with trim info
+        history_messages, _ = await conversation_manager.load_conversation(
+            conversation_id, user_id, return_trim_info=True
+        )
+
+        # Check if this is a cache hit (MemorySaver already has state)
+        # If cache hit, we only need to send the new message
+        # If cache miss (DB load), we need to send all messages to populate checkpoint
+        checkpoint_config = {"configurable": {"thread_id": conversation_id}}
+        checkpoint_state = await memory.aget(checkpoint_config)
+        checkpoint_has_state = checkpoint_state is not None and "channel_values" in (checkpoint_state or {})
+
+        # Get checkpoint messages if we need to sync trimmed messages
+        checkpoint_messages = []
+        if checkpoint_has_state and checkpoint_state.get("channel_values"):
+            checkpoint_messages = checkpoint_state["channel_values"].get("messages", [])  # noqa: ignore principle linter - LangGraph checkpoint data
+
+        # Convert DB messages to LangChain format
+        initial_messages = []
+        if history_messages and not checkpoint_has_state:
             app_logger.info(
-                f"[{agent_type}] Skipping message load for resume - LangGraph will load from checkpoint"
+                f"[{agent_type}] DB load - converting {len(history_messages)} messages to LangChain format"
             )
-            graph_input = prompt  # Pass Command directly to graph
-        else:
-            # Load conversation history from database with trim info
-            history_messages, _ = await conversation_manager.load_conversation(
-                conversation_id, user_id, return_trim_info=True
+            initial_messages = _convert_to_langchain_messages(history_messages)
+        elif checkpoint_has_state:
+            app_logger.info(
+                f"[{agent_type}] Cache hit - checkpoint has history, sending only new message"
             )
 
-            # Check if this is a cache hit (MemorySaver already has state)
-            # If cache hit, we only need to send the new message
-            # If cache miss (DB load), we need to send all messages to populate checkpoint
-            checkpoint_config = {"configurable": {"thread_id": conversation_id}}
-            checkpoint_state = await memory.aget(checkpoint_config)
-            checkpoint_has_state = checkpoint_state is not None and "channel_values" in (checkpoint_state or {})
+        # Add the new user message
+        initial_messages.append(HumanMessage(content=prompt))
 
-            # Get checkpoint messages if we need to sync trimmed messages
-            checkpoint_messages = []
-            if checkpoint_has_state and checkpoint_state.get("channel_values"):
-                checkpoint_messages = checkpoint_state["channel_values"].get("messages", [])  # noqa: ignore principle linter - LangGraph checkpoint data
+        # Save user message to database
+        user_message = ConversationMessage(
+            role=MessageRole.USER,
+            content=prompt,
+            timestamp=datetime.now(timezone.utc)
+        )
+        trimmed_messages = await conversation_manager.append_message(conversation_id, user_message)
 
-            # Convert DB messages to LangChain format
-            initial_messages = []
-            if history_messages and not checkpoint_has_state:
-                app_logger.info(
-                    f"[{agent_type}] DB load - converting {len(history_messages)} messages to LangChain format"
-                )
-                initial_messages = _convert_to_langchain_messages(history_messages)
-            elif checkpoint_has_state:
-                app_logger.info(
-                    f"[{agent_type}] Cache hit - checkpoint has history, sending only new message"
-                )
+        # Handle trimmed messages - sync with checkpoint and emit SSE event
+        if trimmed_messages:
+            trimmed_ids = [msg.sequence_number for msg in trimmed_messages if msg.sequence_number]
 
-            # Add the new user message
-            initial_messages.append(HumanMessage(content=prompt))
-
-            # Save user message to database
-            user_message = ConversationMessage(
-                role=MessageRole.USER,
-                content=prompt,
-                timestamp=datetime.now(timezone.utc)
-            )
-            trimmed_messages = await conversation_manager.append_message(conversation_id, user_message)
-
-            # Handle trimmed messages - sync with checkpoint and emit SSE event
-            if trimmed_messages:
-                trimmed_ids = [msg.sequence_number for msg in trimmed_messages if msg.sequence_number]
-
-                # Emit SSE event for frontend to update UI
-                yield {
-                    "event": "conversation_trimmed",
-                    "data": {
-                        "trimmed_message_ids": trimmed_ids,
-                        "trimmed_count": len(trimmed_messages),
-                    },
-                }
-
-                # Create RemoveMessage objects to sync with checkpoint
-                if checkpoint_messages:
-                    remove_messages = conversation_manager.convert_to_remove_messages(
-                        trimmed_messages, checkpoint_messages
-                    )
-                    if remove_messages:
-                        # Prepend RemoveMessage objects to initial messages
-                        initial_messages = remove_messages + initial_messages
-                        app_logger.info(
-                            f"[{agent_type}] Added {len(remove_messages)} RemoveMessage objects to sync checkpoint"
-                        )
-
-            # Prepare graph input
-            graph_input = {
-                "messages": initial_messages,
-                "conversation_id": conversation_id,  # For tool approval tracking
+            # Emit SSE event for frontend to update UI
+            yield {
+                "event": "conversation_trimmed",
+                "data": {
+                    "trimmed_message_ids": trimmed_ids,
+                    "trimmed_count": len(trimmed_messages),
+                },
             }
 
-            # Add context if provided (for agents that use it in state)
-            if context:
-                graph_input["company_context"] = context
+            # Create RemoveMessage objects to sync with checkpoint
+            if checkpoint_messages:
+                remove_messages = conversation_manager.convert_to_remove_messages(
+                    trimmed_messages, checkpoint_messages
+                )
+                if remove_messages:
+                    # Prepend RemoveMessage objects to initial messages
+                    initial_messages = remove_messages + initial_messages
+                    app_logger.info(
+                        f"[{agent_type}] Added {len(remove_messages)} RemoveMessage objects to sync checkpoint"
+                    )
+
+        # Prepare graph input
+        graph_input = {
+            "messages": initial_messages,
+            "conversation_id": conversation_id,
+        }
+
+        # Add context if provided (for agents that use it in state)
+        if context:
+            graph_input["company_context"] = context
 
         # Configuration for LangGraph with thread_id for checkpointing
         config = {
@@ -458,40 +438,6 @@ async def execute_agent_prompt(
 
             event_name = event.get("event")
             event_data = event.get("data", {})  # noqa: ignore principle linter - LangGraph event stream
-
-            # Check for interrupts in the event data (human-in-the-loop approval)
-            if isinstance(event_data, dict):
-                chunk = event_data.get("chunk", {})  # noqa: ignore principle linter - LangGraph event data
-                if isinstance(chunk, dict) and "__interrupt__" in chunk:
-                    # Extract the interrupt data
-                    interrupt_data = chunk["__interrupt__"]
-
-                    # The interrupt_data is an Interrupt object with a value attribute
-                    if hasattr(interrupt_data, "value"):  # noqa: ignore principle linter - LangGraph interrupt format varies by version
-                        approval_request = interrupt_data.value
-                    elif isinstance(interrupt_data, tuple) and len(interrupt_data) > 0:
-                        # In case it's a tuple (Interrupt(value=...))
-                        approval_request = interrupt_data[0].value if hasattr(interrupt_data[0], "value") else interrupt_data[0]
-                    else:
-                        approval_request = interrupt_data
-
-                    app_logger.info(f"[{agent_type}] Graph interrupted for approval: {conversation_id}")
-                    app_logger.info(f"[{agent_type}] Sending interrupt event to UI: {approval_request.get('interrupt_id')}")
-
-                    # Send the interrupt as an SSE event
-                    yield {
-                        "event": "interrupt",
-                        "data": approval_request
-                    }
-
-                    # Log that we're ending the stream and waiting for user response
-                    app_logger.info(
-                        f"[{agent_type}] Interrupt sent, ending SSE stream. Conversation {conversation_id} "
-                        f"is awaiting approval for tool '{approval_request.get('tool_name')}'"
-                    )
-
-                    # End the stream cleanly - the UI will call the approval-response endpoint to resume
-                    return
 
             # Token streaming from LLM
             if event_name == "on_chat_model_stream":

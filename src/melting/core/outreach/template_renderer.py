@@ -165,6 +165,115 @@ class TemplateRenderer:
 
         return {"subject": subject, "body": body}
 
+    def build_variables_from_data(
+        self,
+        user: Optional[Any] = None,
+        user_context: Optional[Dict[str, Any]] = None,
+        contact: Optional[Dict[str, Any]] = None,
+        company: Optional[Any] = None,
+        job: Optional[Dict[str, Any]] = None,
+        include_underscore_notation: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Build template variables from pre-fetched data. No I/O.
+
+        Args:
+            user: User object with username, email
+            user_context: Dict with first_name, last_name, gmail_email
+            contact: Contact dict
+            company: Company object
+            job: Job dict
+            include_underscore_notation: If True, also include underscore-style
+                keys (e.g., contact_first_name) for sequence templates
+
+        Returns:
+            Dict of variable name -> value
+        """
+        variables: Dict[str, Any] = {}
+
+        # User variables
+        if user:
+            user_first = user_context.get("first_name") if user_context else None
+            user_last = user_context.get("last_name") if user_context else None
+
+            if user_first or user_last:
+                full_name = f"{user_first or ''} {user_last or ''}".strip()
+            else:
+                full_name = None
+
+            variables["user.name"] = full_name if full_name else user.username
+            variables["user.email"] = user.email
+
+            if user_context:
+                if user_context.get("gmail_email"):
+                    variables["user.gmail_email"] = user_context["gmail_email"]
+
+            # Underscore notation for sequences
+            if include_underscore_notation:
+                variables["user_first_name"] = user_first if user_first else user.username
+                variables["user_last_name"] = user_last if user_last else ""
+
+        # Contact variables
+        if contact:
+            first_name = contact.get("first_name") or ""
+            last_name = contact.get("last_name") or ""
+
+            variables["contact.first_name"] = first_name
+            variables["contact.last_name"] = last_name
+            variables["contact.name"] = f"{first_name} {last_name}".strip()
+
+            if contact.get("email"):
+                variables["contact.email"] = contact["email"]
+            if contact.get("title"):
+                variables["contact.title"] = contact["title"]
+            if contact.get("phone"):
+                variables["contact.phone"] = contact["phone"]
+            if contact.get("location"):
+                variables["contact.location"] = contact["location"]
+            if contact.get("linkedin_url"):
+                variables["contact.linkedin"] = contact["linkedin_url"]
+
+            # Underscore notation for sequences
+            if include_underscore_notation:
+                variables["contact_first_name"] = first_name
+                variables["contact_last_name"] = last_name
+                variables["contact_title"] = contact.get("title") or ""
+                variables["contact_email"] = contact.get("email") or ""
+
+        # Company variables
+        if company:
+            variables["company.name"] = company.name
+
+            if company.website:
+                variables["company.website"] = company.website
+            if company.industry:
+                variables["company.industry"] = company.industry
+            if company.company_size:
+                variables["company.size"] = company.company_size
+            if company.location:
+                variables["company.location"] = company.location
+            if company.description:
+                desc = company.description
+                if len(desc) > 200:
+                    desc = desc[:197] + "..."
+                variables["company.description"] = desc
+
+            # Underscore notation for sequences
+            if include_underscore_notation:
+                variables["company_name"] = company.name
+
+        # Job variables
+        if job:
+            variables["job.title"] = job.get("title") or ""
+            if job.get("location"):
+                variables["job.location"] = job["location"]
+            if job.get("seniority_level"):
+                variables["job.seniority"] = job["seniority_level"]
+            if job.get("employment_type"):
+                variables["job.type"] = job["employment_type"]
+
+        return variables
+
     async def _build_template_variables(
         self,
         user_id: str,
@@ -173,7 +282,7 @@ class TemplateRenderer:
         job_id: Optional[str] = None
     ) -> Dict[str, str]:
         """
-        Build variables dict from real data.
+        Fetch data and build variables dict.
 
         Args:
             user_id: User UUID
@@ -189,81 +298,70 @@ class TemplateRenderer:
         from melting.core.dao.jobs_dao import jobs_dao
         from melting.core.dao.users_dao import users_dao
 
-        variables = {}
-
-        # Get user info - user must exist since they're authenticated
+        # Fetch user (required)
         user = await users_dao.get_by_id(user_id)
         if not user:
             raise ResourceNotFoundException(f"User not found: {user_id}")
-
-        # Try to get full_name from user details (profile), fall back to username
         user_context = await users_dao.get_user_context(user_id)
-        details = user_context["details"] if user_context["details"] else {}
-        profile = details["profile"] if details and "profile" in details else {}
-        full_name = profile["full_name"] if profile and "full_name" in profile else None
-        variables["user.name"] = full_name if full_name else user.username
-        variables["user.email"] = user.email
-        gmail_email = user_context["gmail_email"] if "gmail_email" in user_context else None
-        if gmail_email:
-            variables["user.gmail_email"] = gmail_email
 
-        # Get contact info
+        # Fetch contact if provided
+        contact = None
         if contact_id:
             contact = await contacts_dao.get_by_id(contact_id)
-            if contact:
-                first_name = contact["first_name"] or ""
-                last_name = contact["last_name"] or ""
-                variables["contact.first_name"] = first_name
-                variables["contact.last_name"] = last_name
-                variables["contact.name"] = f"{first_name} {last_name}".strip()
-                if contact.get("email"):
-                    variables["contact.email"] = contact["email"]
-                if contact.get("title"):
-                    variables["contact.title"] = contact["title"]
-                if contact.get("phone"):
-                    variables["contact.phone"] = contact["phone"]
-                if contact.get("location"):
-                    variables["contact.location"] = contact["location"]
-                if contact.get("linkedin_url"):
-                    variables["contact.linkedin"] = contact["linkedin_url"]
+            # Derive company_id from contact if not provided
+            if not company_id and contact and contact.get("company_id"):
+                company_id = contact["company_id"]
 
-                # Derive company_id from contact if not provided
-                if not company_id and contact.get("company_id"):
-                    company_id = contact["company_id"]
-
-        # Get company info
+        # Fetch company if provided
+        company = None
         if company_id:
             company = await companies_dao.get_by_id(company_id)
-            if company:
-                variables["company.name"] = company.name
-                if company.website:
-                    variables["company.website"] = company.website
-                if company.industry:
-                    variables["company.industry"] = company.industry
-                if company.company_size:
-                    variables["company.size"] = company.company_size
-                if company.location:
-                    variables["company.location"] = company.location
-                if company.description:
-                    # Truncate description
-                    desc = company.description
-                    if len(desc) > 200:
-                        desc = desc[:197] + "..."
-                    variables["company.description"] = desc
 
-        # Get job info
+        # Fetch job if provided
+        job = None
         if job_id:
             job = await jobs_dao.get_by_id(job_id)
-            if job:
-                variables["job.title"] = job["title"] or ""
-                if job.get("location"):
-                    variables["job.location"] = job["location"]
-                if job.get("seniority_level"):
-                    variables["job.seniority"] = job["seniority_level"]
-                if job.get("employment_type"):
-                    variables["job.type"] = job["employment_type"]
 
-        return variables
+        return self.build_variables_from_data(
+            user=user,
+            user_context=user_context,
+            contact=contact,
+            company=company,
+            job=job,
+        )
+
+    async def render(self, template: str, variables: Dict[str, Any]) -> str:
+        """
+        Render a template string with variable substitution.
+
+        This is a simple async wrapper for template rendering used by
+        sequence executor and other components that need to render
+        template strings with variables.
+
+        Supports both {{variable.name}} and {{variable_name}} patterns.
+
+        Args:
+            template: Template string with {{variable}} placeholders
+            variables: Dict of variable name -> value
+
+        Returns:
+            Rendered string with variables substituted
+        """
+        if not template:
+            return ""
+
+        result = template
+
+        # First handle dot notation (e.g., {{contact.first_name}})
+        result = self._substitute_variables(result, variables)
+
+        # Also handle underscore notation (e.g., {{contact_first_name}})
+        for key, value in variables.items():
+            placeholder = "{{" + key + "}}"
+            if value is not None:
+                result = result.replace(placeholder, str(value))
+
+        return result
 
     def _substitute_variables(self, text: str, variables: Dict[str, str]) -> str:
         """

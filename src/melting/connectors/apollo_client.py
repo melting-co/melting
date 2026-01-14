@@ -470,21 +470,30 @@ class ApolloClient:
             json=params
         )
 
-        # TRACK usage after success
-        await apollo_usage_tracker.track_usage(
-            operation_type="enrich_person",
-            units_used=1,
-            user_id=user_id,
-            resource_type="contact",
-            metadata={
-                "person_id": person_id,
-                "email": email,
-                "reveal_personal_emails": reveal_personal_emails,
-                "reveal_phone_number": reveal_phone_number
-            }
-        )
+        person = result.get("person", {})
 
-        return result.get("person", {})
+        # Only charge credit if enrichment returned an email
+        # If no email was found, the enrichment was unsuccessful
+        if person.get("email"):
+            await apollo_usage_tracker.track_usage(
+                operation_type="enrich_person",
+                units_used=1,
+                user_id=user_id,
+                resource_type="contact",
+                metadata={
+                    "person_id": person_id,
+                    "email": person.get("email"),
+                    "reveal_personal_emails": reveal_personal_emails,
+                    "reveal_phone_number": reveal_phone_number
+                }
+            )
+        else:
+            app_logger.info(
+                f"Apollo enrichment returned no email for user {user_id}, "
+                f"person_id={person_id}, name={first_name} {last_name} - no credit charged"
+            )
+
+        return person
 
     async def bulk_enrich_people(
         self,

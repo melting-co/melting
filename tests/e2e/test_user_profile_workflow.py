@@ -5,12 +5,14 @@ Tests the user profile flow:
 1. User uploads resume (POST /api/users/resume)
 2. User gets resume download URL (GET /api/users/resume/download)
 3. User deletes resume (DELETE /api/users/resume)
-4. User updates details (PUT /api/users/details)
-5. User gets context (GET /api/users/context)
-6. User gets all settings (GET /api/users/settings)
+4. User updates basic info (PUT /api/users/info) - first_name, last_name, linkedin_url, etc.
+5. User updates preferences (PUT /api/users/preferences) - job and email preferences
+6. User gets context (GET /api/users/context)
+7. User gets all settings (GET /api/users/settings)
 
-Note: Old GET endpoints (GET /api/users/resume, GET /api/users/details, GET /api/gmail/status)
-have been replaced by the consolidated GET /api/users/settings endpoint.
+Note: The old /api/users/details endpoint has been replaced by:
+- /api/users/info for basic user info (first_name, last_name, linkedin_url, github_username, phone_number)
+- /api/users/preferences for job and email preferences
 """
 import io
 import os
@@ -159,21 +161,20 @@ startxref
 
 
 # ==============================================================================
-# USER DETAILS TESTS
+# USER INFO AND PREFERENCES TESTS
 # ==============================================================================
 
-async def test_update_user_details_profile(authenticated_client):
+async def test_update_user_info(authenticated_client):
     """
-    Test updating user profile details.
+    Test updating user basic info (top-level columns).
     """
     response = await authenticated_client.put(
-        "/api/users/details",
+        "/api/users/info",
         json={
-            "profile": {
-                "full_name": "Test User",
-                "linkedin_url": "https://linkedin.com/in/testuser",
-                "github_username": "testuser"
-            }
+            "first_name": "Test",
+            "last_name": "User",
+            "linkedin_url": "https://linkedin.com/in/testuser",
+            "github_username": "testuser"
         }
     )
 
@@ -181,27 +182,27 @@ async def test_update_user_details_profile(authenticated_client):
     data = response.json()
     assert data["status"] == "success"
 
-    # Verify the update was saved using the consolidated settings endpoint
-    get_response = await authenticated_client.get("/api/users/settings")
+    # Verify the update was saved using the context endpoint
+    get_response = await authenticated_client.get("/api/users/context")
     get_data = get_response.json()
 
     if get_data["status"] == "success":
-        details = get_data["data"]["details"]
-        if "profile" in details:
-            assert details["profile"].get("full_name") == "Test User"
+        context = get_data["data"]
+        assert context.get("first_name") == "Test"
+        assert context.get("last_name") == "User"
 
 
-async def test_update_user_details_job_preferences(authenticated_client):
+async def test_update_user_preferences_job(authenticated_client):
     """
     Test updating user job preferences.
     """
     response = await authenticated_client.put(
-        "/api/users/details",
+        "/api/users/preferences",
         json={
-            "job_preferences": {
+            "job": {
                 "titles": ["Backend Engineer", "Software Engineer"],
                 "locations": ["San Francisco", "Remote"],
-                "salary_min": 150000
+                "salaryMin": 150000
             }
         }
     )
@@ -211,16 +212,16 @@ async def test_update_user_details_job_preferences(authenticated_client):
     assert data["status"] == "success"
 
 
-async def test_update_user_details_email_preferences(authenticated_client):
+async def test_update_user_preferences_email(authenticated_client):
     """
     Test updating user email preferences.
     """
     response = await authenticated_client.put(
-        "/api/users/details",
+        "/api/users/preferences",
         json={
-            "email_preferences": {
+            "email": {
                 "tone": "professional",
-                "include_resume": True
+                "signature": "Best regards"
             }
         }
     )
@@ -230,20 +231,9 @@ async def test_update_user_details_email_preferences(authenticated_client):
     assert data["status"] == "success"
 
 
-async def test_update_user_details_skills(authenticated_client):
-    """
-    Test updating user skills.
-    """
-    response = await authenticated_client.put(
-        "/api/users/details",
-        json={
-            "skills": ["Python", "FastAPI", "PostgreSQL", "React"]
-        }
-    )
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "success"
+# Note: Skills are now managed through the AI profile (ai_profile column)
+# and are updated via the profile generation or profile agent tools.
+# The old /api/users/details endpoint for skills has been removed.
 
 
 # ==============================================================================
@@ -276,41 +266,40 @@ async def test_complete_user_profile_workflow(authenticated_client):
     """
     Test complete user profile workflow.
 
-    Flow: Update Details -> Get Settings -> Get Context -> Upload Resume -> Delete Resume
+    Flow: Update User Info -> Update Preferences -> Get Context -> Upload Resume -> Delete Resume
     """
-    # 1. Update user details
-    update_response = await authenticated_client.put(
-        "/api/users/details",
+    # 1. Update user info (top-level columns)
+    info_response = await authenticated_client.put(
+        "/api/users/info",
         json={
-            "profile": {
-                "full_name": "Workflow Test User",
-                "location": "San Francisco, CA"
-            },
-            "job_preferences": {
-                "titles": ["Senior Software Engineer"],
-                "locations": ["Remote", "San Francisco"],
-                "salary_min": 180000
-            },
-            "skills": ["Python", "Go", "Kubernetes"]
+            "first_name": "Workflow",
+            "last_name": "Test User",
         }
     )
-    assert update_response.status_code == 200
+    assert info_response.status_code == 200
 
-    # 2. Get settings to verify (using consolidated endpoint)
-    settings_response = await authenticated_client.get("/api/users/settings")
-    assert settings_response.status_code == 200
-    settings_data = settings_response.json()["data"]
-    details = settings_data["details"]
-
-    # Verify profile was saved
-    if "profile" in details:
-        assert details["profile"].get("full_name") == "Workflow Test User"
+    # 2. Update preferences
+    prefs_response = await authenticated_client.put(
+        "/api/users/preferences",
+        json={
+            "job": {
+                "titles": ["Senior Software Engineer"],
+                "locations": ["Remote", "San Francisco"],
+                "salaryMin": 180000
+            }
+        }
+    )
+    assert prefs_response.status_code == 200
 
     # 3. Get full context
     context_response = await authenticated_client.get("/api/users/context")
     assert context_response.status_code == 200
     context = context_response.json()["data"]
     assert isinstance(context, dict)
+
+    # Verify user info was saved
+    assert context.get("first_name") == "Workflow"
+    assert context.get("last_name") == "Test User"
 
     # 4. Upload resume
     pdf_content = b"""%PDF-1.4

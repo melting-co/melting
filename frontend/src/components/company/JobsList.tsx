@@ -14,14 +14,14 @@ import {
   CheckCircle,
   Sparkles,
   AlertCircle,
+  Plus,
+  Loader2,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { MeltingSpinner } from '@/components/shared/MeltingSpinner';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { StatusBadge, type JobStatus } from '@/components/shared/StatusBadge';
-import { TrackButton } from '@/components/shared/TrackButton';
 import { FilterBar } from '@/components/shared/FilterBar';
 import { FilterDropdown } from '@/components/shared/FilterDropdown';
 import { useJobTracking } from '@/hooks/useJobTracking';
@@ -48,12 +48,9 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
   const [expandedRequirements, setExpandedRequirements] = useState<Set<string>>(new Set());
   const [localJobs, setLocalJobs] = useState<Job[]>(jobs);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [addingJobId, setAddingJobId] = useState<string | null>(null);
   const jobRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const {
-    trackJob,
-    untrackJob,
-    updateJobStatus,
-  } = useJobTracking(companyId);
+  const { trackJob } = useJobTracking(companyId);
   const { enrichJob, isEnriching, getError } = useJobEnrichment();
 
   // Sync local jobs with props
@@ -115,20 +112,18 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
     });
   };
 
-  // Wrap tracking operations to trigger refetch
-  const handleTrack = async (jobId: string, status: JobStatus) => {
-    await trackJob(jobId, status);
-    onRefetch?.();
-  };
-
-  const handleUntrack = async (jobId: string) => {
-    await untrackJob(jobId);
-    onRefetch?.();
-  };
-
-  const handleUpdateStatus = async (jobId: string, status: JobStatus) => {
-    await updateJobStatus(jobId, status);
-    onRefetch?.();
+  // Add job to pipeline with default "interested" status
+  const handleAddToPipeline = async (e: React.MouseEvent, jobId: string) => {
+    e.stopPropagation();
+    setAddingJobId(jobId);
+    try {
+      await trackJob(jobId, 'interested');
+      onRefetch?.();
+    } catch (error) {
+      console.error('Failed to add job to pipeline:', error);
+    } finally {
+      setAddingJobId(null);
+    }
   };
 
   const myJobs = localJobs.filter((job) => job.is_tracked);
@@ -182,7 +177,7 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
         <button
           onClick={() => setActiveTab('all')}
           className={cn(
-            'px-3 py-2 text-sm font-medium transition-colors relative',
+            'px-3 py-2 text-sm font-medium transition-colors relative cursor-pointer',
             activeTab === 'all'
               ? 'text-accent'
               : 'text-secondary hover:text-primary'
@@ -196,7 +191,7 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
         <button
           onClick={() => setActiveTab('my')}
           className={cn(
-            'px-3 py-2 text-sm font-medium transition-colors relative',
+            'px-3 py-2 text-sm font-medium transition-colors relative cursor-pointer',
             activeTab === 'my'
               ? 'text-accent'
               : 'text-secondary hover:text-primary'
@@ -211,17 +206,11 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
 
       {/* Last searched info */}
       {lastJobScrapeAt && (
-        <div className="flex items-center justify-between text-xs text-muted">
+        <div className="flex items-center text-xs text-muted">
           <span className="flex items-center gap-1">
             <Clock className="h-3 w-3" />
             Last searched: {formatDate(lastJobScrapeAt)}
           </span>
-          <button
-            onClick={onFindJobs}
-            className="text-accent hover:text-accent-hover transition-colors"
-          >
-            Refresh
-          </button>
         </div>
       )}
 
@@ -283,7 +272,6 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
       ) : (
         <div className="space-y-3">
           {displayJobs.map((job) => {
-            const status = (job.tracking_status as JobStatus) || null;
             const enriching = isEnriching(job.id) || job.enrichment_status === 'in_progress';
             const enriched = job.enrichment_status === 'completed';
             const enrichError = getError(job.id) || (job.enrichment_status === 'failed' ? job.enrichment_error : undefined);
@@ -309,9 +297,6 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-medium text-primary">{job.title}</h3>
-                        {status && (
-                          <StatusBadge status={status} type="job" />
-                        )}
                         {enriched && (
                           <Badge variant="secondary" className="text-xs gap-1">
                             <CheckCircle className="h-3 w-3" />
@@ -359,23 +344,43 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
                           {enriching ? (
                             <>
                               <MeltingSpinner status="loading" />
-                              Enriching...
+                              Loading...
                             </>
                           ) : (
                             <>
                               <Sparkles className="h-3.5 w-3.5" />
-                              Enrich
+                              Load Details
                             </>
                           )}
                         </Button>
                       )}
-                      <TrackButton
-                        currentStatus={status}
-                        type="job"
-                        onTrack={(s) => handleTrack(job.id, s as JobStatus)}
-                        onUpdateStatus={(s) => handleUpdateStatus(job.id, s as JobStatus)}
-                        onUntrack={() => handleUntrack(job.id)}
-                      />
+                      {/* Add to Pipeline button */}
+                      {job.is_tracked ? (
+                        <Badge variant="secondary" className="text-xs gap-1">
+                          <CheckCircle className="h-3 w-3" />
+                          In Pipeline
+                        </Badge>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => handleAddToPipeline(e, job.id)}
+                          disabled={addingJobId === job.id}
+                          className="gap-1"
+                        >
+                          {addingJobId === job.id ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Adding...
+                            </>
+                          ) : (
+                            <>
+                              <Plus className="h-3.5 w-3.5" />
+                              Add to Pipeline
+                            </>
+                          )}
+                        </Button>
+                      )}
                       {job.application_url && (
                         <a
                           href={job.application_url}
@@ -393,7 +398,7 @@ export function JobsList({ jobs, companyId, isLoading, onFindJobs, onRefetch, la
                             e.stopPropagation();
                             toggleExpand(job.id);
                           }}
-                          className="p-1 text-secondary hover:text-primary transition-colors"
+                          className="p-1 text-secondary hover:text-primary transition-colors cursor-pointer"
                         >
                           {isExpanded ? (
                             <ChevronUp className="h-4 w-4" />

@@ -46,7 +46,7 @@ async def test_get_profile_success():
     }
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.users.user_manager.user_manager.get_profile', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.users.user_manager.user_manager.get_ai_profile', new_callable=AsyncMock) as mock_get:
             mock_uid.return_value = "user-123"
             mock_get.return_value = mock_profile
 
@@ -61,7 +61,7 @@ async def test_get_profile_success():
 async def test_get_profile_none():
     """Test get_profile returns None when no profile exists"""
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.users.user_manager.user_manager.get_profile', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.users.user_manager.user_manager.get_ai_profile', new_callable=AsyncMock) as mock_get:
             mock_uid.return_value = "user-123"
             mock_get.return_value = None
 
@@ -75,7 +75,7 @@ async def test_get_profile_none():
 async def test_get_profile_error():
     """Test get_profile returns failed on error"""
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.users.user_manager.user_manager.get_profile', new_callable=AsyncMock) as mock_get:
+        with patch('melting.core.users.user_manager.user_manager.get_ai_profile', new_callable=AsyncMock) as mock_get:
             mock_uid.return_value = "user-123"
             mock_get.side_effect = Exception("Database error")
 
@@ -102,7 +102,7 @@ async def test_update_profile_success():
     )
 
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.users.user_manager.user_manager.update_profile', new_callable=AsyncMock) as mock_update:
+        with patch('melting.core.users.user_manager.user_manager.update_ai_profile', new_callable=AsyncMock) as mock_update:
             mock_uid.return_value = "user-123"
             mock_update.return_value = mock_profile
 
@@ -119,7 +119,7 @@ async def test_update_profile_success():
 async def test_update_profile_validation_error():
     """Test update_profile returns failed on validation error"""
     with patch('melting.core.auth.user_context.get_current_user_id') as mock_uid:
-        with patch('melting.core.users.user_manager.user_manager.update_profile', new_callable=AsyncMock) as mock_update:
+        with patch('melting.core.users.user_manager.user_manager.update_ai_profile', new_callable=AsyncMock) as mock_update:
             mock_uid.return_value = "user-123"
             mock_update.side_effect = ValidationException("No profile exists")
 
