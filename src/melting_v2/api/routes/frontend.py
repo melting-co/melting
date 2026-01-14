@@ -119,18 +119,26 @@ async def serve_contact(contact_id: str):
 @router.get("/{path:path}")
 async def serve_spa_catchall(path: str):
     """
-    Catch-all for SPA client-side routing.
+    Catch-all for SPA client-side routing and static file serving.
 
     Handles any frontend path not explicitly defined above.
-    This is safe because:
-    - API routes (/api/*) are registered BEFORE this router in main.py
-    - Static assets (/assets/*) are handled by the StaticFiles mount
+    This is safe because API routes (/api/*) are registered BEFORE this router.
     """
-    # Return 404 for requests that look like static files (have extensions)
-    # This prevents serving index.html for missing .js, .css, .png etc.
-    if "." in path.split("/")[-1]:
+    # Serve static files from /assets/
+    if path.startswith("assets/"):
+        file_path = os.path.join(BUILD_DIR, path)
+        if os.path.exists(file_path) and os.path.isfile(file_path):
+            return FileResponse(file_path)
         return Response(status_code=404)
 
+    # Serve other static files from build root (e.g., melting-logo.svg)
+    if "." in path.split("/")[-1]:
+        file_path = os.path.join(BUILD_DIR, path)
+        if os.path.exists(file_path) and os.path.isfile(file_path):
+            return FileResponse(file_path)
+        return Response(status_code=404)
+
+    # For all other paths, serve the SPA index.html
     return await _serve_spa_index()
 
 
