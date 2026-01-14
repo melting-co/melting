@@ -162,6 +162,7 @@ class AuthManager:
                 "user_id": user.id,
                 "email": user.email,
                 "must_change_password": user.must_change_password,
+                "created_at": user.created_at.isoformat() + "Z",
             }
 
             if user.must_change_password:

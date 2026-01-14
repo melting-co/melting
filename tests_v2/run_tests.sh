@@ -1,4 +1,4 @@
-#!/bin/bash
+test_user_manager#!/bin/bash
 
 # Melting V2 Test Runner
 # Runs tests for the V2 backend rewrite

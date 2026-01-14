@@ -180,24 +180,30 @@ class AdminManager:
         )
 
         # Send invite email
+        email_sent = False
+        email_error = None
         try:
             await self._send_invite_email(
                 to_email=application.email,
                 to_name=application.name,
                 temp_password=temp_password,
             )
+            email_sent = True
         except Exception as e:
             # Log error but don't fail approval - user was created successfully
             # Admin can use "Reset Password" to send new credentials if needed
+            email_error = str(e)
             app_logger.error(f"Failed to send invite email to {application.email}: {e}")
 
-        app_logger.info(f"Application {application_id} approved, user {user.id} created")
+        app_logger.info(f"Application {application_id} approved, user {user.id} created, email_sent={email_sent}")
 
         return {
             "status": "approved",
             "user_id": user.id,
             "user_created": True,
             "temporary_password": temp_password,
+            "email_sent": email_sent,
+            "email_error": email_error,
         }
 
     async def reject_application(

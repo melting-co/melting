@@ -11,3 +11,4 @@ export * from './OnboardingPage';
 export * from './AdminPage';
 export * from './ForgotPasswordPage';
 export * from './ResetPasswordPage';
+export * from './SetPasswordPage';

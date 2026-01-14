@@ -27,6 +27,8 @@ export interface User {
   id: string;
   email: string;
   isAdmin: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
 }
 
 interface AuthContextType {
@@ -37,6 +39,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
+  refetchUser: () => Promise<void>;
 }
 
 // =============================================================================
@@ -71,6 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               id: data.data.user_id,
               email: data.data.email,
               isAdmin: data.data.is_admin ?? false,
+              mustChangePassword: data.data.must_change_password ?? false,
+              createdAt: data.data.created_at,
             });
           }
         }
@@ -105,9 +110,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         id: data.data.user_id,
         email: data.data.email,
         isAdmin: data.data.is_admin ?? false,
+        mustChangePassword: data.data.must_change_password ?? false,
+        createdAt: data.data.created_at,
       });
     } else {
       throw new Error(data.message || 'Login failed');
+    }
+  }, []);
+
+  const refetchUser = useCallback(async () => {
+    try {
+      const response = await fetch(API_ENDPOINTS.AUTH.ME, {
+        credentials: 'include',
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.status === 'success' && data.data) {
+          setUser((prevUser) => ({
+            id: data.data.user_id,
+            email: data.data.email,
+            isAdmin: data.data.is_admin ?? false,
+            mustChangePassword: data.data.must_change_password ?? false,
+            createdAt: prevUser?.createdAt ?? data.data.created_at,
+          }));
+        }
+      }
+    } catch (error) {
+      console.error('Failed to refetch user:', error);
     }
   }, []);
 
@@ -154,6 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         logout,
         register,
+        refetchUser,
       }}
     >
       {children}
