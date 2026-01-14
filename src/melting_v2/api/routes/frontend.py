@@ -111,10 +111,38 @@ async def serve_contact(contact_id: str):
     return await _serve_spa_index()
 
 
+# ============================================
+# CATCH-ALL ROUTE - Must be LAST in router
+# ============================================
+
+
+@router.get("/{path:path}")
+async def serve_spa_catchall(path: str):
+    """
+    Catch-all for SPA client-side routing.
+
+    Handles any frontend path not explicitly defined above.
+    This is safe because:
+    - API routes (/api/*) are registered BEFORE this router in main.py
+    - Static assets (/assets/*) are handled by the StaticFiles mount
+    """
+    # Return 404 for requests that look like static files (have extensions)
+    # This prevents serving index.html for missing .js, .css, .png etc.
+    if "." in path.split("/")[-1]:
+        return Response(status_code=404)
+
+    return await _serve_spa_index()
+
+
 def register_static_file_mounts(app: FastAPI):
     """
     Register static file mounts with the FastAPI app.
     Must be called AFTER all API routes are registered.
+
+    NOTE: We only mount /assets, NOT the root "/".
+    The root mount was intercepting SPA routes like /companies/{id}
+    and returning 404 because StaticFiles looks for literal files.
+    Explicit routes in this file handle all SPA paths.
     """
     if not os.path.exists(BUILD_DIR):
         return
@@ -126,9 +154,3 @@ def register_static_file_mounts(app: FastAPI):
             StaticFiles(directory=assets_dir),
             name="assets",
         )
-
-    app.mount(
-        "/",
-        StaticFiles(directory=BUILD_DIR, html=True),
-        name="build",
-    )
