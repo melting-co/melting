@@ -2,7 +2,7 @@
 """
 Check endpoint coverage between frontend constants.ts and backend routes.
 
-Compares API endpoints defined in frontend_v2/src/lib/constants.ts with
+Compares API endpoints defined in frontend/src/lib/constants.ts with
 backend FastAPI routes to detect:
 - ERROR: Frontend endpoints not in backend (phantom endpoints)
 - WARNING: Backend endpoints not in frontend (unused endpoints)
@@ -65,7 +65,7 @@ def extract_main_prefixes(main_file: Path) -> dict:
         return {}
 
     # First pass: collect import aliases
-    # e.g., "from melting_v2.api.routes.tracking import companies as tracking_companies"
+    # e.g., "from melting.api.routes.tracking import companies as tracking_companies"
     for node in ast.walk(tree):
         # AST node type checking required for parsing  # noqa: ignore principle linter
         if isinstance(node, ast.ImportFrom):
@@ -73,7 +73,7 @@ def extract_main_prefixes(main_file: Path) -> dict:
                 for alias in node.names:
                     # alias.name is the original name, alias.asname is the alias (or None)
                     key = alias.asname if alias.asname else alias.name
-                    # Extract path after 'routes.' - e.g., 'tracking' from 'melting_v2.api.routes.tracking'
+                    # Extract path after 'routes.' - e.g., 'tracking' from 'melting.api.routes.tracking'
                     parts = node.module.split('routes.')
                     if len(parts) > 1:
                         subpath = parts[1]  # e.g., 'tracking'
@@ -208,9 +208,9 @@ def extract_backend_endpoints(routes_dir: Path, main_file: Path) -> set:
 
 
 def main():
-    frontend_constants = Path('frontend_v2/src/lib/constants.ts')
-    backend_routes = Path('src/melting_v2/api/routes')
-    main_file = Path('src/melting_v2/api/servers/main.py')
+    frontend_constants = Path('frontend/src/lib/constants.ts')
+    backend_routes = Path('src/melting/api/routes')
+    main_file = Path('src/melting/api/servers/main.py')
 
     frontend_endpoints = extract_frontend_endpoints(frontend_constants)
     backend_endpoints = extract_backend_endpoints(backend_routes, main_file)

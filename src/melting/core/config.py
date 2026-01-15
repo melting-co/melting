@@ -46,7 +46,7 @@ class Config:
         Raises:
             SystemOperationException: If any required environment variables are missing
         """
-        from melting.core.infrastructure.logging import app_logger
+        from melting.infra.logging import app_logger
 
         missing = cls._get_missing_vars(cls.REQUIRED_VARS)
         if missing:
@@ -57,7 +57,7 @@ class Config:
             app_logger.error(error_msg)
             raise SystemOperationException(error_msg)
 
-        app_logger.info("✅ Environment configuration validated successfully")
+        app_logger.info("Environment configuration validated successfully")
 
     @classmethod
     def _get_missing_vars(cls, var_list: List[str]) -> List[str]:

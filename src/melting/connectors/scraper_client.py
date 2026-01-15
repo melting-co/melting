@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from melting.core.exceptions import SystemOperationException
-from melting.core.infrastructure.logging import app_logger
+from melting.infra.logging import app_logger
 
 
 class ScraperClient:
@@ -181,7 +181,7 @@ class ScraperClient:
         from melting.core.config import Config
 
         main_app_url = Config.get_main_app_url()
-        webhook_url = f"{main_app_url}/api/webhooks/scraper/job-complete"
+        webhook_url = f"{main_app_url}/api/internal/scraper/jobs"
 
         app_logger.info(f"Queueing career scrape for {company_name} ({company_id})")
 
@@ -243,7 +243,7 @@ class ScraperClient:
         from melting.core.config import Config
 
         main_app_url = Config.get_main_app_url()
-        webhook_url = f"{main_app_url}/api/webhooks/scraper/job-detail-complete"
+        webhook_url = f"{main_app_url}/api/internal/scraper/job-detail"
 
         app_logger.info(f"Queueing job detail scrape for job {job_id}")
 
@@ -299,7 +299,7 @@ class ScraperClient:
         from melting.core.config import Config
 
         main_app_url = Config.get_main_app_url()
-        webhook_url = f"{main_app_url}/api/webhooks/scraper/site-crawl-complete"
+        webhook_url = f"{main_app_url}/api/internal/scraper/news"
 
         app_logger.info(f"Queueing news discovery for company {company_id}: {domain}")
 

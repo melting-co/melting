@@ -16,29 +16,29 @@ from pathlib import Path
 FILE_EXCLUSIONS = {
     "isinstance_hasattr": [
         # Exception dispatcher - must check exception types to map to HTTP status codes
-        "src/melting_v2/api/response_handler.py",
+        "src/melting/api/response_handler.py",
         # Type-based serialization for database rows (UUID, datetime, date -> JSON-safe types)
-        "src/melting_v2/core/utils/jsonb_utils.py",
+        "src/melting/core/utils/jsonb_utils.py",
         # Date parsing - handles multiple input types (string or datetime)
-        "src/melting_v2/core/dao/companies_dao.py",
+        "src/melting/core/dao/companies_dao.py",
     ],
     "dict_get": [
         # External API clients - we don't control the response schema
-        "src/melting_v2/connectors/gmail_client.py",
-        "src/melting_v2/connectors/apollo_client.py",
+        "src/melting/connectors/gmail_client.py",
+        "src/melting/connectors/apollo_client.py",
         # Response handler - safe_get() is intentionally a safe accessor utility
-        "src/melting_v2/api/response_handler.py",
+        "src/melting/api/response_handler.py",
         # Config files - environment variable defaults are intentional
-        "src/melting_v2/core/auth/auth_config.py",
-        "src/melting_v2/api/servers/main.py",
+        "src/melting/core/auth/auth_config.py",
+        "src/melting/api/servers/main.py",
         # Auth middleware - handles external data (HTTP headers, ASGI scope)
-        "src/melting_v2/core/auth/auth_middleware.py",
+        "src/melting/core/auth/auth_middleware.py",
         # Company manager - handles external API data (Apollo, scraper webhook)
-        "src/melting_v2/core/company_manager.py",
+        "src/melting/core/company_manager.py",
         # Sequence manager - handles optional profile fields
-        "src/melting_v2/core/sequence_manager.py",
+        "src/melting/core/sequence_manager.py",
         # Contact tracking DAO - builds response dicts from JOINs with nullable fields
-        "src/melting_v2/core/dao/contact_tracking_dao.py",
+        "src/melting/core/dao/contact_tracking_dao.py",
     ],
 }
 
@@ -49,7 +49,7 @@ def _is_excluded(filepath: Path, rule: str) -> bool:
         return False
     filepath_str = str(filepath)
     for excluded in FILE_EXCLUSIONS[rule]:
-        if filepath_str.endswith(excluded.replace("src/melting_v2/", "")):
+        if filepath_str.endswith(excluded.replace("src/melting/", "")):
             return True
         if excluded in filepath_str:
             return True
@@ -173,7 +173,7 @@ def check_file(filepath: Path) -> list:
 
 
 def main():
-    src_dir = Path('src/melting_v2')
+    src_dir = Path('src/melting')
 
     if not src_dir.exists():
         print(f"Error: {src_dir} does not exist", file=sys.stderr)
@@ -181,7 +181,7 @@ def main():
 
     violations = []
 
-    # Check all Python files in src/melting_v2
+    # Check all Python files in src/melting
     for pyfile in src_dir.glob('**/*.py'):
         # Skip __pycache__ directories
         if '__pycache__' in str(pyfile):

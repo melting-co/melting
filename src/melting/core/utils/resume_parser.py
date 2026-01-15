@@ -9,7 +9,7 @@ import io
 import re
 
 from melting.core.exceptions import SystemOperationException, ValidationException
-from melting.core.infrastructure.logging import app_logger
+from melting.infra.logging import app_logger
 
 
 class ResumeParser:

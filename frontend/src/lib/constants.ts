@@ -1,187 +1,214 @@
+/**
+ * API Endpoints for Melting V2 Backend
+ *
+ * Matches routes defined in src/melting/api/routes/
+ */
+
 export const API_ENDPOINTS = {
+  // ==========================================================================
+  // APPLICATIONS (/api/admin/applications) - Public access request form
+  // ==========================================================================
   APPLICATIONS: {
-    SUBMIT: '/api/applications/submit',
-    LIST: '/api/applications',
-    GET: (id: string) => `/api/applications/${id}`,
-    UPDATE: (id: string) => `/api/applications/${id}`,
-    APPROVE: (id: string) => `/api/applications/${id}/approve`,
-    WAITLIST: (id: string) => `/api/applications/${id}/waitlist`,
-    RESEND_INVITE: (id: string) => `/api/applications/${id}/resend-invite`,
+    SUBMIT: '/api/admin/applications',
   },
+
+  // ==========================================================================
+  // AUTH (/api/auth)
+  // ==========================================================================
   AUTH: {
     LOGIN: '/api/auth/login',
     LOGOUT: '/api/auth/logout',
+    REGISTER: '/api/auth/register',
     ME: '/api/auth/me',
     CHANGE_PASSWORD: '/api/auth/change-password',
     FORGOT_PASSWORD: '/api/auth/forgot-password',
     RESET_PASSWORD: '/api/auth/reset-password',
   },
-  COMPANIES: {
-    SEARCH: '/api/companies/search',
-    APOLLO_SELECT: '/api/companies/apollo/select',
-    TRACKED: '/api/companies/tracked',
-    TRACK: (id: string) => `/api/companies/${id}/track`,
-    GET: (id: string) => `/api/companies/${id}`,
-    // Jobs and contacts nested under company
-    JOBS: (id: string) => `/api/companies/${id}/jobs`,
-    DISCOVER_JOBS: (id: string) => `/api/companies/${id}/jobs/discover`,
-    JOB_EVENTS: (id: string) => `/api/companies/${id}/jobs/events`,
-    CONTACTS: (id: string) => `/api/companies/${id}/contacts`,
-    DISCOVER_CONTACTS: (id: string) => `/api/companies/${id}/contacts/discover`,
-    // Research reports
-    RESEARCH: (id: string) => `/api/companies/${id}/research`,
-    GENERATE_RESEARCH: (id: string) => `/api/companies/${id}/research`,
-    RESEARCH_EVENTS: (id: string) => `/api/companies/${id}/research/events`,
-    // News discovery
-    NEWS: (id: string) => `/api/companies/${id}/news`,
-    DISCOVER_NEWS: (id: string) => `/api/companies/${id}/news/discover`,
-    NEWS_EVENTS: (id: string) => `/api/companies/${id}/news/events`,
-    // Engaged contacts
-    ENGAGED_CONTACTS: (id: string) => `/api/companies/${id}/engaged`,
-  },
-  REPORTS: {
-    DISCOVERY: (limit: number) => `/api/reports/discovery?limit=${limit}`,
-  },
-  JOBS: {
-    TRACKED: '/api/pipeline/jobs/tracked',
-    TRACK: (id: string) => `/api/pipeline/jobs/${id}/track`,
-    ENRICH: (id: string) => `/api/jobs/${id}/enrich`,
-    ENRICH_EVENTS: (id: string) => `/api/jobs/${id}/enrich/events`,
-  },
-  AGENTS: {
-    PROMPT: '/api/agents/company/prompt',
-    CONVERSATIONS: '/api/agents/company/conversations',
-    CONVERSATION: (id: string) => `/api/agents/company/conversations/${id}`,
-    CREATE_CONVERSATION: '/api/agents/company/conversations/create',
-    UPDATE_CONVERSATION: (id: string) => `/api/agents/company/conversations/${id}`,
-    DELETE_CONVERSATION: (id: string) => `/api/agents/company/conversations/${id}`,
-  },
-  PROFILE_AGENT: {
-    PROMPT: '/api/agents/profile/prompt',
-    CONVERSATIONS: '/api/agents/profile/conversations',
-    CONVERSATION: (id: string) => `/api/agents/profile/conversations/${id}`,
-    CREATE_CONVERSATION: '/api/agents/profile/conversations/create',
-    UPDATE_CONVERSATION: (id: string) => `/api/agents/profile/conversations/${id}`,
-    DELETE_CONVERSATION: (id: string) => `/api/agents/profile/conversations/${id}`,
-    CANCEL: (id: string) => `/api/agents/profile/conversations/${id}/cancel`,
-  },
-  CONTACTS: {
-    ENRICH: (id: string) => `/api/contacts/${id}/enrich`,
-    RELATIONSHIP: (id: string) => `/api/contacts/${id}/relationship`,
-    TOGGLE_STARRED: (id: string) => `/api/contacts/${id}/relationship/toggle-starred`,
-    TOGGLE_ENGAGED: (id: string) => `/api/contacts/${id}/relationship/toggle-engaged`,
-  },
+
+  // ==========================================================================
+  // USERS (/api/users) - Current user profile, resume, stats
+  // ==========================================================================
   USERS: {
-    SETTINGS: '/api/users/settings',
-    RESUME: '/api/users/resume',
-    RESUME_DOWNLOAD: '/api/users/resume/download',
-    INFO: '/api/users/info',
-    PREFERENCES: '/api/users/preferences',
-    CONTEXT: '/api/users/context',
-    PROFILE: '/api/users/profile',
-    GENERATE_PROFILE: '/api/users/profile/generate',
+    ME: '/api/users/me',
+    RESUME: '/api/users/me/resume',
+    STATS: '/api/users/me/stats',
+    USAGE: '/api/users/me/usage',
+    PREFERENCES: '/api/users/me/preferences',
   },
-  PIPELINE: {
-    STATS: '/api/pipeline/stats',
-    // Company-scoped job pipeline
-    GET_JOBS: (companyId: string) => `/api/pipeline/companies/${companyId}/jobs`,
-    ADD_JOBS: (companyId: string) => `/api/pipeline/companies/${companyId}/jobs`,
-    UPDATE_JOB: (companyId: string, jobId: string) =>
-      `/api/pipeline/companies/${companyId}/jobs/${jobId}`,
-    REMOVE_JOB: (companyId: string, jobId: string) =>
-      `/api/pipeline/companies/${companyId}/jobs/${jobId}`,
-    ADD_ACTIVITY: (companyId: string, jobId: string) =>
-      `/api/pipeline/companies/${companyId}/jobs/${jobId}/activities`,
-    GET_TIMELINE: (companyId: string, jobId: string) =>
-      `/api/pipeline/companies/${companyId}/jobs/${jobId}/timeline`,
-    SCHEDULE_INTERVIEW: (companyId: string, jobId: string) =>
-      `/api/pipeline/companies/${companyId}/jobs/${jobId}/interview`,
+
+  // ==========================================================================
+  // COMPANIES (/api/companies) - Global company entities
+  // ==========================================================================
+  COMPANIES: {
+    // Search & CRUD
+    SEARCH: '/api/companies', // GET with ?q=
+    CREATE: '/api/companies', // POST with {domain}
+    GET: (id: string) => `/api/companies/${id}`,
+    ENRICH: (id: string) => `/api/companies/${id}/enrich`,
+
+    // Jobs (nested under company)
+    JOBS: (companyId: string) => `/api/companies/${companyId}/jobs`,
+    DISCOVER_JOBS: (companyId: string) => `/api/companies/${companyId}/jobs/discover`,
+    JOBS_EVENTS: (companyId: string) => `/api/companies/${companyId}/jobs/events`,
+    GET_JOB: (jobId: string) => `/api/companies/jobs/${jobId}`,
+    ENRICH_JOB: (jobId: string) => `/api/companies/jobs/${jobId}/enrich`,
+    ENRICH_JOB_EVENTS: (jobId: string) => `/api/companies/jobs/${jobId}/enrich/events`,
+
+    // Contacts (nested under company)
+    CONTACTS: (companyId: string) => `/api/companies/${companyId}/contacts`,
+    SEARCH_CONTACTS: (companyId: string) => `/api/companies/${companyId}/contacts/search`,
+    GET_CONTACT: (contactId: string) => `/api/companies/contacts/${contactId}`,
+    ENRICH_CONTACT: (contactId: string) => `/api/companies/contacts/${contactId}/enrich`,
+
+    // News
+    NEWS: (companyId: string) => `/api/companies/${companyId}/news`,
+    DISCOVER_NEWS: (companyId: string) => `/api/companies/${companyId}/news/discover`,
+    NEWS_EVENTS: (companyId: string) => `/api/companies/${companyId}/news/events`,
+
+    // Research
+    RESEARCH: (companyId: string) => `/api/companies/${companyId}/research`,
   },
-  SEQUENCE: {
-    // Sequence CRUD
-    GET: (companyId: string) => `/api/outreach/companies/${companyId}/sequence`,
-    CREATE: (companyId: string) => `/api/outreach/companies/${companyId}/sequence`,
-    UPDATE: (companyId: string) => `/api/outreach/companies/${companyId}/sequence`,
-    DELETE: (companyId: string) => `/api/outreach/companies/${companyId}/sequence`,
-    ACTIVATE: (companyId: string) => `/api/outreach/companies/${companyId}/sequence/activate`,
-    PAUSE: (companyId: string) => `/api/outreach/companies/${companyId}/sequence/pause`,
-    // Enrollments
-    ENROLL: (companyId: string) => `/api/outreach/companies/${companyId}/sequence/enroll`,
-    GET_ENROLLMENT: (companyId: string, enrollmentId: string) =>
-      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}`,
-    UNENROLL: (companyId: string, enrollmentId: string) =>
-      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}`,
-    PAUSE_ENROLLMENT: (companyId: string, enrollmentId: string) =>
-      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/pause`,
-    RESUME_ENROLLMENT: (companyId: string, enrollmentId: string) =>
-      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/resume`,
-    // Draft management
-    GET_DRAFT: (companyId: string, enrollmentId: string) =>
-      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/draft`,
-    UPDATE_DRAFT: (companyId: string, enrollmentId: string) =>
-      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/draft`,
-    SKIP_STEP: (companyId: string, enrollmentId: string) =>
-      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/skip`,
-    REGENERATE_DRAFT: (companyId: string, enrollmentId: string) =>
-      `/api/outreach/companies/${companyId}/sequence/enrollments/${enrollmentId}/regenerate`,
+
+  // ==========================================================================
+  // TRACKING - COMPANIES (/api/tracking/companies) - User's company tracking
+  // ==========================================================================
+  TRACKING_COMPANIES: {
+    LIST: '/api/tracking/companies',
+    LIST_WITH_STATS: '/api/tracking/companies/with-stats',
+    COUNTS: '/api/tracking/companies/counts',
+    TRACK: '/api/tracking/companies', // POST with {company_id}
+    GET: (companyId: string) => `/api/tracking/companies/${companyId}`,
+    UNTRACK: (companyId: string) => `/api/tracking/companies/${companyId}`,
+    UPDATE_INTEREST: (companyId: string) => `/api/tracking/companies/${companyId}/interest`,
+    UPDATE_NOTES: (companyId: string) => `/api/tracking/companies/${companyId}/notes`,
+    PURSUIT_STATUS: (companyId: string) => `/api/tracking/companies/${companyId}/pursuit`,
+    TIMELINE: (companyId: string) => `/api/tracking/companies/${companyId}/timeline`,
+  },
+
+  // ==========================================================================
+  // TRACKING - JOBS (/api/tracking/jobs) - User's job pipeline
+  // ==========================================================================
+  TRACKING_JOBS: {
+    LIST: '/api/tracking/jobs',
+    STATS: '/api/tracking/jobs/stats',
+    UPCOMING_INTERVIEWS: '/api/tracking/jobs/upcoming-interviews',
+    ACTIVITIES: '/api/tracking/jobs/activities',
+    TRACK: '/api/tracking/jobs', // POST with {job_id}
+    GET: (jobId: string) => `/api/tracking/jobs/${jobId}`,
+    UNTRACK: (jobId: string) => `/api/tracking/jobs/${jobId}`,
+    UPDATE_STATUS: (jobId: string) => `/api/tracking/jobs/${jobId}/status`,
+    UPDATE_NOTES: (jobId: string) => `/api/tracking/jobs/${jobId}/notes`,
+    // Interviews
+    SCHEDULE_INTERVIEW: (jobId: string) => `/api/tracking/jobs/${jobId}/interview`,
+    COMPLETE_INTERVIEW: (jobId: string) => `/api/tracking/jobs/${jobId}/interview/complete`,
+    // Offers
+    RECORD_OFFER: (jobId: string) => `/api/tracking/jobs/${jobId}/offer`,
+    ACCEPT_OFFER: (jobId: string) => `/api/tracking/jobs/${jobId}/offer/accept`,
+    DECLINE_OFFER: (jobId: string) => `/api/tracking/jobs/${jobId}/offer/decline`,
+    // Timeline
+    TIMELINE: (jobId: string) => `/api/tracking/jobs/${jobId}/timeline`,
+    ADD_ACTIVITY: (jobId: string) => `/api/tracking/jobs/${jobId}/activity`,
+  },
+
+  // ==========================================================================
+  // TRACKING - CONTACTS (/api/tracking/contacts) - User's contact relationships
+  // ==========================================================================
+  TRACKING_CONTACTS: {
+    LIST: '/api/tracking/contacts',
+    DRAFTS: '/api/tracking/contacts/drafts',
+    ACTIVITIES: '/api/tracking/contacts/activities',
+    SCAN_INBOX: '/api/tracking/contacts/scan-inbox',
+    TRACK: '/api/tracking/contacts', // POST with {contact_id}
+    GET: (contactId: string) => `/api/tracking/contacts/${contactId}`,
+    UNTRACK: (contactId: string) => `/api/tracking/contacts/${contactId}`,
+    UPDATE: (contactId: string) => `/api/tracking/contacts/${contactId}`,
+    // Temperature
+    SET_TEMPERATURE: (contactId: string) => `/api/tracking/contacts/${contactId}/temperature`,
+    // Enrollment
+    ENROLL: (contactId: string) => `/api/tracking/contacts/${contactId}/enroll`,
+    UNENROLL: (contactId: string) => `/api/tracking/contacts/${contactId}/unenroll`,
+    PAUSE: (contactId: string) => `/api/tracking/contacts/${contactId}/pause`,
+    RESUME: (contactId: string) => `/api/tracking/contacts/${contactId}/resume`,
+    APPROVE_DRAFT: (contactId: string) => `/api/tracking/contacts/${contactId}/approve`,
+    ADVANCE_STEP: (contactId: string) => `/api/tracking/contacts/${contactId}/advance`,
+    // One-off messaging
+    THREADS: (contactId: string) => `/api/tracking/contacts/${contactId}/threads`,
+    CREATE_DRAFT: (contactId: string) => `/api/tracking/contacts/${contactId}/draft`,
+    SEND_EMAIL: (contactId: string) => `/api/tracking/contacts/${contactId}/send`,
+    // Response
+    MARK_RESPONDED: (contactId: string) => `/api/tracking/contacts/${contactId}/responded`,
+    // Timeline
+    TIMELINE: (contactId: string) => `/api/tracking/contacts/${contactId}/timeline`,
+    LOG_ACTIVITY: (contactId: string) => `/api/tracking/contacts/${contactId}/activity`,
+  },
+
+  // ==========================================================================
+  // SEQUENCES (/api/sequences) - Outreach sequences
+  // ==========================================================================
+  SEQUENCES: {
+    GET_FOR_COMPANY: (companyId: string) => `/api/sequences/company/${companyId}`,
+    CREATE_FOR_COMPANY: (companyId: string) => `/api/sequences/company/${companyId}`,
+    GET: (sequenceId: string) => `/api/sequences/${sequenceId}`,
+    UPDATE: (sequenceId: string) => `/api/sequences/${sequenceId}`,
+    DELETE: (sequenceId: string) => `/api/sequences/${sequenceId}`,
+    ENROLLMENTS: (sequenceId: string) => `/api/sequences/${sequenceId}/enrollments`,
+    RESET_STEP_TEMPLATE: (sequenceId: string, stepNumber: number) =>
+      `/api/sequences/${sequenceId}/steps/${stepNumber}/template`,
+  },
+
+  // ==========================================================================
+  // OUTREACH (/api/outreach) - Templates, drafts, conversations
+  // ==========================================================================
+  OUTREACH: {
     // Templates
-    TEMPLATES: '/api/outreach/sequence-templates',
-    // Notifications
-    NOTIFICATIONS_BY_COMPANY: '/api/outreach/notifications/by-company',
+    TEMPLATES: '/api/outreach/templates',
+    PLACEHOLDERS: '/api/outreach/templates/placeholders',
+    PREVIEW_CONTENT: '/api/outreach/templates/preview-content',
+    VALIDATE_TEMPLATE: '/api/outreach/templates/validate',
+    GET_TEMPLATE: (templateId: string) => `/api/outreach/templates/${templateId}`,
+    UPDATE_TEMPLATE: (templateId: string) => `/api/outreach/templates/${templateId}`,
+    DELETE_TEMPLATE: (templateId: string) => `/api/outreach/templates/${templateId}`,
+    PREVIEW_TEMPLATE: (templateId: string) => `/api/outreach/templates/${templateId}/preview`,
+    DUPLICATE_TEMPLATE: (templateId: string) => `/api/outreach/templates/${templateId}/duplicate`,
+    // Sequence Template Preferences (global defaults for sequence steps)
+    SEQUENCE_TEMPLATES: '/api/outreach/sequence-templates',
+    SET_SEQUENCE_TEMPLATE: (stepNumber: number) => `/api/outreach/sequence-templates/${stepNumber}`,
+    // Drafts
+    DRAFTS: '/api/outreach/drafts',
+    GET_DRAFT: (draftId: string) => `/api/outreach/drafts/${draftId}`,
+    UPDATE_DRAFT: (draftId: string) => `/api/outreach/drafts/${draftId}`,
+    DELETE_DRAFT: (draftId: string) => `/api/outreach/drafts/${draftId}`,
+    // Conversations
+    CONVERSATIONS: '/api/outreach/conversations', // GET with ?contact_id=
+    GET_MESSAGE: (messageId: string) => `/api/outreach/messages/${messageId}`,
   },
+
+  // ==========================================================================
+  // GMAIL (/api/gmail) - OAuth & connection
+  // ==========================================================================
   GMAIL: {
     AUTHORIZE: '/api/gmail/authorize',
+    CALLBACK: '/api/gmail/callback',
     DISCONNECT: '/api/gmail/disconnect',
+    STATUS: '/api/gmail/status',
   },
-  MESSAGES: {
-    LIST_FOR_COMPANY: (companyId: string) => `/api/messages/company/${companyId}`,
-    CONVERSATION: (contactId: string) => `/api/messages/contact/${contactId}/conversation`,
-    GET: (messageId: string) => `/api/messages/${messageId}`,
-    UPDATE: (messageId: string) => `/api/messages/${messageId}`,
-    DELETE: (messageId: string) => `/api/messages/${messageId}`,
-    SEND_DRAFT: (messageId: string) => `/api/messages/${messageId}/send`,
-    SEND: '/api/messages/send',
-    BATCH_SEND: '/api/messages/batch-send',
-  },
+
+  // ==========================================================================
+  // ADMIN (/api/admin) - Admin-only endpoints
+  // ==========================================================================
   ADMIN: {
+    // Applications (onboarding waitlist)
+    APPLICATIONS: '/api/admin/applications',
+    APPLICATION: (id: string) => `/api/admin/applications/${id}`,
+    APPROVE_APPLICATION: (id: string) => `/api/admin/applications/${id}/approve`,
+    REJECT_APPLICATION: (id: string) => `/api/admin/applications/${id}/reject`,
+    // Users
     USERS: '/api/admin/users',
     USER: (id: string) => `/api/admin/users/${id}`,
+    DEACTIVATE_USER: (id: string) => `/api/admin/users/${id}/deactivate`,
     RESET_PASSWORD: (id: string) => `/api/admin/users/${id}/reset-password`,
+    // Stats
+    STATS: '/api/admin/stats',
     USAGE: '/api/admin/usage',
-    USAGE_BY_USER: (service: string) => `/api/admin/usage/${service}/by-user`,
-    SCRAPING_PROBLEMS: '/api/admin/scraping/problems',
-    NEWS_FAILURES: '/api/admin/news-failures',
-    NEWS_FAILURE_RESOLVE: (companyId: string) => `/api/admin/news-failures/${companyId}/resolve`,
-    NEWS_FAILURE_RETRY: (companyId: string) => `/api/admin/news-failures/${companyId}/retry`,
-  },
-  USAGE: {
-    ME: '/api/users/me/usage',
-  },
-  TEMPLATES: {
-    LIST: '/api/templates',
-    GET: (id: string) => `/api/templates/${id}`,
-    CREATE: '/api/templates',
-    UPDATE: (id: string) => `/api/templates/${id}`,
-    DELETE: (id: string) => `/api/templates/${id}`,
-    DUPLICATE: (id: string) => `/api/templates/${id}/duplicate`,
-    FAVORITE: (id: string) => `/api/templates/${id}/favorite`,
-    PREVIEW: (id: string) => `/api/templates/${id}/preview`,
-    PREVIEW_CONTENT: '/api/templates/preview',
-    VALIDATE: '/api/templates/validate',
-  },
-  HUNT: {
-    START: (companyId: string) => `/api/hunt/${companyId}`,
-    EVENTS: (companyId: string) => `/api/hunt/${companyId}/events`,
-    RESULTS: (companyId: string) => `/api/hunt/${companyId}/results`,
-    CHAT: (companyId: string) => `/api/hunt/${companyId}/chat`,
-    CHAT_EVENTS: (companyId: string) => `/api/hunt/${companyId}/chat/events`,
-  },
-  STUDIO: {
-    CREATE_SESSION: '/api/studio/sessions',
-    GET_SESSION: (sessionId: string) => `/api/studio/sessions/${sessionId}`,
-    DELETE_SESSION: (sessionId: string) => `/api/studio/sessions/${sessionId}`,
-    GENERATE_DRAFT: (sessionId: string) => `/api/studio/sessions/${sessionId}/generate`,
-    CHAT: (sessionId: string) => `/api/studio/sessions/${sessionId}/chat`,
-    SAVE_DRAFT: (sessionId: string) => `/api/studio/sessions/${sessionId}/draft`,
   },
 } as const;

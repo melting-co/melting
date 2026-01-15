@@ -19,7 +19,7 @@ mkdir -p "$BACKUP_DIR"
 BACKUP_NAME="${1:-$(date +%Y%m%d_%H%M%S)}"
 BACKUP_FILE="$BACKUP_DIR/melting_v2_db_${BACKUP_NAME}.sql"
 
-echo "=== Backing up Melting V2 database ==="
+echo "=== Backing up Melting database ==="
 echo "Backup file: $BACKUP_FILE"
 
 # Export password for pg_dump

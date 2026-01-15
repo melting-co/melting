@@ -67,7 +67,7 @@ def strptime_with_fallback(date_string: str, primary_format: str) -> datetime:
             continue
 
     # If nothing worked, try fromisoformat as a last resort
-    # This handles many ISO variations that strptime might miss
+    # Handles many ISO variations that strptime might miss
     try:
         # Handle 'Z' timezone suffix by replacing with '+00:00'
         if date_string.endswith("Z"):
@@ -83,12 +83,11 @@ def strptime_with_fallback(date_string: str, primary_format: str) -> datetime:
     )
 
 
-# Create a wrapped datetime module that includes our enhanced strptime
 class DateTimeModule:
     """
     A wrapper around the datetime module that provides enhanced functionality.
 
-    This class mimics the datetime module but adds fallback support for strptime.
+    Mimics the datetime module but adds fallback support for strptime.
     """
 
     def __init__(self):
@@ -102,7 +101,7 @@ class DateTimeModule:
         """
         Parse a datetime string with automatic fallback to common formats.
 
-        This method wraps the standard datetime.strptime with fallback logic.
+        Wraps the standard datetime.strptime with fallback logic.
         """
         return strptime_with_fallback(date_string, format)
 
@@ -111,7 +110,7 @@ def calculate_business_days_since(from_date: datetime) -> int:
     """
     Count business days between from_date and today (excludes weekends).
 
-    Business days are Monday-Friday. This counts how many business days have
+    Business days are Monday-Friday. Counts how many business days have
     passed since from_date (not including from_date itself).
 
     Args:
@@ -121,9 +120,9 @@ def calculate_business_days_since(from_date: datetime) -> int:
         Number of business days that have passed
 
     Examples (if today is Thursday):
-    - Monday → 3 business days
-    - Last Friday → 4 business days (Fri→Mon→Tue→Wed→Thu)
-    - Last Thursday → 5 business days
+    - Monday -> 3 business days
+    - Last Friday -> 4 business days (Fri->Mon->Tue->Wed->Thu)
+    - Last Thursday -> 5 business days
     """
     today = datetime.now().date()
 
@@ -182,5 +181,5 @@ def get_next_business_day(date_input: datetime) -> datetime:
     return date_input
 
 
-# Create a singleton instance
+# Singleton instance
 datetime_with_fallback = DateTimeModule()

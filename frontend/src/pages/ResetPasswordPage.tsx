@@ -1,210 +1,189 @@
-import { useState, type FormEvent } from 'react';
-import { useToast } from '@/contexts/ToastContext';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Spinner } from '@/components/ui/spinner';
+import { useState, useEffect } from 'react';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { ArrowLeft, CheckCircle } from 'lucide-react';
+import { Button, Input } from '@/components/ui';
 import { API_ENDPOINTS } from '@/lib/constants';
 
-interface ResetPasswordPageProps {
-  token: string;
-  onBackToLogin: () => void;
-}
+export function ResetPasswordPage() {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const token = searchParams.get('token');
 
-export function ResetPasswordPage({ token, onBackToLogin }: ResetPasswordPageProps) {
-  const { toast } = useToast();
-
-  const [newPassword, setNewPassword] = useState('');
+  const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
-  // Validate password requirements
-  const validatePassword = (password: string): string | null => {
-    if (password.length < 12) {
+  // Redirect to forgot password if no token
+  useEffect(() => {
+    if (!token) {
+      navigate('/forgot-password');
+    }
+  }, [token, navigate]);
+
+  const validatePassword = (pwd: string): string | null => {
+    if (pwd.length < 12) {
       return 'Password must be at least 12 characters';
     }
-    if (!/[A-Z]/.test(password)) {
-      return 'Password must contain at least one uppercase letter';
+    if (!/[A-Z]/.test(pwd)) {
+      return 'Password must contain an uppercase letter';
     }
-    if (!/[a-z]/.test(password)) {
-      return 'Password must contain at least one lowercase letter';
+    if (!/[a-z]/.test(pwd)) {
+      return 'Password must contain a lowercase letter';
     }
-    if (!/[0-9]/.test(password)) {
-      return 'Password must contain at least one digit';
+    if (!/[0-9]/.test(pwd)) {
+      return 'Password must contain a number';
     }
-    if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
-      return 'Password must contain at least one special character';
+    if (!/[!@#$%^&*(),.?":{}|<>]/.test(pwd)) {
+      return 'Password must contain a special character';
     }
     return null;
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setError('');
 
     // Validate passwords match
-    if (newPassword !== confirmPassword) {
+    if (password !== confirmPassword) {
       setError('Passwords do not match');
       return;
     }
 
     // Validate password strength
-    const passwordError = validatePassword(newPassword);
-    if (passwordError) {
-      setError(passwordError);
+    const strengthError = validatePassword(password);
+    if (strengthError) {
+      setError(strengthError);
       return;
     }
 
-    setIsLoading(true);
+    setIsSubmitting(true);
 
     try {
       const response = await fetch(API_ENDPOINTS.AUTH.RESET_PASSWORD, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, new_password: newPassword }),
+        body: JSON.stringify({ token, new_password: password }),
       });
 
       const data = await response.json();
 
-      if (response.ok) {
+      if (response.ok && data.status === 'success') {
         setIsSuccess(true);
-        toast({
-          title: 'Password reset successful',
-          description: 'You can now sign in with your new password.',
-          variant: 'success',
-        });
       } else {
-        setError(data.message || 'Failed to reset password. The link may be invalid or expired.');
-        toast({
-          title: 'Reset failed',
-          description: data.message || 'The link may be invalid or expired.',
-          variant: 'error',
-        });
+        setError(data.message || 'Failed to reset password');
       }
-    } catch {
-      setError('Unable to connect to the server. Please try again.');
-      toast({
-        title: 'Error',
-        description: 'Unable to connect to the server. Please try again.',
-        variant: 'error',
-      });
+    } catch (err) {
+      setError('Failed to reset password. Please try again.');
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  // If no token provided, show error
   if (!token) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <CardTitle className="text-2xl">Invalid Link</CardTitle>
-            <CardDescription>
-              This password reset link is invalid. Please request a new one.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button
-              type="button"
-              className="w-full"
-              onClick={onBackToLogin}
-            >
-              Back to Sign in
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  // Success state
-  if (isSuccess) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <CardTitle className="text-2xl">Password Reset Complete</CardTitle>
-            <CardDescription>
-              Your password has been reset successfully. You can now sign in with your new password.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button
-              type="button"
-              className="w-full"
-              onClick={onBackToLogin}
-            >
-              Sign in
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
+    return null;
   }
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <CardTitle className="text-2xl">Reset your password</CardTitle>
-          <CardDescription>
-            Enter your new password below.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              label="New Password"
-              type="password"
-              placeholder="Enter new password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              disabled={isLoading}
-              required
-              autoComplete="new-password"
-            />
-            <Input
-              label="Confirm Password"
-              type="password"
-              placeholder="Confirm new password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              disabled={isLoading}
-              required
-              error={error || undefined}
-              autoComplete="new-password"
-            />
-            <p className="text-xs text-muted-foreground">
-              Password must be at least 12 characters and include uppercase, lowercase, digit, and special character.
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center px-4">
+      <div className="w-full max-w-sm">
+        {/* Logo */}
+        <div className="flex flex-col items-center gap-2 mb-12">
+          <div className="flex items-center">
+            <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
+            <h1 className="text-2xl font-semibold text-primary -ml-0.5">elting</h1>
+          </div>
+        </div>
+
+        {isSuccess ? (
+          /* Success State */
+          <div className="text-center">
+            <div className="w-12 h-12 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-4">
+              <CheckCircle className="h-6 w-6 text-success" />
+            </div>
+            <h2 className="text-lg font-medium text-primary mb-2">Password reset!</h2>
+            <p className="text-sm text-secondary mb-6">
+              Your password has been successfully reset. You can now log in with your new password.
             </p>
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={isLoading || !newPassword || !confirmPassword}
-            >
-              {isLoading ? (
-                <>
-                  <Spinner size="sm" />
-                  Resetting...
-                </>
-              ) : (
-                'Reset password'
-              )}
+            <Button onClick={() => navigate('/login')} className="w-full">
+              Continue to login
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="w-full"
-              onClick={onBackToLogin}
-            >
-              Back to Sign in
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+          </div>
+        ) : (
+          /* Form State */
+          <>
+            <div className="text-center mb-8">
+              <h2 className="text-lg font-medium text-primary mb-2">Reset your password</h2>
+              <p className="text-sm text-secondary">
+                Enter a new password for your account.
+              </p>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <Input
+                type="password"
+                label="New password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter new password"
+                autoComplete="new-password"
+                autoFocus
+              />
+
+              <Input
+                type="password"
+                label="Confirm password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirm new password"
+                autoComplete="new-password"
+                error={error}
+              />
+
+              {/* Password requirements */}
+              <div className="text-xs text-muted space-y-1">
+                <p>Password must contain:</p>
+                <ul className="list-disc list-inside space-y-0.5 ml-1">
+                  <li className={password.length >= 12 ? 'text-success' : ''}>
+                    At least 12 characters
+                  </li>
+                  <li className={/[A-Z]/.test(password) ? 'text-success' : ''}>
+                    An uppercase letter
+                  </li>
+                  <li className={/[a-z]/.test(password) ? 'text-success' : ''}>
+                    A lowercase letter
+                  </li>
+                  <li className={/[0-9]/.test(password) ? 'text-success' : ''}>
+                    A number
+                  </li>
+                  <li className={/[!@#$%^&*(),.?":{}|<>]/.test(password) ? 'text-success' : ''}>
+                    A special character
+                  </li>
+                </ul>
+              </div>
+
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'Resetting...' : 'Reset password'}
+              </Button>
+            </form>
+
+            <div className="mt-6 text-center">
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-2 text-sm text-muted hover:text-secondary transition-colors"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back to login
+              </Link>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -14,7 +14,7 @@ export default defineConfig({
     outDir: 'build',
   },
   server: {
-    port: 5173,
+    port: 5174, // Different port from V1 frontend
     proxy: {
       '/api': {
         target: 'http://localhost:8000',

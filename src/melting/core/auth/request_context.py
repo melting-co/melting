@@ -17,11 +17,12 @@ class RequestContext(BaseModel):
     Request-scoped context containing authenticated user information.
     This is NOT a persistent session - it's created for each request from JWT data.
     Its purpose is to avoid passing user/auth parameters deep into the call stack.
+
+    V2: No username field - email is the primary identifier.
     """
 
     user_id: str
-    username: str
-    email: Optional[str] = None
+    email: str  # V2: email is the primary identifier (no username)
     is_admin: bool = False
     created_at: datetime
     expires_at: datetime

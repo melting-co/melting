@@ -1,8 +1,8 @@
 """
-JWT-based Authentication and Session Management
+JWT-based Authentication and Session Management (V2)
 
 This module handles authentication including:
-- User login with username and password
+- User login with email and password (V2: email-only, no username)
 - JWT token generation and validation
 - Session management
 """
@@ -21,7 +21,7 @@ from melting.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
-from melting.core.infrastructure.logging import app_logger
+from melting.infra.logging import app_logger
 
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 24
@@ -33,19 +33,16 @@ class AuthManager:
     def __init__(self):
         self.security = HTTPBearer()
 
-    async def register_user(
-        self, username: str, email: str, password: str
-    ):
+    async def register_user(self, email: str, password: str):
         """
-        Register new user
+        Register new user (V2: email-only, no username)
 
         Args:
-            username: Username
-            email: Email address
+            email: Email address (primary identifier)
             password: User password
 
         Returns:
-            User model (not dict) with UUID already converted to string
+            User model with UUID already converted to string
         """
         from melting.core.auth.auth_utils import (
             generate_password_hash,
@@ -54,9 +51,6 @@ class AuthManager:
         from melting.core.dao import users_dao
 
         # Validate input
-        if not username or not username.strip():
-            raise ValidationException("Username is required")
-
         if not email or not email.strip():
             raise ValidationException("Email is required")
 
@@ -68,40 +62,32 @@ class AuthManager:
         if not is_valid:
             raise ValidationException(error_message)
 
-        
-
-        # Check if username already exists
-        existing_user = await users_dao.get_by_username(username.strip())
-        if existing_user:
-            raise ValidationException("Username already exists")
-
         # Check if email already exists
-        existing_email = await users_dao.get_by_email(email.strip())
+        existing_email = await users_dao.get_by_email(email.strip().lower())
         if existing_email:
             raise ValidationException("Email already exists")
 
         # Hash password
         password_hash = generate_password_hash(password)
 
-        # Create user (returns User model)
-        user = await users_dao.create({
-            "username": username.strip(),
-            "email": email.strip(),
-            "password_hash": password_hash,
-        })
+        # Create user (V2: email is the identifier, no username)
+        user = await users_dao.create(
+            email=email.strip().lower(),
+            password_hash=password_hash,
+        )
 
-        app_logger.info(f"User registered: {username.strip()} (user_id: {user.id})")
+        app_logger.info(f"User registered: {user.email} (user_id: {user.id})")
 
-        return user  # Returns User model
+        return user
 
     async def login_user(
-        self, username: str, password: str
+        self, email: str, password: str
     ) -> Optional[Dict[str, Any]]:
         """
-        Log in a user with username/email and password
+        Log in a user with email and password (V2: email-only)
 
         Args:
-            username: Username or email address
+            email: Email address
             password: User password
 
         Returns:
@@ -113,23 +99,18 @@ class AuthManager:
                 is_account_locked,
                 verify_password,
             )
-
-            # Get user with password info via DAO (returns User model)
             from melting.core.dao import users_dao
 
-            user = await users_dao.get_by_username(username)
-
-            # If not found by username, try by email
-            if not user:
-                user = await users_dao.get_by_email(username.strip().lower())
+            # Get user by email (V2: email is the only identifier)
+            user = await users_dao.get_by_email(email.strip().lower())
 
             if not user:
-                app_logger.warning(f"User '{username}' not found")
+                app_logger.warning(f"User '{email}' not found")
                 return None
 
             # Check if account is active
             if not user.is_active:
-                app_logger.warning(f"User '{username}' account is inactive")
+                app_logger.warning(f"User '{email}' account is inactive")
                 return None
 
             # Check if account is locked
@@ -137,25 +118,18 @@ class AuthManager:
                 user.failed_login_attempts,
                 user.locked_until,
             ):
-                app_logger.warning(f"User '{username}' account is locked")
+                app_logger.warning(f"User '{email}' account is locked")
                 return None
 
             # Check if user has a password hash
             if not user.password_hash:
-                app_logger.warning(f"User '{username}' has no password set")
+                app_logger.warning(f"User '{email}' has no password set")
                 return None
 
             # Verify password
             if not verify_password(password, user.password_hash):
                 # Increment failed login attempts
                 failed_attempts = user.failed_login_attempts + 1
-
-                _ = """
-                    UPDATE users 
-                    SET failed_login_attempts = $1,
-                        locked_until = $2
-                    WHERE id = $3
-                """
 
                 # Lock account after max attempts
                 locked_until = None
@@ -167,7 +141,7 @@ class AuthManager:
                 )
 
                 app_logger.warning(
-                    f"Invalid password for user '{username}' (attempt {failed_attempts})"
+                    f"Invalid password for user '{email}' (attempt {failed_attempts})"
                 )
                 return None
 
@@ -178,22 +152,22 @@ class AuthManager:
             # Update last login
             await users_dao.update_last_login(user.id)
 
-            # Create JWT token - user.id is already a string! ✅
+            # Create JWT token
             token = await self._create_jwt_token(user)
 
-            app_logger.info(f"User '{username}' logged in (user_id: {user.id})")
+            app_logger.info(f"User '{email}' logged in (user_id: {user.id})")
 
             result = {
                 "token": token,
                 "user_id": user.id,
-                "username": user.username,
                 "email": user.email,
                 "must_change_password": user.must_change_password,
+                "created_at": user.created_at.isoformat() + "Z",
             }
 
             if user.must_change_password:
                 app_logger.info(
-                    f"User '{username}' must change password on first login"
+                    f"User '{email}' must change password on first login"
                 )
 
             return result
@@ -208,7 +182,6 @@ class AuthManager:
 
         payload = {
             "user_id": config["user_id"],
-            "username": config.get("username"),
             "email": config.get("email"),
             "iat": int(now.timestamp()),
             "exp": int(expires_at.timestamp()),
@@ -217,13 +190,12 @@ class AuthManager:
         return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
     async def _create_jwt_token(self, user: User) -> str:
-        """Create a JWT token for the user"""
+        """Create a JWT token for the user (V2: no username)"""
         now = datetime.now(timezone.utc)
         expires_at = now + timedelta(hours=JWT_EXPIRATION_HOURS)
 
         payload = {
             "user_id": user.id,
-            "username": user.username,
             "email": user.email,
             "is_admin": user.is_admin,
             "iat": int(now.timestamp()),
@@ -255,7 +227,7 @@ class AuthManager:
             if user:
                 cache = get_request_context_cache()
                 cache.invalidate(user.user_id)
-                app_logger.info(f"Cleared request context cache for user {user.username} on logout")
+                app_logger.info(f"Cleared request context cache for user {user.user_id} on logout")
         # melting:allow-fallback - Logout must succeed even if cache clearing fails
         except Exception as e:
             # Log error but don't fail logout if cache clear fails
@@ -270,7 +242,7 @@ class AuthManager:
         """
         Invalidate cached data for a user
 
-        This should be called whenever user data changes to ensure the 
+        This should be called whenever user data changes to ensure the
         next request gets fresh data from the database.
 
         Args:
@@ -549,7 +521,10 @@ The Melting Team
         """
         import os
 
-        from melting.core.auth.auth_utils import generate_reset_token, hash_reset_token
+        from melting.core.auth.auth_utils import (
+            generate_reset_token,
+            hash_reset_token,
+        )
         from melting.core.dao import users_dao
 
         app_logger.info(f"Password reset requested for email: {email}")
@@ -590,7 +565,8 @@ The Melting Team
 
         # Send email (don't fail the request if email fails)
         try:
-            user_name = user.username.split("@")[0] if "@" in user.username else user.username
+            # V2: Use email prefix or first_name as display name
+            user_name = user.first_name if user.first_name else user.email.split("@")[0]
             await self._send_password_reset_email(
                 to_email=user.email,
                 to_name=user_name,
@@ -674,5 +650,4 @@ auth_manager = AuthManager()
 def get_auth_manager() -> AuthManager:
     """Get the global auth manager"""
     return auth_manager
-
 

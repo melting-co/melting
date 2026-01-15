@@ -1,145 +1,103 @@
-export type CompanySource = 'local' | 'apollo';
-
+/** Company entity (from companies table) */
 export interface Company {
-  id?: string;           // Local DB ID (present if source='local')
-  apollo_id?: string;    // Apollo org ID (present if source='apollo')
-  name: string;
-  domain?: string;
-  industry?: string;
-  employee_count?: number;
-  company_size?: string; // Backend field
-  description?: string;
-  logo_url?: string;
-  city?: string;
-  state?: string;
-  country?: string;
-  location?: string;     // Backend field (combined location)
-  source: CompanySource;
-}
-
-export type JobScrapeStatus = 'queued' | 'processing' | 'completed' | 'complete' | 'complete_no_jobs' | 'failed';
-export type ContactsSearchStatus = 'queued' | 'complete' | 'failed';
-
-export interface TrackedCompany extends Omit<Company, 'source'> {
-  id: string;            // Always present for tracked companies
-  tracked_at?: string;   // May not be present from basic company endpoint
-  status?: CompanyStatus; // May not be present from basic company endpoint
-  notes?: string;
-  source: 'local';       // Always local for tracked companies
-  messages_count?: number; // Count of messages for tab badge
-  job_scrape_status?: JobScrapeStatus; // Career scrape status (queued, processing, completed, etc.)
-  last_job_scrape_at?: string; // When jobs were last fetched
-  last_contacts_search_at?: string; // When contacts were last searched
-  contacts_search_status?: ContactsSearchStatus; // Contacts search status
-}
-
-export type CompanyStatus = 'researching' | 'outreach_started' | 'in_conversation' | 'interviewing' | 'offer' | 'rejected' | 'paused';
-
-// Job enrichment types
-export type EnrichmentStatus = 'in_progress' | 'completed' | 'failed';
-
-export interface JobSalary {
-  min?: number;
-  max?: number;
-  currency?: string;
-}
-
-export interface JobExperienceYears {
-  min?: number;
-  max?: number;
-}
-
-export interface JobAdditionalData {
-  skills?: string[];
-  benefits?: string[];
-  education?: string;
-  equity?: boolean;
-  remote_policy?: string;
-  company_funding?: string;
-  employment_type?: string;
-  visa_sponsorship?: boolean;
-  team_size?: string;
-}
-
-export interface JobDetails {
-  description?: string;
-  requirements?: string[];
-  salary?: JobSalary;
-  experience_years?: JobExperienceYears;
-  additional_data?: JobAdditionalData;
-}
-
-export interface Job {
   id: string;
-  title: string;
-  location?: string;
-  posted_at?: string;
-  application_url?: string;
-  department?: string;
-  employment_type?: string;
-  experience_level?: string;
-  salary_range?: string;
-  is_active?: boolean;
-  is_tracked?: boolean;
-  tracking_status?: string;
-  // Enrichment fields
-  job_details?: JobDetails;
-  enrichment_status?: EnrichmentStatus;
-  enrichment_error?: string;
-}
-
-// =============================================================================
-// Company Research Report Types
-// =============================================================================
-
-export interface ResearchKeyFacts {
-  founded?: string;
-  headquarters?: string;
-  team_size?: string;
-  funding_total?: string;
-  funding_stage?: string;
-  key_customers?: string[];
+  name: string;
+  domain: string;
+  description?: string;
   industry?: string;
+  location?: string;
+  employee_count?: number;
+  founded_year?: number;
+  funding_stage?: string;
+  total_funding?: number;
+  linkedin_url?: string;
+  careers_page_url?: string;
+  logo_url?: string;
+  /** When contacts were last searched via Apollo */
+  last_contacts_search_at?: string;
+  /** When jobs were last scraped */
+  last_jobs_scrape_at?: string;
+  /** Job scraping status */
+  jobs_scrape_status?: 'queued' | 'processing' | 'complete' | 'failed';
+  /** News discovery status */
+  news_status?: 'processing' | 'completed' | 'failed' | null;
+  /** News discovery error message */
+  news_error?: string;
+  /** Discovered blog URL */
+  blog_url?: string;
+  /** When news was last updated */
+  news_updated_at?: string;
+  created_at: string;
+  updated_at: string;
 }
 
-export interface CompanyResearchReport {
-  executive_summary: string;
-  key_facts: ResearchKeyFacts;
-  leadership: string;
-  products_technology: string;
-  funding_investors: string;
-  customers_use_cases: string;
-  market_competition: string;
-  culture: string;
-  strategic_outlook: string;
-  sources: string[];
-}
-
-export interface CompanyResearchResponse {
-  report: CompanyResearchReport | null;
-  generated_at: string | null;
-  is_stale: boolean;
-}
-
-// =============================================================================
-// Company News Types
-// =============================================================================
-
-export type NewsStatus = 'processing' | 'completed' | 'failed' | null;
-
+/** News article (from company_news table) */
 export interface NewsArticle {
   id: string;
-  title: string;
-  url: string;
-  summary: string;
-  published_date: string | null;
+  company_id: string;
+  article_url: string;
+  headline?: string;
+  published_date?: string;
+  /** Content preview (~500 chars) */
+  tldr?: string;
+  discovered_at: string;
 }
 
-export interface CompanyNewsResponse {
-  articles: NewsArticle[];
-  count: number;
-  blog_url: string | null;
-  news_status: NewsStatus;
-  news_error: string | null;
-  news_last_updated_at: string | null;
+/** Company tracking record (from company_tracking table) */
+export interface CompanyTracking {
+  id: string;
+  user_id: string;
+  company_id: string;
+  status: CompanyTrackingStatus;
+  priority: CompanyPriority;
+  notes?: string;
+  created_at: string;
+  updated_at: string;
+  // Joined data
+  company?: Company;
+}
+
+export type CompanyTrackingStatus =
+  | 'interested'
+  | 'researching'
+  | 'pursuing'
+  | 'archived';
+
+export type CompanyPriority = 'low' | 'medium' | 'high';
+
+/** Company with tracking info for dashboard display */
+export interface TrackedCompany extends Company {
+  tracking: {
+    status: CompanyTrackingStatus;
+    priority: CompanyPriority;
+    notes?: string;
+  };
+  stats: {
+    jobs_saved: number;
+    contacts_enrolled: number;
+    drafts_pending: number;
+  };
+  /** Activity score 1-5 for sorting (higher = more recent activity) */
+  activityScore: number;
+  /** Most recent signal for this company */
+  latestSignal?: Signal;
+}
+
+/** Signal - funding/hiring news */
+export interface Signal {
+  id: string;
+  type: 'funding' | 'hiring' | 'news';
+  company_id: string;
+  company_name: string;
+  company_domain: string;
+  title: string;
+  description?: string;
+  date: string;
+  url?: string;
+  /** Number of roles matching user's profile (for hiring signals) */
+  matchingRoles?: number;
+  /** Actionable insight for the user */
+  insight?: string;
+  /** Whether this company is already tracked by the user */
+  isTracked?: boolean;
 }

@@ -8,8 +8,8 @@ interface DialogProps {
   onClose: () => void;
   children: React.ReactNode;
   className?: string;
-  /** Position of the dialog: 'center' (default) or 'left' (fills left side, useful when right panel is open) */
-  position?: 'center' | 'left';
+  /** Position of the dialog: 'center' (default), 'left' (fills left side), or 'right' (slide-out panel from right) */
+  position?: 'center' | 'left' | 'right';
 }
 
 export function Dialog({ open, onClose, children, className, position = 'center' }: DialogProps) {
@@ -34,11 +34,12 @@ export function Dialog({ open, onClose, children, className, position = 'center'
   if (!open) return null;
 
   const isLeft = position === 'left';
+  const isRight = position === 'right';
 
   const dialogContent = (
     <div
       ref={overlayRef}
-      className={cn('fixed inset-0', isLeft ? 'z-[60]' : 'z-50')}
+      className={cn('fixed inset-0', (isLeft || isRight) ? 'z-[60]' : 'z-50')}
       onClick={(e) => {
         if (e.target === overlayRef.current) onClose();
       }}
@@ -46,7 +47,7 @@ export function Dialog({ open, onClose, children, className, position = 'center'
       {/* Backdrop */}
       <div className={cn(
         'absolute inset-0 backdrop-blur-sm',
-        isLeft ? 'bg-black/30' : 'bg-black/50'
+        (isLeft || isRight) ? 'bg-black/30' : 'bg-black/50'
       )} />
 
       {/* Content */}
@@ -55,9 +56,9 @@ export function Dialog({ open, onClose, children, className, position = 'center'
           'absolute overflow-y-auto scrollbar-hide',
           'bg-background shadow-xl border border-border',
           'animate-in fade-in-0',
-          isLeft
-            ? 'top-0 left-0 bottom-0 right-[420px] rounded-r-lg border-l-0 slide-in-from-left-2'
-            : 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl max-h-[85vh] rounded-lg zoom-in-95',
+          isLeft && 'top-0 left-0 bottom-0 right-[420px] rounded-r-lg border-l-0 slide-in-from-left-2',
+          isRight && 'top-0 right-0 bottom-0 w-[480px] rounded-l-lg border-r-0 slide-in-from-right-2',
+          !isLeft && !isRight && 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl max-h-[85vh] rounded-lg zoom-in-95',
           className
         )}
       >
@@ -82,9 +83,9 @@ export function DialogHeader({ children, onClose }: DialogHeaderProps) {
       {onClose && (
         <button
           onClick={onClose}
-          className="p-1 rounded-md hover:bg-muted transition-colors ml-4"
+          className="p-1 rounded-md hover:bg-elevated transition-colors ml-4"
         >
-          <X className="h-5 w-5 text-muted-foreground" />
+          <X className="h-5 w-5 text-secondary" />
         </button>
       )}
     </div>
@@ -92,11 +93,11 @@ export function DialogHeader({ children, onClose }: DialogHeaderProps) {
 }
 
 export function DialogTitle({ children }: { children: React.ReactNode }) {
-  return <h2 className="text-xl font-semibold text-foreground">{children}</h2>;
+  return <h2 className="text-xl font-semibold text-primary">{children}</h2>;
 }
 
 export function DialogDescription({ children }: { children: React.ReactNode }) {
-  return <p className="text-sm text-muted-foreground mt-1">{children}</p>;
+  return <p className="text-sm text-secondary mt-1">{children}</p>;
 }
 
 export function DialogContent({ children }: { children: React.ReactNode }) {

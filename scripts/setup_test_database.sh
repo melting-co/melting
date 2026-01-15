@@ -1,12 +1,12 @@
 #!/bin/bash
 
-# Setup Test Database Script for Melting V2
-# Creates and initializes the V2 test database for running tests
-# Usage: ./scripts/setup_test_database_v2.sh
+# Setup Test Database Script for Melting
+# Creates and initializes the test database for running tests
+# Usage: ./scripts/setup_test_database.sh
 
 set -e  # Exit on error
 
-echo "=== Setting up Melting V2 test database ==="
+echo "=== Setting up Melting test database ==="
 
 # Get the directory where this script is located
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -36,7 +36,7 @@ for var in "${REQUIRED_VARS[@]}"; do
     fi
 done
 
-# Test database name (V2 uses separate database)
+# Test database name
 TEST_DB="melting_test_v2"
 
 # Database connection parameters from environment
@@ -72,21 +72,21 @@ psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -c "ALTER DATABASE 
 psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -c "SET timezone TO 'UTC';"
 echo "   ✓ Timezone set to UTC"
 
-echo "5. Creating database schema from V2 schema file..."
-# Run the V2 schema SQL file directly (NOT migrations)
-SCHEMA_FILE="$SCRIPT_DIR/create_database_v2.sql"
+echo "5. Creating database schema..."
+# Run the schema SQL file directly (NOT migrations)
+SCHEMA_FILE="$SCRIPT_DIR/create_database.sql"
 if [ -f "$SCHEMA_FILE" ]; then
     psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -f "$SCHEMA_FILE"
-    echo "   ✓ Schema created from create_database_v2.sql"
+    echo "   ✓ Schema created from create_database.sql"
 else
     echo "   ERROR: Schema file not found at $SCHEMA_FILE"
-    echo "   Expected: scripts/create_database_v2.sql"
+    echo "   Expected: scripts/create_database.sql"
     exit 1
 fi
 
 echo "6. Creating test user with admin privileges..."
 # Create testuser with admin privileges for E2E tests
-# V2 schema uses email as identifier (no username column)
+# Schema uses email as identifier (no username column)
 # Password hash is for 'testpass123' (bcrypt)
 psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -c "
 INSERT INTO users (email, password_hash, first_name, last_name, is_admin, is_active)
@@ -102,7 +102,7 @@ VALUES (
 echo "   ✓ Test user 'test@example.com' created with admin privileges"
 
 echo "7. Verifying setup..."
-# Check for critical tables (V2 schema)
+# Check for critical tables
 for table in users companies contacts jobs company_tracking job_tracking contact_tracking sequences outreach_messages outreach_templates schema_version; do
     if psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -tc "SELECT 1 FROM information_schema.tables WHERE table_name = '$table'" | grep -q 1; then
         echo "   ✓ Table '$table' exists"
@@ -121,10 +121,10 @@ SCHEMA_VERSION=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -t
 echo "   Schema version: $SCHEMA_VERSION"
 
 echo ""
-echo "=== V2 Test database setup complete! ==="
+echo "=== Test database setup complete! ==="
 echo "Database: $TEST_DB"
 echo "User: $DB_USER"
 echo "Host: $DB_HOST:$DB_PORT"
-echo "Schema: V2 ($SCHEMA_VERSION)"
+echo "Schema version: $SCHEMA_VERSION"
 echo ""
-echo "You can now run V2 tests with: DB_NAME=$TEST_DB ./tests/run_tests.sh --module"
+echo "You can now run tests with: DB_NAME=$TEST_DB ./tests/run_tests.sh --module"

@@ -1,110 +1,118 @@
+/**
+ * useProfile Hook
+ *
+ * Manages user profile: fetch context, update profile fields.
+ */
+
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 
-// Profile component types matching backend models
-export interface Skill {
-  name: string;
-  proficiency: string; // "expert", "advanced", "intermediate", "learning"
-  years?: number;
-  description: string;
-}
-
-export interface Passion {
-  topic: string;
-  description: string;
-}
-
-export interface Goal {
-  goal: string;
-  timeframe?: string; // "short_term", "mid_term", "long_term"
-  description?: string;
-}
-
-export interface Value {
-  value: string;
-  description: string;
-}
-
-export type Seniority = 'entry' | 'mid' | 'senior' | 'staff' | 'principal' | 'manager' | 'director' | 'vp' | 'c_level';
-export type Function = 'engineering' | 'product' | 'design' | 'data' | 'marketing' | 'sales' | 'operations' | 'finance' | 'legal' | 'hr' | 'other';
+// =============================================================================
+// Types
+// =============================================================================
 
 export interface UserProfile {
-  // Professional Summary
-  summary: string;
-
-  // Role Identity
-  function: Function;
-  secondary_functions: Function[];
-  seniority: Seniority;
-  current_title?: string;
-  target_titles: string[];
-
-  // Experience
-  years_experience: number;
-  years_in_function: number;
-  industries: string[];
-
-  // Skills
-  skills: Skill[];
-
-  // User-Defined
-  goals: Goal[];
-  values: Value[];
-  passions: Passion[];
-
-  // Company Preferences
-  preferred_stages: string[];
-  preferred_sizes: string[];
-  preferred_industries: string[];
-
-  // Job Preferences
-  min_salary?: number;
+  // Basic info
+  first_name?: string;
+  last_name?: string;
+  linkedin_url?: string;
+  github_username?: string;
+  phone_number?: string;
+  // Profile fields
+  skills?: string[];
+  experience_years?: number;
+  job_search_stage?: string;
+  target_roles?: string[];
+  target_industries?: string[];
+  target_company_sizes?: string[];
+  salary_min?: number;
   remote_preference?: string;
-  locations: string[];
-
-  // Metadata
-  generated_at?: string;
-  last_edited_at?: string;
+  location_preferences?: string[];
+  // From profile JSONB (extended fields)
+  summary?: string;
+  function?: string;
+  seniority?: string;
+  years_experience?: number;
+  years_in_function?: number;
+  goals?: string[];
+  preferred_stages?: string[];
+  preferred_sizes?: string[];
+  preferred_locations?: string[];
 }
 
-interface UseProfileReturn {
-  profile: UserProfile | null;
+export interface UserContext {
+  user_id: string;
+  email: string;
+  first_name?: string;
+  last_name?: string;
+  linkedin_url?: string;
+  github_username?: string;
+  phone_number?: string;
+  profile?: UserProfile;
+  resume_text?: string;
+  gmail_email?: string;
+}
+
+interface ApiResponse<T> {
+  status: 'success' | 'failed';
+  data?: T;
+  message?: string;
+}
+
+export interface UpdateProfileRequest {
+  first_name?: string;
+  last_name?: string;
+  linkedin_url?: string;
+  github_username?: string;
+  phone_number?: string;
+  skills?: string[];
+  experience_years?: number;
+  job_search_stage?: string;
+  target_roles?: string[];
+  target_industries?: string[];
+  target_company_sizes?: string[];
+  salary_min?: number;
+  remote_preference?: string;
+  location_preferences?: string[];
+}
+
+interface UseProfileResult {
+  userContext: UserContext | null;
   isLoading: boolean;
   error: string | null;
   refetch: () => Promise<void>;
-  generateProfile: (preferences?: Record<string, unknown>, anythingElse?: string) => Promise<boolean>;
-  updateProfile: (updates: Partial<UserProfile>) => Promise<boolean>;
-  isGenerating: boolean;
-  isSaving: boolean;
+  updateProfile: (updates: UpdateProfileRequest) => Promise<boolean>;
+  isUpdating: boolean;
 }
 
-export function useProfile(): UseProfileReturn {
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+// =============================================================================
+// Hook
+// =============================================================================
 
+export function useProfile(): UseProfileResult {
+  const [userContext, setUserContext] = useState<UserContext | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isUpdating, setIsUpdating] = useState(false);
   const authenticatedFetch = useAuthenticatedFetch();
 
-  const fetchProfile = useCallback(async () => {
+  // ---------------------------------------------------------------------------
+  // Fetch User Context
+  // ---------------------------------------------------------------------------
+  const fetchUserContext = useCallback(async () => {
     setIsLoading(true);
     setError(null);
 
     try {
-      const response = await authenticatedFetch(API_ENDPOINTS.USERS.PROFILE);
+      const response = await authenticatedFetch<ApiResponse<UserContext>>(
+        API_ENDPOINTS.USERS.ME
+      );
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch profile');
-      }
-
-      const data = await response.json();
-
-      if (data.status === 'success') {
-        setProfile(data.data?.profile || null);
+      if (response.status === 'success' && response.data) {
+        setUserContext(response.data);
       } else {
-        throw new Error(data.message || 'Failed to fetch profile');
+        setError(response.message ?? 'Failed to fetch profile');
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to fetch profile';
@@ -114,92 +122,50 @@ export function useProfile(): UseProfileReturn {
     }
   }, [authenticatedFetch]);
 
-  const generateProfile = useCallback(async (
-    preferences?: Record<string, unknown>,
-    anythingElse?: string
-  ): Promise<boolean> => {
-    setIsGenerating(true);
-    setError(null);
-
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.USERS.GENERATE_PROFILE, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          preferences,
-          anything_else: anythingElse,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to generate profile');
-      }
-
-      const data = await response.json();
-
-      if (data.status === 'success') {
-        setProfile(data.data?.profile || null);
-        return true;
-      } else {
-        throw new Error(data.message || 'Failed to generate profile');
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to generate profile';
-      setError(message);
-      return false;
-    } finally {
-      setIsGenerating(false);
-    }
-  }, [authenticatedFetch]);
-
-  const updateProfile = useCallback(async (
-    updates: Partial<UserProfile>
-  ): Promise<boolean> => {
-    setIsSaving(true);
-    setError(null);
-
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.USERS.PROFILE, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ updates }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to update profile');
-      }
-
-      const data = await response.json();
-
-      if (data.status === 'success') {
-        setProfile(data.data?.profile || null);
-        return true;
-      } else {
-        throw new Error(data.message || 'Failed to update profile');
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to update profile';
-      setError(message);
-      return false;
-    } finally {
-      setIsSaving(false);
-    }
-  }, [authenticatedFetch]);
-
   useEffect(() => {
-    fetchProfile();
-  }, [fetchProfile]);
+    fetchUserContext();
+  }, [fetchUserContext]);
+
+  // ---------------------------------------------------------------------------
+  // Update Profile
+  // ---------------------------------------------------------------------------
+  const updateProfile = useCallback(
+    async (updates: UpdateProfileRequest): Promise<boolean> => {
+      setIsUpdating(true);
+      setError(null);
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<UserContext>>(
+          API_ENDPOINTS.USERS.ME,
+          {
+            method: 'PATCH',
+            body: updates,
+          }
+        );
+
+        if (response.status === 'success' && response.data) {
+          setUserContext(response.data);
+          return true;
+        }
+        setError(response.message ?? 'Failed to update profile');
+        return false;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to update profile';
+        setError(message);
+        return false;
+      } finally {
+        setIsUpdating(false);
+      }
+    },
+    [authenticatedFetch]
+  );
 
   return {
-    profile,
+    userContext,
     isLoading,
     error,
-    refetch: fetchProfile,
-    generateProfile,
+    refetch: fetchUserContext,
     updateProfile,
-    isGenerating,
-    isSaving,
+    isUpdating,
   };
 }

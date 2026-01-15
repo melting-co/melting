@@ -14,7 +14,7 @@ from typing import Optional
 
 from melting.core.auth.request_context import RequestContext
 from melting.core.exceptions import AuthenticationException
-from melting.core.infrastructure.logging import app_logger
+from melting.infra.logging import app_logger
 
 # Context variable to store the current user session
 _current_user_context: ContextVar[Optional[RequestContext]] = ContextVar(
@@ -39,7 +39,7 @@ def set_current_user(user_session: RequestContext) -> None:
     if user_session:
         app_logger.debug(
             f"Setting user context - user_id: {user_session.user_id}, "
-            f"username: {user_session.username}"
+            f"email: {user_session.email}"
         )
     _current_user_context.set(user_session)
 
@@ -65,15 +65,15 @@ def get_current_user_id() -> Optional[str]:
     return user.user_id if user else None
 
 
-def get_current_username() -> Optional[str]:
+def get_current_email() -> Optional[str]:
     """
-    Get the current username from context.
+    Get the current user's email from context.
 
     Returns:
-        Username if user is authenticated, None otherwise
+        Email if user is authenticated, None otherwise
     """
     user = get_current_user()
-    return user.username if user else None
+    return user.email if user else None
 
 
 
@@ -110,18 +110,17 @@ def require_current_user_id() -> str:
 
 def set_current_user_context(
     user_id: str,
-    username: str,
-    email: Optional[str] = None,
+    email: str,
 ) -> None:
     """
     Helper to set current user context with minimal information.
 
     Used by auth middleware to set context for users.
+    V2: Uses email as the primary identifier (no username).
 
     Args:
         user_id: User ID
-        username: Username
-        email: User email (optional)
+        email: User email
     """
     from datetime import datetime, timedelta, timezone
 
@@ -129,7 +128,6 @@ def set_current_user_context(
     # Create a RequestContext with the provided information
     user_context = RequestContext(
         user_id=user_id,
-        username=username,
         email=email,
         created_at=now,
         expires_at=now + timedelta(hours=24),
@@ -172,7 +170,6 @@ def get_context_summary() -> dict:
     return {
         "authenticated": True,
         "user_id": user.user_id,
-        "username": user.username,
         "email": user.email,
         "expires_at": user.expires_at.isoformat() if user.expires_at else None,
     }
@@ -202,4 +199,3 @@ def get_request_id() -> Optional[str]:
         Request ID if set, None otherwise
     """
     return _current_request_id.get()
-

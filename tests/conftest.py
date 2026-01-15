@@ -1,22 +1,26 @@
 """
 Pytest fixtures for Melting tests
-Provides database, user, and HTTP client fixtures
+
+Test Suite Configuration:
+- Uses melting_test_v2 database
+- Imports from melting package
+- No username field on users (email is identifier)
+- Tracking tables: company_tracking, job_tracking, contact_tracking
+- Outreach tables: outreach_messages, outreach_templates
 """
-import asyncio
 import os
 import pytest
 import httpx
-import sys
 from typing import AsyncGenerator
 
 # Set test environment before any imports
 os.environ["ENVIRONMENT"] = "test"
 
-# Set individual database environment variables for tests
+# Set individual database environment variables for V2 tests
 # Using separate test database to prevent tests from affecting dev data
 os.environ["DB_HOST"] = "localhost"
 os.environ["DB_PORT"] = "5432"
-os.environ["DB_NAME"] = "melting_test"
+os.environ["DB_NAME"] = "melting_test_v2"  # V2 uses separate database
 os.environ["DB_USER"] = "melting"
 os.environ["DB_PASSWORD"] = "melting_dev_password"
 
@@ -24,17 +28,16 @@ os.environ["DB_PASSWORD"] = "melting_dev_password"
 os.environ["APOLLO_API_KEY"] = "test-apollo-key"
 os.environ["OPENAI_API_KEY"] = "test-openai-key"
 
-from melting.core.infrastructure.database import acquire_connection, release_connection
-from melting.core.infrastructure.pool_manager import ThreadAwarePoolManager
-from melting.core.dao import users_dao
+# Import V2 infrastructure after environment is set
+from melting.infra.database import acquire_connection, release_connection
+from melting.infra.pool_manager import ThreadAwarePoolManager
+from melting.core.dao.users_dao import users_dao
 from melting.core.dao.models import User
 
 
 def pytest_configure(config):
     """Configure test environment"""
     # Detect if pytest capture is disabled (-s flag)
-    # When -s is used (via --test-output in run_tests.sh), test_runner will show detailed output
-    # Otherwise, output is suppressed to keep test output clean
     capture_disabled = config.getoption("capture", "fd") == "no"
     os.environ["TEST_OUTPUT_MODE"] = "1" if capture_disabled else "0"
 
@@ -50,23 +53,36 @@ async def clear_db_pools():
 @pytest.fixture
 async def clean_database():
     """
-    Clean database fixture for MODULE tests only.
+    Clean database fixture for integration tests.
 
-    This fixture truncates tables to ensure test isolation for module tests
-    that test individual components. E2E tests should NOT use this fixture -
-    they use unique identifiers (timestamps) for isolation instead.
+    This fixture truncates tables to ensure test isolation for integration tests
+    that test managers and DAOs against the real database.
 
-    Usage: Add as parameter to module test functions that need clean database.
+    V2 Tables:
+    - Core entities: users, companies, contacts, jobs
+    - Tracking: company_tracking, job_tracking, contact_tracking
+    - Outreach: sequences, outreach_messages, outreach_templates
+    - Activities: job_activities, contact_activities
+    - Admin: applications
+
+    Usage: Add as parameter to integration test functions that need clean database.
     """
     managed_conn = await acquire_connection()
     try:
-        # Access the underlying connection
         conn = managed_conn.connection
-        # Truncate all tables (including users for clean state)
-        # testuser will be recreated by test_user fixture if needed
+        # Truncate all tables in dependency order (CASCADE handles FKs)
+        await conn.execute("TRUNCATE TABLE job_activities CASCADE")
+        await conn.execute("TRUNCATE TABLE contact_activities CASCADE")
+        await conn.execute("TRUNCATE TABLE outreach_messages CASCADE")
+        await conn.execute("TRUNCATE TABLE contact_tracking CASCADE")
+        await conn.execute("TRUNCATE TABLE job_tracking CASCADE")
+        await conn.execute("TRUNCATE TABLE company_tracking CASCADE")
+        await conn.execute("TRUNCATE TABLE sequences CASCADE")
+        await conn.execute("TRUNCATE TABLE outreach_templates CASCADE")
+        await conn.execute("TRUNCATE TABLE contacts CASCADE")
         await conn.execute("TRUNCATE TABLE jobs CASCADE")
         await conn.execute("TRUNCATE TABLE companies CASCADE")
-        await conn.execute("TRUNCATE TABLE contacts CASCADE")
+        await conn.execute("TRUNCATE TABLE applications CASCADE")
         await conn.execute("TRUNCATE TABLE users CASCADE")
         yield
     finally:
@@ -74,193 +90,356 @@ async def clean_database():
 
 
 @pytest.fixture
-async def test_user() -> User:
+async def test_user(clean_database) -> User:
     """
-    Create or retrieve test user for authentication tests.
-    User persists across tests - using consistent username/password.
-    Ensures user has admin privileges for admin endpoint tests.
+    Create test user for authentication tests.
+
+    V2 Schema Changes:
+    - No username field (email is the sole identifier)
+    - Password hash for 'TestPass123!' (bcrypt)
     """
-    from melting.core.auth.auth_manager import auth_manager
     from melting.core.auth.auth_utils import generate_password_hash
-    from melting.core.exceptions import ValidationException
 
     expected_password = "TestPass123!"
+    password_hash = generate_password_hash(expected_password)
 
-    try:
-        # Try to register new user
-        # Password must meet strength requirements: 12+ chars, uppercase, lowercase, digit, special
-        user = await auth_manager.register_user(
-            username="testuser",
-            email="test@example.com",
-            password=expected_password
-        )
-    except ValidationException:
-        # User already exists - retrieve and reset password to known value
-        user = await users_dao.get_by_username("testuser")
+    # Create user with email only (V2: no username)
+    user = await users_dao.create(
+        email="test@example.com",
+        password_hash=password_hash,
+    )
 
-        # Reset password to ensure it matches expected value
-        password_hash = generate_password_hash(expected_password)
-        await users_dao.update_password(user.id, password_hash)
+    # Set user info (first_name, last_name)
+    await users_dao.update_user_info(
+        user_id=user.id,
+        first_name="Test",
+        last_name="User",
+    )
 
-        # Reset failed login attempts in case account was locked
-        await users_dao.reset_failed_login(user.id)
+    # Set admin status for admin endpoint tests
+    await users_dao.set_admin_status(user.id, True)
 
-    # Ensure testuser has admin privileges (needed for admin E2E tests)
-    if not user.is_admin:
-        await users_dao.set_admin_status(user.id, True)
-        user = await users_dao.get_by_username("testuser")
+    # Fetch updated user with admin status and user info
+    user = await users_dao.get_by_id(user.id)
 
     return user
 
 
 @pytest.fixture
-async def auth_token(test_user: User, http_client: httpx.AsyncClient) -> str:
+async def test_company(clean_database):
     """
-    Get authentication token for test user via HTTP API.
-    Use this for testing protected endpoints.
+    Create a test company for tests that need company data.
     """
-    response = await http_client.post(
-        "/api/auth/login",
-        json={
-            "username": "testuser",
-            "password": "TestPass123!"
-        }
+    from melting.core.dao.companies_dao import companies_dao
+
+    company = await companies_dao.create({
+        "name": "Test Company",
+        "domain": "testcompany.com",
+        "website": "https://testcompany.com",
+        "industry": "Technology",
+        "company_size": "51-200",
+        "location": "San Francisco, CA",
+    })
+
+    return company
+
+
+@pytest.fixture
+async def test_job(test_company):
+    """
+    Create a test job for tests that need job data.
+    """
+    from melting.core.dao.companies_dao import companies_dao
+
+    job = await companies_dao.create_job({
+        "company_id": test_company.id,
+        "title": "Software Engineer",
+        "location": "San Francisco, CA",
+        "department": "Engineering",
+        "seniority": "senior",
+        "remote_policy": "hybrid",
+        "application_url": "https://testcompany.com/jobs/1",
+        "source": "greenhouse",
+    })
+
+    return job
+
+
+@pytest.fixture
+async def test_contact(test_company):
+    """
+    Create a test contact for tests that need contact data.
+    """
+    from melting.core.dao.companies_dao import companies_dao
+
+    contact = await companies_dao.create_contact({
+        "company_id": test_company.id,
+        "first_name": "Alice",
+        "last_name": "Smith",
+        "email": "alice@testcompany.com",
+        "title": "Engineering Manager",
+        "department": "engineering",
+        "seniority": "manager",
+        "source": "apollo",
+    })
+
+    return contact
+
+
+@pytest.fixture
+async def test_sequence(test_user, test_company):
+    """
+    Create a test sequence for tests that need sequence data (no templates).
+    For enrollment tests that need templates, use test_sequence_with_template.
+    """
+    from melting.core.dao.contact_tracking_dao import contact_tracking_dao
+
+    sequence = await contact_tracking_dao.create_sequence(
+        user_id=test_user.id,
+        company_id=test_company.id,
+        name="Test Outreach Sequence",
+        steps=[
+            {"step_number": 1, "delay_days": 0, "template_id": None, "description": "Initial outreach"},
+            {"step_number": 2, "delay_days": 3, "template_id": None, "description": "Follow-up 1"},
+            {"step_number": 3, "delay_days": 7, "template_id": None, "description": "Final follow-up"},
+        ],
+        status="draft",
     )
-    assert response.status_code == 200
-    data = response.json()
-    return data["data"]["token"]
+
+    return sequence
 
 
 @pytest.fixture
-async def http_client() -> AsyncGenerator[httpx.AsyncClient, None]:
+async def test_sequence_with_template(test_user, test_company, test_template):
     """
-    HTTP client for E2E tests.
-    Automatically closes after test.
-    Uses TEST_BASE_URL environment variable (defaults to http://localhost:8001 for test server).
+    Create a test sequence with templates on steps (required for enrollment).
+    """
+    from melting.core.dao.contact_tracking_dao import contact_tracking_dao
 
-    Timeout is set to 120 seconds to accommodate slow operations like:
-    - LLM extraction in webhook processing
-    - Job board scraping
-    """
-    base_url = os.getenv("TEST_BASE_URL", "http://localhost:8001")
-    async with httpx.AsyncClient(
-        base_url=base_url,
-        timeout=httpx.Timeout(120.0)  # 120 second timeout for slow operations
-    ) as client:
-        yield client
+    sequence = await contact_tracking_dao.create_sequence(
+        user_id=test_user.id,
+        company_id=test_company.id,
+        name="Test Outreach Sequence With Template",
+        steps=[
+            {"step_number": 1, "delay_days": 0, "template_id": test_template.id, "description": "Initial outreach"},
+            {"step_number": 2, "delay_days": 3, "template_id": test_template.id, "description": "Follow-up 1"},
+            {"step_number": 3, "delay_days": 7, "template_id": test_template.id, "description": "Final follow-up"},
+        ],
+        status="active",
+    )
+
+    return sequence
 
 
 @pytest.fixture
-async def authenticated_client(auth_token: str) -> AsyncGenerator[httpx.AsyncClient, None]:
+async def test_template(test_user):
     """
-    Authenticated HTTP client for testing protected endpoints.
-    Uses TEST_BASE_URL environment variable (defaults to http://localhost:8001 for test server).
-
-    Timeout is set to 120 seconds to accommodate slow operations like:
-    - Job board scraping
-    - Apollo API calls for contact discovery
-    - VCR cassette recording of external APIs
+    Create a test template for tests that need template data.
     """
-    base_url = os.getenv("TEST_BASE_URL", "http://localhost:8001")
-    async with httpx.AsyncClient(
-        base_url=base_url,
-        headers={"Authorization": f"Bearer {auth_token}"},
-        timeout=httpx.Timeout(120.0)  # 120 second timeout for slow operations
-    ) as client:
-        yield client
+    from melting.core.dao.outreach_templates_dao import outreach_templates_dao
+
+    template = await outreach_templates_dao.create(
+        user_id=test_user.id,
+        name="Test Template",
+        subject="Hello {{first_name}}",
+        body="Hi {{first_name}},\n\nI wanted to reach out about {{company_name}}.\n\nBest,\n{{sender_name}}",
+        channel="email",
+        category="initial",
+    )
+
+    return template
 
 
-@pytest.fixture(scope="session")
-async def test_runner_session():
-    """
-    Session-scoped test runner with pre-configured environment.
-
-    Setup runs ONCE at start of test session, then reused by all tests.
-    Much faster than per-test setup.
-
-    Creates:
-    - 1 base company (TestCo Base)
-    - 4 base jobs (Backend, Frontend, Full Stack, DevOps)
-    - 3 base contacts (Alice, Bob, Carol)
-
-    These resources are reused across tests via the restore pattern.
-
-    Note: This fixture ensures testuser exists before attempting login.
-    """
-    from tests.e2e.test_runner import E2ETestRunner
-    from melting.core.auth.auth_manager import auth_manager
-    from melting.core.exceptions import ValidationException
-
-    # Ensure test user exists (session-level, not dependent on function-scoped fixture)
-    # Password must meet strength requirements: 12+ chars, uppercase, lowercase, digit, special
-    try:
-        await auth_manager.register_user(
-            username="testuser",
-            email="test@example.com",
-            password="TestPass123!"
-        )
-    except ValidationException:
-        # User already exists, that's fine
-        pass
-
-    # Ensure testuser has admin privileges (needed for admin E2E tests)
-    user = await users_dao.get_by_username("testuser")
-    if user and not user.is_admin:
-        await users_dao.set_admin_status(user.id, True)
-
-    base_url = os.getenv("TEST_BASE_URL", "http://localhost:8001")
-
-    # Create authenticated client for setup
-    # Get auth token via HTTP API
-    async with httpx.AsyncClient(base_url=base_url) as client:
-        response = await client.post(
-            "/api/auth/login",
-            json={
-                "username": "testuser",
-                "password": "TestPass123!"
-            }
-        )
-        assert response.status_code == 200
-        auth_token = response.json()["data"]["token"]
-
-    # Create session-level authenticated client
-    async with httpx.AsyncClient(
-        base_url=base_url,
-        headers={"Authorization": f"Bearer {auth_token}"}
-    ) as session_client:
-        runner = E2ETestRunner(session_client, base_url)
-        await runner.setup_base_environment()
-        yield runner
+# =============================================================================
+# MANAGER TEST FIXTURES
+# =============================================================================
 
 
 @pytest.fixture
-async def test_runner(test_runner_session, authenticated_client):
+async def second_user(clean_database) -> User:
     """
-    Function-scoped test runner (one per test).
-
-    Reuses session environment but provides isolation via restore pattern.
-    Each test gets a fresh test runner with:
-    - Access to pre-configured resources (company, jobs, contacts)
-    - Restored job state (all jobs active)
-    - Fresh timer
-
-    Usage:
-        async def test_feature(test_runner):
-            # Use pre-configured resources
-            company_id = test_runner.base_company_id
-            job_id = test_runner.base_jobs[0]
-
-            # Test the feature...
-            response = await test_runner.authenticated_client.post(...)
+    Create a second user for ownership/permission tests.
     """
-    # Copy session data to function-scoped runner
-    # This allows each test to use its own authenticated_client
-    test_runner_session.authenticated_client = authenticated_client
+    from melting.core.auth.auth_utils import generate_password_hash
 
-    # Restore to known state before each test
-    await test_runner_session.restore_base_jobs()
+    user = await users_dao.create(
+        email="other@example.com",
+        password_hash=generate_password_hash("OtherPass123!"),
+    )
+    return user
 
-    # Reset timer
-    test_runner_session.start_test_timer()
 
-    return test_runner_session
+@pytest.fixture
+async def second_job(test_company):
+    """
+    Create a second job for multi-job tests.
+    """
+    from melting.core.dao.companies_dao import companies_dao
+
+    job = await companies_dao.create_job({
+        "company_id": test_company.id,
+        "title": "Senior Engineer",
+        "location": "New York, NY",
+        "department": "Engineering",
+        "seniority": "senior",
+        "remote_policy": "remote",
+        "application_url": "https://testcompany.com/jobs/2",
+        "source": "lever",
+    })
+    return job
+
+
+@pytest.fixture
+async def user_with_gmail(test_user):
+    """
+    Test user with Gmail OAuth connected.
+    """
+    from datetime import datetime, timezone, timedelta
+
+    await users_dao.update_gmail_credentials(
+        user_id=test_user.id,
+        access_token_encrypted=b"test_access_token",
+        refresh_token_encrypted=b"test_refresh_token",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        gmail_email="testuser@gmail.com",
+    )
+    return test_user
+
+
+@pytest.fixture
+async def contact_with_email(test_company):
+    """
+    Contact with valid email for sending tests.
+    """
+    from melting.core.dao.companies_dao import companies_dao
+
+    contact = await companies_dao.create_contact({
+        "company_id": test_company.id,
+        "first_name": "Bob",
+        "last_name": "Jones",
+        "email": "bob@testcompany.com",
+        "title": "VP Engineering",
+        "source": "apollo",
+    })
+    return contact
+
+
+@pytest.fixture
+async def contact_without_email(test_company):
+    """
+    Contact without email (for error case tests).
+    """
+    from melting.core.dao.companies_dao import companies_dao
+
+    contact = await companies_dao.create_contact({
+        "company_id": test_company.id,
+        "first_name": "NoEmail",
+        "last_name": "Person",
+        "email": None,
+        "title": "Unknown",
+        "source": "manual",
+    })
+    return contact
+
+
+@pytest.fixture
+async def tracked_job(test_user, test_job):
+    """
+    Create a tracked job for status update tests.
+    """
+    from melting.core.dao.job_tracking_dao import job_tracking_dao
+
+    tracking = await job_tracking_dao.track_job(
+        user_id=test_user.id,
+        job_id=test_job.id,
+        status="saved",
+    )
+    return tracking
+
+
+@pytest.fixture
+async def existing_template(test_user):
+    """
+    Create an existing template for update/delete tests.
+    """
+    from melting.core.dao.outreach_templates_dao import outreach_templates_dao
+
+    template = await outreach_templates_dao.create(
+        user_id=test_user.id,
+        name="Existing Template",
+        subject="Hello {{first_name}}",
+        body="Hi {{first_name}},\n\nI wanted to reach out about {{company_name}}.\n\nBest,\n{{sender_name}}",
+        channel="email",
+        category="initial",
+    )
+    return template
+
+
+@pytest.fixture
+async def existing_draft(user_with_gmail, contact_with_email):
+    """
+    Create an existing draft message for send/update tests.
+    """
+    from melting.core.dao.outreach_messages_dao import outreach_messages_dao
+
+    draft = await outreach_messages_dao.create(
+        user_id=user_with_gmail.id,
+        contact_id=contact_with_email.id,
+        subject="Draft Subject",
+        body="Draft body content",
+        channel="email",
+        direction="outbound",
+        status="draft",
+    )
+    return draft
+
+
+@pytest.fixture
+async def sent_message(user_with_gmail, contact_with_email):
+    """
+    Create a sent message for query tests.
+    """
+    from melting.core.dao.outreach_messages_dao import outreach_messages_dao
+
+    message = await outreach_messages_dao.create(
+        user_id=user_with_gmail.id,
+        contact_id=contact_with_email.id,
+        subject="Sent Subject",
+        body="Sent body content",
+        channel="email",
+        direction="outbound",
+        status="sent",
+        gmail_message_id="msg_sent123",
+        gmail_thread_id="thread_sent456",
+    )
+    # Mark as sent with timestamp
+    await outreach_messages_dao.mark_sent(
+        message_id=message.id,
+        user_id=user_with_gmail.id,
+        gmail_message_id="msg_sent123",
+        gmail_thread_id="thread_sent456",
+    )
+    return message
+
+
+# =============================================================================
+# HTTP CLIENT FIXTURES
+# =============================================================================
+
+
+@pytest.fixture
+async def client() -> AsyncGenerator[httpx.AsyncClient, None]:
+    """
+    HTTP client for integration tests that need to make requests to the app.
+
+    Uses httpx.ASGITransport to test directly against the FastAPI app
+    without needing a running server.
+    """
+    from melting.api.servers.main import app
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+        timeout=httpx.Timeout(120.0)
+    ) as http_client:
+        yield http_client

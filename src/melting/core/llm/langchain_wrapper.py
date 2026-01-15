@@ -131,7 +131,7 @@ class MeltingChatModel(BaseChatModel):
         ai_message = convert_llm_to_langchain_response(response)
 
         # Debug: log what LLM returned
-        from melting.core.infrastructure.logging import app_logger
+        from melting.infra.logging import app_logger
         has_tools = hasattr(ai_message, 'tool_calls') and ai_message.tool_calls
         tool_names = [tc['name'] for tc in ai_message.tool_calls] if has_tools else []
         content_len = len(ai_message.content) if ai_message.content else 0
@@ -200,8 +200,8 @@ class MeltingChatModel(BaseChatModel):
         Returns:
             New MeltingChatModel instance with tools bound
         """
-        from melting.core.infrastructure.logging import app_logger
         from melting.core.llm import convert_tools_to_openai_format
+        from melting.infra.logging import app_logger
 
         # Convert LangChain tools to OpenAI format
         openai_tools = convert_tools_to_openai_format(tools)

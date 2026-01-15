@@ -1,30 +1,27 @@
-"""
-Centralized Data Access Objects (DAOs)
-All database access logic is centralized here
+"""Data Access Objects for database operations.
 
-Export ONLY singleton instances, not classes.
+All DAOs are exported as singleton instances for easy import:
+    from melting.core.dao import users_dao, companies_dao
 """
 
-from .agent_conversations_dao import agent_conversations_dao
-from .applications_dao import applications_dao
-from .companies_dao import companies_dao
-from .contacts_dao import contacts_dao
-from .intelligence_dao import intelligence_dao
-from .jobs_dao import jobs_dao
-from .notifications_dao import notifications_dao
-from .pipeline_dao import pipeline_dao
-from .scraping_dao import scraping_dao
-from .users_dao import users_dao
+from melting.core.dao.admin_dao import admin_dao
+from melting.core.dao.api_usage_dao import api_usage_dao
+from melting.core.dao.companies_dao import companies_dao
+from melting.core.dao.company_tracking_dao import company_tracking_dao
+from melting.core.dao.contact_tracking_dao import contact_tracking_dao
+from melting.core.dao.job_tracking_dao import job_tracking_dao
+from melting.core.dao.outreach_messages_dao import outreach_messages_dao
+from melting.core.dao.outreach_templates_dao import outreach_templates_dao
+from melting.core.dao.users_dao import users_dao
 
 __all__ = [
-    "users_dao",
-    "jobs_dao",
+    "admin_dao",
+    "api_usage_dao",
     "companies_dao",
-    "scraping_dao",
-    "notifications_dao",
-    "intelligence_dao",
-    "contacts_dao",
-    "agent_conversations_dao",
-    "applications_dao",
-    "pipeline_dao",
+    "company_tracking_dao",
+    "contact_tracking_dao",
+    "job_tracking_dao",
+    "outreach_messages_dao",
+    "outreach_templates_dao",
+    "users_dao",
 ]

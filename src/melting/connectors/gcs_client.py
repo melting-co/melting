@@ -11,7 +11,7 @@ from typing import Optional
 from google.cloud import storage
 
 from melting.core.exceptions import SystemOperationException
-from melting.core.infrastructure.logging import app_logger
+from melting.infra.logging import app_logger
 
 
 class GCSClient:

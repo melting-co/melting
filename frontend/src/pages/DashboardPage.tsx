@@ -1,128 +1,58 @@
-import { useRef } from 'react';
-import { Header } from '@/components/layout/Header';
-import { CompanySearch } from '@/components/company/CompanySearch';
-import { CompanyList } from '@/components/company/CompanyList';
-import { SelectedCompanyCard } from '@/components/company/SelectedCompanyCard';
-import { ApplicationStats } from '@/components/dashboard/ApplicationStats';
-import { ActivityFeed } from '@/components/dashboard/ActivityFeed';
-import { useTrackedCompanies } from '@/hooks/useTrackedCompanies';
-import { useSelectCompany } from '@/hooks/useSelectCompany';
-import { useDashboardStats } from '@/hooks/useDashboardStats';
-import { useNotificationsByCompany } from '@/hooks/useNotifications';
-import type { Company } from '@/types/company';
+import { useCallback } from 'react';
+import { SignalsSection, CompaniesSection } from '@/components/dashboard';
+import { useCommandPalette } from '@/contexts/CommandPaletteContext';
+import { useTrackedCompanies, useAuthenticatedFetch } from '@/hooks';
+import { API_ENDPOINTS } from '@/lib/constants';
+import { Loader2, AlertCircle } from 'lucide-react';
 
-interface DashboardPageProps {
-  onCompanyClick: (companyId: string, highlightContactId?: string) => void;
-  onNavigate: (tab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile') => void;
-  activeTab: 'dashboard' | 'settings' | 'admin' | 'reports' | 'profile';
-  isAdmin?: boolean;
-}
+export function DashboardPage() {
+  const { open: openCommandPalette } = useCommandPalette();
+  const { companies, isLoading, error, refetch } = useTrackedCompanies();
+  const authenticatedFetch = useAuthenticatedFetch();
 
-export function DashboardPage({ onCompanyClick, onNavigate, activeTab, isAdmin = false }: DashboardPageProps) {
-  const searchRef = useRef<HTMLElement>(null);
-
-  const {
-    trackedCompanies,
-    isLoading,
-    trackCompany,
-    untrackCompany,
-    isTracked,
-    refetch,
-  } = useTrackedCompanies();
-
-  const {
-    selectedCompany,
-    isSelecting,
-    selectApolloCompany,
-    selectLocalCompany,
-    clearSelection,
-  } = useSelectCompany();
-
-  const { stats, isLoading: statsLoading } = useDashboardStats();
-  const { countsByCompany } = useNotificationsByCompany();
-
-  // Handle selecting a company from search results
-  const handleSelectCompany = async (company: Company) => {
-    if (company.source === 'apollo' && company.apollo_id && company.domain) {
-      // Apollo result - need to enrich and save
-      await selectApolloCompany(company.apollo_id, company.domain);
-    } else if (company.source === 'local') {
-      // Local result - just select it
-      selectLocalCompany(company);
-    }
-  };
-
-  // Handle tracking the selected company
-  const handleTrackSelected = async () => {
-    if (selectedCompany?.id) {
-      const success = await trackCompany(selectedCompany.id);
-      if (success) {
-        clearSelection();
+  const handleUntrackCompany = useCallback(
+    async (companyId: string) => {
+      try {
+        await authenticatedFetch(API_ENDPOINTS.TRACKING_COMPANIES.UNTRACK(companyId), {
+          method: 'DELETE',
+        });
         await refetch();
+      } catch (err) {
+        console.error('Failed to untrack company:', err);
       }
-    }
-  };
-
+    },
+    [authenticatedFetch, refetch]
+  );
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header onNavigate={onNavigate} activeTab={activeTab} isAdmin={isAdmin} />
-      <main className="max-w-7xl mx-auto p-6 space-y-6">
-        {/* Company Search - Top of page */}
-        <section ref={searchRef}>
-          <CompanySearch
-            onTrackCompany={trackCompany}
-            isTracked={isTracked}
-            onSelectApollo={handleSelectCompany}
-            isSelecting={isSelecting}
-          />
-        </section>
+    <div className="h-[calc(100vh-64px)] max-w-7xl mx-auto px-6 py-6">
+      <div className="h-full grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Left column: Signals feed */}
+        <div className="min-h-0 overflow-hidden rounded-lg border border-border bg-background p-4">
+          {/* Signals are not yet implemented in v2 backend - show empty state */}
+          <SignalsSection signals={[]} />
+        </div>
 
-        {/* Selected Company */}
-        {selectedCompany && (
-          <section>
-            <h3 className="text-sm font-medium text-secondary mb-3">
-              Selected Company
-            </h3>
-            <SelectedCompanyCard
-              company={selectedCompany}
-              isTracked={selectedCompany.id ? isTracked(selectedCompany.id) : false}
-              onTrack={handleTrackSelected}
-              onClose={clearSelection}
+        {/* Right column: Your Companies */}
+        <div className="min-h-0 overflow-hidden rounded-lg border border-border bg-background p-4">
+          {isLoading ? (
+            <div className="h-full flex items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-muted" />
+            </div>
+          ) : error ? (
+            <div className="h-full flex flex-col items-center justify-center text-center p-6">
+              <AlertCircle className="h-8 w-8 text-error mb-2" />
+              <p className="text-sm text-secondary">{error}</p>
+            </div>
+          ) : (
+            <CompaniesSection
+              companies={companies}
+              onAddCompany={openCommandPalette}
+              onUntrackCompany={handleUntrackCompany}
             />
-          </section>
-        )}
-
-        {/* Tracked Companies - Expandable */}
-        <section>
-          <CompanyList
-            companies={trackedCompanies}
-            isLoading={isLoading}
-            onUntrackCompany={untrackCompany}
-            onCompanyClick={onCompanyClick}
-            notificationCounts={countsByCompany}
-          />
-        </section>
-
-        {/* Activity Feed */}
-        {!statsLoading && stats && (
-          <section>
-            <ActivityFeed activities={stats.recent_activity} />
-          </section>
-        )}
-
-        {/* Stats Overview - Bottom of page */}
-        {!statsLoading && stats && (
-          <section>
-            <ApplicationStats
-              companies={stats.companies}
-              jobs={stats.jobs}
-              contacts={stats.contacts}
-              messages={stats.messages}
-            />
-          </section>
-        )}
-      </main>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

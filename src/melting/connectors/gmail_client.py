@@ -21,11 +21,11 @@ from melting.core.exceptions import (
     ExternalServiceAuthException,
     SystemOperationException,
 )
-from melting.core.infrastructure.client_rate_limiter import (
+from melting.infra.client_rate_limiter import (
     InMemoryRateLimiter,
     PerUserRateLimiter,
 )
-from melting.core.infrastructure.logging import app_logger
+from melting.infra.logging import app_logger
 
 
 class GmailClient:
