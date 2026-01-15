@@ -12,7 +12,6 @@ Detailed implementation guides are in `guides/`. Reference these when working on
 |-------|-------------|
 | [dao_guide.md](guides/dao_guide.md) | Writing database operations, creating new DAOs |
 | [api_endpoints_guide.md](guides/api_endpoints_guide.md) | Creating FastAPI routes, HTTP handling |
-| [agent_tools_guide.md](guides/agent_tools_guide.md) | Building LangChain agent tools |
 | [exception_handling_guide.md](guides/exception_handling_guide.md) | Error handling, which exception to use |
 | [api_response_conventions.md](guides/api_response_conventions.md) | Response formats, status codes |
 | [testing_guide.md](guides/testing_guide.md) | Writing and running tests |
@@ -133,7 +132,7 @@ Plan → implement → test:
 
 ---
 
-## Database Migration Guidelines 
+## Database Migration Guidelines
 
 ### Two Separate Systems for Migrations
 
@@ -205,12 +204,12 @@ When you add a new feature requiring schema changes, you MUST update BOTH files:
 **Always use `app_logger` - never create your own logger with `setup_logger`:**
 ```python
 # CORRECT - use the singleton app_logger
-from melting.core.infrastructure.logging import app_logger
+from melting.infra.logging import app_logger
 
 app_logger.info("Resume uploaded for user X")
 
 # WRONG - don't create your own logger
-from melting.core.infrastructure.logging import setup_logger
+from melting.infra.logging import setup_logger
 logger = setup_logger(__name__)  # Don't do this!
 ```
 
@@ -246,55 +245,30 @@ except Exception as e:
     raise SystemOperationException(f"Apollo API error: {str(e)}")
 ```
 
-### ✅ CORRECT: Generic user message, detailed logging
+### ✅ CORRECT: Generic user message, automatic logging
 ```python
 except Exception as e:
-    # Raise generic message for user
-    raise SystemOperationException(f"Failed to search contacts", e)
+    # Generic message for user; passing `e` auto-logs the full stack trace
+    raise SystemOperationException("Failed to search contacts", e)
 ```
+
+When you pass the original exception as the second parameter to `SystemOperationException`, it automatically logs the full stack trace to `logs/server.log` while only showing the generic message to the user.
 
 ---
 
 ## API Response Convention - REQUIRED FOR ALL APIs
 
 1. **Always check the router prefix in `src/melting/api/servers/main.py`**
-2. Routers are mounted with specific prefixes. There are two patterns:
-   - **Prefix in main.py**: `auth.router` is mounted at `/api/auth`
-   - **Prefix in router file**: `jobs.router` and `companies.router` define their own prefixes (`/api/jobs`, `/api/companies`)
-3. The full path is: `main.py prefix` + `router prefix` + `route_path`
-4. Example: If `auth.py` has `@router.post("/login")` + main.py mounts at `/api/auth` = `/api/auth/login`
-   - `jobs.py` has `router = APIRouter(prefix="/api/jobs")` + `@router.get("/{job_id}")` = `/api/jobs/{job_id}`
+2. Routers are mounted with specific prefixes in main.py:
+   - `auth.router` is mounted at `/api/auth`
+   - `companies.router` is mounted at `/api/companies`
+   - `tracking_companies.router` is mounted at `/api/tracking/companies`
+   - etc.
+3. The full path is: `main.py prefix` + `route_path`
+4. Example: If `auth.py` has `@router.post("/login")` and main.py mounts at `/api/auth` → `/api/auth/login`
 5. **Never assume** - always verify both the router definition AND the mount point in main.py
 
-## Tool Response Convention - REQUIRED FOR ALL TOOLS
-
-### All Agent tools  MUST return consistent response format:
-```python
-# SUCCESS response format
-{
-    "status": "success",  # REQUIRED: Must be exactly "success"
-    "message": "Operation completed successfully",  # Optional but recommended
-    "data": {...}  # Actual response data
-}
-
-# FAILED response format
-{
-    "status": "failed",   # REQUIRED: Must be exactly "failed"
-    "message": "Error description",  # REQUIRED for failures
-    "error": "Detailed error info"   # Optional additional error details
-}
-```
-
-**Status field values:**
-- MUST be exactly `"success"` or `"failed"` - no other values allowed
-- Never use `"error"` as a status value - use `"failed"` instead
-
-**NEVER use:**
-- `"success": true/false` - Use `"status": "success"/"failed"` instead
-- `"valid": true/false` as the primary indicator - Can be additional field
-- Any other status values like "error", "ok", etc.
-
-This convention ensures consistent error handling across all agent tools and proper UI updates.
+---
 
 ## STRICT ARCHITECTURE LAYERS - MUST FOLLOW
 
@@ -326,14 +300,14 @@ Melting follows a strict layered architecture: **Route → Manager → DAO**. **
 ├─────────────────────────────────────────────────────┤
 │                     CORE LAYER                       │
 │  Business Logic Managers (core/)                    │
-│  - CompanyManager (company CRUD, enrichment, search,│
-│    contact discovery, contact enrichment)           │
-│  - TrackingManager (company/job/contact tracking)   │
-│  - JobLifecycleManager (job application workflow)   │
-│  - OutreachManager (messaging, email campaigns)     │
-│  - TemplateManager (email template CRUD)            │
-│  - SourcingManager (company discovery/sourcing)     │
-│  - Services (auth, users, admin)                    │
+│  - CompanyManager (company CRUD, enrichment)        │
+│  - CompanyTrackingManager (tracked companies)       │
+│  - JobTrackingManager (tracked jobs, workflow)      │
+│  - ContactRelationshipManager (contacts, outreach)  │
+│  - SequenceManager (outreach sequences)             │
+│  - TemplateManager (email templates)                │
+│  - UserManager (user settings, resume)              │
+│  - AdminManager (admin operations)                  │
 │  - Domain models and exceptions                     │
 │  - NO direct HTTP handling                          │
 │  - NO direct database queries                       │
@@ -342,13 +316,13 @@ Melting follows a strict layered architecture: **Route → Manager → DAO**. **
 │                      DAO LAYER                       │
 │  Data Access Objects (core/dao/)                    │
 │  - Database queries and connections                 │
-│  - File system operations (S3)                      │
+│  - File system operations (GCS)                     │
 │  - Transaction management                           │
 │  - NO business logic - only CRUD                    │
 │  ↓ Accesses storage systems ↓                       │
 ├─────────────────────────────────────────────────────┤
 │                   STORAGE LAYER                      │
-│  PostgreSQL, AWS S3, External APIs                  │
+│  PostgreSQL, GCS, External APIs                     │
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -357,14 +331,13 @@ Melting follows a strict layered architecture: **Route → Manager → DAO**. **
 #### API Layer (api/routes/)
 - **MUST**: Only handle HTTP concerns (request/response)
 - **MUST**: Delegate all logic to Core layer
-- **MUST**: Use `@handle_exceptions()` decorator
 - **NEVER**: Contain business logic
 - **NEVER**: Access database directly
 - **NEVER**: Make decisions - only route
 
 #### Core Layer (core/)
 - **MUST**: Contain all business logic
-- **MUST**: Use managers pattern (CompanyManager, TrackingManager, JobLifecycleManager, etc.)
+- **MUST**: Use managers pattern (CompanyManager, JobTrackingManager, etc.)
 - **MUST**: Validate business rules
 - **MUST**: Use DAOs for all data access
 - **NEVER**: Import from api/routes
@@ -381,18 +354,23 @@ Melting follows a strict layered architecture: **Route → Manager → DAO**. **
 - **NEVER**: Import from api/ or higher layers
 
 **BaseDAO Pattern**: All DAOs inherit from `BaseDAO` which provides:
-- `_execute_query(query_func, error_message)` - Single query with auto connection management
+- `_execute_query(query_func, error_message)` - Single query with auto connection acquire/release
 - `_execute_in_transaction(transaction_func, error_message)` - Atomic transactions
+
+**Connection Pool**: The actual pool is managed by `infra/pool_manager.py` (`ThreadAwarePoolManager`), which handles pool-per-thread/event-loop. BaseDAO uses `infra/database.py` convenience functions to acquire/release connections.
 
 Example DAO:
 ```python
 from melting.core.dao.base_dao import BaseDAO
 
-class JobsDAO(BaseDAO):
-    async def get_by_id(self, job_id: str):
+class JobTrackingDAO(BaseDAO):
+    async def get_by_id(self, job_id: str, user_id: str):
         async def query(conn):
-            row = await conn.fetchrow("SELECT * FROM jobs WHERE id = $1", job_id)
-            return Job(**dict(row)) if row else None
+            row = await conn.fetchrow(
+                "SELECT * FROM user_jobs WHERE job_id = $1 AND user_id = $2",
+                job_id, user_id
+            )
+            return dict(row) if row else None
         return await self._execute_query(query, "Failed to fetch job")
 ```
 
@@ -400,10 +378,10 @@ See `src/melting/core/dao/base_dao.py` for full documentation.
 
 ### Common Architecture Violations to AVOID
 
-#### ⚠️ CRITICAL RULE: Routes and Agent Tools NEVER Access DAO Directly
-**API Routes and Agent Tools MUST NEVER call the DAO layer directly. They MUST go through the Core layer managers (CompanyManager, TrackingManager, JobLifecycleManager, OutreachManager, etc.).**
+#### ⚠️ CRITICAL RULE: Routes NEVER Access DAO Directly
+**API Routes MUST NEVER call the DAO layer directly. They MUST go through the Core layer managers.**
 
-This is non-negotiable. Direct DAO access from routes or tools:
+This is non-negotiable. Direct DAO access from routes:
 - Bypasses business logic and validation
 - Violates separation of concerns
 - Makes testing difficult
@@ -412,9 +390,9 @@ This is non-negotiable. Direct DAO access from routes or tools:
 
 #### ❌ WRONG: Business logic in routes
 ```python
-# api/routes/jobs.py
-@router.post("/jobs/search")
-async def search_jobs(data: dict):
+# api/routes/tracking/jobs.py
+@router.post("")
+async def track_job(data: dict):
     # WRONG: Business logic in route
     if data["salary_min"] < 0:
         raise ValueError("Invalid salary")
@@ -423,14 +401,14 @@ async def search_jobs(data: dict):
 
 #### ✅ CORRECT: Route delegates to core layer
 ```python
-# api/routes/jobs.py
-@router.post("/jobs/search")
-async def search_jobs(data: dict):
+# api/routes/tracking/jobs.py
+@router.post("")
+async def track_job(data: dict, user_id: str = Depends(get_current_user_id)):
     # CORRECT: Delegate to manager
-    return await job_lifecycle_manager.search_jobs(**data)
+    return await job_tracking_manager.track_job(user_id, **data)
 
-# core/job_lifecycle_manager.py
-async def search_jobs(self, salary_min: int, ...):
+# core/job_tracking_manager.py
+async def track_job(self, user_id: str, salary_min: int, ...):
     # Business logic here
     if salary_min < 0:
         raise ValidationException("Invalid salary")
@@ -438,37 +416,37 @@ async def search_jobs(self, salary_min: int, ...):
 
 #### ❌ WRONG: Direct database access in core managers
 ```python
-# core/job_lifecycle_manager.py
-async def get_job(self, id: str):
+# core/job_tracking_manager.py
+async def get_job(self, job_id: str, user_id: str):
     # WRONG: Direct SQL in manager
     conn = await asyncpg.connect(...)
-    result = await conn.fetch("SELECT * FROM jobs WHERE id = $1", id)
+    result = await conn.fetch("SELECT * FROM user_jobs WHERE id = $1", job_id)
 ```
 
 #### ✅ CORRECT: Core managers use DAO
 ```python
-# core/job_lifecycle_manager.py
-async def get_job(self, id: str):
+# core/job_tracking_manager.py
+async def get_job(self, job_id: str, user_id: str):
     # CORRECT: Use DAO
-    return await self.jobs_dao.get_by_id(id)
+    return await self.job_tracking_dao.get_by_id(job_id, user_id)
 ```
 
-#### ❌ WRONG: Routes or Agent Tools directly accessing DAO
+#### ❌ WRONG: Routes directly accessing DAO
 ```python
-# api/routes/jobs.py or agents/company_expert_tools.py
-@router.get("/jobs/{id}")
-async def get_job(id: str):
-    # WRONG: Routes/Tools should NEVER access DAO directly
-    return await jobs_dao.get_by_id(id)
+# api/routes/tracking/jobs.py
+@router.get("/{job_id}")
+async def get_job(job_id: str):
+    # WRONG: Routes should NEVER access DAO directly
+    return await job_tracking_dao.get_by_id(job_id)
 ```
 
-#### ✅ CORRECT: Routes/Tools use Core layer
+#### ✅ CORRECT: Routes use Core layer
 ```python
-# api/routes/jobs.py or agents/company_expert_tools.py
-@router.get("/jobs/{id}")
-async def get_job(id: str):
-    # CORRECT: Routes/Tools MUST go through Core layer managers
-    return await job_hunt_manager.get_job(id)
+# api/routes/tracking/jobs.py
+@router.get("/{job_id}")
+async def get_job(job_id: str, user_id: str = Depends(get_current_user_id)):
+    # CORRECT: Routes MUST go through Core layer managers
+    return await job_tracking_manager.get_job(job_id, user_id)
 ```
 
 ---
@@ -479,181 +457,105 @@ async def get_job(id: str):
 
 ```
 src/melting/
-├── core/
-│   ├── company/               # Company domain manager
-│   │   ├── company_manager.py     # Company CRUD, enrichment, search, contacts, job discovery, research, news
-│   │   └── research_service.py    # Company research reports using Claude web search
+├── core/                          # Business logic layer
+│   ├── auth/                      # Authentication & sessions
+│   │   ├── auth_manager.py        # Login, registration, password reset
+│   │   ├── auth_middleware.py     # JWT validation middleware
+│   │   ├── auth_config.py         # JWT secret configuration
+│   │   ├── auth_utils.py          # Password hashing, validation
+│   │   └── user_context.py        # Current user context (thread-local)
 │   │
-│   ├── scraper_webhook_handler.py  # Handles scraper service webhook callbacks
-│   │
-│   ├── company_lifecycle_manager.py  # Company tracking + pursuit workflow
-│   ├── job_lifecycle_manager.py      # Job application workflow (activities, interviews)
-│   │
-│   ├── hunt_manager.py        # Hunt feature orchestration (job + contact matching)
-│   │
-│   ├── onboarding_manager.py  # New user creation workflow (applications, approval, invites)
-│   │
-│   ├── sourcing/              # Company discovery/sourcing domain
-│   │   └── sourcing_manager.py    # Source scraping (startups.gallery)
-│   │
-│   ├── outreach/              # Communication workflows
-│   │   ├── sequence_manager.py    # Sequence CRUD, enrollment, contact tracking
-│   │   ├── sequence_executor.py   # Sequence step execution, scheduling
-│   │   ├── message_manager.py     # Message sending, drafting, templates
-│   │   ├── template_manager.py    # Template CRUD, preferences, rendering
-│   │   ├── inbox_monitoring.py    # Gmail inbox scanning for responses
-│   │   └── template_renderer.py   # Template rendering (templates + variables)
-│   │
-│   ├── users/                 # Existing user management
-│   │   ├── user_manager.py       # User context, resume, Gmail, dashboard stats
-│   │   ├── document_service.py   # Resume/document storage (GCS)
-│   │   └── profile_models.py     # UserProfile, Skill, Goal, etc. (used by profile agent)
-│   │
-│   ├── admin/                 # Internal admin tooling (Melting developers only)
-│   │   └── admin_manager.py   # User management & platform usage stats
-│   │
-│   ├── auth/                  # Authentication, authorization & password management
-│   │   ├── auth_manager.py       # Login, registration, password reset, session management
-│   │   ├── auth_middleware.py    # JWT validation middleware
-│   │   ├── auth_config.py        # JWT secret configuration
-│   │   ├── auth_utils.py         # Password hashing, validation, reset tokens
-│   │   ├── user_context.py       # Current user context (thread-local)
-│   │   ├── request_context.py    # Request context model
-│   │   ├── request_context_cache.py  # User session caching
-│   │   └── session_utils.py      # Session utilities
-│   │
-│   ├── security/              # Security utilities
-│   │   └── llm_sanitizer.py   # Prompt injection protection
-│   │
-│   ├── llm/                   # LLM abstraction layer
-│   │   ├── llm_manager.py         # Unified interface with quota, rate limiting, tracking
-│   │   ├── langchain_wrapper.py   # MeltingChatModel for LangGraph compatibility
+│   ├── llm/                       # LLM abstraction layer
+│   │   ├── llm_manager.py         # Unified interface with quota, rate limiting
+│   │   ├── langchain_wrapper.py   # LangChain compatibility wrapper
 │   │   └── providers/             # Provider implementations (OpenAI, Anthropic)
 │   │
-│   ├── usage_tracking/        # API usage tracking & quotas
-│   │   ├── base_usage_tracker.py      # Base class with shared CRUD
-│   │   ├── apollo_usage_tracker.py    # Apollo (monthly quotas, admin unlimited)
-│   │   ├── gmail_usage_tracker.py     # Gmail (no quotas, visibility only)
-│   │   └── llm_usage_tracker.py       # LLM (daily quotas, admin unlimited)
+│   ├── usage_tracking/            # API usage tracking & quotas
+│   │   ├── base_usage_tracker.py  # Base class with shared CRUD
+│   │   ├── apollo_usage_tracker.py    # Apollo (monthly quotas)
+│   │   ├── gmail_usage_tracker.py     # Gmail (visibility only)
+│   │   └── llm_usage_tracker.py       # LLM (daily quotas)
 │   │
-│   ├── dao/                   # Centralized data access layer (17 DAOs)
-│   │   ├── base_dao.py
-│   │   ├── jobs_dao.py            # Jobs + user tracking
-│   │   ├── companies_dao.py       # Companies + user tracking
-│   │   ├── contacts_dao.py        # Contacts + user tracking
-│   │   ├── contact_relationships_dao.py  # User-contact relationship metadata (notes, tags)
-│   │   ├── users_dao.py
-│   │   ├── applications_dao.py    # User onboarding applications
-│   │   ├── messages_dao.py
-│   │   ├── templates_dao.py       # Templates + user preferences
-│   │   ├── notifications_dao.py   # User notifications
-│   │   ├── intelligence_dao.py    # Daily intelligence reports
-│   │   ├── pipeline_dao.py        # Pipeline/dashboard stats
-│   │   ├── scraping_dao.py        # Scraping queue + state
-│   │   ├── api_usage_dao.py       # Unified usage tracking (all services)
-│   │   ├── hunt_results_dao.py    # Hunt job + contact matches
-│   │   ├── sequences_dao.py       # Outreach sequences + enrollments
-│   │   ├── job_activities_dao.py  # Job application activities/timeline
-│   │   ├── agent_conversations_dao.py
-│   │   └── models.py
+│   ├── dao/                       # Centralized data access layer (11 DAOs)
+│   │   ├── base_dao.py            # BaseDAO with connection management
+│   │   ├── companies_dao.py       # Global companies
+│   │   ├── company_tracking_dao.py    # User's tracked companies
+│   │   ├── job_tracking_dao.py        # User's tracked jobs
+│   │   ├── contact_tracking_dao.py    # User's tracked contacts
+│   │   ├── outreach_messages_dao.py   # Email messages
+│   │   ├── outreach_templates_dao.py  # Email templates
+│   │   ├── users_dao.py           # Users
+│   │   ├── admin_dao.py           # Admin operations
+│   │   ├── api_usage_dao.py       # API usage tracking
+│   │   └── models.py              # Shared models
 │   │
-│   ├── infrastructure/        # Cross-cutting technical concerns
-│   │   ├── database.py        # DB connection management
-│   │   ├── pool_manager.py    # Connection pooling
-│   │   ├── logging.py         # Logging setup
-│   │   ├── rate_limiter.py    # Inbound API rate limiting (FastAPI middleware)
-│   │   ├── client_rate_limiter.py  # Outbound client rate limiting (Apollo, Gmail, ATS)
-│   │   ├── sse.py             # SSE channel management for real-time updates
-│   │   └── thread_pool.py     # Thread executor
+│   ├── utils/                     # Pure utilities (no I/O)
+│   │   ├── datetime_utils.py      # Date parsing
+│   │   ├── encryption.py          # Token encryption
+│   │   └── jsonb_utils.py         # Dict transformation
 │   │
-│   ├── utils/                 # Pure utilities (no external services)
-│   │   ├── datetime_utils.py  # Date parsing
-│   │   ├── encryption.py      # Token encryption
-│   │   ├── jsonb_utils.py     # Dict transformation for DB rows
-│   │   └── resume_parser.py   # File text extraction
-│   │
-│   ├── exceptions.py          # Custom exception classes
-│   ├── config.py              # Configuration
-│   └── response_handler.py    # API response formatting
-│
-├── agents/                    # LangChain AI agents
-│   ├── agent_base.py          # Base agent class
-│   ├── agent_prompt.py        # Prompt templates
-│   ├── company_expert_agent.py   # Company research agent
-│   ├── company_expert_tools.py   # Tools for company agent
-│   ├── hunt_agent.py             # Unified job + contact matching agent
-│   ├── hunt_agent_tools.py       # Tools for hunt agent
-│   ├── messaging_agent.py        # Email composition agent
-│   ├── messaging_agent_tools.py  # Tools for messaging agent (incl. contact relationship)
-│   ├── profile_agent.py          # User profile management agent
-│   ├── profile_agent_tools.py    # Tools for profile agent
-│   ├── conversation_manager.py   # Agent conversation state
-│   └── prompts/                  # System prompts (markdown files)
-│       ├── company_expert_system_prompt.md
-│       ├── hunt_agent_system_prompt.md
-│       ├── messaging_agent_system_prompt.md
-│       └── profile_agent_system_prompt.md
-│
-├── connectors/                # External API clients
-│   ├── apollo_client.py       # Apollo.io API
-│   ├── gmail_client.py        # Gmail API
-│   ├── gcs_client.py          # Google Cloud Storage
-│   └── scraper_client.py      # Scraper microservice client (queues jobs, receives webhooks)
+│   ├── company_manager.py         # Company CRUD, enrichment, search
+│   ├── company_tracking_manager.py    # User's tracked companies
+│   ├── job_tracking_manager.py        # User's tracked jobs + workflow
+│   ├── contact_relationship_manager.py # User's tracked contacts + outreach
+│   ├── sequence_manager.py        # Outreach sequences
+│   ├── template_manager.py        # Email template CRUD
+│   ├── template_renderer.py       # Template variable rendering
+│   ├── email_operations.py        # Email sending via Gmail
+│   ├── user_manager.py            # User settings, resume, preferences
+│   ├── admin_manager.py           # Admin user management, stats
+│   ├── job_extractor.py           # Job extraction utilities (parsing + extracting job listings with LLM)
+│   ├── llm_sanitizer.py           # Prompt injection protection
+│   ├── exceptions.py              # Custom exception classes
+│   └── config.py                  # Configuration
 │
 ├── api/
-│   ├── routes/                # FastAPI endpoints (14 files, consolidated)
-│   │   ├── admin.py           # Admin user management, usage stats
-│   │   ├── applications.py    # User onboarding & application review
-│   │   ├── auth.py            # Authentication (login, register, password reset)
-│   │   ├── companies.py       # Companies + jobs + contacts (multi-router)
-│   │   ├── company_expert.py  # AI agent endpoints
-│   │   ├── frontend.py        # Frontend static file serving
-│   │   ├── gmail.py           # Gmail OAuth & operations
-│   │   ├── hunt.py            # Hunt feature (job discovery, contact matching)
-│   │   ├── outreach.py        # Messages + templates + outreach reports (multi-router)
-│   │   ├── pipeline.py        # Pipeline stats (/api/pipeline/stats)
-│   │   ├── profile_agent.py   # Profile agent endpoints
-│   │   ├── reports.py         # Discovery reports (/api/reports/discovery)
-│   │   ├── users.py           # User settings, resume, usage
-│   │   └── webhooks.py        # Microservice webhooks (scraper callbacks)
+│   ├── routes/                    # FastAPI endpoints
+│   │   ├── auth.py                # Login, logout, password reset
+│   │   ├── admin.py               # Applications, user management, stats
+│   │   ├── users.py               # User settings, resume, usage
+│   │   ├── companies.py           # Company search, enrichment, discovery
+│   │   ├── tracking/              # User pipeline (tracked entities)
+│   │   │   ├── companies.py       # Tracked companies
+│   │   │   ├── jobs.py            # Tracked jobs + application workflow
+│   │   │   └── contacts.py        # Tracked contacts + outreach
+│   │   ├── sequences.py           # Outreach sequences
+│   │   ├── outreach.py            # Templates, drafts, conversations
+│   │   ├── gmail.py               # Gmail OAuth
+│   │   ├── internal.py            # Scraper microservice webhooks
+│   │   └── frontend.py            # SPA static file serving
 │   │
 │   └── servers/
-│       └── main.py            # FastAPI application
+│       └── main.py                # FastAPI application
 │
-├── tasks/                     # Scheduled background tasks
-│   ├── scheduler.py           # APScheduler setup and job definitions
-│   ├── career_scraping.py     # Career page scraping task (calls scraper microservice)
-│   └── company_sourcing.py    # Company sourcing task (calls scraper microservice)
+├── connectors/                    # External API clients
+│   ├── apollo_client.py           # Apollo.io (company/contact enrichment)
+│   ├── gmail_client.py            # Gmail API (send/receive emails)
+│   ├── gcs_client.py              # Google Cloud Storage (resume storage)
+│   └── scraper_client.py          # Scraper microservice client
 │
-└── __init__.py
+├── infra/                         # Infrastructure utilities
+│   ├── database.py                # DB connection management
+│   ├── pool_manager.py            # Connection pooling
+│   ├── logging.py                 # Logging setup
+│   ├── rate_limiter.py            # Inbound API rate limiting
+│   ├── client_rate_limiter.py     # Outbound API rate limiting
+│   ├── sse.py                     # Server-Sent Events
+│   └── thread_pool.py             # Thread executor
+│
+├── tasks/                         # Scheduled background tasks
+│   ├── scheduler.py               # APScheduler setup
+│   └── sequence_processing.py     # Sequence step execution
+│
+└── mcp_server/                    # MCP server integration
 
-services/                      # Standalone microservices (run on GCE VMs)
-└── scraper/                   # Browser automation + job board API service
-    ├── main.py                # FastAPI application setup
-    ├── models.py              # Pydantic request/response models
-    ├── api/routes/            # FastAPI endpoints
-    │   ├── health.py          # Health check endpoints
-    │   ├── queue.py           # Job queue endpoints (/queue/career)
-    │   └── scraping.py        # Direct scraping endpoints
-    ├── connectors/            # ATS API clients (extract jobs + metadata)
-    │   ├── greenhouse_client.py  # Greenhouse API + redirect detection
-    │   ├── lever_client.py       # Lever API + redirect detection
-    │   ├── ashby_client.py       # Ashby API + metadata (salary, remote, benefits)
-    │   ├── dover_client.py       # Dover API + metadata (salary, equity, visa)
-    │   └── yc_client.py          # YC job board + metadata (salary, experience, skills)
-    ├── core/
-    │   └── ...                    # Queue, worker, config, health, logging
-    │   ├── job_queue.py          # SQLite job queue with WAL mode
-    │   ├── background_worker.py  # Async worker for queued jobs
-    │   ├── health.py             # System health monitoring
-    │   ├── rate_limiter.py       # Rate limiting for ATS APIs
-    │   └── jobs/
-    │       ├── job_fetcher.py    # Smart routing: API vs Playwright
-    │       └── job_board_router.py  # Detects job board type from URL
-    └── scrapers/
-        ├── career_page/          # Playwright + LLM extraction
-        ├── startups_gallery/     # startups.gallery scraper
-        └── site_crawl/           # Company blog/news discovery (RSS, sitemap, date extraction)
+services/                          # Standalone microservices (GCE VMs)
+└── scraper/                       # Job & news discovery service
+    ├── main.py                    # FastAPI application
+    ├── api/routes/                # Health, queue, scraping endpoints
+    ├── connectors/                # ATS API clients (Greenhouse, Lever, Ashby, Dover, YC)
+    ├── core/                      # Job queue, worker, smart routing
+    └── scrapers/                  # Career page, startups.gallery, site crawl
 ```
 
 **Key Architecture Notes:**
@@ -662,45 +564,31 @@ services/                      # Standalone microservices (run on GCE VMs)
   - Managers contain all business logic and use DAOs for data access
   - DAOs handle all database operations
 - **Domain Managers** (core layer):
-  - `company/` = CompanyManager - company CRUD, enrichment, search, contact discovery, contact enrichment, news discovery
-  - `company_lifecycle_manager.py` = CompanyLifecycleManager - company tracking + pursuit workflow
-  - `job_lifecycle_manager.py` = JobLifecycleManager - job application workflow (activities, timelines, interviews)
-  - `hunt_manager.py` = HuntManager - hunt feature orchestration, job + contact match persistence
-  - `sourcing/` = SourcingManager - company discovery from external sources
-  - `outreach/` = SequenceManager + MessageManager + TemplateManager - sequences, messaging, templates
-- **Centralized DAO**: All DAOs are in `core/dao/` (not domain-specific)
-- **Agents**: LangChain agents in `agents/` with tools and conversation management:
-  - Company Expert - company research and analysis
-  - Hunt Agent - unified job + contact matching (finds matching jobs and recommends contacts based on user profile)
-  - Messaging Agent - email composition with personalization (uses contact relationship data for context)
-  - Profile Agent - user profile management and generation
+  - `company_manager.py` - Company CRUD, enrichment, search, job/contact discovery
+  - `company_tracking_manager.py` - User's tracked companies
+  - `job_tracking_manager.py` - User's tracked jobs + application workflow
+  - `contact_relationship_manager.py` - User's tracked contacts + outreach
+  - `sequence_manager.py` - Outreach sequence management
+  - `template_manager.py` - Email template CRUD
+  - `user_manager.py` - User settings, resume, preferences
+  - `admin_manager.py` - Admin operations
+- **Centralized DAO**: All DAOs are in `core/dao/`
 - **LLM Abstraction**: All LLM calls go through `core/llm/`:
   - `LLMManager` provides quota checking, rate limiting, usage tracking
-  - `MeltingChatModel` wraps LLMManager for LangGraph streaming compatibility
-  - `providers/` contains provider implementations (OpenAI, Anthropic)
   - See `src/melting/core/llm/README.md` for full documentation
 - **External Clients**: API clients in `connectors/` (Apollo, Gmail, GCS, scraper)
-- **Scraper Microservice**: Job and news discovery runs on a separate GCE VM (`e2-standard-4`):
+- **Scraper Microservice**: Job and news discovery runs on a separate GCE VM:
   - Main app calls `connectors/scraper_client.py` → queues job → webhook callback with results
   - **Smart routing**: Microservice detects job board type and routes appropriately:
-    - Greenhouse/Lever/Ashby/Dover/YC URLs → uses ATS APIs (fast, no browser needed)
-    - ATS redirects to custom page → falls back to Playwright
+    - Greenhouse/Lever/Ashby/Dover/YC URLs → uses ATS APIs (fast, no browser)
     - Custom career pages → Playwright + LLM extraction
-    - ATS clients extract rich metadata (salary, remote policy, equity, visa, benefits) for job enrichment
-  - **News discovery**: Site crawl finds company blogs via RSS feeds, sitemaps, and common paths
-  - **Real-time updates**: SSE endpoints for jobs, research, and news (`/api/companies/{id}/*/events`)
-  - Job queue uses SQLite with WAL mode, persisted to `/app/data/jobs.db`
+  - Job queue uses SQLite with WAL mode
   - See `services/README.md` for deployment and monitoring
-- **Tasks**: Scheduled background jobs in `tasks/` (uses APScheduler, runs within FastAPI lifespan)
-  - `career_scraping.py` and `company_sourcing.py` call `scraper_client` to delegate to microservice
-- **Infrastructure vs Utils**:
-  - `infrastructure/` = Technical plumbing (DB, logging, pooling, rate limiting)
-  - `utils/` = Pure functions (no I/O, stateless)
-- **Rate Limiting**: Two systems exist:
+- **Tasks**: Scheduled background jobs in `tasks/` (uses APScheduler)
+- **Infrastructure** (`infra/`): Technical plumbing (DB, logging, pooling, rate limiting)
+- **Rate Limiting**: Two systems:
   - `rate_limiter.py` = Inbound (protects our API via middleware)
   - `client_rate_limiter.py` = Outbound (protects us from third-party API limits)
-  - Main app connectors (Apollo, Gmail) use `InMemoryRateLimiter` or `PerUserRateLimiter`
-  - Scraper microservice has its own rate limiter for ATS APIs (Greenhouse, Lever, Ashby, Dover, YC)
 
 ## Testing Strategy
 
@@ -710,33 +598,29 @@ services/                      # Standalone microservices (run on GCE VMs)
 
 ```
 tests/
-├── module/          # Unit tests (no server required)
-│   ├── test_*_manager.py      # Manager tests (company, outreach, template, sourcing)
-│   ├── test_*_lifecycle_manager.py  # Lifecycle manager tests (company, job, contact)
+├── integration/                    # Integration tests (no server required)
+│   ├── test_*_manager.py           # Manager tests
+│   ├── test_*_dao.py               # DAO tests
 │   ├── test_template_renderer.py
-│   ├── test_*_dao.py          # DAO tests
+│   ├── test_auth_utils.py
+│   ├── test_spa_routing.py
 │   └── ...
-├── e2e/             # Integration tests (requires running server)
-│   ├── test_auth_flow.py
-│   ├── test_apollo_integration.py
-│   ├── test_company_search_workflow.py
-│   └── ...
-├── conftest.py      # Shared fixtures
-└── run_tests.sh     # Test runner script
+├── conftest.py                     # Shared fixtures
+└── run_tests.sh                    # Test runner script
 ```
 
 ### Running Tests
 
 ```bash
-./tests/run_tests.sh                    # All tests
-./tests/run_tests.sh --module           # Unit tests only (fast)
-./tests/run_tests.sh --e2e              # Integration tests (starts server)
-./tests/run_tests.sh --test test_job_manager:test_search  # Specific test
-./tests/run_tests.sh --coverage         # With coverage report
-./tests/run_tests.sh --info-logs --test-output  # Debug mode
+./tests/run_tests.sh                                              # All tests
+./tests/run_tests.sh --integration                                # Integration tests
+./tests/run_tests.sh --test test_companies_dao                    # Specific test file
+./tests/run_tests.sh --test test_companies_dao:test_create        # Specific test function
+./tests/run_tests.sh --coverage                                   # With coverage report
+./tests/run_tests.sh --verbose --info-logs --test-output          # Debug mode
 ```
 
-**Debugging failures**: Check `logs/test_server.log` for E2E test errors.
+**Debugging failures**: Check `logs/test_server.log` for test errors.
 
 ---
 
@@ -748,13 +632,13 @@ Use TYPE_CHECKING for type hints:
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from melting.core.company import CompanyManager
+    from melting.core.company_manager import CompanyManager
 
-class TrackingManager:
+class JobTrackingManager:
     def __init__(self, company_manager: Optional["CompanyManager"] = None):
         if company_manager is None:
             # Late import
-            from melting.core.company import company_manager
+            from melting.core.company_manager import company_manager
             company_manager = company_manager
         self.company_manager = company_manager
 ```

@@ -10,7 +10,7 @@
 Manager → DAO → PostgreSQL
 ```
 
-**Key Rules:** Inherit from `BaseDAO` | Return domain models | All methods async | Never import in routes/tools
+**Key Rules:** Inherit from `BaseDAO` | Return domain models | All methods async | Never import in routes
 
 ---
 

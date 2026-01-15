@@ -3,13 +3,11 @@
 ## Quick Reference
 
 ```bash
-./tests/run_tests.sh              # Run all tests
-./tests/run_tests.sh --module     # Module tests only (fast, ~6s)
-./tests/run_tests.sh --e2e        # E2E tests only (~55s)
-./tests/run_tests.sh --test test_job_manager              # Specific file
-./tests/run_tests.sh --test test_job_manager:test_create  # Specific function
-./tests/run_tests.sh --coverage   # With coverage report
-./tests/run_tests.sh --e2e --rerecord  # Re-record VCR cassettes
+./tests/run_tests.sh                                        # Run all tests
+./tests/run_tests.sh --integration                          # Integration tests only
+./tests/run_tests.sh --test test_companies_dao              # Specific test file
+./tests/run_tests.sh --test test_companies_dao:test_create  # Specific test function
+./tests/run_tests.sh --coverage                             # With coverage report
 
 # Debugging (use both flags for full output)
 ./tests/run_tests.sh --test test_name --info-logs --test-output
@@ -19,141 +17,150 @@
 
 ## Test Database
 
-Tests use `melting_test` (separate from `melting_db`) to protect development data.
+Tests use `melting_test_v2` (separate from `melting_db`) to protect development data.
 
 ```bash
 ./scripts/setup_test_database.sh  # Create/recreate test database
 ```
 
-The test runner auto-creates `melting_test` if missing. When you update the schema, run `setup_test_database.sh` to sync.
+When you update the schema, run `setup_test_database.sh` to sync.
 
 ---
 
-## Test Types
+## Test Structure
 
-| Type | Location | Database | Speed | Purpose |
-|------|----------|----------|-------|---------|
-| Module | `tests/module/` | Mocked (or `clean_database` fixture) | ~6s | Test business logic in isolation |
-| E2E | `tests/e2e/` | `melting_test` | ~55s | Test complete workflows via HTTP |
+All tests are integration tests that run against the real database (no mocking of DAOs).
+
+```
+tests/
+├── integration/                    # All tests
+│   ├── test_*_dao.py               # DAO tests
+│   ├── test_*_manager.py           # Manager tests
+│   ├── test_template_renderer.py   # Utility tests
+│   ├── test_auth_utils.py          # Auth utility tests
+│   └── test_spa_routing.py         # SPA routing tests
+├── conftest.py                     # Shared fixtures
+└── run_tests.sh                    # Test runner
+```
 
 ---
 
-## Writing Module Tests
+## Writing Tests
 
-Mock all external dependencies. Use `clean_database` fixture only for DAO tests.
+Use pytest fixtures from `conftest.py` for test data setup.
+
+### DAO Tests
 
 ```python
 import pytest
-from unittest.mock import AsyncMock, patch
+from melting.core.dao.companies_dao import companies_dao
 
 @pytest.mark.asyncio
-async def test_create_job():
-    """Test creating a job via manager"""
-    with patch('melting.core.dao.companies_dao') as mock_companies_dao:
-        with patch('melting.core.dao.jobs_dao') as mock_jobs_dao:
-            mock_companies_dao.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jobs_dao.create = AsyncMock(return_value=mock_job)
+async def test_create_company(clean_database):
+    """Test creating a company"""
+    company = await companies_dao.create({
+        "name": "Test Company",
+        "domain": "testcompany.com",
+    })
 
-            job = await job_manager.create_job(
-                company_id="test-id",
-                title="Engineer",
-                application_url="https://test.com/jobs/1"
-            )
-
-            assert job["title"] == "Engineer"
-            mock_jobs_dao.create.assert_called_once()
+    assert company.name == "Test Company"
+    assert company.domain == "testcompany.com"
 
 @pytest.mark.asyncio
-async def test_validation():
-    """Test validation raises exception"""
-    with pytest.raises(ValidationException, match="title is required"):
-        await job_manager.create_job(company_id="id", title="", ...)
+async def test_get_company_by_id(test_company):
+    """test_company fixture provides pre-created company"""
+    company = await companies_dao.get_by_id(test_company.id)
+
+    assert company is not None
+    assert company.name == "Test Company"
 ```
 
-**DAO tests with real database:**
+### Manager Tests
+
 ```python
+import pytest
+from melting.core.job_tracking_manager import job_tracking_manager
+from melting.core.exceptions import ValidationException
+
 @pytest.mark.asyncio
-async def test_jobs_dao_create(clean_database):
-    """clean_database fixture truncates tables before test"""
-    job = await jobs_dao.create({"title": "Engineer", ...})
-    assert job.title == "Engineer"
-```
-
----
-
-## Writing E2E Tests
-
-Use the `test_runner` fixture for pre-configured environment and structured logging.
-
-```python
-import time
-
-async def test_create_job(test_runner):
-    """Test creating a job via API"""
-    test_runner.print_if_not_progress("\n Testing job creation")
-    start = time.time()
-
-    # Use pre-configured resources
-    response = await test_runner.authenticated_client.post(
-        f"{test_runner.base_url}/api/jobs",
-        json={
-            "company_id": test_runner.base_company_id,  # Already exists!
-            "title": "Backend Engineer",
-            ...
-        }
+async def test_track_job(test_user, test_job):
+    """Test tracking a job"""
+    tracking = await job_tracking_manager.track_job(
+        user_id=test_user.id,
+        job_id=test_job.id,
+        status="saved",
     )
 
-    success = response.status_code == 200
-    test_runner.log_test("Job Creation", success, "Created job", time.time() - start)
+    assert tracking["job_id"] == test_job.id
+    assert tracking["status"] == "saved"
 
-    if not success:
-        return
-
-    assert response.json()["status"] == "success"
+@pytest.mark.asyncio
+async def test_track_job_invalid_status(test_user, test_job):
+    """Test validation error on invalid status"""
+    with pytest.raises(ValidationException, match="Invalid status"):
+        await job_tracking_manager.track_job(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="invalid_status",
+        )
 ```
 
-### Test Runner Resources
+### HTTP Client Tests
 
-| Resource | Access |
-|----------|--------|
-| Base company | `test_runner.base_company_id` |
-| Base jobs (4) | `test_runner.base_jobs[0..3]` |
-| Base contacts (3) | `test_runner.base_contacts[0..2]` |
-| HTTP client | `test_runner.authenticated_client` |
-| Base URL | `test_runner.base_url` |
-
-### VCR for External APIs
-
-Record external API calls to avoid hitting real APIs:
+Use the `client` fixture to test API endpoints directly (no running server needed).
 
 ```python
-import vcr
+import pytest
 
-my_vcr = vcr.VCR(
-    cassette_library_dir='tests/e2e/cassettes',
-    filter_headers=['authorization', 'X-Api-Key'],  # Don't record secrets!
-)
+@pytest.mark.asyncio
+async def test_spa_routing(client):
+    """Test SPA routes return index.html"""
+    response = await client.get("/app/dashboard")
 
-@my_vcr.use_cassette('test_apollo_search.yaml')
-async def test_apollo_integration(test_runner):
-    # First run records, subsequent runs replay
-    response = await test_runner.authenticated_client.post("/api/apollo/search", ...)
+    assert response.status_code == 200
 ```
-
-Re-record cassettes when APIs change: `./tests/run_tests.sh --e2e --rerecord`
 
 ---
 
 ## Fixtures
 
-| Fixture | Purpose | Use In |
-|---------|---------|--------|
-| `clean_database` | Truncates tables before test | Module (DAO tests only) |
-| `test_user` | Provides test user (testuser/testpass123) | Module |
-| `auth_token` | Provides JWT token | E2E |
-| `http_client` | Unauthenticated HTTP client | E2E |
-| `authenticated_client` | HTTP client with Bearer token | E2E |
-| `test_runner` | Pre-configured environment + helpers | E2E (recommended) |
+### Database Fixtures
+
+| Fixture | Purpose | Dependencies |
+|---------|---------|--------------|
+| `clean_database` | Truncates all tables before test | None |
+| `test_user` | Creates test user (admin, email: test@example.com) | `clean_database` |
+| `second_user` | Creates second user for permission tests | `clean_database` |
+| `test_company` | Creates test company | `clean_database` |
+| `test_job` | Creates test job | `test_company` |
+| `second_job` | Creates second job | `test_company` |
+| `test_contact` | Creates test contact | `test_company` |
+| `contact_with_email` | Contact with email for sending tests | `test_company` |
+| `contact_without_email` | Contact without email for error tests | `test_company` |
+
+### Tracking Fixtures
+
+| Fixture | Purpose | Dependencies |
+|---------|---------|--------------|
+| `tracked_job` | Creates tracked job for status tests | `test_user`, `test_job` |
+
+### Outreach Fixtures
+
+| Fixture | Purpose | Dependencies |
+|---------|---------|--------------|
+| `test_template` | Creates email template | `test_user` |
+| `existing_template` | Template for update/delete tests | `test_user` |
+| `test_sequence` | Creates sequence (no templates on steps) | `test_user`, `test_company` |
+| `test_sequence_with_template` | Sequence with templates (for enrollment) | `test_user`, `test_company`, `test_template` |
+| `user_with_gmail` | User with Gmail OAuth connected | `test_user` |
+| `existing_draft` | Draft message for send/update tests | `user_with_gmail`, `contact_with_email` |
+| `sent_message` | Sent message for query tests | `user_with_gmail`, `contact_with_email` |
+
+### HTTP Fixtures
+
+| Fixture | Purpose |
+|---------|---------|
+| `client` | Async HTTP client (uses ASGI transport, no server needed) |
 
 ---
 
@@ -166,7 +173,7 @@ Re-record cassettes when APIs change: `./tests/run_tests.sh --e2e --rerecord`
 ```
 
 - `--info-logs`: Application logs (DB queries, API calls)
-- `--test-output`: Test print statements, timing
+- `--test-output`: Test print statements
 
 ### 2. Check server logs
 
@@ -177,17 +184,17 @@ tail -50 logs/test_server.log
 ### 3. Check database state
 
 ```bash
-psql -h localhost -U melting -d melting_test  # Test database
+psql -h localhost -U melting -d melting_test_v2
 ```
 
 ### Common Issues
 
 | Issue | Solution |
 |-------|----------|
-| Mock not working | Add `AsyncMock(return_value=...)` |
+| Fixture not found | Check fixture dependencies (e.g., `test_job` requires `test_company`) |
 | Missing await | Add `await` before async calls |
-| VCR cassette mismatch | Re-record with `--rerecord` |
-| Wrong database | Tests use `melting_test`, not `melting_db` |
+| Wrong database | Tests use `melting_test_v2`, not `melting_db` |
+| Stale schema | Run `./scripts/setup_test_database.sh` |
 
 ---
 
@@ -198,25 +205,26 @@ psql -h localhost -U melting -d melting_test  # Test database
 open htmlcov/index.html  # View HTML report
 ```
 
-**Targets**: Critical paths 100%, Business logic 95%+, Overall 90%+
-
 ---
 
 ## Best Practices
 
-### Module Tests
-- Mock all DAOs and external services
-- Use `clean_database` only for DAO tests
-- Test validation and error cases
+### Test Isolation
+- Use `clean_database` fixture to ensure clean state
+- Don't rely on data from other tests
+- Each test should set up its own data via fixtures
 
-### E2E Tests
-- Use `test_runner` fixture (pre-configured environment)
-- Use `unique_name()` for test data isolation
-- Use VCR cassettes for external APIs
-- Filter sensitive headers in cassettes
+### Fixture Dependencies
+- Chain fixtures for complex setups (e.g., `test_job` depends on `test_company`)
+- Use specific fixtures for specific test scenarios
 
-### General
+### Test Organization
 - One assertion focus per test
-- Descriptive test names: `test_create_job_with_invalid_company_id`
+- Descriptive test names: `test_track_job_with_invalid_status_raises_validation_error`
 - Test error cases, not just happy paths
 - Don't hardcode IDs or timestamps
+
+### Async Testing
+- Always use `@pytest.mark.asyncio` decorator
+- Always `await` async functions
+- Use `async def` for test functions

@@ -1,8 +1,8 @@
-# Melting V2 Server & CI/CD Guide
+# Melting Server & CI/CD Guide
 
 ## Overview
 
-Melting V2 uses a two-server architecture for development and a single-server deployment for production.
+Melting uses a two-server architecture for development and a single-server deployment for production.
 
 | Environment | Frontend | Backend | URL |
 |-------------|----------|---------|-----|
@@ -16,7 +16,7 @@ Melting V2 uses a two-server architecture for development and a single-server de
 ### Quick Start
 
 ```bash
-./scripts/run_dev_server_v2.sh
+./scripts/run_dev_server.sh
 ```
 
 This starts:
@@ -28,7 +28,7 @@ The Vite dev server proxies `/api/*` requests to the backend (configured in `fro
 ### Options
 
 ```bash
-./scripts/run_dev_server_v2.sh [options]
+./scripts/run_dev_server.sh [options]
 
 Options:
   --backend-only    Only start backend (skip frontend)
@@ -156,7 +156,7 @@ PRODUCTION:
 
 | File | Purpose |
 |------|---------|
-| `scripts/run_dev_server_v2.sh` | Development server script |
+| `scripts/run_dev_server.sh` | Development server script |
 | `frontend/vite.config.ts` | Vite config with proxy settings |
 | `frontend/package.json` | Frontend build scripts |
 | `src/melting/api/routes/frontend.py` | Static file serving for production |
@@ -168,7 +168,7 @@ PRODUCTION:
 
 ```bash
 # .env
-DB_NAME=melting_db          # Must be set for V2
+DB_NAME=melting_db          # Must be set
 SERVER_HOST=0.0.0.0            # Optional, default: 0.0.0.0
 SERVER_PORT=8000               # Optional, default: 8000
 LOG_LEVEL=INFO                 # Optional, default: INFO

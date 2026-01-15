@@ -133,13 +133,12 @@ Requires:
 python scripts/lint_dao_usage.py
 ```
 
-**Purpose:** Enforces that API routes and agent tools never import DAOs directly.
+**Purpose:** Enforces that API routes never import DAOs directly.
 
-**Rule:** Routes/agents → Managers → DAOs (never skip the manager layer)
+**Rule:** Routes → Managers → DAOs (never skip the manager layer)
 
 **Checked Paths:**
 - `src/melting/api/routes/`
-- `src/melting/agents/`
 
 ### SQL Injection Checker
 
