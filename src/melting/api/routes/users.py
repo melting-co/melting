@@ -85,8 +85,8 @@ async def get_current_user_profile(
         "status": "success",
         "data": {
             **context,
-            "profile_complete": profile_status["profile_complete"],
-            "missing_fields": profile_status["missing_fields"],
+            "profile_complete": profile_status.profile_complete,
+            "missing_fields": profile_status.missing_fields,
         },
     }
 

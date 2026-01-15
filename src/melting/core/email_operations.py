@@ -18,6 +18,7 @@ from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.outreach_messages_dao import outreach_messages_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.models.outreach import OutreachMessageResponse
 from melting.infra.logging import app_logger
 
 # =============================================================================
@@ -108,7 +109,7 @@ async def send_email(
     sequence_step: Optional[int] = None,
     attach_resume: bool = False,
     links: Optional[List[Dict[str, str]]] = None,
-) -> Dict[str, Any]:
+) -> OutreachMessageResponse:
     """
     Send email via Gmail.
 
@@ -128,7 +129,7 @@ async def send_email(
         links: Optional list of links to append to body [{"url": "...", "label": "..."}]
 
     Returns:
-        Message dict with status='sent' and gmail_message_id
+        OutreachMessageResponse with status='sent' and gmail_message_id
 
     Raises:
         ValidationException: Gmail not connected or contact has no email
@@ -219,7 +220,7 @@ async def send_email(
 
     app_logger.info(f"Email sent: {message.id} to {contact.email}")
 
-    return _message_to_dict(updated)
+    return OutreachMessageResponse.from_message(updated)
 
 
 # =============================================================================
@@ -234,7 +235,7 @@ async def save_draft(
     body: str,
     template_id: Optional[str] = None,
     gmail_thread_id: Optional[str] = None,
-) -> Dict[str, Any]:
+) -> OutreachMessageResponse:
     """
     Create a new draft message.
 
@@ -247,7 +248,7 @@ async def save_draft(
         gmail_thread_id: Optional thread ID to continue existing conversation
 
     Returns:
-        Message dict with status='draft'
+        OutreachMessageResponse with status='draft'
 
     Raises:
         ValidationException: Gmail not connected
@@ -271,7 +272,7 @@ async def save_draft(
 
     app_logger.info(f"Draft saved: {message.id}")
 
-    return _message_to_dict(message)
+    return OutreachMessageResponse.from_message(message)
 
 
 async def update_draft(
@@ -280,7 +281,7 @@ async def update_draft(
     subject: Optional[str] = None,
     body: Optional[str] = None,
     attachments: Optional[List[Dict[str, Any]]] = None,
-) -> Dict[str, Any]:
+) -> OutreachMessageResponse:
     """
     Update an existing draft.
 
@@ -292,7 +293,7 @@ async def update_draft(
         attachments: Updated attachments
 
     Returns:
-        Updated message dict
+        OutreachMessageResponse with updated content
 
     Raises:
         ResourceNotFoundException: Draft not found
@@ -308,7 +309,7 @@ async def update_draft(
     if not message:
         raise ResourceNotFoundException("Draft not found")
 
-    return _message_to_dict(message)
+    return OutreachMessageResponse.from_message(message)
 
 
 
@@ -321,7 +322,7 @@ async def update_draft(
 async def get_message(
     user_id: str,
     message_id: str,
-) -> Dict[str, Any]:
+) -> OutreachMessageResponse:
     """
     Get a single message by ID.
 
@@ -333,18 +334,18 @@ async def get_message(
     if not message:
         raise ResourceNotFoundException("Message not found")
 
-    return _message_to_dict(message)
+    return OutreachMessageResponse.from_message(message)
 
 
 async def get_conversation(
     user_id: str,
     contact_id: str,
-) -> List[Dict[str, Any]]:
+) -> List[OutreachMessageResponse]:
     """
     Get all messages with a contact, sorted by date ascending.
     """
     messages = await outreach_messages_dao.get_conversation_with_contact(user_id, contact_id)
-    return [_message_to_dict(m) for m in messages]
+    return [OutreachMessageResponse.from_message(m) for m in messages]
 
 
 async def list_messages(
@@ -355,7 +356,7 @@ async def list_messages(
     channel: Optional[str] = None,
     limit: int = 50,
     offset: int = 0,
-) -> List[Dict[str, Any]]:
+) -> List[OutreachMessageResponse]:
     """
     List messages with optional filters.
     """
@@ -368,13 +369,13 @@ async def list_messages(
         limit=limit,
         offset=offset,
     )
-    return [_message_to_dict(m) for m in messages]
+    return [OutreachMessageResponse.from_message(m) for m in messages]
 
 
 async def get_drafts_for_contact(
     user_id: str,
     contact_id: str,
-) -> List[Dict[str, Any]]:
+) -> List[OutreachMessageResponse]:
     """
     Get draft messages for a specific contact.
     """
@@ -383,10 +384,10 @@ async def get_drafts_for_contact(
         contact_id=contact_id,
         status="draft",
     )
-    return [_message_to_dict(m) for m in messages]
+    return [OutreachMessageResponse.from_message(m) for m in messages]
 
 
-async def get_all_drafts(user_id: str) -> List[Dict[str, Any]]:
+async def get_all_drafts(user_id: str) -> List[OutreachMessageResponse]:
     """
     Get all draft messages for a user.
 
@@ -394,10 +395,10 @@ async def get_all_drafts(user_id: str) -> List[Dict[str, Any]]:
         user_id: User UUID
 
     Returns:
-        List of draft message dicts
+        List of OutreachMessageResponse for draft messages
     """
     drafts = await outreach_messages_dao.get_drafts_for_user(user_id)
-    return [_message_to_dict(d) for d in drafts]
+    return [OutreachMessageResponse.from_message(d) for d in drafts]
 
 
 async def delete_draft(user_id: str, message_id: str) -> bool:
@@ -419,41 +420,41 @@ async def delete_draft(user_id: str, message_id: str) -> bool:
 # =============================================================================
 
 
-async def mark_delivered(message_id: str) -> Dict[str, Any]:
+async def mark_delivered(message_id: str) -> OutreachMessageResponse:
     """Mark message as delivered."""
     message = await outreach_messages_dao.mark_delivered(message_id)
 
     if not message:
         raise ResourceNotFoundException("Message not found or invalid status transition")
 
-    return _message_to_dict(message)
+    return OutreachMessageResponse.from_message(message)
 
 
-async def mark_opened(message_id: str) -> Dict[str, Any]:
+async def mark_opened(message_id: str) -> OutreachMessageResponse:
     """Mark message as opened (from tracking pixel)."""
     message = await outreach_messages_dao.mark_opened(message_id)
 
     if not message:
         raise ResourceNotFoundException("Message not found or invalid status transition")
 
-    return _message_to_dict(message)
+    return OutreachMessageResponse.from_message(message)
 
 
-async def mark_replied(message_id: str) -> Dict[str, Any]:
+async def mark_replied(message_id: str) -> OutreachMessageResponse:
     """Mark message as replied (response detected)."""
     message = await outreach_messages_dao.mark_replied(message_id)
 
     if not message:
         raise ResourceNotFoundException("Message not found")
 
-    return _message_to_dict(message)
+    return OutreachMessageResponse.from_message(message)
 
 
 async def mark_bounced(
     message_id: str,
     bounce_type: str,
     error_message: Optional[str] = None,
-) -> Dict[str, Any]:
+) -> OutreachMessageResponse:
     """Mark message as bounced."""
     message = await outreach_messages_dao.mark_bounced(
         message_id=message_id,
@@ -464,7 +465,7 @@ async def mark_bounced(
     if not message:
         raise ResourceNotFoundException("Message not found")
 
-    return _message_to_dict(message)
+    return OutreachMessageResponse.from_message(message)
 
 
 # =============================================================================
@@ -572,7 +573,7 @@ async def record_inbound_message(
     from_email: str,
     subject: str,
     body: str,
-) -> Optional[Dict[str, Any]]:
+) -> Optional[OutreachMessageResponse]:
     """
     Record an inbound message (contact response).
 
@@ -586,7 +587,7 @@ async def record_inbound_message(
         body: Email body text
 
     Returns:
-        Created message dict
+        OutreachMessageResponse or None if already recorded
 
     Note:
         Caller is responsible for:
@@ -611,37 +612,6 @@ async def record_inbound_message(
 
     app_logger.info(f"Inbound message recorded: {message.id} from {from_email}")
 
-    return _message_to_dict(message)
+    return OutreachMessageResponse.from_message(message)
 
 
-# =============================================================================
-# HELPERS
-# =============================================================================
-
-
-def _message_to_dict(message) -> Dict[str, Any]:
-    """Convert message model to dict."""
-    return {
-        "id": message.id,
-        "user_id": message.user_id,
-        "contact_id": message.contact_id,
-        "sequence_id": message.sequence_id,
-        "template_id": message.template_id,
-        "channel": message.channel,
-        "direction": message.direction,
-        "subject": message.subject,
-        "body": message.body,
-        "attachments": message.attachments,
-        "gmail_message_id": message.gmail_message_id,
-        "gmail_thread_id": message.gmail_thread_id,
-        "sequence_step": message.sequence_step,
-        "status": message.status,
-        "sent_at": message.sent_at,
-        "delivered_at": message.delivered_at,
-        "opened_at": message.opened_at,
-        "replied_at": message.replied_at,
-        "bounce_type": message.bounce_type,
-        "error_message": message.error_message,
-        "created_at": message.created_at,
-        "updated_at": message.updated_at,
-    }

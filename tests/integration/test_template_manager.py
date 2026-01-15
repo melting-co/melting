@@ -47,11 +47,11 @@ class TestTemplateCreate:
             category="initial",
         )
 
-        assert result["name"] == "Cold Outreach"
-        assert result["channel"] == "email"
-        assert result["category"] == "initial"
-        assert "first_name" in result["variables"]
-        assert "company_name" in result["variables"]
+        assert result.name == "Cold Outreach"
+        assert result.channel == "email"
+        assert result.category == "initial"
+        assert "first_name" in result.variables
+        assert "company_name" in result.variables
 
     @pytest.mark.asyncio
     async def test_create_template_missing_name(self, template_manager, test_user):
@@ -102,8 +102,8 @@ class TestTemplateGet:
         )
 
         assert result is not None
-        assert result["id"] == existing_template.id
-        assert result["name"] == "Existing Template"
+        assert result.id == existing_template.id
+        assert result.name == "Existing Template"
 
     @pytest.mark.asyncio
     async def test_get_template_not_found(self, template_manager, test_user):
@@ -137,8 +137,8 @@ class TestTemplateUpdate:
             body="New body with {{new_variable}}",
         )
 
-        assert result["name"] == "Updated Name"
-        assert "new_variable" in result["variables"]
+        assert result.name == "Updated Name"
+        assert "new_variable" in result.variables
 
     @pytest.mark.asyncio
     async def test_update_template_not_owner(self, template_manager, existing_template, second_user):
@@ -209,7 +209,7 @@ class TestTemplateListing:
 
         assert len(result) == 2
         # t2 should be first (higher usage)
-        assert result[0]["name"] == "Template 2"
+        assert result[0].name == "Template 2"
 
     @pytest.mark.asyncio
     async def test_list_templates_by_channel(self, template_manager, test_user):
@@ -227,7 +227,7 @@ class TestTemplateListing:
         )
 
         assert len(result) == 1
-        assert result[0]["name"] == "LinkedIn Template"
+        assert result[0].name == "LinkedIn Template"
 
     @pytest.mark.asyncio
     async def test_list_templates_by_category(self, template_manager, test_user):
@@ -245,7 +245,7 @@ class TestTemplateListing:
         )
 
         assert len(result) == 1
-        assert result[0]["name"] == "Follow Up"
+        assert result[0].name == "Follow Up"
 
     @pytest.mark.asyncio
     async def test_list_templates_search(self, template_manager, test_user):
@@ -263,7 +263,7 @@ class TestTemplateListing:
         )
 
         assert len(result) == 1
-        assert result[0]["name"] == "Cold Outreach Email"
+        assert result[0].name == "Cold Outreach Email"
 
 
 # =============================================================================
@@ -282,9 +282,9 @@ class TestTemplateDuplicate:
             template_id=existing_template.id,
         )
 
-        assert result["name"] == "Existing Template (Copy)"
-        assert result["id"] != existing_template.id
-        assert result["body"] == existing_template.body
+        assert result.name == "Existing Template (Copy)"
+        assert result.id != existing_template.id
+        assert result.body == existing_template.body
 
     @pytest.mark.asyncio
     async def test_duplicate_template_custom_name(self, template_manager, test_user, existing_template):
@@ -295,7 +295,7 @@ class TestTemplateDuplicate:
             new_name="My Custom Copy",
         )
 
-        assert result["name"] == "My Custom Copy"
+        assert result.name == "My Custom Copy"
 
     @pytest.mark.asyncio
     async def test_duplicate_template_not_found(self, template_manager, test_user):
@@ -324,7 +324,7 @@ class TestVariableExtraction:
             body="Hi {{first_name}}, I'm {{sender_name}} from {{sender_company}}.",
         )
 
-        assert sorted(result["variables"]) == ["first_name", "sender_company", "sender_name"]
+        assert sorted(result.variables) == ["first_name", "sender_company", "sender_name"]
 
     @pytest.mark.asyncio
     async def test_variables_extracted_from_subject(self, template_manager, test_user):
@@ -336,7 +336,7 @@ class TestVariableExtraction:
             body="Hi {{first_name}}",
         )
 
-        variables = result["variables"]
+        variables = result.variables
         assert "job_title" in variables
         assert "company_name" in variables
         assert "first_name" in variables
@@ -363,7 +363,7 @@ class TestTemplateRender:
 
         result = await template_manager.render_template(
             user_id=test_user.id,
-            template_id=template["id"],
+            template_id=template.id,
             contact_id=test_contact.id,
             company_id=test_company.id,
         )
@@ -371,7 +371,7 @@ class TestTemplateRender:
         assert result["subject"] == "Hello Alice"
         assert "Alice" in result["body"]
         assert "Test Company" in result["body"]
-        assert result["template_id"] == template["id"]
+        assert result["template_id"] == template.id
 
     @pytest.mark.asyncio
     async def test_render_template_increments_usage(self, template_manager, test_user, existing_template):
@@ -381,7 +381,7 @@ class TestTemplateRender:
             user_id=test_user.id,
             template_id=existing_template.id,
         )
-        assert initial["times_used"] == 0
+        assert initial.times_used == 0
 
         # Render template
         await template_manager.render_template(
@@ -394,7 +394,7 @@ class TestTemplateRender:
             user_id=test_user.id,
             template_id=existing_template.id,
         )
-        assert updated["times_used"] == 1
+        assert updated.times_used == 1
 
     @pytest.mark.asyncio
     async def test_render_template_not_found(self, template_manager, test_user):

@@ -12,7 +12,7 @@ Tables accessed:
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.dao.models import CompanyTracking
+from melting.core.models.companies import CompanyTracking
 from melting.core.utils.jsonb_utils import row_to_dict
 
 # Valid interest levels

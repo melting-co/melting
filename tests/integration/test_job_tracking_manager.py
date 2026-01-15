@@ -46,8 +46,8 @@ class TestJobTracking:
             job_id=test_job.id,
         )
 
-        assert result["job_id"] == test_job.id
-        assert result["status"] == "saved"
+        assert result.job_id == test_job.id
+        assert result.status == "saved"
 
     @pytest.mark.asyncio
     async def test_track_job_already_tracked(self, job_tracking_manager, test_user, test_job, tracked_job):
@@ -57,8 +57,8 @@ class TestJobTracking:
             job_id=test_job.id,
         )
 
-        assert result["job_id"] == test_job.id
-        assert result["status"] == "saved"
+        assert result.job_id == test_job.id
+        assert result.status == "saved"
 
     @pytest.mark.asyncio
     async def test_track_job_not_found(self, job_tracking_manager, test_user):
@@ -121,8 +121,8 @@ class TestJobTracking:
 
         assert result is not None
         # get_tracked_job returns "id" for the job, not "job_id"
-        assert result["id"] == test_job.id
-        assert result["tracking"]["status"] == "saved"
+        assert result.id == test_job.id
+        assert result.tracking.status == "saved"
 
 
 # =============================================================================
@@ -142,7 +142,7 @@ class TestStatusUpdates:
             status="applied",
         )
 
-        assert result["status"] == "applied"
+        assert result.status == "applied"
 
     @pytest.mark.asyncio
     async def test_update_status_invalid(self, job_tracking_manager, test_user, test_job, tracked_job):
@@ -177,7 +177,7 @@ class TestStatusUpdates:
             notes="Spoke with recruiter, seems promising.",
         )
 
-        assert "Spoke with recruiter" in result["notes"]
+        assert "Spoke with recruiter" in result.notes
 
     @pytest.mark.asyncio
     async def test_status_change_creates_activity(self, job_tracking_manager, test_user, test_job, tracked_job):
@@ -205,7 +205,7 @@ class TestStatusUpdates:
             status="applied",
         )
 
-        assert result["applied_at"] is not None
+        assert result.applied_at is not None
 
 
 # =============================================================================
@@ -229,8 +229,8 @@ class TestInterviews:
             interviewer="Jane Smith",
         )
 
-        assert result["interview_date"] is not None
-        assert result["status"] == "interviewing"
+        assert result.interview_date is not None
+        assert result.status == "interviewing"
 
     @pytest.mark.asyncio
     async def test_schedule_interview_creates_activity(self, job_tracking_manager, test_user, test_job, tracked_job):
@@ -274,7 +274,7 @@ class TestInterviews:
             interview_type="onsite",
         )
 
-        assert result["status"] == "interviewing"  # Status unchanged
+        assert result.status == "interviewing"  # Status unchanged
 
     @pytest.mark.asyncio
     async def test_complete_interview(self, job_tracking_manager, test_user, test_job, tracked_job):
@@ -353,9 +353,9 @@ class TestOffers:
             deadline=datetime.now(timezone.utc) + timedelta(days=7),
         )
 
-        assert result["status"] == "offer"
-        assert result["offer"]["salary"] == 180000
-        assert result["offer"]["equity"] == "0.1%"
+        assert result.status == "offer"
+        assert result.offer["salary"] == 180000
+        assert result.offer["equity"] == "0.1%"
 
     @pytest.mark.asyncio
     async def test_record_offer_creates_activity(self, job_tracking_manager, test_user, test_job, tracked_job):
@@ -417,7 +417,7 @@ class TestOffers:
             reason="Accepted another offer with better compensation.",
         )
 
-        assert result["status"] == "withdrawn"
+        assert result.status == "withdrawn"
 
         activities = await job_tracking_dao.get_activities(
             user_id=test_user.id,
@@ -506,8 +506,8 @@ class TestActivities:
             notes="Found great blog posts about their engineering culture.",
         )
 
-        assert result["activity_type"] == "note"
-        assert result["title"] == "Researched company"
+        assert result.activity_type == "note"
+        assert result.title == "Researched company"
 
     @pytest.mark.asyncio
     async def test_get_timeline(self, job_tracking_manager, test_user, test_job, tracked_job):
@@ -534,7 +534,7 @@ class TestActivities:
         # Should have tracked + 2 notes = 3+ activities
         assert len(result) >= 2
         # Most recent first
-        assert result[0]["title"] == "Second note"
+        assert result[0].title == "Second note"
 
     @pytest.mark.asyncio
     async def test_get_recent_activities(self, job_tracking_manager, test_user, test_job, second_job):

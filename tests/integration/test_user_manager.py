@@ -92,10 +92,10 @@ class TestResumeUpload:
             filename=filename,
         )
 
-        assert result["filename"] == filename
-        assert result["size_bytes"] == len(file_content)
-        assert "extracted_chars" in result
-        assert "download_url" in result
+        assert result.filename == filename
+        assert result.size_bytes == len(file_content)
+        assert hasattr(result, "extracted_chars")
+        assert hasattr(result, "download_url")
         mock_gcs_client.upload_blob.assert_called_once()
         mock_resume_parser.assert_called_once()
 
@@ -111,7 +111,7 @@ class TestResumeUpload:
             filename=filename,
         )
 
-        assert result["filename"] == filename
+        assert result.filename == filename
         mock_gcs_client.upload_blob.assert_called_once()
 
     @pytest.mark.asyncio
@@ -168,10 +168,10 @@ class TestResumeRetrieval:
         result = await user_manager.get_resume_info(test_user.id)
 
         assert result is not None
-        assert result["file_name"] == "My_Resume.pdf"
-        assert result["size_bytes"] == 125000
-        assert "uploaded_at" in result
-        assert "download_url" in result
+        assert result.file_name == "My_Resume.pdf"
+        assert result.size_bytes == 125000
+        assert hasattr(result, "uploaded_at")
+        assert hasattr(result, "download_url")
 
     @pytest.mark.asyncio
     async def test_get_resume_info_no_resume(self, user_manager, test_user):
@@ -307,7 +307,7 @@ class TestGmailCredentials:
         result = await user_manager.get_gmail_credentials(test_user.id)
 
         assert result is not None
-        assert result["gmail_email"] == "user@gmail.com"
+        assert result.gmail_email == "user@gmail.com"
 
     @pytest.mark.asyncio
     async def test_get_gmail_credentials_not_connected(self, user_manager, test_user):
@@ -562,8 +562,8 @@ class TestProfileStatus:
 
         result = await user_manager.get_profile_status(test_user.id)
 
-        assert result["profile_complete"] is True
-        assert result["missing_fields"] == []
+        assert result.profile_complete is True
+        assert result.missing_fields == []
 
     @pytest.mark.asyncio
     async def test_profile_status_missing_single_field(self, user_manager, test_user, mock_gcs_client):
@@ -607,8 +607,8 @@ class TestProfileStatus:
 
         result = await user_manager.get_profile_status(test_user.id)
 
-        assert result["profile_complete"] is False
-        assert "linkedin_url" in result["missing_fields"]
+        assert result.profile_complete is False
+        assert "linkedin_url" in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_missing_multiple_fields(self, user_manager, test_user):
@@ -623,23 +623,23 @@ class TestProfileStatus:
 
         result = await user_manager.get_profile_status(test_user.id)
 
-        assert result["profile_complete"] is False
-        assert "last_name" in result["missing_fields"]
-        assert "linkedin_url" in result["missing_fields"]
-        assert "resume" in result["missing_fields"]
-        assert "gmail_connected" in result["missing_fields"]
+        assert result.profile_complete is False
+        assert "last_name" in result.missing_fields
+        assert "linkedin_url" in result.missing_fields
+        assert "resume" in result.missing_fields
+        assert "gmail_connected" in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_missing_resume(self, user_manager, test_user):
         """User without resume returns 'resume' in missing_fields."""
         result = await user_manager.get_profile_status(test_user.id)
-        assert "resume" in result["missing_fields"]
+        assert "resume" in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_gmail_not_connected(self, user_manager, test_user):
         """User without gmail_token returns 'gmail_connected' in missing_fields."""
         result = await user_manager.get_profile_status(test_user.id)
-        assert "gmail_connected" in result["missing_fields"]
+        assert "gmail_connected" in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_gmail_connected(self, user_manager, test_user, mock_gcs_client):
@@ -653,7 +653,7 @@ class TestProfileStatus:
         )
 
         result = await user_manager.get_profile_status(test_user.id)
-        assert "gmail_connected" not in result["missing_fields"]
+        assert "gmail_connected" not in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_skills_empty_array(self, user_manager, test_user):
@@ -667,7 +667,7 @@ class TestProfileStatus:
         )
 
         result = await user_manager.get_profile_status(test_user.id)
-        assert "skills" in result["missing_fields"]
+        assert "skills" in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_experience_years_zero_is_valid(self, user_manager, test_user):
@@ -680,7 +680,7 @@ class TestProfileStatus:
         )
 
         result = await user_manager.get_profile_status(test_user.id)
-        assert "experience_years" not in result["missing_fields"]
+        assert "experience_years" not in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_company_prefs_stages_only(self, user_manager, test_user):
@@ -693,7 +693,7 @@ class TestProfileStatus:
         )
 
         result = await user_manager.get_profile_status(test_user.id)
-        assert "company_preferences" not in result["missing_fields"]
+        assert "company_preferences" not in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_company_prefs_sizes_only(self, user_manager, test_user):
@@ -706,7 +706,7 @@ class TestProfileStatus:
         )
 
         result = await user_manager.get_profile_status(test_user.id)
-        assert "company_preferences" not in result["missing_fields"]
+        assert "company_preferences" not in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_company_prefs_industries_only(self, user_manager, test_user):
@@ -719,7 +719,7 @@ class TestProfileStatus:
         )
 
         result = await user_manager.get_profile_status(test_user.id)
-        assert "company_preferences" not in result["missing_fields"]
+        assert "company_preferences" not in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_company_prefs_none(self, user_manager, test_user):
@@ -733,7 +733,7 @@ class TestProfileStatus:
         )
 
         result = await user_manager.get_profile_status(test_user.id)
-        assert "company_preferences" in result["missing_fields"]
+        assert "company_preferences" in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_no_profile(self, user_manager, test_user):
@@ -741,13 +741,13 @@ class TestProfileStatus:
         result = await user_manager.get_profile_status(test_user.id)
 
         # All profile fields should be missing
-        assert "experience_years" in result["missing_fields"]
-        assert "skills" in result["missing_fields"]
-        assert "target_roles" in result["missing_fields"]
-        assert "salary_min" in result["missing_fields"]
-        assert "remote_preference" in result["missing_fields"]
-        assert "location_preferences" in result["missing_fields"]
-        assert "company_preferences" in result["missing_fields"]
+        assert "experience_years" in result.missing_fields
+        assert "skills" in result.missing_fields
+        assert "target_roles" in result.missing_fields
+        assert "salary_min" in result.missing_fields
+        assert "remote_preference" in result.missing_fields
+        assert "location_preferences" in result.missing_fields
+        assert "company_preferences" in result.missing_fields
 
 
 # =============================================================================
@@ -840,5 +840,5 @@ class TestGmailTokenRevocation:
 
         # Profile should now be incomplete
         result = await user_manager.get_profile_status(test_user.id)
-        assert result["profile_complete"] is False
-        assert "gmail_connected" in result["missing_fields"]
+        assert result.profile_complete is False
+        assert "gmail_connected" in result.missing_fields

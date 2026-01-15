@@ -8,7 +8,9 @@ import pytest
 from datetime import datetime, timezone
 
 from melting.core.dao.companies_dao import companies_dao
-from melting.core.dao.models import Company, Job, Contact
+from melting.core.models.companies import Company
+from melting.core.models.contacts import Contact
+from melting.core.models.jobs import Job
 
 
 class TestCompanyOperations:

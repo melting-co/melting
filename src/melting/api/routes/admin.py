@@ -97,7 +97,7 @@ async def submit_application(
     return {
         "status": "success",
         "message": "Application submitted successfully",
-        "data": {"application_id": application["id"]},
+        "data": {"application_id": application.id},
     }
 
 

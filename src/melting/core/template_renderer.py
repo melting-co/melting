@@ -23,7 +23,13 @@ Usage:
 """
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from melting.core.models.companies import Company
+    from melting.core.models.contacts import Contact
+    from melting.core.models.jobs import Job
+    from melting.core.models.users import User
 
 
 class TemplateRenderer:
@@ -252,22 +258,22 @@ class TemplateRenderer:
 
     def build_variables_from_data(
         self,
-        user: Optional[Any] = None,
+        user: Optional["User"] = None,
         user_context: Optional[Dict[str, Any]] = None,
-        contact: Optional[Any] = None,
-        company: Optional[Any] = None,
-        job: Optional[Any] = None,
+        contact: Optional["Contact"] = None,
+        company: Optional["Company"] = None,
+        job: Optional["Job"] = None,
         include_underscore_notation: bool = False,
     ) -> Dict[str, Any]:
         """
         Build template variables from pre-fetched data. No I/O.
 
         Args:
-            user: User model with username, email attributes
-            user_context: Dict with first_name, last_name, gmail_email
-            contact: Contact model with first_name, last_name, email, title, linkedin_url
-            company: Company model with name, website, industry, etc.
-            job: Job model with title, location, seniority, employment_type
+            user: User model from users_dao
+            user_context: Dict with gmail_email (from users_dao.get_user_context)
+            contact: Contact model from companies_dao
+            company: Company model from companies_dao
+            job: Job model from companies_dao
             include_underscore_notation: If True, also include underscore-style
                 keys (e.g., contact_first_name) for sequence templates
 

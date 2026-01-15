@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 from melting.core.dao.contact_tracking_dao import contact_tracking_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.models.sequences import SequenceResponse
 from melting.infra.logging import app_logger
 
 # Default templates for sequence steps - used when user hasn't customized
@@ -82,7 +83,7 @@ class SequenceManager:
         name: str,
         steps: List[Dict[str, Any]],
         status: str = "draft",
-    ) -> Dict[str, Any]:
+    ) -> SequenceResponse:
         """
         Create an outreach sequence.
 
@@ -96,7 +97,7 @@ class SequenceManager:
             status: draft/active/paused
 
         Returns:
-            Sequence dict
+            SequenceResponse
 
         Raises:
             ValidationException: Missing name or empty steps
@@ -110,7 +111,7 @@ class SequenceManager:
         # Auto-link templates to each step from user preferences
         for i, step in enumerate(steps):
             template = await self.get_step_template(user_id, i + 1)
-            step["template_id"] = template["id"]
+            step["template_id"] = template.id
 
         sequence = await contact_tracking_dao.create_sequence(
             user_id=user_id,
@@ -122,13 +123,13 @@ class SequenceManager:
 
         app_logger.info(f"Sequence created: {sequence.id} for company {company_id}")
 
-        return self._sequence_to_dict(sequence)
+        return SequenceResponse.from_sequence(sequence)
 
     async def get_sequence(
         self,
         user_id: str,
         company_id: str,
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[SequenceResponse]:
         """
         Get sequence for a user+company.
 
@@ -137,19 +138,19 @@ class SequenceManager:
             company_id: Company UUID
 
         Returns:
-            Sequence dict or None if not found
+            SequenceResponse or None if not found
         """
         sequence = await contact_tracking_dao.get_sequence(user_id, company_id)
 
         if not sequence:
             return None
 
-        return self._sequence_to_dict(sequence)
+        return SequenceResponse.from_sequence(sequence)
 
     async def get_sequence_by_id(
         self,
         sequence_id: str,
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[SequenceResponse]:
         """
         Get sequence by its ID.
 
@@ -157,14 +158,14 @@ class SequenceManager:
             sequence_id: Sequence UUID
 
         Returns:
-            Sequence dict or None if not found
+            SequenceResponse or None if not found
         """
         sequence = await contact_tracking_dao.get_sequence_by_id(sequence_id)
 
         if not sequence:
             return None
 
-        return self._sequence_to_dict(sequence)
+        return SequenceResponse.from_sequence(sequence)
 
     async def update_sequence(
         self,
@@ -173,7 +174,7 @@ class SequenceManager:
         name: Optional[str] = None,
         steps: Optional[List[Dict[str, Any]]] = None,
         status: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> SequenceResponse:
         """
         Update sequence fields.
 
@@ -185,7 +186,7 @@ class SequenceManager:
             status: New status (draft/active/paused)
 
         Returns:
-            Updated sequence dict
+            SequenceResponse with updated sequence
 
         Raises:
             ResourceNotFoundException: Sequence not found
@@ -202,7 +203,7 @@ class SequenceManager:
 
         app_logger.info(f"Sequence updated: {sequence_id}")
 
-        return self._sequence_to_dict(sequence)
+        return SequenceResponse.from_sequence(sequence)
 
     async def delete_sequence(
         self,
@@ -317,13 +318,13 @@ class SequenceManager:
         )
 
         # Save as preference
-        await self.set_sequence_template_preference(user_id, step_number, template["id"])
+        await self.set_sequence_template_preference(user_id, step_number, template.id)
 
         return template
 
     async def reset_step_template(
         self, user_id: str, sequence_id: str, step_number: int
-    ) -> Dict[str, Any]:
+    ) -> SequenceResponse:
         """
         Reset a sequence step's template to user preference or default.
 
@@ -335,7 +336,7 @@ class SequenceManager:
             step_number: 1-indexed step number
 
         Returns:
-            Updated sequence dict
+            SequenceResponse with updated sequence
         """
         # Get template from user's preferences (or create from default)
         template = await self.get_step_template(user_id, step_number)
@@ -351,7 +352,7 @@ class SequenceManager:
             raise ValidationException(f"Invalid step number: {step_number}")
 
         # Update step's template_id
-        steps[step_number - 1]["template_id"] = template["id"]
+        steps[step_number - 1]["template_id"] = template.id
 
         # Save updated sequence
         updated = await contact_tracking_dao.update_sequence(
@@ -362,20 +363,7 @@ class SequenceManager:
         if not updated:
             raise ResourceNotFoundException("Sequence not found")
 
-        return self._sequence_to_dict(updated)
-
-    def _sequence_to_dict(self, sequence) -> Dict[str, Any]:
-        """Convert sequence model to dict."""
-        return {
-            "id": sequence.id,
-            "user_id": sequence.user_id,
-            "company_id": sequence.company_id,
-            "name": sequence.name,
-            "status": sequence.status,
-            "steps": sequence.steps,
-            "created_at": sequence.created_at,
-            "updated_at": sequence.updated_at,
-        }
+        return SequenceResponse.from_sequence(updated)
 
 
 # Singleton instance

@@ -15,8 +15,17 @@ from typing import Any, Dict, List, Optional
 from melting.connectors.apollo_client import apollo_client
 from melting.connectors.scraper_client import scraper_client
 from melting.core.dao.companies_dao import companies_dao
+from melting.core.models.companies import Company
+from melting.core.models.contacts import Contact
+from melting.core.models.jobs import Job
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.llm.llm_manager import LLMMessage, get_llm_manager
+from melting.core.models.common import AsyncOperationStatus, WebhookProcessingResult
+from melting.core.models.companies import (
+    CompanySearchResult,
+    NewsArticle,
+    ResearchReport,
+)
 from melting.infra.logging import app_logger
 
 
@@ -68,7 +77,7 @@ class CompanyManager:
     # COMPANY CRUD
     # =========================================================================
 
-    async def get(self, company_id: str) -> Dict[str, Any]:
+    async def get(self, company_id: str) -> Company:
         """
         Get company by ID.
 
@@ -83,14 +92,14 @@ class CompanyManager:
         if not company:
             raise ResourceNotFoundException("Company not found")
 
-        return self._company_to_dict(company)
+        return company
 
-    async def get_by_domain(self, domain: str) -> Optional[Dict[str, Any]]:
+    async def get_by_domain(self, domain: str) -> Optional[Company]:
         """
         Get company by domain (case-insensitive).
 
         Returns:
-            Company dict or None if not found
+            Company or None if not found
 
         Raises:
             ValidationException: Empty domain
@@ -98,13 +107,9 @@ class CompanyManager:
         if not domain or not domain.strip():
             raise ValidationException("Domain is required")
 
-        company = await companies_dao.get_by_domain(domain.strip().lower())
-        if not company:
-            return None
+        return await companies_dao.get_by_domain(domain.strip().lower())
 
-        return self._company_to_dict(company)
-
-    async def create(self, domain: str) -> Dict[str, Any]:
+    async def create(self, domain: str) -> Company:
         """
         Get existing company by domain, or create with Apollo enrichment.
 
@@ -112,7 +117,7 @@ class CompanyManager:
             domain: Company domain (e.g., 'stripe.com')
 
         Returns:
-            Company dict (existing or newly created)
+            Company (existing or newly created)
 
         Raises:
             ValidationException: Empty domain or Apollo enrichment failed
@@ -125,7 +130,7 @@ class CompanyManager:
         # Check if company already exists
         existing = await companies_dao.get_by_domain(domain)
         if existing:
-            return self._company_to_dict(existing)
+            return existing
 
         # Enrich with Apollo
         try:
@@ -143,14 +148,14 @@ class CompanyManager:
 
         app_logger.info(f"Created company: {data['name']} (ID: {company.id})")
 
-        return self._company_to_dict(company)
+        return company
 
     async def search(
         self,
         query: str,
         limit: int = 20,
         include_apollo: bool = False,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[CompanySearchResult]:
         """
         Search companies by name.
 
@@ -160,7 +165,7 @@ class CompanyManager:
             include_apollo: If True, also search Apollo when no/few local results
 
         Returns:
-            List of companies with 'source' field ('local' or 'apollo')
+            List of CompanySearchResult with source field ('local' or 'apollo')
         """
         if not query or not query.strip():
             return []
@@ -170,13 +175,11 @@ class CompanyManager:
         # Search local DB first
         companies = await companies_dao.search(query, limit=limit)
 
-        results = []
-        local_domains = set()
+        results: List[CompanySearchResult] = []
+        local_domains: set[str] = set()
 
         for c in companies:
-            company_dict = self._company_to_dict(c)
-            company_dict["source"] = "local"
-            results.append(company_dict)
+            results.append(CompanySearchResult.from_company(c, source="local"))
             if c.domain:
                 local_domains.add(c.domain.lower())
 
@@ -190,8 +193,7 @@ class CompanyManager:
             for ar in apollo_results:
                 domain = ar.get("domain", "").lower()
                 if domain and domain not in local_domains:
-                    ar["source"] = "apollo"
-                    results.append(ar)
+                    results.append(CompanySearchResult.from_apollo_dict(ar))
                     local_domains.add(domain)
 
             app_logger.info(f"Combined search '{query}' found {len(results)} total results")
@@ -202,7 +204,7 @@ class CompanyManager:
         self,
         company_id: str,
         **updates: Any,
-    ) -> Dict[str, Any]:
+    ) -> Company:
         """
         Update company fields.
 
@@ -215,13 +217,13 @@ class CompanyManager:
 
         app_logger.info(f"Updated company: {company_id}")
 
-        return self._company_to_dict(company)
+        return company
 
     # =========================================================================
     # JOB OPERATIONS
     # =========================================================================
 
-    async def get_job(self, job_id: str) -> Dict[str, Any]:
+    async def get_job(self, job_id: str) -> Job:
         """
         Get job by ID.
 
@@ -236,7 +238,7 @@ class CompanyManager:
         if not job:
             raise ResourceNotFoundException("Job not found")
 
-        return self._job_to_dict(job)
+        return job
 
     async def get_jobs(
         self,
@@ -244,7 +246,7 @@ class CompanyManager:
         department: Optional[str] = None,
         active_only: bool = True,
         limit: int = 100,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Job]:
         """
         Get jobs for a company.
 
@@ -256,16 +258,14 @@ class CompanyManager:
         if not company:
             raise ResourceNotFoundException("Company not found")
 
-        jobs = await companies_dao.get_jobs(
+        return await companies_dao.get_jobs(
             company_id=company_id,
             department=department,
             active_only=active_only,
             limit=limit,
         )
 
-        return [self._job_to_dict(j) for j in jobs]
-
-    async def trigger_job_discovery(self, company_id: str) -> Dict[str, Any]:
+    async def trigger_job_discovery(self, company_id: str) -> AsyncOperationStatus:
         """
         Trigger job discovery for company via scraper microservice.
 
@@ -291,11 +291,11 @@ class CompanyManager:
             app_logger.info(
                 f"Job discovery already in progress for {company.name} (ID: {company_id})"
             )
-            return {
-                "status": "pending",
-                "company_id": company_id,
-                "message": "Job discovery already in progress. Results will appear shortly.",
-            }
+            return AsyncOperationStatus(
+                status="pending",
+                company_id=company_id,
+                message="Job discovery already in progress. Results will appear shortly.",
+            )
 
         # Queue scrape job (career_page_url is optional - scraper will find it)
         queue_result = await scraper_client.queue_career_scrape(
@@ -310,17 +310,17 @@ class CompanyManager:
 
         app_logger.info(f"Queued job discovery for company: {company_id}")
 
-        return {
-            "status": "queued",
-            "company_id": company_id,
-            "job_id": queue_result.get("job_id"),
-        }
+        return AsyncOperationStatus(
+            status="queued",
+            company_id=company_id,
+            job_id=queue_result.get("job_id"),
+        )
 
     # =========================================================================
     # CONTACT OPERATIONS
     # =========================================================================
 
-    async def get_contact(self, contact_id: str) -> Dict[str, Any]:
+    async def get_contact(self, contact_id: str) -> Contact:
         """
         Get contact by ID.
 
@@ -335,14 +335,14 @@ class CompanyManager:
         if not contact:
             raise ResourceNotFoundException("Contact not found")
 
-        return self._contact_to_dict(contact)
+        return contact
 
     async def get_contacts(
         self,
         company_id: str,
         title_filter: Optional[str] = None,
         limit: int = 100,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Contact]:
         """
         Get contacts for a company.
 
@@ -354,19 +354,17 @@ class CompanyManager:
         if not company:
             raise ResourceNotFoundException("Company not found")
 
-        contacts = await companies_dao.get_contacts(
+        return await companies_dao.get_contacts(
             company_id=company_id,
             title_filter=title_filter,
             limit=limit,
         )
 
-        return [self._contact_to_dict(c) for c in contacts]
-
     async def trigger_contact_search(
         self,
         company_id: str,
         title_keywords: Optional[List[str]] = None,
-    ) -> Dict[str, Any]:
+    ) -> AsyncOperationStatus:
         """
         Search for contacts at company via Apollo.
 
@@ -459,11 +457,11 @@ class CompanyManager:
 
             app_logger.info(f"Contact search complete for company {company_id}: {len(all_people)} found")
 
-            return {
-                "status": "complete",
-                "company_id": company_id,
-                "contacts_found": len(all_people),
-            }
+            return AsyncOperationStatus(
+                status="complete",
+                company_id=company_id,
+                contacts_found=len(all_people),
+            )
 
         except Exception as e:
             await companies_dao.set_contact_search_status(
@@ -475,7 +473,7 @@ class CompanyManager:
     # ENRICHMENT
     # =========================================================================
 
-    async def enrich(self, company_id: str) -> Dict[str, Any]:
+    async def enrich(self, company_id: str) -> Company:
         """
         Enrich company with Apollo data.
 
@@ -519,11 +517,11 @@ class CompanyManager:
 
             app_logger.info(f"Enriched company: {company_id}")
 
-            return self._company_to_dict(updated)
+            return updated
 
-        return self._company_to_dict(company)
+        return company
 
-    async def enrich_contact(self, contact_id: str, user_id: str) -> Dict[str, Any]:
+    async def enrich_contact(self, contact_id: str, user_id: str) -> Contact:
         """
         Enrich contact with Apollo data.
 
@@ -540,7 +538,7 @@ class CompanyManager:
             user_id: User ID for quota tracking
 
         Returns:
-            Enriched contact dict
+            Enriched Contact
 
         Raises:
             ValidationException: Empty contact_id or insufficient identifiers
@@ -628,15 +626,15 @@ class CompanyManager:
 
             app_logger.info(f"Enriched contact: {contact_id}")
 
-            return self._contact_to_dict(updated)
+            return updated
 
-        return self._contact_to_dict(contact)
+        return contact
 
     # =========================================================================
     # NEWS DISCOVERY
     # =========================================================================
 
-    async def trigger_news_discovery(self, company_id: str) -> Dict[str, Any]:
+    async def trigger_news_discovery(self, company_id: str) -> AsyncOperationStatus:
         """
         Trigger news discovery for company via scraper microservice.
 
@@ -665,13 +663,13 @@ class CompanyManager:
 
         app_logger.info(f"Queued news discovery for company: {company_id}")
 
-        return {"status": "queued", "company_id": company_id}
+        return AsyncOperationStatus(status="queued", company_id=company_id)
 
     async def get_news(
         self,
         company_id: str,
         limit: int = 10,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[NewsArticle]:
         """
         Get news articles for a company from company_news table.
 
@@ -680,7 +678,7 @@ class CompanyManager:
             limit: Maximum number of articles to return (default 10)
 
         Returns:
-            List of news articles: [{id, article_url, headline, tldr, published_date, ...}, ...]
+            List of NewsArticle objects
 
         Raises:
             ResourceNotFoundException: Company not found
@@ -689,7 +687,8 @@ class CompanyManager:
         if not company:
             raise ResourceNotFoundException("Company not found")
 
-        return await companies_dao.get_news_articles(company_id, limit=limit)
+        articles = await companies_dao.get_news_articles(company_id, limit=limit)
+        return [NewsArticle(**article) for article in articles]
 
     async def save_news_article(
         self,
@@ -698,7 +697,7 @@ class CompanyManager:
         headline: Optional[str] = None,
         tldr: Optional[str] = None,
         published_date: Optional[datetime] = None,
-    ) -> Dict[str, Any]:
+    ) -> NewsArticle:
         """
         Save a single news article for a company.
 
@@ -712,7 +711,7 @@ class CompanyManager:
             published_date: When the article was published
 
         Returns:
-            Saved article dict with id
+            Saved NewsArticle
 
         Raises:
             ResourceNotFoundException: Company not found
@@ -735,7 +734,7 @@ class CompanyManager:
 
         app_logger.info(f"Saved news article for company {company_id}: {article_url}")
 
-        return article
+        return NewsArticle(**article)
 
     # =========================================================================
     # SCRAPER WEBHOOK PROCESSING
@@ -747,7 +746,7 @@ class CompanyManager:
         jobs: Optional[List[Dict[str, Any]]],
         ats_type: Optional[str] = None,
         career_page_url: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> WebhookProcessingResult:
         """
         Process successful career scrape from scraper microservice.
 
@@ -761,7 +760,7 @@ class CompanyManager:
             career_page_url: Career page or job board URL
 
         Returns:
-            Result dict for SSE: {status, job_count}
+            WebhookProcessingResult for SSE
         """
         # Build company update
         company_update: Dict[str, Any] = {
@@ -795,13 +794,13 @@ class CompanyManager:
 
         app_logger.info(f"Processed career scrape for company {company_id}: {job_count} jobs")
 
-        return {"status": "success", "job_count": job_count}
+        return WebhookProcessingResult(status="success", job_count=job_count)
 
     async def process_career_scrape_failure(
         self,
         company_id: str,
         error: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> WebhookProcessingResult:
         """
         Process failed career scrape from scraper microservice.
 
@@ -810,7 +809,7 @@ class CompanyManager:
             error: Error message from scraper
 
         Returns:
-            Result dict for SSE: {status, error}
+            WebhookProcessingResult for SSE
         """
         await companies_dao.update(company_id, {
             "jobs_scrape_status": "failed",
@@ -819,14 +818,14 @@ class CompanyManager:
 
         app_logger.warning(f"Career scrape failed for company {company_id}: {error}")
 
-        return {"status": "failed", "error": error or "Scrape failed"}
+        return WebhookProcessingResult(status="failed", error=error or "Scrape failed")
 
     async def process_job_enrichment_result(
         self,
         job_id: str,
         raw_content: str,
         scraper_source: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> WebhookProcessingResult:
         """
         Process successful job detail scrape from scraper microservice.
 
@@ -838,7 +837,7 @@ class CompanyManager:
             scraper_source: Source identifier for logging
 
         Returns:
-            Result dict for SSE: {status, job} or {status, error}
+            WebhookProcessingResult for SSE
         """
         from melting.core.job_extractor import extract_job_details
 
@@ -851,7 +850,7 @@ class CompanyManager:
 
             # Update job with extracted details
             updated_job = await companies_dao.update_job(job_id, {
-                "enrichment": job_details,
+                "enrichment": job_details.model_dump(),
                 "enrichment_status": "complete",
                 "enrichment_error": None,
                 "enriched_at": datetime.now(timezone.utc),
@@ -859,10 +858,10 @@ class CompanyManager:
 
             app_logger.info(f"Job enrichment complete for job {job_id}")
 
-            return {
-                "status": "success",
-                "job": self._job_to_dict(updated_job) if updated_job else None,
-            }
+            return WebhookProcessingResult(
+                status="success",
+                job=updated_job,
+            )
 
         except Exception as e:
             app_logger.error(f"Job enrichment failed for job {job_id}: {e}")
@@ -872,16 +871,16 @@ class CompanyManager:
                 "enrichment_error": "Failed to extract job details",
             })
 
-            return {
-                "status": "failed",
-                "error": "Failed to extract job details",
-            }
+            return WebhookProcessingResult(
+                status="failed",
+                error="Failed to extract job details",
+            )
 
     async def process_job_enrichment_failure(
         self,
         job_id: str,
         error: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> WebhookProcessingResult:
         """
         Process failed job detail scrape from scraper microservice.
 
@@ -890,7 +889,7 @@ class CompanyManager:
             error: Error message from scraper
 
         Returns:
-            Result dict for SSE: {status, error}
+            WebhookProcessingResult for SSE
         """
         error_msg = error or "Scraper failed to fetch job content"
 
@@ -901,14 +900,14 @@ class CompanyManager:
 
         app_logger.warning(f"Job detail scrape failed for job {job_id}: {error}")
 
-        return {"status": "failed", "error": error_msg}
+        return WebhookProcessingResult(status="failed", error=error_msg)
 
     async def process_news_crawl_result(
         self,
         company_id: str,
         articles: List[Dict[str, Any]],
         blog_url: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> WebhookProcessingResult:
         """
         Process successful news crawl from scraper microservice.
 
@@ -920,11 +919,11 @@ class CompanyManager:
             blog_url: Discovered blog URL
 
         Returns:
-            Result dict for SSE: {status, article_count}
+            WebhookProcessingResult for SSE
         """
         for article in articles:
-            title = article.get("title", "") #FALLBACK
-            content_preview = article.get("content_preview", "") #FALLBACK
+            title = article.get("title", "")  # External scraper data - may be missing
+            content_preview = article.get("content_preview", "")  # External scraper data - may be missing
 
             # Generate LLM summary, fallback to truncated content preview
             summary = await _summarize_article(title, content_preview)
@@ -947,13 +946,13 @@ class CompanyManager:
 
         app_logger.info(f"Processed news crawl for company {company_id}: {len(articles)} articles")
 
-        return {"status": "success", "article_count": len(articles)}
+        return WebhookProcessingResult(status="success", article_count=len(articles))
 
     async def process_news_crawl_failure(
         self,
         company_id: str,
         error: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> WebhookProcessingResult:
         """
         Process failed news crawl from scraper microservice.
 
@@ -962,7 +961,7 @@ class CompanyManager:
             error: Error message from scraper
 
         Returns:
-            Result dict for SSE: {status, error}
+            WebhookProcessingResult for SSE
         """
         await companies_dao.update_news_status(
             company_id=company_id,
@@ -972,7 +971,7 @@ class CompanyManager:
 
         app_logger.warning(f"News crawl failed for company {company_id}: {error}")
 
-        return {"status": "failed", "error": error or "News discovery failed"}
+        return WebhookProcessingResult(status="failed", error=error or "News discovery failed")
 
     # =========================================================================
     # JOB ENRICHMENT TRIGGER
@@ -981,7 +980,7 @@ class CompanyManager:
     async def trigger_job_enrichment(
         self,
         job_id: str,
-    ) -> Dict[str, Any]:
+    ) -> AsyncOperationStatus:
         """
         Trigger job detail enrichment via scraper microservice.
 
@@ -989,7 +988,7 @@ class CompanyManager:
             job_id: Job UUID
 
         Returns:
-            Status dict: {status, job_id}
+            AsyncOperationStatus
 
         Raises:
             ResourceNotFoundException: Job not found
@@ -1015,13 +1014,13 @@ class CompanyManager:
 
         app_logger.info(f"Queued job enrichment for job: {job_id}")
 
-        return {"status": "queued", "job_id": job_id}
+        return AsyncOperationStatus(status="queued", job_id=job_id)
 
     # =========================================================================
     # RESEARCH REPORTS
     # =========================================================================
 
-    async def get_research(self, company_id: str) -> Optional[Dict[str, Any]]:
+    async def get_research(self, company_id: str) -> Optional[ResearchReport]:
         """
         Get research report for company.
 
@@ -1032,7 +1031,16 @@ class CompanyManager:
         if not company:
             raise ResourceNotFoundException("Company not found")
 
-        return await companies_dao.get_research_report(company_id)
+        report_data = await companies_dao.get_research_report(company_id)
+        if not report_data:
+            return None
+
+        return ResearchReport(
+            company_id=company_id,
+            report=report_data["report"],
+            generated_at=report_data["generated_at"],
+            status=report_data["status"],
+        )
 
     # =========================================================================
     # HELPERS
@@ -1083,84 +1091,6 @@ class CompanyManager:
             data["enrichment"] = enrichment
 
         return data
-
-    def _company_to_dict(self, company) -> Dict[str, Any]:
-        """Convert company model to dict."""
-        return {
-            "id": company.id,
-            "name": company.name,
-            "domain": company.domain,
-            "website": company.website,
-            "career_page_url": company.career_page_url,
-            "logo_url": company.logo_url,
-            "description": company.description,
-            "industry": company.industry,
-            "company_size": company.company_size,
-            "location": company.location,
-            "job_board_url": company.job_board_url,
-            "apollo_id": company.apollo_id,
-            "enrichment": company.enrichment,
-            "enriched_at": company.enriched_at,
-            "jobs_scrape_status": company.jobs_scrape_status,
-            "last_jobs_scrape_at": company.last_jobs_scrape_at,
-            "contact_search_status": company.contact_search_status,
-            "last_contact_search_at": company.last_contact_search_at,
-            "research_status": company.research_status,
-            "research_generated_at": company.research_generated_at,
-            "news_status": company.news_status,
-            "news_updated_at": company.news_updated_at,
-            "blog_url": company.blog_url,
-            "signals": company.signals,
-            "created_at": company.created_at,
-            "updated_at": company.updated_at,
-        }
-
-    def _job_to_dict(self, job) -> Dict[str, Any]:
-        """Convert job model to dict."""
-        return {
-            "id": job.id,
-            "company_id": job.company_id,
-            "title": job.title,
-            "location": job.location,
-            "department": job.department,
-            "seniority": job.seniority,
-            "employment_type": job.employment_type,
-            "remote_policy": job.remote_policy,
-            "salary_min": job.salary_min,
-            "salary_max": job.salary_max,
-            "salary_currency": job.salary_currency,
-            "application_url": job.application_url,
-            "source": job.source,
-            "external_id": job.external_id,
-            "is_active": job.is_active,
-            "posted_at": job.posted_at,
-            "discovered_at": job.discovered_at,
-            "enrichment": job.enrichment,
-            "enrichment_status": job.enrichment_status,
-            "created_at": job.created_at,
-            "updated_at": job.updated_at,
-        }
-
-    def _contact_to_dict(self, contact) -> Dict[str, Any]:
-        """Convert contact model to dict."""
-        return {
-            "id": contact.id,
-            "company_id": contact.company_id,
-            "first_name": contact.first_name,
-            "last_name": contact.last_name,
-            "email": contact.email,
-            "linkedin_url": contact.linkedin_url,
-            "title": contact.title,
-            "department": contact.department,
-            "seniority": contact.seniority,
-            "apollo_id": contact.apollo_id,
-            "enrichment": contact.enrichment,
-            "enriched_at": contact.enriched_at,
-            "source": contact.source,
-            "discovered_at": contact.discovered_at,
-            "created_at": contact.created_at,
-            "updated_at": contact.updated_at,
-        }
 
 
 # Singleton instance

@@ -33,6 +33,18 @@ from melting.core.email_operations import (
     send_email,
 )
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.models.contacts import (
+    ContactActivityResponse,
+    ContactTrackingResponse,
+    TrackedContactListItem,
+    TrackedContactWithDetails,
+)
+from melting.core.models.outreach import (
+    ContactThread,
+    InboxProcessingResult,
+    OutreachMessageResponse,
+    PendingDraft,
+)
 from melting.core.sequence_manager import sequence_manager
 from melting.core.template_manager import template_manager
 from melting.core.template_renderer import template_renderer
@@ -63,7 +75,7 @@ class ContactRelationshipManager:
         user_id: str,
         contact_id: str,
         notes: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> ContactTrackingResponse:
         """
         Track a contact for outreach.
 
@@ -73,7 +85,7 @@ class ContactRelationshipManager:
             notes: Optional notes about the contact
 
         Returns:
-            Contact tracking dict
+            ContactTrackingResponse
 
         Raises:
             ResourceNotFoundException: Contact does not exist
@@ -91,7 +103,7 @@ class ContactRelationshipManager:
 
         app_logger.info(f"Contact tracked: {contact_id} by user {user_id}")
 
-        return self._tracking_to_dict(tracking)
+        return ContactTrackingResponse.from_tracking(tracking)
 
     async def untrack_contact(
         self,
@@ -120,7 +132,7 @@ class ContactRelationshipManager:
         is_starred: Optional[bool] = None,
         how_we_met: Optional[str] = None,
         can_refer_me: Optional[bool] = None,
-    ) -> Dict[str, Any]:
+    ) -> ContactTrackingResponse:
         """
         Update contact tracking relationship fields.
 
@@ -140,17 +152,17 @@ class ContactRelationshipManager:
         if not tracking:
             raise ResourceNotFoundException("Contact not tracked")
 
-        return self._tracking_to_dict(tracking)
+        return ContactTrackingResponse.from_tracking(tracking)
 
     async def get_tracked_contact(
         self,
         user_id: str,
         contact_id: str,
-    ) -> Dict[str, Any]:
+    ) -> TrackedContactWithDetails:
         """
         Get tracking record for a contact with full contact details.
 
-        Returns dict with contact info and nested tracking data.
+        Returns TrackedContactWithDetails with contact info and nested tracking data.
 
         Raises:
             ResourceNotFoundException: Contact not tracked
@@ -162,41 +174,7 @@ class ContactRelationshipManager:
         if not result:
             raise ResourceNotFoundException("Contact not tracked")
 
-        # Helper to format datetime (handles both datetime objects and strings)
-        def format_datetime(val):
-            if val is None:
-                return None
-            if isinstance(val, str):
-                return val
-            return val.isoformat()
-
-        # Structure response with contact info at top level and tracking nested
-        return {
-            # Contact fields
-            "id": result["contact_id"],
-            "first_name": result["first_name"],
-            "last_name": result["last_name"],
-            "email": result["email"],
-            "title": result["title"],
-            "linkedin_url": result["linkedin_url"],
-            "company": {
-                "id": result["company_id"],
-                "name": result["company_name"],
-            },
-            # Tracking data nested
-            "tracking": {
-                "id": result["contact_id"],
-                "status": result["enrollment_status"] or "identified",
-                "warmth": result["temperature"],
-                "sequence_id": result["sequence_id"],
-                "sequence_step": result["current_step"],
-                "notes": result["notes"],
-                "is_enrolled": result["sequence_id"] is not None,
-                "last_contact_at": format_datetime(result.get("last_contacted_at")),
-                "last_response_at": format_datetime(result.get("last_response_at")),
-            },
-            "created_at": format_datetime(result.get("created_at")),
-        }
+        return TrackedContactWithDetails.from_row(result)
 
     async def get_tracked_contacts(
         self,
@@ -206,13 +184,13 @@ class ContactRelationshipManager:
         is_enrolled: Optional[bool] = None,
         is_starred: Optional[bool] = None,
         limit: int = 100,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[TrackedContactListItem]:
         """
         Get tracked contacts with optional filters.
 
-        Returns list with contact details included.
+        Returns list of TrackedContactListItem with contact details included.
         """
-        contacts = await contact_tracking_dao.get_tracked_contacts(
+        rows = await contact_tracking_dao.get_tracked_contacts(
             user_id=user_id,
             company_id=company_id,
             temperature=temperature,
@@ -221,7 +199,7 @@ class ContactRelationshipManager:
             limit=limit,
         )
 
-        return contacts
+        return [TrackedContactListItem.from_row(row) for row in rows]
 
     # =========================================================================
     # ENROLLMENT WORKFLOW
@@ -232,7 +210,7 @@ class ContactRelationshipManager:
         user_id: str,
         contact_id: str,
         sequence_id: str,
-    ) -> Dict[str, Any]:
+    ) -> ContactTrackingResponse:
         """
         Enroll contact in a sequence. Auto-generates draft from step 1 template.
 
@@ -245,7 +223,7 @@ class ContactRelationshipManager:
             sequence_id: Sequence UUID
 
         Returns:
-            Updated tracking dict
+            ContactTrackingResponse
 
         Raises:
             ResourceNotFoundException: Contact not tracked or sequence not found
@@ -265,11 +243,11 @@ class ContactRelationshipManager:
         seq = await sequence_manager.get_sequence_by_id(sequence_id)
         if not seq:
             raise ResourceNotFoundException("Sequence not found")
-        if not seq["steps"]:
+        if not seq.steps:
             raise ValidationException("Sequence has no steps")
 
         # Get template for step 1
-        template_id = seq["steps"][0].get("template_id")
+        template_id = seq.steps[0].get("template_id")
         if not template_id:
             raise ValidationException("Step 1 has no template")
 
@@ -294,18 +272,18 @@ class ContactRelationshipManager:
             user_id=user_id,
             contact_id=contact_id,
             sequence_id=sequence_id,
-            draft_message_id=draft["id"],
+            draft_message_id=draft.id,
         )
 
         app_logger.info(f"Contact enrolled: {contact_id} in sequence {sequence_id}")
 
-        return self._tracking_to_dict(updated)
+        return ContactTrackingResponse.from_tracking(updated)
 
     async def unenroll_contact(
         self,
         user_id: str,
         contact_id: str,
-    ) -> Dict[str, Any]:
+    ) -> ContactTrackingResponse:
         """
         Unenroll contact from sequence.
 
@@ -341,7 +319,7 @@ class ContactRelationshipManager:
 
         app_logger.info(f"Contact unenrolled: {contact_id}")
 
-        return self._tracking_to_dict(updated)
+        return ContactTrackingResponse.from_tracking(updated)
 
     async def approve_draft(
         self,
@@ -350,7 +328,7 @@ class ContactRelationshipManager:
         edited_subject: Optional[str] = None,
         edited_body: Optional[str] = None,
         attach_resume: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> ContactTrackingResponse:
         """
         Approve pending draft and send email.
 
@@ -379,8 +357,8 @@ class ContactRelationshipManager:
 
         # Calculate next_step_at based on sequence step delay
         next_step_at = None
-        if seq and current_step < len(seq["steps"]):
-            next_step_config = seq["steps"][current_step]  # 0-indexed, current_step is 1-indexed
+        if seq and current_step < len(seq.steps):
+            next_step_config = seq.steps[current_step]  # 0-indexed, current_step is 1-indexed
             delay_days = next_step_config["delay_days"]
             next_step_at = datetime.now(timezone.utc) + timedelta(days=delay_days)
 
@@ -418,7 +396,7 @@ class ContactRelationshipManager:
             user_id=user_id,
             contact_id=contact_id,
             next_step_at=next_step_at or datetime.now(timezone.utc) + timedelta(days=3),
-            gmail_thread_id=result.get("gmail_thread_id"),
+            gmail_thread_id=result.gmail_thread_id,
         )
 
         # Log activity
@@ -432,22 +410,23 @@ class ContactRelationshipManager:
 
         app_logger.info(f"Draft approved and sent: {contact_id} step {current_step}")
 
-        return self._tracking_to_dict(updated)
+        return ContactTrackingResponse.from_tracking(updated)
 
     async def get_pending_drafts(
         self,
         user_id: str,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[PendingDraft]:
         """
         Get all contacts with pending drafts for approval.
         """
-        return await contact_tracking_dao.get_pending_drafts(user_id)
+        rows = await contact_tracking_dao.get_pending_drafts(user_id)
+        return [PendingDraft.from_row(row) for row in rows]
 
     async def pause_enrollment(
         self,
         user_id: str,
         contact_id: str,
-    ) -> Dict[str, Any]:
+    ) -> ContactTrackingResponse:
         """
         Pause contact's sequence enrollment.
 
@@ -476,13 +455,13 @@ class ContactRelationshipManager:
 
         app_logger.info(f"Contact enrollment paused: {contact_id}")
 
-        return self._tracking_to_dict(updated)
+        return ContactTrackingResponse.from_tracking(updated)
 
     async def resume_enrollment(
         self,
         user_id: str,
         contact_id: str,
-    ) -> Dict[str, Any]:
+    ) -> ContactTrackingResponse:
         """
         Resume contact's paused sequence enrollment.
 
@@ -507,7 +486,7 @@ class ContactRelationshipManager:
 
         app_logger.info(f"Contact enrollment resumed: {contact_id}")
 
-        return self._tracking_to_dict(updated)
+        return ContactTrackingResponse.from_tracking(updated)
 
     # =========================================================================
     # STEP ADVANCEMENT
@@ -518,7 +497,7 @@ class ContactRelationshipManager:
         user_id: str,
         contact_id: str,
         next_step: int,
-    ) -> Dict[str, Any]:
+    ) -> ContactTrackingResponse:
         """
         Advance contact to next sequence step. Auto-generates draft from step template.
 
@@ -530,7 +509,7 @@ class ContactRelationshipManager:
             next_step: Step number to advance to (1-indexed)
 
         Returns:
-            Updated tracking dict
+            ContactTrackingResponse
         """
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking:
@@ -541,16 +520,16 @@ class ContactRelationshipManager:
         if not seq:
             raise ValidationException("Contact not enrolled in a sequence")
 
-        total_steps = len(seq["steps"])
+        total_steps = len(seq.steps)
 
         # If we've exceeded the sequence, mark as exhausted
         if next_step > total_steps:
             updated = await contact_tracking_dao.mark_exhausted(user_id, contact_id)
             app_logger.info(f"Sequence exhausted for contact: {contact_id}")
-            return self._tracking_to_dict(updated)
+            return ContactTrackingResponse.from_tracking(updated)
 
         # Get template for next step (0-indexed in array, 1-indexed step number)
-        step_config = seq["steps"][next_step - 1]
+        step_config = seq.steps[next_step - 1]
         template_id = step_config.get("template_id")
         if not template_id:
             raise ValidationException(f"Step {next_step} has no template")
@@ -581,12 +560,12 @@ class ContactRelationshipManager:
             user_id=user_id,
             contact_id=contact_id,
             new_step=next_step,
-            draft_message_id=draft["id"],
+            draft_message_id=draft.id,
         )
 
         app_logger.info(f"Advanced to step {next_step} for contact: {contact_id}")
 
-        return self._tracking_to_dict(updated)
+        return ContactTrackingResponse.from_tracking(updated)
 
     # =========================================================================
     # TEMPERATURE & RESPONSE HANDLING
@@ -597,7 +576,7 @@ class ContactRelationshipManager:
         user_id: str,
         contact_id: str,
         temperature: str,
-    ) -> Dict[str, Any]:
+    ) -> ContactTrackingResponse:
         """
         Set contact relationship temperature (cold/warm/hot).
 
@@ -621,14 +600,14 @@ class ContactRelationshipManager:
 
         app_logger.info(f"Contact temperature updated: {contact_id} -> {temperature}")
 
-        return self._tracking_to_dict(updated)
+        return ContactTrackingResponse.from_tracking(updated)
 
     async def mark_responded(
         self,
         user_id: str,
         contact_id: str,
         temperature: str = "warm",
-    ) -> Dict[str, Any]:
+    ) -> ContactTrackingResponse:
         """
         Mark contact as having responded.
 
@@ -660,7 +639,7 @@ class ContactRelationshipManager:
 
         app_logger.info(f"Contact marked as responded: {contact_id}, temp={temperature}")
 
-        return self._tracking_to_dict(updated)
+        return ContactTrackingResponse.from_tracking(updated)
 
     # =========================================================================
     # ONE-OFF MESSAGING (without sequence enrollment)
@@ -673,7 +652,7 @@ class ContactRelationshipManager:
         subject: str,
         body: str,
         template_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> OutreachMessageResponse:
         """
         Create a draft email for manual sending (without sequence enrollment).
 
@@ -688,7 +667,7 @@ class ContactRelationshipManager:
             template_id: Optional template used
 
         Returns:
-            Draft message dict
+            OutreachMessageResponse
 
         Raises:
             ResourceNotFoundException: Contact not tracked
@@ -713,7 +692,7 @@ class ContactRelationshipManager:
             contact_id=contact_id,
             activity_type="draft_created",
             title="One-off email draft created",
-            message_id=draft["id"],
+            message_id=draft.id,
         )
 
         app_logger.info(f"One-off draft created for contact: {contact_id}")
@@ -730,7 +709,7 @@ class ContactRelationshipManager:
         attach_resume: bool = False,
         links: Optional[List[Dict[str, Any]]] = None,
         gmail_thread_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> OutreachMessageResponse:
         """
         Send a one-off email without enrolling in a sequence.
 
@@ -749,7 +728,7 @@ class ContactRelationshipManager:
                              (user explicitly selects from thread picker)
 
         Returns:
-            Sent message dict
+            OutreachMessageResponse
 
         Raises:
             ResourceNotFoundException: Contact not tracked
@@ -771,7 +750,7 @@ class ContactRelationshipManager:
         # Send immediately with attachments (and optional thread_id for continuing conversation)
         result = await send_email(
             user_id=user_id,
-            draft_id=draft["id"],
+            draft_id=draft.id,
             attach_resume=attach_resume,
             links=links,
             gmail_thread_id=gmail_thread_id,
@@ -781,7 +760,7 @@ class ContactRelationshipManager:
         await contact_tracking_dao.increment_times_contacted(
             user_id=user_id,
             contact_id=contact_id,
-            gmail_thread_id=result.get("gmail_thread_id"),
+            gmail_thread_id=result.gmail_thread_id,
         )
 
         # Log activity
@@ -790,19 +769,19 @@ class ContactRelationshipManager:
             contact_id=contact_id,
             activity_type="email_sent",
             title="One-off email sent",
-            message_id=draft["id"],
+            message_id=draft.id,
         )
 
         app_logger.info(f"One-off email sent to contact: {contact_id}")
 
-        # Return the updated message
-        return await outreach_messages_dao.get_by_id(draft["id"])
+        # Return the sent message
+        return result
 
     async def get_contact_threads(
         self,
         user_id: str,
         contact_id: str,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[ContactThread]:
         """
         Get Gmail threads for a contact (for thread picker UI).
 
@@ -814,9 +793,10 @@ class ContactRelationshipManager:
             contact_id: Contact UUID
 
         Returns:
-            List of thread dicts: [{gmail_thread_id, subject, last_message_at}, ...]
+            List of ContactThread models
         """
-        return await outreach_messages_dao.get_contact_threads(user_id, contact_id)
+        rows = await outreach_messages_dao.get_contact_threads(user_id, contact_id)
+        return [ContactThread(**row) for row in rows]
 
     # =========================================================================
     # ACTIVITY LOGGING
@@ -831,7 +811,7 @@ class ContactRelationshipManager:
         notes: Optional[str] = None,
         message_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+    ) -> ContactActivityResponse:
         """
         Log an activity for a contact.
 
@@ -845,7 +825,7 @@ class ContactRelationshipManager:
             metadata: Optional additional data
 
         Returns:
-            Activity dict
+            ContactActivityResponse
         """
         activity = await contact_tracking_dao.create_activity(
             user_id=user_id,
@@ -857,14 +837,14 @@ class ContactRelationshipManager:
             metadata=metadata,
         )
 
-        return self._activity_to_dict(activity)
+        return ContactActivityResponse.from_activity(activity)
 
     async def get_activities(
         self,
         user_id: str,
         contact_id: str,
         limit: int = 50,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[ContactActivityResponse]:
         """
         Get activity timeline for a contact.
         """
@@ -874,26 +854,28 @@ class ContactRelationshipManager:
             limit=limit,
         )
 
-        return [self._activity_to_dict(a) for a in activities]
+        return [ContactActivityResponse.from_activity(a) for a in activities]
 
     async def get_recent_activities(
         self,
         user_id: str,
         limit: int = 20,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[ContactActivityResponse]:
         """
         Get recent activities across all contacts.
         """
-        return await contact_tracking_dao.get_recent_activities(
+        activities = await contact_tracking_dao.get_recent_activities(
             user_id=user_id,
             limit=limit,
         )
+        # get_recent_activities returns dicts (joined query), use from_row
+        return [ContactActivityResponse.from_row(a) for a in activities]
 
     # =========================================================================
     # INBOX MONITORING
     # =========================================================================
 
-    async def process_inbox_responses(self, user_id: str) -> Dict[str, Any]:
+    async def process_inbox_responses(self, user_id: str) -> InboxProcessingResult:
         """
         Scan user's inbox for responses and process them.
 
@@ -907,10 +889,7 @@ class ContactRelationshipManager:
             user_id: User UUID
 
         Returns:
-            {
-                "responses_detected": N,
-                "contacts_processed": [contact_id, ...],
-            }
+            InboxProcessingResult
 
         Raises:
             ValidationException: Gmail not connected
@@ -924,7 +903,7 @@ class ContactRelationshipManager:
 
         if not enrolled_contacts:
             app_logger.info(f"User {user_id}: no enrolled contacts to monitor")
-            return {"responses_detected": 0, "contacts_processed": []}
+            return InboxProcessingResult()
 
         # Extract contact IDs
         contact_ids = [c["contact_id"] for c in enrolled_contacts]
@@ -937,7 +916,7 @@ class ContactRelationshipManager:
 
         if not sent_messages:
             app_logger.info(f"User {user_id}: no sent messages with thread IDs")
-            return {"responses_detected": 0, "contacts_processed": []}
+            return InboxProcessingResult()
 
         # Build thread_id -> contact info lookup
         thread_lookup: Dict[str, Dict[str, Any]] = {}
@@ -969,10 +948,10 @@ class ContactRelationshipManager:
             f"{len(responses)} responses detected"
         )
 
-        return {
-            "responses_detected": len(responses),
-            "contacts_processed": contacts_processed,
-        }
+        return InboxProcessingResult(
+            responses_detected=len(responses),
+            contacts_processed=contacts_processed,
+        )
 
     async def _handle_contact_response(
         self,
@@ -1018,64 +997,13 @@ class ContactRelationshipManager:
             contact_id=contact_id,
             activity_type="email_replied",
             title=f"Response received from {contact_name}",
-            message_id=message["id"],
+            message_id=message.id,
             metadata={"from_email": response["from_email"]},
         )
 
         app_logger.info(
             f"Contact {contact_id} responded, temperature set to warm"
         )
-
-    # =========================================================================
-    # HELPERS
-    # =========================================================================
-
-    def _tracking_to_dict(self, tracking) -> Dict[str, Any]:
-        """Convert tracking model to dict."""
-        return {
-            "user_id": tracking.user_id,
-            "contact_id": tracking.contact_id,
-            # Relationship state
-            "temperature": tracking.temperature,
-            "is_starred": tracking.is_starred,
-            "notes": tracking.notes,
-            "tags": tracking.tags,
-            "how_we_met": tracking.how_we_met,
-            "can_refer_me": tracking.can_refer_me,
-            # Communication history
-            "times_contacted": tracking.times_contacted,
-            "last_contacted_at": tracking.last_contacted_at,
-            "last_response_at": tracking.last_response_at,
-            # Enrollment state
-            "is_enrolled": tracking.is_enrolled,  # Derived property
-            "sequence_id": tracking.sequence_id,
-            "enrollment_status": tracking.enrollment_status,
-            "current_step": tracking.current_step,
-            "next_step_at": tracking.next_step_at,
-            "draft_message_id": tracking.draft_message_id,
-            "gmail_thread_ids": tracking.gmail_thread_ids,
-            "error_message": tracking.error_message,
-            "error_count": tracking.error_count,
-            # Timestamps
-            "created_at": tracking.created_at,
-            "updated_at": tracking.updated_at,
-        }
-
-    def _activity_to_dict(self, activity) -> Dict[str, Any]:
-        """Convert activity model to dict."""
-        return {
-            "id": activity.id,
-            "user_id": activity.user_id,
-            "contact_id": activity.contact_id,
-            "message_id": activity.message_id,
-            "activity_type": activity.activity_type,
-            "title": activity.title,
-            "notes": activity.notes,
-            "metadata": activity.metadata,
-            "occurred_at": activity.occurred_at,
-            "created_at": activity.created_at,
-        }
-
 
 # Singleton instance
 contact_relationship_manager = ContactRelationshipManager()

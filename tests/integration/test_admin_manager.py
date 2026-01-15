@@ -39,9 +39,9 @@ class TestApplicationCreate:
             referral_source="friend",
         )
 
-        assert result["email"] == "applicant@example.com"
-        assert result["name"] == "John Applicant"
-        assert result["status"] == "pending"
+        assert result.email == "applicant@example.com"
+        assert result.name == "John Applicant"
+        assert result.status == "pending"
 
     @pytest.mark.asyncio
     async def test_create_application_duplicate_email(self, clean_database):
@@ -86,10 +86,10 @@ class TestApplicationGet:
             current_status="unemployed",
         )
 
-        result = await admin_manager.get_application(created["id"])
+        result = await admin_manager.get_application(created.id)
 
-        assert result["id"] == created["id"]
-        assert result["email"] == "get@example.com"
+        assert result.id == created.id
+        assert result.email == "get@example.com"
 
     @pytest.mark.asyncio
     async def test_get_application_not_found(self, clean_database):
@@ -145,7 +145,7 @@ class TestApplicationList:
         results = await admin_manager.list_applications(status="pending")
 
         assert len(results) >= 1
-        assert all(a["status"] == "pending" for a in results)
+        assert all(a.status == "pending" for a in results)
 
 
 class TestApplicationUpdate:
@@ -165,15 +165,15 @@ class TestApplicationUpdate:
         )
 
         result = await admin_manager.update_application(
-            application_id=created["id"],
+            application_id=created.id,
             admin_user_id=test_user.id,
             status="approved",
             admin_notes="Looks good!",
         )
 
-        assert result["status"] == "approved"
-        assert result["admin_notes"] == "Looks good!"
-        assert result["reviewed_by"] == test_user.id
+        assert result.status == "approved"
+        assert result.admin_notes == "Looks good!"
+        assert result.reviewed_by == test_user.id
 
     @pytest.mark.asyncio
     async def test_approve_application(self, clean_database, test_user):
@@ -189,7 +189,7 @@ class TestApplicationUpdate:
         )
 
         result = await admin_manager.approve_application(
-            application_id=created["id"],
+            application_id=created.id,
             admin_user_id=test_user.id,
         )
 
@@ -211,13 +211,13 @@ class TestApplicationUpdate:
         )
 
         result = await admin_manager.reject_application(
-            application_id=created["id"],
+            application_id=created.id,
             admin_user_id=test_user.id,
             reason="Not a good fit",
         )
 
-        assert result["status"] == "rejected"
-        assert "Not a good fit" in result["admin_notes"]
+        assert result.status == "rejected"
+        assert "Not a good fit" in result.admin_notes
 
 
 # =============================================================================

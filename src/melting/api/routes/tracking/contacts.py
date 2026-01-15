@@ -228,7 +228,7 @@ async def scan_inbox(
 
     return {
         "status": "success",
-        "message": f"Found {result['responses_detected']} responses",
+        "message": f"Found {result.responses_detected} responses",
         "data": result,
     }
 

@@ -3,10 +3,11 @@ import asyncio
 import json
 import time
 from dataclasses import dataclass, field
-from typing import Dict, Optional, Set
+from typing import Any, Dict, Optional, Set, Union
 
 from fastapi import Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 from melting.infra.logging import app_logger
 
@@ -86,18 +87,24 @@ class SSEChannel:
                 self._states[entity_id] = SSEState()
             return self._states[entity_id]
 
-    async def publish(self, entity_id: str, event: dict) -> None:
+    async def publish(self, entity_id: str, event: Union[dict, BaseModel]) -> None:
         """
         Publish event to SSE subscribers.
 
         Also stores the event so late-connecting clients can receive it.
+        Accepts both dict and Pydantic models (models are converted to dict).
         """
+        # Convert Pydantic model to dict if needed
+        event_dict: Dict[str, Any] = (
+            event.model_dump() if isinstance(event, BaseModel) else event
+        )
+
         state = await self._get_state(entity_id)
-        state.last_event = event
+        state.last_event = event_dict
         state.last_event_time = time.time()
-        await state.queue.put(event)
+        await state.queue.put(event_dict)
         app_logger.info(
-            f"Published SSE event [{self.event_name}] for {entity_id}: {event.get('status')}"
+            f"Published SSE event [{self.event_name}] for {entity_id}: {event_dict.get('status')}"
         )
 
     def create_response(self, entity_id: str, request: Request) -> StreamingResponse:

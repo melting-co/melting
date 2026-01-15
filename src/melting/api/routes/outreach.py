@@ -423,7 +423,7 @@ async def get_draft(
     """Get a draft by ID."""
     try:
         draft = await email_operations.get_message(current_user.user_id, draft_id)
-        if draft["status"] != "draft":
+        if draft.status != "draft":
             return {"status": "success", "data": None}
         return {"status": "success", "data": draft}
     except ResourceNotFoundException:
@@ -505,34 +505,3 @@ async def get_message(
         return {"status": "success", "data": None}
 
 
-# =============================================================================
-# HELPERS
-# =============================================================================
-
-
-def _message_to_dict(message) -> Dict[str, Any]:
-    """Convert message model to dict."""
-    return {
-        "id": message.id,
-        "user_id": message.user_id,
-        "contact_id": message.contact_id,
-        "sequence_id": message.sequence_id,
-        "template_id": message.template_id,
-        "channel": message.channel,
-        "direction": message.direction,
-        "subject": message.subject,
-        "body": message.body,
-        "attachments": message.attachments,
-        "gmail_message_id": message.gmail_message_id,
-        "gmail_thread_id": message.gmail_thread_id,
-        "sequence_step": message.sequence_step,
-        "status": message.status,
-        "sent_at": message.sent_at,
-        "delivered_at": message.delivered_at,
-        "opened_at": message.opened_at,
-        "replied_at": message.replied_at,
-        "bounce_type": message.bounce_type,
-        "error_message": message.error_message,
-        "created_at": message.created_at,
-        "updated_at": message.updated_at,
-    }

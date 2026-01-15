@@ -236,7 +236,7 @@ async def gmail_status(
     return {
         "status": "success",
         "data": {
-            "connected": gmail_info is not None and gmail_info.get("gmail_email") is not None,
-            "email": gmail_info.get("gmail_email") if gmail_info else None,
+            "connected": gmail_info is not None and gmail_info.gmail_email is not None,
+            "email": gmail_info.gmail_email if gmail_info else None,
         },
     }

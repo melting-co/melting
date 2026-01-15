@@ -32,9 +32,9 @@ class TestCompanyGet:
 
         result = await company_manager.get(test_company.id)
 
-        assert result["id"] == test_company.id
-        assert result["name"] == "Test Company"
-        assert result["domain"] == "testcompany.com"
+        assert result.id == test_company.id
+        assert result.name == "Test Company"
+        assert result.domain == "testcompany.com"
 
     @pytest.mark.asyncio
     async def test_get_company_not_found(self, clean_database):
@@ -65,8 +65,8 @@ class TestCompanyGetByDomain:
         result = await company_manager.get_by_domain("TESTCOMPANY.COM")
 
         assert result is not None
-        assert result["id"] == test_company.id
-        assert result["domain"] == "testcompany.com"
+        assert result.id == test_company.id
+        assert result.domain == "testcompany.com"
 
     @pytest.mark.asyncio
     async def test_get_by_domain_not_found(self, clean_database):
@@ -114,9 +114,9 @@ class TestCompanyCreate:
 
             result = await company_manager.create("newcorp.com")
 
-            assert result["name"] == "New Corp"
-            assert result["domain"] == "newcorp.com"
-            assert result["industry"] == "Technology"
+            assert result.name == "New Corp"
+            assert result.domain == "newcorp.com"
+            assert result.industry == "Technology"
             mock_apollo.enrich_organization.assert_called_once_with(domain="newcorp.com")
 
     @pytest.mark.asyncio
@@ -126,8 +126,8 @@ class TestCompanyCreate:
 
         result = await company_manager.create("testcompany.com")
 
-        assert result["id"] == test_company.id
-        assert result["name"] == "Test Company"
+        assert result.id == test_company.id
+        assert result.name == "Test Company"
 
     @pytest.mark.asyncio
     async def test_create_company_apollo_failure(self, clean_database):
@@ -162,7 +162,7 @@ class TestCompanySearch:
         results = await company_manager.search("Test")
 
         assert len(results) >= 1
-        assert any(c["id"] == test_company.id for c in results)
+        assert any(c.id == test_company.id for c in results)
 
     @pytest.mark.asyncio
     async def test_search_companies_not_found(self, test_company):
@@ -197,8 +197,8 @@ class TestCompanyUpdate:
             industry="Fintech",
         )
 
-        assert result["description"] == "Updated description"
-        assert result["industry"] == "Fintech"
+        assert result.description == "Updated description"
+        assert result.industry == "Fintech"
 
     @pytest.mark.asyncio
     async def test_update_company_not_found(self, clean_database):
@@ -225,8 +225,8 @@ class TestJobGet:
 
         result = await company_manager.get_job(test_job.id)
 
-        assert result["id"] == test_job.id
-        assert result["title"] == "Software Engineer"
+        assert result.id == test_job.id
+        assert result.title == "Software Engineer"
 
     @pytest.mark.asyncio
     async def test_get_job_not_found(self, clean_database):
@@ -257,7 +257,7 @@ class TestGetJobs:
         results = await company_manager.get_jobs(test_company.id)
 
         assert len(results) >= 1
-        assert any(j["id"] == test_job.id for j in results)
+        assert any(j.id == test_job.id for j in results)
 
     @pytest.mark.asyncio
     async def test_get_jobs_with_department_filter(self, test_job, test_company):
@@ -267,7 +267,7 @@ class TestGetJobs:
         results = await company_manager.get_jobs(test_company.id, department="Engineering")
 
         assert len(results) >= 1
-        assert all("Engineering" in (j.get("department") or "") for j in results)
+        assert all("Engineering" in (j.department or "") for j in results)
 
     @pytest.mark.asyncio
     async def test_get_jobs_company_not_found(self, clean_database):
@@ -298,7 +298,7 @@ class TestJobDiscovery:
 
             result = await company_manager.trigger_job_discovery(test_company.id)
 
-            assert result["status"] == "queued"
+            assert result.status == "queued"
             mock_scraper.queue_career_scrape.assert_called_once()
 
     @pytest.mark.asyncio
@@ -333,9 +333,9 @@ class TestContactGet:
 
         result = await company_manager.get_contact(test_contact.id)
 
-        assert result["id"] == test_contact.id
-        assert result["first_name"] == "Alice"
-        assert result["last_name"] == "Smith"
+        assert result.id == test_contact.id
+        assert result.first_name == "Alice"
+        assert result.last_name == "Smith"
 
     @pytest.mark.asyncio
     async def test_get_contact_not_found(self, clean_database):
@@ -366,7 +366,7 @@ class TestGetContacts:
         results = await company_manager.get_contacts(test_company.id)
 
         assert len(results) >= 1
-        assert any(c["id"] == test_contact.id for c in results)
+        assert any(c.id == test_contact.id for c in results)
 
     @pytest.mark.asyncio
     async def test_get_contacts_with_title_filter(self, test_contact, test_company):
@@ -376,7 +376,7 @@ class TestGetContacts:
         results = await company_manager.get_contacts(test_company.id, title_filter="Manager")
 
         assert len(results) >= 1
-        assert all("Manager" in (c.get("title") or "") for c in results)
+        assert all("Manager" in (c.title or "") for c in results)
 
     @pytest.mark.asyncio
     async def test_get_contacts_company_not_found(self, clean_database):
@@ -429,8 +429,8 @@ class TestContactSearch:
                 title_keywords=["VP", "Director"],
             )
 
-            assert result["status"] == "complete"
-            assert result["contacts_found"] >= 0
+            assert result.status == "complete"
+            assert result.contacts_found >= 0
             mock_apollo.search_people.assert_called()
 
     @pytest.mark.asyncio
@@ -480,8 +480,8 @@ class TestCompanyEnrich:
 
             result = await company_manager.enrich(test_company.id)
 
-            assert result["enriched_at"] is not None
-            assert result.get("enrichment") is not None
+            assert result.enriched_at is not None
+            assert result.enrichment is not None
             mock_apollo.enrich_organization.assert_called_once()
 
     @pytest.mark.asyncio
@@ -537,9 +537,9 @@ class TestContactEnrich:
 
             result = await company_manager.enrich_contact(test_contact.id, test_user.id)
 
-            assert result["enriched_at"] is not None
-            assert result["enrichment"] is not None
-            assert result["enrichment"]["headline"] == "Engineering Manager at Test Company"
+            assert result.enriched_at is not None
+            assert result.enrichment is not None
+            assert result.enrichment["headline"] == "Engineering Manager at Test Company"
             mock_apollo.enrich_person.assert_called_once()
 
     @pytest.mark.asyncio
@@ -608,10 +608,10 @@ class TestContactEnrich:
             result = await company_manager.enrich_contact(contact.id, test_user.id)
 
             # Fields should be filled from Apollo
-            assert result["first_name"] == "Bob"
-            assert result["last_name"] == "Johnson"
-            assert result["title"] == "Senior Engineer"
-            assert result["linkedin_url"] == "https://linkedin.com/in/bobjohnson"
+            assert result.first_name == "Bob"
+            assert result.last_name == "Johnson"
+            assert result.title == "Senior Engineer"
+            assert result.linkedin_url == "https://linkedin.com/in/bobjohnson"
 
 
 # =============================================================================
@@ -632,7 +632,7 @@ class TestNewsOperations:
 
             result = await company_manager.trigger_news_discovery(test_company.id)
 
-            assert result["status"] == "queued"
+            assert result.status == "queued"
             mock_scraper.queue_site_crawl.assert_called_once()
 
     @pytest.mark.asyncio
@@ -649,10 +649,10 @@ class TestNewsOperations:
             published_date=datetime(2024, 1, 15, tzinfo=timezone.utc),
         )
 
-        assert article1["id"] is not None
-        assert article1["article_url"] == "https://example.com/news/1"
-        assert article1["headline"] == "Company raises Series B"
-        assert article1["tldr"] == "The company raised $50M in Series B funding."
+        assert article1.id is not None
+        assert article1.article_url == "https://example.com/news/1"
+        assert article1.headline == "Company raises Series B"
+        assert article1.tldr == "The company raised $50M in Series B funding."
 
         # Save second article
         article2 = await company_manager.save_news_article(
@@ -666,8 +666,8 @@ class TestNewsOperations:
         # Get news - should return both, ordered by date DESC
         news = await company_manager.get_news(test_company.id)
         assert len(news) == 2
-        assert news[0]["headline"] == "Company raises Series B"  # Jan 15 > Jan 10
-        assert news[1]["headline"] == "New product launch"
+        assert news[0].headline == "Company raises Series B"  # Jan 15 > Jan 10
+        assert news[1].headline == "New product launch"
 
     @pytest.mark.asyncio
     async def test_save_news_article_upserts(self, test_company):
@@ -690,9 +690,9 @@ class TestNewsOperations:
         )
 
         # Should be the same record
-        assert article1["id"] == article2["id"]
-        assert article2["headline"] == "Updated headline"
-        assert article2["tldr"] == "Now with TLDR"
+        assert article1.id == article2.id
+        assert article2.headline == "Updated headline"
+        assert article2.tldr == "Now with TLDR"
 
         # Only one article should exist
         news = await company_manager.get_news(test_company.id)
@@ -783,7 +783,7 @@ class TestResearchReports:
         result = await company_manager.get_research(test_company.id)
 
         assert result is not None
-        assert result["report"]["summary"] == "Test summary"
+        assert result.report["summary"] == "Test summary"
 
     @pytest.mark.asyncio
     async def test_get_research_report_none(self, test_company):
@@ -838,8 +838,8 @@ class TestCareerScrapeProcessing:
             career_page_url="https://boards.greenhouse.io/testcompany",
         )
 
-        assert result["status"] == "success"
-        assert result["job_count"] == 2
+        assert result.status == "success"
+        assert result.job_count == 2
 
         # Check company was updated
         company = await companies_dao.get_by_id(test_company.id)
@@ -866,8 +866,8 @@ class TestCareerScrapeProcessing:
             career_page_url="https://testcompany.com/careers",
         )
 
-        assert result["status"] == "success"
-        assert result["job_count"] == 1
+        assert result.status == "success"
+        assert result.job_count == 1
 
         company = await companies_dao.get_by_id(test_company.id)
         assert company.career_page_url == "https://testcompany.com/careers"
@@ -882,8 +882,8 @@ class TestCareerScrapeProcessing:
             jobs=[],
         )
 
-        assert result["status"] == "success"
-        assert result["job_count"] == 0
+        assert result.status == "success"
+        assert result.job_count == 0
 
     @pytest.mark.asyncio
     async def test_process_career_scrape_failure(self, test_company):
@@ -896,8 +896,8 @@ class TestCareerScrapeProcessing:
             error="Connection timeout",
         )
 
-        assert result["status"] == "failed"
-        assert result["error"] == "Connection timeout"
+        assert result.status == "failed"
+        assert result.error == "Connection timeout"
 
         company = await companies_dao.get_by_id(test_company.id)
         assert company.jobs_scrape_status == "failed"
@@ -911,14 +911,19 @@ class TestJobEnrichmentProcessing:
         """Process successful job enrichment."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
+        from melting.core.models.jobs import (
+            ExperienceYears,
+            JobDetailsExtraction,
+            SalaryInfo,
+        )
 
-        mock_extraction = {
-            "description": "A great job opportunity",
-            "requirements": ["Python", "FastAPI"],
-            "salary": {"min": 100000, "max": 150000, "currency": "USD"},
-            "experience_years": {"min": 3, "max": 5},
-            "additional_data": {"remote_policy": "Remote"},
-        }
+        mock_extraction = JobDetailsExtraction(
+            description="A great job opportunity",
+            requirements=["Python", "FastAPI"],
+            salary=SalaryInfo(min=100000, max=150000, currency="USD"),
+            experience_years=ExperienceYears(min=3, max=5),
+            additional_data={"remote_policy": "Remote"},
+        )
 
         with patch("melting.core.job_extractor.extract_job_details") as mock_extract:
             mock_extract.return_value = mock_extraction
@@ -929,8 +934,8 @@ class TestJobEnrichmentProcessing:
                 scraper_source="greenhouse",
             )
 
-            assert result["status"] == "success"
-            assert result["job"] is not None
+            assert result.status == "success"
+            assert result.job is not None
             mock_extract.assert_called_once()
 
         # Verify job was updated
@@ -954,8 +959,8 @@ class TestJobEnrichmentProcessing:
                 raw_content="<html>Bad content...</html>",
             )
 
-            assert result["status"] == "failed"
-            assert "extract" in result["error"].lower()
+            assert result.status == "failed"
+            assert "extract" in result.error.lower()
 
         # Verify job status was updated to failed
         job = await companies_dao.get_job(test_job.id)
@@ -972,8 +977,8 @@ class TestJobEnrichmentProcessing:
             error="Page not found",
         )
 
-        assert result["status"] == "failed"
-        assert result["error"] == "Page not found"
+        assert result.status == "failed"
+        assert result.error == "Page not found"
 
         job = await companies_dao.get_job(test_job.id)
         assert job.enrichment_status == "failed"
@@ -994,8 +999,8 @@ class TestTriggerJobEnrichment:
 
             result = await company_manager.trigger_job_enrichment(test_job.id)
 
-            assert result["status"] == "queued"
-            assert result["job_id"] == test_job.id
+            assert result.status == "queued"
+            assert result.job_id == test_job.id
             mock_scraper.queue_job_detail_scrape.assert_called_once()
 
         # Verify status was updated
@@ -1041,8 +1046,8 @@ class TestNewsCrawlProcessing:
             blog_url="https://blog.testcompany.com",
         )
 
-        assert result["status"] == "success"
-        assert result["article_count"] == 2
+        assert result.status == "success"
+        assert result.article_count == 2
 
         # Check company was updated
         company = await companies_dao.get_by_id(test_company.id)
@@ -1063,8 +1068,8 @@ class TestNewsCrawlProcessing:
             articles=[],
         )
 
-        assert result["status"] == "success"
-        assert result["article_count"] == 0
+        assert result.status == "success"
+        assert result.article_count == 0
 
     @pytest.mark.asyncio
     async def test_process_news_crawl_failure(self, test_company):
@@ -1077,8 +1082,8 @@ class TestNewsCrawlProcessing:
             error="No blog found",
         )
 
-        assert result["status"] == "failed"
-        assert result["error"] == "No blog found"
+        assert result.status == "failed"
+        assert result.error == "No blog found"
 
         company = await companies_dao.get_by_id(test_company.id)
         assert company.news_status == "failed"

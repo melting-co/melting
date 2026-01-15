@@ -17,7 +17,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.dao.models import OutreachMessage
+from melting.core.models.outreach import OutreachMessage
 
 
 class OutreachMessagesDAO(BaseDAO):

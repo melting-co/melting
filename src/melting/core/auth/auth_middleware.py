@@ -194,8 +194,12 @@ class JWTAuthMiddleware:
                 await response(scope, receive, send)
                 return
 
-        # Set user context
+        # Set user context (thread-local for business logic)
         set_current_user(user_session)
+
+        # Set user_id in ASGI scope state for downstream middleware (e.g., rate limiter)
+        if user_session:
+            scope.setdefault("state", {})["user_id"] = user_session.user_id
 
         # Check if this is a protected endpoint that requires authentication
         if self._is_protected_endpoint(path, method) and not user_session:

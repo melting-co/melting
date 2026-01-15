@@ -15,6 +15,11 @@ from typing import Any, Dict, List, Optional
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.job_tracking_dao import JOB_STATUSES, job_tracking_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.models.jobs import (
+    FullTrackedJob,
+    JobActivityResponse,
+    JobTrackingResponse,
+)
 from melting.infra.logging import app_logger
 
 
@@ -39,7 +44,7 @@ class JobTrackingManager:
         user_id: str,
         job_id: str,
         notes: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> JobTrackingResponse:
         """
         Add job to user's pipeline.
 
@@ -49,7 +54,7 @@ class JobTrackingManager:
             notes: Optional initial notes
 
         Returns:
-            Tracking record dict
+            JobTrackingResponse with tracking record
 
         Raises:
             ResourceNotFoundException: Job not found
@@ -77,7 +82,7 @@ class JobTrackingManager:
 
         app_logger.info(f"Job tracked: {job_id} for user {user_id}")
 
-        return self._tracking_to_dict(tracking)
+        return JobTrackingResponse.from_tracking(tracking)
 
     async def untrack_job(
         self,
@@ -101,11 +106,11 @@ class JobTrackingManager:
         self,
         user_id: str,
         job_id: str,
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[FullTrackedJob]:
         """
         Get full tracked job data for the Job Page.
 
-        Returns job data + tracking info + company + activities.
+        Returns FullTrackedJob with job data + tracking info + company + activities.
         """
         tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
 
@@ -123,52 +128,12 @@ class JobTrackingManager:
         # Get activities/timeline for this job
         activities = await job_tracking_dao.get_activities(user_id, job_id, limit=50)
 
-        # Build the full response matching frontend FullTrackedJob type
-        return {
-            # Job fields
-            "id": job.id,
-            "company_id": job.company_id,
-            "title": job.title,
-            "location": job.location,
-            "department": job.department,
-            "seniority": job.seniority,
-            "employment_type": job.employment_type,
-            "remote_policy": job.remote_policy,
-            "salary_min": job.salary_min,
-            "salary_max": job.salary_max,
-            "salary_currency": job.salary_currency,
-            "application_url": job.application_url,
-            "source": job.source,
-            "external_id": job.external_id,
-            "is_active": job.is_active,
-            "posted_at": job.posted_at.isoformat() if job.posted_at else None,
-            "discovered_at": job.discovered_at.isoformat() if job.discovered_at else None,
-            "enrichment": job.enrichment,
-            "enrichment_status": job.enrichment_status,
-            "created_at": job.created_at.isoformat() if job.created_at else None,
-            "updated_at": job.updated_at.isoformat() if job.updated_at else None,
-            # Tracking object
-            "tracking": {
-                "status": tracking.status,
-                "applied_at": tracking.applied_at.isoformat() if tracking.applied_at else None,
-                "interview_date": tracking.interview_date.isoformat() if tracking.interview_date else None,
-                "notes": tracking.notes,
-                "offer_details": tracking.offer,
-                "created_at": tracking.created_at.isoformat() if tracking.created_at else None,
-                "updated_at": tracking.updated_at.isoformat() if tracking.updated_at else None,
-            },
-            # Company info
-            "company": {
-                "id": company.id,
-                "name": company.name,
-                "domain": company.domain,
-                "logo_url": company.logo_url,
-            } if company else None,
-            # Activities timeline
-            "activities": [self._activity_to_dict(a) for a in activities],
-            # Interviews (extracted from activities for convenience)
-            "interviews": [],  # TODO: Add when interview model is implemented
-        }
+        return FullTrackedJob.from_job_and_tracking(
+            job=job,
+            tracking=tracking,
+            company=company,
+            activities=activities,
+        )
 
     # =========================================================================
     # STATUS UPDATES
@@ -179,7 +144,7 @@ class JobTrackingManager:
         user_id: str,
         job_id: str,
         status: str,
-    ) -> Dict[str, Any]:
+    ) -> JobTrackingResponse:
         """
         Update job status with validation.
 
@@ -189,7 +154,7 @@ class JobTrackingManager:
             status: New status (saved/applied/interviewing/offer/rejected/withdrawn)
 
         Returns:
-            Updated tracking record
+            JobTrackingResponse with updated tracking record
 
         Raises:
             ValidationException: Invalid status or job not tracked
@@ -232,14 +197,14 @@ class JobTrackingManager:
 
         app_logger.info(f"Job status updated: {job_id} {old_status} -> {status}")
 
-        return self._tracking_to_dict(tracking)
+        return JobTrackingResponse.from_tracking(tracking)
 
     async def update_notes(
         self,
         user_id: str,
         job_id: str,
         notes: str,
-    ) -> Dict[str, Any]:
+    ) -> JobTrackingResponse:
         """Update job notes."""
         tracking = await job_tracking_dao.update_tracking(
             user_id=user_id,
@@ -250,7 +215,7 @@ class JobTrackingManager:
         if not tracking:
             raise ValidationException("Job not tracked")
 
-        return self._tracking_to_dict(tracking)
+        return JobTrackingResponse.from_tracking(tracking)
 
     # =========================================================================
     # INTERVIEWS
@@ -263,7 +228,7 @@ class JobTrackingManager:
         interview_date: datetime,
         interview_type: Optional[str] = None,
         interviewer: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> JobTrackingResponse:
         """
         Schedule interview and set status to 'interviewing'.
 
@@ -275,7 +240,7 @@ class JobTrackingManager:
             interviewer: Interviewer name
 
         Returns:
-            Updated tracking record
+            JobTrackingResponse with updated tracking record
         """
         # Update tracking
         tracking = await job_tracking_dao.update_tracking(
@@ -304,7 +269,7 @@ class JobTrackingManager:
 
         app_logger.info(f"Interview scheduled: {job_id} for {interview_date}")
 
-        return self._tracking_to_dict(tracking)
+        return JobTrackingResponse.from_tracking(tracking)
 
     async def complete_interview(
         self,
@@ -354,12 +319,12 @@ class JobTrackingManager:
         equity: Optional[str] = None,
         bonus: Optional[int] = None,
         deadline: Optional[datetime] = None,
-    ) -> Dict[str, Any]:
+    ) -> JobTrackingResponse:
         """
         Record offer details and set status to 'offer'.
 
         Returns:
-            Updated tracking record with offer JSONB
+            JobTrackingResponse with updated tracking record including offer JSONB
         """
         offer_data = {}
         if salary is not None:
@@ -392,7 +357,7 @@ class JobTrackingManager:
 
         app_logger.info(f"Offer recorded: {job_id}")
 
-        return self._tracking_to_dict(tracking)
+        return JobTrackingResponse.from_tracking(tracking)
 
     async def accept_offer(
         self,
@@ -416,7 +381,7 @@ class JobTrackingManager:
         user_id: str,
         job_id: str,
         reason: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> JobTrackingResponse:
         """Decline offer and set status to 'withdrawn'."""
         tracking = await job_tracking_dao.update_tracking(
             user_id=user_id,
@@ -438,7 +403,7 @@ class JobTrackingManager:
 
         app_logger.info(f"Offer declined: {job_id}")
 
-        return self._tracking_to_dict(tracking)
+        return JobTrackingResponse.from_tracking(tracking)
 
     # =========================================================================
     # PIPELINE QUERIES
@@ -478,7 +443,7 @@ class JobTrackingManager:
         notes: Optional[str] = None,
         contact_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+    ) -> JobActivityResponse:
         """Add custom activity to job timeline."""
         activity = await job_tracking_dao.create_activity(
             user_id=user_id,
@@ -490,17 +455,17 @@ class JobTrackingManager:
             metadata=metadata,
         )
 
-        return self._activity_to_dict(activity)
+        return JobActivityResponse.from_activity(activity)
 
     async def get_timeline(
         self,
         user_id: str,
         job_id: str,
         limit: int = 50,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[JobActivityResponse]:
         """Get job's activity timeline sorted by occurred_at DESC."""
         activities = await job_tracking_dao.get_activities(user_id, job_id, limit)
-        return [self._activity_to_dict(a) for a in activities]
+        return [JobActivityResponse.from_activity(a) for a in activities]
 
     async def get_recent_activities(
         self,
@@ -509,39 +474,6 @@ class JobTrackingManager:
     ) -> List[Dict[str, Any]]:
         """Get recent activities across all jobs with job_title, company_name."""
         return await job_tracking_dao.get_recent_activities(user_id, limit)
-
-    # =========================================================================
-    # HELPERS
-    # =========================================================================
-
-    def _tracking_to_dict(self, tracking) -> Dict[str, Any]:
-        """Convert tracking model to dict."""
-        return {
-            "user_id": tracking.user_id,
-            "job_id": tracking.job_id,
-            "status": tracking.status,
-            "applied_at": tracking.applied_at,
-            "interview_date": tracking.interview_date,
-            "notes": tracking.notes,
-            "offer": tracking.offer,
-            "created_at": tracking.created_at,
-            "updated_at": tracking.updated_at,
-        }
-
-    def _activity_to_dict(self, activity) -> Dict[str, Any]:
-        """Convert activity model to dict."""
-        return {
-            "id": activity.id,
-            "user_id": activity.user_id,
-            "job_id": activity.job_id,
-            "contact_id": activity.contact_id,
-            "activity_type": activity.activity_type,
-            "title": activity.title,
-            "notes": activity.notes,
-            "metadata": activity.metadata,
-            "occurred_at": activity.occurred_at.isoformat() if activity.occurred_at else None,
-            "created_at": activity.created_at.isoformat() if activity.created_at else None,
-        }
 
 
 # Singleton instance

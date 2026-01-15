@@ -65,8 +65,8 @@ class TestSendEmail:
             body="This is a test email.",
         )
 
-        assert result["status"] == "sent"
-        assert result["gmail_message_id"] == "msg_abc123"
+        assert result.status == "sent"
+        assert result.gmail_message_id == "msg_abc123"
         mock_gmail_client.send_email.assert_called_once()
 
     @pytest.mark.asyncio
@@ -82,7 +82,7 @@ class TestSendEmail:
         )
 
         # Verify record exists
-        message = await outreach_messages_dao.get_by_id(result["id"])
+        message = await outreach_messages_dao.get_by_id(result.id)
         assert message is not None
         assert message.status == "sent"
         assert message.gmail_message_id == "msg_abc123"
@@ -155,8 +155,8 @@ class TestSaveDraft:
             body="Draft body",
         )
 
-        assert result["status"] == "draft"
-        assert result["subject"] == "Draft Subject"
+        assert result.status == "draft"
+        assert result.subject == "Draft Subject"
 
     @pytest.mark.asyncio
     async def test_save_draft_updates_existing(self, user_with_gmail, contact_with_email, existing_draft):
@@ -170,8 +170,8 @@ class TestSaveDraft:
             body="Updated body",
         )
 
-        assert result["subject"] == "Updated Subject"
-        assert result["body"] == "Updated body"
+        assert result.subject == "Updated Subject"
+        assert result.body == "Updated body"
 
     @pytest.mark.asyncio
     async def test_save_draft_no_gmail(self, test_user, contact_with_email):
@@ -198,8 +198,8 @@ class TestSaveDraft:
             draft_id=existing_draft.id,
         )
 
-        assert result["status"] == "sent"
-        assert result["sent_at"] is not None
+        assert result.status == "sent"
+        assert result.sent_at is not None
 
     @pytest.mark.asyncio
     async def test_send_draft_not_found(self, user_with_gmail, mock_gmail_credentials):
@@ -232,7 +232,7 @@ class TestGetMessages:
         )
 
         assert result is not None
-        assert result["id"] == sent_message.id
+        assert result.id == sent_message.id
 
     @pytest.mark.asyncio
     async def test_get_message_not_found(self, user_with_gmail):
@@ -268,7 +268,7 @@ class TestGetMessages:
 
         assert len(result) >= 2
         # Verify sent_message is in the conversation
-        message_ids = [msg["id"] for msg in result]
+        message_ids = [msg.id for msg in result]
         assert sent_message.id in message_ids
 
     @pytest.mark.asyncio
@@ -282,7 +282,7 @@ class TestGetMessages:
             status="draft",
         )
 
-        assert all(m["status"] == "draft" for m in result)
+        assert all(m.status == "draft" for m in result)
 
     @pytest.mark.asyncio
     async def test_get_drafts_for_contact(self, user_with_gmail, contact_with_email, existing_draft):
@@ -295,7 +295,7 @@ class TestGetMessages:
         )
 
         assert len(result) >= 1
-        assert all(m["status"] == "draft" for m in result)
+        assert all(m.status == "draft" for m in result)
 
 
 # =============================================================================
@@ -313,8 +313,8 @@ class TestMessageStatus:
 
         result = await mark_delivered(message_id=sent_message.id)
 
-        assert result["status"] == "delivered"
-        assert result["delivered_at"] is not None
+        assert result.status == "delivered"
+        assert result.delivered_at is not None
 
     @pytest.mark.asyncio
     async def test_mark_opened(self, user_with_gmail, sent_message):
@@ -323,8 +323,8 @@ class TestMessageStatus:
 
         result = await mark_opened(message_id=sent_message.id)
 
-        assert result["status"] == "opened"
-        assert result["opened_at"] is not None
+        assert result.status == "opened"
+        assert result.opened_at is not None
 
     @pytest.mark.asyncio
     async def test_mark_replied(self, user_with_gmail, sent_message):
@@ -333,8 +333,8 @@ class TestMessageStatus:
 
         result = await mark_replied(message_id=sent_message.id)
 
-        assert result["status"] == "replied"
-        assert result["replied_at"] is not None
+        assert result.status == "replied"
+        assert result.replied_at is not None
 
     @pytest.mark.asyncio
     async def test_mark_bounced(self, user_with_gmail, sent_message):
@@ -347,8 +347,8 @@ class TestMessageStatus:
             error_message="Mailbox does not exist",
         )
 
-        assert result["status"] == "bounced"
-        assert result["bounce_type"] == "hard"
+        assert result.status == "bounced"
+        assert result.bounce_type == "hard"
 
 
 # =============================================================================
@@ -527,9 +527,9 @@ class TestRecordInboundMessage:
         )
 
         assert result is not None
-        assert result["direction"] == "inbound"
-        assert result["gmail_message_id"] == "msg_inbound_123"
-        assert result["subject"] == "Re: Hello"
+        assert result.direction == "inbound"
+        assert result.gmail_message_id == "msg_inbound_123"
+        assert result.subject == "Re: Hello"
 
     @pytest.mark.asyncio
     async def test_record_inbound_message_deduplication(self, user_with_gmail, contact_with_email):

@@ -65,7 +65,7 @@ async def _scan_all_inboxes() -> Dict[str, Any]:
         user_id = str(user["id"])
         try:
             result = await contact_relationship_manager.process_inbox_responses(user_id)
-            total_responses += result["responses_detected"]
+            total_responses += result.responses_detected
             users_scanned += 1
         except Exception as e:
             app_logger.warning(f"Failed to scan inbox for user {user_id}: {e}")
@@ -117,7 +117,7 @@ async def _process_pending_advancements() -> Dict[str, Any]:
             )
 
             # Check if exhausted (no more steps) vs advanced (new draft created)
-            if result.get("enrollment_status") is None:
+            if result.enrollment_status is None:
                 contacts_exhausted += 1
                 app_logger.info(f"Contact {contact_id} exhausted sequence")
             else:

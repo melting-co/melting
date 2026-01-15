@@ -17,7 +17,7 @@ Note: Sequence CRUD tests are in test_sequence_manager.py
 import pytest
 import uuid
 from datetime import datetime, timezone, timedelta
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 
@@ -46,11 +46,11 @@ class TestTrackContact:
             notes="Met at conference",
         )
 
-        assert result["user_id"] == test_user.id
-        assert result["contact_id"] == test_contact.id
-        assert result["notes"] == "Met at conference"
-        assert result["temperature"] == "cold"
-        assert result["enrollment_status"] is None
+        assert result.user_id == test_user.id
+        assert result.contact_id == test_contact.id
+        assert result.notes == "Met at conference"
+        assert result.temperature == "cold"
+        assert result.enrollment_status is None
 
     @pytest.mark.asyncio
     async def test_track_contact_idempotent(self, test_user, test_contact):
@@ -66,7 +66,7 @@ class TestTrackContact:
             contact_id=test_contact.id,
         )
 
-        assert result1["contact_id"] == result2["contact_id"]
+        assert result1.contact_id == result2.contact_id
 
     @pytest.mark.asyncio
     async def test_track_contact_not_found(self, test_user, clean_database):
@@ -131,7 +131,7 @@ class TestUpdateTracking:
             notes="Updated notes",
         )
 
-        assert result["notes"] == "Updated notes"
+        assert result.notes == "Updated notes"
 
     @pytest.mark.asyncio
     async def test_update_tracking_tags(self, test_user, test_contact):
@@ -148,7 +148,7 @@ class TestUpdateTracking:
             tags=["priority", "referral"],
         )
 
-        assert result["tags"] == ["priority", "referral"]
+        assert result.tags == ["priority", "referral"]
 
     @pytest.mark.asyncio
     async def test_update_tracking_starred(self, test_user, test_contact):
@@ -165,7 +165,7 @@ class TestUpdateTracking:
             is_starred=True,
         )
 
-        assert result["is_starred"] is True
+        assert result.is_starred is True
 
     @pytest.mark.asyncio
     async def test_update_tracking_not_tracked(self, test_user, test_contact):
@@ -199,8 +199,8 @@ class TestGetTrackedContact:
         )
 
         # get_tracked_contact returns "id" for the contact, not "contact_id"
-        assert result["id"] == test_contact.id
-        assert result["tracking"]["notes"] == "Test notes"
+        assert result.id == test_contact.id
+        assert result.tracking.notes == "Test notes"
 
     @pytest.mark.asyncio
     async def test_get_tracked_contact_not_found(self, test_user, test_contact):
@@ -231,7 +231,7 @@ class TestGetTrackedContacts:
         )
 
         assert len(results) >= 1
-        assert any(c["contact_id"] == test_contact.id for c in results)
+        assert any(c.contact_id == test_contact.id for c in results)
 
     @pytest.mark.asyncio
     async def test_get_tracked_contacts_by_company(self, test_user, test_contact, test_company):
@@ -248,7 +248,7 @@ class TestGetTrackedContacts:
         )
 
         assert len(results) >= 1
-        assert all(c["company_id"] == test_company.id for c in results)
+        assert all(c.company_id == test_company.id for c in results)
 
     @pytest.mark.asyncio
     async def test_get_tracked_contacts_by_temperature(self, test_user, test_contact):
@@ -265,7 +265,7 @@ class TestGetTrackedContacts:
         )
 
         assert len(results) >= 1
-        assert all(c["temperature"] == "cold" for c in results)
+        assert all(c.temperature == "cold" for c in results)
 
 
 # =============================================================================
@@ -294,11 +294,11 @@ class TestEnrollContact:
             sequence_id=test_sequence_with_template.id,
         )
 
-        assert result["enrollment_status"] == "draft_pending"
-        assert result["sequence_id"] == test_sequence_with_template.id
-        assert result["current_step"] == 1
-        assert result["draft_message_id"] is not None
-        assert result["is_enrolled"] is True
+        assert result.enrollment_status == "draft_pending"
+        assert result.sequence_id == test_sequence_with_template.id
+        assert result.current_step == 1
+        assert result.draft_message_id is not None
+        assert result.is_enrolled is True
 
     @pytest.mark.asyncio
     async def test_enroll_contact_not_tracked(self, test_user, test_contact, test_sequence_with_template):
@@ -358,10 +358,10 @@ class TestUnenrollContact:
         )
 
         # Enrollment cleared but temperature unchanged
-        assert result["enrollment_status"] is None
-        assert result["sequence_id"] is None
-        assert result["is_enrolled"] is False
-        assert result["temperature"] == "cold"  # Unchanged by unenroll
+        assert result.enrollment_status is None
+        assert result.sequence_id is None
+        assert result.is_enrolled is False
+        assert result.temperature == "cold"  # Unchanged by unenroll
 
     @pytest.mark.asyncio
     async def test_unenroll_contact_not_enrolled(self, test_user, test_contact):
@@ -407,20 +407,20 @@ class TestApproveDraft:
 
         # Approve draft - mock send_email since we don't want to actually send
         with patch("melting.core.contact_relationship_manager.send_email") as mock_send:
-            mock_send.return_value = {
-                "id": mock_uuid(),
-                "status": "sent",
-                "gmail_message_id": "gmail_123",
-                "gmail_thread_id": "thread_123",
-            }
+            mock_response = MagicMock()
+            mock_response.id = mock_uuid()
+            mock_response.status = "sent"
+            mock_response.gmail_message_id = "gmail_123"
+            mock_response.gmail_thread_id = "thread_123"
+            mock_send.return_value = mock_response
 
             result = await contact_relationship_manager.approve_draft(
                 user_id=user_with_gmail.id,
                 contact_id=test_contact.id,
             )
 
-            assert result["enrollment_status"] == "awaiting_response"
-            assert result["times_contacted"] == 1  # Incremented on send
+            assert result.enrollment_status == "awaiting_response"
+            assert result.times_contacted == 1  # Incremented on send
             mock_send.assert_called_once()
 
     @pytest.mark.asyncio
@@ -465,7 +465,7 @@ class TestGetPendingDrafts:
         )
 
         assert len(results) >= 1
-        assert any(d["contact_id"] == test_contact.id for d in results)
+        assert any(d.contact_id == test_contact.id for d in results)
 
 
 # =============================================================================
@@ -508,9 +508,9 @@ class TestAdvanceStep:
             next_step=2,
         )
 
-        assert result["current_step"] == 2
-        assert result["enrollment_status"] == "draft_pending"
-        assert result["draft_message_id"] is not None
+        assert result.current_step == 2
+        assert result.enrollment_status == "draft_pending"
+        assert result.draft_message_id is not None
 
     @pytest.mark.asyncio
     async def test_advance_step_sequence_complete(self, test_contact, test_sequence_with_template, user_with_gmail):
@@ -570,9 +570,9 @@ class TestAdvanceStep:
         )
 
         # Enrollment is cleared (exhausted = sequence done, no response)
-        assert result["enrollment_status"] is None
-        assert result["sequence_id"] is None
-        assert result["is_enrolled"] is False
+        assert result.enrollment_status is None
+        assert result.sequence_id is None
+        assert result.is_enrolled is False
 
 
 # =============================================================================
@@ -601,9 +601,9 @@ class TestLogActivity:
             notes="Sent introduction email",
         )
 
-        assert result["activity_type"] == "email_sent"
-        assert result["title"] == "Initial outreach email sent"
-        assert result["notes"] == "Sent introduction email"
+        assert result.activity_type == "email_sent"
+        assert result.title == "Initial outreach email sent"
+        assert result.notes == "Sent introduction email"
 
     @pytest.mark.asyncio
     async def test_log_activity_with_metadata(self, test_user, test_contact):
@@ -623,7 +623,7 @@ class TestLogActivity:
             metadata={"location": "Zoom", "duration_minutes": 30},
         )
 
-        assert result["metadata"]["location"] == "Zoom"
+        assert result.metadata["location"] == "Zoom"
 
 
 class TestGetActivities:
@@ -651,7 +651,7 @@ class TestGetActivities:
         )
 
         assert len(results) >= 1
-        assert any(a["activity_type"] == "note" for a in results)
+        assert any(a.activity_type == "note" for a in results)
 
     @pytest.mark.asyncio
     async def test_get_recent_activities(self, test_user, test_contact):
@@ -700,7 +700,7 @@ class TestSetTemperature:
             temperature="warm",
         )
 
-        assert result["temperature"] == "warm"
+        assert result.temperature == "warm"
 
     @pytest.mark.asyncio
     async def test_set_temperature_invalid(self, test_user, test_contact):
@@ -747,7 +747,7 @@ class TestSetTemperature:
             temperature="hot",
         )
 
-        assert result["temperature"] == "hot"
+        assert result.temperature == "hot"
 
 
 # =============================================================================
@@ -767,8 +767,8 @@ class TestProcessInboxResponses:
             user_id=user_with_gmail.id,
         )
 
-        assert result["responses_detected"] == 0
-        assert result["contacts_processed"] == []
+        assert result.responses_detected == 0
+        assert result.contacts_processed == []
 
     @pytest.mark.asyncio
     async def test_process_inbox_with_response(
@@ -792,12 +792,12 @@ class TestProcessInboxResponses:
 
         # Approve draft to create a sent message with thread_id
         with patch("melting.core.contact_relationship_manager.send_email") as mock_send:
-            mock_send.return_value = {
-                "id": mock_uuid(),
-                "status": "sent",
-                "gmail_message_id": "gmail_sent_123",
-                "gmail_thread_id": "thread_inbox_test",
-            }
+            mock_response = MagicMock()
+            mock_response.id = mock_uuid()
+            mock_response.status = "sent"
+            mock_response.gmail_message_id = "gmail_sent_123"
+            mock_response.gmail_thread_id = "thread_inbox_test"
+            mock_send.return_value = mock_response
             await contact_relationship_manager.approve_draft(
                 user_id=user_with_gmail.id,
                 contact_id=test_contact.id,
@@ -836,8 +836,8 @@ class TestProcessInboxResponses:
                 user_id=user_with_gmail.id,
             )
 
-        assert result["responses_detected"] == 1
-        assert test_contact.id in result["contacts_processed"]
+        assert result.responses_detected == 1
+        assert test_contact.id in result.contacts_processed
 
         # Verify contact temperature updated to warm and enrollment cleared
         tracking = await contact_tracking_dao.get_tracked_contact(
@@ -870,7 +870,7 @@ class TestProcessInboxResponses:
             user_id=user_with_gmail.id,
         )
 
-        assert result["responses_detected"] == 0
+        assert result.responses_detected == 0
 
     @pytest.mark.asyncio
     async def test_response_changes_status_to_engaged(
@@ -894,12 +894,12 @@ class TestProcessInboxResponses:
 
         # Simulate sent message
         with patch("melting.core.contact_relationship_manager.send_email") as mock_send:
-            mock_send.return_value = {
-                "id": mock_uuid(),
-                "status": "sent",
-                "gmail_message_id": "gmail_dup_123",
-                "gmail_thread_id": "thread_dup_test",
-            }
+            mock_response = MagicMock()
+            mock_response.id = mock_uuid()
+            mock_response.status = "sent"
+            mock_response.gmail_message_id = "gmail_dup_123"
+            mock_response.gmail_thread_id = "thread_dup_test"
+            mock_send.return_value = mock_response
             await contact_relationship_manager.approve_draft(
                 user_id=user_with_gmail.id,
                 contact_id=test_contact.id,
@@ -937,8 +937,8 @@ class TestProcessInboxResponses:
                 user_id=user_with_gmail.id,
             )
 
-        assert result["responses_detected"] == 1
-        assert test_contact.id in result["contacts_processed"]
+        assert result.responses_detected == 1
+        assert test_contact.id in result.contacts_processed
 
         # Verify contact is now "warm" (no longer enrolled)
         tracking = await contact_tracking_dao.get_tracked_contact(
@@ -953,4 +953,4 @@ class TestProcessInboxResponses:
         result2 = await contact_relationship_manager.process_inbox_responses(
             user_id=user_with_gmail.id,
         )
-        assert result2["responses_detected"] == 0
+        assert result2.responses_detected == 0

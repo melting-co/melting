@@ -36,11 +36,11 @@ class TestCreateSequence:
             ],
         )
 
-        assert result["user_id"] == test_user.id
-        assert result["company_id"] == test_company.id
-        assert result["name"] == "Outreach Campaign"
-        assert len(result["steps"]) == 2
-        assert result["status"] == "draft"
+        assert result.user_id == test_user.id
+        assert result.company_id == test_company.id
+        assert result.name == "Outreach Campaign"
+        assert len(result.steps) == 2
+        assert result.status == "draft"
 
     @pytest.mark.asyncio
     async def test_create_sequence_missing_name(self, test_user, test_company):
@@ -82,8 +82,8 @@ class TestGetSequence:
             company_id=test_sequence.company_id,
         )
 
-        assert result["id"] == test_sequence.id
-        assert result["name"] == "Test Outreach Sequence"
+        assert result.id == test_sequence.id
+        assert result.name == "Test Outreach Sequence"
 
     @pytest.mark.asyncio
     async def test_get_sequence_not_found(self, test_user, test_company):
@@ -109,8 +109,8 @@ class TestGetSequenceById:
         result = await sequence_manager.get_sequence_by_id(test_sequence.id)
 
         assert result is not None
-        assert result["id"] == test_sequence.id
-        assert result["name"] == "Test Outreach Sequence"
+        assert result.id == test_sequence.id
+        assert result.name == "Test Outreach Sequence"
 
     @pytest.mark.asyncio
     async def test_get_sequence_by_id_not_found(self):
@@ -136,7 +136,7 @@ class TestUpdateSequence:
             name="Updated Sequence Name",
         )
 
-        assert result["name"] == "Updated Sequence Name"
+        assert result.name == "Updated Sequence Name"
 
     @pytest.mark.asyncio
     async def test_update_sequence_status(self, test_sequence):
@@ -149,7 +149,7 @@ class TestUpdateSequence:
             status="active",
         )
 
-        assert result["status"] == "active"
+        assert result.status == "active"
 
     @pytest.mark.asyncio
     async def test_update_sequence_steps(self, test_sequence):
@@ -166,8 +166,8 @@ class TestUpdateSequence:
             steps=new_steps,
         )
 
-        assert len(result["steps"]) == 2
-        assert result["steps"][0]["description"] == "New step 1"
+        assert len(result.steps) == 2
+        assert result.steps[0]["description"] == "New step 1"
 
     @pytest.mark.asyncio
     async def test_update_sequence_not_found(self, test_user):

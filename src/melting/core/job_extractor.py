@@ -9,63 +9,14 @@ V2 Notes:
 """
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import ValidationError
 
 from melting.core.exceptions import SystemOperationException
 from melting.core.llm_sanitizer import sanitize_scraped_content
+from melting.core.models.jobs import JobDetailsExtraction
 from melting.infra.logging import app_logger
-
-# =============================================================================
-# Extraction Schema
-# =============================================================================
-
-
-class SalaryInfo(BaseModel):
-    """Salary information extracted from job listing."""
-    min: Optional[int] = Field(None, description="Minimum salary in local currency")
-    max: Optional[int] = Field(None, description="Maximum salary in local currency")
-    currency: str = Field("USD", description="Currency code (e.g., USD, EUR, GBP)")
-
-
-class ExperienceYears(BaseModel):
-    """Experience requirements in years."""
-    min: Optional[int] = Field(None, description="Minimum years of experience required")
-    max: Optional[int] = Field(None, description="Maximum years of experience (if range given)")
-
-
-class JobDetailsExtraction(BaseModel):
-    """
-    Structured extraction result from a job listing.
-
-    Core fields are explicitly defined for consistent matching.
-    Additional data captures everything else the LLM finds relevant.
-    """
-    description: str = Field(
-        ...,
-        description="Full job description text, cleaned of HTML/formatting artifacts"
-    )
-    requirements: List[str] = Field(
-        default_factory=list,
-        description="List of job requirements (skills, qualifications, experience)"
-    )
-    salary: Optional[SalaryInfo] = Field(
-        None,
-        description="Salary information if mentioned"
-    )
-    experience_years: Optional[ExperienceYears] = Field(
-        None,
-        description="Years of experience required if mentioned"
-    )
-    additional_data: Dict[str, Any] = Field(
-        default_factory=dict,
-        description=(
-            "Additional structured data extracted from the listing. "
-            "May include: employment_type, department, equity, benefits, "
-            "visa_sponsorship, remote_policy, reports_to, team_size, etc."
-        )
-    )
 
 
 # =============================================================================
@@ -127,7 +78,7 @@ MAX_CONTENT_SIZE = 100_000  # 100KB max for raw content
 async def extract_job_details(
     raw_content: str,
     scraper_source: Optional[str] = None,
-) -> Dict[str, Any]:
+) -> JobDetailsExtraction:
     """
     Extract structured job details from raw content using LLM.
 
@@ -138,7 +89,7 @@ async def extract_job_details(
         scraper_source: Source identifier (for logging only)
 
     Returns:
-        Dict with extracted job details matching JobDetailsExtraction schema
+        JobDetailsExtraction with extracted job details
 
     Raises:
         ValidationException: If content fails sanitization
@@ -151,7 +102,7 @@ async def extract_job_details(
     return await _extract_via_llm(raw_content)
 
 
-async def _extract_via_llm(raw_content: str) -> Dict[str, Any]:
+async def _extract_via_llm(raw_content: str) -> JobDetailsExtraction:
     """
     Extract job details using LLM.
 
@@ -159,7 +110,7 @@ async def _extract_via_llm(raw_content: str) -> Dict[str, Any]:
         raw_content: Raw job listing content
 
     Returns:
-        Dict with extracted job details
+        JobDetailsExtraction with extracted job details
 
     Raises:
         SystemOperationException: If LLM extraction fails
@@ -202,8 +153,7 @@ async def _extract_via_llm(raw_content: str) -> Dict[str, Any]:
             f"{additional_count} additional fields"
         )
 
-        # Return as dict for database storage
-        return result.model_dump()
+        return result
 
     except ValidationError as e:
         app_logger.error(f"Job extraction validation failed: {e}")

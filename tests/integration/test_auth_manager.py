@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from melting.core.auth.auth_manager import auth_manager
 from melting.core.auth.auth_utils import generate_password_hash
-from melting.core.dao.models import User
+from melting.core.models.users import User
 from melting.core.exceptions import ValidationException
 
 

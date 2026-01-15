@@ -32,7 +32,7 @@ os.environ["OPENAI_API_KEY"] = "test-openai-key"
 from melting.infra.database import acquire_connection, release_connection
 from melting.infra.pool_manager import ThreadAwarePoolManager
 from melting.core.dao.users_dao import users_dao
-from melting.core.dao.models import User
+from melting.core.models.users import User
 
 
 def pytest_configure(config):

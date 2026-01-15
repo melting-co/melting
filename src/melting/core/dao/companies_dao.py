@@ -18,7 +18,9 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.dao.models import Company, Contact, Job
+from melting.core.models.companies import Company
+from melting.core.models.contacts import Contact
+from melting.core.models.jobs import Job
 from melting.core.utils.jsonb_utils import dict_to_jsonb, row_to_dict
 
 

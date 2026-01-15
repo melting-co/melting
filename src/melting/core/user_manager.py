@@ -17,6 +17,7 @@ from melting.connectors.gcs_client import gcs_client
 from melting.connectors.gmail_client import gmail_client
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ExternalServiceAuthException, ValidationException
+from melting.core.models.users import GmailInfo, ProfileStatus, ResumeInfo, ResumeUploadResponse
 from melting.core.utils.encryption import decrypt_token, encrypt_token
 from melting.core.utils.resume_parser import resume_parser
 from melting.infra.logging import app_logger
@@ -68,7 +69,7 @@ class UserManager:
         user_id: str,
         file_content: bytes,
         filename: str,
-    ) -> Dict[str, Any]:
+    ) -> ResumeUploadResponse:
         """
         Upload user's resume to GCS and extract text.
 
@@ -78,12 +79,7 @@ class UserManager:
             filename: Original filename (used to determine type)
 
         Returns:
-            {
-                "filename": "...",
-                "size_bytes": 12345,
-                "extracted_chars": 5000,
-                "download_url": "https://..."
-            }
+            ResumeUploadResponse with filename, size, extracted chars, and download URL
 
         Raises:
             ValidationException: Invalid file type
@@ -135,25 +131,19 @@ class UserManager:
 
         app_logger.info(f"Resume uploaded for user {user_id}: {filename}")
 
-        return {
-            "filename": filename,
-            "size_bytes": len(file_content),
-            "extracted_chars": len(extracted_text),
-            "download_url": download_url,
-        }
+        return ResumeUploadResponse(
+            filename=filename,
+            size_bytes=len(file_content),
+            extracted_chars=len(extracted_text),
+            download_url=download_url,
+        )
 
-    async def get_resume_info(self, user_id: str) -> Optional[Dict[str, Any]]:
+    async def get_resume_info(self, user_id: str) -> Optional[ResumeInfo]:
         """
         Get resume metadata.
 
         Returns:
-            {
-                "file_name": "...",
-                "size_bytes": 12345,
-                "uploaded_at": "2025-01-08T12:00:00Z",
-                "download_url": "https://..."
-            }
-            or None if no resume uploaded
+            ResumeInfo or None if no resume uploaded
         """
         resume = await users_dao.get_resume(user_id)
         if not resume:
@@ -164,12 +154,12 @@ class UserManager:
             resume["gcs_key"], expires_in_seconds=3600
         )
 
-        return {
-            "file_name": resume["file_name"],
-            "size_bytes": resume["size_bytes"],
-            "uploaded_at": resume.get("uploaded_at"),
-            "download_url": download_url,
-        }
+        return ResumeInfo(
+            file_name=resume["file_name"],
+            size_bytes=resume["size_bytes"],
+            uploaded_at=resume.get("uploaded_at"),
+            download_url=download_url,
+        )
 
     async def delete_resume(self, user_id: str) -> None:
         """Delete user's resume from GCS and database."""
@@ -213,18 +203,18 @@ class UserManager:
     # GMAIL CREDENTIALS
     # =========================================================================
 
-    async def get_gmail_credentials(self, user_id: str) -> Optional[Dict[str, Any]]:
+    async def get_gmail_credentials(self, user_id: str) -> Optional[GmailInfo]:
         """
         Get Gmail credentials (raw, without validation/refresh).
 
         Returns:
-            {"gmail_email": "..."} or None if not connected
+            GmailInfo or None if not connected
         """
         creds = await users_dao.get_gmail_credentials(user_id)
         if not creds:
             return None
 
-        return {"gmail_email": creds["gmail_email"]}
+        return GmailInfo(gmail_email=creds["gmail_email"])
 
     async def get_valid_gmail_credentials(
         self, user_id: str
@@ -304,12 +294,12 @@ class UserManager:
         await users_dao.clear_gmail_credentials(user_id)
         app_logger.info(f"Gmail disconnected for user {user_id}")
 
-    async def get_gmail_info(self, user_id: str) -> Optional[Dict[str, Any]]:
+    async def get_gmail_info(self, user_id: str) -> Optional[GmailInfo]:
         """Get Gmail connection info (email only, no tokens)."""
         creds = await users_dao.get_gmail_credentials(user_id)
         if not creds:
             return None
-        return {"gmail_email": creds.get("gmail_email")}
+        return GmailInfo(gmail_email=creds["gmail_email"])
 
     # =========================================================================
     # USER INFO
@@ -353,15 +343,12 @@ class UserManager:
     # PROFILE STATUS (Onboarding)
     # =========================================================================
 
-    async def get_profile_status(self, user_id: str) -> Dict[str, Any]:
+    async def get_profile_status(self, user_id: str) -> ProfileStatus:
         """
         Compute profile completeness for onboarding wizard.
 
         Returns:
-            {
-                "profile_complete": bool,
-                "missing_fields": ["field1", "field2", ...]
-            }
+            ProfileStatus with completion status and missing fields
         """
         # Gather all data needed for completeness check
         user_context = await users_dao.get_user_context(user_id)
@@ -385,7 +372,7 @@ class UserManager:
         resume_info: Optional[Dict[str, Any]],
         gmail_connected: bool,
         profile: Optional[Dict[str, Any]],
-    ) -> Dict[str, Any]:
+    ) -> ProfileStatus:
         """
         Compute profile completeness from gathered data.
 
@@ -432,10 +419,10 @@ class UserManager:
             if not has_company_pref:
                 missing.append("company_preferences")
 
-        return {
-            "profile_complete": len(missing) == 0,
-            "missing_fields": missing,
-        }
+        return ProfileStatus(
+            profile_complete=len(missing) == 0,
+            missing_fields=missing,
+        )
 
     # =========================================================================
     # PREFERENCES

@@ -23,11 +23,11 @@ class TestCompanyTracking:
             notes="Found through job search",
         )
 
-        assert result["user_id"] == test_user.id
-        assert result["company_id"] == test_company.id
-        assert result["interest_level"] == "interested"
-        assert result["notes"] == "Found through job search"
-        assert result["tracked_at"] is not None
+        assert result.user_id == test_user.id
+        assert result.company_id == test_company.id
+        assert result.interest_level == "interested"
+        assert result.notes == "Found through job search"
+        assert result.tracked_at is not None
 
     @pytest.mark.asyncio
     async def test_track_company_default_interest_level(self, test_user, test_company):
@@ -37,7 +37,7 @@ class TestCompanyTracking:
             company_id=test_company.id,
         )
 
-        assert result["interest_level"] == "interested"
+        assert result.interest_level == "interested"
 
     @pytest.mark.asyncio
     async def test_track_company_priority(self, test_user, test_company):
@@ -48,7 +48,7 @@ class TestCompanyTracking:
             interest_level="priority",
         )
 
-        assert result["interest_level"] == "priority"
+        assert result.interest_level == "priority"
 
     @pytest.mark.asyncio
     async def test_track_company_invalid_interest_level(self, test_user, test_company):
@@ -91,8 +91,8 @@ class TestCompanyTracking:
             notes="Updated to priority",
         )
 
-        assert result["interest_level"] == "priority"
-        assert result["notes"] == "Updated to priority"
+        assert result.interest_level == "priority"
+        assert result.notes == "Updated to priority"
 
     @pytest.mark.asyncio
     async def test_untrack_company(self, test_user, test_company):
@@ -147,7 +147,7 @@ class TestInterestLevelUpdates:
             interest_level="priority",
         )
 
-        assert result["interest_level"] == "priority"
+        assert result.interest_level == "priority"
 
     @pytest.mark.asyncio
     async def test_update_interest_level_to_paused(self, test_user, test_company):
@@ -164,7 +164,7 @@ class TestInterestLevelUpdates:
             interest_level="paused",
         )
 
-        assert result["interest_level"] == "paused"
+        assert result.interest_level == "paused"
 
     @pytest.mark.asyncio
     async def test_update_interest_level_to_not_interested(self, test_user, test_company):
@@ -181,7 +181,7 @@ class TestInterestLevelUpdates:
             interest_level="not_interested",
         )
 
-        assert result["interest_level"] == "not_interested"
+        assert result.interest_level == "not_interested"
 
     @pytest.mark.asyncio
     async def test_update_interest_level_invalid(self, test_user, test_company):
@@ -230,7 +230,7 @@ class TestNotesUpdates:
             notes="Updated notes content",
         )
 
-        assert result["notes"] == "Updated notes content"
+        assert result.notes == "Updated notes content"
 
     @pytest.mark.asyncio
     async def test_update_notes_not_tracked(self, test_user, test_company):
@@ -263,7 +263,7 @@ class TestCompanyQueries:
         )
 
         assert result is not None
-        assert result["interest_level"] == "interested"
+        assert result.interest_level == "interested"
 
     @pytest.mark.asyncio
     async def test_get_tracked_company_not_found(self, test_user):
@@ -310,7 +310,7 @@ class TestCompanyQueries:
         )
 
         assert len(companies) == 2
-        names = [c["name"] for c in companies]
+        names = [c.name for c in companies]
         assert "Company A" in names
         assert "Company B" in names
 
@@ -342,7 +342,7 @@ class TestCompanyQueries:
         )
 
         assert len(priority_companies) == 2
-        assert all(c["interest_level"] == "priority" for c in priority_companies)
+        assert all(c.interest_level == "priority" for c in priority_companies)
 
     @pytest.mark.asyncio
     async def test_get_tracked_companies_invalid_filter(self, test_user):
@@ -380,8 +380,8 @@ class TestCompanyQueries:
             user_id=test_user.id,
         )
 
-        assert counts["interested"] == 1
-        assert counts["priority"] == 2
+        assert counts.interested == 1
+        assert counts.priority == 2
 
 
 class TestPursuitStatus:
@@ -402,15 +402,15 @@ class TestPursuitStatus:
             company_id=test_company.id,
         )
 
-        assert status["company_id"] == test_company.id
-        assert status["interest_level"] == "interested"
-        assert status["notes"] == "Initial tracking"
-        assert status["jobs"]["total"] == 0
-        assert status["jobs"]["by_status"] == {}
-        assert status["contacts"]["total"] == 0
-        assert status["contacts"]["enrolled"] == 0
-        assert status["contacts"]["by_temperature"] == {}
-        assert status["tracked_at"] is not None
+        assert status.company_id == test_company.id
+        assert status.interest_level == "interested"
+        assert status.notes == "Initial tracking"
+        assert status.jobs.total == 0
+        assert status.jobs.by_status == {}
+        assert status.contacts.total == 0
+        assert status.contacts.enrolled == 0
+        assert status.contacts.by_temperature == {}
+        assert status.tracked_at is not None
 
     @pytest.mark.asyncio
     async def test_get_pursuit_status_with_jobs(self, test_user, test_company, test_job):
@@ -436,8 +436,8 @@ class TestPursuitStatus:
             company_id=test_company.id,
         )
 
-        assert status["jobs"]["total"] == 1
-        assert status["jobs"]["by_status"]["applied"] == 1
+        assert status.jobs.total == 1
+        assert status.jobs.by_status["applied"] == 1
 
     @pytest.mark.asyncio
     async def test_get_pursuit_status_with_contacts(self, test_user, test_company, test_contact):
@@ -462,9 +462,9 @@ class TestPursuitStatus:
             company_id=test_company.id,
         )
 
-        assert status["contacts"]["total"] == 1
-        assert status["contacts"]["enrolled"] == 0
-        assert "cold" in status["contacts"]["by_temperature"]
+        assert status.contacts.total == 1
+        assert status.contacts.enrolled == 0
+        assert "cold" in status.contacts.by_temperature
 
     @pytest.mark.asyncio
     async def test_get_pursuit_status_not_tracked(self, test_user, test_company):
@@ -516,9 +516,9 @@ class TestCompanyTimeline:
         )
 
         assert len(timeline) == 1
-        assert timeline[0]["source"] == "job"
-        assert timeline[0]["activity_type"] == "tracked"
-        assert timeline[0]["title"] == "Job added to pipeline"
+        assert timeline[0].source == "job"
+        assert timeline[0].activity_type == "tracked"
+        assert timeline[0].title == "Job added to pipeline"
 
     @pytest.mark.asyncio
     async def test_get_company_timeline_with_contact_activities(
@@ -545,8 +545,8 @@ class TestCompanyTimeline:
         )
 
         assert len(timeline) == 1
-        assert timeline[0]["source"] == "contact"
-        assert timeline[0]["activity_type"] == "tracked"
+        assert timeline[0].source == "contact"
+        assert timeline[0].activity_type == "tracked"
 
     @pytest.mark.asyncio
     async def test_get_company_timeline_merged_and_sorted(
@@ -597,12 +597,12 @@ class TestCompanyTimeline:
 
         assert len(timeline) == 3
         # Should be sorted newest first
-        assert timeline[0]["title"] == "Status updated"
-        assert timeline[0]["source"] == "job"
-        assert timeline[1]["title"] == "Contact tracked"
-        assert timeline[1]["source"] == "contact"
-        assert timeline[2]["title"] == "Job tracked"
-        assert timeline[2]["source"] == "job"
+        assert timeline[0].title == "Status updated"
+        assert timeline[0].source == "job"
+        assert timeline[1].title == "Contact tracked"
+        assert timeline[1].source == "contact"
+        assert timeline[2].title == "Job tracked"
+        assert timeline[2].source == "job"
 
     @pytest.mark.asyncio
     async def test_get_company_timeline_respects_limit(

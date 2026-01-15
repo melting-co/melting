@@ -25,6 +25,7 @@ from melting.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
+from melting.core.models.admin import ApplicationResponse
 from melting.infra.logging import app_logger
 
 
@@ -53,7 +54,7 @@ class AdminManager:
         referral_source: Optional[str] = None,
         additional_info: Optional[str] = None,
         ip_address: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> ApplicationResponse:
         """
         Create new onboarding application.
 
@@ -79,9 +80,9 @@ class AdminManager:
 
         app_logger.info(f"Application created: {application.id} for {email}")
 
-        return self._application_to_dict(application)
+        return ApplicationResponse.from_application(application)
 
-    async def get_application(self, application_id: str) -> Dict[str, Any]:
+    async def get_application(self, application_id: str) -> ApplicationResponse:
         """
         Get application by ID.
 
@@ -92,14 +93,14 @@ class AdminManager:
         if not application:
             raise ResourceNotFoundException("Application not found")
 
-        return self._application_to_dict(application)
+        return ApplicationResponse.from_application(application)
 
     async def list_applications(
         self,
         status: Optional[str] = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[ApplicationResponse]:
         """List applications with optional status filter."""
         applications = await admin_dao.get_applications(
             status=status,
@@ -107,7 +108,7 @@ class AdminManager:
             offset=offset,
         )
 
-        return [self._application_to_dict(a) for a in applications]
+        return [ApplicationResponse.from_application(a) for a in applications]
 
     async def update_application(
         self,
@@ -115,7 +116,7 @@ class AdminManager:
         admin_user_id: str,
         status: Optional[str] = None,
         admin_notes: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> ApplicationResponse:
         """
         Update application status and notes.
 
@@ -134,7 +135,7 @@ class AdminManager:
 
         app_logger.info(f"Application {application_id} updated by {admin_user_id}")
 
-        return self._application_to_dict(application)
+        return ApplicationResponse.from_application(application)
 
     async def approve_application(
         self,
@@ -211,7 +212,7 @@ class AdminManager:
         application_id: str,
         admin_user_id: str,
         reason: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> ApplicationResponse:
         """
         Reject application.
 
@@ -230,7 +231,7 @@ class AdminManager:
 
         app_logger.info(f"Application {application_id} rejected by {admin_user_id}")
 
-        return self._application_to_dict(application)
+        return ApplicationResponse.from_application(application)
 
     # =========================================================================
     # USER MANAGEMENT
@@ -476,30 +477,6 @@ The Melting Team
         )
 
         app_logger.info(f"Sent invite email to {to_email}")
-
-    # =========================================================================
-    # HELPERS
-    # =========================================================================
-
-    def _application_to_dict(self, application) -> Dict[str, Any]:
-        """Convert application model to dict."""
-        return {
-            "id": application.id,
-            "email": application.email,
-            "name": application.name,
-            "linkedin_url": application.linkedin_url,
-            "job_search_stage": application.job_search_stage,
-            "urgency": application.urgency,
-            "current_status": application.current_status,
-            "referral_source": application.referral_source,
-            "additional_info": application.additional_info,
-            "ip_address": application.ip_address,
-            "status": application.status,
-            "admin_notes": application.admin_notes,
-            "reviewed_at": application.reviewed_at.isoformat() if application.reviewed_at else None,
-            "reviewed_by": application.reviewed_by,
-            "created_at": application.created_at.isoformat() if application.created_at else None,
-        }
 
 
 # Singleton instance

@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from melting.core.dao.outreach_templates_dao import outreach_templates_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.models.outreach import OutreachTemplateResponse
 from melting.infra.logging import app_logger
 
 
@@ -40,7 +41,7 @@ class TemplateManager:
         channel: str = "email",
         category: Optional[str] = None,
         attach_resume: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> OutreachTemplateResponse:
         """
         Create a new template.
 
@@ -54,7 +55,7 @@ class TemplateManager:
             attach_resume: Whether to attach user's resume when sending
 
         Returns:
-            Template dict with auto-extracted variables
+            OutreachTemplateResponse with auto-extracted variables
 
         Raises:
             ValidationException: Missing name/body or duplicate name
@@ -84,7 +85,7 @@ class TemplateManager:
 
         app_logger.info(f"Template created: {template.id} for user {user_id}")
 
-        return self._to_dict(template)
+        return OutreachTemplateResponse.from_template(template)
 
     # =========================================================================
     # READ
@@ -94,7 +95,7 @@ class TemplateManager:
         self,
         user_id: str,
         template_id: str,
-    ) -> Dict[str, Any]:
+    ) -> OutreachTemplateResponse:
         """
         Get a template by ID.
 
@@ -103,7 +104,7 @@ class TemplateManager:
             template_id: Template UUID
 
         Returns:
-            Template dict
+            OutreachTemplateResponse
 
         Raises:
             ResourceNotFoundException: Template not found or not owned by user
@@ -113,7 +114,7 @@ class TemplateManager:
         if not template or template.user_id != user_id:
             raise ResourceNotFoundException("Template not found")
 
-        return self._to_dict(template)
+        return OutreachTemplateResponse.from_template(template)
 
     async def list_templates(
         self,
@@ -123,7 +124,7 @@ class TemplateManager:
         search: Optional[str] = None,
         limit: int = 50,
         offset: int = 0,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[OutreachTemplateResponse]:
         """
         List user's templates with optional filters.
 
@@ -138,7 +139,7 @@ class TemplateManager:
             offset: Pagination offset
 
         Returns:
-            List of template dicts
+            List of OutreachTemplateResponse
         """
         templates = await outreach_templates_dao.get_user_templates(
             user_id=user_id,
@@ -149,7 +150,7 @@ class TemplateManager:
             offset=offset,
         )
 
-        return [self._to_dict(t) for t in templates]
+        return [OutreachTemplateResponse.from_template(t) for t in templates]
 
     # =========================================================================
     # UPDATE
@@ -165,7 +166,7 @@ class TemplateManager:
         channel: Optional[str] = None,
         category: Optional[str] = None,
         attach_resume: Optional[bool] = None,
-    ) -> Dict[str, Any]:
+    ) -> OutreachTemplateResponse:
         """
         Update template fields.
 
@@ -182,7 +183,7 @@ class TemplateManager:
             attach_resume: Whether to attach user's resume when sending
 
         Returns:
-            Updated template dict
+            OutreachTemplateResponse with updated template
 
         Raises:
             ResourceNotFoundException: Template not found or not owned by user
@@ -203,7 +204,7 @@ class TemplateManager:
 
         app_logger.info(f"Template updated: {template_id}")
 
-        return self._to_dict(template)
+        return OutreachTemplateResponse.from_template(template)
 
     # =========================================================================
     # DELETE
@@ -240,7 +241,7 @@ class TemplateManager:
         user_id: str,
         template_id: str,
         new_name: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> OutreachTemplateResponse:
         """
         Duplicate a template.
 
@@ -250,7 +251,7 @@ class TemplateManager:
             new_name: Optional name for copy (auto-generates if not provided)
 
         Returns:
-            New template dict
+            OutreachTemplateResponse for new template
 
         Raises:
             ResourceNotFoundException: Source template not found
@@ -266,7 +267,7 @@ class TemplateManager:
 
         app_logger.info(f"Template duplicated: {template_id} -> {template.id}")
 
-        return self._to_dict(template)
+        return OutreachTemplateResponse.from_template(template)
 
     # =========================================================================
     # RENDER
@@ -394,28 +395,6 @@ class TemplateManager:
         from melting.core.template_renderer import template_renderer
 
         return template_renderer.get_available_placeholders()
-
-    # =========================================================================
-    # HELPERS
-    # =========================================================================
-
-    def _to_dict(self, template) -> Dict[str, Any]:
-        """Convert template model to dict."""
-        return {
-            "id": template.id,
-            "user_id": template.user_id,
-            "name": template.name,
-            "channel": template.channel,
-            "category": template.category,
-            "subject": template.subject,
-            "body": template.body,
-            "variables": template.variables or [],
-            "attach_resume": template.attach_resume,
-            "times_used": template.times_used,
-            "last_used_at": template.last_used_at,
-            "created_at": template.created_at,
-            "updated_at": template.updated_at,
-        }
 
 
 # Singleton instance
