@@ -1,358 +1,456 @@
+/**
+ * Hooks for email template operations.
+ *
+ * - useTemplates: Fetch templates list with optional filters
+ * - useTemplateMutations: Create, update, delete, duplicate templates
+ * - useTemplatePlaceholders: Get available placeholder variables
+ * - usePreviewContent: Preview template content without saving
+ * - useValidatePlaceholders: Validate placeholders in template
+ */
+
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type {
-  EmailTemplate,
-  TemplatesListResponse,
-  PlaceholderDefinition,
-  TemplateCategory,
+  Template,
+  RenderedTemplate,
+  TemplatePlaceholder,
   CreateTemplateRequest,
   UpdateTemplateRequest,
-  PreviewResponse,
-  TemplateListParams,
-} from '@/types/templates';
+  PreviewTemplateRequest,
+  PlaceholderValidationResult,
+  TemplateChannel,
+  TemplateCategory,
+} from '@/types';
 
-export function useTemplates(initialParams?: TemplateListParams) {
+// =============================================================================
+// Types
+// =============================================================================
+
+interface ApiResponse<T> {
+  status: 'success' | 'failed';
+  data?: T;
+  message?: string;
+}
+
+interface TemplateFilters {
+  channel?: TemplateChannel;
+  category?: TemplateCategory;
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+// =============================================================================
+// useTemplates Hook - Fetch templates with optional filters
+// =============================================================================
+
+interface UseTemplatesResult {
+  templates: Template[];
+  isLoading: boolean;
+  error: string | null;
+  refetch: () => Promise<void>;
+}
+
+export function useTemplates(filters?: TemplateFilters): UseTemplatesResult {
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const authenticatedFetch = useAuthenticatedFetch();
 
-  // State
-  const [userTemplates, setUserTemplates] = useState<EmailTemplate[]>([]);
-  const [systemTemplates, setSystemTemplates] = useState<EmailTemplate[]>([]);
-  const [placeholders, setPlaceholders] = useState<PlaceholderDefinition[]>([]);
-  const [categories, setCategories] = useState<TemplateCategory[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // Query params state
-  const [params, setParams] = useState<TemplateListParams>(initialParams || {});
-
-  // Build query string from params
-  const buildQueryString = useCallback((p: TemplateListParams): string => {
-    const searchParams = new URLSearchParams();
-    if (p.category) searchParams.set('category', p.category);
-    if (p.favorites_only) searchParams.set('favorites_only', 'true');
-    if (p.search) searchParams.set('search', p.search);
-    if (p.limit) searchParams.set('limit', p.limit.toString());
-    if (p.offset) searchParams.set('offset', p.offset.toString());
-    const qs = searchParams.toString();
-    return qs ? `?${qs}` : '';
-  }, []);
-
-  // Load templates
-  const loadTemplates = useCallback(async (queryParams?: TemplateListParams) => {
+  const fetchTemplates = useCallback(async () => {
     setIsLoading(true);
     setError(null);
+
     try {
-      const p = queryParams || params;
-      const url = `${API_ENDPOINTS.TEMPLATES.LIST}${buildQueryString(p)}`;
-      const response = await authenticatedFetch(url);
-      const data = await response.json();
-      if (data.status === 'success') {
-        const result = data.data as TemplatesListResponse;
-        setUserTemplates(result.user_templates);
-        setSystemTemplates(result.system_templates);
-        setPlaceholders(result.placeholders);
-        setCategories(result.categories);
+      // Build query string from filters
+      const params = new URLSearchParams();
+      if (filters?.channel) params.append('channel', filters.channel);
+      if (filters?.category) params.append('category', filters.category);
+      if (filters?.search) params.append('search', filters.search);
+      if (filters?.limit) params.append('limit', filters.limit.toString());
+      if (filters?.offset) params.append('offset', filters.offset.toString());
+
+      const queryString = params.toString();
+      const url = queryString
+        ? `${API_ENDPOINTS.OUTREACH.TEMPLATES}?${queryString}`
+        : API_ENDPOINTS.OUTREACH.TEMPLATES;
+
+      const response = await authenticatedFetch<ApiResponse<Template[]>>(url);
+
+      if (response.status === 'success' && response.data) {
+        setTemplates(response.data);
       } else {
-        setError(data.message || 'Failed to load templates');
+        setError(response.message ?? 'Failed to fetch templates');
+        setTemplates([]);
       }
     } catch (err) {
-      setError('Failed to load templates');
+      const message = err instanceof Error ? err.message : 'Failed to fetch templates';
+      setError(message);
+      setTemplates([]);
     } finally {
       setIsLoading(false);
     }
-  }, [authenticatedFetch, params, buildQueryString]);
+  }, [authenticatedFetch, filters?.channel, filters?.category, filters?.search, filters?.limit, filters?.offset]);
 
-  // Load all data on mount
   useEffect(() => {
-    loadTemplates();
-  }, [loadTemplates]);
-
-  // Update search params and reload
-  const updateParams = useCallback(async (newParams: Partial<TemplateListParams>) => {
-    const updatedParams = { ...params, ...newParams };
-    setParams(updatedParams);
-    await loadTemplates(updatedParams);
-  }, [params, loadTemplates]);
-
-  // Create template
-  const createTemplate = useCallback(async (request: CreateTemplateRequest): Promise<EmailTemplate | null> => {
-    setIsSaving(true);
-    setError(null);
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.TEMPLATES.CREATE, {
-        method: 'POST',
-        body: JSON.stringify(request),
-      });
-      const data = await response.json();
-      if (data.status === 'success') {
-        // Add new template to the list
-        setUserTemplates((prev) => [data.data, ...prev]);
-        return data.data;
-      }
-      const errorMessage = data.message || 'Failed to create template';
-      setError(errorMessage);
-      // Throw error so the modal can catch and display it
-      throw new Error(errorMessage);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Failed to create template';
-      setError(errorMessage);
-      throw err;
-    } finally {
-      setIsSaving(false);
-    }
-  }, [authenticatedFetch]);
-
-  // Update template
-  const updateTemplate = useCallback(async (
-    templateId: string,
-    request: UpdateTemplateRequest
-  ): Promise<EmailTemplate | null> => {
-    setIsSaving(true);
-    setError(null);
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.TEMPLATES.UPDATE(templateId), {
-        method: 'PUT',
-        body: JSON.stringify(request),
-      });
-      const data = await response.json();
-      if (data.status === 'success') {
-        // Update in the list
-        setUserTemplates((prev) =>
-          prev.map((t) => (t.id === templateId ? data.data : t))
-        );
-        setSystemTemplates((prev) =>
-          prev.map((t) => (t.id === templateId ? data.data : t))
-        );
-        return data.data;
-      }
-      const errorMessage = data.message || 'Failed to update template';
-      setError(errorMessage);
-      // Throw error so the modal can catch and display it
-      throw new Error(errorMessage);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Failed to update template';
-      setError(errorMessage);
-      throw err;
-    } finally {
-      setIsSaving(false);
-    }
-  }, [authenticatedFetch]);
-
-  // Delete template (or hide system template)
-  const deleteTemplate = useCallback(async (templateId: string): Promise<boolean> => {
-    setIsSaving(true);
-    setError(null);
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.TEMPLATES.DELETE(templateId), {
-        method: 'DELETE',
-      });
-      // 204 No Content means successful deletion
-      if (response.status === 204) {
-        setUserTemplates((prev) => prev.filter((t) => t.id !== templateId));
-        return true;
-      }
-      const data = await response.json();
-      if (data.status === 'success') {
-        // System template was hidden
-        setSystemTemplates((prev) => prev.filter((t) => t.id !== templateId));
-        return true;
-      }
-      setError(data.message || 'Failed to delete template');
-      return false;
-    } catch (err) {
-      setError('Failed to delete template');
-      return false;
-    } finally {
-      setIsSaving(false);
-    }
-  }, [authenticatedFetch]);
-
-  // Duplicate template
-  const duplicateTemplate = useCallback(async (
-    templateId: string,
-    newName?: string
-  ): Promise<EmailTemplate | null> => {
-    setIsSaving(true);
-    setError(null);
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.TEMPLATES.DUPLICATE(templateId), {
-        method: 'POST',
-        body: JSON.stringify({ new_name: newName }),
-      });
-      const data = await response.json();
-      if (data.status === 'success') {
-        // Add duplicated template to user templates
-        setUserTemplates((prev) => [data.data, ...prev]);
-        return data.data;
-      }
-      setError(data.message || 'Failed to duplicate template');
-      return null;
-    } catch (err) {
-      setError('Failed to duplicate template');
-      return null;
-    } finally {
-      setIsSaving(false);
-    }
-  }, [authenticatedFetch]);
-
-  // Toggle favorite
-  const toggleFavorite = useCallback(async (templateId: string): Promise<boolean> => {
-    setError(null);
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.TEMPLATES.FAVORITE(templateId), {
-        method: 'PATCH',
-      });
-      const data = await response.json();
-      if (data.status === 'success') {
-        const isFavorite = data.data.is_favorite;
-        // Update in both lists
-        setUserTemplates((prev) =>
-          prev.map((t) => (t.id === templateId ? { ...t, is_favorite: isFavorite } : t))
-        );
-        setSystemTemplates((prev) =>
-          prev.map((t) => (t.id === templateId ? { ...t, is_favorite: isFavorite } : t))
-        );
-        return true;
-      }
-      setError(data.message || 'Failed to toggle favorite');
-      return false;
-    } catch (err) {
-      setError('Failed to toggle favorite');
-      return false;
-    }
-  }, [authenticatedFetch]);
-
-  // Preview existing template
-  const previewTemplate = useCallback(async (
-    templateId: string,
-    options?: {
-      contact_id?: string;
-      company_id?: string;
-      job_id?: string;
-      use_sample_data?: boolean;
-    }
-  ): Promise<PreviewResponse | null> => {
-    setError(null);
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.TEMPLATES.PREVIEW(templateId), {
-        method: 'POST',
-        body: JSON.stringify(options || { use_sample_data: true }),
-      });
-      const data = await response.json();
-      if (data.status === 'success') {
-        return data.data;
-      }
-      setError(data.message || 'Failed to preview template');
-      return null;
-    } catch (err) {
-      setError('Failed to preview template');
-      return null;
-    }
-  }, [authenticatedFetch]);
-
-  // Preview template content (before saving)
-  const previewContent = useCallback(async (
-    subjectTemplate: string,
-    bodyTemplate: string,
-    options?: {
-      contact_id?: string;
-      company_id?: string;
-      job_id?: string;
-      use_sample_data?: boolean;
-    }
-  ): Promise<PreviewResponse | null> => {
-    setError(null);
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.TEMPLATES.PREVIEW_CONTENT, {
-        method: 'POST',
-        body: JSON.stringify({
-          subject_template: subjectTemplate,
-          body_template: bodyTemplate,
-          ...options,
-          use_sample_data: options?.use_sample_data ?? true,
-        }),
-      });
-      const data = await response.json();
-      if (data.status === 'success') {
-        return data.data;
-      }
-      setError(data.message || 'Failed to preview content');
-      return null;
-    } catch (err) {
-      setError('Failed to preview content');
-      return null;
-    }
-  }, [authenticatedFetch]);
-
-  // Validate template placeholders
-  const validateTemplate = useCallback(async (
-    subjectTemplate: string,
-    bodyTemplate: string
-  ): Promise<{ is_valid: boolean; invalid_placeholders?: string[] } | null> => {
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.TEMPLATES.VALIDATE, {
-        method: 'POST',
-        body: JSON.stringify({
-          subject_template: subjectTemplate,
-          body_template: bodyTemplate,
-        }),
-      });
-      const data = await response.json();
-      if (data.status === 'success') {
-        return data.data;
-      }
-      return null;
-    } catch (err) {
-      return null;
-    }
-  }, [authenticatedFetch]);
-
-  // Get template by ID
-  const getTemplate = useCallback(async (templateId: string): Promise<EmailTemplate | null> => {
-    try {
-      const response = await authenticatedFetch(API_ENDPOINTS.TEMPLATES.GET(templateId));
-      const data = await response.json();
-      if (data.status === 'success') {
-        return data.data;
-      }
-      return null;
-    } catch (err) {
-      return null;
-    }
-  }, [authenticatedFetch]);
+    fetchTemplates();
+  }, [fetchTemplates]);
 
   return {
-    // Data
-    userTemplates,
-    systemTemplates,
-    placeholders,
-    categories,
-
-    // State
+    templates,
     isLoading,
-    isSaving,
     error,
+    refetch: fetchTemplates,
+  };
+}
 
-    // Query
-    params,
-    updateParams,
+// =============================================================================
+// useTemplateMutations Hook - Create, update, delete, duplicate, preview
+// =============================================================================
 
-    // CRUD operations
+interface MutationState {
+  isLoading: boolean;
+  error: string | null;
+}
+
+interface UseTemplateMutationsResult {
+  createTemplate: (data: CreateTemplateRequest) => Promise<Template | null>;
+  updateTemplate: (templateId: string, data: UpdateTemplateRequest) => Promise<Template | null>;
+  deleteTemplate: (templateId: string) => Promise<boolean>;
+  duplicateTemplate: (templateId: string) => Promise<Template | null>;
+  previewTemplate: (templateId: string, data: PreviewTemplateRequest) => Promise<RenderedTemplate | null>;
+  isLoading: boolean;
+  error: string | null;
+}
+
+export function useTemplateMutations(): UseTemplateMutationsResult {
+  const [state, setState] = useState<MutationState>({
+    isLoading: false,
+    error: null,
+  });
+
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  /**
+   * Create a new template
+   */
+  const createTemplate = useCallback(
+    async (data: CreateTemplateRequest): Promise<Template | null> => {
+      setState({ isLoading: true, error: null });
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<Template>>(
+          API_ENDPOINTS.OUTREACH.TEMPLATES,
+          {
+            method: 'POST',
+            body: data,
+          }
+        );
+
+        if (response.status === 'success' && response.data) {
+          setState({ isLoading: false, error: null });
+          return response.data;
+        } else {
+          const errorMessage = response.message ?? 'Failed to create template';
+          setState({ isLoading: false, error: errorMessage });
+          return null;
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to create template';
+        setState({ isLoading: false, error: message });
+        return null;
+      }
+    },
+    [authenticatedFetch]
+  );
+
+  /**
+   * Update an existing template
+   */
+  const updateTemplate = useCallback(
+    async (templateId: string, data: UpdateTemplateRequest): Promise<Template | null> => {
+      setState({ isLoading: true, error: null });
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<Template>>(
+          API_ENDPOINTS.OUTREACH.UPDATE_TEMPLATE(templateId),
+          {
+            method: 'PATCH',
+            body: data,
+          }
+        );
+
+        if (response.status === 'success' && response.data) {
+          setState({ isLoading: false, error: null });
+          return response.data;
+        } else {
+          const errorMessage = response.message ?? 'Failed to update template';
+          setState({ isLoading: false, error: errorMessage });
+          return null;
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to update template';
+        setState({ isLoading: false, error: message });
+        return null;
+      }
+    },
+    [authenticatedFetch]
+  );
+
+  /**
+   * Delete a template
+   */
+  const deleteTemplate = useCallback(
+    async (templateId: string): Promise<boolean> => {
+      setState({ isLoading: true, error: null });
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<void>>(
+          API_ENDPOINTS.OUTREACH.DELETE_TEMPLATE(templateId),
+          { method: 'DELETE' }
+        );
+
+        if (response.status === 'success') {
+          setState({ isLoading: false, error: null });
+          return true;
+        } else {
+          const errorMessage = response.message ?? 'Failed to delete template';
+          setState({ isLoading: false, error: errorMessage });
+          return false;
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to delete template';
+        setState({ isLoading: false, error: message });
+        return false;
+      }
+    },
+    [authenticatedFetch]
+  );
+
+  /**
+   * Duplicate a template
+   */
+  const duplicateTemplate = useCallback(
+    async (templateId: string): Promise<Template | null> => {
+      setState({ isLoading: true, error: null });
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<Template>>(
+          API_ENDPOINTS.OUTREACH.DUPLICATE_TEMPLATE(templateId),
+          { method: 'POST' }
+        );
+
+        if (response.status === 'success' && response.data) {
+          setState({ isLoading: false, error: null });
+          return response.data;
+        } else {
+          const errorMessage = response.message ?? 'Failed to duplicate template';
+          setState({ isLoading: false, error: errorMessage });
+          return null;
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to duplicate template';
+        setState({ isLoading: false, error: message });
+        return null;
+      }
+    },
+    [authenticatedFetch]
+  );
+
+  /**
+   * Preview a template with real data
+   */
+  const previewTemplate = useCallback(
+    async (templateId: string, data: PreviewTemplateRequest): Promise<RenderedTemplate | null> => {
+      setState({ isLoading: true, error: null });
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<RenderedTemplate>>(
+          API_ENDPOINTS.OUTREACH.PREVIEW_TEMPLATE(templateId),
+          {
+            method: 'POST',
+            body: data,
+          }
+        );
+
+        if (response.status === 'success' && response.data) {
+          setState({ isLoading: false, error: null });
+          return response.data;
+        } else {
+          setState({ isLoading: false, error: null });
+          return null;
+        }
+      } catch {
+        setState({ isLoading: false, error: null });
+        return null;
+      }
+    },
+    [authenticatedFetch]
+  );
+
+  return {
     createTemplate,
     updateTemplate,
     deleteTemplate,
     duplicateTemplate,
-    toggleFavorite,
-    getTemplate,
-
-    // Preview
     previewTemplate,
-    previewContent,
-    validateTemplate,
+    isLoading: state.isLoading,
+    error: state.error,
+  };
+}
 
-    // Refresh
-    refetch: loadTemplates,
+// =============================================================================
+// useTemplatePlaceholders Hook
+// =============================================================================
+
+interface UseTemplatePlaceholdersResult {
+  placeholders: TemplatePlaceholder[];
+  isLoading: boolean;
+  error: string | null;
+}
+
+export function useTemplatePlaceholders(): UseTemplatePlaceholdersResult {
+  const [placeholders, setPlaceholders] = useState<TemplatePlaceholder[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const fetchPlaceholders = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await authenticatedFetch<ApiResponse<TemplatePlaceholder[]>>(
+        API_ENDPOINTS.OUTREACH.PLACEHOLDERS
+      );
+
+      if (response.status === 'success' && response.data) {
+        setPlaceholders(response.data);
+      } else {
+        setError(response.message ?? 'Failed to fetch placeholders');
+        setPlaceholders([]);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to fetch placeholders';
+      setError(message);
+      setPlaceholders([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authenticatedFetch]);
+
+  useEffect(() => {
+    fetchPlaceholders();
+  }, [fetchPlaceholders]);
+
+  return {
+    placeholders,
+    isLoading,
+    error,
+  };
+}
+
+// =============================================================================
+// usePreviewContent Hook - Preview template content without saving
+// =============================================================================
+
+interface PreviewContentParams {
+  subject_template: string;
+  body_template: string;
+  contact_id?: string;
+  company_id?: string;
+  job_id?: string;
+  use_sample_data?: boolean;
+}
+
+interface UsePreviewContentResult {
+  previewContent: (params: PreviewContentParams) => Promise<RenderedTemplate | null>;
+  isPreviewing: boolean;
+}
+
+export function usePreviewContent(): UsePreviewContentResult {
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const previewContent = useCallback(
+    async (params: PreviewContentParams): Promise<RenderedTemplate | null> => {
+      setIsPreviewing(true);
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<RenderedTemplate>>(
+          API_ENDPOINTS.OUTREACH.PREVIEW_CONTENT,
+          {
+            method: 'POST',
+            body: params,
+          }
+        );
+
+        if (response.status === 'success' && response.data) {
+          return response.data;
+        }
+        return null;
+      } catch {
+        return null;
+      } finally {
+        setIsPreviewing(false);
+      }
+    },
+    [authenticatedFetch]
+  );
+
+  return {
+    previewContent,
+    isPreviewing,
+  };
+}
+
+// =============================================================================
+// useValidatePlaceholders Hook - Validate placeholders in template content
+// =============================================================================
+
+interface ValidateParams {
+  subject_template?: string;
+  body_template: string;
+}
+
+interface UseValidatePlaceholdersResult {
+  validatePlaceholders: (params: ValidateParams) => Promise<PlaceholderValidationResult | null>;
+  isValidating: boolean;
+}
+
+export function useValidatePlaceholders(): UseValidatePlaceholdersResult {
+  const [isValidating, setIsValidating] = useState(false);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const validatePlaceholders = useCallback(
+    async (params: ValidateParams): Promise<PlaceholderValidationResult | null> => {
+      setIsValidating(true);
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<PlaceholderValidationResult>>(
+          API_ENDPOINTS.OUTREACH.VALIDATE_TEMPLATE,
+          {
+            method: 'POST',
+            body: params,
+          }
+        );
+
+        if (response.status === 'success' && response.data) {
+          return response.data;
+        }
+        return null;
+      } catch {
+        return null;
+      } finally {
+        setIsValidating(false);
+      }
+    },
+    [authenticatedFetch]
+  );
+
+  return {
+    validatePlaceholders,
+    isValidating,
   };
 }

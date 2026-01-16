@@ -1,72 +1,22 @@
 """
-Job Detail Extractor
+Job Detail Extractor - V2
 
 Extracts structured data from raw job listing content using LLM.
 
-Uses LLM to parse all job content (from any source) for rich structured
-data extraction including requirements, salary, experience, benefits, skills, etc.
+V2 Notes:
+- Uses chat_untracked() for system operations (no user quota tracking)
+- Will likely be replaced by MCP+Claude in future
 """
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import ValidationError
 
 from melting.core.exceptions import SystemOperationException
-from melting.core.infrastructure.logging import app_logger
-from melting.core.llm.llm_manager import LLMMessage, get_llm_manager
-from melting.core.security.llm_sanitizer import sanitize_scraped_content
-
-# =============================================================================
-# Extraction Schema
-# =============================================================================
-
-
-class SalaryInfo(BaseModel):
-    """Salary information extracted from job listing."""
-    min: Optional[int] = Field(None, description="Minimum salary in local currency")
-    max: Optional[int] = Field(None, description="Maximum salary in local currency")
-    currency: str = Field("USD", description="Currency code (e.g., USD, EUR, GBP)")
-
-
-class ExperienceYears(BaseModel):
-    """Experience requirements in years."""
-    min: Optional[int] = Field(None, description="Minimum years of experience required")
-    max: Optional[int] = Field(None, description="Maximum years of experience (if range given)")
-
-
-class JobDetailsExtraction(BaseModel):
-    """
-    Structured extraction result from a job listing.
-
-    Core fields are explicitly defined for consistent matching.
-    Additional data captures everything else the LLM finds relevant.
-    """
-    description: str = Field(
-        ...,
-        description="Full job description text, cleaned of HTML/formatting artifacts"
-    )
-    requirements: List[str] = Field(
-        default_factory=list,
-        description="List of job requirements (skills, qualifications, experience)"
-    )
-    salary: Optional[SalaryInfo] = Field(
-        None,
-        description="Salary information if mentioned"
-    )
-    experience_years: Optional[ExperienceYears] = Field(
-        None,
-        description="Years of experience required if mentioned"
-    )
-    additional_data: Dict[str, Any] = Field(
-        default_factory=dict,
-        description=(
-            "Additional structured data extracted from the listing. "
-            "May include: employment_type, department, equity, benefits, "
-            "visa_sponsorship, remote_policy, reports_to, team_size, etc."
-        )
-    )
-
+from melting.core.llm_sanitizer import sanitize_scraped_content
+from melting.core.models.jobs import JobDetailsExtraction
+from melting.infra.logging import app_logger
 
 # =============================================================================
 # Extraction Prompt
@@ -117,7 +67,6 @@ Job Listing Content:
 # =============================================================================
 
 MAX_CONTENT_SIZE = 100_000  # 100KB max for raw content
-ESTIMATED_TOKENS = 4000     # Approximate tokens for quota check
 
 
 # =============================================================================
@@ -127,22 +76,19 @@ ESTIMATED_TOKENS = 4000     # Approximate tokens for quota check
 
 async def extract_job_details(
     raw_content: str,
-    user_id: str,
     scraper_source: Optional[str] = None,
-) -> Dict[str, Any]:
+) -> JobDetailsExtraction:
     """
     Extract structured job details from raw content using LLM.
 
-    Uses LLM to parse all job content for rich structured data extraction
-    including requirements, salary, experience, benefits, skills, etc.
+    V2: Uses chat_untracked() - no user quota tracking.
 
     Args:
         raw_content: Raw job listing content (markdown, HTML, or text)
-        user_id: User ID for LLM quota tracking
         scraper_source: Source identifier (for logging only)
 
     Returns:
-        Dict with extracted job details matching JobDetailsExtraction schema
+        JobDetailsExtraction with extracted job details
 
     Raises:
         ValidationException: If content fails sanitization
@@ -152,51 +98,45 @@ async def extract_job_details(
         f"Extracting job details via LLM for source={scraper_source}, "
         f"content length: {len(raw_content)}"
     )
-    return await _extract_via_llm(raw_content, user_id)
+    return await _extract_via_llm(raw_content)
 
 
-async def _extract_via_llm(raw_content: str, user_id: str) -> Dict[str, Any]:
+async def _extract_via_llm(raw_content: str) -> JobDetailsExtraction:
     """
-    Extract job details using LLM for Playwright/custom page content.
-
-    Uses regular chat completion with JSON parsing to allow flexible
-    additional_data extraction.
+    Extract job details using LLM.
 
     Args:
         raw_content: Raw job listing content
-        user_id: User ID for LLM quota tracking
 
     Returns:
-        Dict with extracted job details
+        JobDetailsExtraction with extracted job details
 
     Raises:
         SystemOperationException: If LLM extraction fails
     """
-    # Sanitize scraped content (checks size, hidden chars - NOT injection patterns)
-    # Job descriptions may legitimately contain phrases like "You are now a..."
+    from melting.core.llm.llm_manager import LLMMessage, get_llm_manager
+
+    # Sanitize scraped content (checks size, hidden chars)
     sanitized_content = sanitize_scraped_content(
         raw_content,
         field_name="job_content",
         max_size=MAX_CONTENT_SIZE
     )
 
-    # Build extraction prompt using concatenation (not .format()) to avoid
-    # issues with curly braces in job content being interpreted as placeholders
+    # Build extraction prompt
     prompt = EXTRACTION_PROMPT_TEMPLATE + sanitized_content
 
-    # Get LLM manager and extract using regular completion
+    # Use chat_untracked for system operations (no user quota tracking)
     llm_manager = get_llm_manager()
 
     app_logger.info(f"Starting LLM extraction for job, content length: {len(sanitized_content)}")
 
     try:
-        response = await llm_manager.chat(
-            user_id=user_id,
+        response = await llm_manager.chat_untracked(
             messages=[LLMMessage(role="user", content=prompt)],
-            model="gpt-4o",  # Sufficient for extraction, much cheaper
-            temperature=0.0,      # Deterministic extraction
+            model="gpt-4o",
+            temperature=0.0,
             context_label="JOB_EXTRACTION",
-            estimated_tokens=ESTIMATED_TOKENS,
         )
 
         # Parse JSON from response message content
@@ -212,8 +152,7 @@ async def _extract_via_llm(raw_content: str, user_id: str) -> Dict[str, Any]:
             f"{additional_count} additional fields"
         )
 
-        # Return as dict for database storage
-        return result.model_dump()
+        return result
 
     except ValidationError as e:
         app_logger.error(f"Job extraction validation failed: {e}")

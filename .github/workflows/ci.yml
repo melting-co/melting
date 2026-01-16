@@ -32,12 +32,12 @@ jobs:
       - name: Run Ruff
         run: |
           set -eo pipefail
-          ruff check src/melting_v2/ 2>&1 | tee logs/ruff.log
+          ruff check src/melting/ 2>&1 | tee logs/ruff.log
 
       - name: Run Bandit
         run: |
           set -eo pipefail
-          bandit -r src/melting_v2/ -c pyproject.toml -f txt 2>&1 | tee logs/bandit.log
+          bandit -r src/melting/ -c pyproject.toml -f txt 2>&1 | tee logs/bandit.log
 
       - name: Run Semgrep
         uses: semgrep/semgrep-action@v1
@@ -45,7 +45,7 @@ jobs:
           config: .semgrep.yml
 
       - name: Run Mypy (non-blocking)
-        run: mypy src/melting_v2/ 2>&1 | tee logs/mypy.log || true
+        run: mypy src/melting/ 2>&1 | tee logs/mypy.log || true
 
       - name: Run custom linters
         run: |
@@ -115,7 +115,7 @@ jobs:
         run: |
           mkdir -p logs
           # Start test server in background, logging to file
-          uvicorn melting_v2.api.servers.main:app --host 0.0.0.0 --port 8001 > logs/test_server.log 2>&1 &
+          uvicorn melting.api.servers.main:app --host 0.0.0.0 --port 8001 > logs/test_server.log 2>&1 &
           SERVER_PID=$!
 
           # Wait for server to be ready
@@ -137,8 +137,8 @@ jobs:
           fi
 
           # Run tests
-          pytest tests_v2/ \
-            --cov=melting_v2 \
+          pytest tests/ \
+            --cov=melting \
             --cov-report=xml \
             --cov-report=term-missing \
             -v \

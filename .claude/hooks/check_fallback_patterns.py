@@ -35,6 +35,8 @@ FILE_EXCLUSIONS = {
         # LangGraph agents - streaming event data has optional fields
         "hunt_agent.py",
         "messaging_agent.py",
+        # Response models - parse external API responses with optional fields
+        "responses.py",
     ],
 }
 

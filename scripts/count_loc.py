@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 """
-Count lines of code in the Melting V2 codebase.
+Count lines of code in the Melting codebase.
 
-Scans only V2 directories:
-- src/melting_v2/
-- frontend_v2/
-- tests_v2/
+Scans directories:
+- src/melting/ (backend)
+- frontend/ (React frontend)
+- tests/ (test suite)
 - services/ (scraper microservice)
-- scripts/ (excluding v1_archive)
+- scripts/
 
 Excludes:
-- V1 code (src/melting/, frontend/, tests/)
 - Virtual environment (venv/)
 - Git metadata (.git/)
 - __pycache__ and .pyc files
@@ -29,7 +28,7 @@ from typing import Dict, List, Tuple
 
 
 class LOCCounter:
-    """Lines of code counter for Melting V2 codebase."""
+    """Lines of code counter for Melting codebase."""
 
     # File extensions to count
     EXTENSIONS = {
@@ -44,16 +43,11 @@ class LOCCounter:
     EXCLUDE_DIRS = {
         'venv', '.git', '__pycache__', 'node_modules',
         '.pytest_cache', '.mypy_cache', 'dist', 'build',
-        # V1 directories
-        'melting',  # src/melting/ (V1 backend)
-        'v1_archive',  # scripts/v1_archive/
+        '.vite', '.ruff_cache', 'htmlcov', '.tessl',
     }
 
-    # Top-level directories to exclude (V1 code)
-    EXCLUDE_TOP_LEVEL = {
-        'frontend',  # V1 frontend
-        'tests',  # V1 tests
-    }
+    # Top-level directories to exclude
+    EXCLUDE_TOP_LEVEL: set[str] = set()
 
     # Files to exclude
     EXCLUDE_FILES = {
@@ -128,7 +122,7 @@ class LOCCounter:
     def print_results(self, results: Dict[str, List[Tuple[Path, int]]]):
         """Print formatted results."""
         print("=" * 80)
-        print("MELTING V2 - LINES OF CODE REPORT")
+        print("MELTING - LINES OF CODE REPORT")
         print("=" * 80)
         print()
 
@@ -201,13 +195,12 @@ class LOCCounter:
 
 
 def main():
-    """Scan project root and print LOC report for V2 codebase."""
+    """Scan project root and print LOC report."""
     # Get project root (parent of scripts directory)
     script_dir = Path(__file__).parent
     project_root = script_dir.parent
 
-    print(f"Scanning V2 codebase: {project_root}")
-    print("(Excluding V1: src/melting/, frontend/, tests/)")
+    print(f"Scanning codebase: {project_root}")
     print()
 
     counter = LOCCounter(project_root)

@@ -1,1 +1,9 @@
-"""Melting Background Tasks"""
+"""
+Scheduled tasks for Melting V2.
+
+Tasks run via APScheduler within the FastAPI app lifespan.
+"""
+
+from melting.tasks.scheduler import start_scheduler, stop_scheduler
+
+__all__ = ["start_scheduler", "stop_scheduler"]

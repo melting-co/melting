@@ -1,107 +1,75 @@
 """
-Task Scheduler - Runs scheduled tasks within the FastAPI app
+Task Scheduler - V2
 
-Starts with the app via lifespan, stops on shutdown.
-Add new scheduled tasks to JOBS list below.
+Runs scheduled tasks within the FastAPI app via APScheduler.
+Starts with app lifespan, stops on shutdown.
+
+Usage in FastAPI:
+    from melting.tasks import start_scheduler, stop_scheduler
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        await start_scheduler()
+        yield
+        await stop_scheduler()
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from melting.core.infrastructure.logging import app_logger
+from melting.infra.logging import app_logger
 
 # Global scheduler instance
 _scheduler: AsyncIOScheduler | None = None
 
 
 # =============================================================================
-# Sequence Processing Task
+# JOB REGISTRY
 # =============================================================================
 
 
-async def run_sequence_processing() -> Dict[str, Any]:
+def _get_jobs() -> List[Dict[str, Any]]:
     """
-    Main entry point for scheduled sequence processing.
+    Get all scheduled jobs.
 
-    Order matters:
-    1. Scan inboxes first (detect responses, mark as ENGAGED)
-    2. Then process enrollments (won't generate drafts for engaged contacts)
+    Jobs are defined here to avoid circular imports (tasks import managers,
+    managers import DAOs, etc.).
     """
-    from melting.core.dao.users_dao import users_dao
-    from melting.core.outreach.inbox_monitoring import inbox_monitoring
-    from melting.core.outreach.sequence_manager import sequence_manager
+    from melting.tasks.sequence_processing import run_sequence_processing
 
-    app_logger.info("Starting sequence processing run")
-
-    # 1. Scan all user inboxes
-    users = await users_dao.get_users_with_gmail_connected()
-    app_logger.info(f"Scanning inboxes for {len(users)} users with Gmail")
-
-    users_scanned = 0
-    total_responses = 0
-    users_failed = 0
-
-    for user in users:
-        user_id = str(user["id"])
-        try:
-            result = await inbox_monitoring.scan_user_inbox(user_id)
-            total_responses += result["responses_detected"]
-            users_scanned += 1
-        except Exception as e:
-            app_logger.warning(f"Failed to scan inbox for user {user_id}: {e}")
-            users_failed += 1
-
-    inbox_stats = {
-        "users_scanned": users_scanned,
-        "total_responses": total_responses,
-        "users_failed": users_failed,
-    }
-    app_logger.info(f"Inbox scan complete: {inbox_stats}")
-
-    # 2. Process pending enrollments
-    enrollment_stats = await sequence_manager.process_pending_enrollments()
-    app_logger.info(f"Enrollment processing complete: {enrollment_stats}")
-
-    return {
-        "inbox": inbox_stats,
-        "enrollments": enrollment_stats,
-    }
+    return [
+        # Sequence processing - runs every 3 hours
+        # 1. Scans Gmail inboxes to detect responses
+        # 2. Updates contact statuses when responses detected
+        # 3. (Future) Generates drafts for pending enrollments
+        {
+            "id": "sequence_processing",
+            "name": "Sequence Processing",
+            "func": run_sequence_processing,
+            "trigger": CronTrigger(hour="0,3,6,9,12,15,18,21", minute=0),
+        },
+    ]
 
 
 # =============================================================================
-# SCHEDULED JOBS - Add new jobs here
+# SCHEDULER LIFECYCLE
 # =============================================================================
 
-JOBS = [
-    # NOTE: daily_intelligence (company sourcing) runs locally via local_gallery_scraper.py
-    # because startups.gallery blocks GCE datacenter IPs
-
-    # Sequence processing - runs every 3 hours
-    # 1. Scans Gmail inboxes to detect responses
-    # 2. Auto-exhausts enrollments past response window
-    # 3. Generates drafts for pending enrollments
-    {
-        "id": "sequence_processing",
-        "name": "Sequence Processing",
-        "func": run_sequence_processing,
-        "trigger": CronTrigger(hour="0,3,6,9,12,15,18,21", minute=0),
-    },
-]
-
-
-# =============================================================================
-# Scheduler lifecycle
-# =============================================================================
 
 async def start_scheduler() -> None:
-    """Start the scheduler (call from app lifespan startup)."""
+    """
+    Start the scheduler.
+
+    Call from FastAPI lifespan startup.
+    """
     global _scheduler
 
     _scheduler = AsyncIOScheduler()
 
-    for job in JOBS:
+    jobs = _get_jobs()
+    for job in jobs:
         _scheduler.add_job(
             job["func"],
             trigger=job["trigger"],
@@ -112,14 +80,23 @@ async def start_scheduler() -> None:
         app_logger.info(f"Scheduled job: {job['name']} ({job['id']})")
 
     _scheduler.start()
-    app_logger.info(f"Task scheduler started with {len(JOBS)} jobs")
+    app_logger.info(f"Task scheduler started with {len(jobs)} jobs")
 
 
 async def stop_scheduler() -> None:
-    """Stop the scheduler (call from app lifespan shutdown)."""
+    """
+    Stop the scheduler.
+
+    Call from FastAPI lifespan shutdown.
+    """
     global _scheduler
 
     if _scheduler:
         _scheduler.shutdown(wait=False)
         _scheduler = None
         app_logger.info("Task scheduler stopped")
+
+
+def get_scheduler() -> AsyncIOScheduler | None:
+    """Get the current scheduler instance (for testing/debugging)."""
+    return _scheduler

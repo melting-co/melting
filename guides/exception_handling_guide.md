@@ -91,20 +91,6 @@ except Exception as e:
     raise SystemOperationException(error_message, e)
 ```
 
-### Agent Tools
-Return failed status, don't crash:
-
-```python
-try:
-    result = await manager.do_something()
-    return {"status": "success", "data": result}
-except ValidationException as e:
-    return {"status": "failed", "message": str(e)}
-except Exception as e:
-    app_logger.error(f"Tool failed: {e}", exc_info=True)
-    return {"status": "failed", "message": "Operation failed"}
-```
-
 ---
 
 ## Anti-Patterns

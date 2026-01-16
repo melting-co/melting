@@ -9,13 +9,13 @@ FROM node:20-slim AS frontend-builder
 WORKDIR /app/frontend
 
 # Copy package files first for better caching
-COPY frontend_v2/package*.json ./
+COPY frontend/package*.json ./
 
 # Install dependencies
 RUN npm ci --production=false
 
 # Copy frontend source and build
-COPY frontend_v2/ ./
+COPY frontend/ ./
 RUN npm run build
 
 # =============================================================================
@@ -87,7 +87,7 @@ COPY scripts/migrations/ ./scripts/migrations/
 COPY scripts/run_migrations.py ./scripts/
 
 # Copy built frontend from stage 1
-COPY --from=frontend-builder /app/frontend/build ./frontend_v2/build
+COPY --from=frontend-builder /app/frontend/build ./frontend/build
 
 # Create logs directory
 RUN mkdir -p /app/logs
@@ -112,4 +112,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 EXPOSE 8080
 
 # Start the application
-CMD ["python", "src/melting_v2/api/servers/main.py"]
+CMD ["python", "src/melting/api/servers/main.py"]

@@ -9,8 +9,8 @@ from datetime import datetime
 from typing import Any, Dict
 
 from melting.core.exceptions import ValidationException
-from melting.core.infrastructure.logging import app_logger
 from melting.core.usage_tracking.base_usage_tracker import BaseUsageTracker
+from melting.infra.logging import app_logger
 
 
 class ApolloUsageTracker(BaseUsageTracker):

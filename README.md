@@ -1,6 +1,6 @@
 # Melting
 
-AI-powered job search automation platform. Scrapes jobs from company career pages, discovers hiring managers via Apollo.io, and helps generate personalized outreach.
+AI-powered job search automation platform. Track companies, jobs, and contacts. Discover jobs from career pages, find hiring managers via Apollo.io, and send personalized outreach sequences.
 
 ## Quick Start
 
@@ -24,80 +24,132 @@ cp .env.example .env  # Edit with your API keys
 
 ```
 src/melting/
-├── core/                  # Business logic layer
-│   ├── auth/              # Authentication & sessions
-│   ├── company/           # CompanyManager - company CRUD, enrichment, search, contact discovery, research, news
-│   ├── company_lifecycle_manager.py # CompanyLifecycleManager - company tracking + pursuit workflow
-│   ├── job_lifecycle_manager.py     # JobLifecycleManager - job application workflow (activities, interviews)
-│   ├── hunt_manager.py    # HuntManager - hunt feature orchestration, job + contact matching
-│   ├── sourcing/          # SourcingManager - company discovery from external sources
-│   ├── outreach/          # OutreachManager + TemplateManager - messaging, email campaigns, inbox monitoring
-│   ├── users/             # UserManager - user context, resume, Gmail, profile models
-│   ├── admin/             # AdminManager - user management & platform usage stats
-│   ├── llm/               # LLM abstraction (LLMManager, providers, LangChain wrapper)
-│   ├── usage_tracking/    # API usage tracking (Apollo, Gmail, LLM)
-│   ├── dao/               # Data access objects (14 DAOs for all DB operations)
-│   ├── infrastructure/    # Technical plumbing (database, pool_manager, logging, rate_limiter)
-│   ├── utils/             # Pure utilities (datetime, encryption, jsonb, resume_parser)
-│   └── security/          # Security utilities (LLM sanitizer)
+├── core/                      # Business logic layer
+│   ├── auth/                  # Authentication & sessions
+│   ├── llm/                   # LLM abstraction (LLMManager, providers)
+│   ├── usage_tracking/        # API usage tracking (Apollo, Gmail, LLM)
+│   ├── dao/                   # Data access objects (11 DAOs)
+│   ├── utils/                 # Pure utilities (datetime, encryption, jsonb)
+│   │
+│   ├── company_manager.py           # Company CRUD, enrichment, search, research
+│   ├── company_tracking_manager.py  # User's tracked companies
+│   ├── job_tracking_manager.py      # User's tracked jobs + application workflow
+│   ├── contact_relationship_manager.py  # User's tracked contacts + outreach
+│   ├── sequence_manager.py          # Outreach sequences
+│   ├── template_manager.py          # Email templates CRUD
+│   ├── template_renderer.py         # Template variable rendering
+│   ├── email_operations.py          # Email sending via Gmail
+│   ├── user_manager.py              # User settings, resume, preferences
+│   ├── admin_manager.py             # Admin user management, platform stats
+│   └── exceptions.py                # Custom exception classes
+│
 ├── api/
-│   ├── routes/            # FastAPI endpoints
-│   └── servers/           # FastAPI application
-├── connectors/            # External API clients (Apollo, Gmail, GCS, scraper microservice)
-├── agents/                # LangChain agents (company expert, hunt, profile)
-└── tasks/                 # Scheduled background tasks (scheduler.py)
+│   ├── routes/                # FastAPI endpoints
+│   │   ├── auth.py            # Login, logout, password reset
+│   │   ├── admin.py           # Applications, user management, stats
+│   │   ├── users.py           # User settings, resume, usage
+│   │   ├── companies.py       # Company search, enrichment, jobs, contacts, news
+│   │   ├── tracking/          # User pipeline (tracked entities)
+│   │   │   ├── companies.py   # Tracked companies
+│   │   │   ├── jobs.py        # Tracked jobs + application workflow
+│   │   │   └── contacts.py    # Tracked contacts + outreach
+│   │   ├── sequences.py       # Outreach sequences
+│   │   ├── outreach.py        # Templates, drafts, conversations
+│   │   ├── gmail.py           # Gmail OAuth
+│   │   ├── internal.py        # Scraper microservice webhooks
+│   │   └── frontend.py        # SPA static file serving
+│   └── servers/
+│       └── main.py            # FastAPI application
+│
+├── connectors/                # External API clients
+│   ├── apollo_client.py       # Apollo.io (company/contact enrichment)
+│   ├── gmail_client.py        # Gmail API (send/receive emails)
+│   ├── gcs_client.py          # Google Cloud Storage (resume storage)
+│   └── scraper_client.py      # Scraper microservice client
+│
+├── infra/                     # Infrastructure utilities
+│   ├── database.py            # DB connection management
+│   ├── pool_manager.py        # Connection pooling
+│   ├── logging.py             # Logging setup
+│   ├── rate_limiter.py        # Inbound API rate limiting
+│   ├── client_rate_limiter.py # Outbound API rate limiting
+│   ├── sse.py                 # Server-Sent Events
+│   └── thread_pool.py         # Thread executor
+│
+├── tasks/                     # Scheduled background tasks
+│   ├── scheduler.py           # APScheduler setup
+│   └── sequence_processing.py # Sequence step execution
+│
+└── mcp_server/                # MCP server integration
 
-services/                  # Standalone microservices (run on GCE VMs)
-└── scraper/               # Job & news discovery service (smart routing: API or Playwright)
-    ├── main.py            # FastAPI application
-    ├── api/routes/        # Health, queue, and scraping endpoints
-    ├── connectors/        # ATS API clients (Greenhouse, Lever, Ashby, Dover, YC)
-    ├── core/              # Job queue, browser pool, smart routing
-    └── scrapers/          # Career page, startups.gallery, site_crawl (blog/news discovery)
+services/                      # Standalone microservices (GCE VMs)
+└── scraper/                   # Job & news discovery service
+    ├── main.py                # FastAPI application
+    ├── api/routes/            # Health, queue, scraping endpoints
+    ├── connectors/            # ATS API clients (Greenhouse, Lever, Ashby, Dover, YC)
+    ├── core/                  # Job queue, worker, smart routing
+    └── scrapers/              # Career page, startups.gallery, site crawl
 ```
 
-### Key API Modules
+### Key API Endpoints
 
-| Module | Endpoints | Purpose |
-|--------|-----------|---------|
-| `auth` | `/api/auth/*` | Login, logout, password reset, session management |
-| `applications` | `/api/applications/*` | User onboarding, application submission, admin review |
-| `companies` | `/api/companies/*` | Company search, tracking, enrichment, discovery pipeline, research, news |
-| `jobs` | `/api/jobs/*` | Job tracking and management |
-| `contacts` | `/api/contacts/*` | Contact discovery and enrichment |
-| `pipeline` | `/api/pipeline/*` | Dashboard stats (companies, jobs, contacts, messages by status) |
-| `reports` | `/api/reports/*` | Discovery reports (daily intelligence) |
-| `messages` | `/api/messages/*` | Email drafting, sending, batch operations |
-| `templates` | `/api/templates/*` | Email template CRUD, preview, validation |
-| `outreach` | `/api/outreach/*` | Outreach reports (responses, follow-ups, dead leads) |
-| `agents` | `/api/agents/*` | AI company expert agent, conversations |
-| `hunt` | `/api/hunt/*` | Hunt feature (job discovery, contact matching) |
-| `profile` | `/api/profile/*` | Profile agent for user profile management |
-| `gmail` | `/api/gmail/*` | Gmail OAuth and operations |
-| `users` | `/api/users/*` | User settings, resume, usage stats |
-| `admin` | `/api/admin/*` | Platform admin, user management, usage stats, news discovery failures |
-| `webhooks` | `/api/webhooks/*` | Microservice webhooks (scraper callbacks) |
+| Prefix | Purpose |
+|--------|---------|
+| `/api/auth/*` | Login, logout, password reset, session management |
+| `/api/admin/*` | Applications, user management, platform stats |
+| `/api/users/*` | User settings, resume, usage stats |
+| `/api/companies/*` | Company search, enrichment, job/contact discovery |
+| `/api/tracking/companies/*` | User's tracked companies |
+| `/api/tracking/jobs/*` | User's tracked jobs, application workflow |
+| `/api/tracking/contacts/*` | User's tracked contacts, outreach |
+| `/api/sequences/*` | Outreach sequence management |
+| `/api/outreach/*` | Templates, drafts, conversations |
+| `/api/gmail/*` | Gmail OAuth and connection status |
+| `/api/internal/*` | Scraper microservice webhooks |
 
 ## Documentation
 
+### Getting Started
+| Document | Purpose |
+|----------|---------|
+| `CLAUDE.md` | **Start here** - Architecture principles, coding standards, layer boundaries |
+| `README.md` | Project overview and quick reference |
+
+### Implementation Guides (`guides/`)
+| Guide | Purpose |
+|-------|---------|
+| `dao_guide.md` | Writing database operations, creating new DAOs |
+| `api_endpoints_guide.md` | Creating FastAPI routes, HTTP handling |
+| `api_response_conventions.md` | Response formats, status codes |
+| `exception_handling_guide.md` | Error handling, which exception to use |
+| `testing_guide.md` | Writing and running tests |
+
+### Infrastructure & Deployment (`docs/`)
+| Document | Purpose |
+|----------|---------|
+| `server_ci_cd.md` | Dev/prod server setup, CI/CD pipeline |
+| `CI_PIPELINE.md` | GitHub Actions CI configuration |
+| `LINTING_AND_SECURITY.md` | Linting tools, security scanners, custom checkers |
+| `gcp_deployment/ARCHITECTURE.md` | GCP architecture (Cloud Run + GCE scraper) |
+| `gcp_deployment/gcp-deployment-setup.md` | GCP resource setup, secrets, deployment |
+| `gcp_deployment/MANAGING_SERVICES.md` | Managing deployed services |
+
+### Code-Level Documentation
 | Location | Purpose |
 |----------|---------|
-| `CLAUDE.md` | Architecture principles, coding standards, layer boundaries |
-| `guides/` | Implementation guides (DAO, API endpoints, agents, exceptions, testing) |
-| `src/melting/core/llm/README.md` | LLM abstraction layer documentation |
-| `src/melting/core/users/README.md` | Users domain documentation |
-| `docs/` | Feature docs (Apollo integration, scraping, CI pipeline, roadmap) |
+| `src/melting/core/dao/README.md` | DAO patterns and BaseDAO usage |
+| `src/melting/core/llm/README.md` | LLM abstraction layer (providers, quotas) |
 
 ## Testing
 
 Uses **separate test database** (`melting_test`) - never touches dev data.
 
 ```bash
-./tests/run_tests.sh               # All tests
-./tests/run_tests.sh --module      # Unit tests (fast, no server)
-./tests/run_tests.sh --e2e         # Integration tests (starts server)
-./tests/run_tests.sh --test test_job_manager:test_search  # Specific test
-./tests/run_tests.sh --coverage    # With coverage report
+./tests/run_tests.sh                                        # All tests
+./tests/run_tests.sh --integration                          # Integration tests
+./tests/run_tests.sh --test test_companies_dao              # Specific test file
+./tests/run_tests.sh --test test_companies_dao:test_create  # Specific test function
+./tests/run_tests.sh --coverage                             # With coverage report
 ```
 
 **Debugging**: Check `logs/test_server.log` for test failures.
@@ -107,109 +159,61 @@ Uses **separate test database** (`melting_test`) - never touches dev data.
 | Service | Purpose | Config |
 |---------|---------|--------|
 | **Apollo.io** | Company enrichment, contact discovery | `APOLLO_API_KEY` |
-| **OpenAI** | GPT-4 for agents, text generation | `OPENAI_API_KEY` |
-| **Anthropic** | Claude for company research (web search) | `ANTHROPIC_API_KEY` |
+| **OpenAI** | LLM for text generation | `OPENAI_API_KEY` |
+| **Anthropic** | Claude for research (web search) | `ANTHROPIC_API_KEY` |
 | **Gmail** | Email sending/tracking | OAuth credentials |
 | **GCS** | Resume storage | Google Cloud credentials |
-| **Scraper Service** | Browser automation (Playwright) | `SCRAPER_SERVICE_URL`, `SCRAPER_AUTH_TOKEN` |
+| **Scraper Service** | Job/news discovery | `SCRAPER_SERVICE_URL`, `SCRAPER_AUTH_TOKEN` |
 
-Job board integrations: **Greenhouse**, **Lever**, **Ashby**, **Dover**, **YC** (handled by scraper microservice, no API keys needed).
+Job board integrations: **Greenhouse**, **Lever**, **Ashby**, **Dover**, **YC** (handled by scraper microservice).
 
 ## Rate Limiting
 
-The platform implements two types of rate limiting:
-
-### Inbound Rate Limiting (API Protection)
-- **File**: `core/infrastructure/rate_limiter.py`
-- **Purpose**: Protects our API from abuse
+### Inbound (API Protection)
+- **File**: `infra/rate_limiter.py`
+- **Purpose**: Protects API from abuse
 - **Implementation**: FastAPI middleware with path-based rules
-- **Scope**: Per-endpoint limits (e.g., 3 login attempts/min, 60 job searches/min)
 
-### Outbound Rate Limiting (Third-Party API Protection)
-- **File**: `core/infrastructure/client_rate_limiter.py`
-- **Purpose**: Prevents hitting third-party API rate limits
-- **Implementation**: Thread-safe `asyncio.Lock` based limiters
+### Outbound (Third-Party APIs)
+- **File**: `infra/client_rate_limiter.py`
+- **Purpose**: Prevents hitting third-party rate limits
 
-| Client | Rate Limit | Pattern |
-|--------|-----------|---------|
-| Apollo | 50 req/min | Sliding window |
-| Gmail | 20/min per-user + 500/min platform | Hybrid |
-| ATS APIs* | 1 sec between requests | Min delay |
+| Client | Rate Limit |
+|--------|-----------|
+| Apollo | 50 req/min |
+| Gmail | 20/min per-user + 500/min platform |
+| ATS APIs* | 1 sec between requests |
 
-*ATS rate limiting (Greenhouse, Lever, Ashby, Dover, YC) is handled by the scraper microservice.
+*ATS rate limiting handled by scraper microservice.
 
-## Daily Intelligence Pipeline
+## Career Page Scraping
 
-Automated company discovery and outreach monitoring with three scheduled tasks:
-
-### Morning: Company Sourcing (Run Locally)
-
-**Note:** Due to bot detection on startups.gallery, this must be run locally using your residential IP. See `services/README.md` for details.
-
-```bash
-cd services/scraper
-python local_gallery_scraper.py 7  # Scrape last 7 days, post to production
-```
-
-**Flow:**
-1. **Scrape** - Runs locally, scrapes startups.gallery for companies with recent funding or hiring activity
-2. **Post** - Sends results to production webhook (`/api/webhooks/scraper/gallery-results`)
-3. **Process** - Main app enriches via Apollo, discovers job board URLs, scrapes career pages
-4. **Report** - Generates daily reports viewable in the Intelligence page
-
-**Automating:** Set up a local cron job (see `services/README.md` for crontab example).
-
-**Implementation**: `services/scraper/local_gallery_scraper.py` → webhook → `core/sourcing/sourcing_manager.py`
-
-### Morning: Inbox Monitoring (7:00 AM)
-Scans Gmail inboxes for contact responses and produces daily outreach reports:
-1. **Scan** - Gets contacts in `waiting_for_response` or `needs_reply` status
-2. **Match** - Searches Gmail inbox (last 24h) for responses in tracked threads
-3. **Categorize** - Identifies respondents, contacts needing follow-up, and dead leads
-4. **Notify** - Creates daily outreach report notification for each user with activity
-
-**Implementation**: `core/outreach/inbox_monitoring.py` → scheduled via `tasks/scheduler.py`
-
-### Career Page Scraping (On-Demand + Nightly at 2:00 AM)
 Job discovery uses smart routing to choose the fastest method:
 
 **On-Demand** (user-triggered):
-1. **Trigger** - User clicks "Find Jobs" in UI or agent calls `find_jobs` tool
-2. **Queue** - Main app calls scraper service, job queued with `job_scrape_status='queued'`
+1. **Trigger** - User clicks "Find Jobs" in UI
+2. **Queue** - Main app calls scraper service
 3. **Smart Route** - Microservice detects job board type:
-   - Greenhouse/Lever/Ashby/Dover/YC URLs → uses ATS APIs (fast, no browser)
-   - ATS redirects to custom page → falls back to Playwright
+   - Greenhouse/Lever/Ashby/Dover/YC URLs → uses ATS APIs (fast)
    - Custom career pages → Playwright + LLM extraction
-4. **Callback** - Scraper sends webhook to main app with results (HMAC-signed)
-5. **Notify** - SSE pushes real-time update to frontend, toast shows "Found X jobs"
+4. **Callback** - Scraper sends webhook with results (HMAC-signed)
+5. **Notify** - SSE pushes real-time update to frontend
 
-**Nightly Batch** (2:00 AM):
-- Same flow but triggered by scheduler for companies needing refresh
-
-**Implementation**:
-- On-demand: `companies.py` route → `company_manager.py` → `scraper_client.py` → scraper microservice → webhook → `webhooks.py`
-- Nightly: `tasks/career_scraping.py` → same flow
-- Job queue: SQLite with WAL mode at `/app/data/jobs.db` on scraper VM
-
-### Manual Triggers
-- **Admin panel**: Search company → click "Scrape Career Page" to trigger immediately
-- **API**: `POST /api/companies/discovery/run` - Run discovery pipeline
-
-**Adding new sources**: Create a scraper class in `scrapers/`, integrate with `sourcing_manager.py`
+**Implementation**: `companies.py` route → `company_manager.py` → `scraper_client.py` → scraper microservice → webhook → `internal.py`
 
 ## Architecture Principles
 
 - **Async everywhere** - All I/O uses async/await (asyncpg, httpx, aiofiles)
 - **Strict layering** - API routes → Core managers → DAOs → Storage (never skip layers)
-- **Manager pattern** - Domain managers (CompanyManager, TrackingManager, JobLifecycleManager, HuntManager, etc.) contain all business logic
-- **Centralized DAOs** - 14 DAOs in `core/dao/` handle all database operations
+- **Manager pattern** - Domain managers contain all business logic
+- **Centralized DAOs** - 11 DAOs in `core/dao/` handle all database operations
 - **Fail fast** - No fallbacks, no silent errors, no default values for missing config
 
 ## Key Commands
 
 ```bash
 ./run_dev_server.sh                   # Start dev server (port 8000)
-./scripts/run_test_server.sh          # Start test server (port 8001)
+./tests/run_tests.sh                  # Run tests (starts test server automatically)
 ./scripts/setup_test_database.sh      # Create/reset test DB
 python scripts/run_migrations.py      # Apply DB migrations
 ./scripts/backup_database.sh          # Backup production DB
@@ -222,37 +226,30 @@ See `.env.example` for all options. Required:
 
 ```bash
 DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD  # PostgreSQL
-OPENAI_API_KEY          # For AI agents
-JWT_SECRET_KEY          # Auth tokens (generate: python -c "import secrets; print(secrets.token_urlsafe(32))")
-MELTING_MASTER_KEY      # Encryption (generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+OPENAI_API_KEY          # For LLM operations
+JWT_SECRET_KEY          # Auth tokens
+MELTING_MASTER_KEY      # Encryption key
 ```
 
 Scraper microservice:
 ```bash
 SCRAPER_SERVICE_URL=http://10.128.0.2:8080  # GCE VM internal IP
-SCRAPER_AUTH_TOKEN=your-token               # Auth token for scraper service
-SCRAPER_WEBHOOK_SECRET=your-secret          # HMAC secret for webhook verification
-MAIN_APP_URL=https://melting.live           # URL for scraper to send webhooks
+SCRAPER_AUTH_TOKEN=your-token               # Auth token
+SCRAPER_WEBHOOK_SECRET=your-secret          # HMAC secret
+MAIN_APP_URL=https://melting.live           # Webhook callback URL
 ```
 
 Optional usage limits:
 ```bash
-APOLLO_MONTHLY_CREDITS=1000       # Apollo API credits per month (global)
+APOLLO_MONTHLY_CREDITS=1000       # Apollo credits per month
 APOLLO_PER_USER_CREDITS=200       # Apollo credits per user per month
-LLM_DAILY_TOKENS=50000000         # LLM tokens per day (global) - 50M default
-LLM_PER_USER_DAILY_TOKENS=500000  # LLM tokens per user per day - 500K default
-```
-
-System email (for password reset):
-```bash
-SYSTEM_GMAIL_EMAIL=your-system@gmail.com              # Gmail account for transactional emails
-SYSTEM_GMAIL_REFRESH_TOKEN_ENCRYPTED=<encrypted>      # Encrypted OAuth refresh token
-TOKEN_ENCRYPTION_KEY=<fernet-key>                     # For encrypting/decrypting tokens
+LLM_DAILY_TOKENS=50000000         # LLM tokens per day
+LLM_PER_USER_DAILY_TOKENS=500000  # LLM tokens per user per day
 ```
 
 ## Password Requirements
 
-User passwords must meet these requirements:
+User passwords must meet:
 - Minimum 12 characters
 - At least one uppercase letter
 - At least one lowercase letter

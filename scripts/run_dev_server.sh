@@ -1,15 +1,15 @@
 #!/bin/bash
 
-# Run V2 Development Server
-# Starts both the Melting V2 FastAPI backend and Vite frontend dev server
+# Run Development Server
+# Starts both the Melting FastAPI backend and Vite frontend dev server
 #
-# Usage: ./scripts/run_dev_server_v2.sh [--backend-only] [--debug-logs] [--no-reload]
+# Usage: ./scripts/run_dev_server.sh [--backend-only] [--debug-logs] [--no-reload]
 #
 # Development: Two servers with hot reload
 #   - Backend:  http://localhost:8000 (API)
 #   - Frontend: http://localhost:5174 (Vite dev server, proxies /api to backend)
 #
-# Production: Run `npm run build` in frontend_v2/, backend serves static files
+# Production: Run `npm run build` in frontend/, backend serves static files
 
 set -e
 
@@ -57,7 +57,7 @@ done
 PROJECT_ROOT="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
 cd "$PROJECT_ROOT"
 
-print_color $BLUE "=== Starting Melting V2 Development Server ==="
+print_color $BLUE "=== Starting Melting Development Server ==="
 
 # Load environment variables
 if [ -f .env ]; then
@@ -66,10 +66,10 @@ if [ -f .env ]; then
     set +a
 fi
 
-# Check that we're using V2 database
+# Check that we're using the expected database
 if [ "$DB_NAME" != "melting_v2_db" ]; then
-    print_color $YELLOW "WARNING: DB_NAME is set to '$DB_NAME', not 'melting_v2_db'"
-    print_color $YELLOW "For V2 development, update your .env file:"
+    print_color $YELLOW "WARNING: DB_NAME is set to '$DB_NAME', expected 'melting_v2_db'"
+    print_color $YELLOW "Update your .env file if needed:"
     print_color $YELLOW "  DB_NAME=melting_v2_db"
     echo ""
     read -p "Continue anyway? (y/N) " -n 1 -r
@@ -153,7 +153,7 @@ source venv/bin/activate
 
 # Start the backend server
 print_color $BLUE "Starting backend..."
-python src/melting_v2/api/servers/main.py > logs/server.log 2>&1 &
+python src/melting/api/servers/main.py > logs/server.log 2>&1 &
 SERVER_PID=$!
 
 sleep 2
@@ -168,9 +168,9 @@ print_color $GREEN "Backend started (PID: $SERVER_PID)"
 
 # Start the frontend dev server (unless --backend-only)
 if [ -z "$BACKEND_ONLY" ]; then
-    if [ -d "frontend_v2" ]; then
+    if [ -d "frontend" ]; then
         print_color $BLUE "Starting frontend..."
-        cd frontend_v2
+        cd frontend
 
         # Install dependencies if needed
         if [ ! -d "node_modules" ]; then
@@ -193,7 +193,7 @@ if [ -z "$BACKEND_ONLY" ]; then
             exit 1
         fi
     else
-        print_color $YELLOW "frontend_v2/ not found - skipping frontend"
+        print_color $YELLOW "frontend/ not found - skipping frontend"
     fi
 fi
 

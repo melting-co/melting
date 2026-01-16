@@ -37,7 +37,10 @@ IP_WHITELIST = (
     if os.environ.get("IP_WHITELIST")
     else []
 )
-CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "*").split(",")
+# CORS origins - no default wildcard for security
+# Set explicitly via CORS_ORIGINS env var (comma-separated list)
+_cors_origins_raw = os.environ.get("CORS_ORIGINS", "")
+CORS_ORIGINS = [o.strip() for o in _cors_origins_raw.split(",") if o.strip()]
 
 # Rate limiting
 RATE_LIMIT_ENABLED = os.environ.get("RATE_LIMIT_ENABLED", "true").lower() == "true"

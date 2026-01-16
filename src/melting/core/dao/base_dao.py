@@ -3,7 +3,7 @@
 from typing import Any, Callable
 
 from melting.core.exceptions import SystemOperationException
-from melting.core.infrastructure.database import acquire_connection, release_connection
+from melting.infra.database import acquire_connection, release_connection
 
 
 class BaseDAO:

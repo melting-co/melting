@@ -23,7 +23,7 @@ if [ -f .env ]; then
     export $(grep -v '^#' .env | xargs)
 fi
 
-echo "=== Restoring Melting V2 database from backup ==="
+echo "=== Restoring Melting database from backup ==="
 echo "Backup file: $BACKUP_FILE"
 
 # Export password

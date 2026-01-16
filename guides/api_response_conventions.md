@@ -107,27 +107,6 @@ async def scrape_jobs(id: str):
 
 ---
 
-## Agent Tool Responses
-
-Same convention, but tools handle their own errors:
-
-```python
-# Success
-return {
-    "status": "success",
-    "data": {...},
-    "message": "Found 5 contacts"
-}
-
-# Failure
-return {
-    "status": "failed",
-    "message": "Company not found"
-}
-```
-
----
-
 ## HTTP Status Codes
 
 | Code | Exception | When |

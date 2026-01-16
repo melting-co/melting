@@ -27,14 +27,14 @@ def check_file(filepath: Path) -> list:
     for node in ast.walk(tree):
         # AST node type checking - must use isinstance for AST parsing  # noqa: ignore principle linter
         if isinstance(node, ast.ImportFrom):
-            if node.module and 'melting_v2.core.dao' in node.module:
+            if node.module and 'melting.core.dao' in node.module:
                 violations.append(
                     f"{filepath}:{node.lineno}: DAO import violation - "
                     f"routes must use managers, not DAOs directly"
                 )
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                if 'melting_v2.core.dao' in alias.name:
+                if 'melting.core.dao' in alias.name:
                     violations.append(
                         f"{filepath}:{node.lineno}: DAO import violation - "
                         f"routes must use managers, not DAOs directly"
@@ -44,7 +44,7 @@ def check_file(filepath: Path) -> list:
 
 
 def main():
-    root = Path('src/melting_v2')
+    root = Path('src/melting')
 
     if not root.exists():
         print(f"Error: {root} does not exist", file=sys.stderr)

@@ -10,7 +10,7 @@
 Manager → DAO → PostgreSQL
 ```
 
-**Key Rules:** Inherit from `BaseDAO` | Return domain models | All methods async | Never import in routes/tools
+**Key Rules:** Inherit from `BaseDAO` | Return domain models | All methods async | Never import in routes
 
 ---
 
@@ -82,7 +82,7 @@ row = await conn.fetchrow(
 
 ```python
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.dao.models import MyModel
+from melting.core.models.{domain} import MyModel  # e.g., companies, jobs, contacts
 
 class MyDAO(BaseDAO):
     async def get_by_id(self, id: str) -> Optional[MyModel]:
@@ -95,7 +95,7 @@ class MyDAO(BaseDAO):
 my_dao = MyDAO()
 ```
 
-**Then:** Add model to `models.py` | Export in `__init__.py`
+**Then:** Add model to appropriate `core/models/{domain}.py` file
 
 ---
 

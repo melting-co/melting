@@ -16,8 +16,8 @@ load_dotenv()
 
 async def create_test_user():
     """Create a test user with email 'test@example.com' and password 'test123'"""
-    from melting_v2.core.dao.users_dao import UsersDAO
-    from melting_v2.core.auth.auth_utils import generate_password_hash
+    from melting.core.dao.users_dao import UsersDAO
+    from melting.core.auth.auth_utils import generate_password_hash
 
     users_dao = UsersDAO()
 

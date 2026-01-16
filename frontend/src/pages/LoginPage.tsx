@@ -1,120 +1,101 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Button, Input } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
-import { useToast } from '@/contexts/ToastContext';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Spinner } from '@/components/ui/spinner';
 
-interface LoginPageProps {
-  onBackToLanding?: () => void;
-  onForgotPassword?: () => void;
-}
-
-export function LoginPage({ onBackToLanding, onForgotPassword }: LoginPageProps) {
-  const { login } = useAuth();
-  const { toast } = useToast();
-
-  const [username, setUsername] = useState('');
+export function LoginPage() {
+  const navigate = useNavigate();
+  const { login, isAuthenticated, isLoading: authLoading } = useAuth();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
+      navigate('/');
+    }
+  }, [isAuthenticated, authLoading, navigate]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setIsLoading(true);
+    setError('');
+
+    if (!email || !password) {
+      setError('Please enter both email and password');
+      return;
+    }
+
+    setIsSubmitting(true);
 
     try {
-      await login(username, password);
-      toast({
-        title: 'Welcome back!',
-        description: 'You have been logged in successfully.',
-        variant: 'success',
-      });
+      await login(email, password);
+      navigate('/');
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Login failed';
-      setError(message);
-      toast({
-        title: 'Login failed',
-        description: message,
-        variant: 'error',
-      });
+      setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
+  // Show nothing while checking auth status
+  if (authLoading) {
+    return null;
+  }
+
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <CardTitle className="text-2xl">Melting</CardTitle>
-          <CardDescription>
-            Sign in to your account to continue
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              label="Username or email"
-              type="text"
-              placeholder="Enter your username or email"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              disabled={isLoading}
-              required
-              autoComplete="username"
-            />
-            <Input
-              label="Password"
-              type="password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={isLoading}
-              required
-              error={error || undefined}
-              autoComplete="current-password"
-            />
-            {onForgotPassword && (
-              <div className="text-right">
-                <button
-                  type="button"
-                  onClick={onForgotPassword}
-                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
-                >
-                  Forgot password?
-                </button>
-              </div>
-            )}
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={isLoading || !username || !password}
-            >
-              {isLoading ? (
-                <>
-                  <Spinner size="sm" />
-                  Signing in...
-                </>
-              ) : (
-                'Sign in'
-              )}
-            </Button>
-            {onBackToLanding && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full"
-                onClick={onBackToLanding}
-              >
-                Back to Home
-              </Button>
-            )}
-          </form>
-        </CardContent>
-      </Card>
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center px-4">
+      <div className="w-full max-w-sm">
+        {/* Logo */}
+        <div className="flex flex-col items-center gap-2 mb-12">
+          <div className="flex items-center">
+            <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
+            <h1 className="text-2xl font-semibold text-primary -ml-0.5">elting</h1>
+          </div>
+        </div>
+
+        {/* Login Form */}
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <Input
+            type="email"
+            label="Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            autoComplete="email"
+            autoFocus
+          />
+
+          <Input
+            type="password"
+            label="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter your password"
+            autoComplete="current-password"
+            error={error}
+          />
+
+          <Button
+            type="submit"
+            className="w-full"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'Signing in...' : 'Continue'}
+          </Button>
+        </form>
+
+        {/* Forgot password link */}
+        <div className="mt-6 text-center">
+          <Link
+            to="/forgot-password"
+            className="text-sm text-muted hover:text-secondary transition-colors"
+          >
+            Forgot password?
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

@@ -129,7 +129,7 @@ def check_file(filepath: Path) -> list:
 
 def main():
     # Check DAO directory only (where SQL queries live)
-    dao_dir = Path('src/melting_v2/core/dao')
+    dao_dir = Path('src/melting/core/dao')
 
     violations = []
 

@@ -1,166 +1,468 @@
-import { useState, useCallback, useEffect } from 'react';
+/**
+ * Hook for job tracking operations on the Job Page.
+ *
+ * Provides:
+ * - Fetching full job tracking data (job + tracking + interviews + activities)
+ * - Interview scheduling and completion
+ * - Offer recording, acceptance, and decline
+ * - Timeline/activity management
+ */
+
+import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
-import type { JobStatus } from '@/components/shared/StatusBadge';
+import type {
+  FullTrackedJob,
+  JobActivity,
+  Interview,
+  InterviewType,
+  InterviewOutcome,
+  JobOffer,
+  JobTrackingStatus,
+} from '@/types';
 
-interface TrackedJobData {
-  job_id: string;
-  status: JobStatus;
-  applied_at?: string;
+// =============================================================================
+// Types
+// =============================================================================
+
+interface ApiResponse<T> {
+  status: 'success' | 'failed';
+  data?: T;
+  message?: string;
+}
+
+interface ScheduleInterviewParams {
+  scheduled_at: string;
+  interview_type: InterviewType;
+  interviewer_name?: string;
   notes?: string;
-  created_at: string;
-  updated_at: string;
 }
 
-interface TrackingStatusMap {
-  [jobId: string]: TrackedJobData;
+interface CompleteInterviewParams {
+  outcome: InterviewOutcome;
+  notes?: string;
 }
 
-interface UseJobTrackingReturn {
-  trackingStatus: TrackingStatusMap;
-  isLoading: boolean;
-  trackJob: (jobId: string, status: JobStatus) => Promise<void>;
-  untrackJob: (jobId: string) => Promise<void>;
-  updateJobStatus: (jobId: string, status: JobStatus) => Promise<void>;
-  getJobStatus: (jobId: string) => JobStatus | null;
-  isTracked: (jobId: string) => boolean;
-  refetch: () => Promise<void>;
+interface RecordOfferParams {
+  salary?: number;
+  equity?: string;
+  bonus?: number;
+  deadline?: string;
 }
 
-export function useJobTracking(_companyId?: string): UseJobTrackingReturn {
-  const [trackingStatus, setTrackingStatus] = useState<TrackingStatusMap>({});
-  const [isLoading, setIsLoading] = useState(false);
+interface AcceptOfferParams {
+  start_date?: string;
+}
+
+interface DeclineOfferParams {
+  reason?: string;
+}
+
+interface AddActivityParams {
+  activity_type: string;
+  title: string;
+  notes?: string;
+}
+
+// =============================================================================
+// useJobTrackingData - Fetch full job tracking data
+// =============================================================================
+
+export function useJobTrackingData(jobId: string | undefined) {
+  const [job, setJob] = useState<FullTrackedJob | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   const authenticatedFetch = useAuthenticatedFetch();
 
-  const fetchTrackedJobs = useCallback(async () => {
+  const fetchJob = useCallback(async () => {
+    if (!jobId) {
+      setJob(null);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
+    setError(null);
+
     try {
-      const response = await authenticatedFetch(API_ENDPOINTS.JOBS.TRACKED);
-      if (response.ok) {
-        const data = await response.json();
-        if (data.status === 'success' && Array.isArray(data.data)) {
-          const statusMap: TrackingStatusMap = {};
-          for (const item of data.data) {
-            // Note: companyId filtering removed - API doesn't return company_id
-            // The frontend already filters by displaying only matching hunt results
-            statusMap[item.job_id] = {
-              job_id: item.job_id,
-              status: item.status,
-              applied_at: item.applied_at,
-              notes: item.notes,
-              created_at: item.created_at,
-              updated_at: item.updated_at,
-            };
-          }
-          setTrackingStatus(statusMap);
-        }
+      const response = await authenticatedFetch<ApiResponse<FullTrackedJob>>(
+        API_ENDPOINTS.TRACKING_JOBS.GET(jobId)
+      );
+
+      if (response.status === 'success' && response.data) {
+        setJob(response.data);
+      } else {
+        setError(response.message ?? 'Failed to fetch job');
       }
-    } catch (error) {
-      console.error('Failed to fetch tracked jobs:', error);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch job');
     } finally {
       setIsLoading(false);
     }
-  }, [authenticatedFetch]);
+  }, [jobId, authenticatedFetch]);
 
   useEffect(() => {
-    fetchTrackedJobs();
-  }, [fetchTrackedJobs]);
+    fetchJob();
+  }, [fetchJob]);
 
-  const trackJob = useCallback(
-    async (jobId: string, status: JobStatus) => {
-      const response = await authenticatedFetch(API_ENDPOINTS.JOBS.TRACK(jobId), {
-        method: 'POST',
-        body: JSON.stringify({ status }),
-      });
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || 'Failed to track job');
+  return { job, isLoading, error, refetch: fetchJob, setJob };
+}
+
+// =============================================================================
+// useJobTimeline - Fetch job timeline/activities
+// =============================================================================
+
+export function useJobTimeline(jobId: string | undefined) {
+  const [activities, setActivities] = useState<JobActivity[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const fetchTimeline = useCallback(async () => {
+    if (!jobId) {
+      setActivities([]);
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await authenticatedFetch<ApiResponse<JobActivity[]>>(
+        API_ENDPOINTS.TRACKING_JOBS.TIMELINE(jobId)
+      );
+
+      if (response.status === 'success' && response.data) {
+        setActivities(response.data);
+      } else {
+        setError(response.message ?? 'Failed to fetch timeline');
       }
-      const data = await response.json();
-      if (data.status === 'success') {
-        setTrackingStatus((prev) => ({
-          ...prev,
-          [jobId]: {
-            job_id: jobId,
-            status,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-        }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch timeline');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [jobId, authenticatedFetch]);
+
+  useEffect(() => {
+    fetchTimeline();
+  }, [fetchTimeline]);
+
+  return { activities, isLoading, error, refetch: fetchTimeline };
+}
+
+// =============================================================================
+// useJobInterviews - Mutation hooks for interviews
+// =============================================================================
+
+export function useJobInterviews(jobId: string, onSuccess?: () => void) {
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const scheduleInterview = useCallback(
+    async (params: ScheduleInterviewParams): Promise<Interview | null> => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<Interview>>(
+          API_ENDPOINTS.TRACKING_JOBS.SCHEDULE_INTERVIEW(jobId),
+          {
+            method: 'POST',
+            body: params,
+          }
+        );
+
+        if (response.status === 'success' && response.data) {
+          onSuccess?.();
+          return response.data;
+        } else {
+          setError(response.message ?? 'Failed to schedule interview');
+          return null;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to schedule interview');
+        return null;
+      } finally {
+        setIsLoading(false);
       }
     },
-    [authenticatedFetch]
+    [jobId, authenticatedFetch, onSuccess]
   );
 
-  const untrackJob = useCallback(
-    async (jobId: string) => {
-      const response = await authenticatedFetch(API_ENDPOINTS.JOBS.TRACK(jobId), {
-        method: 'DELETE',
-      });
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || 'Failed to untrack job');
-      }
-      setTrackingStatus((prev) => {
-        const next = { ...prev };
-        delete next[jobId];
-        return next;
-      });
-    },
-    [authenticatedFetch]
-  );
+  const completeInterview = useCallback(
+    async (params: CompleteInterviewParams): Promise<Interview | null> => {
+      setIsLoading(true);
+      setError(null);
 
-  const updateJobStatus = useCallback(
-    async (jobId: string, status: JobStatus) => {
-      const response = await authenticatedFetch(API_ENDPOINTS.JOBS.TRACK(jobId), {
-        method: 'PUT',
-        body: JSON.stringify({ status }),
-      });
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || 'Failed to update job status');
-      }
-      const data = await response.json();
-      if (data.status === 'success') {
-        setTrackingStatus((prev) => {
-          const existing = prev[jobId];
-          if (!existing) return prev;
-          return {
-            ...prev,
-            [jobId]: {
-              ...existing,
-              status,
-              updated_at: new Date().toISOString(),
-            },
-          };
-        });
+      try {
+        const response = await authenticatedFetch<ApiResponse<Interview>>(
+          API_ENDPOINTS.TRACKING_JOBS.COMPLETE_INTERVIEW(jobId),
+          {
+            method: 'POST',
+            body: params,
+          }
+        );
+
+        if (response.status === 'success' && response.data) {
+          onSuccess?.();
+          return response.data;
+        } else {
+          setError(response.message ?? 'Failed to complete interview');
+          return null;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to complete interview');
+        return null;
+      } finally {
+        setIsLoading(false);
       }
     },
-    [authenticatedFetch]
+    [jobId, authenticatedFetch, onSuccess]
   );
 
-  const getJobStatus = useCallback(
-    (jobId: string): JobStatus | null => {
-      return trackingStatus[jobId]?.status || null;
+  return { scheduleInterview, completeInterview, isLoading, error };
+}
+
+// =============================================================================
+// useJobOffer - Mutation hooks for offers
+// =============================================================================
+
+export function useJobOffer(jobId: string, onSuccess?: () => void) {
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const recordOffer = useCallback(
+    async (params: RecordOfferParams): Promise<JobOffer | null> => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<JobOffer>>(
+          API_ENDPOINTS.TRACKING_JOBS.RECORD_OFFER(jobId),
+          {
+            method: 'POST',
+            body: params,
+          }
+        );
+
+        if (response.status === 'success' && response.data) {
+          onSuccess?.();
+          return response.data;
+        } else {
+          setError(response.message ?? 'Failed to record offer');
+          return null;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to record offer');
+        return null;
+      } finally {
+        setIsLoading(false);
+      }
     },
-    [trackingStatus]
+    [jobId, authenticatedFetch, onSuccess]
   );
 
-  const isTracked = useCallback(
-    (jobId: string): boolean => {
-      return jobId in trackingStatus;
+  const acceptOffer = useCallback(
+    async (params?: AcceptOfferParams): Promise<boolean> => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<void>>(
+          API_ENDPOINTS.TRACKING_JOBS.ACCEPT_OFFER(jobId),
+          {
+            method: 'POST',
+            body: params ?? {},
+          }
+        );
+
+        if (response.status === 'success') {
+          onSuccess?.();
+          return true;
+        } else {
+          setError(response.message ?? 'Failed to accept offer');
+          return false;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to accept offer');
+        return false;
+      } finally {
+        setIsLoading(false);
+      }
     },
-    [trackingStatus]
+    [jobId, authenticatedFetch, onSuccess]
   );
 
-  return {
-    trackingStatus,
-    isLoading,
-    trackJob,
-    untrackJob,
-    updateJobStatus,
-    getJobStatus,
-    isTracked,
-    refetch: fetchTrackedJobs,
-  };
+  const declineOffer = useCallback(
+    async (params?: DeclineOfferParams): Promise<boolean> => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<void>>(
+          API_ENDPOINTS.TRACKING_JOBS.DECLINE_OFFER(jobId),
+          {
+            method: 'POST',
+            body: params ?? {},
+          }
+        );
+
+        if (response.status === 'success') {
+          onSuccess?.();
+          return true;
+        } else {
+          setError(response.message ?? 'Failed to decline offer');
+          return false;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to decline offer');
+        return false;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [jobId, authenticatedFetch, onSuccess]
+  );
+
+  return { recordOffer, acceptOffer, declineOffer, isLoading, error };
+}
+
+// =============================================================================
+// useJobActivity - Add custom activities
+// =============================================================================
+
+export function useJobActivity(jobId: string, onSuccess?: () => void) {
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const addActivity = useCallback(
+    async (params: AddActivityParams): Promise<JobActivity | null> => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<JobActivity>>(
+          API_ENDPOINTS.TRACKING_JOBS.ADD_ACTIVITY(jobId),
+          {
+            method: 'POST',
+            body: params,
+          }
+        );
+
+        if (response.status === 'success' && response.data) {
+          onSuccess?.();
+          return response.data;
+        } else {
+          setError(response.message ?? 'Failed to add activity');
+          return null;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to add activity');
+        return null;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [jobId, authenticatedFetch, onSuccess]
+  );
+
+  return { addActivity, isLoading, error };
+}
+
+// =============================================================================
+// useJobStatus - Update job status
+// =============================================================================
+
+export function useJobStatus(jobId: string, onSuccess?: () => void) {
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const updateStatus = useCallback(
+    async (status: JobTrackingStatus): Promise<boolean> => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<void>>(
+          API_ENDPOINTS.TRACKING_JOBS.UPDATE_STATUS(jobId),
+          {
+            method: 'PATCH',
+            body: { status },
+          }
+        );
+
+        if (response.status === 'success') {
+          onSuccess?.();
+          return true;
+        } else {
+          setError(response.message ?? 'Failed to update status');
+          return false;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to update status');
+        return false;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [jobId, authenticatedFetch, onSuccess]
+  );
+
+  return { updateStatus, isLoading, error };
+}
+
+// =============================================================================
+// useJobNotes - Update job notes
+// =============================================================================
+
+export function useJobNotes(jobId: string, onSuccess?: () => void) {
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const updateNotes = useCallback(
+    async (notes: string): Promise<boolean> => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<void>>(
+          API_ENDPOINTS.TRACKING_JOBS.UPDATE_NOTES(jobId),
+          {
+            method: 'PATCH',
+            body: { notes },
+          }
+        );
+
+        if (response.status === 'success') {
+          onSuccess?.();
+          return true;
+        } else {
+          setError(response.message ?? 'Failed to update notes');
+          return false;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to update notes');
+        return false;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [jobId, authenticatedFetch, onSuccess]
+  );
+
+  return { updateNotes, isLoading, error };
 }

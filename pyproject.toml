@@ -29,7 +29,7 @@ dependencies = [
     "anthropic>=0.50.0",
     "langchain==0.3.27",
     "langchain-community>=0.3.0",
-    "langchain-core>=0.3.0",
+    "langchain-core>=0.3.81",  # CVE-2025-68664
     "langchain-openai>=0.3.0",
     "langgraph>=0.4.0",
     "langsmith==0.4.14",
@@ -53,10 +53,12 @@ dependencies = [
 
     # HTTP/Web
     "httpx>=0.27.0",
-    "aiohttp>=3.9.0",
+    "aiohttp>=3.13.3",  # CVE-2025-69223 through CVE-2025-69230
     "requests>=2.31.0",
     "starlette>=0.27.0",
     "asgiref>=3.7.0",
+    "urllib3>=2.6.3",  # CVE-2025-50182, CVE-2026-21441
+    "h11>=0.16.0",  # CVE-2025-43859
 
     # Web Scraping
     "playwright>=1.40.0",
@@ -70,6 +72,7 @@ dependencies = [
     "ulid-py>=1.1.0",
     "python-slugify>=8.0.0",
     "python-dateutil>=2.8.0",
+    "marshmallow>=3.26.2",  # CVE-2025-68480
 
     # SSO/OAuth
     "authlib>=1.2.0",
@@ -88,9 +91,12 @@ dependencies = [
     "aiofiles>=23.0.0",
     "PyMuPDF>=1.26.0",
     "rich>=13.9.4",
+    "filelock>=3.20.3",  # CVE-2025-68146, CVE-2026-22701
+    "jinja2>=3.1.6",  # CVE-2024-56326, CVE-2024-56201, CVE-2025-27516
 
     # Document Processing
     "pdfplumber>=0.10.0",
+    "pdfminer.six>=20251230",  # GHSA-f83h-ghpp-7wcc
     "python-docx>=1.1.0",
 
     # Cloud Storage
@@ -135,8 +141,8 @@ filterwarnings = [
 exclude = [
     "tests",
     "tests/**",
-    "tests_v2",
-    "tests_v2/**",
+    "tests",
+    "tests/**",
     ".venv",
     "venv",
     "__pycache__",
@@ -167,19 +173,19 @@ ignore = [
 
 # Per-file ignores (only add when necessary)
 [tool.ruff.lint.per-file-ignores]
-"src/melting_v2/api/servers/main.py" = ["E402", "S104"]  # Late imports; 0.0.0.0 for containers
-"src/melting_v2/api/routes/**/*.py" = ["B008"]  # Depends() in defaults is standard FastAPI pattern
-"src/melting_v2/core/auth/auth_config.py" = ["S105"]  # Checking against placeholder, not hardcoding
-"src/melting_v2/connectors/gmail_client.py" = ["S105"]  # URL mistaken for password
-"src/melting_v2/infra/rate_limiter.py" = ["S311"]  # random for probability, not crypto
-"src/melting_v2/core/dao/*.py" = ["S608"]  # DAOs use parameterized queries ($1, $2)
-"tests_v2/**/*.py" = ["S101"]  # Allow assert in tests
+"src/melting/api/servers/main.py" = ["E402", "S104"]  # Late imports; 0.0.0.0 for containers
+"src/melting/api/routes/**/*.py" = ["B008"]  # Depends() in defaults is standard FastAPI pattern
+"src/melting/core/auth/auth_config.py" = ["S105"]  # Checking against placeholder, not hardcoding
+"src/melting/connectors/gmail_client.py" = ["S105"]  # URL mistaken for password
+"src/melting/infra/rate_limiter.py" = ["S311"]  # random for probability, not crypto
+"src/melting/core/dao/*.py" = ["S608"]  # DAOs use parameterized queries ($1, $2)
+"tests/**/*.py" = ["S101"]  # Allow assert in tests
 
 # Bandit security scanning
 # Note: Ruff already runs bandit rules (S* = B*). Standalone bandit kept for CI/auditing.
 # These skips match ruff's per-file-ignores for consistency.
 [tool.bandit]
-exclude_dirs = ["tests", "tests_v2", "venv", ".venv"]
+exclude_dirs = ["tests", "tests", "venv", ".venv"]
 skips = [
     "B101",  # assert used (ok in tests)
     "B104",  # 0.0.0.0 binding - required for containers
@@ -197,6 +203,6 @@ warn_return_any = false  # Disabled: DAO _execute_query pattern returns Any
 warn_unused_ignores = true
 disallow_untyped_defs = false  # Permissive start
 ignore_missing_imports = true
-exclude = ["tests/", "tests_v2/", "venv/", ".venv/"]
+exclude = ["tests/", "tests/", "venv/", ".venv/"]
 # Disable noisy errors from DAO pattern where _execute_query returns Any
 disable_error_code = ["no-any-return"]

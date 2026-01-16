@@ -23,7 +23,7 @@ from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.api.response_handler import handle_exceptions
 
-router = APIRouter(prefix="/api/jobs", tags=["jobs"])
+router = APIRouter()
 
 class CreateJobRequest(BaseModel):
     company_id: str
@@ -108,17 +108,18 @@ async def search(title: Optional[str] = None, limit: int = 100, current_user: Re
 
 ## Router Registration
 
-**Pattern 1:** Prefix in router file
+Routers are registered in `main.py` with their prefixes:
+
 ```python
-router = APIRouter(prefix="/api/jobs")  # → /api/jobs/{path}
+# In main.py
+app.include_router(auth.router, prefix="/api/auth")
+app.include_router(companies.router, prefix="/api/companies")
+app.include_router(tracking_jobs.router, prefix="/api/tracking/jobs")
 ```
 
-**Pattern 2:** Prefix in main.py
-```python
-app.include_router(auth.router, prefix="/api/auth")  # → /api/auth/{path}
-```
+The full path is: `main.py prefix` + `route path`. Example: `/api/auth` + `/login` = `/api/auth/login`
 
-Always verify full path by checking both the router and `main.py`.
+Always verify full path by checking `main.py`.
 
 ---
 

@@ -38,7 +38,7 @@ This document covers the complete GCP deployment architecture for Melting, inclu
 │  │  - Business Logic (Managers)        │  │    │  │  - /scrape/career                  │  │
 │  │  - Data Access (DAOs)               │  │    │  │  - /scrape/gallery                 │  │
 │  │  - APScheduler (Background Jobs)    │  │    │  │  - /scrape/website                 │  │
-│  │  - LangChain Agents                 │  │    │  │                                    │  │
+│  │  - LLM Integration                  │  │    │  │                                    │  │
 │  └────────────────────────────────────┘  │    │  │  Playwright + Chromium             │  │
 │                                          │    │  │  (runs natively - no gVisor)       │  │
 │  ┌────────────────────────────────────┐  │    │  └────────────────────────────────────┘  │

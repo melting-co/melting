@@ -8,7 +8,7 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Any, Dict, Optional
 
-from melting.core.infrastructure.logging import app_logger
+from melting.infra.logging import app_logger
 
 
 class BaseUsageTracker(ABC):

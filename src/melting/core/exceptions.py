@@ -7,7 +7,7 @@ This module provides standardized exception classes for different error scenario
 import os
 from typing import Optional
 
-from melting.core.infrastructure.logging import app_logger, log_exception_with_trace
+from melting.infra.logging import app_logger, log_exception_with_trace
 
 
 class AuthenticationException(Exception):
@@ -92,13 +92,13 @@ class SystemConfigurationException(Exception):
             )
         else:
             app_logger.error(f"System configuration error: {detail}")
-        
+
         # In production, sanitize the error message
         if is_production:
             sanitized_detail = "System configuration error. Please contact your administrator."
         else:
             sanitized_detail = detail
-            
+
         super().__init__(sanitized_detail)
         self.detail = sanitized_detail
         self.original_detail = detail
@@ -173,7 +173,7 @@ class SystemOperationException(Exception):
     - LLM service failures
 
     These are internal system failures that need to be logged and investigated.
-    
+
     IMPORTANT: Always pass the nested exception as the second parameter to ensure
     proper logging of the full error details and stack trace.
     """
@@ -194,7 +194,7 @@ class SystemOperationException(Exception):
         else:
             app_logger.error(f"System operation error: {detail}")
             app_logger.warning("SystemOperationException created without nested exception - consider passing the original exception for better debugging")
-        
+
         # In production, sanitize the error message shown to users
         if is_production:
             # Generic error message for production
@@ -206,7 +206,7 @@ class SystemOperationException(Exception):
         else:
             # In development, show the full detail
             sanitized_detail = detail
-        
+
         super().__init__(sanitized_detail)
         self.detail = sanitized_detail
         self.original_detail = detail  # Keep original for internal use

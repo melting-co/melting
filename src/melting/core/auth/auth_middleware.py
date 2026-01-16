@@ -24,7 +24,7 @@ from melting.core.auth.user_context import (
 )
 from melting.core.dao import users_dao
 from melting.core.exceptions import AuthenticationException
-from melting.core.infrastructure.logging import app_logger
+from melting.infra.logging import app_logger
 
 # JWT Configuration
 JWT_ALGORITHM = "HS256"
@@ -62,28 +62,20 @@ class JWTAuthMiddleware:
     def __init__(self, app):
         self.app = app
 
-    async def _validate_user_exists(
-        self, user_id: str, username: str = None
-    ):
+    async def _validate_user_exists(self, user_id: str):
         """
         Validate that a user exists in the database.
         Returns User model if valid.
         Raises AuthenticationException if invalid.
+
+        V2: No username validation - email is the primary identifier.
         """
-        # Check if user exists
         user = await users_dao.get_by_id(user_id)
         if not user:
             app_logger.warning(
                 f"Authentication failed: User {user_id} not found in database"
             )
             raise AuthenticationException("Invalid authentication: user not found")
-
-        # If username provided, verify it matches
-        if username and user.username != username:
-            app_logger.warning(
-                f"Authentication failed: Username mismatch for user {user_id}"
-            )
-            raise AuthenticationException("Invalid authentication: username mismatch")
 
         return user
 
@@ -97,9 +89,10 @@ class JWTAuthMiddleware:
             return
 
         path = scope["path"]
+        method = scope.get("method", "")
 
         # Skip authentication for excluded paths
-        if not self._is_protected_endpoint(path):
+        if not self._is_protected_endpoint(path, method):
             # Clear any existing user context for public endpoints
             clear_current_user()
             await self.app(scope, receive, send)
@@ -130,7 +123,7 @@ class JWTAuthMiddleware:
             try:
                 user_session = await self._validate_and_decode_jwt(token)
                 app_logger.debug(
-                    f"JWT decoded successfully for user: {user_session.username}"
+                    f"JWT decoded successfully for user: {user_session.email}"
                 )
             except AuthenticationException as e:
                 app_logger.warning(f"JWT validation failed: {e.detail}")
@@ -150,15 +143,14 @@ class JWTAuthMiddleware:
         if user_session:
             cached_data = cache.get(user_session.user_id)
             if cached_data:
-                # Populate RequestContext from cache
-                user_session.username = cached_data["username"]
-                user_session.email = cached_data.get("email")
+                # Populate RequestContext from cache (V2: email is primary identifier)
+                user_session.email = cached_data["email"]
                 user_session.is_admin = cached_data["is_admin"]
 
                 # Mark that we have cached data (skip DB validation)
                 user_session._from_cache = True
                 app_logger.debug(
-                    f"🔐 Using cached session for user '{user_session.username}'"
+                    f"🔐 Using cached session for user '{user_session.email}'"
                 )
 
         # Validate user exists in database
@@ -170,25 +162,23 @@ class JWTAuthMiddleware:
         ):
             try:
                 user = await self._validate_user_exists(user_session.user_id)
-                # Cache the validated user and fill in missing details
+                # Cache the validated user and fill in missing details (V2: email is primary)
                 user_session.user = user
-                user_session.username = user.username
                 user_session.email = user.email
                 user_session.is_admin = user.is_admin
 
                 app_logger.info(
-                    f"✓ Database validation successful for user '{user.username}'"
+                    f"✓ Database validation successful for user '{user.email}'"
                 )
 
                 # Cache the user data for future requests
                 cache_data = {
-                    "username": user_session.username,
                     "email": user_session.email,
                     "is_admin": user_session.is_admin,
                 }
                 cache.set(user_session.user_id, cache_data)
                 app_logger.debug(
-                    f"Cached data for user {user_session.username}"
+                    f"Cached data for user {user_session.email}"
                 )
 
             except AuthenticationException as e:
@@ -204,12 +194,15 @@ class JWTAuthMiddleware:
                 await response(scope, receive, send)
                 return
 
-        # Set user context
+        # Set user context (thread-local for business logic)
         set_current_user(user_session)
 
+        # Set user_id in ASGI scope state for downstream middleware (e.g., rate limiter)
+        if user_session:
+            scope.setdefault("state", {})["user_id"] = user_session.user_id
+
         # Check if this is a protected endpoint that requires authentication
-        path = scope.get("path", "")  # ASGI scope
-        if self._is_protected_endpoint(path) and not user_session:
+        if self._is_protected_endpoint(path, method) and not user_session:
             response = JSONResponse(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 content={"detail": "Authentication required"},
@@ -219,15 +212,14 @@ class JWTAuthMiddleware:
             return
 
         # Log request for protected endpoints
-        if user_session and self._is_protected_endpoint(path):
-            method = scope.get("method", "")  # ASGI scope
+        if user_session and self._is_protected_endpoint(path, method):
             app_logger.info(
-                f"📍 {method} {path} - User: '{user_session.username}'"
+                f"📍 {method} {path} - User: '{user_session.email}'"
             )
 
         await self.app(scope, receive, send)
 
-    def _is_protected_endpoint(self, path: str) -> bool:
+    def _is_protected_endpoint(self, path: str, method: str = "") -> bool:
         """Check if endpoint requires authentication"""
         # Public endpoints that don't require authentication
         public_endpoints = [
@@ -238,8 +230,7 @@ class JWTAuthMiddleware:
             "/api/auth/admin/login",
             "/api/auth/mfa/verify-login",  # MFA verification during login
             "/api/gmail/callback",  # OAuth callback from Google (no JWT in browser redirect)
-            "/api/applications/submit",  # Public application submission
-            "/api/webhooks/",  # Microservice webhooks (authenticated via HMAC, not JWT)
+            "/api/internal/",  # Internal microservice callbacks (authenticated via Bearer token, not JWT)
             "/api/health",
             "/health",
             "/assets/",
@@ -249,9 +240,20 @@ class JWTAuthMiddleware:
             # "/openapi.json"
         ]
 
+        # Method-specific public endpoints (tuple of path, method)
+        # These are only public for specific HTTP methods
+        method_specific_public = [
+            ("/api/admin/applications", "POST"),  # Public application submission
+        ]
+
         # Special case for root path
         if path == "/":
             return False
+
+        # Check method-specific public endpoints first
+        for public_path, allowed_method in method_specific_public:
+            if path == public_path and method.upper() == allowed_method:
+                return False
 
         # Check if path starts with any public endpoint
         for public_path in public_endpoints:
@@ -290,11 +292,10 @@ class JWTAuthMiddleware:
                 )
 
             # Create user session from validated JWT payload
-            # We'll fill in username and email from database later
+            # V2: email is extracted from JWT payload (set during login)
             return RequestContext(
                 user_id=jwt_payload.user_id,
-                username="",  # Will be filled from database
-                email=None,  # Will be filled from database
+                email=payload["email"],  # V2: email in JWT payload
                 is_admin=jwt_payload.is_admin or False,
                 session_id=token,
                 created_at=jwt_payload.get_created_at(),
@@ -330,17 +331,16 @@ def require_user_from_request(request) -> RequestContext:
 
 
 def verify_jwt_token(token: str) -> dict:
-    """Verify JWT token and return user context"""
+    """Verify JWT token and return user context (V2: no username)"""
     try:
         # Decode JWT token
         payload = jwt.decode(token, get_jwt_secret(), algorithms=["HS256"])
 
-        # Extract user information
+        # Extract user information (V2: email is primary identifier)
         return {
-            "uid": payload.get("user_id"),
-            "username": payload.get("username"),
-            "email": payload.get("email"),
-            "exp": payload.get("exp"),
+            "uid": payload["user_id"],
+            "email": payload["email"],
+            "exp": payload["exp"],
         }
 
     except jwt.ExpiredSignatureError:

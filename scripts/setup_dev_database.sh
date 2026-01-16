@@ -1,12 +1,12 @@
 #!/bin/bash
 
-# Setup Development Database Script for Melting V2
-# Creates and initializes the V2 dev database for local development
-# Usage: ./scripts/setup_dev_database_v2.sh
+# Setup Development Database Script for Melting
+# Creates and initializes the dev database for local development
+# Usage: ./scripts/setup_dev_database.sh
 
 set -e  # Exit on error
 
-echo "=== Setting up Melting V2 development database ==="
+echo "=== Setting up Melting development database ==="
 
 # Get the directory where this script is located
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -36,7 +36,7 @@ for var in "${REQUIRED_VARS[@]}"; do
     fi
 done
 
-# V2 dev database name (separate from V1's melting_db)
+# Dev database name
 DEV_DB="melting_v2_db"
 
 # Database connection parameters from environment
@@ -79,20 +79,20 @@ psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -c "ALTER DATABASE $
 psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -c "SET timezone TO 'UTC';"
 echo "   Timezone set to UTC"
 
-echo "5. Creating database schema from V2 schema file..."
-# Run the V2 schema SQL file
-SCHEMA_FILE="$SCRIPT_DIR/create_database_v2.sql"
+echo "5. Creating database schema..."
+# Run the schema SQL file
+SCHEMA_FILE="$SCRIPT_DIR/create_database.sql"
 if [ -f "$SCHEMA_FILE" ]; then
     psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -f "$SCHEMA_FILE"
-    echo "   Schema created from create_database_v2.sql"
+    echo "   Schema created from create_database.sql"
 else
     echo "   ERROR: Schema file not found at $SCHEMA_FILE"
-    echo "   Expected: scripts/create_database_v2.sql"
+    echo "   Expected: scripts/create_database.sql"
     exit 1
 fi
 
 echo "6. Verifying setup..."
-# Check for critical tables (V2 schema)
+# Check for critical tables
 for table in users companies contacts jobs company_tracking job_tracking contact_tracking sequences outreach_messages outreach_templates; do
     if psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -tc "SELECT 1 FROM information_schema.tables WHERE table_name = '$table'" | grep -q 1; then
         echo "   Table '$table' exists"
@@ -107,18 +107,18 @@ TABLE_COUNT=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -tc "S
 echo "   Total tables in $DEV_DB: $TABLE_COUNT"
 
 # Check schema version if table exists
-if psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -tc "SELECT 1 FROM information_schema.tables WHERE table_name = 'schema_version'" | grep -q 1; then
-    SCHEMA_VERSION=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -tc "SELECT version FROM schema_version ORDER BY applied_at DESC LIMIT 1;" | tr -d ' ')
+if psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -tc "SELECT 1 FROM information_schema.tables WHERE table_name = 'schema_migrations'" | grep -q 1; then
+    SCHEMA_VERSION=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -tc "SELECT version FROM schema_migrations ORDER BY applied_at DESC LIMIT 1;" | tr -d ' ')
     echo "   Schema version: $SCHEMA_VERSION"
 fi
 
 echo ""
-echo "=== V2 Development database setup complete! ==="
+echo "=== Development database setup complete! ==="
 echo "Database: $DEV_DB"
 echo "User: $DB_USER"
 echo "Host: $DB_HOST:$DB_PORT"
 echo ""
-echo "IMPORTANT: Update your .env file to use the V2 database:"
+echo "IMPORTANT: Update your .env file:"
 echo "  DB_NAME=$DEV_DB"
 echo ""
-echo "Then start the V2 server with: ./scripts/run_dev_server_v2.sh"
+echo "Then start the server with: ./scripts/run_dev_server.sh"
