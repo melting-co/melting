@@ -66,10 +66,8 @@ export type ContactTrackingStatus =
   | 'draft_pending'     // Draft ready for review
   | 'awaiting_response' // Email sent, waiting for reply
   | 'paused'            // Sequence paused by user
-  | 'responded'         // Contact replied
-  | 'converted'         // Successful outcome (meeting scheduled, etc.)
-  | 'unsubscribed'      // Contact asked to stop
-  | 'bounced';          // Email bounced
+  | 'responded'         // Contact replied (terminal)
+  | 'exhausted';        // Sequence ended without response (terminal)
 
 export type ContactWarmth = 'cold' | 'warm' | 'hot';
 

@@ -17,7 +17,12 @@ from melting.connectors.gcs_client import gcs_client
 from melting.connectors.gmail_client import gmail_client
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ExternalServiceAuthException, ValidationException
-from melting.core.models.users import GmailInfo, ProfileStatus, ResumeInfo, ResumeUploadResponse
+from melting.core.models.users import (
+    GmailInfo,
+    ProfileStatus,
+    ResumeInfo,
+    ResumeUploadResponse,
+)
 from melting.core.utils.encryption import decrypt_token, encrypt_token
 from melting.core.utils.resume_parser import resume_parser
 from melting.infra.logging import app_logger

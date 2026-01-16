@@ -28,7 +28,7 @@ interface OutreachTabProps {
 
 function EngagementDots({ status }: { status: TrackedContact['tracking']['status'] }) {
   const filled =
-    status === 'responded' || status === 'converted'
+    status === 'responded' || status === 'exhausted'
       ? 3
       : status === 'awaiting_response' || status === 'draft_pending'
         ? 2

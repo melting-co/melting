@@ -164,15 +164,13 @@ export function ContactDetailPanel({
   ): 'default' | 'secondary' | 'success' | 'warning' | 'error' | 'outline' => {
     switch (status) {
       case 'responded':
-      case 'converted':
         return 'success';
+      case 'exhausted':
+        return 'secondary';
       case 'draft_pending':
         return 'warning';
       case 'awaiting_response':
         return 'default';
-      case 'bounced':
-      case 'unsubscribed':
-        return 'error';
       default:
         return 'secondary';
     }
@@ -190,12 +188,10 @@ export function ContactDetailPanel({
         return 'Awaiting Reply';
       case 'responded':
         return 'Replied';
-      case 'converted':
-        return 'Converted';
-      case 'unsubscribed':
-        return 'Unsubscribed';
-      case 'bounced':
-        return 'Bounced';
+      case 'exhausted':
+        return 'Exhausted';
+      case 'paused':
+        return 'Paused';
       default:
         return status;
     }

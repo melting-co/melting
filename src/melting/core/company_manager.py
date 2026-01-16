@@ -15,17 +15,17 @@ from typing import Any, Dict, List, Optional
 from melting.connectors.apollo_client import apollo_client
 from melting.connectors.scraper_client import scraper_client
 from melting.core.dao.companies_dao import companies_dao
-from melting.core.models.companies import Company
-from melting.core.models.contacts import Contact
-from melting.core.models.jobs import Job
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.llm.llm_manager import LLMMessage, get_llm_manager
 from melting.core.models.common import AsyncOperationStatus, WebhookProcessingResult
 from melting.core.models.companies import (
+    Company,
     CompanySearchResult,
     NewsArticle,
     ResearchReport,
 )
+from melting.core.models.contacts import Contact
+from melting.core.models.jobs import Job
 from melting.infra.logging import app_logger
 
 

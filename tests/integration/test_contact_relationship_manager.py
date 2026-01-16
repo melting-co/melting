@@ -357,8 +357,8 @@ class TestUnenrollContact:
             contact_id=test_contact.id,
         )
 
-        # Enrollment cleared but temperature unchanged
-        assert result.enrollment_status is None
+        # Enrollment cleared but terminal status preserved, temperature unchanged
+        assert result.enrollment_status == "exhausted"  # Terminal status preserved
         assert result.sequence_id is None
         assert result.is_enrolled is False
         assert result.temperature == "cold"  # Unchanged by unenroll

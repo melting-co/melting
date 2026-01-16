@@ -18,7 +18,6 @@ from melting.core.llm_sanitizer import sanitize_scraped_content
 from melting.core.models.jobs import JobDetailsExtraction
 from melting.infra.logging import app_logger
 
-
 # =============================================================================
 # Extraction Prompt
 # =============================================================================

@@ -12,13 +12,12 @@ Models for company-related operations including:
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, field_validator
 
 from melting.core.utils.jsonb_utils import jsonb_to_dict
-
 
 # =============================================================================
 # Shared Utilities

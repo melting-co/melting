@@ -98,7 +98,7 @@ interface ApiDraft {
 
 // Active status values
 const ACTIVE_STATUSES = ['enrolled', 'draft_pending', 'awaiting_response', 'paused'];
-const COMPLETED_STATUSES = ['responded', 'converted', 'engaged', 'unsubscribed', 'bounced'];
+const COMPLETED_STATUSES = ['responded', 'exhausted'];
 
 // =============================================================================
 // Hook

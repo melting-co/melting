@@ -214,7 +214,7 @@ class ContactTrackingDAO(BaseDAO):
         Clear enrollment fields (exit sequence without changing temperature or thread history).
 
         Args:
-            terminal_status: Optional status to preserve (e.g., 'responded', 'converted').
+            terminal_status: Optional status to preserve (e.g., 'responded').
                            If None, enrollment_status is cleared to NULL.
         """
 
@@ -664,9 +664,9 @@ class ContactTrackingDAO(BaseDAO):
         contact_id: str,
     ) -> Optional[ContactTracking]:
         """
-        Unenroll contact from sequence.
+        Unenroll contact from sequence (manual removal, no response).
 
-        Clears all enrollment fields (sequence_id, enrollment_status, etc.).
+        Sets enrollment_status to 'exhausted' (sequence exhausted without response).
         Does NOT change temperature or gmail_thread_ids - those are relationship state.
         """
 
@@ -675,7 +675,7 @@ class ContactTrackingDAO(BaseDAO):
                 """
                 UPDATE contact_tracking
                 SET sequence_id = NULL,
-                    enrollment_status = NULL,
+                    enrollment_status = 'exhausted',
                     current_step = 0,
                     next_step_at = NULL,
                     draft_message_id = NULL,

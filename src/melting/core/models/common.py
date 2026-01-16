@@ -11,7 +11,6 @@ from pydantic import BaseModel
 
 from melting.core.models.jobs import Job
 
-
 # =============================================================================
 # Async Operation Status (for trigger_* methods)
 # =============================================================================
