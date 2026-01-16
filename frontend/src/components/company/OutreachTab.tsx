@@ -5,7 +5,7 @@ import { Button, Badge } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { DraftReviewPanel, ConversationView, GmailRequiredModal } from '@/components/messaging';
 import { CreateSequenceModal } from './CreateSequenceModal';
-import { useCompanyOutreach, useContactOutreach, useGmailStatus, useSequences, useSequenceManagement, useAuthenticatedFetch } from '@/hooks';
+import { useContactOutreach, useGmailStatus, useSequences, useSequenceManagement, useAuthenticatedFetch, type UseCompanyOutreachResult } from '@/hooks';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { TrackedContact, PendingDraft } from '@/types';
 
@@ -23,6 +23,7 @@ interface ConversationMessage {
 
 interface OutreachTabProps {
   companyId: string;
+  companyOutreach: UseCompanyOutreachResult;
 }
 
 function EngagementDots({ status }: { status: TrackedContact['tracking']['status'] }) {
@@ -92,7 +93,7 @@ function SequenceProgress({
   );
 }
 
-export function OutreachTab({ companyId }: OutreachTabProps) {
+export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
   const [selectedDraft, setSelectedDraft] = useState<PendingDraft | null>(null);
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
   const [conversationContact, setConversationContact] = useState<TrackedContact | null>(null);
@@ -109,7 +110,7 @@ export function OutreachTab({ companyId }: OutreachTabProps) {
   // Sequence management (for delete)
   const { deleteSequence, isDeleting } = useSequenceManagement(companyId, refetchSequence);
 
-  // Fetch outreach data for this company
+  // Outreach data from parent (hoisted to avoid duplicate API calls)
   const {
     activeContacts,
     completedContacts,
@@ -117,7 +118,7 @@ export function OutreachTab({ companyId }: OutreachTabProps) {
     isLoading,
     error,
     refetch,
-  } = useCompanyOutreach(companyId);
+  } = companyOutreach;
 
   // Gmail status check
   const { isConnected: isGmailConnected } = useGmailStatus();

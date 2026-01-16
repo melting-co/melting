@@ -208,15 +208,22 @@ class ContactTrackingDAO(BaseDAO):
         self,
         user_id: str,
         contact_id: str,
+        terminal_status: Optional[str] = None,
     ) -> Optional[ContactTracking]:
-        """Clear all enrollment fields (exit sequence without changing temperature or thread history)."""
+        """
+        Clear enrollment fields (exit sequence without changing temperature or thread history).
+
+        Args:
+            terminal_status: Optional status to preserve (e.g., 'responded', 'converted').
+                           If None, enrollment_status is cleared to NULL.
+        """
 
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE contact_tracking
                 SET sequence_id = NULL,
-                    enrollment_status = NULL,
+                    enrollment_status = $3,
                     current_step = 0,
                     next_step_at = NULL,
                     draft_message_id = NULL,
@@ -228,6 +235,7 @@ class ContactTrackingDAO(BaseDAO):
                 """,
                 user_id,
                 contact_id,
+                terminal_status,
             )
             return ContactTracking(**dict(row)) if row else None
 

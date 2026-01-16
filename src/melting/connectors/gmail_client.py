@@ -335,11 +335,22 @@ class GmailClient:
             }
 
         Raises:
+            ValidationException: If daily send limit exceeded
             SystemOperationException: If sending fails
         """
+        from melting.core.usage_tracking.gmail_usage_tracker import (
+            gmail_usage_tracker,
+        )
+
+        # Get user_id for quota tracking
+        user_id = get_current_user_id()
+
+        # PRE-SEND: Check daily quota (Google enforces daily limits)
+        if user_id:
+            await gmail_usage_tracker.check_quota_available(1, user_id)
+
         # Enforce rate limits - platform-wide first, then per-user
         await self._platform_limiter.acquire()
-        user_id = get_current_user_id()
         if user_id:
             await self._per_user_limiter.acquire_for_user(user_id)
 
@@ -375,6 +386,21 @@ class GmailClient:
                 if response.status_code == 200:
                     data = response.json()
                     app_logger.info(f"Email sent successfully, message_id: {data.get('id')}")
+
+                    # POST-SEND: Track usage for daily quota enforcement
+                    if user_id:
+                        await gmail_usage_tracker.track_usage(
+                            operation_type="send_email",
+                            units_used=1,
+                            user_id=user_id,
+                            resource_type="email",
+                            resource_id=data.get("id"),
+                            metadata={
+                                "to": to_email,
+                                "thread_id": data.get("threadId"),
+                            }
+                        )
+
                     return {
                         "gmail_message_id": data.get("id"),
                         "gmail_thread_id": data.get("threadId"),

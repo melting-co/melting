@@ -1,7 +1,7 @@
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Globe, Linkedin, Loader2, AlertCircle, Building2 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
-import { useCompany, useCompanyJobs, useCompanyContacts } from '@/hooks';
+import { useCompany, useCompanyJobs, useCompanyContacts, useCompanyOutreach } from '@/hooks';
 import { OverviewTab, JobsTab, ContactsTab, OutreachTab, ResearchTab, NewsTab } from '@/components/company';
 
 export function CompanyPage() {
@@ -13,6 +13,7 @@ export function CompanyPage() {
   const { company, isLoading: companyLoading, error: companyError } = useCompany(companyId);
   const { jobs, isLoading: jobsLoading, refetch: refetchJobs } = useCompanyJobs(companyId);
   const { contacts, isLoading: contactsLoading, refetch: refetchContacts } = useCompanyContacts(companyId);
+  const companyOutreach = useCompanyOutreach(companyId!);
 
   // Get counts for tab badges (use fetched data counts)
   const jobCount = jobsLoading ? '...' : jobs.length;
@@ -133,6 +134,7 @@ export function CompanyPage() {
             companyId={companyId!}
             jobs={jobs}
             contacts={contacts}
+            pendingDrafts={companyOutreach.pendingDrafts}
             onRefreshJobs={refetchJobs}
             onRefreshContacts={refetchContacts}
           />
@@ -153,7 +155,7 @@ export function CompanyPage() {
         </TabsContent>
 
         <TabsContent value="outreach">
-          <OutreachTab companyId={companyId!} />
+          <OutreachTab companyId={companyId!} companyOutreach={companyOutreach} />
         </TabsContent>
 
         <TabsContent value="news">

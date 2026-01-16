@@ -77,6 +77,8 @@ export function useContactOutreach(
   // Fetch Threads (for thread picker UI)
   // ---------------------------------------------------------------------------
   const fetchThreads = useCallback(async (): Promise<void> => {
+    if (!contactId) return;
+
     setIsLoadingThreads(true);
     setError(null);
 
@@ -103,6 +105,8 @@ export function useContactOutreach(
   // ---------------------------------------------------------------------------
   const sendEmail = useCallback(
     async (data: SendEmailRequest): Promise<boolean> => {
+      if (!contactId) return false;
+
       setIsSending(true);
       setError(null);
 
@@ -137,6 +141,8 @@ export function useContactOutreach(
   // ---------------------------------------------------------------------------
   const saveDraft = useCallback(
     async (data: SaveDraftRequest): Promise<boolean> => {
+      if (!contactId) return false;
+
       setIsSavingDraft(true);
       setError(null);
 
@@ -171,6 +177,8 @@ export function useContactOutreach(
   // ---------------------------------------------------------------------------
   const approveDraft = useCallback(
     async (editedSubject?: string, editedBody?: string, attachResume?: boolean): Promise<boolean> => {
+      if (!contactId) return false;
+
       setIsSending(true);
       setError(null);
 
@@ -242,6 +250,8 @@ export function useContactOutreach(
   // Skip Contact (unenroll from sequence)
   // ---------------------------------------------------------------------------
   const skipContact = useCallback(async (): Promise<boolean> => {
+    if (!contactId) return false;
+
     setIsUpdatingSequence(true);
     setError(null);
 
@@ -272,6 +282,8 @@ export function useContactOutreach(
   // Pause Sequence
   // ---------------------------------------------------------------------------
   const pauseSequence = useCallback(async (): Promise<boolean> => {
+    if (!contactId) return false;
+
     setIsUpdatingSequence(true);
     setError(null);
 
@@ -302,6 +314,8 @@ export function useContactOutreach(
   // Resume Sequence
   // ---------------------------------------------------------------------------
   const resumeSequence = useCallback(async (): Promise<boolean> => {
+    if (!contactId) return false;
+
     setIsUpdatingSequence(true);
     setError(null);
 

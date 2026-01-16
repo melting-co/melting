@@ -4,7 +4,6 @@
  * Provides:
  * - useColumnJobs() - Fetch jobs for a single column with pagination
  * - usePipelineStats() - Fetch pipeline summary stats (counts + next event)
- * - useTrackedJobs() - Fetch all tracked jobs (kept for backward compatibility)
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -61,22 +60,6 @@ interface BackendUpcomingInterview {
   company_id: string;
   company_name: string;
   interview_date: string;
-}
-
-// =============================================================================
-// useTrackedJobs - Fetch all tracked jobs for pipeline
-// =============================================================================
-
-interface UseTrackedJobsParams {
-  companyId?: string;
-  status?: JobTrackingStatus;
-}
-
-interface UseTrackedJobsResult {
-  jobs: TrackedJob[];
-  isLoading: boolean;
-  error: string | null;
-  refetch: () => Promise<void>;
 }
 
 /**
@@ -262,65 +245,6 @@ export function useColumnJobs(params: UseColumnJobsParams): UseColumnJobsResult 
     remainingCount,
     loadMore,
     refetch,
-  };
-}
-
-// =============================================================================
-// useTrackedJobs - Fetch all tracked jobs (legacy, kept for compatibility)
-// =============================================================================
-
-export function useTrackedJobs(
-  params: UseTrackedJobsParams = {}
-): UseTrackedJobsResult {
-  const { companyId, status } = params;
-
-  const [jobs, setJobs] = useState<TrackedJob[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const authenticatedFetch = useAuthenticatedFetch();
-
-  const fetchJobs = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      // Build query params
-      const queryParams = new URLSearchParams();
-      if (companyId) queryParams.set('company_id', companyId);
-      if (status) queryParams.set('status', status);
-
-      const url = queryParams.toString()
-        ? `${API_ENDPOINTS.TRACKING_JOBS.LIST}?${queryParams}`
-        : API_ENDPOINTS.TRACKING_JOBS.LIST;
-
-      const response = await authenticatedFetch<ApiResponse<BackendTrackedJob[]>>(url);
-
-      if (response.status === 'success' && response.data) {
-        const transformed = response.data.map(transformJob);
-        setJobs(transformed);
-      } else {
-        setError(response.message ?? 'Failed to fetch jobs');
-        setJobs([]);
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to fetch jobs';
-      setError(message);
-      setJobs([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [authenticatedFetch, companyId, status]);
-
-  useEffect(() => {
-    fetchJobs();
-  }, [fetchJobs]);
-
-  return {
-    jobs,
-    isLoading,
-    error,
-    refetch: fetchJobs,
   };
 }
 

@@ -49,11 +49,11 @@ export { useDiscoverJobs, useSearchContacts } from './useDiscovery';
 export { useSearchCompanies, useCreateCompany } from './useSearchCompanies';
 
 // Pipeline hooks (for Pipeline Page)
-export { useColumnJobs, usePipelineStats, useTrackedJobs } from './usePipeline';
+export { useColumnJobs, usePipelineStats } from './usePipeline';
 
 // Outreach hooks (for OutreachTab, ContactPage messaging)
 export { useContactOutreach } from './useContactOutreach';
-export { useCompanyOutreach } from './useCompanyOutreach';
+export { useCompanyOutreach, type UseCompanyOutreachResult } from './useCompanyOutreach';
 export {
   useTemplates,
   useTemplateMutations,

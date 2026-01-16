@@ -1,23 +1,23 @@
 import { Link } from 'react-router-dom';
 import { Briefcase, MessageSquare, Search, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui';
-import { useDiscoverJobs, useSearchContacts, useCompanyOutreach } from '@/hooks';
-import type { Company, Job, Contact } from '@/types';
+import { useDiscoverJobs, useSearchContacts } from '@/hooks';
+import type { Company, Job, Contact, PendingDraft } from '@/types';
 
 interface OverviewTabProps {
   company: Company;
   companyId: string;
   jobs?: Job[];
   contacts?: Contact[];
+  pendingDrafts?: PendingDraft[];
   onRefreshJobs?: () => void;
   onRefreshContacts?: () => void;
 }
 
-export function OverviewTab({ company, companyId, jobs = [], contacts = [], onRefreshJobs, onRefreshContacts }: OverviewTabProps) {
+export function OverviewTab({ company, companyId, jobs = [], contacts = [], pendingDrafts = [], onRefreshJobs, onRefreshContacts }: OverviewTabProps) {
   // Pass onRefreshJobs to hook - SSE will call it when job discovery completes
   const { discoverJobs, isDiscovering } = useDiscoverJobs(onRefreshJobs);
   const { searchContacts, isSearching } = useSearchContacts();
-  const { pendingDrafts } = useCompanyOutreach(companyId);
 
   const handleDiscoverJobs = async () => {
     await discoverJobs(companyId);

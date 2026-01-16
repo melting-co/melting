@@ -135,6 +135,76 @@ The manager even has a comment: `"user_id: User UUID (for authorization, not cur
 
 ---
 
+## UI: Dead Buttons & Un-wired Features
+
+**Audit date:** 2025-01-15
+
+### Dead Buttons (No Handler)
+
+| File | Line | Element | Issue |
+|------|------|---------|-------|
+| `MessageComposer.tsx` | 413-421 | "Regenerate" button | Empty onClick with `// TODO: Regenerate draft` |
+| `SignalsSection.tsx` | 127-130 | "View company" button | No onClick handler (not visible - signals not implemented) |
+| `SignalsSection.tsx` | 132-135 | "Track company" button | No onClick handler (not visible - signals not implemented) |
+| `SignalsSection.tsx` | 221-224 | "View all" button | No onClick handler (not visible - signals not implemented) |
+
+### Stub Handlers (Do Nothing Useful)
+
+| File | Line | Function | Issue |
+|------|------|----------|-------|
+| `MessageComposer.tsx` | 123-126 | `handleSaveDraft()` | Just closes modal, doesn't save draft to backend |
+| `PipelinePage.tsx` | 325-336 | `onEnrich` callback | console.log + fake 2s delay. Should use `useEnrichJob` hook (already exists, works on Company Page) |
+
+### Un-wired Features (Backend Exists, Frontend Stub)
+
+#### Job Enrichment on Pipeline Page
+- **Location:** `frontend/src/pages/PipelinePage.tsx:325-336`
+- **Problem:** "Enrich Details" button in JobDetailPanel uses a stub handler
+- **Working implementation:** `frontend/src/components/company/JobsTab.tsx:60-71` uses `useEnrichJob` hook correctly
+- **Fix:** Import and use `useEnrichJob` hook with callback to update selected job state
+
+```tsx
+// Current (broken):
+onEnrich={async () => {
+  console.log('Enriching job:', selectedJob.id);
+  await new Promise(resolve => setTimeout(resolve, 2000));
+}}
+
+// Should be:
+const { enrichJob, isEnriching } = useEnrichJob((enrichedJob) => {
+  setSelectedJob(enrichedJob);
+  refetchJobs(); // or however pipeline refreshes its data
+});
+// ...
+onEnrich={() => enrichJob(selectedJob.id)}
+isEnriching={isEnrichingJob}
+```
+
+### Unimplemented Features (Frontend + Backend Missing)
+
+#### Signals Section
+- **Location:** `frontend/src/pages/DashboardPage.tsx:32-33`
+- **What it is:** Funding/hiring news feed for tracked companies
+- **Current state:** Passes empty array `signals={[]}`, shows "No recent signals" empty state
+- **Comment:** `// Signals are not yet implemented in v2 backend - show empty state`
+- **Backend needed:** Endpoint to aggregate company news/signals
+- **Frontend needed:** Wire up data fetching, implement button handlers in `SignalsSection.tsx`
+
+#### Draft Regeneration
+- **Location:** `frontend/src/components/messaging/MessageComposer.tsx:413-421`
+- **What it is:** AI regenerate button for email drafts in sequence review
+- **Current state:** Button visible with `<Sparkles>` icon but onClick is empty TODO
+- **Backend needed:** Endpoint to regenerate draft with LLM (may already exist)
+- **Frontend needed:** Wire up to API, handle loading state
+
+#### Save Draft
+- **Location:** `frontend/src/components/messaging/MessageComposer.tsx:123-126`
+- **What it is:** Save email draft without sending
+- **Current state:** `handleSaveDraft()` just closes modal
+- **Decision needed:** Is this feature wanted? If not, remove the button. If yes, implement.
+
+---
+
 ## Frontend Testing: Onboarding Flow
 
 **Related plan:** `src/melting_v2/plans/ux_improvements_jan14/onboarding_flow.md`

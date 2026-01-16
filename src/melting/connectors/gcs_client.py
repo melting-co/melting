@@ -2,6 +2,13 @@
 Google Cloud Storage client.
 
 Pure I/O wrapper for GCS operations. No business logic.
+
+Google Cloud Storage Limits:
+- ~1,000 writes/second per bucket
+- ~5,000 reads/second per bucket
+- Auto-scales with usage
+
+We use conservative rate limiting for cost protection and to prevent runaway operations.
 """
 
 import os
@@ -11,6 +18,7 @@ from typing import Optional
 from google.cloud import storage
 
 from melting.core.exceptions import SystemOperationException
+from melting.infra.client_rate_limiter import InMemoryRateLimiter
 from melting.infra.logging import app_logger
 
 
@@ -23,6 +31,10 @@ class GCSClient:
     - Blob upload
     - Signed URL generation
     - Blob deletion
+
+    Rate limited to prevent runaway operations and cost spikes.
+    Google limits are high (~1000 writes/sec, ~5000 reads/sec) but
+    we use conservative limits for safety.
     """
 
     def __init__(
@@ -38,6 +50,14 @@ class GCSClient:
         # Lazy initialization
         self._client: Optional[storage.Client] = None
         self._bucket: Optional[storage.Bucket] = None
+
+        # Rate limiting for cost protection
+        # Conservative: 100 ops/minute (well under Google's ~1000 writes/sec limit)
+        # This prevents runaway loops while allowing normal user operations
+        self._rate_limiter = InMemoryRateLimiter(
+            max_requests_per_window=100,
+            window_seconds=60
+        )
 
     def _get_client(self) -> storage.Client:
         """Get or create GCS client (lazy initialization)."""
@@ -73,6 +93,7 @@ class GCSClient:
         Raises:
             SystemOperationException: Upload failed
         """
+        await self._rate_limiter.acquire()
         try:
             blob = self._get_bucket().blob(key)
             blob.upload_from_string(content, content_type=content_type)
@@ -104,6 +125,7 @@ class GCSClient:
         Raises:
             SystemOperationException: URL generation failed
         """
+        await self._rate_limiter.acquire()
         try:
             blob = self._get_bucket().blob(key)
             url = blob.generate_signed_url(
@@ -126,6 +148,7 @@ class GCSClient:
         Raises:
             SystemOperationException: Deletion failed
         """
+        await self._rate_limiter.acquire()
         try:
             blob = self._get_bucket().blob(key)
             blob.delete()
@@ -147,6 +170,7 @@ class GCSClient:
         Raises:
             SystemOperationException: Download failed
         """
+        await self._rate_limiter.acquire()
         try:
             blob = self._get_bucket().blob(key)
             content = blob.download_as_bytes()
@@ -169,6 +193,7 @@ class GCSClient:
         Raises:
             SystemOperationException: Failed to get metadata
         """
+        await self._rate_limiter.acquire()
         try:
             blob = self._get_bucket().blob(key)
             blob.reload()  # Fetch metadata from GCS

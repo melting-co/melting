@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.0.0
--- Last Updated: 2025-01-09
+-- Schema Version: v2.1.0
+-- Last Updated: 2025-01-15
 --
 -- Version History:
+-- v2.1.0 - Allow terminal enrollment statuses without sequence_id (fix Outreach tab bug)
 -- v2.0.0 - Complete V2 rewrite: consolidated JSONB fields, global entities pattern,
 --          unified contact_tracking with sequence enrollment, dropped unused tables
 --
@@ -601,10 +602,10 @@ CREATE TABLE contact_tracking (
 
     PRIMARY KEY (user_id, contact_id),
 
-    -- Constraint: enrollment_status must be NULL when sequence_id is NULL
+    -- Constraint: active enrollments require status, but terminal statuses allowed without sequence
     CONSTRAINT enrollment_requires_sequence CHECK (
-        (sequence_id IS NULL AND enrollment_status IS NULL) OR
-        (sequence_id IS NOT NULL AND enrollment_status IS NOT NULL)
+        sequence_id IS NULL
+        OR (sequence_id IS NOT NULL AND enrollment_status IS NOT NULL)
     )
 );
 

@@ -22,7 +22,7 @@ interface ApiResponse<T> {
   message?: string;
 }
 
-interface UseCompanyOutreachResult {
+export interface UseCompanyOutreachResult {
   // Contacts
   activeContacts: TrackedContact[];
   completedContacts: TrackedContact[];
@@ -98,7 +98,7 @@ interface ApiDraft {
 
 // Active status values
 const ACTIVE_STATUSES = ['enrolled', 'draft_pending', 'awaiting_response', 'paused'];
-const COMPLETED_STATUSES = ['responded', 'converted', 'unsubscribed', 'bounced'];
+const COMPLETED_STATUSES = ['responded', 'converted', 'engaged', 'unsubscribed', 'bounced'];
 
 // =============================================================================
 // Hook

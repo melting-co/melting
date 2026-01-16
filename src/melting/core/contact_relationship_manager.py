@@ -632,8 +632,11 @@ class ContactRelationshipManager:
         await contact_tracking_dao.update_temperature(user_id, contact_id, temperature)
 
         # Clear enrollment if enrolled (they responded, sequence is done)
+        # Preserve 'responded' status so they show in Outreach completed section
         if tracking.is_enrolled:
-            updated = await contact_tracking_dao.clear_enrollment(user_id, contact_id)
+            updated = await contact_tracking_dao.clear_enrollment(
+                user_id, contact_id, terminal_status="responded"
+            )
         else:
             updated = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
 
