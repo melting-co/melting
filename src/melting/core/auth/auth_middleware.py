@@ -236,6 +236,7 @@ class JWTAuthMiddleware:
             "/api/internal/",  # Internal microservice callbacks (authenticated via Bearer token, not JWT)
             "/api/mcp/token",  # OAuth token endpoint (clients call this, not users)
             "/api/mcp/revoke",  # OAuth token revocation (requires valid token)
+            "/api/mcp/register",  # OAuth dynamic client registration (RFC 7591)
             "/.well-known/",  # OAuth metadata endpoints
             "/api/health",
             "/health",
