@@ -35,7 +35,7 @@ import { useProfileStatus } from '@/contexts/ProfileStatusContext';
 import type { SequenceStepTemplate, UserContext, UpdateProfileRequest } from '@/hooks';
 import type { Template, TemplateCategory, CreateTemplateRequest, UpdateTemplateRequest } from '@/types';
 import { cn } from '@/lib/utils';
-import { MCP_CONFIG_TEMPLATE, MCP_SERVER_URL } from '@/lib/mcp-content';
+import { MCP_SERVER_URL } from '@/lib/mcp-content';
 
 const COMPANY_SIZES = ['1-10', '11-50', '51-200', '201-1000', '1000+'];
 
@@ -902,7 +902,6 @@ function ClaudeMcpSection() {
   const { consents, isLoading, error, revokeConsent, isRevoking } = useMcpOAuthConsents();
   const [showSetup, setShowSetup] = useState(false);
   const [urlCopied, setUrlCopied] = useState(false);
-  const [configCopied, setConfigCopied] = useState(false);
 
   const hasConnectedClients = consents.length > 0;
 
@@ -910,12 +909,6 @@ function ClaudeMcpSection() {
     await navigator.clipboard.writeText(MCP_SERVER_URL);
     setUrlCopied(true);
     setTimeout(() => setUrlCopied(false), 2000);
-  };
-
-  const handleCopyConfig = async () => {
-    await navigator.clipboard.writeText(MCP_CONFIG_TEMPLATE);
-    setConfigCopied(true);
-    setTimeout(() => setConfigCopied(false), 2000);
   };
 
   const handleRevoke = async (clientId: string, clientName: string) => {
