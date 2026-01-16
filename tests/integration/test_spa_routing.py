@@ -5,12 +5,22 @@ Verifies that frontend routes work correctly:
 - SPA routes serve index.html
 - Static assets are served
 - API routes return proper responses (not index.html)
+
+NOTE: Tests that require frontend build files are skipped in CI
+when the frontend hasn't been built.
 """
 
+import os
 import pytest
 from httpx import AsyncClient
 
+# Check if frontend build exists
+FRONTEND_BUILD_PATH = "./frontend/build/index.html"
+FRONTEND_BUILD_EXISTS = os.path.exists(FRONTEND_BUILD_PATH)
+SKIP_REASON = f"Frontend build not found at {FRONTEND_BUILD_PATH} (run 'npm run build' in frontend/)"
 
+
+@pytest.mark.skipif(not FRONTEND_BUILD_EXISTS, reason=SKIP_REASON)
 class TestSPARouting:
     """Test SPA routing serves index.html for frontend routes."""
 
