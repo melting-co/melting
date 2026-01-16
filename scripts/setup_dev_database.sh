@@ -107,8 +107,8 @@ TABLE_COUNT=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -tc "S
 echo "   Total tables in $DEV_DB: $TABLE_COUNT"
 
 # Check schema version if table exists
-if psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -tc "SELECT 1 FROM information_schema.tables WHERE table_name = 'schema_version'" | grep -q 1; then
-    SCHEMA_VERSION=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -tc "SELECT version FROM schema_version ORDER BY applied_at DESC LIMIT 1;" | tr -d ' ')
+if psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -tc "SELECT 1 FROM information_schema.tables WHERE table_name = 'schema_migrations'" | grep -q 1; then
+    SCHEMA_VERSION=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DEV_DB" -tc "SELECT version FROM schema_migrations ORDER BY applied_at DESC LIMIT 1;" | tr -d ' ')
     echo "   Schema version: $SCHEMA_VERSION"
 fi
 

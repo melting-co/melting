@@ -940,14 +940,14 @@ class TestProcessInboxResponses:
         assert result.responses_detected == 1
         assert test_contact.id in result.contacts_processed
 
-        # Verify contact is now "warm" (no longer enrolled)
+        # Verify contact is now "warm" (no longer enrolled, but has terminal status)
         tracking = await contact_tracking_dao.get_tracked_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
         assert tracking.temperature == "warm"
         assert tracking.is_enrolled is False
-        assert tracking.enrollment_status is None
+        assert tracking.enrollment_status == "responded"  # Terminal status preserved
 
         # Second scan finds no enrolled contacts (correct behavior)
         result2 = await contact_relationship_manager.process_inbox_responses(

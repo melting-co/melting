@@ -103,7 +103,7 @@ echo "   ✓ Test user 'test@example.com' created with admin privileges"
 
 echo "7. Verifying setup..."
 # Check for critical tables
-for table in users companies contacts jobs company_tracking job_tracking contact_tracking sequences outreach_messages outreach_templates schema_version; do
+for table in users companies contacts jobs company_tracking job_tracking contact_tracking sequences outreach_messages outreach_templates schema_migrations; do
     if psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -tc "SELECT 1 FROM information_schema.tables WHERE table_name = '$table'" | grep -q 1; then
         echo "   ✓ Table '$table' exists"
     else
@@ -117,7 +117,7 @@ TABLE_COUNT=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -tc "
 echo "   Total tables in $TEST_DB: $TABLE_COUNT"
 
 # Verify schema version
-SCHEMA_VERSION=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -tc "SELECT version FROM schema_version ORDER BY applied_at DESC LIMIT 1;" | tr -d ' ')
+SCHEMA_VERSION=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$TEST_DB" -tc "SELECT version FROM schema_migrations ORDER BY applied_at DESC LIMIT 1;" | tr -d ' ')
 echo "   Schema version: $SCHEMA_VERSION"
 
 echo ""
