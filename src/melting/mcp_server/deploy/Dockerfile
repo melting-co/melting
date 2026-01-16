@@ -29,16 +29,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # =============================================================================
-# Python Dependencies
+# Application Code & Dependencies
 # =============================================================================
-# Copy only pyproject.toml first for better caching
+# Copy both pyproject.toml and src/ for installation
 COPY pyproject.toml .
-RUN pip install --no-cache-dir -e .
-
-# =============================================================================
-# Application Code
-# =============================================================================
 COPY src/ ./src/
+
+# Install dependencies (not editable - this is production)
+RUN pip install --no-cache-dir .
 
 # =============================================================================
 # Run as non-root user
