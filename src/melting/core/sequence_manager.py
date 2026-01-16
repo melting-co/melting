@@ -150,17 +150,19 @@ class SequenceManager:
     async def get_sequence_by_id(
         self,
         sequence_id: str,
+        user_id: str,
     ) -> Optional[SequenceResponse]:
         """
-        Get sequence by its ID.
+        Get sequence by its ID, validating user ownership.
 
         Args:
             sequence_id: Sequence UUID
+            user_id: User UUID (for authorization)
 
         Returns:
-            SequenceResponse or None if not found
+            SequenceResponse or None if not found or not owned by user
         """
-        sequence = await contact_tracking_dao.get_sequence_by_id(sequence_id)
+        sequence = await contact_tracking_dao.get_sequence_by_id(sequence_id, user_id)
 
         if not sequence:
             return None
@@ -176,11 +178,11 @@ class SequenceManager:
         status: Optional[str] = None,
     ) -> SequenceResponse:
         """
-        Update sequence fields.
+        Update sequence fields, validating user ownership.
 
         Args:
             sequence_id: Sequence UUID
-            user_id: User UUID (for authorization, not currently enforced)
+            user_id: User UUID (for authorization)
             name: New sequence name
             steps: New steps configuration
             status: New status (draft/active/paused)
@@ -189,10 +191,11 @@ class SequenceManager:
             SequenceResponse with updated sequence
 
         Raises:
-            ResourceNotFoundException: Sequence not found
+            ResourceNotFoundException: Sequence not found or not owned by user
         """
         sequence = await contact_tracking_dao.update_sequence(
             sequence_id=sequence_id,
+            user_id=user_id,
             name=name,
             steps=steps,
             status=status,
@@ -211,16 +214,16 @@ class SequenceManager:
         user_id: str,
     ) -> bool:
         """
-        Delete a sequence.
+        Delete a sequence, validating user ownership.
 
         Args:
             sequence_id: Sequence UUID
-            user_id: User UUID (for authorization, not currently enforced)
+            user_id: User UUID (for authorization)
 
         Returns:
-            True if deleted, False if not found
+            True if deleted, False if not found or not owned by user
         """
-        result = await contact_tracking_dao.delete_sequence(sequence_id)
+        result = await contact_tracking_dao.delete_sequence(sequence_id, user_id)
 
         if result:
             app_logger.info(f"Sequence deleted: {sequence_id}")
@@ -230,17 +233,19 @@ class SequenceManager:
     async def get_enrolled_contacts(
         self,
         sequence_id: str,
+        user_id: str,
     ) -> List[Dict[str, Any]]:
         """
-        Get all contacts enrolled in a sequence.
+        Get all contacts enrolled in a sequence, validating user ownership.
 
         Args:
             sequence_id: Sequence UUID
+            user_id: User UUID (for authorization)
 
         Returns:
             List of enrolled contact dicts with tracking info
         """
-        return await contact_tracking_dao.get_enrolled_contacts(sequence_id)
+        return await contact_tracking_dao.get_enrolled_contacts(sequence_id, user_id)
 
     # =========================================================================
     # SEQUENCE TEMPLATE PREFERENCES
@@ -341,8 +346,8 @@ class SequenceManager:
         # Get template from user's preferences (or create from default)
         template = await self.get_step_template(user_id, step_number)
 
-        # Get sequence
-        sequence = await contact_tracking_dao.get_sequence_by_id(sequence_id)
+        # Get sequence (validates user ownership)
+        sequence = await contact_tracking_dao.get_sequence_by_id(sequence_id, user_id)
         if not sequence:
             raise ResourceNotFoundException("Sequence not found")
 
@@ -354,9 +359,10 @@ class SequenceManager:
         # Update step's template_id
         steps[step_number - 1]["template_id"] = template.id
 
-        # Save updated sequence
+        # Save updated sequence (validates user ownership)
         updated = await contact_tracking_dao.update_sequence(
             sequence_id=sequence_id,
+            user_id=user_id,
             steps=steps,
         )
 

@@ -302,7 +302,9 @@ class TestSequenceOperations:
     @pytest.mark.asyncio
     async def test_get_sequence_by_id(self, test_sequence):
         """Fetch sequence by UUID."""
-        sequence = await contact_tracking_dao.get_sequence_by_id(test_sequence.id)
+        sequence = await contact_tracking_dao.get_sequence_by_id(
+            test_sequence.id, test_sequence.user_id
+        )
 
         assert sequence is not None
         assert sequence.id == test_sequence.id
@@ -312,6 +314,7 @@ class TestSequenceOperations:
         """Update sequence status and steps."""
         updated = await contact_tracking_dao.update_sequence(
             sequence_id=test_sequence.id,
+            user_id=test_sequence.user_id,
             status="active",
             name="Updated Name",
         )
@@ -322,10 +325,14 @@ class TestSequenceOperations:
     @pytest.mark.asyncio
     async def test_delete_sequence(self, test_sequence):
         """Delete sequence (contacts get sequence_id set to NULL)."""
-        result = await contact_tracking_dao.delete_sequence(test_sequence.id)
+        result = await contact_tracking_dao.delete_sequence(
+            test_sequence.id, test_sequence.user_id
+        )
         assert result is True
 
-        sequence = await contact_tracking_dao.get_sequence_by_id(test_sequence.id)
+        sequence = await contact_tracking_dao.get_sequence_by_id(
+            test_sequence.id, test_sequence.user_id
+        )
         assert sequence is None
 
 
@@ -529,6 +536,7 @@ class TestEnrollmentOperations:
 
         enrolled = await contact_tracking_dao.get_enrolled_contacts(
             sequence_id=test_sequence.id,
+            user_id=test_sequence.user_id,
         )
 
         assert len(enrolled) == 2

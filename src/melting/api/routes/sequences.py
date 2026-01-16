@@ -113,7 +113,10 @@ async def get_sequence(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get a sequence by ID."""
-    sequence = await sequence_manager.get_sequence_by_id(sequence_id)
+    sequence = await sequence_manager.get_sequence_by_id(
+        sequence_id=sequence_id,
+        user_id=current_user.user_id,
+    )
 
     return {
         "status": "success",
@@ -208,7 +211,10 @@ async def get_enrolled_contacts(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get all contacts enrolled in a sequence."""
-    contacts = await sequence_manager.get_enrolled_contacts(sequence_id)
+    contacts = await sequence_manager.get_enrolled_contacts(
+        sequence_id=sequence_id,
+        user_id=current_user.user_id,
+    )
 
     return {
         "status": "success",
