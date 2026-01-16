@@ -51,6 +51,14 @@ gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --com
     echo 'Pulling latest image...'
     docker pull ${IMAGE_NAME}
 
+    echo 'Fetching secrets from Secret Manager...'
+    JWT_SECRET_KEY=\$(gcloud secrets versions access latest --secret=JWT_SECRET_KEY --project=${PROJECT_ID})
+    DB_HOST=\$(gcloud secrets versions access latest --secret=DB_HOST --project=${PROJECT_ID})
+    DB_NAME=\$(gcloud secrets versions access latest --secret=DB_NAME --project=${PROJECT_ID})
+    DB_USER=\$(gcloud secrets versions access latest --secret=DB_USER --project=${PROJECT_ID})
+    DB_PASSWORD=\$(gcloud secrets versions access latest --secret=DB_PASSWORD --project=${PROJECT_ID})
+    DB_PORT=\$(gcloud secrets versions access latest --secret=DB_PORT --project=${PROJECT_ID})
+
     echo 'Stopping existing container (if any)...'
     docker stop mcp-server 2>/dev/null || true
     docker rm mcp-server 2>/dev/null || true
@@ -62,6 +70,12 @@ gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --com
         -p 127.0.0.1:8080:8080 \
         -e ENVIRONMENT=production \
         -e BASE_URL=https://melting.co \
+        -e JWT_SECRET_KEY=\"\${JWT_SECRET_KEY}\" \
+        -e DB_HOST=\"\${DB_HOST}\" \
+        -e DB_NAME=\"\${DB_NAME}\" \
+        -e DB_USER=\"\${DB_USER}\" \
+        -e DB_PASSWORD=\"\${DB_PASSWORD}\" \
+        -e DB_PORT=\"\${DB_PORT}\" \
         ${IMAGE_NAME}
 
     echo 'Container started!'
@@ -89,12 +103,12 @@ echo "Deployment complete!"
 echo "=========================================="
 echo ""
 echo "External IP: ${EXTERNAL_IP}"
-echo "MCP URL: https://mcp.melting.co/sse"
+echo "MCP URL: https://mcp.melting.live/sse"
 echo ""
 echo "Test commands:"
 echo "  Health check (from VM):"
 echo "    gcloud compute ssh ${VM_NAME} --zone=${ZONE} --command='curl http://localhost:8080/health'"
 echo ""
 echo "  External test:"
-echo "    curl https://mcp.melting.co/health"
+echo "    curl https://mcp.melting.live/health"
 echo ""
