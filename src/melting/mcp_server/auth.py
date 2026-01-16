@@ -1,21 +1,29 @@
 """
 MCP Server Authentication Middleware
 
-Validates MCP API keys and sets user_id in context.
-Supports both HTTP transport (Authorization header) and stdio transport (env var).
+Validates authentication and sets user_id in context.
+Supports:
+- API keys (mk_*) for both HTTP and stdio transport
+- OAuth 2.1 JWT tokens for HTTP transport
 """
 
 import os
+from typing import List, Optional
 
 from fastmcp import Context
 from fastmcp.server.middleware import Middleware
 
 from melting.core.dao.users_dao import users_dao
-from melting.core.exceptions import AuthenticationException
+from melting.core.exceptions import AuthenticationException, ValidationException
+from melting.core.mcp_oauth_manager import mcp_oauth_manager
 
 
 # Cache for stdio transport (single user per server instance)
-_cached_user_id: str | None = None
+_cached_user_id: Optional[str] = None
+_cached_scopes: Optional[List[str]] = None
+
+# Read-only tool name prefixes
+READ_ONLY_PREFIXES = ("get_", "list_", "search_", "find_")
 
 
 def get_user_id(ctx: Context = None) -> str:
@@ -41,53 +49,105 @@ def get_user_id(ctx: Context = None) -> str:
     raise AuthenticationException("Not authenticated")
 
 
+def _is_api_key(token: str) -> bool:
+    """Check if token is an MCP API key (starts with mk_)."""
+    return token.startswith("mk_")
+
+
+def _is_jwt(token: str) -> bool:
+    """Check if token appears to be a JWT (3 dot-separated segments)."""
+    return len(token.split(".")) == 3
+
+
+def _check_scope_for_tool(scopes: List[str], tool_name: str) -> bool:
+    """Check if token scopes allow the requested tool."""
+    if "mcp:write" in scopes:
+        return True  # Write scope includes all operations
+    if "mcp:read" in scopes:
+        return tool_name.startswith(READ_ONLY_PREFIXES)
+    return False
+
+
 class McpAuthMiddleware(Middleware):
     """
-    Middleware that validates MCP API keys and logs tool calls.
+    Middleware that validates authentication and enforces scope.
 
-    Supports two auth modes:
+    Supports two auth methods:
+    - API keys (mk_*): Full access, validated against mcp_api_keys table
+    - OAuth JWT tokens: Scope-based access, validated via mcp_oauth_manager
+
+    And two transports:
     - HTTP transport: Bearer token from Authorization header
-    - Stdio transport: MCP_API_KEY environment variable
-
-    Validates against mcp_api_keys table, stores user_id in context.
+    - Stdio transport: MCP_API_KEY environment variable (API keys only)
     """
 
     async def on_call_tool(self, context, call_next):
-        """Validate MCP API key before tool execution."""
-        try:
-            api_key = None
+        """Validate authentication and scope before tool execution."""
+        global _cached_user_id, _cached_scopes
 
-            # Try HTTP headers from fastmcp_context (for HTTP/SSE transport)
-            if context.fastmcp_context and hasattr(context.fastmcp_context, "get_http_headers"):
-                headers = context.fastmcp_context.get_http_headers()
-                if headers and "authorization" in headers:
-                    auth_header = headers["authorization"]
-                    if auth_header.startswith("Bearer "):
-                        api_key = auth_header[7:]
+        token = None
+        scopes = None
 
-            # Fall back to environment variable (for stdio transport)
-            if not api_key:
-                api_key = os.environ.get("MCP_API_KEY")
+        # Try HTTP headers from fastmcp_context (for HTTP/SSE transport)
+        if context.fastmcp_context and hasattr(context.fastmcp_context, "get_http_headers"):
+            headers = context.fastmcp_context.get_http_headers()
+            if headers and "authorization" in headers:
+                auth_header = headers["authorization"]
+                if auth_header.startswith("Bearer "):
+                    token = auth_header[7:]
 
-            if not api_key:
-                raise AuthenticationException("MCP API key required")
+        # Fall back to environment variable (for stdio transport)
+        if not token:
+            token = os.environ.get("MCP_API_KEY")
 
-            # Validate key and get user_id
-            global _cached_user_id
-            user_id = await users_dao.get_user_id_for_mcp_key(api_key)
+        if not token:
+            raise AuthenticationException("Authentication required")
 
+        # Determine token type and validate
+        if _is_api_key(token):
+            # API key authentication - full access
+            user_id = await users_dao.get_user_id_for_mcp_key(token)
             if not user_id:
                 raise AuthenticationException("Invalid or revoked MCP API key")
+            scopes = ["mcp:write"]  # API keys have full access
 
-            # Cache user_id for stdio transport (single user per server instance)
-            _cached_user_id = user_id
+        elif _is_jwt(token):
+            # OAuth JWT authentication - scope-based access
+            try:
+                payload = mcp_oauth_manager.validate_access_token(token)
+            except ValidationException as e:
+                raise AuthenticationException(str(e))
 
-            # Also store in context for tools (if fastmcp_context available)
-            if context.fastmcp_context:
-                context.fastmcp_context.set_state("user_id", user_id)
+            user_id = payload["sub"]
+            scope_string = payload["scope"]
+            scopes = scope_string.split() if scope_string else []
+            jti = payload["jti"]
 
-            # Execute tool (must pass context to call_next)
-            return await call_next(context)
+            # Check revocation cache
+            if mcp_oauth_manager.is_token_revoked(jti):
+                raise AuthenticationException("Token has been revoked")
 
-        except Exception:
-            raise
+        else:
+            raise AuthenticationException("Invalid authentication token format")
+
+        # Cache for stdio transport
+        _cached_user_id = user_id
+        _cached_scopes = scopes
+
+        # Get tool name for scope check
+        tool_name = context.tool_name if hasattr(context, "tool_name") else ""
+
+        # Enforce scope
+        if tool_name and not _check_scope_for_tool(scopes, tool_name):
+            scope_str = " ".join(scopes) if scopes else "(none)"
+            raise AuthenticationException(
+                f"Insufficient scope: '{scope_str}' does not permit '{tool_name}'"
+            )
+
+        # Store in context for tools
+        if context.fastmcp_context:
+            context.fastmcp_context.set_state("user_id", user_id)
+            context.fastmcp_context.set_state("scopes", scopes)
+
+        # Execute tool
+        return await call_next(context)

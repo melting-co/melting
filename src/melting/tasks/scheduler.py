@@ -37,6 +37,7 @@ def _get_jobs() -> List[Dict[str, Any]]:
     Jobs are defined here to avoid circular imports (tasks import managers,
     managers import DAOs, etc.).
     """
+    from melting.tasks.mcp_oauth_cleanup import run_mcp_oauth_cleanup
     from melting.tasks.sequence_processing import run_sequence_processing
 
     return [
@@ -49,6 +50,14 @@ def _get_jobs() -> List[Dict[str, Any]]:
             "name": "Sequence Processing",
             "func": run_sequence_processing,
             "trigger": CronTrigger(hour="0,3,6,9,12,15,18,21", minute=0),
+        },
+        # MCP OAuth cleanup - runs hourly
+        # Cleans up expired authorization codes, tokens, and grace period data
+        {
+            "id": "mcp_oauth_cleanup",
+            "name": "MCP OAuth Cleanup",
+            "func": run_mcp_oauth_cleanup,
+            "trigger": CronTrigger(minute=30),  # Every hour at :30
         },
     ]
 

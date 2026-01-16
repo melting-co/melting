@@ -18,6 +18,7 @@ import {
   ForgotPasswordPage,
   ResetPasswordPage,
   SetPasswordPage,
+  OAuthConsentPage,
 } from '@/pages';
 import {
   DocsLayout,
@@ -92,6 +93,7 @@ export function App() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/onboarding" element={<OnboardingPage />} />
+      <Route path="/oauth/consent" element={<OAuthConsentPage />} />
 
       {/* Public docs - MCP documentation */}
       <Route path="/docs/mcp" element={<DocsLayout />}>

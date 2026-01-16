@@ -12,3 +12,4 @@ export * from './AdminPage';
 export * from './ForgotPasswordPage';
 export * from './ResetPasswordPage';
 export * from './SetPasswordPage';
+export * from './OAuthConsentPage';
