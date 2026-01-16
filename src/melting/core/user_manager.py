@@ -11,7 +11,7 @@ V2 Design:
 
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from melting.connectors.gcs_client import gcs_client
 from melting.connectors.gmail_client import gmail_client
@@ -452,50 +452,6 @@ class UserManager:
             raise ValidationException("Preferences must be a dict")
 
         await users_dao.update_profile(user_id, preferences)
-
-    # =========================================================================
-    # MCP API KEYS
-    # =========================================================================
-
-    async def create_mcp_api_key(self, user_id: str, name: str) -> Dict[str, Any]:
-        """
-        Create a new MCP API key for a user.
-
-        Returns the full key (only shown once!) along with metadata.
-
-        Args:
-            user_id: User UUID
-            name: User-provided label (e.g., "Claude Desktop")
-
-        Returns:
-            Dict with id, key (full key!), key_prefix, name, created_at
-        """
-        return await users_dao.create_mcp_api_key(user_id, name)
-
-    async def get_mcp_api_keys(self, user_id: str) -> List[Dict[str, Any]]:
-        """
-        Get all MCP API keys for a user.
-
-        Args:
-            user_id: User UUID
-
-        Returns:
-            List of key metadata (no full keys, just prefixes)
-        """
-        return await users_dao.get_mcp_api_keys(user_id)
-
-    async def revoke_mcp_api_key(self, user_id: str, key_id: str) -> bool:
-        """
-        Revoke an MCP API key.
-
-        Args:
-            user_id: User UUID (for ownership check)
-            key_id: API key UUID to revoke
-
-        Returns:
-            True if revoked, False if not found or already revoked
-        """
-        return await users_dao.revoke_mcp_api_key(key_id, user_id)
 
     # =========================================================================
     # HELPERS

@@ -13,7 +13,6 @@ from melting.core.user_manager import user_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_user_id
 
-
 # =============================================================================
 # PROFILE TOOLS
 # =============================================================================
@@ -21,7 +20,7 @@ from melting.mcp_server.auth import get_user_id
 
 @mcp.tool
 async def get_user_profile(
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get your user profile and context.
@@ -48,7 +47,7 @@ async def get_user_profile(
 
 @mcp.tool
 async def get_profile_status(
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Check your profile completeness.
@@ -70,7 +69,7 @@ async def get_profile_status(
 
 @mcp.tool
 async def get_job_pipeline_stats(
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get your job pipeline statistics.
@@ -94,7 +93,7 @@ async def get_job_pipeline_stats(
 @mcp.tool
 async def get_recent_job_activities(
     limit: int = 20,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get recent activity across all your tracked jobs.
@@ -115,7 +114,7 @@ async def get_recent_job_activities(
 @mcp.tool
 async def get_recent_contact_activities(
     limit: int = 20,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get recent activity across all your tracked contacts.

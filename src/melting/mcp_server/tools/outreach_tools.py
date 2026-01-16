@@ -15,7 +15,6 @@ from melting.core.template_manager import template_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_user_id
 
-
 # =============================================================================
 # TEMPLATE TOOLS
 # =============================================================================
@@ -27,7 +26,7 @@ async def get_templates(
     category: Optional[str] = None,
     search: Optional[str] = None,
     limit: int = 50,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     List your email templates.
@@ -57,7 +56,7 @@ async def get_templates(
 @mcp.tool
 async def get_template(
     template_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get a specific template by ID.
@@ -79,7 +78,7 @@ async def render_template(
     contact_id: Optional[str] = None,
     company_id: Optional[str] = None,
     job_id: Optional[str] = None,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Render a template with real data.
@@ -118,7 +117,7 @@ async def draft_email(
     subject: str,
     body: str,
     template_id: Optional[str] = None,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Create a draft email for a contact.
@@ -154,7 +153,7 @@ async def send_email(
     template_id: Optional[str] = None,
     attach_resume: bool = False,
     gmail_thread_id: Optional[str] = None,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Send an email to a contact immediately.
@@ -192,7 +191,7 @@ async def approve_draft(
     edited_subject: Optional[str] = None,
     edited_body: Optional[str] = None,
     attach_resume: bool = False,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Approve and send a pending sequence draft.
@@ -223,7 +222,7 @@ async def approve_draft(
 @mcp.tool
 async def get_contact_conversation(
     contact_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get the email conversation history with a contact.
@@ -243,7 +242,7 @@ async def get_contact_conversation(
 
 @mcp.tool
 async def get_pending_drafts(
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get all email drafts awaiting your approval.
@@ -262,7 +261,7 @@ async def get_pending_drafts(
 @mcp.tool
 async def get_contact_threads(
     contact_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get Gmail threads for a contact.

@@ -2,23 +2,18 @@
  * Shared content constants for MCP documentation
  */
 
-// Claude Desktop configuration template
+// MCP Server URL for Claude Desktop
+export const MCP_SERVER_URL = 'https://mcp.melting.co/sse';
+
+// Claude Desktop configuration template (alternative to UI setup)
+// No token needed - OAuth 2.1 handles authentication automatically
 export const MCP_CONFIG_TEMPLATE = `{
   "mcpServers": {
     "melting": {
-      "command": "uvx",
-      "args": ["--from", "melting-mcp", "melting-mcp"],
-      "env": {
-        "MELTING_API_TOKEN": "YOUR_TOKEN_HERE"
-      }
+      "url": "${MCP_SERVER_URL}"
     }
   }
 }`;
-
-// Helper to generate config with user's token
-export function generateMcpConfig(token: string): string {
-  return MCP_CONFIG_TEMPLATE.replace('YOUR_TOKEN_HERE', token);
-}
 
 // MCP Tool definitions
 export interface McpTool {
@@ -588,7 +583,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     question: 'Is my data secure?',
-    answer: 'Yes. Your MCP token is a personal API key that only grants access to your own Melting data. Claude communicates with Melting over HTTPS, and your token should be kept private like any other API key. You can regenerate your token at any time in Settings.',
+    answer: 'Yes. Melting uses OAuth 2.1 for authentication - the same secure protocol used by Google, GitHub, and other major platforms. Your credentials stay in your browser, and you can revoke access at any time from Settings. All communication happens over HTTPS.',
   },
   {
     question: 'Do I need a Claude subscription?',
@@ -603,8 +598,8 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer: 'No. Claude can draft emails, but all emails require your explicit approval before sending. You can review, edit, and approve drafts in the Melting web app or ask Claude to show you pending drafts.',
   },
   {
-    question: 'How do I update my token?',
-    answer: 'Go to Settings > Connectors in Melting and click "Regenerate" next to your MCP token. Then update the token in your Claude Desktop config file and restart Claude Desktop.',
+    question: 'How do I disconnect Claude?',
+    answer: 'Go to Settings > Connectors in Melting and click "Disconnect" next to the authorized application. This immediately revokes access - Claude will need to re-authorize if you want to connect again.',
   },
   {
     question: 'Can I use this with other AI assistants?',

@@ -20,7 +20,7 @@ async def get_tracked_jobs(
     company_id: Optional[str] = None,
     status: Optional[str] = None,
     limit: int = 50,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     List your tracked jobs.
@@ -46,7 +46,7 @@ async def get_tracked_jobs(
 @mcp.tool
 async def get_job(
     job_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get detailed information about a tracked job.
@@ -73,7 +73,7 @@ async def get_job(
 async def track_job(
     job_id: str,
     notes: Optional[str] = None,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Add a job to your tracked pipeline.
@@ -100,7 +100,7 @@ async def track_job(
 async def update_job_status(
     job_id: str,
     status: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Update the status of a tracked job.
@@ -132,7 +132,7 @@ async def update_job_status(
 @mcp.tool
 async def untrack_job(
     job_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Remove a job from your tracked pipeline.
@@ -157,7 +157,7 @@ async def get_company_jobs(
     department: Optional[str] = None,
     active_only: bool = True,
     limit: int = 100,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get all discovered jobs at a company.
@@ -186,7 +186,7 @@ async def get_company_jobs(
 @mcp.tool
 async def discover_jobs(
     company_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Trigger job discovery for a company.

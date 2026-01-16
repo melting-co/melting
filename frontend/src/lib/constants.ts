@@ -34,9 +34,19 @@ export const API_ENDPOINTS = {
     STATS: '/api/users/me/stats',
     USAGE: '/api/users/me/usage',
     PREFERENCES: '/api/users/me/preferences',
-    // MCP API Keys
-    MCP_API_KEYS: '/api/users/me/mcp-api-keys',
-    MCP_API_KEY: (keyId: string) => `/api/users/me/mcp-api-keys/${keyId}`,
+  },
+
+  // ==========================================================================
+  // MCP OAUTH (/api/mcp) - OAuth 2.1 for Claude MCP integration
+  // ==========================================================================
+  MCP: {
+    // OAuth consents (authorized clients)
+    CONSENTS: '/api/mcp/consents',
+    REVOKE_CONSENT: (clientId: string) => `/api/mcp/consents/${encodeURIComponent(clientId)}`,
+    // Consent request details (for consent page)
+    CONSENT_REQUEST: (requestId: string) => `/api/mcp/consent-request/${requestId}`,
+    // Consent approval (POST)
+    AUTHORIZE: '/api/mcp/authorize',
   },
 
   // ==========================================================================

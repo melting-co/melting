@@ -22,7 +22,7 @@ async def get_tracked_contacts(
     is_enrolled: Optional[bool] = None,
     is_starred: Optional[bool] = None,
     limit: int = 50,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     List your tracked contacts.
@@ -52,7 +52,7 @@ async def get_tracked_contacts(
 @mcp.tool
 async def get_contact(
     contact_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get detailed information about a tracked contact.
@@ -75,7 +75,7 @@ async def get_contact(
 async def track_contact(
     contact_id: str,
     notes: Optional[str] = None,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Add a contact to your tracked list.
@@ -106,7 +106,7 @@ async def update_contact_tracking(
     is_starred: Optional[bool] = None,
     how_we_met: Optional[str] = None,
     can_refer_me: Optional[bool] = None,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Update tracking info for a contact.
@@ -139,7 +139,7 @@ async def update_contact_tracking(
 async def update_contact_temperature(
     contact_id: str,
     temperature: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Update the relationship temperature for a contact.
@@ -168,7 +168,7 @@ async def update_contact_temperature(
 @mcp.tool
 async def untrack_contact(
     contact_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Remove a contact from your tracked list.
@@ -190,7 +190,7 @@ async def untrack_contact(
 @mcp.tool
 async def enrich_contact(
     contact_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Enrich a contact with Apollo data.
@@ -214,7 +214,7 @@ async def get_company_contacts(
     company_id: str,
     title_filter: Optional[str] = None,
     limit: int = 100,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get all discovered contacts at a company.
@@ -242,7 +242,7 @@ async def get_company_contacts(
 async def discover_contacts(
     company_id: str,
     title_keywords: Optional[List[str]] = None,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Trigger contact discovery for a company via Apollo.

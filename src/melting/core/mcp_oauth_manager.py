@@ -21,7 +21,7 @@ import jwt
 
 from melting.core.auth.auth_config import get_jwt_secret
 from melting.core.dao.mcp_oauth_dao import mcp_oauth_dao
-from melting.core.exceptions import SystemOperationException, ValidationException
+from melting.core.exceptions import ValidationException
 from melting.infra.logging import app_logger
 
 # JWT settings for OAuth tokens
@@ -260,7 +260,7 @@ class McpOAuthManager:
 
         # Validate public client - token_endpoint_auth_method must be "none" if present
         if "token_endpoint_auth_method" in metadata:
-            if metadata["token_endpoint_auth_method"] != "none":
+            if metadata["token_endpoint_auth_method"] != "none":  # noqa: S105
                 return False, None, "invalid_client"
 
         # Ensure client exists in our database (create if needed)
@@ -747,10 +747,10 @@ class McpOAuthManager:
         Handles both access tokens (by JTI) and refresh tokens.
         Uses token_type_hint to determine which type to try.
         """
-        if token_type_hint == "access_token":
+        if token_type_hint == "access_token":  # noqa: S105
             return await self._revoke_access_token(token)
 
-        if token_type_hint == "refresh_token":
+        if token_type_hint == "refresh_token":  # noqa: S105
             return await self._revoke_refresh_token(token)
 
         # No hint provided - determine token type by format

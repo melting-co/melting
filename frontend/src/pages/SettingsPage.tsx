@@ -29,12 +29,13 @@ import {
   useSequenceTemplates,
   useSequenceTemplateMutations,
   useProfile,
-  useMcpToken,
+  useMcpOAuthConsents,
 } from '@/hooks';
 import { useProfileStatus } from '@/contexts/ProfileStatusContext';
 import type { SequenceStepTemplate, UserContext, UpdateProfileRequest } from '@/hooks';
 import type { Template, TemplateCategory, CreateTemplateRequest, UpdateTemplateRequest } from '@/types';
 import { cn } from '@/lib/utils';
+import { MCP_CONFIG_TEMPLATE, MCP_SERVER_URL } from '@/lib/mcp-content';
 
 const COMPANY_SIZES = ['1-10', '11-50', '51-200', '201-1000', '1000+'];
 
@@ -898,47 +899,40 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
 }
 
 function ClaudeMcpSection() {
-  const { token, hasToken, isLoading, generateToken, isGenerating } = useMcpToken();
-  const [copied, setCopied] = useState(false);
-  const [configCopied, setConfigCopied] = useState(false);
+  const { consents, isLoading, error, revokeConsent, isRevoking } = useMcpOAuthConsents();
   const [showSetup, setShowSetup] = useState(false);
+  const [urlCopied, setUrlCopied] = useState(false);
+  const [configCopied, setConfigCopied] = useState(false);
 
-  const handleCopyToken = async () => {
-    if (token) {
-      await navigator.clipboard.writeText(token);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+  const hasConnectedClients = consents.length > 0;
+
+  const handleCopyUrl = async () => {
+    await navigator.clipboard.writeText(MCP_SERVER_URL);
+    setUrlCopied(true);
+    setTimeout(() => setUrlCopied(false), 2000);
+  };
+
+  const handleCopyConfig = async () => {
+    await navigator.clipboard.writeText(MCP_CONFIG_TEMPLATE);
+    setConfigCopied(true);
+    setTimeout(() => setConfigCopied(false), 2000);
+  };
+
+  const handleRevoke = async (clientId: string, clientName: string) => {
+    if (confirm(`Disconnect ${clientName}? You'll need to reconnect in Claude Desktop.`)) {
+      await revokeConsent(clientId);
     }
   };
 
-  const configTemplate = token
-    ? `{
-  "mcpServers": {
-    "melting": {
-      "command": "uvx",
-      "args": ["--from", "melting-mcp", "melting-mcp"],
-      "env": {
-        "MELTING_API_TOKEN": "${token}"
-      }
-    }
-  }
-}`
-    : `{
-  "mcpServers": {
-    "melting": {
-      "command": "uvx",
-      "args": ["--from", "melting-mcp", "melting-mcp"],
-      "env": {
-        "MELTING_API_TOKEN": "YOUR_TOKEN_HERE"
-      }
-    }
-  }
-}`;
+  const formatDate = (dateStr: string): string => {
+    const date = new Date(dateStr);
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
 
-  const handleCopyConfig = async () => {
-    await navigator.clipboard.writeText(configTemplate);
-    setConfigCopied(true);
-    setTimeout(() => setConfigCopied(false), 2000);
+  const formatScopes = (scopes: string[]): string => {
+    if (scopes.includes('mcp:write')) return 'Full access';
+    if (scopes.includes('mcp:read')) return 'Read-only';
+    return scopes.join(', ');
   };
 
   return (
@@ -950,67 +944,65 @@ function ClaudeMcpSection() {
             Connect Claude Desktop to give Claude direct access to your Melting data.
           </p>
         </div>
-        {hasToken && (
+        {hasConnectedClients && (
           <div className="flex items-center gap-2">
             <Check className="h-4 w-4 text-success" />
-            <span className="text-sm text-success">Token Active</span>
+            <span className="text-sm text-success">Connected</span>
           </div>
         )}
       </div>
 
-      {/* Token Management */}
+      {/* Connection Status */}
       <div className="mb-4">
         {isLoading ? (
           <div className="flex items-center gap-2 text-muted">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span className="text-sm">Loading...</span>
           </div>
-        ) : hasToken && token ? (
+        ) : error ? (
+          <div className="p-3 rounded-lg bg-error/10 border border-error/20 text-sm text-error">
+            {error}
+          </div>
+        ) : hasConnectedClients ? (
           <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <div className="flex-1 px-3 py-2 bg-elevated rounded-lg font-mono text-sm text-primary truncate">
-                {token}
+            <p className="text-sm text-secondary">Authorized applications:</p>
+            {consents.map((consent) => (
+              <div
+                key={consent.client_id}
+                className="flex items-center justify-between p-3 rounded-lg bg-elevated"
+              >
+                <div>
+                  <p className="text-sm font-medium text-primary">{consent.client_name}</p>
+                  <p className="text-xs text-muted">
+                    {formatScopes(consent.scopes)} &middot; Connected {formatDate(consent.granted_at)}
+                  </p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleRevoke(consent.client_id, consent.client_name)}
+                  disabled={isRevoking}
+                  className="text-error hover:text-error"
+                >
+                  {isRevoking ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    'Disconnect'
+                  )}
+                </Button>
               </div>
-              <Button variant="secondary" size="sm" onClick={handleCopyToken}>
-                {copied ? (
-                  <CheckCircle className="h-4 w-4 text-success" />
-                ) : (
-                  <ExternalLink className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={generateToken}
-              disabled={isGenerating}
-              className="text-warning hover:text-warning"
-            >
-              {isGenerating ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                  Regenerating...
-                </>
-              ) : (
-                'Regenerate Token'
-              )}
-            </Button>
+            ))}
           </div>
         ) : (
-          <Button onClick={generateToken} disabled={isGenerating}>
-            {isGenerating ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Generating...
-              </>
-            ) : (
-              'Generate API Token'
-            )}
-          </Button>
+          <div className="p-4 rounded-lg bg-elevated text-center">
+            <p className="text-sm text-secondary mb-3">
+              No applications connected yet. Follow the setup instructions below to connect Claude Desktop.
+            </p>
+          </div>
         )}
       </div>
 
-      {/* Collapsible Setup Instructions */}
+      {/* Setup Instructions */}
       <div className="border-t border-border pt-4">
         <button
           onClick={() => setShowSetup(!showSetup)}
@@ -1022,27 +1014,39 @@ function ClaudeMcpSection() {
 
         {showSetup && (
           <div className="mt-4 space-y-4">
+            {/* Step 1: Open Settings */}
             <div>
-              <p className="text-xs font-medium text-muted uppercase tracking-wide mb-2">
-                Config file location
+              <div className="flex items-center gap-2 mb-2">
+                <span className="flex items-center justify-center w-5 h-5 rounded-full bg-accent text-white text-xs font-medium">1</span>
+                <p className="text-sm font-medium text-primary">Open Claude Desktop Settings</p>
+              </div>
+              <p className="text-xs text-muted ml-7">
+                Go to <strong>Settings</strong> → <strong>Connectors</strong> (or MCP Servers).
               </p>
-              <code className="block px-3 py-2 bg-elevated rounded text-sm text-secondary">
-                ~/Library/Application Support/Claude/claude_desktop_config.json
-              </code>
             </div>
 
+            {/* Step 2: Add Melting */}
             <div>
-              <p className="text-xs font-medium text-muted uppercase tracking-wide mb-2">
-                Add to config
-              </p>
-              <div className="relative rounded-lg bg-elevated overflow-hidden">
-                <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-                  <span className="text-xs text-muted">claude_desktop_config.json</span>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="flex items-center justify-center w-5 h-5 rounded-full bg-accent text-white text-xs font-medium">2</span>
+                <p className="text-sm font-medium text-primary">Add Melting connector</p>
+              </div>
+              <div className="ml-7 space-y-2">
+                <p className="text-xs text-muted">
+                  Click <strong>Add</strong> and enter:
+                </p>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted w-12">Name:</span>
+                  <code className="px-1.5 py-0.5 bg-elevated rounded text-xs">Melting</code>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted w-12">URL:</span>
+                  <code className="px-1.5 py-0.5 bg-elevated rounded text-xs">{MCP_SERVER_URL}</code>
                   <button
-                    onClick={handleCopyConfig}
+                    onClick={handleCopyUrl}
                     className="flex items-center gap-1 text-xs text-secondary hover:text-primary"
                   >
-                    {configCopied ? (
+                    {urlCopied ? (
                       <>
                         <CheckCircle className="h-3 w-3 text-success" />
                         Copied!
@@ -1052,15 +1056,27 @@ function ClaudeMcpSection() {
                     )}
                   </button>
                 </div>
-                <pre className="p-3 overflow-x-auto">
-                  <code className="text-xs text-primary font-mono">{configTemplate}</code>
-                </pre>
               </div>
             </div>
 
-            <p className="text-xs text-muted">
-              After updating the config, restart Claude Desktop completely (Cmd+Q on Mac).
-            </p>
+            {/* Step 3: Authorize */}
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="flex items-center justify-center w-5 h-5 rounded-full bg-accent text-white text-xs font-medium">3</span>
+                <p className="text-sm font-medium text-primary">Authorize access</p>
+              </div>
+              <p className="text-xs text-muted ml-7">
+                Your browser will open. Log in (if needed) and click <strong>Authorize</strong>.
+              </p>
+            </div>
+
+            {/* Note about OAuth */}
+            <div className="p-3 rounded-lg bg-accent/5 border border-accent/20 ml-7">
+              <p className="text-xs text-secondary">
+                <strong className="text-primary">Secure OAuth 2.1</strong> - Your credentials stay in your browser.
+                Revoke access anytime from this page.
+              </p>
+            </div>
           </div>
         )}
       </div>

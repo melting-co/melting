@@ -7,15 +7,11 @@ import {
   ExternalLink,
   Copy,
   CheckCircle,
-  Key,
-  RefreshCw,
-  Loader2,
   ChevronDown,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { Button } from '@/components/ui';
-import { useMcpToken } from '@/hooks';
-import { MCP_CONFIG_TEMPLATE, MCP_WORKFLOWS, FAQ_ITEMS, generateMcpConfig } from '@/lib/mcp-content';
+import { MCP_CONFIG_TEMPLATE, MCP_SERVER_URL, MCP_WORKFLOWS, FAQ_ITEMS } from '@/lib/mcp-content';
 import { cn } from '@/lib/utils';
 
 export function HelpPage() {
@@ -74,124 +70,147 @@ export function HelpPage() {
 }
 
 function QuickSetupTab() {
-  const { token, hasToken, isLoading, generateToken, isGenerating } = useMcpToken();
-  const [copied, setCopied] = useState(false);
+  const [urlCopied, setUrlCopied] = useState(false);
   const [configCopied, setConfigCopied] = useState(false);
+  const [showConfigOption, setShowConfigOption] = useState(false);
 
-  const handleCopyToken = async () => {
-    if (token) {
-      await navigator.clipboard.writeText(token);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+  const handleCopyUrl = async () => {
+    await navigator.clipboard.writeText(MCP_SERVER_URL);
+    setUrlCopied(true);
+    setTimeout(() => setUrlCopied(false), 2000);
   };
 
   const handleCopyConfig = async () => {
-    const config = token ? generateMcpConfig(token) : MCP_CONFIG_TEMPLATE;
-    await navigator.clipboard.writeText(config);
+    await navigator.clipboard.writeText(MCP_CONFIG_TEMPLATE);
     setConfigCopied(true);
     setTimeout(() => setConfigCopied(false), 2000);
   };
 
   return (
     <div className="space-y-6">
-      {/* Step 1: Generate Token */}
+      {/* Step 1: Open Settings */}
       <section className="rounded-lg border border-border bg-surface p-6">
         <div className="flex items-start gap-4">
           <div className="flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white font-semibold text-sm shrink-0">
             1
           </div>
           <div className="flex-1">
-            <h3 className="text-lg font-medium text-primary mb-2">Generate API Token</h3>
-            <p className="text-sm text-secondary mb-4">
-              Your token authenticates Claude's requests to Melting. Keep it private.
+            <h3 className="text-lg font-medium text-primary mb-2">Open Claude Desktop Settings</h3>
+            <p className="text-sm text-secondary">
+              In Claude Desktop, go to <strong>Settings</strong> → <strong>Connectors</strong> (or <strong>MCP Servers</strong>).
             </p>
-
-            {isLoading ? (
-              <div className="flex items-center gap-2 text-muted">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span className="text-sm">Loading token status...</span>
-              </div>
-            ) : hasToken && token ? (
-              <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex-1 px-3 py-2 bg-elevated rounded-lg font-mono text-sm text-primary truncate">
-                    {token}
-                  </div>
-                  <Button variant="secondary" size="sm" onClick={handleCopyToken}>
-                    {copied ? (
-                      <>
-                        <CheckCircle className="h-4 w-4 mr-1 text-success" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-4 w-4 mr-1" />
-                        Copy
-                      </>
-                    )}
-                  </Button>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={generateToken}
-                  disabled={isGenerating}
-                  className="text-warning hover:text-warning"
-                >
-                  {isGenerating ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                      Regenerating...
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="h-4 w-4 mr-1" />
-                      Regenerate Token
-                    </>
-                  )}
-                </Button>
-              </div>
-            ) : (
-              <Button onClick={generateToken} disabled={isGenerating}>
-                {isGenerating ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Generating...
-                  </>
-                ) : (
-                  <>
-                    <Key className="h-4 w-4 mr-2" />
-                    Generate Token
-                  </>
-                )}
-              </Button>
-            )}
           </div>
         </div>
       </section>
 
-      {/* Step 2: Configure Claude Desktop */}
+      {/* Step 2: Add Melting */}
       <section className="rounded-lg border border-border bg-surface p-6">
         <div className="flex items-start gap-4">
           <div className="flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white font-semibold text-sm shrink-0">
             2
           </div>
           <div className="flex-1">
-            <h3 className="text-lg font-medium text-primary mb-2">Configure Claude Desktop</h3>
+            <h3 className="text-lg font-medium text-primary mb-2">Add Melting Connector</h3>
             <p className="text-sm text-secondary mb-4">
-              Add this to your Claude Desktop config file:
+              Click <strong>"Add"</strong> or <strong>"Add MCP Server"</strong> and enter the following:
             </p>
 
-            <div className="mb-3 text-xs text-muted">
+            <div className="space-y-3">
+              <div className="flex items-center gap-3">
+                <span className="text-sm text-muted w-16">Name:</span>
+                <code className="px-2 py-1 bg-elevated rounded font-mono text-primary">Melting</code>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-sm text-muted w-16">URL:</span>
+                <div className="flex items-center gap-2 flex-1">
+                  <code className="px-2 py-1 bg-elevated rounded font-mono text-primary text-sm">
+                    {MCP_SERVER_URL}
+                  </code>
+                  <button
+                    onClick={handleCopyUrl}
+                    className="flex items-center gap-1 text-xs text-secondary hover:text-primary transition-colors"
+                  >
+                    {urlCopied ? (
+                      <>
+                        <CheckCircle className="h-3 w-3 text-success" />
+                        Copied!
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Step 3: Authorize */}
+      <section className="rounded-lg border border-border bg-surface p-6">
+        <div className="flex items-start gap-4">
+          <div className="flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white font-semibold text-sm shrink-0">
+            3
+          </div>
+          <div className="flex-1">
+            <h3 className="text-lg font-medium text-primary mb-2">Authorize Access</h3>
+            <p className="text-sm text-secondary mb-4">
+              Your browser will open automatically. Log in to Melting (if needed) and click <strong>"Authorize"</strong> to grant Claude access.
+            </p>
+            <div className="p-3 rounded-lg bg-accent/5 border border-accent/20">
+              <p className="text-xs text-secondary">
+                <strong className="text-primary">Secure OAuth 2.1</strong> - Your credentials stay in your browser.
+                You can revoke access anytime from Settings → Connectors.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Step 4: Try it */}
+      <section className="rounded-lg border border-border bg-surface p-6">
+        <div className="flex items-start gap-4">
+          <div className="flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white font-semibold text-sm shrink-0">
+            4
+          </div>
+          <div className="flex-1">
+            <h3 className="text-lg font-medium text-primary mb-2">Start Using Melting</h3>
+            <p className="text-sm text-secondary">
+              You're connected! Try asking Claude:
+              <code className="ml-2 px-2 py-1 bg-elevated rounded font-mono text-primary">
+                "Show me my tracked companies"
+              </code>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Alternative: Config file option */}
+      <div className="border-t border-border pt-4">
+        <button
+          onClick={() => setShowConfigOption(!showConfigOption)}
+          className="flex items-center gap-2 text-sm text-secondary hover:text-primary transition-colors"
+        >
+          <ChevronDown className={cn('h-4 w-4 transition-transform', showConfigOption && 'rotate-180')} />
+          Alternative: Add via config file
+        </button>
+
+        {showConfigOption && (
+          <div className="mt-4 rounded-lg border border-border bg-surface p-4">
+            <p className="text-sm text-secondary mb-3">
+              You can also add Melting by editing your Claude Desktop config file:
+            </p>
+            <div className="mb-2 text-xs text-muted">
               <span className="font-medium">Config location:</span>{' '}
               <code className="px-1.5 py-0.5 bg-elevated rounded">
                 ~/Library/Application Support/Claude/claude_desktop_config.json
               </code>
             </div>
-
             <div className="relative rounded-lg bg-elevated overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-2 border-b border-border">
+              <div className="flex items-center justify-between px-3 py-2 border-b border-border">
                 <span className="text-xs text-muted">claude_desktop_config.json</span>
                 <button
                   onClick={handleCopyConfig}
@@ -210,39 +229,18 @@ function QuickSetupTab() {
                   )}
                 </button>
               </div>
-              <pre className="p-4 overflow-x-auto">
-                <code className="text-sm text-primary font-mono">
-                  {token ? generateMcpConfig(token) : MCP_CONFIG_TEMPLATE}
+              <pre className="p-3 overflow-x-auto">
+                <code className="text-xs text-primary font-mono">
+                  {MCP_CONFIG_TEMPLATE}
                 </code>
               </pre>
             </div>
-
-            {!token && (
-              <p className="text-xs text-warning mt-2">
-                Generate a token above to auto-fill the configuration.
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Step 3: Restart */}
-      <section className="rounded-lg border border-border bg-surface p-6">
-        <div className="flex items-start gap-4">
-          <div className="flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white font-semibold text-sm shrink-0">
-            3
-          </div>
-          <div className="flex-1">
-            <h3 className="text-lg font-medium text-primary mb-2">Restart Claude Desktop</h3>
-            <p className="text-sm text-secondary">
-              Completely quit Claude Desktop (Cmd+Q on Mac) and reopen it. Then try:
-              <code className="ml-2 px-2 py-1 bg-elevated rounded font-mono text-primary">
-                "Show me my tracked companies"
-              </code>
+            <p className="text-xs text-muted mt-2">
+              After saving, restart Claude Desktop (Cmd+Q on Mac, then reopen).
             </p>
           </div>
-        </div>
-      </section>
+        )}
+      </div>
 
       {/* Troubleshooting link */}
       <div className="text-center">

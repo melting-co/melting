@@ -6,7 +6,7 @@
 -- Last Updated: 2025-01-16
 --
 -- Version History:
--- v2.2.0 - Add mcp_api_keys table and OAuth 2.1 tables for MCP server authentication
+-- v2.2.0 - Add OAuth 2.1 tables for MCP server authentication
 -- v2.1.0 - Allow terminal enrollment statuses without sequence_id (fix Outreach tab bug)
 -- v2.0.0 - Complete V2 rewrite: consolidated JSONB fields, global entities pattern,
 --          unified contact_tracking with sequence enrollment, dropped unused tables
@@ -136,38 +136,6 @@ CREATE TRIGGER update_users_updated_at
     BEFORE UPDATE ON users
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
-
--- ============================================
--- MCP API KEYS (for MCP server authentication)
--- ============================================
-
-CREATE TABLE mcp_api_keys (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-
-    -- Key identification (hash only - plaintext shown once at creation)
-    key_prefix VARCHAR(8) NOT NULL,  -- First 8 chars for identification (mk_abc123)
-    key_hash VARCHAR(64) NOT NULL,   -- SHA-256 hash of full key
-
-    -- Metadata
-    name VARCHAR(255) NOT NULL,      -- User-provided label (e.g., "Claude Desktop")
-
-    -- Usage tracking
-    last_used_at TIMESTAMPTZ,
-    times_used INTEGER DEFAULT 0,
-
-    -- Revocation
-    revoked_at TIMESTAMPTZ,
-
-    -- Timestamps
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- MCP API keys indexes
-CREATE INDEX idx_mcp_api_keys_user ON mcp_api_keys(user_id);
-CREATE INDEX idx_mcp_api_keys_prefix ON mcp_api_keys(key_prefix);
-CREATE INDEX idx_mcp_api_keys_hash ON mcp_api_keys(key_hash);
-CREATE INDEX idx_mcp_api_keys_active ON mcp_api_keys(user_id) WHERE revoked_at IS NULL;
 
 -- ============================================
 -- MCP OAUTH TABLES (OAuth 2.1 support)
@@ -974,7 +942,7 @@ SELECT
 FROM pg_tables
 WHERE schemaname = 'public'
     AND tablename IN (
-        'users', 'mcp_api_keys',
+        'users',
         'mcp_oauth_clients', 'mcp_oauth_authorization_codes', 'mcp_oauth_consents', 'mcp_oauth_tokens',
         'companies', 'company_news', 'contacts', 'jobs',
         'company_tracking', 'job_tracking', 'contact_tracking',

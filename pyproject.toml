@@ -103,6 +103,9 @@ dependencies = [
     "google-cloud-storage>=2.14.0",
 ]
 
+[project.scripts]
+melting-mcp = "melting.mcp_server.__main__:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=7.4.3",

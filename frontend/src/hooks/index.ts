@@ -86,5 +86,5 @@ export {
 // Admin hooks
 export { useAdminUsers, useAdminApplications, useAdminStats } from './useAdmin';
 
-// MCP hooks
-export { useMcpToken } from './useMcpToken';
+// MCP OAuth hooks
+export { useMcpOAuthConsents, type McpOAuthConsent } from './useMcpOAuth';

@@ -22,7 +22,6 @@ from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import ValidationException
 from melting.core.mcp_oauth_manager import mcp_oauth_manager
-from melting.infra.logging import app_logger
 
 # Two routers: one for /.well-known, one for /api/mcp
 well_known_router = APIRouter()
@@ -137,7 +136,7 @@ class TokenResponse(BaseModel):
     """Token endpoint response."""
 
     access_token: str
-    token_type: str = "Bearer"
+    token_type: str = "Bearer"  # noqa: S105
     expires_in: int
     refresh_token: Optional[str] = None
     scope: Optional[str] = None
@@ -149,7 +148,7 @@ class ClientRegistrationRequest(BaseModel):
     client_name: str
     redirect_uris: List[str]
     grant_types: Optional[List[str]] = None
-    token_endpoint_auth_method: Optional[str] = "none"
+    token_endpoint_auth_method: Optional[str] = "none"  # noqa: S105
 
 
 class ClientRegistrationResponse(BaseModel):
@@ -432,7 +431,7 @@ async def register_client(
     Registers a new OAuth client. Requires authentication.
     """
     # Validate token_endpoint_auth_method
-    if request.token_endpoint_auth_method != "none":
+    if request.token_endpoint_auth_method != "none":  # noqa: S105
         raise ValidationException("Only 'none' is supported for token_endpoint_auth_method")
 
     result = await mcp_oauth_manager.register_client(

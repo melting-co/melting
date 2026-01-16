@@ -4,7 +4,7 @@ MCP Tools for Sequence Operations
 Tools for managing outreach sequences and contact enrollment.
 """
 
-from typing import List, Optional
+from typing import List
 
 from fastmcp import Context
 from fastmcp.server.dependencies import CurrentContext
@@ -18,7 +18,7 @@ from melting.mcp_server.auth import get_user_id
 @mcp.tool
 async def get_sequence(
     company_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get the outreach sequence for a company.
@@ -46,7 +46,7 @@ async def create_sequence(
     name: str,
     steps: List[dict],
     status: str = "draft",
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Create an outreach sequence for a company.
@@ -87,7 +87,7 @@ async def create_sequence(
 @mcp.tool
 async def get_sequence_by_id(
     sequence_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get a sequence by its ID.
@@ -108,7 +108,7 @@ async def get_sequence_by_id(
 @mcp.tool
 async def get_enrolled_contacts(
     sequence_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get all contacts enrolled in a sequence.
@@ -128,7 +128,7 @@ async def get_enrolled_contacts(
 async def enroll_contact(
     contact_id: str,
     sequence_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Enroll a contact in an outreach sequence.
@@ -155,7 +155,7 @@ async def enroll_contact(
 @mcp.tool
 async def unenroll_contact(
     contact_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Remove a contact from their sequence.
@@ -176,7 +176,7 @@ async def unenroll_contact(
 @mcp.tool
 async def pause_enrollment(
     contact_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Pause a contact's sequence enrollment.
@@ -197,7 +197,7 @@ async def pause_enrollment(
 @mcp.tool
 async def resume_enrollment(
     contact_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Resume a paused contact's sequence enrollment.

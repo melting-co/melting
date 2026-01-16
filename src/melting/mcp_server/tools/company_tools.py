@@ -19,7 +19,7 @@ from melting.mcp_server.auth import get_user_id
 async def search_companies(
     query: str,
     include_apollo: bool = False,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Search for companies by name.
@@ -38,7 +38,7 @@ async def search_companies(
 @mcp.tool
 async def get_company(
     company_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get detailed information about a company.
@@ -56,7 +56,7 @@ async def get_company(
 @mcp.tool
 async def create_company(
     domain: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Create a company by domain.
@@ -79,7 +79,7 @@ async def track_company(
     company_id: str,
     interest_level: str = "interested",
     notes: Optional[str] = None,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Add a company to your tracked list.
@@ -104,7 +104,7 @@ async def update_company_tracking(
     company_id: str,
     interest_level: Optional[str] = None,
     notes: Optional[str] = None,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Update tracking info for a company (interest level or notes).
@@ -137,7 +137,7 @@ async def update_company_tracking(
 async def get_tracked_companies(
     interest_level: Optional[str] = None,
     limit: int = 100,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     List your tracked companies.
@@ -159,7 +159,7 @@ async def get_tracked_companies(
 @mcp.tool
 async def get_pursuit_status(
     company_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Get your full pursuit status at a company.
@@ -180,7 +180,7 @@ async def get_pursuit_status(
 @mcp.tool
 async def untrack_company(
     company_id: str,
-    ctx: Context = CurrentContext(),
+    ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
     Remove a company from your tracked list.
