@@ -699,6 +699,123 @@ class UsersDAO(BaseDAO):
         return await self._execute_query(query, "Failed to get users with Gmail connected")
 
     # =========================================================================
+    # MCP API KEYS
+    # =========================================================================
+
+    async def create_mcp_api_key(self, user_id: str, name: str) -> Dict[str, Any]:
+        """
+        Create a new MCP API key for a user.
+
+        Returns the full key (only shown once!) along with metadata.
+        Key format: mk_<32 random hex chars>
+        """
+        import hashlib
+        import secrets
+
+        full_key = f"mk_{secrets.token_hex(16)}"  # mk_ + 32 hex chars
+        key_prefix = full_key[:8]  # "mk_abc12"
+        key_hash = hashlib.sha256(full_key.encode()).hexdigest()
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                INSERT INTO mcp_api_keys (user_id, key_prefix, key_hash, name)
+                VALUES ($1, $2, $3, $4)
+                RETURNING id, created_at
+                """,
+                user_id,
+                key_prefix,
+                key_hash,
+                name,
+            )
+            return {
+                "id": str(row["id"]),
+                "key": full_key,  # Only time the full key is returned!
+                "key_prefix": key_prefix,
+                "name": name,
+                "created_at": row["created_at"],
+            }
+
+        return await self._execute_query(query, "Failed to create API key")
+
+    async def get_user_id_for_mcp_key(self, key: str) -> Optional[str]:
+        """
+        Validate an MCP API key and return the user_id if valid.
+
+        Returns None if key is invalid or revoked.
+        """
+        import hashlib
+
+        key_hash = hashlib.sha256(key.encode()).hexdigest()
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT user_id FROM mcp_api_keys
+                WHERE key_hash = $1 AND revoked_at IS NULL
+                """,
+                key_hash,
+            )
+            return str(row["user_id"]) if row else None
+
+        return await self._execute_query(query, "Failed to validate API key")
+
+    async def get_mcp_api_keys(self, user_id: str) -> List[Dict[str, Any]]:
+        """
+        Get all MCP API keys for a user.
+
+        Returns list of keys (no hashes exposed, just metadata).
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT id, key_prefix, name, last_used_at, times_used,
+                       revoked_at, created_at
+                FROM mcp_api_keys
+                WHERE user_id = $1
+                ORDER BY created_at DESC
+                """,
+                user_id,
+            )
+            return [
+                {
+                    "id": str(row["id"]),
+                    "key_prefix": row["key_prefix"],
+                    "name": row["name"],
+                    "last_used_at": row["last_used_at"],
+                    "times_used": row["times_used"],
+                    "is_active": row["revoked_at"] is None,
+                    "created_at": row["created_at"],
+                }
+                for row in rows
+            ]
+
+        return await self._execute_query(query, "Failed to fetch API keys")
+
+    async def revoke_mcp_api_key(self, key_id: str, user_id: str) -> bool:
+        """
+        Revoke an MCP API key (soft delete).
+
+        Only revokes if the key belongs to the specified user.
+        Returns True if revoked, False if not found or already revoked.
+        """
+
+        async def query(conn):
+            result = await conn.execute(
+                """
+                UPDATE mcp_api_keys
+                SET revoked_at = NOW()
+                WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
+                """,
+                key_id,
+                user_id,
+            )
+            return result == "UPDATE 1"
+
+        return await self._execute_query(query, "Failed to revoke API key")
+
+    # =========================================================================
     # USER CONTEXT (for AI features)
     # =========================================================================
 

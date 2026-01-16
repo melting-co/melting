@@ -29,6 +29,7 @@ import {
   useSequenceTemplates,
   useSequenceTemplateMutations,
   useProfile,
+  useMcpToken,
 } from '@/hooks';
 import { useProfileStatus } from '@/contexts/ProfileStatusContext';
 import type { SequenceStepTemplate, UserContext, UpdateProfileRequest } from '@/hooks';
@@ -891,43 +892,189 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
       </section>
 
       {/* Claude MCP */}
-      <section className="rounded-lg border border-border bg-surface p-6">
-        <h3 className="text-base font-medium text-primary mb-2">Claude (MCP)</h3>
-        <p className="text-sm text-secondary mb-4">
-          Connect Claude Desktop to give Claude direct access to your Melting data. Ask Claude to:
-        </p>
-        <ul className="space-y-2 mb-4">
-          <li className="flex items-center gap-2 text-sm text-secondary">
-            <span className="text-accent">•</span>
-            Research companies — funding, culture, tech stack, recent news
-          </li>
-          <li className="flex items-center gap-2 text-sm text-secondary">
-            <span className="text-accent">•</span>
-            Find jobs that match your skills and preferences
-          </li>
-          <li className="flex items-center gap-2 text-sm text-secondary">
-            <span className="text-accent">•</span>
-            Track jobs and manage your application pipeline
-          </li>
-          <li className="flex items-center gap-2 text-sm text-secondary">
-            <span className="text-accent">•</span>
-            Manage outreach sequences and contact engagement
-          </li>
-          <li className="flex items-center gap-2 text-sm text-secondary">
-            <span className="text-accent">•</span>
-            Draft personalized outreach emails to contacts
-          </li>
-          <li className="flex items-center gap-2 text-sm text-secondary">
-            <span className="text-accent">•</span>
-            Build and refine your profile from your resume
-          </li>
-        </ul>
-        <Button variant="secondary">
-          Setup Instructions
-          <ExternalLink className="h-3 w-3 ml-2" />
-        </Button>
-      </section>
+      <ClaudeMcpSection />
     </div>
+  );
+}
+
+function ClaudeMcpSection() {
+  const { token, hasToken, isLoading, generateToken, isGenerating } = useMcpToken();
+  const [copied, setCopied] = useState(false);
+  const [configCopied, setConfigCopied] = useState(false);
+  const [showSetup, setShowSetup] = useState(false);
+
+  const handleCopyToken = async () => {
+    if (token) {
+      await navigator.clipboard.writeText(token);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const configTemplate = token
+    ? `{
+  "mcpServers": {
+    "melting": {
+      "command": "uvx",
+      "args": ["--from", "melting-mcp", "melting-mcp"],
+      "env": {
+        "MELTING_API_TOKEN": "${token}"
+      }
+    }
+  }
+}`
+    : `{
+  "mcpServers": {
+    "melting": {
+      "command": "uvx",
+      "args": ["--from", "melting-mcp", "melting-mcp"],
+      "env": {
+        "MELTING_API_TOKEN": "YOUR_TOKEN_HERE"
+      }
+    }
+  }
+}`;
+
+  const handleCopyConfig = async () => {
+    await navigator.clipboard.writeText(configTemplate);
+    setConfigCopied(true);
+    setTimeout(() => setConfigCopied(false), 2000);
+  };
+
+  return (
+    <section className="rounded-lg border border-border bg-surface p-6">
+      <div className="flex items-start justify-between mb-4">
+        <div>
+          <h3 className="text-base font-medium text-primary mb-1">Claude (MCP)</h3>
+          <p className="text-sm text-secondary">
+            Connect Claude Desktop to give Claude direct access to your Melting data.
+          </p>
+        </div>
+        {hasToken && (
+          <div className="flex items-center gap-2">
+            <Check className="h-4 w-4 text-success" />
+            <span className="text-sm text-success">Token Active</span>
+          </div>
+        )}
+      </div>
+
+      {/* Token Management */}
+      <div className="mb-4">
+        {isLoading ? (
+          <div className="flex items-center gap-2 text-muted">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span className="text-sm">Loading...</span>
+          </div>
+        ) : hasToken && token ? (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="flex-1 px-3 py-2 bg-elevated rounded-lg font-mono text-sm text-primary truncate">
+                {token}
+              </div>
+              <Button variant="secondary" size="sm" onClick={handleCopyToken}>
+                {copied ? (
+                  <CheckCircle className="h-4 w-4 text-success" />
+                ) : (
+                  <ExternalLink className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={generateToken}
+              disabled={isGenerating}
+              className="text-warning hover:text-warning"
+            >
+              {isGenerating ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                  Regenerating...
+                </>
+              ) : (
+                'Regenerate Token'
+              )}
+            </Button>
+          </div>
+        ) : (
+          <Button onClick={generateToken} disabled={isGenerating}>
+            {isGenerating ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Generating...
+              </>
+            ) : (
+              'Generate API Token'
+            )}
+          </Button>
+        )}
+      </div>
+
+      {/* Collapsible Setup Instructions */}
+      <div className="border-t border-border pt-4">
+        <button
+          onClick={() => setShowSetup(!showSetup)}
+          className="flex items-center gap-2 text-sm text-secondary hover:text-primary transition-colors"
+        >
+          <ChevronDown className={`h-4 w-4 transition-transform ${showSetup ? 'rotate-180' : ''}`} />
+          {showSetup ? 'Hide' : 'Show'} Setup Instructions
+        </button>
+
+        {showSetup && (
+          <div className="mt-4 space-y-4">
+            <div>
+              <p className="text-xs font-medium text-muted uppercase tracking-wide mb-2">
+                Config file location
+              </p>
+              <code className="block px-3 py-2 bg-elevated rounded text-sm text-secondary">
+                ~/Library/Application Support/Claude/claude_desktop_config.json
+              </code>
+            </div>
+
+            <div>
+              <p className="text-xs font-medium text-muted uppercase tracking-wide mb-2">
+                Add to config
+              </p>
+              <div className="relative rounded-lg bg-elevated overflow-hidden">
+                <div className="flex items-center justify-between px-3 py-2 border-b border-border">
+                  <span className="text-xs text-muted">claude_desktop_config.json</span>
+                  <button
+                    onClick={handleCopyConfig}
+                    className="flex items-center gap-1 text-xs text-secondary hover:text-primary"
+                  >
+                    {configCopied ? (
+                      <>
+                        <CheckCircle className="h-3 w-3 text-success" />
+                        Copied!
+                      </>
+                    ) : (
+                      'Copy'
+                    )}
+                  </button>
+                </div>
+                <pre className="p-3 overflow-x-auto">
+                  <code className="text-xs text-primary font-mono">{configTemplate}</code>
+                </pre>
+              </div>
+            </div>
+
+            <p className="text-xs text-muted">
+              After updating the config, restart Claude Desktop completely (Cmd+Q on Mac).
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Link to full docs */}
+      <div className="mt-4 pt-4 border-t border-border">
+        <Button variant="secondary" size="sm" asChild>
+          <a href="/help" target="_blank" rel="noopener">
+            Full Setup Guide & Documentation
+            <ExternalLink className="h-3 w-3 ml-2" />
+          </a>
+        </Button>
+      </div>
+    </section>
   );
 }
 

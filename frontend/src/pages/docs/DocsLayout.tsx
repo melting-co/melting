@@ -1,0 +1,192 @@
+import { useState } from 'react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
+import {
+  Book,
+  Rocket,
+  Settings,
+  Wrench,
+  Workflow,
+  MessageSquare,
+  HelpCircle,
+  Menu,
+  X,
+  ChevronLeft,
+} from 'lucide-react';
+import { Button } from '@/components/ui';
+import { cn } from '@/lib/utils';
+
+interface NavItem {
+  path: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { path: '/docs/mcp', label: 'Overview', icon: Book },
+  { path: '/docs/mcp/getting-started', label: 'Getting Started', icon: Rocket },
+  { path: '/docs/mcp/setup', label: 'Setup Guide', icon: Settings },
+  { path: '/docs/mcp/tools', label: 'Tools Reference', icon: Wrench },
+  { path: '/docs/mcp/workflows', label: 'Workflows', icon: Workflow },
+  { path: '/docs/mcp/examples', label: 'Examples', icon: MessageSquare },
+  { path: '/docs/mcp/faq', label: 'FAQ', icon: HelpCircle },
+];
+
+export function DocsLayout() {
+  const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Header */}
+      <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16">
+            {/* Logo */}
+            <Link to="/" className="flex items-center gap-2">
+              <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
+              <span className="text-xl font-semibold text-primary -ml-0.5">elting</span>
+            </Link>
+
+            {/* Desktop nav breadcrumb */}
+            <div className="hidden md:flex items-center gap-2 text-sm">
+              <Link to="/" className="text-secondary hover:text-primary">
+                Home
+              </Link>
+              <span className="text-muted">/</span>
+              <span className="text-primary font-medium">MCP Documentation</span>
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center gap-3">
+              {/* Mobile menu button */}
+              <button
+                className="md:hidden p-2 text-secondary hover:text-primary"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              >
+                {mobileMenuOpen ? (
+                  <X className="h-5 w-5" />
+                ) : (
+                  <Menu className="h-5 w-5" />
+                )}
+              </button>
+
+              {/* Login button */}
+              <Button asChild size="sm">
+                <Link to="/login">Log In</Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-7xl mx-auto">
+        <div className="flex">
+          {/* Desktop Sidebar */}
+          <aside className="hidden md:block w-64 shrink-0">
+            <nav className="sticky top-20 p-6 space-y-1">
+              <div className="mb-4">
+                <Link
+                  to="/"
+                  className="flex items-center gap-2 text-sm text-secondary hover:text-primary transition-colors"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Back to Melting
+                </Link>
+              </div>
+
+              <div className="text-xs font-medium text-muted uppercase tracking-wide mb-3">
+                Claude MCP
+              </div>
+
+              {NAV_ITEMS.map((item) => {
+                const isActive = location.pathname === item.path;
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    className={cn(
+                      'flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors',
+                      isActive
+                        ? 'bg-accent/10 text-accent font-medium'
+                        : 'text-secondary hover:text-primary hover:bg-surface'
+                    )}
+                  >
+                    <item.icon className="h-4 w-4" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </aside>
+
+          {/* Mobile Sidebar */}
+          {mobileMenuOpen && (
+            <div className="fixed inset-0 z-30 md:hidden">
+              {/* Backdrop */}
+              <div
+                className="absolute inset-0 bg-black/50"
+                onClick={() => setMobileMenuOpen(false)}
+              />
+
+              {/* Sidebar */}
+              <aside className="absolute left-0 top-16 bottom-0 w-64 bg-background border-r border-border overflow-y-auto">
+                <nav className="p-4 space-y-1">
+                  <div className="text-xs font-medium text-muted uppercase tracking-wide mb-3">
+                    Claude MCP
+                  </div>
+
+                  {NAV_ITEMS.map((item) => {
+                    const isActive = location.pathname === item.path;
+                    return (
+                      <Link
+                        key={item.path}
+                        to={item.path}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={cn(
+                          'flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors',
+                          isActive
+                            ? 'bg-accent/10 text-accent font-medium'
+                            : 'text-secondary hover:text-primary hover:bg-surface'
+                        )}
+                      >
+                        <item.icon className="h-4 w-4" />
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </nav>
+              </aside>
+            </div>
+          )}
+
+          {/* Main Content */}
+          <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-8">
+            <Outlet />
+          </main>
+        </div>
+      </div>
+
+      {/* Footer */}
+      <footer className="border-t border-border mt-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p className="text-sm text-muted">
+              &copy; {new Date().getFullYear()} Melting. All rights reserved.
+            </p>
+            <div className="flex items-center gap-6">
+              <Link to="/" className="text-sm text-secondary hover:text-primary">
+                Home
+              </Link>
+              <Link to="/login" className="text-sm text-secondary hover:text-primary">
+                Log In
+              </Link>
+              <Link to="/apply" className="text-sm text-secondary hover:text-primary">
+                Request Access
+              </Link>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

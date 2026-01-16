@@ -34,6 +34,9 @@ export const API_ENDPOINTS = {
     STATS: '/api/users/me/stats',
     USAGE: '/api/users/me/usage',
     PREFERENCES: '/api/users/me/preferences',
+    // MCP API Keys
+    MCP_API_KEYS: '/api/users/me/mcp-api-keys',
+    MCP_API_KEY: (keyId: string) => `/api/users/me/mcp-api-keys/${keyId}`,
   },
 
   // ==========================================================================

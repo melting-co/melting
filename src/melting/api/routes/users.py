@@ -279,3 +279,69 @@ async def update_preferences(
         "status": "success",
         "message": "Preferences updated",
     }
+
+
+# =============================================================================
+# MCP API KEYS
+# =============================================================================
+
+
+class CreateMcpApiKeyRequest(BaseModel):
+    """Request to create a new MCP API key."""
+
+    name: str  # User-provided label (e.g., "Claude Desktop")
+
+
+@router.post("/me/mcp-api-keys")
+@handle_exceptions
+async def create_mcp_api_key(
+    request: CreateMcpApiKeyRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """
+    Create a new MCP API key.
+
+    IMPORTANT: The full key is only returned once. Save it securely.
+    """
+    result = await user_manager.create_mcp_api_key(current_user.user_id, request.name)
+
+    return {
+        "status": "success",
+        "data": result,
+        "message": "API key created. Save this key - it won't be shown again.",
+    }
+
+
+@router.get("/me/mcp-api-keys")
+@handle_exceptions
+async def list_mcp_api_keys(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """List all MCP API keys for the current user."""
+    keys = await user_manager.get_mcp_api_keys(current_user.user_id)
+
+    return {
+        "status": "success",
+        "data": keys,
+    }
+
+
+@router.delete("/me/mcp-api-keys/{key_id}")
+@handle_exceptions
+async def revoke_mcp_api_key(
+    key_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Revoke an MCP API key."""
+    revoked = await user_manager.revoke_mcp_api_key(current_user.user_id, key_id)
+
+    if not revoked:
+        return {
+            "status": "error",
+            "message": "API key not found or already revoked",
+        }
+
+    return {
+        "status": "success",
+        "message": "API key revoked",
+    }

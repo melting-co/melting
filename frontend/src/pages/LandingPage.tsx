@@ -9,6 +9,9 @@ import {
   Mail,
   Newspaper,
   Zap,
+  MessageSquare,
+  ArrowRight,
+  Shield,
 } from 'lucide-react';
 
 export function LandingPage() {
@@ -21,15 +24,34 @@ export function LandingPage() {
             <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
             <span className="text-xl font-semibold text-primary -ml-0.5">elting</span>
           </div>
-          <Button asChild>
-            <Link to="/login">Log In</Link>
-          </Button>
+          <div className="flex items-center gap-6">
+            <Link
+              to="/docs/mcp"
+              className="text-sm font-medium text-secondary hover:text-primary transition-colors flex items-center gap-1.5"
+            >
+              <MessageSquare className="h-4 w-4" />
+              Claude Docs
+            </Link>
+            <Button asChild>
+              <Link to="/login">Log In</Link>
+            </Button>
+          </div>
         </div>
       </header>
 
       {/* Hero Section */}
       <section className="py-20 px-6">
         <div className="max-w-4xl mx-auto text-center">
+          {/* New feature badge */}
+          <Link
+            to="/docs/mcp"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-accent/10 border border-accent/20 text-accent text-sm font-medium mb-6 hover:bg-accent/20 transition-colors"
+          >
+            <Zap className="h-4 w-4" />
+            New: Works with Claude Desktop
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+
           <h2 className="text-4xl md:text-5xl font-bold text-primary mb-6">
             Turn Cold Companies Into Warm Opportunities
           </h2>
@@ -175,8 +197,98 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Why Melting Section */}
+      {/* Claude MCP Section */}
       <section className="py-16 px-6">
+        <div className="max-w-5xl mx-auto">
+          <div className="grid md:grid-cols-2 gap-12 items-center">
+            {/* Left - Mock Conversation */}
+            <div className="bg-surface rounded-lg border border-border overflow-hidden">
+              <div className="px-4 py-3 bg-elevated border-b border-border flex items-center gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 text-xs font-medium bg-accent/10 text-accent rounded">
+                    New
+                  </span>
+                  <span className="text-sm font-medium text-secondary">Claude Desktop</span>
+                </div>
+              </div>
+              <div className="p-4 space-y-3">
+                <ChatBubble type="user">What should I focus on today?</ChatBubble>
+                <ChatBubble type="assistant">
+                  Looking at your pipeline...{'\n\n'}
+                  <strong>Priority Actions:</strong>{'\n'}
+                  1. Follow up with Stripe (5 days){'\n'}
+                  2. Linear deadline tomorrow{'\n'}
+                  3. New: Notion posted 3 roles{'\n\n'}
+                  Want me to help draft that follow-up?
+                </ChatBubble>
+              </div>
+            </div>
+
+            {/* Right - Benefits */}
+            <div>
+              <div className="flex items-center gap-2 mb-4">
+                <span className="px-2 py-0.5 text-xs font-medium bg-accent/10 text-accent rounded">
+                  New
+                </span>
+              </div>
+              <h3 className="text-2xl font-semibold text-primary mb-4">
+                Works With Claude Desktop
+              </h3>
+              <p className="text-secondary mb-6">
+                Connect via MCP and talk to Claude about your job search. Research companies,
+                track applications, draft outreach—all through natural conversation.
+              </p>
+
+              <div className="space-y-4 mb-6">
+                <ClaudeFeatureItem
+                  icon={MessageSquare}
+                  title="Natural Conversation"
+                  description="Just describe what you need"
+                />
+                <ClaudeFeatureItem
+                  icon={Zap}
+                  title="Instant Actions"
+                  description="Claude can track jobs and draft emails"
+                />
+                <ClaudeFeatureItem
+                  icon={Search}
+                  title="Full Context"
+                  description="Sees your entire pipeline"
+                />
+                <ClaudeFeatureItem
+                  icon={Shield}
+                  title="Your Subscription"
+                  description="Works with Claude Pro"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2 mb-6">
+                <WorkflowBadge command="/review" />
+                <WorkflowBadge command="/prep" />
+                <WorkflowBadge command="/plan" />
+                <WorkflowBadge command="/hot" />
+              </div>
+
+              <div className="flex gap-3">
+                <Button asChild>
+                  <Link to="/docs/mcp">
+                    View Documentation
+                    <ArrowRight className="h-4 w-4 ml-2" />
+                  </Link>
+                </Button>
+                <Button variant="outline" asChild>
+                  <Link to="/docs/mcp/getting-started">
+                    Quick Start Guide
+                  </Link>
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Why Melting Section */}
+      <section className="py-16 px-6 bg-surface">
         <div className="max-w-4xl mx-auto">
           <h3 className="text-2xl font-semibold text-primary mb-8 text-center">
             Why "Melting"?
@@ -324,5 +436,57 @@ function SequenceExample({
       </div>
       <p className="text-xs text-secondary">{status}</p>
     </div>
+  );
+}
+
+function ChatBubble({
+  type,
+  children,
+}: {
+  type: 'user' | 'assistant';
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={`flex ${type === 'user' ? 'justify-end' : 'justify-start'}`}>
+      <div
+        className={`max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
+          type === 'user'
+            ? 'bg-accent text-white'
+            : 'bg-elevated text-primary'
+        }`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function ClaudeFeatureItem({
+  icon: Icon,
+  title,
+  description,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="p-1.5 rounded-md bg-accent/10">
+        <Icon className="h-4 w-4 text-accent" />
+      </div>
+      <div>
+        <span className="text-sm font-medium text-primary">{title}</span>
+        <span className="text-sm text-muted ml-2">— {description}</span>
+      </div>
+    </div>
+  );
+}
+
+function WorkflowBadge({ command }: { command: string }) {
+  return (
+    <span className="px-2.5 py-1 rounded-full text-xs font-mono bg-surface border border-border text-secondary">
+      {command}
+    </span>
   );
 }

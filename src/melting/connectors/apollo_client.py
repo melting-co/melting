@@ -397,9 +397,10 @@ class ApolloClient:
             filters["person_locations"] = person_locations
 
         # Make request (NO credit checking - search is free)
+        # Note: Apollo deprecated /mixed_people/search, now uses /mixed_people/api_search
         result = await self._rate_limited_request(
             "POST",
-            "/mixed_people/search",
+            "/mixed_people/api_search",
             json=filters
         )
 

@@ -19,6 +19,17 @@ import {
   ResetPasswordPage,
   SetPasswordPage,
 } from '@/pages';
+import {
+  DocsLayout,
+  MCPOverviewPage,
+  MCPGettingStartedPage,
+  MCPSetupPage,
+  MCPToolsPage,
+  MCPWorkflowsPage,
+  MCPExamplesPage,
+  MCPFAQPage,
+} from '@/pages/docs';
+import { HelpPage } from '@/pages/HelpPage';
 import { Loader2 } from 'lucide-react';
 
 /**
@@ -82,6 +93,17 @@ export function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/onboarding" element={<OnboardingPage />} />
 
+      {/* Public docs - MCP documentation */}
+      <Route path="/docs/mcp" element={<DocsLayout />}>
+        <Route index element={<MCPOverviewPage />} />
+        <Route path="getting-started" element={<MCPGettingStartedPage />} />
+        <Route path="setup" element={<MCPSetupPage />} />
+        <Route path="tools" element={<MCPToolsPage />} />
+        <Route path="workflows" element={<MCPWorkflowsPage />} />
+        <Route path="examples" element={<MCPExamplesPage />} />
+        <Route path="faq" element={<MCPFAQPage />} />
+      </Route>
+
       {/* Smart layout - AppLayout for auth users, direct render for guests */}
       <Route element={<SmartLayout />}>
         <Route path="/" element={<HomePage />} />
@@ -90,6 +112,7 @@ export function App() {
         <Route path="/jobs/:jobId" element={<JobPage />} />
         <Route path="/contacts/:contactId" element={<ContactPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/help" element={<HelpPage />} />
         <Route path="/admin" element={<AdminPage />} />
       </Route>
     </Routes>
