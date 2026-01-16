@@ -530,13 +530,16 @@ class ContactTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch sequence")
 
-    async def get_sequence_by_id(self, sequence_id: str) -> Optional[Sequence]:
-        """Fetch sequence record by UUID."""
+    async def get_sequence_by_id(
+        self, sequence_id: str, user_id: str
+    ) -> Optional[Sequence]:
+        """Fetch sequence record by UUID, validating user ownership."""
 
         async def query(conn):
             row = await conn.fetchrow(
-                "SELECT * FROM sequences WHERE id = $1",
+                "SELECT * FROM sequences WHERE id = $1 AND user_id = $2",
                 sequence_id,
+                user_id,
             )
             return Sequence(**dict(row)) if row else None
 
@@ -545,16 +548,17 @@ class ContactTrackingDAO(BaseDAO):
     async def update_sequence(
         self,
         sequence_id: str,
+        user_id: str,
         status: Optional[str] = None,
         steps: Optional[List[Dict[str, Any]]] = None,
         name: Optional[str] = None,
     ) -> Optional[Sequence]:
-        """Apply partial updates to sequence (status, steps, name)."""
+        """Apply partial updates to sequence (status, steps, name), validating user ownership."""
 
         async def query(conn):
             update_fields = []
-            values = [sequence_id]
-            param_num = 2
+            values = [sequence_id, user_id]
+            param_num = 3
 
             if status is not None:
                 update_fields.append(f"status = ${param_num}")
@@ -573,15 +577,16 @@ class ContactTrackingDAO(BaseDAO):
 
             if not update_fields:
                 row = await conn.fetchrow(
-                    "SELECT * FROM sequences WHERE id = $1",
+                    "SELECT * FROM sequences WHERE id = $1 AND user_id = $2",
                     sequence_id,
+                    user_id,
                 )
                 return Sequence(**dict(row)) if row else None
 
             query_str = f"""
                 UPDATE sequences
                 SET {', '.join(update_fields)}, updated_at = NOW()
-                WHERE id = $1
+                WHERE id = $1 AND user_id = $2
                 RETURNING *
             """
 
@@ -590,11 +595,20 @@ class ContactTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to update sequence")
 
-    async def delete_sequence(self, sequence_id: str) -> bool:
-        """Delete sequence after clearing all enrollments."""
+    async def delete_sequence(self, sequence_id: str, user_id: str) -> bool:
+        """Delete sequence after clearing all enrollments, validating user ownership."""
 
         async def transaction(conn):
-            # First, clear enrollment for all contacts in this sequence
+            # First verify user owns the sequence
+            row = await conn.fetchrow(
+                "SELECT id FROM sequences WHERE id = $1 AND user_id = $2",
+                sequence_id,
+                user_id,
+            )
+            if not row:
+                return False
+
+            # Clear enrollment for all contacts in this sequence
             await conn.execute(
                 """
                 UPDATE contact_tracking
@@ -611,8 +625,9 @@ class ContactTrackingDAO(BaseDAO):
             )
             # Then delete the sequence
             result = await conn.execute(
-                "DELETE FROM sequences WHERE id = $1",
+                "DELETE FROM sequences WHERE id = $1 AND user_id = $2",
                 sequence_id,
+                user_id,
             )
             return result == "DELETE 1"
 
@@ -867,8 +882,9 @@ class ContactTrackingDAO(BaseDAO):
     async def get_enrolled_contacts(
         self,
         sequence_id: str,
+        user_id: str,
     ) -> List[Dict[str, Any]]:
-        """Get contacts enrolled in a sequence (sequence_id matches)."""
+        """Get contacts enrolled in a sequence, validating user ownership."""
 
         async def query(conn):
             rows = await conn.fetch(
@@ -880,10 +896,12 @@ class ContactTrackingDAO(BaseDAO):
                     c.email
                 FROM contact_tracking ct
                 JOIN contacts c ON c.id = ct.contact_id
-                WHERE ct.sequence_id = $1
+                JOIN sequences s ON s.id = ct.sequence_id
+                WHERE ct.sequence_id = $1 AND s.user_id = $2
                 ORDER BY ct.updated_at DESC
                 """,
                 sequence_id,
+                user_id,
             )
             return [row_to_dict(row) for row in rows]
 

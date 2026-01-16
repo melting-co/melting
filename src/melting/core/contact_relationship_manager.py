@@ -240,7 +240,7 @@ class ContactRelationshipManager:
             raise ValidationException("Contact does not have an email address")
 
         # Verify sequence exists and has steps (via SequenceManager)
-        seq = await sequence_manager.get_sequence_by_id(sequence_id)
+        seq = await sequence_manager.get_sequence_by_id(sequence_id, user_id)
         if not seq:
             raise ResourceNotFoundException("Sequence not found")
         if not seq.steps:
@@ -352,7 +352,7 @@ class ContactRelationshipManager:
             raise ValidationException("Draft message not found")
 
         # Get sequence to calculate next step time (via SequenceManager)
-        seq = await sequence_manager.get_sequence_by_id(tracking.sequence_id)
+        seq = await sequence_manager.get_sequence_by_id(tracking.sequence_id, user_id)
         current_step = tracking.current_step
 
         # Calculate next_step_at based on sequence step delay
@@ -516,7 +516,7 @@ class ContactRelationshipManager:
             raise ResourceNotFoundException("Contact not tracked")
 
         # Get sequence to check total steps (via SequenceManager)
-        seq = await sequence_manager.get_sequence_by_id(tracking.sequence_id)
+        seq = await sequence_manager.get_sequence_by_id(tracking.sequence_id, user_id)
         if not seq:
             raise ValidationException("Contact not enrolled in a sequence")
 

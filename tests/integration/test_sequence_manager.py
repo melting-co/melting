@@ -106,19 +106,37 @@ class TestGetSequenceById:
         """Get sequence by its ID."""
         from melting.core.sequence_manager import sequence_manager
 
-        result = await sequence_manager.get_sequence_by_id(test_sequence.id)
+        result = await sequence_manager.get_sequence_by_id(
+            test_sequence.id, test_sequence.user_id
+        )
 
         assert result is not None
         assert result.id == test_sequence.id
         assert result.name == "Test Outreach Sequence"
 
     @pytest.mark.asyncio
-    async def test_get_sequence_by_id_not_found(self):
+    async def test_get_sequence_by_id_not_found(self, test_user):
         """Get non-existent sequence by ID returns None."""
         from melting.core.sequence_manager import sequence_manager
 
-        result = await sequence_manager.get_sequence_by_id(str(uuid.uuid4()))
+        result = await sequence_manager.get_sequence_by_id(
+            str(uuid.uuid4()), test_user.id
+        )
 
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_get_sequence_by_id_wrong_user(self, test_sequence):
+        """Get sequence with wrong user_id returns None (IDOR protection)."""
+        from melting.core.sequence_manager import sequence_manager
+
+        # Try to access with a different user_id
+        wrong_user_id = str(uuid.uuid4())
+        result = await sequence_manager.get_sequence_by_id(
+            test_sequence.id, wrong_user_id
+        )
+
+        # Should return None because user doesn't own this sequence
         assert result is None
 
 
@@ -245,6 +263,7 @@ class TestGetEnrolledContacts:
 
         results = await sequence_manager.get_enrolled_contacts(
             sequence_id=test_sequence_with_template.id,
+            user_id=user_with_gmail.id,
         )
 
         assert len(results) >= 1
@@ -257,6 +276,7 @@ class TestGetEnrolledContacts:
 
         results = await sequence_manager.get_enrolled_contacts(
             sequence_id=test_sequence.id,
+            user_id=test_sequence.user_id,
         )
 
         # Should return empty list (no one enrolled yet in this test)

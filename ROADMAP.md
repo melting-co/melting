@@ -16,29 +16,22 @@ This document catalogs unimplemented endpoints, stub methods, and planned featur
 
 ## P0 - Critical Security Issues
 
-### Sequences IDOR Vulnerability
+### ~~Sequences IDOR Vulnerability~~ ✅ RESOLVED
 **Location:** `src/melting/api/routes/sequences.py`
 
-**Issue:** 4 endpoints don't validate user ownership - any authenticated user can access any sequence by ID:
+**Issue:** 4 endpoints didn't validate user ownership - any authenticated user could access any sequence by ID.
 
-| Endpoint | Risk |
-|----------|------|
-| `GET /{sequence_id}` | View any user's outreach sequence |
-| `PATCH /{sequence_id}` | Modify any user's sequence |
-| `DELETE /{sequence_id}` | Delete any user's sequence |
-| `GET /{sequence_id}/enrollments` | View who any user is targeting |
+**Resolution (2025-01-15):**
+1. ✅ Updated DAO methods to require `user_id` and add to WHERE clauses
+2. ✅ Updated manager methods to require and pass `user_id`
+3. ✅ Updated routes to pass `current_user.user_id` to all sequence operations
+4. ✅ Added IDOR protection test (`test_get_sequence_by_id_wrong_user`)
 
-**Root cause:** DAO queries filter only by `sequence_id`, not `user_id`
-
-**Fix required:**
-1. Update DAO methods to validate `user_id` in WHERE clauses
-2. Update manager methods to require and pass `user_id`
-3. Update routes to pass `current_user.user_id` to all sequence operations
-
-**Files to modify:**
-- `src/melting/core/dao/contact_tracking_dao.py`
-- `src/melting/core/sequence_manager.py`
-- `src/melting/api/routes/sequences.py`
+**Files modified:**
+- `src/melting/core/dao/contact_tracking_dao.py` - Added user_id to get_sequence_by_id, update_sequence, delete_sequence, get_enrolled_contacts
+- `src/melting/core/sequence_manager.py` - Updated all methods to require and pass user_id
+- `src/melting/api/routes/sequences.py` - Pass current_user.user_id to all manager calls
+- `src/melting/core/contact_relationship_manager.py` - Updated sequence_manager calls
 
 ---
 
@@ -210,7 +203,7 @@ These `pass` statements are valid patterns (abstract methods, exception handling
 
 | Priority | Count | Items |
 |----------|-------|-------|
-| P0 | 1 | Sequences IDOR vulnerability |
+| P0 | 0 | ~~Sequences IDOR vulnerability~~ ✅ RESOLVED |
 | P1 | 4 | Draft regeneration, Save draft, Pipeline enrichment, Sequence metadata |
 | P2 | 3 | Signals section, Inbox monitoring, Notifications |
 | P3 | 2 | Sourcing manager, Template favorites |
@@ -219,7 +212,7 @@ These `pass` statements are valid patterns (abstract methods, exception handling
 
 ## Next Steps
 
-1. **Immediate (P0):** Fix Sequences IDOR vulnerability before multi-user deployment
+1. ~~**Immediate (P0):** Fix Sequences IDOR vulnerability before multi-user deployment~~ ✅ DONE
 2. **Short-term (P1):** Wire up existing backend functionality to frontend
 3. **Medium-term (P2):** Implement Signals section for company intelligence
 4. **Long-term (P3):** Evaluate need for sourcing automation

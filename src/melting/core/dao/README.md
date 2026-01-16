@@ -160,9 +160,9 @@ User's tracking relationship with contacts, sequence management, and contact tim
 |--------|-------------|
 | `create_sequence(user_id, company_id, name, steps, status)` | Create outreach sequence |
 | `get_sequence(user_id, company_id)` | Get sequence for user+company |
-| `get_sequence_by_id(sequence_id)` | Get sequence by UUID |
-| `update_sequence(sequence_id, status, steps, name)` | Update sequence fields |
-| `delete_sequence(sequence_id)` | Delete sequence |
+| `get_sequence_by_id(sequence_id, user_id)` | Get sequence by UUID (validates ownership) |
+| `update_sequence(sequence_id, user_id, status, steps, name)` | Update sequence fields (validates ownership) |
+| `delete_sequence(sequence_id, user_id)` | Delete sequence (validates ownership) |
 
 #### Enrollment
 | Method | Description |
@@ -172,7 +172,7 @@ User's tracking relationship with contacts, sequence management, and contact tim
 | `advance_step(user_id, contact_id, next_step, next_step_at, draft_message_id)` | Move to next step |
 | `mark_sent(user_id, contact_id, next_step_at, gmail_thread_id)` | Record message sent, append thread ID |
 | `mark_exhausted(user_id, contact_id)` | Mark sequence complete |
-| `get_enrolled_contacts(sequence_id)` | Get contacts in sequence |
+| `get_enrolled_contacts(sequence_id, user_id)` | Get contacts in sequence (validates ownership) |
 
 #### Contact Activities
 | Method | Description |
