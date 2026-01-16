@@ -109,20 +109,15 @@ sequence_name: 'Outreach Sequence', // TODO: Get from sequence
   - "Track company" button (line 132-135)
   - "View all" button (line 221-224)
 
-### 2. Inbox Monitoring (Response Detection)
-**V1 Location:** `src/melting/core/outreach/inbox_monitoring.py`
+### ~~2. Inbox Monitoring (Response Detection)~~ ✅ ALREADY IMPLEMENTED
 
-**What it does:**
-- Scheduled task (every 3 hours via APScheduler)
-- Scans Gmail inbox for responses from contacts in active sequences
-- Updates contact enrollment status to "responded"
+**Current Location:** `src/melting/core/email_operations.py` + `tasks/sequence_processing.py`
 
-**Why deferred:** Background automation, not core functionality
-
-**Implementation path:**
-- Add to `tasks/` directory
-- Schedule via APScheduler in `tasks/scheduler.py`
-- Use existing `contact_relationship_manager.process_inbox_responses()` method
+**Implementation:**
+- `scan_inbox_for_responses()` in `email_operations.py:476`
+- `process_inbox_responses()` in `contact_relationship_manager.py:881`
+- Scheduled task in `tasks/sequence_processing.py` (every 3 hours via APScheduler)
+- Manual trigger via `POST /api/tracking/contacts/scan-inbox`
 
 ### 3. Notifications System
 **V1 Location:** `src/melting/core/dao/notifications_dao.py`
@@ -205,7 +200,7 @@ These `pass` statements are valid patterns (abstract methods, exception handling
 |----------|-------|-------|
 | P0 | 0 | ~~Sequences IDOR vulnerability~~ ✅ RESOLVED |
 | P1 | 4 | Draft regeneration, Save draft, Pipeline enrichment, Sequence metadata |
-| P2 | 3 | Signals section, Inbox monitoring, Notifications |
+| P2 | 2 | Signals section, Notifications (~~Inbox monitoring~~ ✅ done) |
 | P3 | 2 | Sourcing manager, Template favorites |
 
 ---
