@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Command, ChevronDown, Menu, Search, X } from 'lucide-react';
+import { Command, ChevronDown, Menu, Search, X, HelpCircle, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useState, useMemo } from 'react';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
@@ -150,6 +150,25 @@ export function Header() {
                   >
                     Settings
                   </Link>
+                  <Link
+                    to="/help"
+                    className="flex items-center gap-2 px-3 py-2 text-sm text-secondary hover:text-primary hover:bg-elevated rounded-md transition-colors"
+                    onClick={() => setShowUserMenu(false)}
+                  >
+                    <HelpCircle className="h-4 w-4" />
+                    Help & Setup
+                  </Link>
+                  <a
+                    href="/docs/mcp"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 px-3 py-2 text-sm text-secondary hover:text-primary hover:bg-elevated rounded-md transition-colors"
+                    onClick={() => setShowUserMenu(false)}
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    MCP Documentation
+                  </a>
+                  <div className="my-1 border-t border-border" />
                   <button
                     className="w-full text-left px-3 py-2 text-sm text-secondary hover:text-primary hover:bg-elevated rounded-md transition-colors"
                     onClick={handleLogout}
@@ -191,6 +210,25 @@ export function Header() {
                   </Link>
                 );
               })}
+              <div className="my-2 border-t border-border" />
+              <Link
+                to="/help"
+                className="flex items-center gap-2 px-4 py-3 rounded-md text-sm font-medium text-secondary hover:text-primary hover:bg-elevated/50 transition-colors"
+                onClick={() => setShowMobileMenu(false)}
+              >
+                <HelpCircle className="h-4 w-4" />
+                Help & Setup
+              </Link>
+              <a
+                href="/docs/mcp"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 px-4 py-3 rounded-md text-sm font-medium text-secondary hover:text-primary hover:bg-elevated/50 transition-colors"
+                onClick={() => setShowMobileMenu(false)}
+              >
+                <ExternalLink className="h-4 w-4" />
+                MCP Docs
+              </a>
             </nav>
           </div>
         </>

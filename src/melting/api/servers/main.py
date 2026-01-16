@@ -334,6 +334,7 @@ from melting.api.routes import (
     frontend,
     gmail,
     internal,
+    mcp_oauth,
     outreach,
     sequences,
     users,
@@ -375,6 +376,10 @@ app.include_router(outreach.router, prefix="/api/outreach", tags=["outreach"])
 
 # Gmail OAuth
 app.include_router(gmail.router, prefix="/api/gmail", tags=["gmail"])
+
+# MCP OAuth 2.1
+app.include_router(mcp_oauth.well_known_router, prefix="/.well-known", tags=["oauth"])
+app.include_router(mcp_oauth.oauth_router, prefix="/api/mcp", tags=["oauth"])
 
 # Internal (microservice callbacks)
 app.include_router(internal.router, prefix="/api/internal", tags=["internal"])

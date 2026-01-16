@@ -91,9 +91,11 @@ class JWTAuthMiddleware:
         path = scope["path"]
         method = scope.get("method", "")
 
-        # Skip authentication for excluded paths
-        if not self._is_protected_endpoint(path, method):
-            # Clear any existing user context for public endpoints
+        is_protected = self._is_protected_endpoint(path, method)
+        is_optional_auth = self._is_optional_auth_endpoint(path)
+
+        # Skip authentication entirely for public endpoints (not optional-auth)
+        if not is_protected and not is_optional_auth:
             clear_current_user()
             await self.app(scope, receive, send)
             return
@@ -202,7 +204,8 @@ class JWTAuthMiddleware:
             scope.setdefault("state", {})["user_id"] = user_session.user_id
 
         # Check if this is a protected endpoint that requires authentication
-        if self._is_protected_endpoint(path, method) and not user_session:
+        # Skip 401 for optional-auth endpoints (they handle missing auth themselves)
+        if is_protected and not is_optional_auth and not user_session:
             response = JSONResponse(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 content={"detail": "Authentication required"},
@@ -231,6 +234,9 @@ class JWTAuthMiddleware:
             "/api/auth/mfa/verify-login",  # MFA verification during login
             "/api/gmail/callback",  # OAuth callback from Google (no JWT in browser redirect)
             "/api/internal/",  # Internal microservice callbacks (authenticated via Bearer token, not JWT)
+            "/api/mcp/token",  # OAuth token endpoint (clients call this, not users)
+            "/api/mcp/revoke",  # OAuth token revocation (requires valid token)
+            "/.well-known/",  # OAuth metadata endpoints
             "/api/health",
             "/health",
             "/assets/",
@@ -262,6 +268,24 @@ class JWTAuthMiddleware:
 
         # Only /api/ endpoints require authentication
         return path.startswith("/api/")
+
+    def _is_optional_auth_endpoint(self, path: str) -> bool:
+        """
+        Check if endpoint uses optional authentication.
+
+        These endpoints:
+        - Try to read auth (set user context if available)
+        - Don't require auth (no 401 if missing)
+        - Handle unauthenticated users themselves (e.g., redirect to login)
+        """
+        optional_auth_endpoints = [
+            "/api/mcp/authorize",  # OAuth: redirects to login if not authenticated
+        ]
+
+        for endpoint in optional_auth_endpoints:
+            if path.startswith(endpoint):
+                return True
+        return False
 
     async def _validate_and_decode_jwt(self, token: str) -> Optional[RequestContext]:
         """Validate JWT token format and decode it (no database validation here)"""
