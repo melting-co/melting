@@ -423,12 +423,12 @@ async def token_endpoint(request: TokenRequest) -> TokenResponse:
 @handle_exceptions
 async def register_client(
     request: ClientRegistrationRequest,
-    current_user: RequestContext = Depends(get_current_user),
 ) -> ClientRegistrationResponse:
     """
     Dynamic Client Registration (RFC 7591).
 
-    Registers a new OAuth client. Requires authentication.
+    Registers a new OAuth client. Public endpoint (no auth required)
+    per RFC 7591 - clients need to register before they can authenticate.
     """
     # Validate token_endpoint_auth_method
     if request.token_endpoint_auth_method != "none":  # noqa: S105

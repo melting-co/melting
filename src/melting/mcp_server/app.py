@@ -18,11 +18,19 @@ from melting.mcp_server.auth import ScopeMiddleware
 
 
 def _get_api_base_url() -> str:
-    """Get the API base URL for OAuth. Required for MCP auth."""
+    """Get the main API base URL for OAuth authorization server."""
     if "BASE_URL" in os.environ:
         return os.environ["BASE_URL"]
     # Dev fallback
     return "http://localhost:8000"
+
+
+def _get_mcp_base_url() -> str:
+    """Get the MCP server base URL (this server's public URL)."""
+    if "MCP_BASE_URL" in os.environ:
+        return os.environ["MCP_BASE_URL"]
+    # Dev fallback
+    return "http://localhost:8080"
 
 
 # Development mode: set MCP_USER_ID to bypass OAuth
@@ -42,11 +50,12 @@ else:
     )
 
     # Create RemoteAuthProvider that points clients to our OAuth server
-    api_base_url = _get_api_base_url()
+    api_base_url = _get_api_base_url()  # Main API (authorization server)
+    mcp_base_url = _get_mcp_base_url()  # This MCP server (protected resource)
     remote_auth = RemoteAuthProvider(
         token_verifier=jwt_verifier,
         authorization_servers=[api_base_url],
-        base_url=api_base_url,
+        base_url=mcp_base_url,  # Resource URL is this MCP server
         resource_name="melting",
     )
 

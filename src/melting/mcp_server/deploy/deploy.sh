@@ -70,6 +70,7 @@ gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --com
         -p 127.0.0.1:8080:8080 \
         -e ENVIRONMENT=production \
         -e BASE_URL=https://melting.live \
+        -e MCP_BASE_URL=https://mcp.melting.live \
         -e JWT_SECRET_KEY=\"\${JWT_SECRET_KEY}\" \
         -e DB_HOST=\"\${DB_HOST}\" \
         -e DB_NAME=\"\${DB_NAME}\" \
