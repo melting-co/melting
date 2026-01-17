@@ -145,10 +145,16 @@ class TokenResponse(BaseModel):
 class ClientRegistrationRequest(BaseModel):
     """Dynamic client registration request (RFC 7591)."""
 
+    model_config = {"extra": "ignore"}  # Allow extra fields from clients
+
     client_name: str
     redirect_uris: List[str]
     grant_types: Optional[List[str]] = None
     token_endpoint_auth_method: Optional[str] = "none"  # noqa: S105
+    # Optional RFC 7591 fields that clients may send
+    scope: Optional[str] = None
+    software_id: Optional[str] = None
+    software_version: Optional[str] = None
 
 
 class ClientRegistrationResponse(BaseModel):
