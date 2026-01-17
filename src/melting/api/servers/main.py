@@ -31,6 +31,7 @@ from melting.core.exceptions import (
 )
 from melting.infra.database import shutdown_database, startup_database
 from melting.infra.logging import app_logger
+from melting.mcp_server.app import get_mcp_http_app
 
 # Load environment variables
 is_test_env = os.getenv("ENVIRONMENT") == "test"
@@ -60,6 +61,11 @@ async def lifespan(app: FastAPI):
     app_logger.info("Starting Melting V2 server...")
     app_logger.info("=" * 80)
 
+    # Get MCP app and its lifespan
+    mcp_http_app = get_mcp_http_app()
+    # Store it on app.state so MCPRoutingMiddleware can access it
+    app.state.mcp_app = mcp_http_app
+
     try:
         from melting.core.config import Config
 
@@ -70,13 +76,18 @@ async def lifespan(app: FastAPI):
         await startup_database()
         app_logger.info("Database connection pool initialized")
 
-        app_logger.info("=" * 80)
-        app_logger.info("Server ready at http://localhost:8000")
-        app_logger.info("API docs available at http://localhost:8000/docs")
-        app_logger.info("Send SIGUSR1 to dump thread traces: kill -SIGUSR1 %d", os.getpid())
-        app_logger.info("=" * 80)
+        # Start MCP app's lifespan (initializes task group)
+        app_logger.info("Initializing MCP server...")
+        async with mcp_http_app.router.lifespan_context(mcp_http_app):
+            app_logger.info("MCP server initialized")
 
-        yield
+            app_logger.info("=" * 80)
+            app_logger.info("Server ready at http://localhost:8000")
+            app_logger.info("API docs available at http://localhost:8000/docs")
+            app_logger.info("Send SIGUSR1 to dump thread traces: kill -SIGUSR1 %d", os.getpid())
+            app_logger.info("=" * 80)
+
+            yield
 
     except Exception as e:
         app_logger.error(f"Error during application startup: {e}")
@@ -391,32 +402,35 @@ frontend.register_static_file_mounts(app)
 # MCP Server - wrap the app to handle /mcp before FastAPI routing
 # This is necessary because FastAPI routes (like the frontend catch-all)
 # are checked before mounts, so we need to intercept at the ASGI level
-from melting.mcp_server.app import get_mcp_http_app
-
-_mcp_http_app = get_mcp_http_app()
 _fastapi_app = app
 
 
 class MCPRoutingMiddleware:
-    """ASGI middleware that routes /mcp requests to MCP server."""
+    """ASGI middleware that routes /mcp requests to MCP server.
 
-    def __init__(self, fastapi_app, mcp_app):
+    The MCP app is retrieved from fastapi_app.state.mcp_app, which is set
+    during lifespan initialization to ensure the MCP app's lifespan
+    context (task group) is properly initialized.
+    """
+
+    def __init__(self, fastapi_app):
         self.fastapi_app = fastapi_app
-        self.mcp_app = mcp_app
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["path"].startswith("/mcp"):
+            # Get MCP app from FastAPI app state (set during lifespan)
+            mcp_app = self.fastapi_app.state.mcp_app
             # Strip /mcp prefix for the MCP app (it expects requests at /)
             scope = dict(scope)
             scope["path"] = scope["path"][4:] or "/"  # Remove "/mcp" prefix
             if scope.get("root_path"):
                 scope["root_path"] = scope["root_path"] + "/mcp"
-            await self.mcp_app(scope, receive, send)
+            await mcp_app(scope, receive, send)
         else:
             await self.fastapi_app(scope, receive, send)
 
 
-app = MCPRoutingMiddleware(_fastapi_app, _mcp_http_app)
+app = MCPRoutingMiddleware(_fastapi_app)
 
 
 # =============================================================================

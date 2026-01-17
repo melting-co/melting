@@ -142,7 +142,8 @@ export function MCPSetupPage() {
   "mcpServers": {
     "existing-server": { ... },
     "melting": {
-      "url": "https://melting.live/mcp"
+      "command": "npx",
+      "args": ["mcp-remote", "https://melting.live/mcp"]
     }
   }
 }`}

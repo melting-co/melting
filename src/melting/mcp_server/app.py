@@ -4,8 +4,7 @@ MCP Application Instance
 The FastMCP server instance. Imported by tools and server.
 Separated to avoid circular imports.
 
-Authentication: Uses FastMCP's JWTVerifier with OAuth 2.1 tokens.
-Scope enforcement and revocation checking handled by ScopeMiddleware.
+Authentication: Uses FastMCP's JWTVerifier + RemoteAuthProvider with OAuth 2.1 tokens.
 """
 
 import os
@@ -14,7 +13,6 @@ from fastmcp import FastMCP
 from fastmcp.server.auth import JWTVerifier, RemoteAuthProvider
 
 from melting.core.auth.auth_config import get_jwt_secret
-from melting.mcp_server.auth import ScopeMiddleware
 
 
 def _get_api_base_url() -> str:
@@ -52,12 +50,11 @@ else:
         resource_name="melting",
     )
 
-    # Create the MCP server with remote auth and scope middleware
+    # Create the MCP server with remote auth
     mcp = FastMCP(
         name="melting",
         version="1.0.0",
         auth=remote_auth,
-        middleware=[ScopeMiddleware()],
     )
 
 
