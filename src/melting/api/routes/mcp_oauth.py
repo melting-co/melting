@@ -448,9 +448,8 @@ async def register_client(
     # Parse into model (allows extra fields via model_config)
     reg_request = ClientRegistrationRequest(**body)
 
-    # Validate token_endpoint_auth_method
-    if reg_request.token_endpoint_auth_method != "none":  # noqa: S105
-        raise ValidationException("Only 'none' is supported for token_endpoint_auth_method")
+    # Note: We treat all clients as public clients (no client authentication)
+    # Accept any token_endpoint_auth_method but ignore it - MCP uses public clients
 
     result = await mcp_oauth_manager.register_client(
         client_name=reg_request.client_name,
