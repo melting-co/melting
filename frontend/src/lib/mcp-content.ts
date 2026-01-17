@@ -2,8 +2,8 @@
  * Shared content constants for MCP documentation
  */
 
-// MCP Server URL for Claude Desktop
-export const MCP_SERVER_URL = 'https://mcp.melting.live/sse';
+// MCP Server URL for Claude Desktop (mounted in main API)
+export const MCP_SERVER_URL = 'https://melting.live/mcp';
 
 // Claude Desktop configuration template (alternative to UI setup)
 // No token needed - OAuth 2.1 handles authentication automatically

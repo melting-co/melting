@@ -388,6 +388,36 @@ app.include_router(internal.router, prefix="/api/internal", tags=["internal"])
 app.include_router(frontend.router)
 frontend.register_static_file_mounts(app)
 
+# MCP Server - wrap the app to handle /mcp before FastAPI routing
+# This is necessary because FastAPI routes (like the frontend catch-all)
+# are checked before mounts, so we need to intercept at the ASGI level
+from melting.mcp_server.app import get_mcp_http_app
+
+_mcp_http_app = get_mcp_http_app()
+_fastapi_app = app
+
+
+class MCPRoutingMiddleware:
+    """ASGI middleware that routes /mcp requests to MCP server."""
+
+    def __init__(self, fastapi_app, mcp_app):
+        self.fastapi_app = fastapi_app
+        self.mcp_app = mcp_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/mcp"):
+            # Strip /mcp prefix for the MCP app (it expects requests at /)
+            scope = dict(scope)
+            scope["path"] = scope["path"][4:] or "/"  # Remove "/mcp" prefix
+            if scope.get("root_path"):
+                scope["root_path"] = scope["root_path"] + "/mcp"
+            await self.mcp_app(scope, receive, send)
+        else:
+            await self.fastapi_app(scope, receive, send)
+
+
+app = MCPRoutingMiddleware(_fastapi_app, _mcp_http_app)
+
 
 # =============================================================================
 # MAIN ENTRY POINT

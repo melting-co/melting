@@ -26,11 +26,11 @@ def _get_api_base_url() -> str:
 
 
 def _get_mcp_base_url() -> str:
-    """Get the MCP server base URL (this server's public URL)."""
-    if "MCP_BASE_URL" in os.environ:
-        return os.environ["MCP_BASE_URL"]
+    """Get the MCP server base URL (mounted at /mcp under main API)."""
+    if "BASE_URL" in os.environ:
+        return f"{os.environ['BASE_URL']}/mcp"
     # Dev fallback
-    return "http://localhost:8080"
+    return "http://localhost:8000/mcp"
 
 
 # Development mode: set MCP_USER_ID to bypass OAuth
@@ -66,3 +66,21 @@ else:
         auth=remote_auth,
         middleware=[ScopeMiddleware()],
     )
+
+
+def get_mcp_http_app():
+    """Get MCP HTTP app for mounting in FastAPI.
+
+    Imports tools here to register them with the mcp instance.
+    Done lazily to avoid circular imports at module load time.
+    """
+    # Import tools to register them with the mcp instance
+    from melting.mcp_server.tools import (  # noqa: F401
+        company_tools,
+        contact_tools,
+        job_tools,
+        outreach_tools,
+        sequence_tools,
+        user_tools,
+    )
+    return mcp.http_app(path="/")

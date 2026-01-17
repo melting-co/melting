@@ -238,6 +238,7 @@ class JWTAuthMiddleware:
             "/api/mcp/revoke",  # OAuth token revocation (requires valid token)
             "/api/mcp/register",  # OAuth dynamic client registration (RFC 7591)
             "/.well-known/",  # OAuth metadata endpoints
+            "/mcp/",  # MCP server handles auth via JWTVerifier
             "/api/health",
             "/health",
             "/assets/",

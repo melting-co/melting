@@ -29,11 +29,6 @@ export function MCPSetupPage() {
             </a>
           </li>
           <li>
-            <a href="#generate-token" className="text-accent hover:underline">
-              Generate API Token
-            </a>
-          </li>
-          <li>
             <a href="#configure-claude" className="text-accent hover:underline">
               Configure Claude Desktop
             </a>
@@ -92,62 +87,6 @@ export function MCPSetupPage() {
         </div>
       </section>
 
-      {/* Generate Token */}
-      <section id="generate-token" className="mb-12">
-        <h2 className="text-xl font-semibold text-primary mb-4">Generate API Token</h2>
-        <div className="space-y-4">
-          <p className="text-secondary">
-            Your MCP token authenticates Claude's requests to Melting. It's tied to your
-            account and should be kept private.
-          </p>
-
-          <ol className="space-y-4">
-            <li className="flex gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-accent/10 text-accent text-sm font-medium shrink-0">
-                1
-              </span>
-              <div>
-                <p className="text-primary">
-                  Log in to Melting and go to{' '}
-                  <Link to="/settings" className="text-accent hover:underline">
-                    Settings
-                  </Link>
-                </p>
-              </div>
-            </li>
-            <li className="flex gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-accent/10 text-accent text-sm font-medium shrink-0">
-                2
-              </span>
-              <div>
-                <p className="text-primary">Click the "Connectors" tab</p>
-              </div>
-            </li>
-            <li className="flex gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-accent/10 text-accent text-sm font-medium shrink-0">
-                3
-              </span>
-              <div>
-                <p className="text-primary">
-                  Find the "Claude (MCP)" section and click "Generate Token"
-                </p>
-              </div>
-            </li>
-            <li className="flex gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-accent/10 text-accent text-sm font-medium shrink-0">
-                4
-              </span>
-              <div>
-                <p className="text-primary">Copy the token (you'll need it in the next step)</p>
-                <p className="text-sm text-muted mt-1">
-                  The token is only shown once. If you lose it, you can regenerate a new one.
-                </p>
-              </div>
-            </li>
-          </ol>
-        </div>
-      </section>
-
       {/* Configure Claude Desktop */}
       <section id="configure-claude" className="mb-12">
         <h2 className="text-xl font-semibold text-primary mb-4">Configure Claude Desktop</h2>
@@ -186,8 +125,7 @@ export function MCPSetupPage() {
             <h3 className="font-medium text-primary mb-3">2. Add the Melting configuration</h3>
             <CodeBlock code={MCP_CONFIG_TEMPLATE} filename="claude_desktop_config.json" />
             <p className="text-sm text-muted mt-3">
-              Replace <code className="px-1 py-0.5 bg-elevated rounded">YOUR_TOKEN_HERE</code>{' '}
-              with your actual token from Melting.
+              No API token needed — Claude will use OAuth to authenticate when you first connect.
             </p>
           </div>
 
@@ -204,11 +142,7 @@ export function MCPSetupPage() {
   "mcpServers": {
     "existing-server": { ... },
     "melting": {
-      "command": "uvx",
-      "args": ["--from", "melting-mcp", "melting-mcp"],
-      "env": {
-        "MELTING_API_TOKEN": "YOUR_TOKEN_HERE"
-      }
+      "url": "https://melting.live/mcp"
     }
   }
 }`}
@@ -264,32 +198,10 @@ export function MCPSetupPage() {
 
           <TroubleshootingItem title="Authentication errors">
             <ul className="list-disc list-inside space-y-1 text-sm text-secondary">
-              <li>Regenerate your token in Melting Settings → Connectors</li>
-              <li>Make sure there are no extra spaces around the token in your config</li>
+              <li>Try disconnecting and reconnecting in Settings → Connectors</li>
+              <li>Clear your browser cookies for melting.live and try again</li>
               <li>Verify your Melting account is active</li>
             </ul>
-          </TroubleshootingItem>
-
-          <TroubleshootingItem title="'uvx' command not found">
-            <p className="text-sm text-secondary mb-2">
-              You need to have <code className="px-1 py-0.5 bg-elevated rounded">uv</code>{' '}
-              installed. Install it with:
-            </p>
-            <div className="rounded-lg bg-elevated p-3 font-mono text-sm">
-              curl -LsSf https://astral.sh/uv/install.sh | sh
-            </div>
-            <p className="text-sm text-muted mt-2">
-              Or see{' '}
-              <a
-                href="https://github.com/astral-sh/uv"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-accent hover:underline"
-              >
-                uv installation docs
-              </a>
-              .
-            </p>
           </TroubleshootingItem>
 
           <TroubleshootingItem title="Connection works but some tools fail">
