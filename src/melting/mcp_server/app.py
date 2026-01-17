@@ -25,14 +25,6 @@ def _get_api_base_url() -> str:
     return "http://localhost:8000"
 
 
-def _get_mcp_base_url() -> str:
-    """Get the MCP server base URL (mounted at /mcp under main API)."""
-    if "BASE_URL" in os.environ:
-        return f"{os.environ['BASE_URL']}/mcp"
-    # Dev fallback
-    return "http://localhost:8000/mcp"
-
-
 # Development mode: set MCP_USER_ID to bypass OAuth
 _dev_mode = "MCP_USER_ID" in os.environ
 
@@ -50,12 +42,13 @@ else:
     )
 
     # Create RemoteAuthProvider that points clients to our OAuth server
-    api_base_url = _get_api_base_url()  # Main API (authorization server)
-    mcp_base_url = _get_mcp_base_url()  # This MCP server (protected resource)
+    # base_url is where the well-known metadata is served (main API, not /mcp)
+    # The resource field in the metadata already points to /mcp
+    api_base_url = _get_api_base_url()  # Main API (authorization server + metadata)
     remote_auth = RemoteAuthProvider(
         token_verifier=jwt_verifier,
         authorization_servers=[api_base_url],
-        base_url=mcp_base_url,  # Resource URL is this MCP server
+        base_url=api_base_url,  # Where /.well-known/oauth-protected-resource is served
         resource_name="melting",
     )
 
