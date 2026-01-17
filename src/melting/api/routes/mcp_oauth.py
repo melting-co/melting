@@ -11,7 +11,7 @@ Provides OAuth 2.1 authentication endpoints for MCP server:
 
 import os
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -243,8 +243,11 @@ async def authorize_get(
     # Check if user is logged in
     user_id = current_user.user_id if current_user else None
     if not user_id:
-        # Redirect to login with return URL
-        login_url = f"/login?next={request.url}"
+        # Build the full URL respecting X-Forwarded-Proto (for reverse proxies)
+        forwarded_proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+        full_url = str(request.url.replace(scheme=forwarded_proto))
+        # URL-encode the next parameter to preserve query string params
+        login_url = f"/login?next={quote(full_url, safe='')}"
         return RedirectResponse(url=login_url, status_code=302)
 
     # Check for existing consent
@@ -428,7 +431,7 @@ async def token_endpoint(request: TokenRequest) -> TokenResponse:
 @oauth_router.post("/register", status_code=201)
 @handle_exceptions
 async def register_client(
-    request: ClientRegistrationRequest,
+    request: Request,
 ) -> ClientRegistrationResponse:
     """
     Dynamic Client Registration (RFC 7591).
@@ -436,14 +439,23 @@ async def register_client(
     Registers a new OAuth client. Public endpoint (no auth required)
     per RFC 7591 - clients need to register before they can authenticate.
     """
+    from melting.infra.logging import app_logger
+
+    # Log raw request body for debugging
+    body = await request.json()
+    app_logger.info(f"OAuth client registration request: {body}")
+
+    # Parse into model (allows extra fields via model_config)
+    reg_request = ClientRegistrationRequest(**body)
+
     # Validate token_endpoint_auth_method
-    if request.token_endpoint_auth_method != "none":  # noqa: S105
+    if reg_request.token_endpoint_auth_method != "none":  # noqa: S105
         raise ValidationException("Only 'none' is supported for token_endpoint_auth_method")
 
     result = await mcp_oauth_manager.register_client(
-        client_name=request.client_name,
-        redirect_uris=request.redirect_uris,
-        grant_types=request.grant_types,
+        client_name=reg_request.client_name,
+        redirect_uris=reg_request.redirect_uris,
+        grant_types=reg_request.grant_types,
     )
 
     return ClientRegistrationResponse(**result)

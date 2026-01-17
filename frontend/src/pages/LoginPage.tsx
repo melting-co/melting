@@ -1,22 +1,31 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Input } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { login, isAuthenticated, isLoading: authLoading } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Get redirect URL from query params (for OAuth flow, etc.)
+  const nextUrl = searchParams.get('next');
+
   // Redirect if already authenticated
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      navigate('/');
+      // Redirect to next URL if present and safe, otherwise to home
+      if (nextUrl && (nextUrl.startsWith('/') || nextUrl.startsWith(window.location.origin))) {
+        window.location.href = nextUrl;
+      } else {
+        navigate('/');
+      }
     }
-  }, [isAuthenticated, authLoading, navigate]);
+  }, [isAuthenticated, authLoading, navigate, nextUrl]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,7 +40,12 @@ export function LoginPage() {
 
     try {
       await login(email, password);
-      navigate('/');
+      // Redirect to next URL if present and safe, otherwise to home
+      if (nextUrl && (nextUrl.startsWith('/') || nextUrl.startsWith(window.location.origin))) {
+        window.location.href = nextUrl;
+      } else {
+        navigate('/');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
