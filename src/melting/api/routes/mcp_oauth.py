@@ -13,7 +13,7 @@ import os
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote, urlencode
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
@@ -383,44 +383,53 @@ async def get_consent_request(
 
 @oauth_router.post("/token")
 @handle_exceptions
-async def token_endpoint(request: TokenRequest) -> TokenResponse:
+async def token_endpoint(
+    grant_type: str = Form(...),
+    client_id: str = Form(...),
+    code: Optional[str] = Form(None),
+    redirect_uri: Optional[str] = Form(None),
+    code_verifier: Optional[str] = Form(None),
+    refresh_token: Optional[str] = Form(None),
+) -> TokenResponse:
     """
     OAuth 2.0 Token Endpoint.
+
+    Accepts form-encoded data (application/x-www-form-urlencoded) per OAuth spec.
 
     Supports:
     - authorization_code grant (with PKCE)
     - refresh_token grant
     """
-    if request.grant_type == "authorization_code":
-        if not request.code:
+    if grant_type == "authorization_code":
+        if not code:
             raise ValidationException("code is required for authorization_code grant")
-        if not request.redirect_uri:
+        if not redirect_uri:
             raise ValidationException("redirect_uri is required for authorization_code grant")
-        if not request.code_verifier:
+        if not code_verifier:
             raise ValidationException("code_verifier is required (PKCE)")
 
         tokens = await mcp_oauth_manager.exchange_code_for_tokens(
-            code=request.code,
-            client_id=request.client_id,
-            redirect_uri=request.redirect_uri,
-            code_verifier=request.code_verifier,
+            code=code,
+            client_id=client_id,
+            redirect_uri=redirect_uri,
+            code_verifier=code_verifier,
         )
 
         return TokenResponse(**tokens)
 
-    elif request.grant_type == "refresh_token":
-        if not request.refresh_token:
+    elif grant_type == "refresh_token":
+        if not refresh_token:
             raise ValidationException("refresh_token is required for refresh_token grant")
 
         tokens = await mcp_oauth_manager.refresh_access_token(
-            refresh_token=request.refresh_token,
-            client_id=request.client_id,
+            refresh_token=refresh_token,
+            client_id=client_id,
         )
 
         return TokenResponse(**tokens)
 
     else:
-        raise ValidationException(f"Unsupported grant_type: {request.grant_type}")
+        raise ValidationException(f"Unsupported grant_type: {grant_type}")
 
 
 # =============================================================================
