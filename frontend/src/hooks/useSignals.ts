@@ -14,7 +14,6 @@ interface BackendSignal {
   company_id: string | null;
   company_name: string;
   company_domain: string;
-  company_logo_url: string | null;
   title: string;
   description: string | null;
   date: string;
@@ -45,7 +44,6 @@ function transformSignal(backend: BackendSignal): Signal {
     company_id: backend.company_id ?? '',
     company_name: backend.company_name,
     company_domain: backend.company_domain,
-    company_logo_url: backend.company_logo_url ?? undefined,
     title: backend.title,
     description: backend.description ?? undefined,
     date: backend.date,
