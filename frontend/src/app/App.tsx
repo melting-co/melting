@@ -19,6 +19,7 @@ import {
   ResetPasswordPage,
   SetPasswordPage,
   OAuthConsentPage,
+  SignalsPage,
 } from '@/pages';
 import {
   DocsLayout,
@@ -109,6 +110,7 @@ export function App() {
       {/* Smart layout - AppLayout for auth users, direct render for guests */}
       <Route element={<SmartLayout />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/signals" element={<SignalsPage />} />
         <Route path="/pipeline" element={<PipelinePage />} />
         <Route path="/companies/:companyId" element={<CompanyPage />} />
         <Route path="/jobs/:jobId" element={<JobPage />} />

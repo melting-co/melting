@@ -350,3 +350,55 @@ async def get_platform_usage(
         "status": "success",
         "data": stats,
     }
+
+
+# =============================================================================
+# SIGNALS ROUTES (admin only)
+# =============================================================================
+
+
+@router.post("/signals/process")
+@handle_exceptions
+async def process_signals(
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """
+    Process unprocessed signals by matching to existing companies.
+
+    This endpoint triggers the signal processing pipeline:
+    1. For each unprocessed signal, try to match by company_domain
+    2. If no match, try to match by company_name
+    3. Mark signal as processed (linked or unlinked)
+
+    Unlinked signals can be manually linked by users via "Find company".
+    """
+    from melting.core.signals_manager import signals_manager
+
+    result = await signals_manager.process_signals()
+
+    return {
+        "status": result.status,
+        "processed": result.processed,
+        "linked": result.linked,
+        "unlinked": result.unlinked,
+        "failed": result.failed,
+        "errors": result.errors,
+    }
+
+
+@router.get("/signals/stats")
+@handle_exceptions
+async def get_signals_stats(
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Get signal processing statistics."""
+    from melting.core.signals_manager import signals_manager
+
+    stats = await signals_manager.get_stats()
+
+    return {
+        "status": "success",
+        "data": stats,
+    }
+
+

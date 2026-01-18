@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { Rocket, Briefcase, Newspaper, ArrowRight, ChevronDown, ChevronUp, Lightbulb, User, Plus } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Rocket, Briefcase, Newspaper, ArrowRight, ChevronDown, ChevronUp, Lightbulb, User, Plus, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Signal } from '@/types';
 
 interface SignalsSectionProps {
   signals: Signal[];
+  onTrackCompany?: (companyId: string) => void;
+  onFindCompany?: (companyName: string) => void;
 }
 
 const signalConfig = {
@@ -66,7 +69,7 @@ function groupSignalsByDateAndType(signals: Signal[]): Record<string, SignalCate
   return grouped;
 }
 
-function SignalCard({ signal, isExpanded, onToggle }: { signal: Signal; isExpanded: boolean; onToggle: () => void }) {
+function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompany }: { signal: Signal; isExpanded: boolean; onToggle: () => void; onTrackCompany?: (companyId: string) => void; onFindCompany?: (companyName: string) => void }) {
   const config = signalConfig[signal.type];
   const Icon = config.icon;
 
@@ -81,9 +84,17 @@ function SignalCard({ signal, isExpanded, onToggle }: { signal: Signal; isExpand
         onClick={onToggle}
         className="w-full p-3 text-left flex items-start gap-3 hover:bg-elevated/50 transition-colors rounded-lg"
       >
-        <div className={cn('p-2 rounded-md shrink-0', config.bgColor, config.textColor)}>
-          <Icon className="h-4 w-4" />
-        </div>
+        {signal.company_logo_url ? (
+          <img
+            src={signal.company_logo_url}
+            alt={signal.company_name}
+            className="h-8 w-8 rounded-md object-contain bg-white shrink-0"
+          />
+        ) : (
+          <div className={cn('p-2 rounded-md shrink-0', config.bgColor, config.textColor)}>
+            <Icon className="h-4 w-4" />
+          </div>
+        )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <p className="text-sm text-primary font-medium">{signal.company_name}</p>
@@ -128,10 +139,27 @@ function SignalCard({ signal, isExpanded, onToggle }: { signal: Signal; isExpand
                 View company
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
-            ) : (
-              <button className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors">
+            ) : signal.company_id ? (
+              <button
+                className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onTrackCompany?.(signal.company_id);
+                }}
+              >
                 <Plus className="h-3.5 w-3.5" />
                 Track company
+              </button>
+            ) : (
+              <button
+                className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onFindCompany?.(signal.company_name);
+                }}
+              >
+                <Search className="h-3.5 w-3.5" />
+                Find company
               </button>
             )}
             {signal.url && (
@@ -152,11 +180,13 @@ function SignalCard({ signal, isExpanded, onToggle }: { signal: Signal; isExpand
   );
 }
 
-function CategorySection({ type, signals, expandedId, onToggle }: {
+function CategorySection({ type, signals, expandedId, onToggle, onTrackCompany, onFindCompany }: {
   type: 'hiring' | 'funding' | 'news';
   signals: Signal[];
   expandedId: string | null;
   onToggle: (id: string) => void;
+  onTrackCompany?: (companyId: string) => void;
+  onFindCompany?: (companyName: string) => void;
 }) {
   const config = signalConfig[type];
 
@@ -177,6 +207,8 @@ function CategorySection({ type, signals, expandedId, onToggle }: {
             signal={signal}
             isExpanded={expandedId === signal.id}
             onToggle={() => onToggle(signal.id)}
+            onTrackCompany={onTrackCompany}
+            onFindCompany={onFindCompany}
           />
         ))}
       </div>
@@ -184,7 +216,8 @@ function CategorySection({ type, signals, expandedId, onToggle }: {
   );
 }
 
-export function SignalsSection({ signals }: SignalsSectionProps) {
+export function SignalsSection({ signals, onTrackCompany, onFindCompany }: SignalsSectionProps) {
+  const navigate = useNavigate();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const groupedSignals = groupSignalsByDateAndType(signals);
 
@@ -218,7 +251,10 @@ export function SignalsSection({ signals }: SignalsSectionProps) {
         <h2 className="text-sm font-medium text-secondary uppercase tracking-wide">
           Signals
         </h2>
-        <button className="text-sm text-secondary hover:text-primary flex items-center gap-1 transition-colors">
+        <button
+          onClick={() => navigate('/signals')}
+          className="text-sm text-secondary hover:text-primary flex items-center gap-1 transition-colors"
+        >
           View all
           <ArrowRight className="h-4 w-4" />
         </button>
@@ -234,18 +270,24 @@ export function SignalsSection({ signals }: SignalsSectionProps) {
                 signals={categories.hiring}
                 expandedId={expandedId}
                 onToggle={handleToggle}
+                onTrackCompany={onTrackCompany}
+                onFindCompany={onFindCompany}
               />
               <CategorySection
                 type="funding"
                 signals={categories.funding}
                 expandedId={expandedId}
                 onToggle={handleToggle}
+                onTrackCompany={onTrackCompany}
+                onFindCompany={onFindCompany}
               />
               <CategorySection
                 type="news"
                 signals={categories.news}
                 expandedId={expandedId}
                 onToggle={handleToggle}
+                onTrackCompany={onTrackCompany}
+                onFindCompany={onFindCompany}
               />
             </div>
           </div>

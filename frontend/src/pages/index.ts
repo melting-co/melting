@@ -13,3 +13,4 @@ export * from './ForgotPasswordPage';
 export * from './ResetPasswordPage';
 export * from './SetPasswordPage';
 export * from './OAuthConsentPage';
+export * from './SignalsPage';

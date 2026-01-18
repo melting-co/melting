@@ -1,14 +1,28 @@
 import { useCallback } from 'react';
 import { SignalsSection, CompaniesSection } from '@/components/dashboard';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
-import { useTrackedCompanies, useAuthenticatedFetch } from '@/hooks';
+import { useTrackedCompanies, useAuthenticatedFetch, useSignals, useTrackCompany } from '@/hooks';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { Loader2, AlertCircle } from 'lucide-react';
 
 export function DashboardPage() {
   const { open: openCommandPalette } = useCommandPalette();
   const { companies, isLoading, error, refetch } = useTrackedCompanies();
+  const { signals, isLoading: signalsLoading, refetch: refetchSignals } = useSignals({ days: 14, limit: 50 });
+  const { trackCompany } = useTrackCompany();
   const authenticatedFetch = useAuthenticatedFetch();
+
+  const handleTrackCompany = useCallback(
+    async (companyId: string) => {
+      try {
+        await trackCompany({ companyId });
+        await Promise.all([refetch(), refetchSignals()]);
+      } catch (err) {
+        console.error('Failed to track company:', err);
+      }
+    },
+    [trackCompany, refetch, refetchSignals]
+  );
 
   const handleUntrackCompany = useCallback(
     async (companyId: string) => {
@@ -24,13 +38,25 @@ export function DashboardPage() {
     [authenticatedFetch, refetch]
   );
 
+  const handleFindCompany = useCallback(
+    (companyName: string) => {
+      openCommandPalette(companyName);
+    },
+    [openCommandPalette]
+  );
+
   return (
     <div className="h-[calc(100vh-64px)] max-w-7xl mx-auto px-6 py-6">
       <div className="h-full grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left column: Signals feed */}
         <div className="min-h-0 overflow-hidden rounded-lg border border-border bg-background p-4">
-          {/* Signals are not yet implemented in v2 backend - show empty state */}
-          <SignalsSection signals={[]} />
+          {signalsLoading ? (
+            <div className="h-full flex items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-muted" />
+            </div>
+          ) : (
+            <SignalsSection signals={signals} onTrackCompany={handleTrackCompany} onFindCompany={handleFindCompany} />
+          )}
         </div>
 
         {/* Right column: Your Companies */}

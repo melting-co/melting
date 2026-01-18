@@ -82,6 +82,26 @@ class SiteCrawlWebhookPayload(BaseModel):
     error: Optional[str] = None
 
 
+class SignalPayload(BaseModel):
+    """Single signal from scraper."""
+
+    company_name: str
+    company_domain: Optional[str] = None
+    category: str  # company_funding, company_hiring
+    signal_type: str  # funding, new_jobs
+    source_url: str
+    title: str
+    signal_date: Optional[str] = None
+    data: Optional[Dict[str, Any]] = None
+
+
+class SignalsWebhookPayload(BaseModel):
+    """Payload for signals webhook."""
+
+    source: str  # techcrunch, builtin_nyc, yc, venturefizz, startups_gallery
+    signals: List[SignalPayload]
+
+
 # =============================================================================
 # SECURITY HELPERS
 # =============================================================================
@@ -331,3 +351,120 @@ async def handle_scraper_news_complete(
         )
 
     return {"status": "success", "data": result}
+
+
+# =============================================================================
+# SIGNALS WEBHOOK
+# =============================================================================
+
+
+@router.post("/signals")
+@handle_exceptions
+async def handle_signals_webhook(
+    payload: SignalsWebhookPayload,
+    authorization: str = Header(...),
+) -> Dict[str, Any]:
+    """
+    Receive signals from local scraper pipeline.
+
+    Called by local/signals/upload.py when new funding/hiring signals
+    are discovered from TechCrunch, BuiltIn, YC, VentureFizz, etc.
+    """
+    from melting.core.signals_manager import signals_manager
+
+    _verify_webhook_secret(authorization)
+
+    app_logger.info(
+        f"Received signals webhook: source={payload.source}, "
+        f"count={len(payload.signals)}"
+    )
+
+    # Convert payload signals to dicts
+    signals = [
+        {
+            "company_name": s.company_name,
+            "company_domain": s.company_domain,
+            "category": s.category,
+            "signal_type": s.signal_type,
+            "source_url": s.source_url,
+            "title": s.title,
+            "signal_date": s.signal_date,
+            "data": s.data,
+        }
+        for s in payload.signals
+    ]
+
+    result = await signals_manager.receive_signals(
+        source=payload.source,
+        signals=signals,
+    )
+
+    app_logger.info(
+        f"Signals received from {payload.source}: "
+        f"{result.inserted} inserted, {result.duplicates_skipped} duplicates"
+    )
+
+    return {
+        "status": result.status,
+        "inserted": result.inserted,
+        "duplicates_skipped": result.duplicates_skipped,
+    }
+
+
+@router.post("/signals/process")
+@handle_exceptions
+async def handle_signals_process(
+    authorization: str = Header(...),
+) -> Dict[str, Any]:
+    """
+    Trigger processing of uploaded signals.
+
+    Called by local/signals/pipeline.py after uploading signals.
+    Matches signals to existing companies. Unlinked signals can be
+    manually linked by users via "Find company" in UI.
+    """
+    from melting.core.signals_manager import signals_manager
+
+    _verify_webhook_secret(authorization)
+
+    app_logger.info("Processing signals via internal webhook")
+
+    result = await signals_manager.process_signals()
+
+    app_logger.info(
+        f"Signal processing complete: {result.processed} processed, "
+        f"{result.linked} linked, {result.unlinked} unlinked"
+    )
+
+    return {
+        "status": result.status,
+        "processed": result.processed,
+        "linked": result.linked,
+        "unlinked": result.unlinked,
+        "failed": result.failed,
+        "errors": result.errors,
+    }
+
+
+@router.get("/signals/stats")
+@handle_exceptions
+async def handle_signals_stats(
+    authorization: str = Header(...),
+) -> Dict[str, Any]:
+    """
+    Get signal processing statistics.
+
+    Returns counts of total, processed, linked signals.
+    """
+    from melting.core.signals_manager import signals_manager
+
+    _verify_webhook_secret(authorization)
+
+    stats = await signals_manager.get_stats()
+
+    return {
+        "status": "success",
+        "data": stats,
+    }
+
+

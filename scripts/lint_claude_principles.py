@@ -21,6 +21,8 @@ FILE_EXCLUSIONS = {
         "src/melting/core/utils/jsonb_utils.py",
         # Date parsing - handles multiple input types (string or datetime)
         "src/melting/core/dao/companies_dao.py",
+        # Signals manager - formats optional JSONB data fields for frontend
+        "src/melting/core/signals_manager.py",
     ],
     "dict_get": [
         # External API clients - we don't control the response schema
@@ -39,6 +41,8 @@ FILE_EXCLUSIONS = {
         "src/melting/core/sequence_manager.py",
         # Contact tracking DAO - builds response dicts from JOINs with nullable fields
         "src/melting/core/dao/contact_tracking_dao.py",
+        # Signals manager - formats optional JSONB data and nullable DB fields for frontend
+        "src/melting/core/signals_manager.py",
     ],
 }
 
