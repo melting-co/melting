@@ -24,6 +24,7 @@ class RequestContext(BaseModel):
     user_id: str
     email: str  # V2: email is the primary identifier (no username)
     is_admin: bool = False
+    must_change_password: bool = False  # True when user needs to set a new password
     created_at: datetime
     expires_at: datetime
     session_id: Optional[str] = None  # JWT token

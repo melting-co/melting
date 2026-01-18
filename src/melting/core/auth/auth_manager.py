@@ -314,6 +314,9 @@ class AuthManager:
         # Update password and clear must_change_password flag
         await users_dao.update_password(user_id, new_password_hash)
 
+        # Invalidate cache so the updated must_change_password flag is picked up
+        self.invalidate_user_cache(user_id)
+
         return {"status": "success", "message": "Password changed successfully"}
 
     # Session Data Management (ephemeral request context cache)

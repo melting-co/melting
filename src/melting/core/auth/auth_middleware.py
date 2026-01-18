@@ -148,6 +148,7 @@ class JWTAuthMiddleware:
                 # Populate RequestContext from cache (V2: email is primary identifier)
                 user_session.email = cached_data["email"]
                 user_session.is_admin = cached_data["is_admin"]
+                user_session.must_change_password = cached_data.get("must_change_password", False)
 
                 # Mark that we have cached data (skip DB validation)
                 user_session._from_cache = True
@@ -168,6 +169,7 @@ class JWTAuthMiddleware:
                 user_session.user = user
                 user_session.email = user.email
                 user_session.is_admin = user.is_admin
+                user_session.must_change_password = user.must_change_password
 
                 app_logger.info(
                     f"✓ Database validation successful for user '{user.email}'"
@@ -177,6 +179,7 @@ class JWTAuthMiddleware:
                 cache_data = {
                     "email": user_session.email,
                     "is_admin": user_session.is_admin,
+                    "must_change_password": user_session.must_change_password,
                 }
                 cache.set(user_session.user_id, cache_data)
                 app_logger.debug(

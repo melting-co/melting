@@ -6,11 +6,13 @@
 export const MCP_SERVER_URL = 'https://melting.live/mcp';
 
 // Claude Desktop configuration template (alternative to UI setup)
-// No token needed - OAuth 2.1 handles authentication automatically
+// Uses mcp-remote package to connect to remote MCP server
+// OAuth 2.1 handles authentication automatically
 export const MCP_CONFIG_TEMPLATE = `{
   "mcpServers": {
     "melting": {
-      "url": "${MCP_SERVER_URL}"
+      "command": "npx",
+      "args": ["mcp-remote", "${MCP_SERVER_URL}"]
     }
   }
 }`;

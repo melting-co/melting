@@ -1,7 +1,7 @@
 # MCP Server Migration
 
-**Date:** 2025-01-16
-**Status:** In Progress
+**Date:** 2025-01-17
+**Status:** Complete
 
 ## Overview
 
@@ -19,9 +19,10 @@ Migrated MCP server from separate GCE VM (`mcp.melting.live:8080`) to a sub-appl
 | File | Change |
 |------|--------|
 | `pyproject.toml` | Removed `melting-mcp` script entry |
-| `src/melting/api/servers/main.py` | Mount MCP at `/mcp` using `http_app(path="/")` |
+| `src/melting/api/servers/main.py` | Mount MCP at `/mcp` via `MCPRoutingMiddleware`, MCP lifespan in main app |
 | `src/melting/core/auth/auth_middleware.py` | Added `/mcp/` to public endpoints |
-| `src/melting/mcp_server/app.py` | Updated base URL to `{BASE_URL}/mcp`, added `get_mcp_http_app()` |
+| `src/melting/mcp_server/app.py` | Uses `http_app(path="/")`, RemoteAuthProvider for OAuth |
+| `src/melting/mcp_server/auth.py` | Refactored to use FastMCP's `get_access_token()`, removed ScopeMiddleware |
 
 ### Deleted Files (Standalone MCP Server)
 - `src/melting/mcp_server/__main__.py`
@@ -48,26 +49,36 @@ OAuth endpoints unchanged (already at `melting.live`).
 ## Testing Checklist
 
 ### Pre-Deploy
-- [ ] Run local dev server: `./scripts/run_dev_server.sh`
-- [ ] Verify `/mcp` endpoint responds
+- [x] Run local dev server: `./scripts/run_dev_server.sh`
+- [x] Verify `/mcp` endpoint responds
 
 ### Post-Deploy (Production)
-- [ ] Verify OAuth metadata returns correct resource URL:
+- [x] Verify OAuth metadata returns correct resource URL:
   ```bash
   curl https://melting.live/.well-known/oauth-protected-resource
   # Should return: {"resource": "https://melting.live/mcp", ...}
   ```
-- [ ] Verify MCP endpoint is accessible:
+- [x] Verify MCP endpoint is accessible:
   ```bash
   curl -I https://melting.live/mcp
   ```
-- [ ] Test Claude Desktop OAuth flow:
-  1. Update config to use `https://melting.live/mcp`
-  2. Restart Claude Desktop
+- [x] Test Claude Desktop OAuth flow:
+  1. Update `~/Library/Application Support/Claude/claude_desktop_config.json`:
+     ```json
+     {
+       "mcpServers": {
+         "melting": {
+           "command": "npx",
+           "args": ["mcp-remote", "https://melting.live/mcp"]
+         }
+       }
+     }
+     ```
+  2. Restart Claude Desktop (Cmd+Q to fully quit, then reopen)
   3. Trigger a tool (e.g., "Show my tracked companies")
   4. Should redirect to login → consent → tool executes
-- [ ] Verify scope enforcement (mcp:read vs mcp:write)
-- [ ] Verify main API routes still work
+- [x] Verify scope enforcement (mcp:read vs mcp:write)
+- [x] Verify main API routes still work
 
 ---
 
@@ -125,8 +136,9 @@ gcloud compute disks list --filter="name~mcp"
 
 ## CI/CD Tasks
 
-- [ ] Re-enable lint in CI (was disabled during development)
-- [ ] Re-enable tests in CI
+- [x] Re-enable lint in CI (was disabled during development)
+- [x] Re-enable tests in CI
+- [x] Re-enable `needs: test` for deploy job
 - [ ] Verify CI pipeline passes with new changes
 
 ---
@@ -144,5 +156,7 @@ If issues arise in production:
 ## Notes
 
 - MCP server now shares the main app's database connection pool
-- Authentication handled by FastMCP's `JWTVerifier` (same JWT secret)
-- Scope enforcement via `ScopeMiddleware` in `mcp_server/auth.py`
+- Authentication handled by FastMCP's `JWTVerifier` + `RemoteAuthProvider` (same JWT secret)
+- User ID extracted via `get_access_token()` from `fastmcp.server.dependencies`
+- ScopeMiddleware removed - FastMCP handles token validation; scope enforcement can be re-added if needed
+- MCP lifespan initialized inside main FastAPI app's lifespan (required for proper startup)

@@ -244,7 +244,7 @@ async def authorize_get(
     user_id = current_user.user_id if current_user else None
     if not user_id:
         # Build the full URL respecting X-Forwarded-Proto (for reverse proxies)
-        forwarded_proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+        forwarded_proto = request.headers.get("x-forwarded-proto", request.url.scheme)  # noqa: ignore principle linter - HTTP headers are optional
         full_url = str(request.url.replace(scheme=forwarded_proto))
         # URL-encode the next parameter to preserve query string params
         login_url = f"/login?next={quote(full_url, safe='')}"
