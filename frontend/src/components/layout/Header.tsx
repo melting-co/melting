@@ -83,7 +83,7 @@ export function Header() {
         {/* Mobile Search Button */}
         <button
           className="p-2 rounded-md text-secondary hover:text-primary hover:bg-elevated transition-colors md:hidden"
-          onClick={openCommandPalette}
+          onClick={() => openCommandPalette()}
           title="Search"
           aria-label="Search"
         >
@@ -93,7 +93,7 @@ export function Header() {
         {/* Desktop Command Palette Trigger */}
         <button
           className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-md border border-border bg-surface text-secondary text-sm hover:bg-elevated transition-colors"
-          onClick={openCommandPalette}
+          onClick={() => openCommandPalette()}
         >
           <span>Search...</span>
           <kbd className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-elevated text-xs">

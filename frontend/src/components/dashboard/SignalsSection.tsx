@@ -84,17 +84,9 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
         onClick={onToggle}
         className="w-full p-3 text-left flex items-start gap-3 hover:bg-elevated/50 transition-colors rounded-lg"
       >
-        {signal.company_logo_url ? (
-          <img
-            src={signal.company_logo_url}
-            alt={signal.company_name}
-            className="h-8 w-8 rounded-md object-contain bg-white shrink-0"
-          />
-        ) : (
-          <div className={cn('p-2 rounded-md shrink-0', config.bgColor, config.textColor)}>
-            <Icon className="h-4 w-4" />
-          </div>
-        )}
+        <div className={cn('p-2 rounded-md shrink-0', config.bgColor, config.textColor)}>
+          <Icon className="h-4 w-4" />
+        </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <p className="text-sm text-primary font-medium">{signal.company_name}</p>
