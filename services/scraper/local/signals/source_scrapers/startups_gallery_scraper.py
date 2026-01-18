@@ -224,16 +224,18 @@ class StartupsGallerySignalScraper:
 
         # Click "Load More" to get more results
         for page_num in range(max_pages - 1):
+            load_more = await page.query_selector('text=Load More')
+            if not load_more:
+                logger.info(f"No more 'Load More' button found after page {page_num + 1}")
+                break
             try:
-                load_more = await page.query_selector('text=Load More')
-                if load_more:
-                    await load_more.click()
-                    await asyncio.sleep(2)  # Wait for new content
-                    logger.info(f"Loaded more results (page {page_num + 2})")
-                else:
-                    break
+                await load_more.click()
+                await asyncio.sleep(2)  # Wait for new content
+                logger.info(f"Loaded more results (page {page_num + 2})")
             except Exception as e:
-                logger.debug(f"Could not load more: {e}")
+                logger.warning(
+                    f"Failed to click 'Load More' on page {page_num + 2}, stopping pagination: {e}"
+                )
                 break
 
         # Extract funding items from the page
@@ -398,16 +400,18 @@ class StartupsGallerySignalScraper:
 
         # Click "Load More" to get more results
         for page_num in range(max_pages - 1):
+            load_more = await page.query_selector('text=Load More')
+            if not load_more:
+                logger.info(f"No more 'Load More' button found after page {page_num + 1}")
+                break
             try:
-                load_more = await page.query_selector('text=Load More')
-                if load_more:
-                    await load_more.click()
-                    await asyncio.sleep(2)  # Wait for new content
-                    logger.info(f"Loaded more jobs (page {page_num + 2})")
-                else:
-                    break
+                await load_more.click()
+                await asyncio.sleep(2)  # Wait for new content
+                logger.info(f"Loaded more jobs (page {page_num + 2})")
             except Exception as e:
-                logger.debug(f"Could not load more: {e}")
+                logger.warning(
+                    f"Failed to click 'Load More' on page {page_num + 2}, stopping pagination: {e}"
+                )
                 break
 
         # Extract job items from the page
@@ -725,7 +729,8 @@ class StartupsGallerySignalScraper:
 
         # Build title
         job_count = item['job_count']
-        title = f"{company_name} is hiring ({job_count} open positions)"
+        position_word = "position" if job_count == 1 else "positions"
+        title = f"{company_name} is hiring ({job_count} open {position_word})"
 
         # Source URL is the jobs page
         source_url = "https://startups.gallery/jobs"

@@ -2,30 +2,50 @@
 Signal Scrapers - Extract funding and hiring signals from various sources.
 
 Usage:
-    from local.signals import BuiltInSignalScraper, StartupsGallerySignalScraper
+    # Run the full pipeline via CLI
+    python -m local.signals.pipeline --process
 
-    # BuiltIn scraper
-    scraper = BuiltInSignalScraper(region="nyc")
+    # Or use individual scrapers
+    from local.signals import BuiltInSignalScraper, TechCrunchSignalScraper
+
+    scraper = TechCrunchSignalScraper()
     signals = await scraper.scrape(days=7)
 
-    # Startups Gallery scraper
-    scraper = StartupsGallerySignalScraper()
-    signals = await scraper.scrape(days=7)
+    # Upload signals
+    from local.signals import SignalUploader
 
-    # Returns list of signal dicts ready for webhook upload
-    for signal in signals:
-        print(f"{signal['company_name']}: {signal['data']['amount'] if 'amount' in signal['data'] else 'N/A'}")
+    uploader = SignalUploader()
+    result = await uploader.upload(source="techcrunch", signals=signals)
 """
 
-from .builtin_scraper import BuiltInSignalScraper
-from .startups_gallery_scraper import StartupsGallerySignalScraper
-from .models import Signal, ArticleInfo, FundingArticleDetails, CompanySnapshot
+from .source_scrapers import (
+    ArticleInfo,
+    BuiltInSignalScraper,
+    CompanySnapshot,
+    FundingArticleDetails,
+    Signal,
+    StartupsGallerySignalScraper,
+    TechCrunchSignalScraper,
+    VentureFizzSignalScraper,
+    YCombinatorSignalScraper,
+)
+from .upload import ProcessResult, SignalUploader, UploadError, UploadResult
 
 __all__ = [
+    # Scrapers
     "BuiltInSignalScraper",
     "StartupsGallerySignalScraper",
+    "TechCrunchSignalScraper",
+    "VentureFizzSignalScraper",
+    "YCombinatorSignalScraper",
+    # Models
     "Signal",
     "ArticleInfo",
     "FundingArticleDetails",
     "CompanySnapshot",
+    # Upload
+    "SignalUploader",
+    "UploadResult",
+    "ProcessResult",
+    "UploadError",
 ]

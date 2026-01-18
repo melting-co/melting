@@ -7,6 +7,7 @@
 // Fetch hooks (read operations)
 export { useAuthenticatedFetch } from './useAuthenticatedFetch';
 export { useTrackedCompanies } from './useTrackedCompanies';
+export { useSignals, type SignalTypeFilter } from './useSignals';
 export { useTrackedContacts } from './useTrackedContacts';
 export { useTrackedContactDetails } from './useTrackedContactDetails';
 export { useTrackedJobIds, type TrackedJobRecord } from './useTrackedJobs';

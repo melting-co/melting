@@ -597,7 +597,7 @@ class BuiltInSignalScraper:
                 logger.info(f"{len(companies)} companies have >= {min_jobs_per_company} jobs")
 
                 # Step 4: Create signals from job data (no company profile scraping)
-                # Apollo will enrich with domain/employee count in production
+                # Signals without domains stay unlinked; users link via "Find company" in UI
                 for i, company in enumerate(companies, 1):
                     logger.info(f"Processing company {i}/{len(companies)}: {company.company_name} ({company.job_count} jobs)")
 
@@ -743,7 +743,7 @@ class BuiltInSignalScraper:
     ) -> Signal:
         """Create a hiring signal from job listings.
 
-        Note: company_domain is left empty - Apollo will enrich in production.
+        Note: company_domain is left empty - users link via "Find company" in UI.
         """
         # Build the data dict
         data = {
@@ -760,17 +760,12 @@ class BuiltInSignalScraper:
         if work_types:
             data["jobs_by_work_type"] = work_types
 
-        # Get locations from jobs
-        locations = list(set(job.location for job in company.jobs if job.location))
-        if locations:
-            data["locations"] = locations
-
         # Create title
         title = f"{company.company_name} is hiring: {company.job_count} new positions"
 
         return Signal(
             company_name=company.company_name,
-            company_domain="",  # Apollo will enrich in production
+            company_domain="",  # Users link via "Find company" in UI
             category="company_hiring",
             signal_type="new_jobs",
             source=self.source,

@@ -37,7 +37,7 @@ type CommandItem = {
 };
 
 export function CommandPalette() {
-  const { isOpen, close } = useCommandPalette();
+  const { isOpen, initialQuery, close } = useCommandPalette();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [apolloSearchedQuery, setApolloSearchedQuery] = useState<string | null>(null);
@@ -65,14 +65,14 @@ export function CommandPalette() {
   // Reset state when opening
   useEffect(() => {
     if (isOpen) {
-      setQuery('');
+      setQuery(initialQuery);
       setSelectedIndex(0);
       setApolloSearchedQuery(null);
       clearResults();
       refetchTracked(); // Refresh tracked companies to get latest status
       setTimeout(() => inputRef.current?.focus(), 10);
     }
-  }, [isOpen, clearResults, refetchTracked]);
+  }, [isOpen, initialQuery, clearResults, refetchTracked]);
 
   // Trigger search when query changes (local DB only for typeahead)
   useEffect(() => {

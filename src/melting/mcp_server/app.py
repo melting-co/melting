@@ -71,6 +71,7 @@ def get_mcp_http_app():
         job_tools,
         outreach_tools,
         sequence_tools,
+        signal_tools,
         user_tools,
     )
     return mcp.http_app(path="/")

@@ -348,6 +348,7 @@ from melting.api.routes import (
     mcp_oauth,
     outreach,
     sequences,
+    signals,
     users,
 )
 from melting.api.routes.tracking import (
@@ -369,6 +370,9 @@ app.include_router(users.router, prefix="/api/users", tags=["users"])
 
 # Companies (global entities)
 app.include_router(companies.router, prefix="/api/companies", tags=["companies"])
+
+# Signals (funding/hiring news)
+app.include_router(signals.router, prefix="/api/signals", tags=["signals"])
 
 # Tracking (user pipeline)
 app.include_router(

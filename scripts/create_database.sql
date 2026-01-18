@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.2.0
--- Last Updated: 2025-01-16
+-- Schema Version: v2.3.0
+-- Last Updated: 2026-01-17
 --
 -- Version History:
+-- v2.3.0 - Add signals table for funding/hiring signals from scrapers
 -- v2.2.0 - Add OAuth 2.1 tables for MCP server authentication
 -- v2.1.0 - Allow terminal enrollment statuses without sequence_id (fix Outreach tab bug)
 -- v2.0.0 - Complete V2 rewrite: consolidated JSONB fields, global entities pattern,
@@ -312,6 +313,48 @@ CREATE TABLE company_news (
 -- Company news indexes
 CREATE INDEX idx_company_news_company ON company_news(company_id);
 CREATE INDEX idx_company_news_date ON company_news(published_date DESC);
+
+-- ============================================
+-- SIGNALS (Funding/Hiring signals from scrapers)
+-- ============================================
+
+CREATE TABLE signals (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    company_id UUID REFERENCES companies(id) ON DELETE SET NULL,  -- NULL until processed
+
+    -- Company info (for matching)
+    company_name VARCHAR(255) NOT NULL,
+    company_domain VARCHAR(255),
+
+    -- Signal classification
+    category VARCHAR(50) NOT NULL,    -- company_funding, company_hiring
+    signal_type VARCHAR(50) NOT NULL, -- funding, new_jobs
+
+    -- Source info
+    source VARCHAR(50) NOT NULL,      -- techcrunch, builtin_nyc, yc, venturefizz, startups_gallery
+    source_url TEXT NOT NULL,
+
+    -- Content
+    title TEXT NOT NULL,
+    signal_date DATE,
+    data JSONB,                       -- Additional structured data (amount, round, lead_investor, etc.)
+
+    -- Processing state
+    processed_at TIMESTAMPTZ,         -- NULL = unprocessed
+
+    -- Timestamps
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+
+    -- Unique constraint: one signal per source + URL
+    UNIQUE(source, source_url)
+);
+
+-- Signals indexes
+CREATE INDEX idx_signals_company_id ON signals(company_id) WHERE company_id IS NOT NULL;
+CREATE INDEX idx_signals_unprocessed ON signals(created_at) WHERE processed_at IS NULL;
+CREATE INDEX idx_signals_source ON signals(source);
+CREATE INDEX idx_signals_category ON signals(category);
+CREATE INDEX idx_signals_company_domain ON signals(company_domain) WHERE company_domain IS NOT NULL;
 
 -- ============================================
 -- CONTACTS (Global - no user_id)
@@ -921,7 +964,7 @@ CREATE INDEX idx_api_usage_user_created ON api_usage(user_id, created_at DESC);
 
 -- Register current schema version
 INSERT INTO schema_migrations (version, description)
-VALUES ('2.0.0', 'V2 rewrite: consolidated JSONB, global entities, unified contact_tracking')
+VALUES ('2.3.0', 'Add signals table for funding/hiring signals from scrapers')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -944,7 +987,7 @@ WHERE schemaname = 'public'
     AND tablename IN (
         'users',
         'mcp_oauth_clients', 'mcp_oauth_authorization_codes', 'mcp_oauth_consents', 'mcp_oauth_tokens',
-        'companies', 'company_news', 'contacts', 'jobs',
+        'companies', 'company_news', 'signals', 'contacts', 'jobs',
         'company_tracking', 'job_tracking', 'contact_tracking',
         'sequences', 'outreach_messages', 'outreach_templates',
         'job_activities', 'contact_activities',

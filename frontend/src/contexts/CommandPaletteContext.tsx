@@ -2,7 +2,8 @@ import { createContext, useContext, useState, useCallback, useEffect, type React
 
 interface CommandPaletteContextType {
   isOpen: boolean;
-  open: () => void;
+  initialQuery: string;
+  open: (query?: string) => void;
   close: () => void;
   toggle: () => void;
 }
@@ -11,8 +12,12 @@ const CommandPaletteContext = createContext<CommandPaletteContextType | undefine
 
 export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [initialQuery, setInitialQuery] = useState('');
 
-  const open = useCallback(() => setIsOpen(true), []);
+  const open = useCallback((query?: string) => {
+    setInitialQuery(query ?? '');
+    setIsOpen(true);
+  }, []);
   const close = useCallback(() => setIsOpen(false), []);
   const toggle = useCallback(() => setIsOpen((prev) => !prev), []);
 
@@ -30,7 +35,7 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   }, [toggle]);
 
   return (
-    <CommandPaletteContext.Provider value={{ isOpen, open, close, toggle }}>
+    <CommandPaletteContext.Provider value={{ isOpen, initialQuery, open, close, toggle }}>
       {children}
     </CommandPaletteContext.Provider>
   );
