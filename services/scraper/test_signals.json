@@ -1,0 +1,90 @@
+[
+  {
+    "company_name": "Rain",
+    "company_domain": "rain.xyz",
+    "category": "company_funding",
+    "signal_type": "funding",
+    "source": "builtin_nyc",
+    "source_url": "https://www.builtinnyc.com/articles/rain-raises-250m-series-c-1b-valuation-202601012",
+    "title": "Rain Secures $250M to Build Stablecoin Payments Infrastructure",
+    "signal_date": "2026-01-12",
+    "data": {
+      "amount": "250M",
+      "round": "Series C",
+      "lead_investor": "ICONIQ",
+      "employee_count": 70,
+      "year_founded": 2021,
+      "location": "New York, New York, USA",
+      "industries": [
+        "Blockchain",
+        "Fintech",
+        "Payments",
+        "Financial Services",
+        "Cryptocurrency",
+        "Web3",
+        "Infrastructure as a Service (IaaS)"
+      ],
+      "tech_stack": [
+        "Angular",
+        "Firebase",
+        "Flask",
+        "Google Cloud",
+        "Java",
+        "JavaScript",
+        "PostgreSQL",
+        "Redis",
+        "Solidity",
+        "Terraform",
+        "TypeScript"
+      ],
+      "open_positions": 38,
+      "jobs_by_department": {
+        "Customer Success & Experience": 9,
+        "Engineering": 7,
+        "Operations & Support": 4,
+        "HR & Recruiting": 3,
+        "Cybersecurity": 2,
+        "Data & Analytics": 2,
+        "AI & Machine Learning": 2,
+        "Product Management": 2,
+        "Sales": 2,
+        "Consulting": 1,
+        "Design": 1,
+        "Finance": 1,
+        "Legal": 1,
+        "Program & Project Management": 1
+      }
+    }
+  },
+  {
+    "company_name": "Blackstone",
+    "company_domain": "blackstone.com",
+    "category": "company_funding",
+    "signal_type": "funding",
+    "source": "builtin_nyc",
+    "source_url": "https://www.builtinnyc.com/articles/blackstone-acquires-alliance-technical-group-20260106",
+    "title": "Blackstone Acquires Alliance Technical Group",
+    "signal_date": "2026-01-06",
+    "data": {
+      "employee_count": 4671,
+      "year_founded": 1985,
+      "location": "New York, New York, USA",
+      "industries": [
+        "Fintech"
+      ]
+    }
+  },
+  {
+    "company_name": "ECARX Holdings",
+    "company_domain": "ir.group-lotus.com",
+    "category": "company_funding",
+    "signal_type": "funding",
+    "source": "builtin_nyc",
+    "source_url": "https://www.builtinnyc.com/articles/lotus-technology-ecarx-holdings-investment-20251229",
+    "title": "ECARX Holdings to Invest $23M in Lotus Technology",
+    "signal_date": "2025-12-29",
+    "data": {
+      "amount": "23M"
+    }
+  }
+]
