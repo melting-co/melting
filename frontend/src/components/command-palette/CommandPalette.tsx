@@ -433,13 +433,13 @@ export function CommandPalette() {
               {/* Claude command hint */}
               {searchQuery && !filteredCommands.some((c) => c.command === searchQuery) && (
                 <div className="mx-4 mt-2 mb-2 p-4 bg-elevated/50 rounded-lg border border-border">
-                  <div className="text-sm text-primary mb-1">Ask Claude</div>
+                  <div className="text-sm text-primary mb-1">Ask your AI Assistant</div>
                   <div className="text-xs text-muted mb-3">
-                    This will open Claude Desktop with your query:
+                    Copy this query to your AI assistant:
                   </div>
                   <div className="text-sm text-secondary italic mb-3">"{searchQuery}"</div>
                   <button className="flex items-center gap-2 text-sm text-accent hover:underline">
-                    Open in Claude
+                    Copy to clipboard
                     <ExternalLink className="h-3 w-3" />
                   </button>
                 </div>

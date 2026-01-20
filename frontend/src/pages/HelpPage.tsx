@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { Button } from '@/components/ui';
-import { MCP_CONFIG_TEMPLATE, MCP_SERVER_URL, MCP_WORKFLOWS, FAQ_ITEMS } from '@/lib/mcp-content';
+import { MCP_SERVER_URL, MCP_WORKFLOWS, FAQ_ITEMS } from '@/lib/mcp-content';
 import { cn } from '@/lib/utils';
 
 export function HelpPage() {
@@ -71,19 +71,11 @@ export function HelpPage() {
 
 function QuickSetupTab() {
   const [urlCopied, setUrlCopied] = useState(false);
-  const [configCopied, setConfigCopied] = useState(false);
-  const [showConfigOption, setShowConfigOption] = useState(false);
 
   const handleCopyUrl = async () => {
     await navigator.clipboard.writeText(MCP_SERVER_URL);
     setUrlCopied(true);
     setTimeout(() => setUrlCopied(false), 2000);
-  };
-
-  const handleCopyConfig = async () => {
-    await navigator.clipboard.writeText(MCP_CONFIG_TEMPLATE);
-    setConfigCopied(true);
-    setTimeout(() => setConfigCopied(false), 2000);
   };
 
   return (
@@ -95,9 +87,9 @@ function QuickSetupTab() {
             1
           </div>
           <div className="flex-1">
-            <h3 className="text-lg font-medium text-primary mb-2">Open Claude Desktop Settings</h3>
+            <h3 className="text-lg font-medium text-primary mb-2">Open Claude Settings</h3>
             <p className="text-sm text-secondary">
-              In Claude Desktop, go to <strong>Settings</strong> → <strong>Connectors</strong> (or <strong>MCP Servers</strong>).
+              In Claude (Desktop, Web, or Claude Code), go to <strong>Settings</strong> → <strong>Connectors</strong>.
             </p>
           </div>
         </div>
@@ -110,9 +102,9 @@ function QuickSetupTab() {
             2
           </div>
           <div className="flex-1">
-            <h3 className="text-lg font-medium text-primary mb-2">Add Melting Connector</h3>
+            <h3 className="text-lg font-medium text-primary mb-2">Add Custom Connector</h3>
             <p className="text-sm text-secondary mb-4">
-              Click <strong>"Add"</strong> or <strong>"Add MCP Server"</strong> and enter the following:
+              Click <strong>"Add custom connector"</strong> and enter the following:
             </p>
 
             <div className="space-y-3">
@@ -188,59 +180,6 @@ function QuickSetupTab() {
         </div>
       </section>
 
-      {/* Alternative: Config file option */}
-      <div className="border-t border-border pt-4">
-        <button
-          onClick={() => setShowConfigOption(!showConfigOption)}
-          className="flex items-center gap-2 text-sm text-secondary hover:text-primary transition-colors"
-        >
-          <ChevronDown className={cn('h-4 w-4 transition-transform', showConfigOption && 'rotate-180')} />
-          Alternative: Add via config file
-        </button>
-
-        {showConfigOption && (
-          <div className="mt-4 rounded-lg border border-border bg-surface p-4">
-            <p className="text-sm text-secondary mb-3">
-              You can also add Melting by editing your Claude Desktop config file:
-            </p>
-            <div className="mb-2 text-xs text-muted">
-              <span className="font-medium">Config location:</span>{' '}
-              <code className="px-1.5 py-0.5 bg-elevated rounded">
-                ~/Library/Application Support/Claude/claude_desktop_config.json
-              </code>
-            </div>
-            <div className="relative rounded-lg bg-elevated overflow-hidden">
-              <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-                <span className="text-xs text-muted">claude_desktop_config.json</span>
-                <button
-                  onClick={handleCopyConfig}
-                  className="flex items-center gap-1 text-xs text-secondary hover:text-primary transition-colors"
-                >
-                  {configCopied ? (
-                    <>
-                      <CheckCircle className="h-3 w-3 text-success" />
-                      Copied!
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3 w-3" />
-                      Copy
-                    </>
-                  )}
-                </button>
-              </div>
-              <pre className="p-3 overflow-x-auto">
-                <code className="text-xs text-primary font-mono">
-                  {MCP_CONFIG_TEMPLATE}
-                </code>
-              </pre>
-            </div>
-            <p className="text-xs text-muted mt-2">
-              After saving, restart Claude Desktop (Cmd+Q on Mac, then reopen).
-            </p>
-          </div>
-        )}
-      </div>
 
       {/* Troubleshooting link */}
       <div className="text-center">

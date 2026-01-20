@@ -1,16 +1,40 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, ArrowRight, ExternalLink, Copy, CheckCircle } from 'lucide-react';
-import { MCP_CONFIG_TEMPLATE } from '@/lib/mcp-content';
+import { Check, ArrowRight, ExternalLink, CheckCircle } from 'lucide-react';
+import { MCP_SERVER_URL, MCP_PLATFORMS, type McpPlatform } from '@/lib/mcp-content';
+import { cn } from '@/lib/utils';
 
 export function MCPGettingStartedPage() {
+  const [selectedPlatform, setSelectedPlatform] = useState<McpPlatform>('claude');
+
   return (
     <div className="max-w-3xl">
       <h1 className="text-3xl font-bold text-primary mb-4">Getting Started</h1>
       <p className="text-lg text-secondary mb-8">
-        Connect Claude Desktop to Melting in about 5 minutes. This guide walks you through
-        the essential steps to get up and running.
+        Connect your favorite AI assistant to Melting. Choose a platform below and follow the quick setup guide.
       </p>
+
+      {/* Platform Selector */}
+      <section className="mb-10">
+        <h2 className="text-xl font-semibold text-primary mb-4">Choose Your Platform</h2>
+        <div className="grid grid-cols-3 gap-3">
+          {(Object.entries(MCP_PLATFORMS) as [McpPlatform, typeof MCP_PLATFORMS[McpPlatform]][]).map(([key, platform]) => (
+            <button
+              key={key}
+              onClick={() => setSelectedPlatform(key)}
+              className={cn(
+                'p-4 rounded-lg border text-left transition-all',
+                selectedPlatform === key
+                  ? 'border-accent bg-accent/5'
+                  : 'border-border bg-surface hover:border-accent/50'
+              )}
+            >
+              <div className="font-medium text-primary">{platform.name}</div>
+              <div className="text-sm text-muted mt-1">{platform.cost}</div>
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* Prerequisites */}
       <section className="mb-10">
@@ -19,21 +43,67 @@ export function MCPGettingStartedPage() {
           <PrerequisiteItem checked>
             A Melting account (<Link to="/apply" className="text-accent hover:underline">request access</Link> if you don't have one)
           </PrerequisiteItem>
-          <PrerequisiteItem checked>
-            <a
-              href="https://claude.ai/download"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-accent hover:underline inline-flex items-center gap-1"
-            >
-              Claude Desktop app
-              <ExternalLink className="h-3 w-3" />
-            </a>
-            {' '}installed on your computer
-          </PrerequisiteItem>
-          <PrerequisiteItem checked>
-            Claude Pro or Claude Team subscription (required for MCP)
-          </PrerequisiteItem>
+
+          {selectedPlatform === 'claude' && (
+            <>
+              <PrerequisiteItem checked>
+                Claude Desktop,{' '}
+                <a
+                  href="https://claude.ai"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-accent hover:underline inline-flex items-center gap-1"
+                >
+                  Claude Web
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                , or Claude Code
+              </PrerequisiteItem>
+              <PrerequisiteItem checked>
+                Claude Pro subscription (~$20/month) - required for MCP
+              </PrerequisiteItem>
+            </>
+          )}
+
+          {selectedPlatform === 'chatgpt' && (
+            <>
+              <PrerequisiteItem checked>
+                <a
+                  href="https://chat.openai.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-accent hover:underline inline-flex items-center gap-1"
+                >
+                  ChatGPT
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                {' '}account with Pro or Plus subscription (~$20/month)
+              </PrerequisiteItem>
+              <PrerequisiteItem checked>
+                Developer Mode enabled in ChatGPT settings
+              </PrerequisiteItem>
+            </>
+          )}
+
+          {selectedPlatform === 'gemini' && (
+            <>
+              <PrerequisiteItem checked>
+                <a
+                  href="https://gemini.google.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-accent hover:underline inline-flex items-center gap-1"
+                >
+                  Gemini
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                {' '}account
+              </PrerequisiteItem>
+              <PrerequisiteItem checked>
+                Google AI Pro subscription (~$20/month) - required for MCP
+              </PrerequisiteItem>
+            </>
+          )}
         </div>
       </section>
 
@@ -41,75 +111,189 @@ export function MCPGettingStartedPage() {
       <section className="mb-10">
         <h2 className="text-xl font-semibold text-primary mb-6">Quick Setup</h2>
 
-        {/* Step 1 */}
-        <div className="mb-8">
-          <StepHeader number={1} title="Generate your API token" />
-          <div className="ml-10 mt-3">
-            <p className="text-secondary text-base mb-3">
-              Go to{' '}
-              <Link to="/settings?tab=connections" className="text-accent hover:underline">
-                Settings → Connectors
-              </Link>
-              {' '}in Melting and click "Generate Token" in the Claude (MCP) section.
-            </p>
-            <p className="text-sm text-muted">
-              This token gives Claude access to your Melting data. Keep it private like a password.
-            </p>
-          </div>
-        </div>
-
-        {/* Step 2 */}
-        <div className="mb-8">
-          <StepHeader number={2} title="Configure Claude Desktop" />
-          <div className="ml-10 mt-3">
-            <p className="text-secondary text-base mb-3">
-              Open your Claude Desktop config file and add the Melting server configuration:
-            </p>
-
-            <div className="mb-4">
-              <ConfigLocations />
+        {/* Claude Steps */}
+        {selectedPlatform === 'claude' && (
+          <>
+            <div className="mb-8">
+              <StepHeader number={1} title="Add custom connector" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base">
+                  Go to <strong>Settings → Connectors</strong> and click <strong>"Add custom connector"</strong>.
+                </p>
+              </div>
             </div>
 
-            <p className="text-secondary text-base mb-3">
-              Add this to your config file (create it if it doesn't exist):
-            </p>
-
-            <CodeBlock code={MCP_CONFIG_TEMPLATE} />
-
-            <p className="text-sm text-muted mt-3">
-              Replace <code className="px-1 py-0.5 bg-elevated rounded">YOUR_TOKEN_HERE</code>{' '}
-              with the token you generated in Step 1.
-            </p>
-          </div>
-        </div>
-
-        {/* Step 3 */}
-        <div className="mb-8">
-          <StepHeader number={3} title="Restart Claude Desktop" />
-          <div className="ml-10 mt-3">
-            <p className="text-secondary text-base">
-              Completely quit Claude Desktop (not just close the window) and reopen it.
-              The Melting integration will be active once Claude restarts.
-            </p>
-          </div>
-        </div>
-
-        {/* Step 4 */}
-        <div className="mb-8">
-          <StepHeader number={4} title="Test the connection" />
-          <div className="ml-10 mt-3">
-            <p className="text-secondary text-base mb-3">
-              Open a new conversation in Claude Desktop and try:
-            </p>
-            <div className="rounded-lg bg-elevated p-4 font-mono text-sm text-primary">
-              "Show me my tracked companies"
+            <div className="mb-8">
+              <StepHeader number={2} title="Enter connector details" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base mb-3">
+                  Fill in the following and click "Add":
+                </p>
+                <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-muted w-14">Name:</span>
+                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary">Melting</code>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-muted w-14">URL:</span>
+                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary text-sm">{MCP_SERVER_URL}</code>
+                  </div>
+                </div>
+              </div>
             </div>
-            <p className="text-sm text-muted mt-3">
-              If Claude responds with your Melting data (or says you don't have any tracked
-              companies yet), the connection is working!
-            </p>
-          </div>
-        </div>
+
+            <div className="mb-8">
+              <StepHeader number={3} title="Authorize access" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base">
+                  When prompted, log in to Melting and grant permission.
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-8">
+              <StepHeader number={4} title="Enable and test" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base mb-3">
+                  In a conversation, click <strong>"+"</strong> → <strong>"Connectors"</strong> → toggle Melting on. Then try:
+                </p>
+                <div className="rounded-lg bg-elevated p-4 font-mono text-sm text-primary">
+                  "Show me my tracked companies"
+                </div>
+                <p className="text-sm text-muted mt-3">
+                  If Claude responds with your Melting data, the connection is working!
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* ChatGPT Steps */}
+        {selectedPlatform === 'chatgpt' && (
+          <>
+            <div className="mb-8">
+              <StepHeader number={1} title="Enable Developer Mode" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base mb-3">
+                  Go to <strong>Settings → Apps → Advanced settings</strong> and toggle on <strong>Developer mode</strong>.
+                </p>
+                <p className="text-sm text-muted">
+                  Requires ChatGPT Pro or Plus subscription (~$20/month).
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-8">
+              <StepHeader number={2} title="Add Melting MCP connector" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base mb-3">
+                  In ChatGPT's connector settings, add a new MCP server:
+                </p>
+                <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-muted w-14">Name:</span>
+                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary">Melting</code>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-muted w-14">URL:</span>
+                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary text-sm">{MCP_SERVER_URL}</code>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mb-8">
+              <StepHeader number={3} title="Authorize access" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base">
+                  When prompted, log in to Melting and grant permission.
+                  You can revoke access anytime from Settings → Connectors.
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-8">
+              <StepHeader number={4} title="Test the connection" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base mb-3">
+                  Start a new conversation and try:
+                </p>
+                <div className="rounded-lg bg-elevated p-4 font-mono text-sm text-primary">
+                  "Show me my tracked companies"
+                </div>
+                <p className="text-sm text-muted mt-3">
+                  If ChatGPT responds with your Melting data, the connection is working!
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Gemini Steps */}
+        {selectedPlatform === 'gemini' && (
+          <>
+            <div className="mb-8">
+              <StepHeader number={1} title="Subscribe to Google AI Pro" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base">
+                  MCP requires Google AI Pro (~$20/month).{' '}
+                  <a
+                    href="https://gemini.google/subscriptions/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-accent hover:underline"
+                  >
+                    View plans
+                  </a>
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-8">
+              <StepHeader number={2} title="Add Melting MCP connector" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base mb-3">
+                  In Gemini settings, add a new MCP connector:
+                </p>
+                <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-muted w-14">Name:</span>
+                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary">Melting</code>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-muted w-14">URL:</span>
+                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary text-sm">{MCP_SERVER_URL}</code>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mb-8">
+              <StepHeader number={3} title="Authorize access" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base">
+                  When prompted, log in to Melting and grant permission.
+                  You can revoke access anytime from Settings → Connectors.
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-8">
+              <StepHeader number={4} title="Test the connection" />
+              <div className="ml-10 mt-3">
+                <p className="text-secondary text-base mb-3">
+                  Start a new conversation and try:
+                </p>
+                <div className="rounded-lg bg-elevated p-4 font-mono text-sm text-primary">
+                  "Show me my tracked companies"
+                </div>
+                <p className="text-sm text-muted mt-3">
+                  If Gemini responds with your Melting data, the connection is working!
+                </p>
+              </div>
+            </div>
+          </>
+        )}
       </section>
 
       {/* Success */}
@@ -120,7 +304,7 @@ export function MCPGettingStartedPage() {
             <div>
               <h3 className="font-semibold text-primary mb-2">You're all set!</h3>
               <p className="text-secondary text-sm">
-                Claude can now access your Melting data. Try asking Claude to research a
+                Your AI assistant can now access your Melting data. Try asking it to research a
                 company, find jobs at your tracked companies, or draft outreach emails.
               </p>
             </div>
@@ -182,65 +366,6 @@ function StepHeader({ number, title }: { number: number; title: string }) {
         {number}
       </div>
       <h3 className="text-lg font-medium text-primary">{title}</h3>
-    </div>
-  );
-}
-
-function ConfigLocations() {
-  return (
-    <div className="rounded-lg border border-border bg-surface p-4">
-      <p className="text-sm font-medium text-primary mb-2">Config file location:</p>
-      <div className="space-y-2 text-sm">
-        <div>
-          <span className="text-muted">macOS:</span>{' '}
-          <code className="px-1.5 py-0.5 bg-elevated rounded text-secondary">
-            ~/Library/Application Support/Claude/claude_desktop_config.json
-          </code>
-        </div>
-        <div>
-          <span className="text-muted">Windows:</span>{' '}
-          <code className="px-1.5 py-0.5 bg-elevated rounded text-secondary">
-            %APPDATA%\Claude\claude_desktop_config.json
-          </code>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function CodeBlock({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  return (
-    <div className="relative rounded-lg bg-elevated overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-border">
-        <span className="text-xs text-muted">claude_desktop_config.json</span>
-        <button
-          onClick={handleCopy}
-          className="flex items-center gap-1 text-xs text-secondary hover:text-primary transition-colors"
-        >
-          {copied ? (
-            <>
-              <CheckCircle className="h-3 w-3 text-success" />
-              Copied!
-            </>
-          ) : (
-            <>
-              <Copy className="h-3 w-3" />
-              Copy
-            </>
-          )}
-        </button>
-      </div>
-      <pre className="p-4 overflow-x-auto">
-        <code className="text-sm text-primary font-mono">{code}</code>
-      </pre>
     </div>
   );
 }

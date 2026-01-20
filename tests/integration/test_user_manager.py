@@ -627,7 +627,7 @@ class TestProfileStatus:
         assert "last_name" in result.missing_fields
         assert "linkedin_url" in result.missing_fields
         assert "resume" in result.missing_fields
-        assert "gmail_connected" in result.missing_fields
+        # Note: gmail_connected is NOT required for profile completion
 
     @pytest.mark.asyncio
     async def test_profile_status_missing_resume(self, user_manager, test_user):
@@ -636,10 +636,11 @@ class TestProfileStatus:
         assert "resume" in result.missing_fields
 
     @pytest.mark.asyncio
-    async def test_profile_status_gmail_not_connected(self, user_manager, test_user):
-        """User without gmail_token returns 'gmail_connected' in missing_fields."""
+    async def test_profile_status_gmail_not_required(self, user_manager, test_user):
+        """Gmail connection is NOT required for profile completion."""
         result = await user_manager.get_profile_status(test_user.id)
-        assert "gmail_connected" in result.missing_fields
+        # Gmail is optional - users can connect later from Settings > Connectors
+        assert "gmail_connected" not in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_gmail_connected(self, user_manager, test_user, mock_gcs_client):
@@ -788,8 +789,8 @@ class TestGmailTokenRevocation:
         assert creds is None
 
     @pytest.mark.asyncio
-    async def test_profile_incomplete_after_token_cleared(self, user_manager, test_user, mock_gmail_client, mock_encryption):
-        """profile_complete becomes false after gmail_token is cleared."""
+    async def test_profile_stays_complete_after_token_cleared(self, user_manager, test_user, mock_gmail_client, mock_encryption):
+        """profile_complete stays true after gmail_token is cleared (Gmail not required)."""
         from melting.core.exceptions import ExternalServiceAuthException
 
         # Set up complete profile with Gmail
@@ -838,7 +839,7 @@ class TestGmailTokenRevocation:
         with pytest.raises(ExternalServiceAuthException):
             await user_manager.get_valid_gmail_credentials(test_user.id)
 
-        # Profile should now be incomplete
+        # Profile should still be complete - Gmail is NOT required
         result = await user_manager.get_profile_status(test_user.id)
-        assert result.profile_complete is False
-        assert "gmail_connected" in result.missing_fields
+        assert result.profile_complete is True
+        assert "gmail_connected" not in result.missing_fields

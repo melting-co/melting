@@ -34,22 +34,22 @@ export function LandingPage() {
             <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
             <span className="text-xl font-semibold text-primary -ml-0.5">elting</span>
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-3 md:gap-6">
             <Link
               to="/about"
-              className="text-sm font-medium text-secondary hover:text-primary transition-colors"
+              className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
             >
               About
             </Link>
             <Link
               to="/blog"
-              className="text-sm font-medium text-secondary hover:text-primary transition-colors"
+              className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
             >
               Blog
             </Link>
             <Link
               to="/docs/mcp"
-              className="text-sm font-medium text-secondary hover:text-primary transition-colors"
+              className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
             >
               Docs
             </Link>
@@ -389,7 +389,7 @@ export function LandingPage() {
           <div className="text-secondary text-sm">
             &copy; {new Date().getFullYear()} Melting
           </div>
-          <nav className="flex items-center gap-6 text-sm">
+          <nav className="flex flex-wrap justify-center items-center gap-x-4 gap-y-2 md:gap-6 text-sm">
             <Link to="/about" className="text-secondary hover:text-primary transition-colors">
               About
             </Link>

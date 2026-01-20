@@ -11,7 +11,7 @@ export function MCPFAQPage() {
         Frequently Asked Questions
       </h1>
       <p className="text-lg text-secondary mb-8">
-        Common questions about using Claude with Melting via MCP.
+        Common questions about using AI assistants with Melting via MCP.
       </p>
 
       {/* FAQ List */}
@@ -22,28 +22,28 @@ export function MCPFAQPage() {
 
         {/* Additional FAQs not in the constants file */}
         <FAQItem
-          question="How do I know which tools Claude is using?"
-          answer="Claude will sometimes mention which tool it's using, but often it just responds naturally. You can ask 'what tools did you use for that?' if you're curious. The tools are designed to be invisible—you interact with Claude in natural language and it handles the technical details."
+          question="How do I know which tools my AI assistant is using?"
+          answer="Your AI assistant will sometimes mention which tool it's using, but often it just responds naturally. You can ask 'what tools did you use for that?' if you're curious. The tools are designed to be invisible—you interact in natural language and the assistant handles the technical details."
         />
 
         <FAQItem
-          question="Can Claude create job applications for me?"
-          answer="Claude can help you prepare applications—researching companies, drafting cover letters, and identifying relevant talking points from your experience. However, auto-submitting applications is not supported yet, but will be very soon!"
+          question="Can my AI assistant create job applications for me?"
+          answer="Your AI assistant can help you prepare applications—researching companies, drafting cover letters, and identifying relevant talking points from your experience. However, auto-submitting applications is not supported yet, but will be very soon!"
         />
 
         <FAQItem
-          question="Does Claude remember previous conversations?"
-          answer="Within a single conversation, Claude remembers everything discussed. However, each new conversation starts fresh. That's why it's valuable to have Claude pull your data from Melting—your tracked companies, jobs, and contacts persist between conversations even though the chat context doesn't."
+          question="Does my AI assistant remember previous conversations?"
+          answer="Within a single conversation, your AI assistant remembers everything discussed. However, each new conversation starts fresh. That's why it's valuable to have your assistant pull your data from Melting—your tracked companies, jobs, and contacts persist between conversations even though the chat context doesn't."
         />
 
         <FAQItem
-          question="Can I use Melting MCP with Claude in the browser?"
-          answer="No, MCP connections only work with Claude Desktop, not the web interface at claude.ai. You need to download and install Claude Desktop to use the Melting integration."
+          question="Which AI platforms support Melting MCP?"
+          answer="Melting MCP works with Claude (Desktop, Web, and Claude Code), ChatGPT (with Developer Mode enabled), and Gemini (with Google AI Pro). All platforms require a Pro subscription (~$20/month). See the setup guide for platform-specific instructions."
         />
 
         <FAQItem
-          question="What happens if I exceed Claude's usage limits?"
-          answer="Claude Pro and Team subscriptions have usage limits. If you hit them, you'll need to wait for the limit to reset. Melting operations are generally efficient and shouldn't cause excessive usage, but heavy research tasks (like researching many companies in one session) may use more tokens."
+          question="What happens if I exceed my AI platform's usage limits?"
+          answer="Pro subscriptions on Claude, ChatGPT, and Gemini have usage limits. If you hit them, you'll need to wait for the limit to reset. Melting operations are generally efficient and shouldn't cause excessive usage, but heavy research tasks (like researching many companies in one session) may use more tokens."
         />
 
         <FAQItem

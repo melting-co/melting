@@ -395,9 +395,9 @@ class UserManager:
         if not resume_info:
             missing.append("resume")
 
-        # Gmail check - token cleared by GmailClient on revocation
-        if not gmail_connected:
-            missing.append("gmail_connected")
+        # Note: Gmail connection is NOT required for profile completion.
+        # Users can connect Gmail later from Settings > Connectors.
+        # (Google verification pending - users must be added as test users first)
 
         # Profile checks
         if not profile:

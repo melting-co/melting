@@ -35,10 +35,10 @@ export function MCPOverviewPage() {
           </span>
         </div>
         <h1 className="text-3xl sm:text-4xl font-bold text-primary mb-4">
-          Claude + Melting
+          LLMs + Melting
         </h1>
         <p className="text-lg text-secondary mb-6">
-          Connect Claude Desktop to your Melting account and supercharge your job search
+          Connect your LLM of choice (ChatGPT, Claude, Gemini) to your Melting account and supercharge your job search
           with conversational AI. Research companies, track applications, draft outreach,
           and get personalized recommendations—all through natural conversation. (Auto Apply coming soon!)
         </p>
@@ -62,11 +62,11 @@ export function MCPOverviewPage() {
           <p className="text-secondary text-base mb-4">
             <strong className="text-primary">Model Context Protocol (MCP)</strong> is an open
             standard that allows AI assistants to securely connect to external tools and data
-            sources. Think of it as giving Claude superpowers—instead of just chatting, Claude
-            can actually do things for you.
+            sources. Think of it as giving your LLM superpowers—instead of just chatting, now it
+            can actually do things for you!
           </p>
           <p className="text-secondary text-base">
-            When you connect Melting via MCP, Claude can access your job search data, research
+            When you connect Melting via MCP, your LLM can access your job search data, research
             companies, track applications, draft personalized emails, and more. It's like having
             a job search assistant that knows your entire pipeline.
           </p>
@@ -75,27 +75,27 @@ export function MCPOverviewPage() {
 
       {/* Key Benefits */}
       <section className="mb-12">
-        <h2 className="text-xl font-semibold text-primary mb-6">Why Connect Claude?</h2>
+        <h2 className="text-xl font-semibold text-primary mb-6">Why Connect to an LLM?</h2>
         <div className="grid sm:grid-cols-2 gap-4">
           <BenefitCard
             icon={MessageSquare}
             title="Natural Conversation"
-            description="Just talk to Claude. No need to navigate menus or remember commands."
+            description="Just talk to an LLM. No need to navigate menus or remember commands."
           />
           <BenefitCard
             icon={Zap}
             title="Instant Actions"
-            description="Claude can track companies, update your pipeline, and draft emails directly."
+            description="Your AI assistant can track companies, update your pipeline, and draft emails directly."
           />
           <BenefitCard
             icon={Search}
             title="Full Context"
-            description="Claude sees your entire pipeline, preferences, and history for smarter suggestions."
+            description="Your AI assistant sees your entire pipeline, preferences, and history for smarter suggestions."
           />
           <BenefitCard
             icon={Shield}
             title="Your Subscription"
-            description="Uses your existing Melting account. No additional fees beyond Claude Pro."
+            description="Uses your existing Melting account. No additional fees beyond a pro account with existing LLMs."
           />
         </div>
       </section>
@@ -151,7 +151,7 @@ export function MCPOverviewPage() {
           </Link>
         </div>
         <p className="text-secondary text-base mb-4">
-          Use slash commands for common tasks. Just type the command in Claude Desktop.
+          Use slash commands for common tasks. Just type the command in Claude (claude code).
         </p>
         <div className="flex flex-wrap gap-2">
           {MCP_WORKFLOWS.map((workflow) => (
@@ -171,7 +171,7 @@ export function MCPOverviewPage() {
         <h2 className="text-xl font-semibold text-primary mb-6">Example Conversation</h2>
         <div className="rounded-lg border border-border bg-surface overflow-hidden">
           <div className="px-4 py-3 bg-elevated border-b border-border">
-            <span className="text-sm font-medium text-secondary">Claude Desktop</span>
+            <span className="text-sm font-medium text-secondary">Claude</span>
           </div>
           <div className="p-4 space-y-4">
             <ChatBubble type="user">
@@ -209,7 +209,7 @@ export function MCPOverviewPage() {
         <div className="rounded-lg border border-accent/30 bg-accent/5 p-6">
           <h2 className="text-lg font-semibold text-primary mb-2">Ready to get started?</h2>
           <p className="text-secondary text-base mb-4">
-            Set up the Claude + Melting integration in about 5 minutes. You'll need Claude Pro
+            Set up the LLM + Melting integration in about 5 minutes. You'll need Claude Pro, ChatGPT Plus, or Google AI Pro account
             and a Melting account.
           </p>
           <Button asChild>

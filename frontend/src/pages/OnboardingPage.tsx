@@ -556,10 +556,10 @@ export function OnboardingPage() {
 
               <div className="bg-elevated rounded-lg p-6 text-left mb-8">
                 <p className="text-sm text-secondary mb-4">
-                  Tip: Ask Claude to enhance your profile
+                  Tip: Ask your AI assistant to enhance your profile
                 </p>
                 <p className="text-sm text-muted mb-4">
-                  Open Claude Desktop and try:
+                  Open your connected AI assistant (Claude, ChatGPT, or Gemini) and try:
                 </p>
                 <div className="space-y-3">
                   <p className="text-sm text-primary bg-surface rounded-md px-3 py-2">
