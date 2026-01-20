@@ -279,17 +279,17 @@ function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRef
 
   return (
     <div className="space-y-6">
-      {/* Claude enhancement prompt */}
+      {/* AI enhancement prompt */}
       <div className="rounded-lg border border-accent/20 bg-accent/5 p-4">
         <h3 className="text-sm font-medium text-primary mb-1">
-          Enhance your profile with Claude
+          Enhance your profile with AI
         </h3>
         <p className="text-xs text-secondary mb-3">
-          Ask Claude: "Extract skills from my resume and generate a professional
+          Ask your AI assistant: "Extract skills from my resume and generate a professional
           summary"
         </p>
         <Button variant="secondary" size="sm">
-          Open Claude Desktop
+          Open AI Assistant
           <ExternalLink className="h-3 w-3 ml-2" />
         </Button>
       </div>
@@ -833,6 +833,39 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
 
   return (
     <div className="space-y-6">
+      {/* Google Verification Notice */}
+      <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
+        <div className="flex items-start gap-3">
+          <AlertCircle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+          <div>
+            <h4 className="text-sm font-medium text-primary mb-1">
+              Gmail Integration in Beta
+            </h4>
+            <p className="text-sm text-secondary">
+              We're currently awaiting Google verification for our Gmail integration.
+              To connect your Gmail account, you'll need to be added as a test user first.
+              Please reach out on{' '}
+              <a
+                href="https://discord.gg/yDw9PcnGV3"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-accent hover:underline"
+              >
+                Discord
+              </a>
+              {' '}or email{' '}
+              <a
+                href="mailto:davis@melting.co"
+                className="text-accent hover:underline"
+              >
+                davis@melting.co
+              </a>
+              {' '}to get early access.
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* Gmail */}
       <section className="rounded-lg border border-border bg-surface p-6">
         <div className="flex items-start justify-between">
@@ -892,13 +925,13 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
         </div>
       </section>
 
-      {/* Claude MCP */}
-      <ClaudeMcpSection />
+      {/* AI Assistants MCP */}
+      <AiAssistantsMcpSection />
     </div>
   );
 }
 
-function ClaudeMcpSection() {
+function AiAssistantsMcpSection() {
   const { consents, isLoading, error, revokeConsent, isRevoking } = useMcpOAuthConsents();
   const [showSetup, setShowSetup] = useState(false);
   const [urlCopied, setUrlCopied] = useState(false);
@@ -912,7 +945,7 @@ function ClaudeMcpSection() {
   };
 
   const handleRevoke = async (clientId: string, clientName: string) => {
-    if (confirm(`Disconnect ${clientName}? You'll need to reconnect in Claude Desktop.`)) {
+    if (confirm(`Disconnect ${clientName}? You'll need to reconnect in your AI assistant.`)) {
       await revokeConsent(clientId);
     }
   };
@@ -932,9 +965,9 @@ function ClaudeMcpSection() {
     <section className="rounded-lg border border-border bg-surface p-6">
       <div className="flex items-start justify-between mb-4">
         <div>
-          <h3 className="text-base font-medium text-primary mb-1">Claude (MCP)</h3>
+          <h3 className="text-base font-medium text-primary mb-1">AI Assistants (MCP)</h3>
           <p className="text-sm text-secondary">
-            Connect Claude Desktop to give Claude direct access to your Melting data.
+            Connect Your LLM of choice to give it direct access to your Melting data.
           </p>
         </div>
         {hasConnectedClients && (
@@ -989,7 +1022,7 @@ function ClaudeMcpSection() {
         ) : (
           <div className="p-4 rounded-lg bg-elevated text-center">
             <p className="text-sm text-secondary mb-3">
-              No applications connected yet. Follow the setup instructions below to connect Claude Desktop.
+              No applications connected yet. Follow the setup instructions below to connect your AI assistant.
             </p>
           </div>
         )}
@@ -1011,7 +1044,7 @@ function ClaudeMcpSection() {
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <span className="flex items-center justify-center w-5 h-5 rounded-full bg-accent text-white text-xs font-medium">1</span>
-                <p className="text-sm font-medium text-primary">Open Claude Desktop Settings</p>
+                <p className="text-sm font-medium text-primary">Open your AI assistant's Settings</p>
               </div>
               <p className="text-xs text-muted ml-7">
                 Go to <strong>Settings</strong> → <strong>Connectors</strong> (or MCP Servers).

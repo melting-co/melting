@@ -144,7 +144,7 @@ export function BlogPostPage() {
           <div className="text-secondary text-sm">
             &copy; {new Date().getFullYear()} Melting
           </div>
-          <nav className="flex items-center gap-6 text-sm">
+          <nav className="flex flex-wrap justify-center items-center gap-x-4 gap-y-2 md:gap-6 text-sm">
             <Link to="/about" className="text-secondary hover:text-primary transition-colors">
               About
             </Link>

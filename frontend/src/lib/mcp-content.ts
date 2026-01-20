@@ -2,13 +2,59 @@
  * Shared content constants for MCP documentation
  */
 
-// MCP Server URL for Claude Desktop (mounted in main API)
+// MCP Server URL (mounted in main API)
 export const MCP_SERVER_URL = 'https://melting.live/mcp';
 
-// Claude Desktop configuration template (alternative to UI setup)
+// Supported platforms
+export type McpPlatform = 'claude' | 'chatgpt' | 'gemini';
+
+export interface PlatformInfo {
+  name: string;
+  description: string;
+  requiresPro: boolean;
+  cost: string;
+  supported: boolean;
+}
+
+export const MCP_PLATFORMS: Record<McpPlatform, PlatformInfo> = {
+  claude: {
+    name: 'Claude',
+    description: 'Desktop app, Web, and Claude Code',
+    requiresPro: true,
+    cost: '~$20/month (Pro)',
+    supported: true,
+  },
+  chatgpt: {
+    name: 'ChatGPT',
+    description: 'Developer Mode with MCP connectors',
+    requiresPro: true,
+    cost: '~$20/month (Pro/Plus)',
+    supported: true,
+  },
+  gemini: {
+    name: 'Gemini',
+    description: 'Google AI with MCP support',
+    requiresPro: true,
+    cost: '~$20/month (Google AI Pro)',
+    supported: true,
+  },
+};
+
+// Claude Desktop configuration template
 // Uses mcp-remote package to connect to remote MCP server
 // OAuth 2.1 handles authentication automatically
 export const MCP_CONFIG_TEMPLATE = `{
+  "mcpServers": {
+    "melting": {
+      "command": "npx",
+      "args": ["mcp-remote", "${MCP_SERVER_URL}"]
+    }
+  }
+}`;
+
+// Gemini CLI configuration template
+// Add to ~/.gemini/settings.json
+export const GEMINI_CONFIG_TEMPLATE = `{
   "mcpServers": {
     "melting": {
       "command": "npx",
@@ -581,35 +627,35 @@ export interface FaqItem {
 export const FAQ_ITEMS: FaqItem[] = [
   {
     question: 'What is MCP?',
-    answer: 'MCP (Model Context Protocol) is an open standard that allows AI assistants like Claude to securely connect to external tools and data sources. When you connect Melting to Claude Desktop via MCP, Claude can directly access your job search data, track applications, draft emails, and more.',
+    answer: 'MCP (Model Context Protocol) is an open standard that allows AI assistants to securely connect to external tools and data sources. When you connect Melting via MCP, AI assistants like Claude, ChatGPT, or Gemini can directly access your job search data, track applications, draft emails, and more.',
   },
   {
     question: 'Is my data secure?',
     answer: 'Yes. Melting uses OAuth 2.1 for authentication - the same secure protocol used by Google, GitHub, and other major platforms. Your credentials stay in your browser, and you can revoke access at any time from Settings. All communication happens over HTTPS.',
   },
   {
-    question: 'Do I need a Claude subscription?',
-    answer: 'Yes, you need Claude Pro or Claude Team to use Claude Desktop with MCP. The Melting integration does not require any additional subscription beyond your existing Melting account.',
+    question: 'Which AI assistants are supported?',
+    answer: 'Melting works with Claude (Desktop, Web, and Claude Code), ChatGPT (Developer Mode), and Gemini (Google AI Pro). All three platforms require a Pro subscription (~$20/month each).',
   },
   {
-    question: 'What can Claude do with Melting?',
-    answer: 'Claude can: search and research companies, find matching jobs, track applications in your pipeline, find contacts at companies, draft personalized outreach emails, manage email sequences, analyze your profile, and create action plans. Think of it as having an AI job search assistant.',
+    question: 'Do I need a paid subscription?',
+    answer: 'Yes. All supported platforms require a paid subscription: Claude Pro (~$20/month), ChatGPT Pro/Plus (~$20/month), or Google AI Pro (~$20/month) for Gemini.',
   },
   {
-    question: 'Will Claude send emails automatically?',
-    answer: 'No. Claude can draft emails, but all emails require your explicit approval before sending. You can review, edit, and approve drafts in the Melting web app or ask Claude to show you pending drafts.',
+    question: 'What can AI assistants do with Melting?',
+    answer: 'They can: search and research companies, find matching jobs, track applications in your pipeline, find contacts at companies, draft personalized outreach emails, manage email sequences, analyze your profile, and create action plans. Think of it as having an AI job search assistant.',
   },
   {
-    question: 'How do I disconnect Claude?',
-    answer: 'Go to Settings > Connectors in Melting and click "Disconnect" next to the authorized application. This immediately revokes access - Claude will need to re-authorize if you want to connect again.',
+    question: 'Will AI assistants send emails automatically?',
+    answer: 'No. AI assistants can draft emails, but all emails require your explicit approval before sending. You can review, edit, and approve drafts in the Melting web app or ask your AI assistant to show you pending drafts.',
   },
   {
-    question: 'Can I use this with other AI assistants?',
-    answer: 'Currently, MCP is primarily supported by Claude Desktop. As other AI assistants adopt the MCP standard, they may also be able to connect to Melting.',
+    question: 'How do I disconnect an AI assistant?',
+    answer: 'Go to Settings > Connectors in Melting and click "Disconnect" next to the authorized application. This immediately revokes access - the AI assistant will need to re-authorize if you want to connect again.',
   },
   {
-    question: 'What if Claude makes a mistake?',
-    answer: 'Claude operations that modify data (like tracking a job or enrolling in a sequence) can be undone in the Melting web app. For emails, nothing sends without your explicit approval. Always review Claude\'s suggestions before taking action.',
+    question: 'What if the AI makes a mistake?',
+    answer: 'Operations that modify data (like tracking a job or enrolling in a sequence) can be undone in the Melting web app. For emails, nothing sends without your explicit approval. Always review AI suggestions before taking action.',
   },
 ];
 

@@ -223,7 +223,7 @@ export function ResearchTab({ companyId }: ResearchTabProps) {
       <div className="rounded-lg border border-border bg-surface p-12 text-center">
         <p className="text-primary font-medium mb-2">No research report yet</p>
         <p className="text-secondary text-sm">
-          Use Claude Desktop to research this company. The report will appear here once generated.
+          Use your AI assistant to research this company. The report will appear here once generated.
         </p>
       </div>
     );

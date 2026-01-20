@@ -4,7 +4,7 @@
  * Three composition options:
  * 1. Write from scratch (manual)
  * 2. Use a template (select + customize)
- * 3. Generate with Claude (redirect to Claude Desktop)
+ * 3. Generate with AI (copy prompt to AI assistant)
  */
 
 import { useState, useEffect, useRef } from 'react';
@@ -297,9 +297,9 @@ Please write a professional, personalized outreach email. Keep it concise (under
                   <Sparkles className="h-5 w-5 text-purple-500" />
                 </div>
                 <div>
-                  <p className="font-medium text-primary">Generate with Claude</p>
+                  <p className="font-medium text-primary">Generate with AI</p>
                   <p className="text-sm text-secondary">
-                    AI-assisted drafting via Claude Desktop
+                    AI-assisted drafting via your connected assistant
                   </p>
                 </div>
               </div>
@@ -630,7 +630,7 @@ Please write a professional, personalized outreach email. Keep it concise (under
         {step === 'claude' && (
           <div className="space-y-4">
             <p className="text-sm text-secondary">
-              Copy the prompt below and paste it into Claude Desktop to generate a
+              Copy the prompt below and paste it into your AI assistant to generate a
               personalized email draft.
             </p>
 

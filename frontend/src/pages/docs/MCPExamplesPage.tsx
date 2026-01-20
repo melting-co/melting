@@ -153,7 +153,7 @@ function ConversationExample({
       <div className="rounded-lg border border-border bg-surface overflow-hidden">
         <div className="px-4 py-3 bg-elevated border-b border-border flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-muted" />
-          <span className="text-sm font-medium text-secondary">Claude Desktop</span>
+          <span className="text-sm font-medium text-secondary">AI Assistant</span>
         </div>
         <div className="p-4 space-y-4">
           {messages.map((message, index) => (
