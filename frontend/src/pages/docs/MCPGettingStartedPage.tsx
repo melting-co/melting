@@ -45,7 +45,7 @@ export function MCPGettingStartedPage() {
         <div className="mb-8">
           <StepHeader number={1} title="Generate your API token" />
           <div className="ml-10 mt-3">
-            <p className="text-secondary mb-3">
+            <p className="text-secondary text-base mb-3">
               Go to{' '}
               <Link to="/settings?tab=connections" className="text-accent hover:underline">
                 Settings → Connectors
@@ -62,7 +62,7 @@ export function MCPGettingStartedPage() {
         <div className="mb-8">
           <StepHeader number={2} title="Configure Claude Desktop" />
           <div className="ml-10 mt-3">
-            <p className="text-secondary mb-3">
+            <p className="text-secondary text-base mb-3">
               Open your Claude Desktop config file and add the Melting server configuration:
             </p>
 
@@ -70,7 +70,7 @@ export function MCPGettingStartedPage() {
               <ConfigLocations />
             </div>
 
-            <p className="text-secondary mb-3">
+            <p className="text-secondary text-base mb-3">
               Add this to your config file (create it if it doesn't exist):
             </p>
 
@@ -87,7 +87,7 @@ export function MCPGettingStartedPage() {
         <div className="mb-8">
           <StepHeader number={3} title="Restart Claude Desktop" />
           <div className="ml-10 mt-3">
-            <p className="text-secondary">
+            <p className="text-secondary text-base">
               Completely quit Claude Desktop (not just close the window) and reopen it.
               The Melting integration will be active once Claude restarts.
             </p>
@@ -98,7 +98,7 @@ export function MCPGettingStartedPage() {
         <div className="mb-8">
           <StepHeader number={4} title="Test the connection" />
           <div className="ml-10 mt-3">
-            <p className="text-secondary mb-3">
+            <p className="text-secondary text-base mb-3">
               Open a new conversation in Claude Desktop and try:
             </p>
             <div className="rounded-lg bg-elevated p-4 font-mono text-sm text-primary">
@@ -263,7 +263,7 @@ function NextStepCard({
         <h3 className="font-medium text-primary group-hover:text-accent transition-colors">
           {title}
         </h3>
-        <p className="text-sm text-secondary mt-0.5">{description}</p>
+        <p className="text-base text-secondary mt-0.5">{description}</p>
       </div>
       <ArrowRight className="h-4 w-4 text-muted group-hover:text-accent transition-colors" />
     </Link>

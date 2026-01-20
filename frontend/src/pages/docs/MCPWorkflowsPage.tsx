@@ -83,7 +83,7 @@ export function MCPWorkflowsPage() {
       <section className="mt-12">
         <div className="rounded-lg border border-border bg-surface p-6">
           <h3 className="font-medium text-primary mb-3">Tips for Using Workflows</h3>
-          <ul className="space-y-2 text-sm text-secondary">
+          <ul className="space-y-2 text-base text-secondary">
             <li className="flex items-start gap-2">
               <span className="text-accent">•</span>
               <span>
@@ -130,7 +130,7 @@ export function MCPWorkflowsPage() {
               </span>
               <div>
                 <p className="font-medium text-primary">Morning: /review</p>
-                <p className="text-sm text-secondary mt-0.5">
+                <p className="text-base text-secondary mt-0.5">
                   Start your day by reviewing your pipeline and getting prioritized tasks
                 </p>
               </div>
@@ -141,7 +141,7 @@ export function MCPWorkflowsPage() {
               </span>
               <div>
                 <p className="font-medium text-primary">Mid-day: /outreach</p>
-                <p className="text-sm text-secondary mt-0.5">
+                <p className="text-base text-secondary mt-0.5">
                   Review and approve pending email drafts
                 </p>
               </div>
@@ -152,7 +152,7 @@ export function MCPWorkflowsPage() {
               </span>
               <div>
                 <p className="font-medium text-primary">Before interviews: /prep</p>
-                <p className="text-sm text-secondary mt-0.5">
+                <p className="text-base text-secondary mt-0.5">
                   Get a comprehensive prep guide for upcoming interviews
                 </p>
               </div>
@@ -163,7 +163,7 @@ export function MCPWorkflowsPage() {
               </span>
               <div>
                 <p className="font-medium text-primary">Weekly: /plan + /targets</p>
-                <p className="text-sm text-secondary mt-0.5">
+                <p className="text-base text-secondary mt-0.5">
                   Plan your week and discover new companies to track
                 </p>
               </div>
@@ -205,7 +205,7 @@ function WorkflowCard({
               <span className="text-sm text-secondary">—</span>
               <span className="text-sm font-medium text-primary">{name}</span>
             </div>
-            <p className="text-secondary mb-3">{description}</p>
+            <p className="text-secondary text-base mb-3">{description}</p>
             <p className="text-sm text-muted">{details}</p>
           </div>
         </div>

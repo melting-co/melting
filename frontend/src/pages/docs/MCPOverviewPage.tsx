@@ -59,13 +59,13 @@ export function MCPOverviewPage() {
       <section className="mb-12">
         <h2 className="text-xl font-semibold text-primary mb-4">What is MCP?</h2>
         <div className="rounded-lg border border-border bg-surface p-6">
-          <p className="text-secondary mb-4">
+          <p className="text-secondary text-base mb-4">
             <strong className="text-primary">Model Context Protocol (MCP)</strong> is an open
             standard that allows AI assistants to securely connect to external tools and data
             sources. Think of it as giving Claude superpowers—instead of just chatting, Claude
             can actually do things for you.
           </p>
-          <p className="text-secondary">
+          <p className="text-secondary text-base">
             When you connect Melting via MCP, Claude can access your job search data, research
             companies, track applications, draft personalized emails, and more. It's like having
             a job search assistant that knows your entire pipeline.
@@ -129,7 +129,7 @@ export function MCPOverviewPage() {
                     <h3 className="font-medium text-primary group-hover:text-accent transition-colors">
                       {category.name}
                     </h3>
-                    <p className="text-sm text-secondary mt-1">{category.description}</p>
+                    <p className="text-base text-secondary mt-1">{category.description}</p>
                   </div>
                 </div>
               </Link>
@@ -150,7 +150,7 @@ export function MCPOverviewPage() {
             <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
-        <p className="text-secondary mb-4">
+        <p className="text-secondary text-base mb-4">
           Use slash commands for common tasks. Just type the command in Claude Desktop.
         </p>
         <div className="flex flex-wrap gap-2">
@@ -208,7 +208,7 @@ export function MCPOverviewPage() {
       <section>
         <div className="rounded-lg border border-accent/30 bg-accent/5 p-6">
           <h2 className="text-lg font-semibold text-primary mb-2">Ready to get started?</h2>
-          <p className="text-secondary mb-4">
+          <p className="text-secondary text-base mb-4">
             Set up the Claude + Melting integration in about 5 minutes. You'll need Claude Pro
             and a Melting account.
           </p>
@@ -241,7 +241,7 @@ function BenefitCard({
         </div>
         <div>
           <h3 className="font-medium text-primary">{title}</h3>
-          <p className="text-sm text-secondary mt-1">{description}</p>
+          <p className="text-base text-secondary mt-1">{description}</p>
         </div>
       </div>
     </div>

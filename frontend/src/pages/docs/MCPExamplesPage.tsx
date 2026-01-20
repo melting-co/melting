@@ -98,7 +98,7 @@ export function MCPExamplesPage() {
       <section className="mt-12">
         <div className="rounded-lg border border-border bg-surface p-6">
           <h3 className="font-medium text-primary mb-3">Getting the Best Results</h3>
-          <ul className="space-y-3 text-sm text-secondary">
+          <ul className="space-y-3 text-base text-secondary">
             <li className="flex items-start gap-2">
               <span className="text-accent font-bold">1.</span>
               <span>
@@ -148,7 +148,7 @@ function ConversationExample({
   return (
     <div>
       <h2 className="text-xl font-semibold text-primary mb-1">{title}</h2>
-      <p className="text-sm text-secondary mb-4">{description}</p>
+      <p className="text-base text-secondary mb-4">{description}</p>
 
       <div className="rounded-lg border border-border bg-surface overflow-hidden">
         <div className="px-4 py-3 bg-elevated border-b border-border flex items-center gap-2">

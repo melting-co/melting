@@ -11,8 +11,18 @@ import {
   Zap,
   MessageSquare,
   ArrowRight,
-  Shield,
+  Send,
+  Clock,
 } from 'lucide-react';
+
+// Discord icon - lucide-react doesn't include it
+function DiscordIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+      <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
+    </svg>
+  );
+}
 
 export function LandingPage() {
   return (
@@ -26,12 +36,32 @@ export function LandingPage() {
           </div>
           <div className="flex items-center gap-6">
             <Link
-              to="/docs/mcp"
-              className="text-sm font-medium text-secondary hover:text-primary transition-colors flex items-center gap-1.5"
+              to="/about"
+              className="text-sm font-medium text-secondary hover:text-primary transition-colors"
             >
-              <MessageSquare className="h-4 w-4" />
-              Claude Docs
+              About
             </Link>
+            <Link
+              to="/blog"
+              className="text-sm font-medium text-secondary hover:text-primary transition-colors"
+            >
+              Blog
+            </Link>
+            <Link
+              to="/docs/mcp"
+              className="text-sm font-medium text-secondary hover:text-primary transition-colors"
+            >
+              Docs
+            </Link>
+            <a
+              href="https://discord.gg/yDw9PcnGV3"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-secondary hover:text-primary transition-colors"
+              title="Join our Discord"
+            >
+              <DiscordIcon className="h-5 w-5" />
+            </a>
             <Button asChild>
               <Link to="/login">Log In</Link>
             </Button>
@@ -48,22 +78,22 @@ export function LandingPage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-accent/10 border border-accent/20 text-accent text-sm font-medium mb-6 hover:bg-accent/20 transition-colors"
           >
             <Zap className="h-4 w-4" />
-            New: Works with Claude Desktop
+            Works inside Claude, ChatGPT & Gemini
             <ArrowRight className="h-4 w-4" />
           </Link>
 
-          <h2 className="text-4xl md:text-5xl font-bold text-primary mb-6">
-            Turn Cold Companies Into Warm Opportunities
-          </h2>
+          <h1 className="text-4xl md:text-5xl font-bold text-primary mb-6">
+            Your AI Job Search Agent
+          </h1>
           <p className="text-xl text-secondary mb-10 max-w-2xl mx-auto">
-            Track companies, discover jobs, monitor signals, and run personalized outreach—all from one platform.
+            Melting organizes your job search, finds opportunities for you, and takes action on your behalf—all through conversation with your favorite AI assistant.
           </p>
           <div className="flex gap-4 justify-center">
             <Button size="lg" asChild>
-              <Link to="/login">Log In</Link>
+              <Link to="/apply">Request Access</Link>
             </Button>
             <Button variant="outline" size="lg" asChild>
-              <Link to="/apply">Request Access</Link>
+              <Link to="/login">Log In</Link>
             </Button>
           </div>
         </div>
@@ -73,21 +103,21 @@ export function LandingPage() {
       <section className="py-16 px-6 bg-surface">
         <div className="max-w-5xl mx-auto">
           <h3 className="text-2xl font-semibold text-primary mb-4 text-center">
-            Your Command Center for Job Hunting
+            Everything You Need in One Place
           </h3>
-          <p className="text-secondary text-center mb-12 max-w-2xl mx-auto">
-            Everything you need to run a strategic, relationship-first job search.
+          <p className="text-secondary text-base text-center mb-12 max-w-2xl mx-auto">
+            No more scattered spreadsheets. Track every company, job, and contact—organized and always up to date.
           </p>
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             <FeatureCard
               icon={Building2}
               title="Track Companies"
-              description="Build a curated list of target companies and keep everything organized."
+              description="Build a curated list of target companies. Know your status at any moment."
             />
             <FeatureCard
               icon={Search}
               title="Discover Jobs"
-              description="Auto-discover relevant openings at your tracked companies."
+              description="Melting scans job boards and career pages so opportunities come to you."
             />
             <FeatureCard
               icon={Kanban}
@@ -97,7 +127,17 @@ export function LandingPage() {
             <FeatureCard
               icon={Users}
               title="Find Contacts"
-              description="Identify the right people to reach out to at each company."
+              description="Identify the right people to reach out to—turn cold applications into warm introductions."
+            />
+            <FeatureCard
+              icon={Mail}
+              title="Personalized Outreach"
+              description="Send multi-step email sequences that feel personal, with drafts you review before sending."
+            />
+            <FeatureCardComingSoon
+              icon={Send}
+              title="Auto-Apply"
+              description="Let Melting apply to jobs on your behalf. Review applications before they're submitted."
             />
           </div>
         </div>
@@ -109,10 +149,10 @@ export function LandingPage() {
           <div className="grid md:grid-cols-2 gap-12 items-center">
             <div>
               <h3 className="text-2xl font-semibold text-primary mb-4">
-                Stay Ahead with Real-Time Signals
+                Fresh Opportunities, Every Morning
               </h3>
-              <p className="text-secondary mb-6">
-                Know when your target companies are hiring, raising funding, or making news—so you can time your outreach perfectly.
+              <p className="text-secondary text-base mb-6">
+                Melting scans the web daily—tech news, job boards, funding announcements—so you don't have to. Know when your target companies are hiring, raising funding, or making news.
               </p>
               <ul className="space-y-4">
                 <SignalItem
@@ -175,10 +215,10 @@ export function LandingPage() {
               <h3 className="text-2xl font-semibold text-primary mb-4">
                 Automated Outreach Sequences
               </h3>
-              <p className="text-secondary mb-6">
+              <p className="text-secondary text-base mb-6">
                 Create multi-step email sequences that feel personal. Review drafts before they send, track responses, and manage conversations—all integrated with Gmail.
               </p>
-              <ul className="space-y-3 text-secondary">
+              <ul className="space-y-3 text-secondary text-base">
                 <li className="flex items-start gap-3">
                   <Mail className="h-5 w-5 text-accent mt-0.5" />
                   <span>Multi-step sequences with customizable timing</span>
@@ -197,7 +237,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Claude MCP Section */}
+      {/* AI Integration Section */}
       <section className="py-16 px-6">
         <div className="max-w-5xl mx-auto">
           <div className="grid md:grid-cols-2 gap-12 items-center">
@@ -205,10 +245,7 @@ export function LandingPage() {
             <div className="bg-surface rounded-lg border border-border overflow-hidden">
               <div className="px-4 py-3 bg-elevated border-b border-border flex items-center gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 text-xs font-medium bg-accent/10 text-accent rounded">
-                    New
-                  </span>
-                  <span className="text-sm font-medium text-secondary">Claude Desktop</span>
+                  <span className="text-sm font-medium text-secondary">Your AI Assistant</span>
                 </div>
               </div>
               <div className="p-4 space-y-3">
@@ -226,17 +263,12 @@ export function LandingPage() {
 
             {/* Right - Benefits */}
             <div>
-              <div className="flex items-center gap-2 mb-4">
-                <span className="px-2 py-0.5 text-xs font-medium bg-accent/10 text-accent rounded">
-                  New
-                </span>
-              </div>
               <h3 className="text-2xl font-semibold text-primary mb-4">
-                Works With Claude Desktop
+                Works Inside Your Favorite AI
               </h3>
-              <p className="text-secondary mb-6">
-                Connect via MCP and talk to Claude about your job search. Research companies,
-                track applications, draft outreach—all through natural conversation.
+              <p className="text-secondary text-base mb-6">
+                Melting connects to Claude, ChatGPT, and Gemini via MCP. Research companies,
+                track applications, draft outreach—all through natural conversation without leaving your AI chat.
               </p>
 
               <div className="space-y-4 mb-6">
@@ -247,18 +279,18 @@ export function LandingPage() {
                 />
                 <ClaudeFeatureItem
                   icon={Zap}
-                  title="Instant Actions"
-                  description="Claude can track jobs and draft emails"
+                  title="Takes Action"
+                  description="Apply to jobs, send outreach, track progress"
                 />
                 <ClaudeFeatureItem
                   icon={Search}
                   title="Full Context"
-                  description="Sees your entire pipeline"
+                  description="Your AI sees your entire pipeline"
                 />
                 <ClaudeFeatureItem
-                  icon={Shield}
-                  title="Your Subscription"
-                  description="Works with Claude Pro"
+                  icon={Clock}
+                  title="Career Coaching"
+                  description="Resume feedback, interview prep, strategy"
                 />
               </div>
 
@@ -266,7 +298,7 @@ export function LandingPage() {
                 <WorkflowBadge command="/review" />
                 <WorkflowBadge command="/prep" />
                 <WorkflowBadge command="/plan" />
-                <WorkflowBadge command="/hot" />
+                <WorkflowBadge command="/apply" />
               </div>
 
               <div className="flex gap-3">
@@ -287,17 +319,49 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Why Melting Section */}
+      {/* Career Coaching Section */}
       <section className="py-16 px-6 bg-surface">
+        <div className="max-w-4xl mx-auto text-center">
+          <h3 className="text-2xl font-semibold text-primary mb-4">
+            Career Coaching, Without the Price Tag
+          </h3>
+          <p className="text-secondary text-base mb-8 max-w-2xl mx-auto">
+            Traditional career coaches charge hundreds to thousands of dollars. Melting delivers the same services—resume feedback, outreach strategy, interview prep—powered by AI.
+          </p>
+          <div className="grid md:grid-cols-3 gap-6 text-left">
+            <div className="p-5 rounded-lg border border-border bg-background">
+              <p className="text-3xl font-bold text-accent mb-2">Minutes</p>
+              <p className="text-secondary text-base">
+                AI can research a company, find contacts, and draft personalized outreach in minutes. What takes hours happens almost instantly.
+              </p>
+            </div>
+            <div className="p-5 rounded-lg border border-border bg-background">
+              <p className="text-3xl font-bold text-accent mb-2">24/7</p>
+              <p className="text-secondary text-base">
+                Your AI career coach is always available. Get help whenever you need it—late night or early morning.
+              </p>
+            </div>
+            <div className="p-5 rounded-lg border border-border bg-background">
+              <p className="text-3xl font-bold text-accent mb-2">Free</p>
+              <p className="text-secondary text-base">
+                If companies use AI to automate work, job seekers should have access to the same leverage.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Why Melting Section */}
+      <section className="py-16 px-6">
         <div className="max-w-4xl mx-auto">
           <h3 className="text-2xl font-semibold text-primary mb-8 text-center">
             Why "Melting"?
           </h3>
-          <p className="text-secondary text-center mb-6 max-w-2xl mx-auto">
-            The best opportunities come from warm connections, not cold applications.
+          <p className="text-secondary text-base text-center mb-6 max-w-2xl mx-auto">
+            Most applications get filtered out by automated systems before a human ever sees them.
           </p>
-          <p className="text-secondary text-center max-w-2xl mx-auto">
-            Melting helps you turn cold companies into warm opportunities—by tracking the right signals, finding the right people, and building real relationships before you ever hit "apply."
+          <p className="text-secondary text-base text-center max-w-2xl mx-auto">
+            Melting helps you find and reach the right people at companies—turning cold applications into warm introductions.
           </p>
         </div>
       </section>
@@ -321,8 +385,36 @@ export function LandingPage() {
 
       {/* Footer */}
       <footer className="py-8 px-6 border-t border-border">
-        <div className="max-w-6xl mx-auto text-center text-secondary text-sm">
-          &copy; {new Date().getFullYear()} Melting
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="text-secondary text-sm">
+            &copy; {new Date().getFullYear()} Melting
+          </div>
+          <nav className="flex items-center gap-6 text-sm">
+            <Link to="/about" className="text-secondary hover:text-primary transition-colors">
+              About
+            </Link>
+            <Link to="/blog" className="text-secondary hover:text-primary transition-colors">
+              Blog
+            </Link>
+            <Link to="/docs/mcp" className="text-secondary hover:text-primary transition-colors">
+              Docs
+            </Link>
+            <Link to="/privacy" className="text-secondary hover:text-primary transition-colors">
+              Privacy
+            </Link>
+            <Link to="/terms" className="text-secondary hover:text-primary transition-colors">
+              Terms
+            </Link>
+            <a
+              href="https://discord.gg/yDw9PcnGV3"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-secondary hover:text-primary transition-colors flex items-center gap-1.5"
+            >
+              <DiscordIcon className="h-4 w-4" />
+              Discord
+            </a>
+          </nav>
         </div>
       </footer>
     </div>
@@ -342,7 +434,28 @@ function FeatureCard({
     <div className="p-6 rounded-lg border border-border bg-background">
       <Icon className="h-8 w-8 text-accent mb-3" />
       <h4 className="font-medium text-primary mb-2">{title}</h4>
-      <p className="text-secondary text-sm">{description}</p>
+      <p className="text-secondary text-base">{description}</p>
+    </div>
+  );
+}
+
+function FeatureCardComingSoon({
+  icon: Icon,
+  title,
+  description,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="p-6 rounded-lg border border-accent/30 bg-accent/5 relative">
+      <span className="absolute top-3 right-3 px-2 py-0.5 text-xs font-medium bg-accent/10 text-accent rounded">
+        Coming Soon
+      </span>
+      <Icon className="h-8 w-8 text-accent mb-3" />
+      <h4 className="font-medium text-primary mb-2">{title}</h4>
+      <p className="text-secondary text-base">{description}</p>
     </div>
   );
 }
@@ -363,7 +476,7 @@ function SignalItem({
       </div>
       <div>
         <p className="font-medium text-primary">{label}</p>
-        <p className="text-sm text-secondary">{description}</p>
+        <p className="text-base text-secondary">{description}</p>
       </div>
     </li>
   );
@@ -476,8 +589,8 @@ function ClaudeFeatureItem({
         <Icon className="h-4 w-4 text-accent" />
       </div>
       <div>
-        <span className="text-sm font-medium text-primary">{title}</span>
-        <span className="text-sm text-muted ml-2">— {description}</span>
+        <span className="text-base font-medium text-primary">{title}</span>
+        <span className="text-base text-muted ml-2">— {description}</span>
       </div>
     </div>
   );

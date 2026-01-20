@@ -29,3 +29,4 @@ node_modules/
 *.egg-info/
 .DS_Store
 playground/
+services/scraper/local/signals/output/

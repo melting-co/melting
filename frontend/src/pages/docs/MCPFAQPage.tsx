@@ -59,7 +59,7 @@ export function MCPFAQPage() {
             <HelpCircle className="h-5 w-5 text-accent mt-0.5" />
             <div>
               <h3 className="font-medium text-primary mb-2">Still have questions?</h3>
-              <p className="text-sm text-secondary mb-4">
+              <p className="text-base text-secondary mb-4">
                 Check out our other documentation pages for more detailed information:
               </p>
               <div className="flex flex-wrap gap-3">
@@ -91,7 +91,7 @@ export function MCPFAQPage() {
       <section className="mt-8">
         <div className="rounded-lg border border-accent/30 bg-accent/5 p-6 text-center">
           <h3 className="font-medium text-primary mb-2">Help us improve</h3>
-          <p className="text-sm text-secondary">
+          <p className="text-base text-secondary">
             Have a question that's not answered here? Let us know and we'll add it to the FAQ.
           </p>
         </div>
@@ -119,7 +119,7 @@ function FAQItem({ question, answer }: { question: string; answer: string }) {
       </button>
       {isOpen && (
         <div className="px-4 pb-4">
-          <p className="text-secondary text-sm leading-relaxed">{answer}</p>
+          <p className="text-secondary text-base leading-relaxed">{answer}</p>
         </div>
       )}
     </div>

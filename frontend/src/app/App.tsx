@@ -20,6 +20,11 @@ import {
   SetPasswordPage,
   OAuthConsentPage,
   SignalsPage,
+  BlogPage,
+  BlogPostPage,
+  AboutPage,
+  PrivacyPolicyPage,
+  TermsOfServicePage,
 } from '@/pages';
 import {
   DocsLayout,
@@ -95,6 +100,11 @@ export function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/onboarding" element={<OnboardingPage />} />
       <Route path="/oauth/consent" element={<OAuthConsentPage />} />
+      <Route path="/blog" element={<BlogPage />} />
+      <Route path="/blog/:slug" element={<BlogPostPage />} />
+      <Route path="/about" element={<AboutPage />} />
+      <Route path="/privacy" element={<PrivacyPolicyPage />} />
+      <Route path="/terms" element={<TermsOfServicePage />} />
 
       {/* Public docs - MCP documentation */}
       <Route path="/docs/mcp" element={<DocsLayout />}>

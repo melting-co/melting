@@ -63,10 +63,10 @@ export function LoginPage() {
       <div className="w-full max-w-sm">
         {/* Logo */}
         <div className="flex flex-col items-center gap-2 mb-12">
-          <div className="flex items-center">
+          <Link to="/" className="flex items-center">
             <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
             <h1 className="text-2xl font-semibold text-primary -ml-0.5">elting</h1>
-          </div>
+          </Link>
         </div>
 
         {/* Login Form */}

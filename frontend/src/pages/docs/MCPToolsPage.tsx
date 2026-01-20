@@ -92,7 +92,7 @@ export function MCPToolsPage() {
                   </div>
                   <div>
                     <h2 className="text-xl font-semibold text-primary">{category.name}</h2>
-                    <p className="text-sm text-secondary">{category.description}</p>
+                    <p className="text-base text-secondary">{category.description}</p>
                   </div>
                 </div>
                 <div className="space-y-3">
@@ -117,7 +117,7 @@ export function MCPToolsPage() {
       <section className="mt-12">
         <div className="rounded-lg border border-border bg-surface p-6">
           <h3 className="font-medium text-primary mb-2">How Claude Uses Tools</h3>
-          <p className="text-sm text-secondary mb-4">
+          <p className="text-base text-secondary mb-4">
             You don't need to call these tools directly. Just describe what you want in
             natural language—Claude figures out which tools to use and chains them together.
           </p>
@@ -185,7 +185,7 @@ function ToolCard({ tool }: { tool: McpTool }) {
               {tool.name}
             </code>
           </div>
-          <p className="text-sm text-secondary">{tool.description}</p>
+          <p className="text-base text-secondary">{tool.description}</p>
         </div>
         <ChevronDown
           className={cn(
