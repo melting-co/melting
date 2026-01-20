@@ -52,7 +52,7 @@ export function MCPSetupPage() {
         <div className="space-y-4">
           <div className="rounded-lg border border-border bg-surface p-4">
             <h3 className="font-medium text-primary mb-2">Claude Desktop</h3>
-            <p className="text-sm text-secondary mb-2">
+            <p className="text-base text-secondary mb-2">
               Download and install the Claude Desktop application for your operating system.
             </p>
             <a
@@ -68,7 +68,7 @@ export function MCPSetupPage() {
 
           <div className="rounded-lg border border-border bg-surface p-4">
             <h3 className="font-medium text-primary mb-2">Claude Pro or Team</h3>
-            <p className="text-sm text-secondary">
+            <p className="text-base text-secondary">
               MCP features require a Claude Pro ($20/month) or Claude Team subscription.
               The free tier does not support MCP connections.
             </p>
@@ -76,7 +76,7 @@ export function MCPSetupPage() {
 
           <div className="rounded-lg border border-border bg-surface p-4">
             <h3 className="font-medium text-primary mb-2">Melting Account</h3>
-            <p className="text-sm text-secondary">
+            <p className="text-base text-secondary">
               You need an active Melting account.{' '}
               <Link to="/apply" className="text-accent hover:underline">
                 Request access
@@ -219,7 +219,7 @@ export function MCPSetupPage() {
       <section>
         <div className="rounded-lg border border-border bg-surface p-6">
           <h3 className="font-medium text-primary mb-2">Still having issues?</h3>
-          <p className="text-sm text-secondary mb-4">
+          <p className="text-base text-secondary mb-4">
             If you've followed all the steps and are still experiencing problems, the
             issue may be with Claude Desktop's MCP support. Check the{' '}
             <a

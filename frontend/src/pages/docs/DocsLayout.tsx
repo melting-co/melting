@@ -180,8 +180,11 @@ export function DocsLayout() {
               <Link to="/login" className="text-sm text-secondary hover:text-primary">
                 Log In
               </Link>
-              <Link to="/apply" className="text-sm text-secondary hover:text-primary">
-                Request Access
+              <Link to="/privacy" className="text-sm text-secondary hover:text-primary">
+                Privacy
+              </Link>
+              <Link to="/terms" className="text-sm text-secondary hover:text-primary">
+                Terms
               </Link>
             </div>
           </div>
