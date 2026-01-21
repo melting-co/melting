@@ -28,6 +28,7 @@ print_color() {
 DEBUG_LOGS=""
 NO_RELOAD=""
 BACKEND_ONLY=""
+MCP_DEV_MODE=""
 while [[ $# -gt 0 ]]; do
     case $1 in
         --debug-logs)
@@ -42,12 +43,17 @@ while [[ $# -gt 0 ]]; do
             BACKEND_ONLY="true"
             shift
             ;;
+        --mcp-dev)
+            MCP_DEV_MODE="true"
+            shift
+            ;;
         *)
             echo "Unknown option: $1"
-            echo "Usage: $0 [--backend-only] [--debug-logs] [--no-reload]"
+            echo "Usage: $0 [--backend-only] [--debug-logs] [--no-reload] [--mcp-dev]"
             echo "  --backend-only  Only start backend (no frontend)"
             echo "  --debug-logs    Enable debug logging"
             echo "  --no-reload     Disable auto-reload on code changes"
+            echo "  --mcp-dev       Enable MCP dev mode (bypass OAuth with test user)"
             exit 1
             ;;
     esac
@@ -120,9 +126,17 @@ else
     print_color $YELLOW "Hot reload enabled"
 fi
 
+if [ -n "$MCP_DEV_MODE" ]; then
+    export MCP_USER_ID="${MCP_USER_ID:-dev-user}"
+    print_color $YELLOW "MCP dev mode enabled (user: $MCP_USER_ID)"
+fi
+
 echo ""
 print_color $BLUE "Backend:  http://localhost:$PORT (API)"
 print_color $BLUE "API docs: http://localhost:$PORT/docs"
+if [ -n "$MCP_DEV_MODE" ]; then
+    print_color $BLUE "MCP:      http://localhost:$PORT/mcp (dev mode)"
+fi
 if [ -z "$BACKEND_ONLY" ]; then
     print_color $BLUE "Frontend: http://localhost:$FRONTEND_PORT"
 fi

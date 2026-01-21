@@ -37,7 +37,7 @@ export function CompaniesSection({ companies, onAddCompany, onUntrackCompany }: 
             Your Companies
           </h2>
           <button
-            onClick={onAddCompany}
+            onClick={() => onAddCompany?.()}
             className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
           >
             <Plus className="h-4 w-4" />
@@ -51,7 +51,7 @@ export function CompaniesSection({ companies, onAddCompany, onUntrackCompany }: 
               Add companies you're interested in to see their hiring activity, funding news, and more.
             </p>
             <button
-              onClick={onAddCompany}
+              onClick={() => onAddCompany?.()}
               className="mt-4 px-4 py-2 bg-accent text-white rounded-md text-sm font-medium hover:bg-accent-hover transition-colors inline-flex items-center gap-2"
             >
               <Plus className="h-4 w-4" />
@@ -72,7 +72,7 @@ export function CompaniesSection({ companies, onAddCompany, onUntrackCompany }: 
           <span className="ml-2 text-muted">{companies.length}</span>
         </h2>
         <button
-          onClick={onAddCompany}
+          onClick={() => onAddCompany?.()}
           className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
         >
           <Plus className="h-4 w-4" />
