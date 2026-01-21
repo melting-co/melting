@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -107,6 +108,17 @@ export function LoginPage() {
             className="text-sm text-muted hover:text-secondary transition-colors"
           >
             Forgot password?
+          </Link>
+        </div>
+
+        {/* Back to home link */}
+        <div className="mt-4 text-center">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 text-sm text-muted hover:text-secondary transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Home
           </Link>
         </div>
       </div>
