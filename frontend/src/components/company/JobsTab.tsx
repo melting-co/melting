@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback } from 'react';
 import { Briefcase, ExternalLink, RefreshCw, Loader2, Check, Search } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { JobDetailPanel } from './JobDetailPanel';
+import { CompanyJobsKanban } from './CompanyJobsKanban';
 import { useTrackJob, useDiscoverJobs, useTrackedJobIds, useEnrichJob, type TrackedJobRecord } from '@/hooks';
 import type { Job, TrackedJob, JobTrackingStatus } from '@/types';
 
@@ -122,11 +123,13 @@ export function JobsTab({ companyId, jobs = [], isLoading = false, onRefresh, la
           }
           return prev;
         });
+        // Refetch tracking data to update kanban view
+        refetchTrackedJobs();
       }
     } finally {
       setIsUpdatingStatus(false);
     }
-  }, [updateStatus]);
+  }, [updateStatus, refetchTrackedJobs]);
 
   /**
    * Convert a Job to TrackedJob by merging tracking data.
@@ -315,39 +318,40 @@ export function JobsTab({ companyId, jobs = [], isLoading = false, onRefresh, la
         )}
       </div>
 
-      {/* Jobs list */}
-      <section>
-        <h3 className="text-sm font-medium text-secondary uppercase tracking-wide mb-3">
-          {viewMode === 'saved' ? 'Saved Jobs' : 'Available Jobs'}
-          <span className="ml-2 text-muted">{filteredJobs.length}</span>
-        </h3>
-        {filteredJobs.length > 0 ? (
-          <div className="space-y-2">
-            {filteredJobs.map((job) => (
-              <JobRow
-                key={job.id}
-                job={job}
-                onClick={() => handleSelectJob(job)}
-                isSaved={savedJobIds.has(job.id)}
-                isSaving={isSaving}
-                onSave={() => handleSaveJob(job.id)}
-              />
-            ))}
-          </div>
-        ) : viewMode === 'saved' ? (
-          <div className="text-center py-8 text-muted">
-            <p className="mb-2">No saved jobs yet</p>
-            <button
-              onClick={() => setViewMode('all')}
-              className="text-sm text-accent hover:text-accent-hover"
-            >
-              Browse all jobs to save some
-            </button>
-          </div>
-        ) : (
-          <p className="text-sm text-muted py-4">No jobs match your filter.</p>
-        )}
-      </section>
+      {/* Jobs content - Kanban for My Jobs, List for All Jobs */}
+      {viewMode === 'saved' ? (
+        <CompanyJobsKanban
+          jobs={jobs}
+          trackedJobIds={savedJobIds}
+          trackingData={trackingData}
+          onSelectJob={(job) => setSelectedJob(job)}
+          onUpdateStatus={handleUpdateStatus}
+          isUpdatingStatus={isUpdatingStatus}
+        />
+      ) : (
+        <section>
+          <h3 className="text-sm font-medium text-secondary uppercase tracking-wide mb-3">
+            Available Jobs
+            <span className="ml-2 text-muted">{filteredJobs.length}</span>
+          </h3>
+          {filteredJobs.length > 0 ? (
+            <div className="space-y-2">
+              {filteredJobs.map((job) => (
+                <JobRow
+                  key={job.id}
+                  job={job}
+                  onClick={() => handleSelectJob(job)}
+                  isSaved={savedJobIds.has(job.id)}
+                  isSaving={isSaving}
+                  onSave={() => handleSaveJob(job.id)}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted py-4">No jobs match your filter.</p>
+          )}
+        </section>
+      )}
 
       {/* Job Detail Panel */}
       <JobDetailPanel
