@@ -13,6 +13,13 @@ from melting.core.company_manager import company_manager
 from melting.core.company_tracking_manager import company_tracking_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.models.company_responses import (
+    CompanyDetail,
+    CompanySummary,
+    CompanyTrackingResult,
+    PursuitSummary,
+    TrackedCompanySummary,
+)
 
 
 @mcp.tool
@@ -32,7 +39,8 @@ async def search_companies(
         List of matching companies with id, name, domain, industry, source
     """
     results = await company_manager.search(query, limit=20, include_apollo=include_apollo)
-    return {"companies": results}
+    summaries = [CompanySummary.from_search_result(r).model_dump() for r in results]
+    return {"companies": summaries, "count": len(results)}
 
 
 @mcp.tool
@@ -50,7 +58,7 @@ async def get_company(
         Company details including enrichment data (funding, tech stack, etc.)
     """
     company = await company_manager.get(company_id)
-    return company.model_dump()
+    return CompanyDetail.from_company(company).model_dump()
 
 
 @mcp.tool
@@ -71,7 +79,7 @@ async def create_company(
         Company details
     """
     company = await company_manager.create(domain)
-    return company.model_dump()
+    return CompanySummary.from_company(company).model_dump()
 
 
 @mcp.tool
@@ -96,7 +104,9 @@ async def track_company(
     result = await company_tracking_manager.track_company(
         user_id, company_id, interest_level, notes
     )
-    return result.model_dump()
+    return CompanyTrackingResult.from_tracking_response(
+        result, message="Company now tracked"
+    ).model_dump()
 
 
 @mcp.tool
@@ -130,7 +140,9 @@ async def update_company_tracking(
     if not interest_level and notes is None:
         result = await company_tracking_manager.get_tracked_company(user_id, company_id)
 
-    return result.model_dump()
+    return CompanyTrackingResult.from_tracking_response(
+        result, message="Company tracking updated"
+    ).model_dump()
 
 
 @mcp.tool
@@ -150,10 +162,11 @@ async def get_tracked_companies(
         List of tracked companies with tracking info and company details
     """
     user_id = get_user_id(ctx)
-    companies = await company_tracking_manager.get_tracked_companies(
+    companies = await company_tracking_manager.get_tracked_companies_with_stats(
         user_id, interest_level=interest_level, limit=limit
     )
-    return {"companies": [c.model_dump() for c in companies]}
+    summaries = [TrackedCompanySummary.from_tracked_with_stats(c).model_dump() for c in companies]
+    return {"companies": summaries, "count": len(companies)}
 
 
 @mcp.tool
@@ -174,7 +187,7 @@ async def get_pursuit_status(
     """
     user_id = get_user_id(ctx)
     status = await company_tracking_manager.get_pursuit_status(user_id, company_id)
-    return status.model_dump()
+    return PursuitSummary.from_pursuit_status(status).model_dump()
 
 
 @mcp.tool

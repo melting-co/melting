@@ -13,6 +13,11 @@ from melting.core.company_manager import company_manager
 from melting.core.job_tracking_manager import job_tracking_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.models.job_responses import (
+    JobDetail,
+    JobSummary,
+    JobTrackingResult,
+)
 
 
 @mcp.tool
@@ -40,7 +45,8 @@ async def get_tracked_jobs(
         status=status,
         limit=limit,
     )
-    return {"jobs": jobs, "count": len(jobs)}
+    summaries = [JobSummary.from_tracked_dict(j).model_dump() for j in jobs]
+    return {"jobs": summaries, "count": len(jobs)}
 
 
 @mcp.tool
@@ -66,7 +72,7 @@ async def get_job(
     if not job:
         return {"error": "Job not found or not tracked"}
 
-    return job.model_dump()
+    return JobDetail.from_full_tracked_job(job).model_dump()
 
 
 @mcp.tool
@@ -93,7 +99,9 @@ async def track_job(
         job_id=job_id,
         notes=notes,
     )
-    return tracking.model_dump()
+    return JobTrackingResult.from_tracking_response(
+        tracking, message="Job now tracked"
+    ).model_dump()
 
 
 @mcp.tool
@@ -126,7 +134,9 @@ async def update_job_status(
         job_id=job_id,
         status=status,
     )
-    return tracking.model_dump()
+    return JobTrackingResult.from_tracking_response(
+        tracking, message=f"Status updated to {status}"
+    ).model_dump()
 
 
 @mcp.tool
@@ -174,13 +184,18 @@ async def get_company_jobs(
     Returns:
         List of jobs with title, location, department, salary, etc.
     """
+    # Get company name for the response
+    company = await company_manager.get_company(company_id)
+    company_name = company.name if company else "Unknown Company"
+
     jobs = await company_manager.get_jobs(
         company_id=company_id,
         department=department,
         active_only=active_only,
         limit=limit,
     )
-    return {"jobs": [j.model_dump() for j in jobs], "count": len(jobs)}
+    summaries = [JobSummary.from_job(j, company_name).model_dump() for j in jobs]
+    return {"jobs": summaries, "count": len(jobs)}
 
 
 @mcp.tool
