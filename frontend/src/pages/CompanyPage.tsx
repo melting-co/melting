@@ -6,8 +6,12 @@ import { OverviewTab, JobsTab, ContactsTab, OutreachTab, ResearchTab, NewsTab } 
 
 export function CompanyPage() {
   const { companyId } = useParams();
-  const [searchParams] = useSearchParams();
-  const defaultTab = searchParams.get('tab') || 'overview';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') || 'overview';
+
+  const handleTabChange = (value: string) => {
+    setSearchParams({ tab: value });
+  };
 
   // Fetch company data from API
   const { company, isLoading: companyLoading, error: companyError } = useCompany(companyId);
@@ -114,7 +118,7 @@ export function CompanyPage() {
       </div>
 
       {/* Tabs */}
-      <Tabs defaultValue={defaultTab}>
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="jobs">

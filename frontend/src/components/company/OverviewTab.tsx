@@ -53,7 +53,7 @@ export function OverviewTab({ company, companyId, jobs = [], contacts = [], pend
         <div className="grid grid-cols-3 gap-4">
           {/* Jobs */}
           <Link
-            to={`/company/${companyId}?tab=jobs`}
+            to={`/companies/${companyId}?tab=jobs`}
             className="group text-center p-4 rounded-lg bg-elevated hover:bg-elevated-hover transition-colors"
           >
             <p className="text-2xl font-semibold text-primary">
@@ -64,7 +64,7 @@ export function OverviewTab({ company, companyId, jobs = [], contacts = [], pend
 
           {/* Contacts */}
           <Link
-            to={`/company/${companyId}?tab=contacts`}
+            to={`/companies/${companyId}?tab=contacts`}
             className="group text-center p-4 rounded-lg bg-elevated hover:bg-elevated-hover transition-colors"
           >
             <p className="text-2xl font-semibold text-primary">
@@ -75,7 +75,7 @@ export function OverviewTab({ company, companyId, jobs = [], contacts = [], pend
 
           {/* Outreach */}
           <Link
-            to={`/company/${companyId}?tab=outreach`}
+            to={`/companies/${companyId}?tab=outreach`}
             className="group text-center p-4 rounded-lg bg-elevated hover:bg-elevated-hover transition-colors"
           >
             <p className="text-2xl font-semibold text-primary">
