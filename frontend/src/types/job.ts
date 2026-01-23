@@ -19,6 +19,7 @@ export interface Job {
   discovered_at?: string;
   enrichment?: JobEnrichment;
   enrichment_status?: 'processing' | 'complete' | 'failed';
+  enriched_at?: string;
   created_at: string;
   updated_at: string;
   // Joined data

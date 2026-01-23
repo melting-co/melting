@@ -12,7 +12,7 @@ import {
 import { Calendar, Loader2, AlertCircle, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import { useColumnJobs, usePipelineStats } from '@/hooks';
+import { useColumnJobs, usePipelineStats, useEnrichJob } from '@/hooks';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { JobDetailPanel } from '@/components/company/JobDetailPanel';
@@ -28,7 +28,6 @@ import type { TrackedJob, JobTrackingStatus, PipelineSummary } from '@/types';
 export function PipelinePage() {
   const [mobileTab, setMobileTab] = useState<JobTrackingStatus>('saved');
   const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
-  const [isEnrichingJob, setIsEnrichingJob] = useState(false);
   const [activeJob, setActiveJob] = useState<TrackedJob | null>(null);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
@@ -51,6 +50,25 @@ export function PipelinePage() {
     error: statsError,
     refetch: refetchStats,
   } = usePipelineStats();
+
+  // Job enrichment - updates selected job and refreshes data on completion
+  const { enrichJob, isEnriching: isEnrichingJob } = useEnrichJob((enrichedJob) => {
+    // Update selected job with enriched data, preserving tracking info
+    setSelectedJob((prev) => {
+      if (prev && 'tracking' in prev) {
+        return { ...enrichedJob, tracking: prev.tracking } as TrackedJob;
+      }
+      return enrichedJob as TrackedJob;
+    });
+    // Refresh stats and the column containing this job
+    refetchStats();
+    if (selectedJob?.tracking?.status) {
+      setRefetchKeys((prev) => ({
+        ...prev,
+        [selectedJob.tracking.status]: prev[selectedJob.tracking.status] + 1,
+      }));
+    }
+  });
 
   // Configure drag sensors
   const sensors = useSensors(
@@ -318,15 +336,7 @@ export function PipelinePage() {
         isEnriching={isEnrichingJob}
         onEnrich={async () => {
           if (!selectedJob) return;
-          setIsEnrichingJob(true);
-          try {
-            console.log('Enriching job:', selectedJob.id);
-            await new Promise(resolve => setTimeout(resolve, 2000));
-          } catch (error) {
-            console.error('Failed to enrich job:', error);
-          } finally {
-            setIsEnrichingJob(false);
-          }
+          await enrichJob(selectedJob.id);
         }}
       />
     </div>

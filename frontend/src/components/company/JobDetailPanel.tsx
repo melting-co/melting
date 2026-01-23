@@ -10,6 +10,7 @@ import {
   Sparkles,
   Loader2,
   ArrowRight,
+  Bookmark,
 } from 'lucide-react';
 import {
   Dialog,
@@ -40,6 +41,10 @@ interface JobDetailPanelProps {
   onUpdateStatus?: (jobId: string, status: JobTrackingStatus) => Promise<void>;
   /** Whether status update is in progress */
   isUpdatingStatus?: boolean;
+  /** Called when user wants to save/track the job */
+  onSaveJob?: (jobId: string) => Promise<void> | void;
+  /** Whether save is in progress */
+  isSavingJob?: boolean;
 }
 
 const PIPELINE_STAGES: { key: JobTrackingStatus; label: string }[] = [
@@ -95,6 +100,8 @@ export function JobDetailPanel({
   isEnriching = false,
   onUpdateStatus,
   isUpdatingStatus = false,
+  onSaveJob,
+  isSavingJob = false,
 }: JobDetailPanelProps) {
   const tracked = job && isTrackedJob(job) ? job : null;
 
@@ -334,7 +341,7 @@ export function JobDetailPanel({
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           )}
-          {onEnrich && job.enrichment_status !== 'complete' && (
+          {onEnrich && !job.enriched_at && (
             <Button
               variant="ghost"
               size="sm"
@@ -354,8 +361,32 @@ export function JobDetailPanel({
               )}
             </Button>
           )}
+          {job.enriched_at && (
+            <Link
+              to={`/jobs/${job.id}?tab=details`}
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 text-sm text-accent hover:text-accent-hover"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              View Job Details
+            </Link>
+          )}
         </div>
         <div className="flex items-center gap-2">
+          {!tracked && onSaveJob && (
+            <Button
+              size="sm"
+              onClick={() => onSaveJob(job.id)}
+              disabled={isSavingJob}
+            >
+              {isSavingJob ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+              ) : (
+                <Bookmark className="h-4 w-4 mr-1.5" />
+              )}
+              Save Job
+            </Button>
+          )}
           {getNextActionButton()}
         </div>
       </div>

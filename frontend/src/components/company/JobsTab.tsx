@@ -91,6 +91,23 @@ export function JobsTab({ companyId, jobs = [], isLoading = false, onRefresh, la
         return next;
       });
     } else {
+      // Update selectedJob to be a TrackedJob so panel shows "Saved" state
+      setSelectedJob((prev) => {
+        if (prev && prev.id === jobId) {
+          return {
+            ...prev,
+            tracking: {
+              status: 'saved' as const,
+              applied_at: null,
+              interview_date: null,
+              notes: null,
+              offer: null,
+              created_at: new Date().toISOString(),
+            },
+          } as TrackedJob;
+        }
+        return prev;
+      });
       // Refetch to sync with server
       refetchTrackedJobs();
     }
@@ -365,6 +382,8 @@ export function JobsTab({ companyId, jobs = [], isLoading = false, onRefresh, la
         }}
         onUpdateStatus={handleUpdateStatus}
         isUpdatingStatus={isUpdatingStatus}
+        onSaveJob={handleSaveJob}
+        isSavingJob={isSaving}
       />
     </div>
   );
