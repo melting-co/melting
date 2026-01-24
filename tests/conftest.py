@@ -44,9 +44,8 @@ def pytest_configure(config):
 
 @pytest.fixture(autouse=True)
 async def clear_db_pools():
-    """Clear database pools between tests to handle event loop changes"""
+    """Clear database pools between tests to handle event loop changes."""
     yield
-    # Clean up pools after each test
     await ThreadAwarePoolManager.close_all_pools()
 
 
@@ -70,20 +69,24 @@ async def clean_database():
     managed_conn = await acquire_connection()
     try:
         conn = managed_conn.connection
-        # Truncate all tables in dependency order (CASCADE handles FKs)
-        await conn.execute("TRUNCATE TABLE job_activities CASCADE")
-        await conn.execute("TRUNCATE TABLE contact_activities CASCADE")
-        await conn.execute("TRUNCATE TABLE outreach_messages CASCADE")
-        await conn.execute("TRUNCATE TABLE contact_tracking CASCADE")
-        await conn.execute("TRUNCATE TABLE job_tracking CASCADE")
-        await conn.execute("TRUNCATE TABLE company_tracking CASCADE")
-        await conn.execute("TRUNCATE TABLE sequences CASCADE")
-        await conn.execute("TRUNCATE TABLE outreach_templates CASCADE")
-        await conn.execute("TRUNCATE TABLE contacts CASCADE")
-        await conn.execute("TRUNCATE TABLE jobs CASCADE")
-        await conn.execute("TRUNCATE TABLE companies CASCADE")
-        await conn.execute("TRUNCATE TABLE applications CASCADE")
-        await conn.execute("TRUNCATE TABLE users CASCADE")
+        # Truncate all tables in a single statement (CASCADE handles FKs)
+        await conn.execute("""
+            TRUNCATE TABLE
+                job_activities,
+                contact_activities,
+                outreach_messages,
+                contact_tracking,
+                job_tracking,
+                company_tracking,
+                sequences,
+                outreach_templates,
+                contacts,
+                jobs,
+                companies,
+                applications,
+                users
+            CASCADE
+        """)
         yield
     finally:
         await release_connection(managed_conn)

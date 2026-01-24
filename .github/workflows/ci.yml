@@ -116,42 +116,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p logs
-          # Start test server in background, logging to file
-          uvicorn melting.api.servers.main:app --host 0.0.0.0 --port 8001 > logs/test_server.log 2>&1 &
-          SERVER_PID=$!
-
-          # Wait for server to be ready
-          SERVER_READY=false
-          for i in {1..30}; do
-            if curl -s http://localhost:8001/health > /dev/null; then
-              echo "Server ready"
-              SERVER_READY=true
-              break
-            fi
-            sleep 1
-          done
-
-          # Fail if server didn't start
-          if [ "$SERVER_READY" = false ]; then
-            echo "Server failed to start within 30 seconds"
-            cat logs/test_server.log
-            exit 1
-          fi
-
-          # Run tests
+          # Tests use httpx.ASGITransport - no server needed
           pytest tests/ \
             --cov=melting \
             --cov-report=xml \
             --cov-report=term-missing \
-            -v \
             2>&1 | tee logs/pytest.log
-
-          TEST_EXIT_CODE=${PIPESTATUS[0]}
-
-          # Stop server
-          kill $SERVER_PID 2>/dev/null || true
-
-          exit $TEST_EXIT_CODE
         env:
           DB_HOST: localhost
           DB_PORT: 5432
