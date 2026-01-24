@@ -13,6 +13,11 @@ from melting.core.company_manager import company_manager
 from melting.core.contact_relationship_manager import contact_relationship_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.models.contact_responses import (
+    ContactDetail,
+    ContactSummary,
+    ContactTrackingResult,
+)
 
 
 @mcp.tool
@@ -46,7 +51,8 @@ async def get_tracked_contacts(
         is_starred=is_starred,
         limit=limit,
     )
-    return {"contacts": [c.model_dump() for c in contacts], "count": len(contacts)}
+    summaries = [ContactSummary.from_tracked_list_item(c).model_dump() for c in contacts]
+    return {"contacts": summaries, "count": len(contacts)}
 
 
 @mcp.tool
@@ -68,7 +74,7 @@ async def get_contact(
     """
     user_id = get_user_id(ctx)
     contact = await contact_relationship_manager.get_tracked_contact(user_id, contact_id)
-    return contact.model_dump()
+    return ContactDetail.from_tracked_with_details(contact).model_dump()
 
 
 @mcp.tool
@@ -95,7 +101,9 @@ async def track_contact(
         contact_id=contact_id,
         notes=notes,
     )
-    return tracking.model_dump()
+    return ContactTrackingResult.from_tracking_response(
+        tracking, message="Contact now tracked"
+    ).model_dump()
 
 
 @mcp.tool
@@ -132,7 +140,9 @@ async def update_contact_tracking(
         how_we_met=how_we_met,
         can_refer_me=can_refer_me,
     )
-    return tracking.model_dump()
+    return ContactTrackingResult.from_tracking_response(
+        tracking, message="Contact tracking updated"
+    ).model_dump()
 
 
 @mcp.tool
@@ -162,7 +172,9 @@ async def update_contact_temperature(
         contact_id=contact_id,
         temperature=temperature,
     )
-    return tracking.model_dump()
+    return ContactTrackingResult.from_tracking_response(
+        tracking, message=f"Temperature set to {temperature}"
+    ).model_dump()
 
 
 @mcp.tool
@@ -206,7 +218,12 @@ async def enrich_contact(
     """
     user_id = get_user_id(ctx)
     contact = await company_manager.enrich_contact(contact_id, user_id)
-    return contact.model_dump()
+
+    # Get company name for the response
+    company = await company_manager.get_company(contact.company_id)
+    company_name = company.name if company else "Unknown Company"
+
+    return ContactDetail.from_contact(contact, company_name).model_dump()
 
 
 @mcp.tool
@@ -230,12 +247,17 @@ async def get_company_contacts(
     Returns:
         List of contacts with name, title, email, LinkedIn, etc.
     """
+    # Get company name for the response
+    company = await company_manager.get_company(company_id)
+    company_name = company.name if company else "Unknown Company"
+
     contacts = await company_manager.get_contacts(
         company_id=company_id,
         title_filter=title_filter,
         limit=limit,
     )
-    return {"contacts": [c.model_dump() for c in contacts], "count": len(contacts)}
+    summaries = [ContactSummary.from_contact(c, company_name).model_dump() for c in contacts]
+    return {"contacts": summaries, "count": len(contacts)}
 
 
 @mcp.tool

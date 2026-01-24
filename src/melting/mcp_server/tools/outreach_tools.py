@@ -14,6 +14,15 @@ from melting.core.email_operations import get_conversation
 from melting.core.template_manager import template_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.models.outreach_responses import (
+    DraftResult,
+    MessageSummary,
+    PendingDraftSummary,
+    SendResult,
+    TemplateDetail,
+    TemplateSummary,
+    ThreadSummary,
+)
 
 # =============================================================================
 # TEMPLATE TOOLS
@@ -50,7 +59,8 @@ async def get_templates(
         search=search,
         limit=limit,
     )
-    return {"templates": [t.model_dump() for t in templates], "count": len(templates)}
+    summaries = [TemplateSummary.from_template_response(t).model_dump() for t in templates]
+    return {"templates": summaries, "count": len(templates)}
 
 
 @mcp.tool
@@ -69,7 +79,7 @@ async def get_template(
     """
     user_id = get_user_id(ctx)
     template = await template_manager.get_template(user_id, template_id)
-    return template.model_dump()
+    return TemplateDetail.from_template_response(template).model_dump()
 
 
 @mcp.tool
@@ -142,7 +152,7 @@ async def draft_email(
         body=body,
         template_id=template_id,
     )
-    return draft.model_dump()
+    return DraftResult.from_message_response(draft, message="Draft created").model_dump()
 
 
 @mcp.tool
@@ -182,7 +192,7 @@ async def send_email(
         attach_resume=attach_resume,
         gmail_thread_id=gmail_thread_id,
     )
-    return result.model_dump()
+    return SendResult.from_message_response(result, message="Email sent").model_dump()
 
 
 @mcp.tool
@@ -216,7 +226,7 @@ async def approve_draft(
         edited_body=edited_body,
         attach_resume=attach_resume,
     )
-    return result.model_dump()
+    return SendResult.from_message_response(result, message="Draft approved and sent").model_dump()
 
 
 @mcp.tool
@@ -237,7 +247,8 @@ async def get_contact_conversation(
     """
     user_id = get_user_id(ctx)
     messages = await get_conversation(user_id, contact_id)
-    return {"messages": [m.model_dump() for m in messages], "count": len(messages)}
+    summaries = [MessageSummary.from_message_response(m).model_dump() for m in messages]
+    return {"messages": summaries, "count": len(messages)}
 
 
 @mcp.tool
@@ -255,7 +266,8 @@ async def get_pending_drafts(
     """
     user_id = get_user_id(ctx)
     drafts = await contact_relationship_manager.get_pending_drafts(user_id)
-    return {"drafts": [d.model_dump() for d in drafts], "count": len(drafts)}
+    summaries = [PendingDraftSummary.from_pending_draft(d).model_dump() for d in drafts]
+    return {"drafts": summaries, "count": len(drafts)}
 
 
 @mcp.tool
@@ -277,4 +289,6 @@ async def get_contact_threads(
     """
     user_id = get_user_id(ctx)
     threads = await contact_relationship_manager.get_contact_threads(user_id, contact_id)
-    return {"threads": [t.model_dump() for t in threads], "count": len(threads)}
+    # NOTE: ThreadSummary keeps gmail_thread_id because it's needed for send_email replies
+    summaries = [ThreadSummary.from_contact_thread(t).model_dump() for t in threads]
+    return {"threads": summaries, "count": len(threads)}

@@ -13,6 +13,11 @@ from melting.core.contact_relationship_manager import contact_relationship_manag
 from melting.core.sequence_manager import sequence_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.models.sequence_responses import (
+    EnrollmentResult,
+    EnrollmentSummary,
+    SequenceDetail,
+)
 
 
 @mcp.tool
@@ -37,7 +42,7 @@ async def get_sequence(
     sequence = await sequence_manager.get_sequence(user_id, company_id)
     if not sequence:
         return {"sequence": None, "message": "No sequence exists for this company"}
-    return sequence.model_dump()
+    return SequenceDetail.from_sequence_response(sequence).model_dump()
 
 
 @mcp.tool
@@ -81,7 +86,7 @@ async def create_sequence(
         steps=steps,
         status=status,
     )
-    return sequence.model_dump()
+    return SequenceDetail.from_sequence_response(sequence).model_dump()
 
 
 @mcp.tool
@@ -102,7 +107,7 @@ async def get_sequence_by_id(
     sequence = await sequence_manager.get_sequence_by_id(sequence_id, user_id)
     if not sequence:
         return {"error": "Sequence not found"}
-    return sequence.model_dump()
+    return SequenceDetail.from_sequence_response(sequence).model_dump()
 
 
 @mcp.tool
@@ -121,7 +126,8 @@ async def get_enrolled_contacts(
     """
     user_id = get_user_id(ctx)
     contacts = await sequence_manager.get_enrolled_contacts(sequence_id, user_id)
-    return {"contacts": contacts, "count": len(contacts)}
+    summaries = [EnrollmentSummary.from_enrolled_dict(c).model_dump() for c in contacts]
+    return {"contacts": summaries, "count": len(contacts)}
 
 
 @mcp.tool
@@ -149,7 +155,9 @@ async def enroll_contact(
         contact_id=contact_id,
         sequence_id=sequence_id,
     )
-    return result.model_dump()
+    return EnrollmentResult.from_tracking_response(
+        result, message="Contact enrolled in sequence"
+    ).model_dump()
 
 
 @mcp.tool
@@ -170,7 +178,9 @@ async def unenroll_contact(
     """
     user_id = get_user_id(ctx)
     result = await contact_relationship_manager.unenroll_contact(user_id, contact_id)
-    return result.model_dump()
+    return EnrollmentResult.from_tracking_response(
+        result, message="Contact unenrolled from sequence"
+    ).model_dump()
 
 
 @mcp.tool
@@ -191,7 +201,9 @@ async def pause_enrollment(
     """
     user_id = get_user_id(ctx)
     result = await contact_relationship_manager.pause_enrollment(user_id, contact_id)
-    return result.model_dump()
+    return EnrollmentResult.from_tracking_response(
+        result, message="Enrollment paused"
+    ).model_dump()
 
 
 @mcp.tool
@@ -210,4 +222,6 @@ async def resume_enrollment(
     """
     user_id = get_user_id(ctx)
     result = await contact_relationship_manager.resume_enrollment(user_id, contact_id)
-    return result.model_dump()
+    return EnrollmentResult.from_tracking_response(
+        result, message="Enrollment resumed"
+    ).model_dump()
