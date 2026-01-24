@@ -31,6 +31,7 @@ from melting.core.email_operations import (
     save_draft,
     scan_inbox_for_responses,
     send_email,
+    update_draft,
 )
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.contacts import (
@@ -415,11 +416,16 @@ class ContactRelationshipManager:
     async def get_pending_drafts(
         self,
         user_id: str,
+        company_id: Optional[str] = None,
     ) -> List[PendingDraft]:
         """
-        Get all contacts with pending drafts for approval.
+        Get contacts with pending drafts for approval.
+
+        Args:
+            user_id: The user ID
+            company_id: Optional company ID to filter drafts by
         """
-        rows = await contact_tracking_dao.get_pending_drafts(user_id)
+        rows = await contact_tracking_dao.get_pending_drafts(user_id, company_id)
         return [PendingDraft.from_row(row) for row in rows]
 
     async def pause_enrollment(
@@ -657,10 +663,10 @@ class ContactRelationshipManager:
         template_id: Optional[str] = None,
     ) -> OutreachMessageResponse:
         """
-        Create a draft email for manual sending (without sequence enrollment).
+        Create or update a draft email for a contact.
 
-        This creates a draft that the user can review and send manually.
-        Does NOT enroll the contact in any sequence.
+        If the contact has a pending sequence draft (enrollment_status='draft_pending'),
+        this updates that existing draft. Otherwise, creates a new one-off draft.
 
         Args:
             user_id: User UUID
@@ -680,7 +686,29 @@ class ContactRelationshipManager:
         if not tracking:
             raise ResourceNotFoundException("Contact not tracked")
 
-        # Create draft message
+        # If contact has a pending sequence draft, update it instead of creating new
+        if tracking.enrollment_status == "draft_pending" and tracking.draft_message_id:
+            draft = await update_draft(
+                user_id=user_id,
+                message_id=tracking.draft_message_id,
+                subject=subject,
+                body=body,
+            )
+
+            # Log activity
+            await contact_tracking_dao.create_activity(
+                user_id=user_id,
+                contact_id=contact_id,
+                activity_type="draft_updated",
+                title="Sequence draft updated",
+                message_id=draft.id,
+            )
+
+            app_logger.info(f"Sequence draft updated for contact: {contact_id}")
+
+            return draft
+
+        # Otherwise create a new one-off draft
         draft = await save_draft(
             user_id=user_id,
             contact_id=contact_id,

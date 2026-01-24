@@ -68,6 +68,7 @@ interface BackendJob {
   discovered_at: string | null;
   enrichment: Record<string, unknown> | null;
   enrichment_status: string | null;
+  enriched_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -158,6 +159,7 @@ function transformJob(backend: BackendJob): Job {
     discovered_at: backend.discovered_at ?? undefined,
     enrichment: backend.enrichment as Job['enrichment'],
     enrichment_status: (backend.enrichment_status as Job['enrichment_status']) ?? undefined,
+    enriched_at: backend.enriched_at ?? undefined,
     created_at: backend.created_at,
     updated_at: backend.updated_at,
   };

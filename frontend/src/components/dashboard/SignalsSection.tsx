@@ -126,33 +126,30 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
 
           {/* Actions */}
           <div className="ml-11 flex items-center gap-3">
-            {signal.isTracked ? (
-              <button className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors">
-                View company
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            ) : signal.company_id ? (
-              <button
-                className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onTrackCompany?.(signal.company_id);
-                }}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Track company
-              </button>
-            ) : (
-              <button
-                className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onFindCompany?.(signal.company_name);
-                }}
-              >
-                <Search className="h-3.5 w-3.5" />
-                Find company
-              </button>
+            {!signal.isTracked && (
+              signal.company_id ? (
+                <button
+                  className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onTrackCompany?.(signal.company_id);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Track company
+                </button>
+              ) : (
+                <button
+                  className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onFindCompany?.(signal.company_name);
+                  }}
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  Find company
+                </button>
+              )
             )}
             {signal.url && (
               <a

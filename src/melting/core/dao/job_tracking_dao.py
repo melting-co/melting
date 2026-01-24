@@ -235,6 +235,9 @@ class JobTrackingDAO(BaseDAO):
                     j.salary_max,
                     j.application_url,
                     j.company_id,
+                    j.enrichment,
+                    j.enrichment_status,
+                    j.enriched_at,
                     c.name as company_name,
                     c.logo_url as company_logo_url
                 FROM job_tracking jt
@@ -281,7 +284,10 @@ class JobTrackingDAO(BaseDAO):
                     jt.*,
                     j.title,
                     j.location,
-                    j.application_url
+                    j.application_url,
+                    j.enrichment,
+                    j.enrichment_status,
+                    j.enriched_at
                 FROM job_tracking jt
                 JOIN jobs j ON j.id = jt.job_id
                 WHERE jt.user_id = $1 AND j.company_id = $2

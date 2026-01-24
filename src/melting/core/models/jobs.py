@@ -275,6 +275,7 @@ class FullTrackedJob(BaseModel):
     discovered_at: Optional[str] = None
     enrichment: Optional[Dict[str, Any]] = None
     enrichment_status: Optional[str] = None
+    enriched_at: Optional[str] = None
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
     # Related data
@@ -312,6 +313,7 @@ class FullTrackedJob(BaseModel):
             discovered_at=job.discovered_at.isoformat() if job.discovered_at else None,
             enrichment=job.enrichment,
             enrichment_status=job.enrichment_status,
+            enriched_at=job.enriched_at.isoformat() if job.enriched_at else None,
             created_at=job.created_at.isoformat() if job.created_at else None,
             updated_at=job.updated_at.isoformat() if job.updated_at else None,
             tracking=JobTrackingDetails(

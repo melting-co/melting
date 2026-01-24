@@ -45,6 +45,10 @@ interface BackendTrackedJob {
   salary_max: number | null;
   application_url: string;
   company_id: string;
+  // Enrichment fields (joined)
+  enrichment: Record<string, unknown> | null;
+  enrichment_status: string | null;
+  enriched_at: string | null;
   // Company fields (joined)
   company_name: string;
   company_logo_url: string | null;
@@ -80,6 +84,11 @@ function transformJob(backend: BackendTrackedJob): TrackedJob {
     salary_min: backend.salary_min ?? undefined,
     salary_max: backend.salary_max ?? undefined,
     application_url: backend.application_url,
+
+    // Enrichment
+    enrichment: backend.enrichment as TrackedJob['enrichment'],
+    enrichment_status: backend.enrichment_status as TrackedJob['enrichment_status'],
+    enriched_at: backend.enriched_at ?? undefined,
 
     // Timestamps
     created_at: backend.created_at,
