@@ -100,6 +100,16 @@ class SignalsWebhookPayload(BaseModel):
 
     source: str  # techcrunch, builtin_nyc, yc, venturefizz, startups_gallery
     signals: List[SignalPayload]
+    # Run tracking fields (optional)
+    run_id: Optional[str] = None
+    run_type: Optional[str] = "manual"
+    client_metadata: Optional[Dict[str, Any]] = None
+
+
+class ProcessSignalsPayload(BaseModel):
+    """Payload for process endpoint."""
+
+    run_id: Optional[str] = None
 
 
 # =============================================================================
@@ -397,6 +407,9 @@ async def handle_signals_webhook(
     result = await signals_manager.receive_signals(
         source=payload.source,
         signals=signals,
+        run_id=payload.run_id,
+        run_type=payload.run_type or "manual",
+        client_metadata=payload.client_metadata,
     )
 
     app_logger.info(
@@ -404,16 +417,21 @@ async def handle_signals_webhook(
         f"{result.inserted} inserted, {result.duplicates_skipped} duplicates"
     )
 
-    return {
+    response: Dict[str, Any] = {
         "status": result.status,
         "inserted": result.inserted,
         "duplicates_skipped": result.duplicates_skipped,
     }
+    if payload.run_id:
+        response["run_id"] = payload.run_id
+
+    return response
 
 
 @router.post("/signals/process")
 @handle_exceptions
 async def handle_signals_process(
+    payload: Optional[ProcessSignalsPayload] = None,
     authorization: str = Header(...),
 ) -> Dict[str, Any]:
     """
@@ -427,16 +445,17 @@ async def handle_signals_process(
 
     _verify_webhook_secret(authorization)
 
-    app_logger.info("Processing signals via internal webhook")
+    run_id = payload.run_id if payload else None
+    app_logger.info(f"Processing signals via internal webhook (run_id={run_id})")
 
-    result = await signals_manager.process_signals()
+    result = await signals_manager.process_signals(run_id=run_id)
 
     app_logger.info(
         f"Signal processing complete: {result.processed} processed, "
         f"{result.linked} linked, {result.unlinked} unlinked"
     )
 
-    return {
+    response: Dict[str, Any] = {
         "status": result.status,
         "processed": result.processed,
         "linked": result.linked,
@@ -444,6 +463,10 @@ async def handle_signals_process(
         "failed": result.failed,
         "errors": result.errors,
     }
+    if run_id:
+        response["run_id"] = run_id
+
+    return response
 
 
 @router.get("/signals/stats")

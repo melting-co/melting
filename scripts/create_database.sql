@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.3.0
--- Last Updated: 2026-01-17
+-- Schema Version: v2.4.0
+-- Last Updated: 2026-01-23
 --
 -- Version History:
+-- v2.4.0 - Add scraper_runs table for tracking signal scraper executions
 -- v2.3.0 - Add signals table for funding/hiring signals from scrapers
 -- v2.2.0 - Add OAuth 2.1 tables for MCP server authentication
 -- v2.1.0 - Allow terminal enrollment statuses without sequence_id (fix Outreach tab bug)
@@ -355,6 +356,44 @@ CREATE INDEX idx_signals_unprocessed ON signals(created_at) WHERE processed_at I
 CREATE INDEX idx_signals_source ON signals(source);
 CREATE INDEX idx_signals_category ON signals(category);
 CREATE INDEX idx_signals_company_domain ON signals(company_domain) WHERE company_domain IS NOT NULL;
+
+-- ============================================
+-- SCRAPER RUNS (Track signal scraper executions)
+-- ============================================
+
+CREATE TABLE scraper_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    source VARCHAR(50) NOT NULL,
+    run_type VARCHAR(20) NOT NULL DEFAULT 'manual',
+    status VARCHAR(20) NOT NULL DEFAULT 'running',
+
+    -- Upload results
+    signals_scraped INT DEFAULT 0,
+    signals_uploaded INT DEFAULT 0,
+    duplicates_skipped INT DEFAULT 0,
+
+    -- Process results (NULL until processed)
+    signals_processed INT,
+    signals_linked INT,
+    signals_unlinked INT,
+
+    -- Error tracking
+    error_message TEXT,
+
+    -- Flexible metadata
+    client_metadata JSONB,
+
+    -- Timestamps
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Scraper runs indexes
+CREATE INDEX idx_scraper_runs_source ON scraper_runs(source);
+CREATE INDEX idx_scraper_runs_status ON scraper_runs(status);
+CREATE INDEX idx_scraper_runs_started_at ON scraper_runs(started_at DESC);
+CREATE INDEX idx_scraper_runs_source_started ON scraper_runs(source, started_at DESC);
 
 -- ============================================
 -- CONTACTS (Global - no user_id)
@@ -964,7 +1003,7 @@ CREATE INDEX idx_api_usage_user_created ON api_usage(user_id, created_at DESC);
 
 -- Register current schema version
 INSERT INTO schema_migrations (version, description)
-VALUES ('2.3.0', 'Add signals table for funding/hiring signals from scrapers')
+VALUES ('2.4.0', 'Add scraper_runs table for tracking signal scraper executions')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -987,7 +1026,7 @@ WHERE schemaname = 'public'
     AND tablename IN (
         'users',
         'mcp_oauth_clients', 'mcp_oauth_authorization_codes', 'mcp_oauth_consents', 'mcp_oauth_tokens',
-        'companies', 'company_news', 'signals', 'contacts', 'jobs',
+        'companies', 'company_news', 'signals', 'scraper_runs', 'contacts', 'jobs',
         'company_tracking', 'job_tracking', 'contact_tracking',
         'sequences', 'outreach_messages', 'outreach_templates',
         'job_activities', 'contact_activities',
