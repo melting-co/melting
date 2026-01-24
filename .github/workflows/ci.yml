@@ -112,16 +112,12 @@ jobs:
         run: |
           PGPASSWORD=melting_dev_password psql -h localhost -U melting -d melting_test_v2 -f scripts/create_database.sql
 
-      - name: Run tests with coverage
+      - name: Run tests
         shell: bash
         run: |
           mkdir -p logs
           # Tests use httpx.ASGITransport - no server needed
-          pytest tests/ \
-            --cov=melting \
-            --cov-report=xml \
-            --cov-report=term-missing \
-            2>&1 | tee logs/pytest.log
+          pytest tests/ 2>&1 | tee logs/pytest.log
         env:
           DB_HOST: localhost
           DB_PORT: 5432
