@@ -460,3 +460,69 @@ async def client() -> AsyncGenerator[httpx.AsyncClient, None]:
         timeout=httpx.Timeout(120.0)
     ) as http_client:
         yield http_client
+
+
+# =============================================================================
+# FAKE API SERVER FIXTURE
+# =============================================================================
+
+
+def _wait_for_fake_api_health(max_attempts: int = 20, delay: float = 0.25) -> bool:
+    """Poll fake API health endpoint until ready or timeout."""
+    import time
+
+    for _ in range(max_attempts):
+        if _check_fake_api_health():
+            return True
+        time.sleep(delay)
+    return False
+
+
+def _check_fake_api_health() -> bool:
+    """Check if fake API server is healthy. Returns False if not ready yet."""
+    try:
+        response = httpx.get("http://localhost:4001/health", timeout=1.0)
+        return response.status_code == 200
+    except httpx.RequestError:
+        # Server not ready yet - this is expected during startup
+        return False
+
+
+@pytest.fixture(scope="session")
+def fake_api_server():
+    """Start fake API server for the test session.
+
+    Uses subprocess for process isolation. Automatically terminates
+    on test completion or crash.
+    """
+    import subprocess
+
+    # Set environment variables for tests using fake API
+    # Note: APOLLO_BASE_URL must include /api/v1 since client appends endpoints directly
+    os.environ["APOLLO_BASE_URL"] = "http://localhost:4001/apollo/api/v1"
+    os.environ["SCRAPER_SERVICE_URL"] = "http://localhost:4001/scraper"
+    os.environ["SCRAPER_AUTH_TOKEN"] = "fake-test-token"
+    os.environ["APOLLO_MONTHLY_CREDITS"] = "1000"
+    os.environ["APOLLO_PER_USER_CREDITS"] = "100"
+
+    # Start server process
+    process = subprocess.Popen(
+        ["python", "-m", "tests.fakeapi.server"],
+        stdout=open("logs/fakeapi.log", "w"),
+        stderr=subprocess.STDOUT,
+    )
+
+    # Wait for server to be ready
+    if not _wait_for_fake_api_health():
+        process.terminate()
+        raise RuntimeError("Fake API server failed to start")
+
+    yield  # Tests run here
+
+    # Cleanup - always runs, even on crash
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()

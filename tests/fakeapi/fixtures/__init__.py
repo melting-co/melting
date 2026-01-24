@@ -1,0 +1,1 @@
+"""Fake API response fixtures."""

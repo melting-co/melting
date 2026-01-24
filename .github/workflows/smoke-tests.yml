@@ -1,0 +1,52 @@
+name: Smoke Tests
+
+# Manual smoke tests to verify third-party APIs are stable
+# Uses real API keys - costs real money
+# Run locally with: RUN_SMOKE_TESTS=true pytest tests/smoke/ -v
+
+on:
+  workflow_dispatch:  # Manual trigger only
+
+jobs:
+  smoke-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: '**/pyproject.toml'
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Create logs directory
+        run: mkdir -p logs
+
+      - name: Run smoke tests
+        run: |
+          pytest tests/smoke/ -v --tb=short 2>&1 | tee logs/smoke-tests.log
+        env:
+          RUN_SMOKE_TESTS: 'true'
+          APOLLO_API_KEY: ${{ secrets.APOLLO_API_KEY }}
+          SCRAPER_SERVICE_URL: ${{ secrets.SCRAPER_SERVICE_URL }}
+          SCRAPER_AUTH_TOKEN: ${{ secrets.SCRAPER_AUTH_TOKEN }}
+          # No APOLLO_BASE_URL - let client use default real URL
+
+      - name: Upload smoke test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-logs
+          path: logs/
+          retention-days: 7
+
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "::warning::Smoke tests failed - check API health"
+          # Future: Add Slack/email notification here

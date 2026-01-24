@@ -18,7 +18,8 @@ class ApolloClient:
 
     def __init__(self):
         self.api_key = os.getenv("APOLLO_API_KEY")
-        self.base_url = "https://api.apollo.io/api/v1"
+        # Configurable base URL for testing with fake API server
+        self.base_url = os.getenv("APOLLO_BASE_URL", "https://api.apollo.io/api/v1")
 
         # Thread-safe rate limiting (50 requests per minute)
         self._rate_limiter = InMemoryRateLimiter(

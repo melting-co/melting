@@ -125,11 +125,14 @@ dev = [
 where = ["src"]
 
 [tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "unit: Unit tests (fast, isolated)",
     "integration: Integration tests (database, multiple components)",
     "e2e: End-to-end tests (full API, requires running server)",
     "slow: Slow running tests",
+    "smoke: Real API smoke tests (run with RUN_SMOKE_TESTS=true)",
 ]
 
 # Silence noisy third-party warnings as needed
