@@ -31,7 +31,8 @@ import asyncio
 import json
 import logging
 import os
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -106,16 +107,13 @@ SCRAPERS: dict[str, ScraperConfig] = {
 class PipelineResult:
     """Result of running the pipeline."""
 
+    run_id: Optional[str] = None
     scraped: int = 0
     uploaded: int = 0
     duplicates_skipped: int = 0
     processed: int = 0
     linked: int = 0
-    errors: list[str] = None
-
-    def __post_init__(self):
-        if self.errors is None:
-            self.errors = []
+    errors: list[str] = field(default_factory=list)
 
 
 def get_output_path(date: Optional[str] = None, suffix: str = "signals") -> Path:
@@ -243,9 +241,13 @@ async def run_pipeline(
     Returns:
         PipelineResult with statistics
     """
-    result = PipelineResult()
+    # Generate run_id for tracking
+    run_id = str(uuid.uuid4())
+    result = PipelineResult(run_id=run_id)
     all_signals: list[dict] = []
     today = datetime.now().strftime("%Y-%m-%d")
+
+    logger.info(f"Starting pipeline run: {run_id}")
 
     # Ensure output directory exists
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -316,12 +318,22 @@ async def run_pipeline(
                         signals_by_source[source] = []
                     signals_by_source[source].append(signal)
 
+                # Build client metadata for run tracking
+                client_metadata = {
+                    "days": days,
+                    "sources": list(signals_by_source.keys()),
+                    "scraped_at": today,
+                }
+
                 # Upload each source's signals
                 for source, signals in signals_by_source.items():
                     upload_result = await uploader.upload(
                         source=source,
                         signals=signals,
                         dry_run=dry_run,
+                        run_id=run_id,
+                        run_type="manual",
+                        client_metadata=client_metadata,
                     )
                     result.uploaded += upload_result.inserted
                     result.duplicates_skipped += upload_result.duplicates_skipped
@@ -350,7 +362,10 @@ async def run_pipeline(
 
         try:
             uploader = SignalUploader()
-            process_result = await uploader.trigger_processing(dry_run=dry_run)
+            process_result = await uploader.trigger_processing(
+                dry_run=dry_run,
+                run_id=run_id,
+            )
 
             result.processed = process_result.processed
             result.linked = process_result.linked
@@ -372,6 +387,7 @@ async def run_pipeline(
     with open(results_path, "w") as f:
         json.dump(
             {
+                "run_id": run_id,
                 "date": today,
                 "scraped": result.scraped,
                 "uploaded": result.uploaded,
@@ -384,6 +400,7 @@ async def run_pipeline(
             indent=2,
         )
     logger.info(f"Saved results to {results_path}")
+    logger.info(f"Pipeline run {run_id} complete")
 
     return result
 
@@ -518,6 +535,7 @@ Examples:
     print("\n" + "=" * 60)
     print("PIPELINE COMPLETE")
     print("=" * 60)
+    print(f"  Run ID:            {result.run_id}")
     print(f"  Scraped:           {result.scraped}")
     print(f"  Uploaded:          {result.uploaded}")
     print(f"  Duplicates:        {result.duplicates_skipped}")

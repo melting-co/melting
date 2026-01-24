@@ -113,6 +113,9 @@ class SignalUploader:
         source: str,
         signals: list[dict],
         dry_run: bool = False,
+        run_id: Optional[str] = None,
+        run_type: str = "manual",
+        client_metadata: Optional[dict] = None,
     ) -> UploadResult:
         """
         Upload signals to the webhook endpoint.
@@ -121,6 +124,9 @@ class SignalUploader:
             source: Signal source identifier (e.g., "techcrunch", "builtin_nyc")
             signals: List of signal dictionaries to upload
             dry_run: If True, log what would be uploaded without making the request
+            run_id: Optional run ID for tracking
+            run_type: Type of run (manual, scheduled)
+            client_metadata: Optional metadata from the client
 
         Returns:
             UploadResult with counts of inserted/skipped signals
@@ -141,16 +147,21 @@ class SignalUploader:
             return UploadResult(status="success", inserted=len(signals), duplicates_skipped=0)
 
         url = f"{self.production_url}/api/internal/signals"
-        payload = {
+        payload: dict = {
             "source": source,
             "signals": signals,
         }
+        if run_id:
+            payload["run_id"] = run_id
+            payload["run_type"] = run_type
+            if client_metadata:
+                payload["client_metadata"] = client_metadata
 
         logger.info(f"Uploading {len(signals)} signals from {source} to {url}")
 
-        for attempt in range(1, self.MAX_RETRIES + 1):
-            try:
-                async with httpx.AsyncClient(timeout=self.timeout) as client:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            for attempt in range(1, self.MAX_RETRIES + 1):
+                try:
                     response = await client.post(
                         url,
                         json=payload,
@@ -160,15 +171,45 @@ class SignalUploader:
                         },
                     )
 
-                # Check for client errors (4xx) - don't retry these
-                if 400 <= response.status_code < 500:
-                    error_msg = f"Client error {response.status_code}: {response.text}"
-                    logger.error(error_msg)
-                    return UploadResult(status="error", error=error_msg)
+                    # Check for client errors (4xx) - don't retry these
+                    if 400 <= response.status_code < 500:
+                        error_msg = f"Client error {response.status_code}: {response.text}"
+                        logger.error(error_msg)
+                        return UploadResult(status="error", error=error_msg)
 
-                # Check for server errors (5xx) - retry these
-                if response.status_code >= 500:
-                    error_msg = f"Server error {response.status_code}: {response.text}"
+                    # Check for server errors (5xx) - retry these
+                    if response.status_code >= 500:
+                        error_msg = f"Server error {response.status_code}: {response.text}"
+                        if attempt < self.MAX_RETRIES:
+                            wait_time = self.RETRY_BACKOFF_BASE * (2 ** (attempt - 1))
+                            logger.warning(
+                                f"Attempt {attempt}/{self.MAX_RETRIES} failed: {error_msg}. "
+                                f"Retrying in {wait_time}s..."
+                            )
+                            await asyncio.sleep(wait_time)
+                            continue
+                        else:
+                            logger.error(f"All {self.MAX_RETRIES} attempts failed: {error_msg}")
+                            raise UploadError(error_msg)
+
+                    # Success
+                    response.raise_for_status()
+                    data = response.json()
+
+                    result = UploadResult(
+                        status=data["status"],
+                        inserted=data["inserted"],
+                        duplicates_skipped=data["duplicates_skipped"],
+                    )
+
+                    logger.info(
+                        f"Upload successful: {result.inserted} inserted, "
+                        f"{result.duplicates_skipped} duplicates skipped"
+                    )
+                    return result
+
+                except httpx.ConnectError as e:
+                    error_msg = f"Connection error: {e}"
                     if attempt < self.MAX_RETRIES:
                         wait_time = self.RETRY_BACKOFF_BASE * (2 ** (attempt - 1))
                         logger.warning(
@@ -179,56 +220,30 @@ class SignalUploader:
                         continue
                     else:
                         logger.error(f"All {self.MAX_RETRIES} attempts failed: {error_msg}")
-                        raise UploadError(error_msg)
+                        raise UploadError(error_msg) from e
 
-                # Success
-                response.raise_for_status()
-                data = response.json()
+                except httpx.TimeoutException as e:
+                    error_msg = f"Request timeout: {e}"
+                    if attempt < self.MAX_RETRIES:
+                        wait_time = self.RETRY_BACKOFF_BASE * (2 ** (attempt - 1))
+                        logger.warning(
+                            f"Attempt {attempt}/{self.MAX_RETRIES} failed: {error_msg}. "
+                            f"Retrying in {wait_time}s..."
+                        )
+                        await asyncio.sleep(wait_time)
+                        continue
+                    else:
+                        logger.error(f"All {self.MAX_RETRIES} attempts failed: {error_msg}")
+                        raise UploadError(error_msg) from e
 
-                result = UploadResult(
-                    status=data["status"],
-                    inserted=data["inserted"],
-                    duplicates_skipped=data["duplicates_skipped"],
-                )
+            # Should not reach here, but just in case
+            raise UploadError("Upload failed for unknown reason")
 
-                logger.info(
-                    f"Upload successful: {result.inserted} inserted, "
-                    f"{result.duplicates_skipped} duplicates skipped"
-                )
-                return result
-
-            except httpx.ConnectError as e:
-                error_msg = f"Connection error: {e}"
-                if attempt < self.MAX_RETRIES:
-                    wait_time = self.RETRY_BACKOFF_BASE * (2 ** (attempt - 1))
-                    logger.warning(
-                        f"Attempt {attempt}/{self.MAX_RETRIES} failed: {error_msg}. "
-                        f"Retrying in {wait_time}s..."
-                    )
-                    await asyncio.sleep(wait_time)
-                    continue
-                else:
-                    logger.error(f"All {self.MAX_RETRIES} attempts failed: {error_msg}")
-                    raise UploadError(error_msg) from e
-
-            except httpx.TimeoutException as e:
-                error_msg = f"Request timeout: {e}"
-                if attempt < self.MAX_RETRIES:
-                    wait_time = self.RETRY_BACKOFF_BASE * (2 ** (attempt - 1))
-                    logger.warning(
-                        f"Attempt {attempt}/{self.MAX_RETRIES} failed: {error_msg}. "
-                        f"Retrying in {wait_time}s..."
-                    )
-                    await asyncio.sleep(wait_time)
-                    continue
-                else:
-                    logger.error(f"All {self.MAX_RETRIES} attempts failed: {error_msg}")
-                    raise UploadError(error_msg) from e
-
-        # Should not reach here, but just in case
-        raise UploadError("Upload failed for unknown reason")
-
-    async def trigger_processing(self, dry_run: bool = False) -> ProcessResult:
+    async def trigger_processing(
+        self,
+        dry_run: bool = False,
+        run_id: Optional[str] = None,
+    ) -> ProcessResult:
         """
         Trigger processing of uploaded signals.
 
@@ -236,6 +251,7 @@ class SignalUploader:
 
         Args:
             dry_run: If True, log what would happen without making the request
+            run_id: Optional run ID for tracking
 
         Returns:
             ProcessResult with processing statistics
@@ -249,27 +265,70 @@ class SignalUploader:
 
         url = f"{self.production_url}/api/internal/signals/process"
 
-        logger.info(f"Triggering signal processing at {url}")
+        logger.info(f"Triggering signal processing at {url} (run_id={run_id})")
 
-        for attempt in range(1, self.MAX_RETRIES + 1):
-            try:
-                async with httpx.AsyncClient(timeout=self.timeout) as client:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            for attempt in range(1, self.MAX_RETRIES + 1):
+                try:
+                    # Build payload with optional run_id
+                    payload = {"run_id": run_id} if run_id else None
                     response = await client.post(
                         url,
+                        json=payload,
                         headers={
                             "Authorization": f"Bearer {self.webhook_secret}",
+                            "Content-Type": "application/json",
                         },
                     )
 
-                # Check for client errors (4xx) - don't retry these
-                if 400 <= response.status_code < 500:
-                    error_msg = f"Client error {response.status_code}: {response.text}"
-                    logger.error(error_msg)
-                    return ProcessResult(status="error", error=error_msg)
+                    # Check for client errors (4xx) - don't retry these
+                    if 400 <= response.status_code < 500:
+                        error_msg = f"Client error {response.status_code}: {response.text}"
+                        logger.error(error_msg)
+                        return ProcessResult(status="error", error=error_msg)
 
-                # Check for server errors (5xx) - retry these
-                if response.status_code >= 500:
-                    error_msg = f"Server error {response.status_code}: {response.text}"
+                    # Check for server errors (5xx) - retry these
+                    if response.status_code >= 500:
+                        error_msg = f"Server error {response.status_code}: {response.text}"
+                        if attempt < self.MAX_RETRIES:
+                            wait_time = self.RETRY_BACKOFF_BASE * (2 ** (attempt - 1))
+                            logger.warning(
+                                f"Attempt {attempt}/{self.MAX_RETRIES} failed: {error_msg}. "
+                                f"Retrying in {wait_time}s..."
+                            )
+                            await asyncio.sleep(wait_time)
+                            continue
+                        else:
+                            logger.error(f"All {self.MAX_RETRIES} attempts failed: {error_msg}")
+                            raise UploadError(error_msg)
+
+                    # Success
+                    response.raise_for_status()
+                    data = response.json()
+
+                    result = ProcessResult(
+                        status=data["status"],
+                        processed=data["processed"],
+                        linked=data["linked"],
+                        unlinked=data["unlinked"],
+                        failed=data["failed"],
+                        errors=data["errors"],
+                    )
+
+                    logger.info(
+                        f"Processing complete: {result.processed} processed, "
+                        f"{result.linked} linked, {result.unlinked} unlinked"
+                    )
+
+                    if result.failed > 0:
+                        logger.warning(f"Processing had {result.failed} failures")
+                        for error in result.errors[:5]:
+                            logger.warning(f"  - {error}")
+
+                    return result
+
+                except httpx.ConnectError as e:
+                    error_msg = f"Connection error: {e}"
                     if attempt < self.MAX_RETRIES:
                         wait_time = self.RETRY_BACKOFF_BASE * (2 ** (attempt - 1))
                         logger.warning(
@@ -280,63 +339,24 @@ class SignalUploader:
                         continue
                     else:
                         logger.error(f"All {self.MAX_RETRIES} attempts failed: {error_msg}")
-                        raise UploadError(error_msg)
+                        raise UploadError(error_msg) from e
 
-                # Success
-                response.raise_for_status()
-                data = response.json()
+                except httpx.TimeoutException as e:
+                    error_msg = f"Request timeout: {e}"
+                    if attempt < self.MAX_RETRIES:
+                        wait_time = self.RETRY_BACKOFF_BASE * (2 ** (attempt - 1))
+                        logger.warning(
+                            f"Attempt {attempt}/{self.MAX_RETRIES} failed: {error_msg}. "
+                            f"Retrying in {wait_time}s..."
+                        )
+                        await asyncio.sleep(wait_time)
+                        continue
+                    else:
+                        logger.error(f"All {self.MAX_RETRIES} attempts failed: {error_msg}")
+                        raise UploadError(error_msg) from e
 
-                result = ProcessResult(
-                    status=data["status"],
-                    processed=data["processed"],
-                    linked=data["linked"],
-                    unlinked=data["unlinked"],
-                    failed=data["failed"],
-                    errors=data["errors"],
-                )
-
-                logger.info(
-                    f"Processing complete: {result.processed} processed, "
-                    f"{result.linked} linked, {result.unlinked} unlinked"
-                )
-
-                if result.failed > 0:
-                    logger.warning(f"Processing had {result.failed} failures")
-                    for error in result.errors[:5]:
-                        logger.warning(f"  - {error}")
-
-                return result
-
-            except httpx.ConnectError as e:
-                error_msg = f"Connection error: {e}"
-                if attempt < self.MAX_RETRIES:
-                    wait_time = self.RETRY_BACKOFF_BASE * (2 ** (attempt - 1))
-                    logger.warning(
-                        f"Attempt {attempt}/{self.MAX_RETRIES} failed: {error_msg}. "
-                        f"Retrying in {wait_time}s..."
-                    )
-                    await asyncio.sleep(wait_time)
-                    continue
-                else:
-                    logger.error(f"All {self.MAX_RETRIES} attempts failed: {error_msg}")
-                    raise UploadError(error_msg) from e
-
-            except httpx.TimeoutException as e:
-                error_msg = f"Request timeout: {e}"
-                if attempt < self.MAX_RETRIES:
-                    wait_time = self.RETRY_BACKOFF_BASE * (2 ** (attempt - 1))
-                    logger.warning(
-                        f"Attempt {attempt}/{self.MAX_RETRIES} failed: {error_msg}. "
-                        f"Retrying in {wait_time}s..."
-                    )
-                    await asyncio.sleep(wait_time)
-                    continue
-                else:
-                    logger.error(f"All {self.MAX_RETRIES} attempts failed: {error_msg}")
-                    raise UploadError(error_msg) from e
-
-        # Should not reach here, but just in case
-        raise UploadError("Processing trigger failed for unknown reason")
+            # Should not reach here, but just in case
+            raise UploadError("Processing trigger failed for unknown reason")
 
 
 async def main():

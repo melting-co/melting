@@ -402,3 +402,78 @@ async def get_signals_stats(
     }
 
 
+# =============================================================================
+# SCRAPER RUNS ROUTES (admin only)
+# =============================================================================
+
+
+@router.get("/scraper-runs")
+@handle_exceptions
+async def list_scraper_runs(
+    source: Optional[str] = None,
+    status: Optional[str] = None,
+    days: int = 7,
+    limit: int = 50,
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """
+    List scraper runs with optional filters.
+
+    Args:
+        source: Filter by source (techcrunch, builtin_nyc, etc.)
+        status: Filter by status (running, completed, failed)
+        days: Only include runs from the last N days (default 7)
+        limit: Maximum number of runs to return (default 50)
+    """
+    from melting.core.signals_manager import signals_manager
+
+    runs = await signals_manager.get_scraper_runs(
+        source=source,
+        status=status,
+        days=days,
+        limit=limit,
+    )
+
+    return {
+        "status": "success",
+        "data": runs,
+    }
+
+
+@router.get("/scraper-runs/stats")
+@handle_exceptions
+async def get_scraper_runs_stats(
+    days: int = 30,
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """
+    Get aggregate statistics for scraper runs.
+
+    Args:
+        days: Only include runs from the last N days (default 30)
+    """
+    from melting.core.signals_manager import signals_manager
+
+    stats = await signals_manager.get_scraper_run_stats(days=days)
+
+    return {
+        "status": "success",
+        "data": stats,
+    }
+
+
+@router.get("/scraper-runs/{run_id}")
+@handle_exceptions
+async def get_scraper_run(
+    run_id: str,
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Get scraper run details by ID."""
+    from melting.core.signals_manager import signals_manager
+
+    run = await signals_manager.get_scraper_run(run_id)
+
+    return {
+        "status": "success",
+        "data": run,
+    }
