@@ -7,8 +7,10 @@ Test Suite Configuration:
 - No username field on users (email is identifier)
 - Tracking tables: company_tracking, job_tracking, contact_tracking
 - Outreach tables: outreach_messages, outreach_templates
+- Fixtures use UUIDs for unique data (enables parallel test execution)
 """
 import os
+import uuid
 import pytest
 import httpx
 from typing import AsyncGenerator
@@ -100,15 +102,17 @@ async def test_user(clean_database) -> User:
     V2 Schema Changes:
     - No username field (email is the sole identifier)
     - Password hash for 'TestPass123!' (bcrypt)
+    - Uses UUID suffix for parallel test isolation
     """
     from melting.core.auth.auth_utils import generate_password_hash
 
+    unique_id = uuid.uuid4().hex[:8]
     expected_password = "TestPass123!"
     password_hash = generate_password_hash(expected_password)
 
-    # Create user with email only (V2: no username)
+    # Create user with unique email (enables parallel test execution)
     user = await users_dao.create(
-        email="test@example.com",
+        email=f"test_{unique_id}@example.com",
         password_hash=password_hash,
     )
 
@@ -132,13 +136,15 @@ async def test_user(clean_database) -> User:
 async def test_company(clean_database):
     """
     Create a test company for tests that need company data.
+    Uses UUID suffix for parallel test isolation.
     """
     from melting.core.dao.companies_dao import companies_dao
 
+    unique_id = uuid.uuid4().hex[:8]
     company = await companies_dao.create({
-        "name": "Test Company",
-        "domain": "testcompany.com",
-        "website": "https://testcompany.com",
+        "name": f"Test Company {unique_id}",
+        "domain": f"testcompany-{unique_id}.com",
+        "website": f"https://testcompany-{unique_id}.com",
         "industry": "Technology",
         "company_size": "51-200",
         "location": "San Francisco, CA",
@@ -151,6 +157,7 @@ async def test_company(clean_database):
 async def test_job(test_company):
     """
     Create a test job for tests that need job data.
+    Uses company's unique domain for application URL.
     """
     from melting.core.dao.companies_dao import companies_dao
 
@@ -161,7 +168,7 @@ async def test_job(test_company):
         "department": "Engineering",
         "seniority": "senior",
         "remote_policy": "hybrid",
-        "application_url": "https://testcompany.com/jobs/1",
+        "application_url": f"https://{test_company.domain}/jobs/1",
         "source": "greenhouse",
     })
 
@@ -172,6 +179,7 @@ async def test_job(test_company):
 async def test_contact(test_company):
     """
     Create a test contact for tests that need contact data.
+    Uses company's unique domain for email.
     """
     from melting.core.dao.companies_dao import companies_dao
 
@@ -179,7 +187,7 @@ async def test_contact(test_company):
         "company_id": test_company.id,
         "first_name": "Alice",
         "last_name": "Smith",
-        "email": "alice@testcompany.com",
+        "email": f"alice@{test_company.domain}",
         "title": "Engineering Manager",
         "department": "engineering",
         "seniority": "manager",
@@ -262,11 +270,13 @@ async def test_template(test_user):
 async def second_user(clean_database) -> User:
     """
     Create a second user for ownership/permission tests.
+    Uses UUID suffix for parallel test isolation.
     """
     from melting.core.auth.auth_utils import generate_password_hash
 
+    unique_id = uuid.uuid4().hex[:8]
     user = await users_dao.create(
-        email="other@example.com",
+        email=f"other_{unique_id}@example.com",
         password_hash=generate_password_hash("OtherPass123!"),
     )
     return user
@@ -276,6 +286,7 @@ async def second_user(clean_database) -> User:
 async def second_job(test_company):
     """
     Create a second job for multi-job tests.
+    Uses company's unique domain for application URL.
     """
     from melting.core.dao.companies_dao import companies_dao
 
@@ -286,7 +297,7 @@ async def second_job(test_company):
         "department": "Engineering",
         "seniority": "senior",
         "remote_policy": "remote",
-        "application_url": "https://testcompany.com/jobs/2",
+        "application_url": f"https://{test_company.domain}/jobs/2",
         "source": "lever",
     })
     return job
@@ -296,15 +307,17 @@ async def second_job(test_company):
 async def user_with_gmail(test_user):
     """
     Test user with Gmail OAuth connected.
+    Uses UUID suffix for parallel test isolation.
     """
     from datetime import datetime, timezone, timedelta
 
+    unique_id = uuid.uuid4().hex[:8]
     await users_dao.update_gmail_credentials(
         user_id=test_user.id,
         access_token_encrypted=b"test_access_token",
         refresh_token_encrypted=b"test_refresh_token",
         expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-        gmail_email="testuser@gmail.com",
+        gmail_email=f"testuser_{unique_id}@gmail.com",
     )
     return test_user
 
@@ -313,6 +326,7 @@ async def user_with_gmail(test_user):
 async def contact_with_email(test_company):
     """
     Contact with valid email for sending tests.
+    Uses company's unique domain for email.
     """
     from melting.core.dao.companies_dao import companies_dao
 
@@ -320,7 +334,7 @@ async def contact_with_email(test_company):
         "company_id": test_company.id,
         "first_name": "Bob",
         "last_name": "Jones",
-        "email": "bob@testcompany.com",
+        "email": f"bob@{test_company.domain}",
         "title": "VP Engineering",
         "source": "apollo",
     })

@@ -52,7 +52,7 @@ class TestCompanyOperations:
     @pytest.mark.asyncio
     async def test_get_by_domain(self, test_company):
         """Test fetching company by domain (case-insensitive)."""
-        company = await companies_dao.get_by_domain("TESTCOMPANY.COM")
+        company = await companies_dao.get_by_domain(test_company.domain.upper())
 
         assert company is not None
         assert company.id == test_company.id
@@ -60,7 +60,7 @@ class TestCompanyOperations:
     @pytest.mark.asyncio
     async def test_get_by_name(self, test_company):
         """Test fetching company by name (case-insensitive)."""
-        company = await companies_dao.get_by_name("TEST COMPANY")
+        company = await companies_dao.get_by_name(test_company.name.upper())
 
         assert company is not None
         assert company.id == test_company.id

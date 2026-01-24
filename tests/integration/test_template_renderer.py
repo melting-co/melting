@@ -337,8 +337,8 @@ class TestPreviewWithRealData:
             use_sample_data=False,
         )
 
-        assert result["subject"] == "About Test Company"
-        assert "Test Company" in result["body"]
+        assert result["subject"] == f"About {test_company.name}"
+        assert test_company.name in result["body"]
         assert "Technology" in result["body"]
 
     @pytest.mark.asyncio
@@ -357,7 +357,7 @@ class TestPreviewWithRealData:
         assert "San Francisco" in result["body"]
 
     @pytest.mark.asyncio
-    async def test_preview_derives_company_from_contact(self, test_user, test_contact):
+    async def test_preview_derives_company_from_contact(self, test_user, test_contact, test_company):
         """Company is derived from contact if not provided."""
         result = await template_renderer.preview_template_content(
             user_id=test_user.id,
@@ -368,5 +368,5 @@ class TestPreviewWithRealData:
             use_sample_data=False,
         )
 
-        assert result["subject"] == "Alice at Test Company"
-        assert "testcompany.com" in result["body"]
+        assert result["subject"] == f"Alice at {test_company.name}"
+        assert test_company.domain in result["body"]
