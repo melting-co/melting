@@ -415,11 +415,16 @@ class ContactRelationshipManager:
     async def get_pending_drafts(
         self,
         user_id: str,
+        company_id: Optional[str] = None,
     ) -> List[PendingDraft]:
         """
-        Get all contacts with pending drafts for approval.
+        Get contacts with pending drafts for approval.
+
+        Args:
+            user_id: The user ID
+            company_id: Optional company ID to filter drafts by
         """
-        rows = await contact_tracking_dao.get_pending_drafts(user_id)
+        rows = await contact_tracking_dao.get_pending_drafts(user_id, company_id)
         return [PendingDraft.from_row(row) for row in rows]
 
     async def pause_enrollment(

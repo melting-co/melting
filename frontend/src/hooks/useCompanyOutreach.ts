@@ -186,18 +186,14 @@ export function useCompanyOutreach(companyId: string | undefined): UseCompanyOut
         setActiveContacts(active.map(transformContact));
         setCompletedContacts(completed.map(transformContact));
 
-        // Fetch pending drafts
+        // Fetch pending drafts for this company
         const draftsResponse = await authenticatedFetch<ApiResponse<ApiDraft[]>>(
-          API_ENDPOINTS.TRACKING_CONTACTS.DRAFTS
+          `${API_ENDPOINTS.TRACKING_CONTACTS.DRAFTS}?company_id=${companyId}`
         );
 
         if (draftsResponse.status === 'success' && draftsResponse.data) {
-          // Filter drafts for contacts at this company
-          const contactIds = new Set(contacts.map((c) => c.contact_id));
-          const companyDrafts = draftsResponse.data.filter((d) => contactIds.has(d.contact_id));
-
           // Backend now returns properly structured data matching PendingDraft type
-          const transformedDrafts: PendingDraft[] = companyDrafts.map((d) => ({
+          const transformedDrafts: PendingDraft[] = draftsResponse.data.map((d) => ({
             id: d.id,
             contact_id: d.contact_id,
             contact: {

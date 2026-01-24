@@ -185,11 +185,13 @@ async def get_tracked_contacts(
 @router.get("/drafts")
 @handle_exceptions
 async def get_pending_drafts(
+    company_id: Optional[str] = Query(None),
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Get all contacts with pending drafts for approval."""
+    """Get contacts with pending drafts for approval."""
     drafts = await contact_relationship_manager.get_pending_drafts(
         user_id=current_user.user_id,
+        company_id=company_id,
     )
 
     return {

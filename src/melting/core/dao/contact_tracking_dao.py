@@ -402,9 +402,15 @@ class ContactTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get contacts ready for next step")
 
-    async def get_pending_drafts(self, user_id: str) -> List[Dict[str, Any]]:
+    async def get_pending_drafts(
+        self, user_id: str, company_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
         """
         Get contacts with enrollment_status='draft_pending' for a user.
+
+        Args:
+            user_id: The user ID
+            company_id: Optional company ID to filter drafts by
 
         Returns structured data matching frontend PendingDraft type:
         {
@@ -417,33 +423,65 @@ class ContactTrackingDAO(BaseDAO):
         """
 
         async def query(conn):
-            rows = await conn.fetch(
-                """
-                SELECT
-                    m.id,
-                    m.subject,
-                    m.body,
-                    m.created_at,
-                    ct.contact_id,
-                    ct.current_step,
-                    ct.sequence_id,
-                    c.first_name,
-                    c.last_name,
-                    c.email,
-                    c.title,
-                    co.name as company_name,
-                    s.name as sequence_name,
-                    s.steps as sequence_steps
-                FROM contact_tracking ct
-                JOIN contacts c ON c.id = ct.contact_id
-                JOIN companies co ON co.id = c.company_id
-                LEFT JOIN outreach_messages m ON m.id = ct.draft_message_id
-                LEFT JOIN sequences s ON s.id = ct.sequence_id
-                WHERE ct.user_id = $1 AND ct.enrollment_status = 'draft_pending'
-                ORDER BY ct.updated_at ASC
-                """,
-                user_id,
-            )
+            if company_id:
+                rows = await conn.fetch(
+                    """
+                    SELECT
+                        m.id,
+                        m.subject,
+                        m.body,
+                        m.created_at,
+                        ct.contact_id,
+                        ct.current_step,
+                        ct.sequence_id,
+                        c.first_name,
+                        c.last_name,
+                        c.email,
+                        c.title,
+                        co.name as company_name,
+                        s.name as sequence_name,
+                        s.steps as sequence_steps
+                    FROM contact_tracking ct
+                    JOIN contacts c ON c.id = ct.contact_id
+                    JOIN companies co ON co.id = c.company_id
+                    LEFT JOIN outreach_messages m ON m.id = ct.draft_message_id
+                    LEFT JOIN sequences s ON s.id = ct.sequence_id
+                    WHERE ct.user_id = $1
+                      AND ct.enrollment_status = 'draft_pending'
+                      AND c.company_id = $2
+                    ORDER BY ct.updated_at ASC
+                    """,
+                    user_id,
+                    company_id,
+                )
+            else:
+                rows = await conn.fetch(
+                    """
+                    SELECT
+                        m.id,
+                        m.subject,
+                        m.body,
+                        m.created_at,
+                        ct.contact_id,
+                        ct.current_step,
+                        ct.sequence_id,
+                        c.first_name,
+                        c.last_name,
+                        c.email,
+                        c.title,
+                        co.name as company_name,
+                        s.name as sequence_name,
+                        s.steps as sequence_steps
+                    FROM contact_tracking ct
+                    JOIN contacts c ON c.id = ct.contact_id
+                    JOIN companies co ON co.id = c.company_id
+                    LEFT JOIN outreach_messages m ON m.id = ct.draft_message_id
+                    LEFT JOIN sequences s ON s.id = ct.sequence_id
+                    WHERE ct.user_id = $1 AND ct.enrollment_status = 'draft_pending'
+                    ORDER BY ct.updated_at ASC
+                    """,
+                    user_id,
+                )
 
             # Transform to frontend-expected structure
             results = []
