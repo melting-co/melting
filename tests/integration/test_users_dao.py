@@ -45,7 +45,7 @@ class TestUserCRUD:
     @pytest.mark.asyncio
     async def test_get_by_email(self, test_user):
         """Fetch user by email (primary identifier in V2)."""
-        user = await users_dao.get_by_email("test@example.com")
+        user = await users_dao.get_by_email(test_user.email)
 
         assert user is not None
         assert user.id == test_user.id

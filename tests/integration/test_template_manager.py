@@ -370,7 +370,7 @@ class TestTemplateRender:
 
         assert result["subject"] == "Hello Alice"
         assert "Alice" in result["body"]
-        assert "Test Company" in result["body"]
+        assert test_company.name in result["body"]
         assert result["template_id"] == template.id
 
     @pytest.mark.asyncio

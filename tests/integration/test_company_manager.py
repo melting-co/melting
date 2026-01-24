@@ -33,8 +33,8 @@ class TestCompanyGet:
         result = await company_manager.get(test_company.id)
 
         assert result.id == test_company.id
-        assert result.name == "Test Company"
-        assert result.domain == "testcompany.com"
+        assert result.name == test_company.name
+        assert result.domain == test_company.domain
 
     @pytest.mark.asyncio
     async def test_get_company_not_found(self, clean_database):
@@ -62,11 +62,11 @@ class TestCompanyGetByDomain:
         """Get company by domain (case-insensitive)."""
         from melting.core.company_manager import company_manager
 
-        result = await company_manager.get_by_domain("TESTCOMPANY.COM")
+        result = await company_manager.get_by_domain(test_company.domain.upper())
 
         assert result is not None
         assert result.id == test_company.id
-        assert result.domain == "testcompany.com"
+        assert result.domain == test_company.domain
 
     @pytest.mark.asyncio
     async def test_get_by_domain_not_found(self, clean_database):
@@ -124,10 +124,10 @@ class TestCompanyCreate:
         """Create with existing domain returns existing company."""
         from melting.core.company_manager import company_manager
 
-        result = await company_manager.create("testcompany.com")
+        result = await company_manager.create(test_company.domain)
 
         assert result.id == test_company.id
-        assert result.name == "Test Company"
+        assert result.name == test_company.name
 
     @pytest.mark.asyncio
     async def test_create_company_apollo_failure(self, clean_database):
