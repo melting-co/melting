@@ -39,9 +39,6 @@ CREATE INDEX IF NOT EXISTS idx_scraper_runs_status ON scraper_runs(status);
 CREATE INDEX IF NOT EXISTS idx_scraper_runs_started_at ON scraper_runs(started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_scraper_runs_source_started ON scraper_runs(source, started_at DESC);
 
--- Grant permissions to app user
-GRANT ALL ON scraper_runs TO melting;
-
 -- ============================================
 -- REGISTER MIGRATION
 -- ============================================
