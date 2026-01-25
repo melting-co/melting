@@ -1067,6 +1067,47 @@ class ContactTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch recent contact activities")
 
+    async def get_pending_replies(
+        self,
+        user_id: str,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get contacts who have responded and are waiting for user to reply back.
+
+        A contact needs a reply when:
+        - last_response_at is not NULL (they've responded at some point)
+        - last_response_at > last_contacted_at (their response came after our last outreach)
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    ct.*,
+                    c.first_name,
+                    c.last_name,
+                    c.email,
+                    c.title,
+                    c.linkedin_url,
+                    c.company_id,
+                    co.name as company_name
+                FROM contact_tracking ct
+                JOIN contacts c ON c.id = ct.contact_id
+                JOIN companies co ON co.id = c.company_id
+                WHERE ct.user_id = $1
+                  AND ct.last_response_at IS NOT NULL
+                  AND ct.last_response_at > COALESCE(ct.last_contacted_at, '1970-01-01'::timestamp)
+                ORDER BY ct.last_response_at DESC
+                LIMIT $2
+                """,
+                user_id,
+                limit,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch pending replies")
+
 
 # Singleton instance
 contact_tracking_dao = ContactTrackingDAO()

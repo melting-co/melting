@@ -14,6 +14,7 @@ export * from './ResetPasswordPage';
 export * from './SetPasswordPage';
 export * from './OAuthConsentPage';
 export * from './SignalsPage';
+export * from './OutreachPage';
 export * from './BlogPage';
 export * from './BlogPostPage';
 export * from './AboutPage';

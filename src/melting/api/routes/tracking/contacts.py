@@ -200,6 +200,24 @@ async def get_pending_drafts(
     }
 
 
+@router.get("/pending-replies")
+@handle_exceptions
+async def get_pending_replies(
+    limit: int = Query(50, ge=1, le=100),
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get contacts who have responded and are waiting for user to reply back."""
+    replies = await contact_relationship_manager.get_pending_replies(
+        user_id=current_user.user_id,
+        limit=limit,
+    )
+
+    return {
+        "status": "success",
+        "data": replies,
+    }
+
+
 @router.get("/activities")
 @handle_exceptions
 async def get_recent_activities(

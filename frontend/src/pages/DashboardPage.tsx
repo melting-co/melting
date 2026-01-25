@@ -1,5 +1,5 @@
-import { useCallback } from 'react';
-import { SignalsSection, CompaniesSection } from '@/components/dashboard';
+import { useCallback, useMemo } from 'react';
+import { ActionBar, SignalsSection, CompaniesSection } from '@/components/dashboard';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
 import { useTrackedCompanies, useAuthenticatedFetch, useSignals, useTrackCompany } from '@/hooks';
 import { API_ENDPOINTS } from '@/lib/constants';
@@ -45,9 +45,26 @@ export function DashboardPage() {
     [openCommandPalette]
   );
 
+  // Aggregate action items from companies data
+  const actionCounts = useMemo(() => {
+    const draftsReady = companies.reduce((sum, c) => sum + (c.stats?.drafts_pending || 0), 0);
+    // TODO: Add replies pending when endpoint is available
+    const repliesPending = 0;
+    // TODO: Add deadlines soon when we fetch upcoming interviews
+    const deadlinesSoon = 0;
+    return { draftsReady, repliesPending, deadlinesSoon };
+  }, [companies]);
+
   return (
-    <div className="h-[calc(100vh-64px)] max-w-7xl mx-auto px-6 py-6">
-      <div className="h-full grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className="h-[calc(100vh-64px)] max-w-7xl mx-auto px-6 py-6 flex flex-col gap-4">
+      {/* Action bar */}
+      <ActionBar
+        draftsReady={actionCounts.draftsReady}
+        repliesPending={actionCounts.repliesPending}
+        deadlinesSoon={actionCounts.deadlinesSoon}
+      />
+
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left column: Signals feed */}
         <div className="min-h-0 overflow-hidden rounded-lg border border-border bg-background p-4">
           {signalsLoading ? (

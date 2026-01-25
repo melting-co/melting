@@ -20,6 +20,7 @@ import {
   SetPasswordPage,
   OAuthConsentPage,
   SignalsPage,
+  OutreachPage,
   BlogPage,
   BlogPostPage,
   AboutPage,
@@ -121,6 +122,7 @@ export function App() {
       <Route element={<SmartLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/signals" element={<SignalsPage />} />
+        <Route path="/outreach" element={<OutreachPage />} />
         <Route path="/pipeline" element={<PipelinePage />} />
         <Route path="/companies/:companyId" element={<CompanyPage />} />
         <Route path="/jobs/:jobId" element={<JobPage />} />

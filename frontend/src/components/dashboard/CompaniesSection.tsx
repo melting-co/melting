@@ -88,7 +88,7 @@ export function CompaniesSection({ companies, onAddCompany, onUntrackCompany }: 
           placeholder="Filter your companies..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-9 pr-4 py-2 rounded-md border border-border bg-surface text-sm text-primary placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent focus-visible:outline-none transition-colors"
+          className="w-full pl-9 pr-4 py-2 rounded-md border border-border bg-surface text-sm text-primary placeholder:text-muted focus:outline-none focus:border-accent focus:ring-0 transition-colors"
         />
       </div>
 

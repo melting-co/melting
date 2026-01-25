@@ -69,9 +69,19 @@ function groupSignalsByDateAndType(signals: Signal[]): Record<string, SignalCate
   return grouped;
 }
 
+/** Extract count from signal description (e.g., "3 new positions" -> 3) */
+function extractCount(signal: Signal): number | null {
+  if (signal.type === 'hiring' && signal.description) {
+    const match = signal.description.match(/(\d+)/);
+    return match ? parseInt(match[1], 10) : null;
+  }
+  return null;
+}
+
 function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompany }: { signal: Signal; isExpanded: boolean; onToggle: () => void; onTrackCompany?: (companyId: string) => void; onFindCompany?: (companyName: string) => void }) {
   const config = signalConfig[signal.type];
   const Icon = config.icon;
+  const count = extractCount(signal);
 
   return (
     <div
@@ -82,33 +92,40 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
     >
       <button
         onClick={onToggle}
-        className="w-full p-3 text-left flex items-start gap-3 hover:bg-elevated/50 transition-colors rounded-lg"
+        className="w-full px-3 py-2.5 text-left flex items-center gap-3 hover:bg-elevated/50 transition-colors rounded-lg"
       >
-        <div className={cn('p-2 rounded-md shrink-0', config.bgColor, config.textColor)}>
-          <Icon className="h-4 w-4" />
+        <div className={cn('p-1.5 rounded-md shrink-0', config.bgColor, config.textColor)}>
+          <Icon className="h-3.5 w-3.5" />
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <p className="text-sm text-primary font-medium">{signal.company_name}</p>
-            {signal.isTracked && (
-              <span className="text-xs text-muted">Tracked</span>
-            )}
-          </div>
-          <p className="text-sm text-secondary mt-0.5">{signal.title}</p>
-          {signal.description && (
-            <p className="text-xs text-muted mt-1">{signal.description}</p>
+        <div className="flex-1 min-w-0 flex items-center gap-2">
+          <p className="text-sm text-primary font-medium truncate">{signal.company_name}</p>
+          {signal.isTracked && (
+            <span className="text-xs text-muted shrink-0">Tracked</span>
           )}
         </div>
-        <div className="shrink-0 text-muted">
-          {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+        <div className="flex items-center gap-2 shrink-0">
+          {count && (
+            <span className={cn('text-sm font-medium', config.textColor)}>+{count}</span>
+          )}
+          <div className="text-muted">
+            {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </div>
         </div>
       </button>
 
       {isExpanded && (
-        <div className="px-3 pb-3 space-y-3">
+        <div className="px-3 pb-3 space-y-2">
+          {/* Signal details */}
+          <div className="ml-8 text-sm text-secondary">
+            {signal.title}
+            {signal.description && signal.type !== 'hiring' && (
+              <span className="text-muted"> — {signal.description}</span>
+            )}
+          </div>
+
           {/* Insights section */}
           {(signal.insight || signal.matchingRoles) && (
-            <div className="ml-11 space-y-2">
+            <div className="ml-8 space-y-1.5">
               {signal.matchingRoles && signal.matchingRoles > 0 && (
                 <div className="flex items-center gap-2 text-sm">
                   <User className="h-3.5 w-3.5 text-success" />
@@ -125,7 +142,7 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
           )}
 
           {/* Actions */}
-          <div className="ml-11 flex items-center gap-3">
+          <div className="ml-8 flex items-center gap-3">
             {!signal.isTracked && (
               signal.company_id ? (
                 <button
@@ -136,7 +153,7 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
                   }}
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Track company
+                  Track
                 </button>
               ) : (
                 <button
@@ -147,7 +164,7 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
                   }}
                 >
                   <Search className="h-3.5 w-3.5" />
-                  Find company
+                  Find
                 </button>
               )
             )}
@@ -182,14 +199,14 @@ function CategorySection({ type, signals, expandedId, onToggle, onTrackCompany, 
   if (signals.length === 0) return null;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       <div className="flex items-center gap-2">
         <span className={cn('text-xs font-medium px-2 py-0.5 rounded', config.badgeColor)}>
           {config.label}
         </span>
         <span className="text-xs text-muted">{signals.length}</span>
       </div>
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         {signals.map((signal) => (
           <SignalCard
             key={signal.id}

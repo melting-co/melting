@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Linkedin,
@@ -10,6 +11,7 @@ import {
   AlertCircle,
   Pencil,
   FileStack,
+  Mail,
 } from 'lucide-react';
 import {
   Dialog,
@@ -26,6 +28,13 @@ import { PlaceholderPicker } from './PlaceholderPicker';
 import { usePreviewContent } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { TrackedContact, PendingDraft, Template } from '@/types';
+
+/** Check if error is related to Gmail authentication */
+function isGmailAuthError(message: string): boolean {
+  const gmailKeywords = ['gmail', 'expired', 'revoked', 'reconnect', 'token'];
+  const lowerMessage = message.toLowerCase();
+  return gmailKeywords.some(keyword => lowerMessage.includes(keyword));
+}
 
 interface DraftReviewPanelProps {
   open: boolean;
@@ -385,9 +394,29 @@ export function DraftReviewPanel({
 
       {/* Error message */}
       {error && (
-        <div className="mx-6 mb-4 p-3 rounded-lg bg-error/10 border border-error/20 flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-error flex-shrink-0" />
-          <p className="text-sm text-error">{error}</p>
+        <div className="mx-6 mb-4 p-3 rounded-lg bg-error/10 border border-error/20">
+          {isGmailAuthError(error) ? (
+            <div className="flex items-start gap-3">
+              <Mail className="h-5 w-5 text-error shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-error">Gmail connection expired</p>
+                <p className="text-sm text-error/80 mt-1">
+                  Your Gmail connection has expired. Please reconnect to send emails.
+                </p>
+                <Link
+                  to="/settings"
+                  className="inline-flex items-center gap-1.5 mt-2 text-sm font-medium text-accent hover:text-accent-hover transition-colors"
+                >
+                  Go to Settings to reconnect
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 text-error flex-shrink-0" />
+              <p className="text-sm text-error">{error}</p>
+            </div>
+          )}
         </div>
       )}
 

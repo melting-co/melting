@@ -8,6 +8,7 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   PenLine,
@@ -21,6 +22,8 @@ import {
   ExternalLink,
   MessageSquare,
   ChevronDown,
+  Mail,
+  AlertCircle,
 } from 'lucide-react';
 import {
   Dialog,
@@ -34,6 +37,17 @@ import {
 import { useTemplates, useTemplateMutations, useGmailStatus, usePreviewContent } from '@/hooks';
 import { PlaceholderPicker } from '@/components/messaging';
 import type { Contact, Template, ContactThread } from '@/types';
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+/** Check if error is related to Gmail authentication */
+function isGmailAuthError(message: string): boolean {
+  const gmailKeywords = ['gmail', 'expired', 'revoked', 'reconnect', 'token'];
+  const lowerMessage = message.toLowerCase();
+  return gmailKeywords.some(keyword => lowerMessage.includes(keyword));
+}
 
 // =============================================================================
 // Types
@@ -439,7 +453,30 @@ Please write a professional, personalized outreach email. Keep it concise (under
 
             {/* Error message */}
             {error && (
-              <p className="text-sm text-error">{error}</p>
+              <div className="p-3 rounded-lg bg-error/10 border border-error/20">
+                {isGmailAuthError(error) ? (
+                  <div className="flex items-start gap-3">
+                    <Mail className="h-5 w-5 text-error shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-medium text-error">Gmail connection expired</p>
+                      <p className="text-sm text-error/80 mt-1">
+                        Your Gmail connection has expired. Please reconnect to send emails.
+                      </p>
+                      <Link
+                        to="/settings"
+                        className="inline-flex items-center gap-1.5 mt-2 text-sm font-medium text-accent hover:text-accent-hover transition-colors"
+                      >
+                        Go to Settings to reconnect
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 text-error flex-shrink-0" />
+                    <p className="text-sm text-error">{error}</p>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Gmail warning */}
@@ -621,7 +658,30 @@ Please write a professional, personalized outreach email. Keep it concise (under
 
             {/* Error message */}
             {error && (
-              <p className="text-sm text-error">{error}</p>
+              <div className="p-3 rounded-lg bg-error/10 border border-error/20">
+                {isGmailAuthError(error) ? (
+                  <div className="flex items-start gap-3">
+                    <Mail className="h-5 w-5 text-error shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-medium text-error">Gmail connection expired</p>
+                      <p className="text-sm text-error/80 mt-1">
+                        Your Gmail connection has expired. Please reconnect to send emails.
+                      </p>
+                      <Link
+                        to="/settings"
+                        className="inline-flex items-center gap-1.5 mt-2 text-sm font-medium text-accent hover:text-accent-hover transition-colors"
+                      >
+                        Go to Settings to reconnect
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 text-error flex-shrink-0" />
+                    <p className="text-sm text-error">{error}</p>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         )}

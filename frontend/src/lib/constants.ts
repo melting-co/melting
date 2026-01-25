@@ -136,6 +136,7 @@ export const API_ENDPOINTS = {
   TRACKING_CONTACTS: {
     LIST: '/api/tracking/contacts',
     DRAFTS: '/api/tracking/contacts/drafts',
+    PENDING_REPLIES: '/api/tracking/contacts/pending-replies',
     ACTIVITIES: '/api/tracking/contacts/activities',
     SCAN_INBOX: '/api/tracking/contacts/scan-inbox',
     TRACK: '/api/tracking/contacts', // POST with {contact_id}

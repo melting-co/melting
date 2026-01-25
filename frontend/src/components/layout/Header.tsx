@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 const baseNavItems = [
   { label: 'Companies', path: '/' },
   { label: 'Pipeline', path: '/pipeline' },
+  { label: 'Quick Actions', path: '/outreach' },
 ];
 
 export function Header() {

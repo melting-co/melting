@@ -428,6 +428,18 @@ class ContactRelationshipManager:
         rows = await contact_tracking_dao.get_pending_drafts(user_id, company_id)
         return [PendingDraft.from_row(row) for row in rows]
 
+    async def get_pending_replies(
+        self,
+        user_id: str,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get contacts who have responded and are waiting for user to reply back.
+
+        A contact needs a reply when their last_response_at > last_contacted_at.
+        """
+        return await contact_tracking_dao.get_pending_replies(user_id, limit)
+
     async def pause_enrollment(
         self,
         user_id: str,

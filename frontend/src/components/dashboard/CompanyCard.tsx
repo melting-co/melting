@@ -1,68 +1,67 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { MoreHorizontal, Briefcase, Rocket, Newspaper, Building2, UserMinus } from 'lucide-react';
+import { MoreHorizontal, Building2, UserMinus } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { TrackedCompany, Signal } from '@/types';
+import type { TrackedCompany } from '@/types';
 
 interface CompanyCardProps {
   company: TrackedCompany;
   onUntrack?: (companyId: string) => void;
 }
 
-/** Activity score badge with fire indicator */
-function ActivityScore({ score }: { score: number }) {
-  const getScoreDisplay = () => {
-    if (score >= 4) return { label: 'Hot', color: 'text-error' };
-    if (score >= 2) return { label: score.toString(), color: 'text-warning' };
-    return { label: score.toString(), color: 'text-muted' };
-  };
-
-  const { label, color } = getScoreDisplay();
+/** Activity indicator - only shows fire emoji for hot companies */
+function ActivityIndicator({ score }: { score: number }) {
+  // Only show indicator for high-activity companies
+  if (score < 4) return null;
 
   return (
-    <div className={cn('flex items-center gap-1 text-sm font-medium', color)}>
-      {score >= 4 && <span>🔥</span>}
-      <span>{label}</span>
+    <div className="flex items-center gap-1 text-sm font-medium text-error">
+      <span>🔥</span>
+      <span>Hot</span>
     </div>
   );
 }
 
-/** Signal badge showing latest activity */
-function SignalBadge({ signal }: { signal: Signal }) {
-  const config = {
-    hiring: { icon: Briefcase, color: 'bg-success/20 text-success' },
-    funding: { icon: Rocket, color: 'bg-warning/20 text-warning' },
-    news: { icon: Newspaper, color: 'bg-accent/20 text-accent' },
-  };
+/** Stats row showing jobs and contacts as labeled values */
+function StatsRow({ stats }: { stats: TrackedCompany['stats'] }) {
+  const hasStats = stats.jobs_saved > 0 || stats.contacts_enrolled > 0;
 
-  const { icon: Icon, color } = config[signal.type];
+  if (!hasStats) {
+    return <p className="text-xs text-muted">No activity yet</p>;
+  }
 
   return (
-    <div className={cn('flex items-center gap-1.5 px-2 py-1 rounded text-xs', color)}>
-      <Icon className="h-3 w-3" />
-      <span className="truncate max-w-[180px]">{signal.title}</span>
+    <div className="flex items-center gap-4 text-xs">
+      {stats.jobs_saved > 0 && (
+        <div className="flex items-center gap-1.5">
+          <span className="text-muted">Jobs</span>
+          <span className="text-secondary font-medium">{stats.jobs_saved}</span>
+        </div>
+      )}
+      {stats.contacts_enrolled > 0 && (
+        <div className="flex items-center gap-1.5">
+          <span className="text-muted">Contacts</span>
+          <span className="text-secondary font-medium">{stats.contacts_enrolled}</span>
+        </div>
+      )}
     </div>
   );
 }
 
-function formatStats(stats: TrackedCompany['stats']): string {
-  const parts: string[] = [];
+/** Drafts indicator - shown when there are pending drafts */
+function DraftsIndicator({ count }: { count: number }) {
+  if (count === 0) return null;
 
-  if (stats.jobs_saved > 0) {
-    parts.push(`${stats.jobs_saved} job${stats.jobs_saved === 1 ? '' : 's'}`);
-  }
-  if (stats.contacts_enrolled > 0) {
-    parts.push(`${stats.contacts_enrolled} contact${stats.contacts_enrolled === 1 ? '' : 's'}`);
-  }
-  if (stats.drafts_pending > 0) {
-    parts.push(`${stats.drafts_pending} draft${stats.drafts_pending === 1 ? '' : 's'}`);
-  }
-
-  if (parts.length === 0) {
-    return 'No activity yet';
-  }
-
-  return parts.join(' · ');
+  return (
+    <div className="flex items-center gap-1.5 text-xs text-accent">
+      <div className="flex gap-0.5">
+        {Array.from({ length: Math.min(count, 3) }).map((_, i) => (
+          <div key={i} className="w-1.5 h-1.5 rounded-full bg-accent" />
+        ))}
+      </div>
+      <span>{count} {count === 1 ? 'draft' : 'drafts'} ready</span>
+    </div>
+  );
 }
 
 export function CompanyCard({ company, onUntrack }: CompanyCardProps) {
@@ -119,22 +118,16 @@ export function CompanyCard({ company, onUntrack }: CompanyCardProps) {
             {company.location && ` · ${company.location.split(',')[0]}`}
           </p>
 
-          {/* Stats */}
-          <p className="text-xs text-muted mt-2">
-            {formatStats(company.stats)}
-          </p>
-
-          {/* Latest signal badge */}
-          {company.latestSignal && (
-            <div className="mt-3">
-              <SignalBadge signal={company.latestSignal} />
-            </div>
-          )}
+          {/* Stats row */}
+          <div className="mt-2 pt-2 border-t border-border/50 space-y-1.5">
+            <StatsRow stats={company.stats} />
+            <DraftsIndicator count={company.stats.drafts_pending} />
+          </div>
         </div>
 
         {/* Right side: Activity score and menu */}
         <div className="flex flex-col items-end gap-2">
-          <ActivityScore score={company.activityScore} />
+          <ActivityIndicator score={company.activityScore} />
           <div className="relative" ref={menuRef}>
             <button
               className={cn(

@@ -55,6 +55,7 @@ export { useColumnJobs, usePipelineStats } from './usePipeline';
 // Outreach hooks (for OutreachTab, ContactPage messaging)
 export { useContactOutreach } from './useContactOutreach';
 export { useCompanyOutreach, type UseCompanyOutreachResult } from './useCompanyOutreach';
+export { usePendingDrafts, type PendingDraft } from './usePendingDrafts';
 export {
   useTemplates,
   useTemplateMutations,
