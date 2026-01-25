@@ -40,8 +40,8 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Focus styles */
-*:focus-visible {
+/* Focus styles - exclude form elements that have their own focus styles */
+*:focus-visible:not(input):not(textarea):not(select) {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
