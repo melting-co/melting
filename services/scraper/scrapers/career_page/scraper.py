@@ -24,7 +24,20 @@ class CareerPageScraper:
     - scrape_batch(): Multiple companies, shares one browser for efficiency
     """
 
-    CAREER_KEYWORDS = ["career", "job", "opening", "position", "hiring", "work-with-us", "join"]
+    # Keywords with weights - higher weight = more likely to be actual careers page
+    # "career/careers/jobs" are strong signals, "join" is weak (could be community page)
+    CAREER_KEYWORDS_WEIGHTED = {
+        "careers": 3,
+        "career": 3,
+        "jobs": 3,
+        "job": 2,
+        "opening": 2,
+        "position": 2,
+        "hiring": 2,
+        "work-with-us": 2,
+        "join-us": 2,
+        "join": 1,  # Weak - could be "join our community"
+    }
 
     # Keywords that indicate a link leads to actual job listings (not just the careers landing page)
     JOB_LISTINGS_KEYWORDS = [
@@ -266,8 +279,12 @@ class CareerPageScraper:
 
         logger.info(f"[CareerPageScraper] Found {len(links)} links on homepage")
 
-        # Score links by career-related keywords
-        scored = [(url, sum(kw in url.lower() for kw in self.CAREER_KEYWORDS)) for url in links]
+        # Score links by career-related keywords (weighted)
+        def score_url(url: str) -> int:
+            url_lower = url.lower()
+            return sum(weight for kw, weight in self.CAREER_KEYWORDS_WEIGHTED.items() if kw in url_lower)
+
+        scored = [(url, score_url(url)) for url in links]
 
         # Log top scoring links
         top_links = sorted(scored, key=lambda x: x[1], reverse=True)[:10]
@@ -317,6 +334,9 @@ class CareerPageScraper:
 
         raise ValueError(f"No careers page found for {domain}")
 
+    # Known job board domains - links to these get a score boost
+    JOB_BOARD_DOMAINS = ["greenhouse.io", "lever.co", "ashbyhq.com", "dover.com", "ycombinator.com"]
+
     async def _find_job_listings_link(self, page: Page, company_name: str) -> Optional[str]:
         """
         Look for a "See Open Roles" or similar link on the careers landing page.
@@ -343,12 +363,13 @@ class CareerPageScraper:
 
         logger.debug(f"[CareerPageScraper] {company_name}: Checking {len(links_data)} links for job listings")
 
-        # Score each link by job listing keywords
+        # Score each link by job listing keywords + job board domain detection
         scored_links = []
         for link in links_data:
             # href and text are always present - defined in the JS evaluation above
             href = link["href"]
             text = link["text"]
+            href_lower = href.lower()
 
             # Skip empty or javascript links
             if not href or href.startswith("javascript:") or href == "#":
@@ -356,6 +377,11 @@ class CareerPageScraper:
 
             # Score by keyword matches in link text
             score = sum(1 for kw in self.JOB_LISTINGS_KEYWORDS if kw in text)
+
+            # Boost score if URL points to a known job board (strong signal)
+            if any(domain in href_lower for domain in self.JOB_BOARD_DOMAINS):
+                score += 3
+                logger.debug(f"[CareerPageScraper] {company_name}: Link to job board domain: '{text}' -> {href}")
 
             if score > 0:
                 scored_links.append((href, text, score))

@@ -433,6 +433,7 @@ class CompaniesDAO(BaseDAO):
                         source = EXCLUDED.source,
                         external_id = EXCLUDED.external_id,
                         is_active = TRUE,
+                        listing_removed_at = NULL,  -- Clear if job reappears on career page
                         updated_at = NOW()
                     RETURNING id
                     """,
@@ -457,36 +458,59 @@ class CompaniesDAO(BaseDAO):
 
         return await self._execute_in_transaction(transaction, "Failed to bulk upsert jobs")
 
-    async def deactivate_missing_jobs(
+    async def process_removed_listings(
         self,
         company_id: str,
         active_urls: List[str],
-    ) -> int:
+    ) -> Dict[str, int]:
         """
-        Mark jobs as inactive if not in active_urls list.
+        Handle jobs that are no longer on the career page.
 
-        Used after scraping to deactivate jobs that were removed from career page.
+        For jobs tracked by ANY user: mark listing_removed_at (preserve for user pipelines)
+        For jobs not tracked by any user: hard delete (no need to keep orphan data)
+
+        Args:
+            company_id: Company UUID
+            active_urls: List of job URLs currently on career page
 
         Returns:
-            Number of jobs deactivated
+            Dict with 'marked_removed' and 'deleted' counts
         """
 
-        async def query(conn):
-            result = await conn.execute(
+        async def transaction(conn):
+            # Step 1: Mark listing_removed_at for tracked jobs (across ALL users)
+            mark_result = await conn.execute(
                 """
                 UPDATE jobs
-                SET is_active = FALSE, deactivated_at = NOW()
+                SET listing_removed_at = NOW()
                 WHERE company_id = $1
-                  AND is_active = TRUE
                   AND application_url != ALL($2)
+                  AND listing_removed_at IS NULL
+                  AND id IN (SELECT job_id FROM job_tracking)
                 """,
                 company_id,
                 active_urls,
             )
-            # Result is "UPDATE N"
-            return int(result.split()[-1]) if result else 0
+            marked_count = int(mark_result.split()[-1]) if mark_result else 0
 
-        return await self._execute_query(query, "Failed to deactivate missing jobs")
+            # Step 2: Hard delete untracked jobs (no user has them in pipeline)
+            delete_result = await conn.execute(
+                """
+                DELETE FROM jobs
+                WHERE company_id = $1
+                  AND application_url != ALL($2)
+                  AND id NOT IN (SELECT job_id FROM job_tracking)
+                """,
+                company_id,
+                active_urls,
+            )
+            deleted_count = int(delete_result.split()[-1]) if delete_result else 0
+
+            return {"marked_removed": marked_count, "deleted": deleted_count}
+
+        return await self._execute_in_transaction(
+            transaction, "Failed to process removed listings"
+        )
 
     async def search_jobs_by_title(
         self,

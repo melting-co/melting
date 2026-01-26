@@ -145,6 +145,49 @@ class LeverClient:
                 e,
             )
 
+    async def fetch_company_website(self, lever_url: str) -> Optional[str]:
+        """
+        Extract company website from Lever job board HTML.
+
+        Lever career pages include a "Home Page" link in the footer that
+        points to the company's main website.
+
+        Called by job_fetcher when multiple ATS candidates exist
+        and we need to verify which one matches the target domain.
+
+        Args:
+            lever_url: Full Lever URL (e.g., 'https://jobs.lever.co/duffel')
+
+        Returns:
+            Company website URL (e.g., 'https://duffel.com') or None if not found
+        """
+        await self._rate_limiter.acquire()
+
+        try:
+            client = await self._get_client()
+            response = await client.get(
+                lever_url,
+                headers={"User-Agent": self.user_agent},
+                follow_redirects=True,
+            )
+            response.raise_for_status()
+
+            html = response.text
+
+            # Look for "Home Page" link in footer
+            match = re.search(r'<a[^>]+href="(https?://[^"]+)"[^>]*>[^<]*Home Page</a>', html)
+            if match is None:
+                logger.debug(f"No Home Page link found in Lever page: {lever_url}")
+                return None
+
+            website = match.group(1)
+            logger.debug(f"Found Lever company website: {website}")
+            return website
+
+        except Exception as e:
+            logger.warning(f"Failed to fetch company website from Lever: {lever_url}: {e}")
+            return None
+
     async def fetch_job_content(self, job_url: str) -> Dict:
         """
         Fetch job content via HTTP - no browser needed.

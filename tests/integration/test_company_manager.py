@@ -902,6 +902,136 @@ class TestCareerScrapeProcessing:
         company = await companies_dao.get_by_id(test_company.id)
         assert company.jobs_scrape_status == "failed"
 
+    @pytest.mark.asyncio
+    async def test_process_career_scrape_deletes_untracked_missing_jobs(self, test_company):
+        """Jobs not tracked by any user get deleted when removed from career page."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+
+        # First scrape: insert 2 jobs
+        initial_jobs = [
+            {
+                "title": "Job A",
+                "application_url": f"https://{test_company.domain}/jobs/a",
+            },
+            {
+                "title": "Job B",
+                "application_url": f"https://{test_company.domain}/jobs/b",
+            },
+        ]
+        await company_manager.process_career_scrape_result(
+            company_id=test_company.id,
+            jobs=initial_jobs,
+        )
+
+        # Verify both jobs exist
+        jobs = await companies_dao.get_jobs(test_company.id)
+        assert len(jobs) == 2
+
+        # Second scrape: only Job A remains (Job B removed from career page)
+        updated_jobs = [
+            {
+                "title": "Job A",
+                "application_url": f"https://{test_company.domain}/jobs/a",
+            },
+        ]
+        await company_manager.process_career_scrape_result(
+            company_id=test_company.id,
+            jobs=updated_jobs,
+        )
+
+        # Job B should be deleted (not tracked by any user)
+        jobs = await companies_dao.get_jobs(test_company.id)
+        assert len(jobs) == 1
+        assert jobs[0].title == "Job A"
+
+    @pytest.mark.asyncio
+    async def test_process_career_scrape_preserves_tracked_missing_jobs(
+        self, test_user, test_company
+    ):
+        """Jobs tracked by users get listing_removed_at set instead of deleted."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+        from melting.core.dao.job_tracking_dao import job_tracking_dao
+
+        # First scrape: insert a job
+        initial_jobs = [
+            {
+                "title": "Tracked Job",
+                "application_url": f"https://{test_company.domain}/jobs/tracked",
+            },
+        ]
+        await company_manager.process_career_scrape_result(
+            company_id=test_company.id,
+            jobs=initial_jobs,
+        )
+
+        # Get the job and have user track it
+        jobs = await companies_dao.get_jobs(test_company.id)
+        tracked_job = jobs[0]
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=tracked_job.id,
+            status="saved",
+        )
+
+        # Second scrape: job removed from career page (empty list)
+        await company_manager.process_career_scrape_result(
+            company_id=test_company.id,
+            jobs=[],
+        )
+
+        # Job should still exist but have listing_removed_at set
+        job = await companies_dao.get_job(tracked_job.id)
+        assert job is not None, "Tracked job should not be deleted"
+        assert job.listing_removed_at is not None, "listing_removed_at should be set"
+
+    @pytest.mark.asyncio
+    async def test_process_career_scrape_clears_listing_removed_when_job_reappears(
+        self, test_user, test_company
+    ):
+        """Jobs that reappear on career page have listing_removed_at cleared."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+        from melting.core.dao.job_tracking_dao import job_tracking_dao
+
+        job_url = f"https://{test_company.domain}/jobs/reappearing"
+
+        # First scrape: insert job
+        await company_manager.process_career_scrape_result(
+            company_id=test_company.id,
+            jobs=[{"title": "Reappearing Job", "application_url": job_url}],
+        )
+
+        # Track the job
+        jobs = await companies_dao.get_jobs(test_company.id)
+        job = jobs[0]
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=job.id,
+            status="applied",
+        )
+
+        # Second scrape: job removed (listing_removed_at gets set)
+        await company_manager.process_career_scrape_result(
+            company_id=test_company.id,
+            jobs=[],
+        )
+
+        # Verify listing_removed_at is set
+        job = await companies_dao.get_job(job.id)
+        assert job.listing_removed_at is not None
+
+        # Third scrape: job reappears
+        await company_manager.process_career_scrape_result(
+            company_id=test_company.id,
+            jobs=[{"title": "Reappearing Job", "application_url": job_url}],
+        )
+
+        # listing_removed_at should be cleared
+        job = await companies_dao.get_job(job.id)
+        assert job.listing_removed_at is None, "listing_removed_at should be cleared when job reappears"
+
 
 class TestJobEnrichmentProcessing:
     """Tests for processing job enrichment webhooks."""

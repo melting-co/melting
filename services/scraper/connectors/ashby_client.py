@@ -131,6 +131,73 @@ class AshbyClient:
                 e,
             )
 
+    async def fetch_company_website(self, ashby_url: str) -> Optional[str]:
+        """
+        Extract company website from Ashby job board HTML.
+
+        Ashby embeds organization data in window.__appData, which includes
+        the publicWebsite field containing the company's website URL.
+
+        Called by job_fetcher when multiple ATS candidates exist
+        and we need to verify which one matches the target domain.
+
+        Args:
+            ashby_url: Full Ashby URL (e.g., 'https://jobs.ashbyhq.com/lovable')
+
+        Returns:
+            Company website URL (e.g., 'https://lovable.dev') or None if not found
+        """
+        await self._rate_limiter.acquire()
+
+        try:
+            client = await self._get_client()
+            response = await client.get(
+                ashby_url,
+                headers={"User-Agent": self.user_agent},
+                follow_redirects=True,
+            )
+            response.raise_for_status()
+
+            html = response.text
+
+            # Find window.__appData = {...}
+            start_idx = html.find('window.__appData = ')
+            if start_idx == -1:
+                logger.debug(f"No __appData found in Ashby page: {ashby_url}")
+                return None
+
+            json_start = start_idx + len('window.__appData = ')
+
+            # Parse JSON by counting braces (handles nested objects)
+            depth = 0
+            json_end = json_start
+            for i, c in enumerate(html[json_start:], json_start):
+                if c == '{':
+                    depth += 1
+                elif c == '}':
+                    depth -= 1
+                    if depth == 0:
+                        json_end = i + 1
+                        break
+
+            data = json.loads(html[json_start:json_end])
+
+            # Extract publicWebsite - return None if structure doesn't match
+            organization = data.get('organization')
+            if organization is None:
+                logger.debug(f"No organization data in Ashby __appData: {ashby_url}")
+                return None
+
+            website = organization.get('publicWebsite')
+            if website:
+                logger.debug(f"Found Ashby company website: {website}")
+
+            return website
+
+        except Exception as e:
+            logger.warning(f"Failed to fetch company website from Ashby: {ashby_url}: {e}")
+            return None
+
     def _format_job_content(self, posting: Dict) -> str:
         """
         Format Ashby posting data into structured content for LLM extraction.
