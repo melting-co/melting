@@ -17,25 +17,27 @@ export interface KeyFacts {
   founded?: string;
   headquarters?: string;
   team_size?: string;
+  employees?: string; // Alternative to team_size from LLM
   funding_total?: string;
   funding_stage?: string;
-  key_customers: string[];
+  key_customers?: string[];
   industry?: string;
+  revenue?: string;
 }
 
 export interface CompanyResearch {
   company_id: string;
   generated_at: string;
   executive_summary: string;
-  key_facts: KeyFacts;
-  leadership: string;
-  products_technology: string;
-  funding_investors: string;
-  customers_use_cases: string;
-  market_competition: string;
-  culture: string;
-  strategic_outlook: string;
-  sources: string[];
+  key_facts?: KeyFacts;
+  leadership?: string;
+  products_technology?: string;
+  funding_investors?: string;
+  customers_use_cases?: string;
+  market_competition?: string;
+  culture?: string;
+  strategic_outlook?: string;
+  sources?: string[];
 }
 
 interface ApiResponse<T> {

@@ -171,7 +171,7 @@ export function CompanyPage() {
         </TabsContent>
 
         <TabsContent value="research">
-          <ResearchTab companyId={companyId!} />
+          <ResearchTab companyId={companyId!} companyName={company.name} />
         </TabsContent>
       </Tabs>
     </div>
