@@ -356,7 +356,18 @@ async def get_company_research(company_id: str) -> Dict[str, Any]:
     """Get research report for a company."""
     research = await company_manager.get_research(company_id)
 
+    if not research:
+        return {
+            "status": "success",
+            "data": None,
+        }
+
+    # Flatten: merge report fields into top level for frontend
     return {
         "status": "success",
-        "data": research,
+        "data": {
+            "company_id": research.company_id,
+            "generated_at": research.generated_at.isoformat(),
+            **research.report,
+        },
     }

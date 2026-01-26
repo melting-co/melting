@@ -1042,6 +1042,27 @@ class CompanyManager:
             status=report_data["status"],
         )
 
+    async def save_research(self, company_id: str, report: Dict[str, Any]) -> bool:
+        """
+        Save research report for company.
+
+        Args:
+            company_id: UUID of the company
+            report: Research report data (should be validated before calling)
+
+        Returns:
+            True if saved successfully
+
+        Raises:
+            ResourceNotFoundException: Company not found
+        """
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        await companies_dao.save_research_report(company_id, report)
+        return True
+
     # =========================================================================
     # HELPERS
     # =========================================================================
