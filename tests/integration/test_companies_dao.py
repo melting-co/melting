@@ -257,10 +257,10 @@ class TestJobOperations:
         assert len(jobs) == 2
 
     @pytest.mark.asyncio
-    async def test_deactivate_missing_jobs(self, test_company):
-        """Test deactivating jobs not in active_urls list."""
-        # Create jobs
-        job1 = await companies_dao.create_job({
+    async def test_process_removed_listings_deletes_untracked(self, test_company):
+        """Test that untracked jobs are deleted when removed from career page."""
+        # Create jobs (not tracked by any user)
+        await companies_dao.create_job({
             "company_id": test_company.id,
             "title": "Job 1",
             "application_url": "https://jobs.test.com/1",
@@ -271,19 +271,20 @@ class TestJobOperations:
             "application_url": "https://jobs.test.com/2",
         })
 
-        # Deactivate jobs not in the list
-        count = await companies_dao.deactivate_missing_jobs(
+        # Process removed listings - only job 1 still on career page
+        result = await companies_dao.process_removed_listings(
             test_company.id,
             ["https://jobs.test.com/1"]  # Only keep job 1
         )
 
-        assert count == 1
+        # Job 2 should be deleted (not tracked by any user)
+        assert result["deleted"] == 1
+        assert result["marked_removed"] == 0
 
-        # Verify job 2 is inactive
-        jobs = await companies_dao.get_jobs(test_company.id, active_only=False)
-        inactive = [j for j in jobs if not j.is_active]
-        assert len(inactive) == 1
-        assert inactive[0].application_url == "https://jobs.test.com/2"
+        # Verify only job 1 remains
+        jobs = await companies_dao.get_jobs(test_company.id)
+        assert len(jobs) == 1
+        assert jobs[0].application_url == "https://jobs.test.com/1"
 
     @pytest.mark.asyncio
     async def test_search_jobs_by_title(self, test_company):

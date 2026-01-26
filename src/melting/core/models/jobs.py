@@ -95,6 +95,7 @@ class Job(BaseModel):
     # Lifecycle
     is_active: bool = True
     deactivated_at: Optional[datetime] = None
+    listing_removed_at: Optional[datetime] = None  # When job disappeared from career page
 
     # Dates
     posted_at: Optional[datetime] = None

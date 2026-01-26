@@ -11,7 +11,6 @@ Routes to appropriate method based on job board type:
 """
 
 import re
-from collections import namedtuple
 from typing import Dict, List, Optional, Tuple
 
 from connectors.ashby_client import ashby_client
@@ -24,9 +23,6 @@ from core.infrastructure.logging import logger
 from scrapers.playwright import browser_pool
 
 from .job_board_router import detect_job_board
-
-# Result from ATS discovery - used to pick best match
-ATSCandidate = namedtuple('ATSCandidate', ['name', 'url', 'jobs', 'is_verified'])
 
 
 # =============================================================================
@@ -56,6 +52,13 @@ ATS_FETCH_METHODS = {
     "greenhouse": lambda client: client.fetch_all_jobs,
     "yc": lambda client: client.fetch_jobs,
     "dover": lambda client: client.fetch_jobs,
+}
+
+# Methods to fetch company website from HTML (for verification)
+# Only Ashby and Lever need this - YC/Dover return it from API, Greenhouse doesn't have it
+ATS_WEBSITE_FETCHERS = {
+    "ashby": lambda client: client.fetch_company_website,
+    "lever": lambda client: client.fetch_company_website,
 }
 
 # URL patterns to detect ATS type from job URLs
@@ -258,15 +261,30 @@ def _generate_company_slugs(company_name: str, domain: Optional[str] = None) -> 
 
 
 def _domains_match(expected_domain: str, company_website: str) -> bool:
-    """Check if company website matches expected domain."""
+    """Check if company website matches expected domain (exact or subdomain)."""
     if not expected_domain or not company_website:
         return False
+
+    # Normalize expected domain
     expected = expected_domain.lower().replace("www.", "")
+
+    # Extract domain from URL
     website = company_website.lower()
     if "://" in website:
         website = website.split("://")[1]
     website = website.split("/")[0].replace("www.", "")
-    return expected == website or expected in website or website in expected
+
+    # Exact match
+    if expected == website:
+        return True
+
+    # Subdomain match: app.lovable.dev matches lovable.dev
+    if website.endswith("." + expected):
+        return True
+    if expected.endswith("." + website):
+        return True
+
+    return False
 
 
 # =============================================================================
@@ -280,8 +298,9 @@ async def _discover_via_api(
     """
     Discover ATS by trying API endpoints directly.
 
-    Tries all ATS clients with generated slugs.
-    Returns on first success with jobs, preferring verified domain matches.
+    Tries all ATS clients with generated slugs. When multiple ATS platforms
+    have jobs for the same slug, fetches company website from Ashby/Lever HTML
+    to verify which one matches the target domain.
 
     Args:
         company_name: Company name for slug generation
@@ -296,6 +315,7 @@ async def _discover_via_api(
     for slug in slugs:
         candidates = []
 
+        # Step 1: Collect all candidates via API (no HTML fetch yet)
         for ats_name, client in ATS_CLIENTS.items():
             url = ATS_URL_BUILDERS[ats_name](slug)
             fetch_method = ATS_FETCH_METHODS[ats_name](client)
@@ -305,32 +325,58 @@ async def _discover_via_api(
 
                 if result["total_jobs"] > 0:
                     jobs = ATS_NORMALIZERS[ats_name](result["jobs"], slug)
+                    # YC and Dover return company_website from API
                     company_website = result.get("company_website")
-                    is_verified = _domains_match(domain, company_website)
 
-                    logger.info(
-                        f"ATS discovery: {ats_name} slug={slug} has {len(jobs)} jobs "
-                        f"(verified={is_verified})"
-                    )
-                    candidates.append(ATSCandidate(ats_name, url, jobs, is_verified))
+                    logger.info(f"ATS discovery: {ats_name} slug={slug} has {len(jobs)} jobs")
+                    candidates.append({
+                        "name": ats_name,
+                        "url": url,
+                        "jobs": jobs,
+                        "company_website": company_website,  # May be None for Ashby/Lever/Greenhouse
+                    })
 
             except Exception as e:
                 logger.debug(f"{ats_name} API failed for {slug}: {e}")
                 continue
 
-        # Pick best candidate: verified match wins, otherwise most jobs
-        if candidates:
-            verified = [c for c in candidates if c.is_verified]
-            if verified:
-                best = verified[0]
-                logger.info(f"ATS discovery: using verified match {best.name}")
-                return (best.name, best.url, best.jobs)
+        if not candidates:
+            continue
 
-            best = max(candidates, key=lambda c: len(c.jobs))
-            logger.info(f"ATS discovery: using {best.name} (most jobs: {len(best.jobs)})")
-            return (best.name, best.url, best.jobs)
+        # Step 2: If multiple candidates, fetch company website for Ashby/Lever
+        # (optimization: skip HTML fetch if only one candidate)
+        if len(candidates) > 1:
+            logger.info(f"Multiple ATS candidates found, fetching company websites for verification")
+            for candidate in candidates:
+                if candidate["company_website"] is None and candidate["name"] in ATS_WEBSITE_FETCHERS:
+                    try:
+                        client = ATS_CLIENTS[candidate["name"]]
+                        fetcher = ATS_WEBSITE_FETCHERS[candidate["name"]](client)
+                        candidate["company_website"] = await fetcher(candidate["url"])
+                        logger.info(f"Fetched company_website for {candidate['name']}: {candidate['company_website']}")
+                    except Exception as e:
+                        logger.warning(f"Failed to fetch company website for {candidate['name']}: {e}")
 
-    logger.info(f"ATS discovery found no match for domain={domain}")
+        # Step 3: Verify candidates and pick best
+        for candidate in candidates:
+            candidate["is_verified"] = _domains_match(domain, candidate["company_website"])
+
+        verified = [c for c in candidates if c["is_verified"]]
+        if verified:
+            # Multiple verified? Pick the one with most jobs
+            best = max(verified, key=lambda c: len(c["jobs"]))
+            logger.info(f"ATS discovery: using verified match {best['name']} ({len(best['jobs'])} jobs)")
+            return (best["name"], best["url"], best["jobs"])
+
+        # No verified candidates - fall back to most jobs (Phase 1 behavior)
+        # Phase 2 will change this to return None and use Playwright
+        best = max(candidates, key=lambda c: len(c["jobs"]))
+        logger.info(
+            f"ATS discovery: no verified match, using {best['name']} with most jobs ({len(best['jobs'])})"
+        )
+        return (best["name"], best["url"], best["jobs"])
+
+    logger.info(f"ATS discovery found no candidates for domain={domain}")
     return None
 
 

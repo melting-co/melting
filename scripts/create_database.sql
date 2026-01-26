@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.4.0
--- Last Updated: 2026-01-23
+-- Schema Version: v2.5.0
+-- Last Updated: 2026-01-26
 --
 -- Version History:
+-- v2.5.0 - Add listing_removed_at to jobs for tracking removed listings
 -- v2.4.0 - Add scraper_runs table for tracking signal scraper executions
 -- v2.3.0 - Add signals table for funding/hiring signals from scrapers
 -- v2.2.0 - Add OAuth 2.1 tables for MCP server authentication
@@ -495,6 +496,7 @@ CREATE TABLE jobs (
     -- Job lifecycle
     is_active BOOLEAN DEFAULT TRUE,
     deactivated_at TIMESTAMPTZ,
+    listing_removed_at TIMESTAMPTZ,  -- When job disappeared from career page (NULL = still listed)
 
     -- Dates
     posted_at TIMESTAMPTZ,                    -- when company posted (if obtainable, nullable)
@@ -513,6 +515,8 @@ CREATE INDEX idx_jobs_company_id ON jobs(company_id);
 CREATE INDEX idx_jobs_is_active ON jobs(is_active) WHERE is_active = TRUE;
 CREATE INDEX idx_jobs_discovered_at ON jobs(discovered_at);
 CREATE INDEX idx_jobs_source ON jobs(source);
+CREATE INDEX idx_jobs_listing_removed_at ON jobs(listing_removed_at)
+    WHERE listing_removed_at IS NOT NULL;
 
 -- Filtering indexes
 CREATE INDEX idx_jobs_department ON jobs(department) WHERE department IS NOT NULL;

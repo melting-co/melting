@@ -1,4 +1,4 @@
-"""
+r"""
 CompanyManager - V2
 
 Hub for all per-company operations.
@@ -787,10 +787,20 @@ class CompanyManager:
             ]
             job_count = await companies_dao.bulk_upsert_jobs(jobs_with_company)
 
-            # Deactivate jobs no longer on career page
-            active_urls = [j["application_url"] for j in jobs if j.get("application_url")]
-            if active_urls:
-                await companies_dao.deactivate_missing_jobs(company_id, active_urls)
+        # Handle jobs no longer on career page:
+        # - Jobs tracked by users: mark listing_removed_at (preserve for pipelines)
+        # - Jobs not tracked: delete (no need to keep orphan data)
+        # Note: Run even when jobs=[] (all existing jobs should be processed)
+        active_urls = [j["application_url"] for j in (jobs or []) if j.get("application_url")]
+        removal_result = await companies_dao.process_removed_listings(
+            company_id, active_urls
+        )
+        if removal_result["marked_removed"] > 0 or removal_result["deleted"] > 0:
+            app_logger.info(
+                f"Removed listings for company {company_id}: "
+                f"{removal_result['marked_removed']} marked removed (tracked by users), "
+                f"{removal_result['deleted']} deleted (untracked)"
+            )
 
         app_logger.info(f"Processed career scrape for company {company_id}: {job_count} jobs")
 
