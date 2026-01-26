@@ -62,7 +62,7 @@ export function AboutPage() {
               {/* Contact Links */}
               <div className="flex items-center gap-4 mt-6">
                 <a
-                  href="mailto:davis0melting@gmail.com"
+                  href="mailto:davis@melting.live"
                   className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-surface hover:border-accent/50 transition-colors text-secondary hover:text-primary"
                 >
                   <Mail className="h-4 w-4" />
