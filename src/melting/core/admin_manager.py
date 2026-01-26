@@ -22,7 +22,6 @@ from melting.core.dao.admin_dao import admin_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import (
     ResourceNotFoundException,
-    SystemOperationException,
     ValidationException,
 )
 from melting.core.models.admin import ApplicationResponse

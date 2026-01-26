@@ -20,6 +20,7 @@ from email.mime.text import MIMEText
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
 
+import aiofiles
 import httpx
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -274,8 +275,9 @@ class GmailClient:
         """
         try:
             # Load service account credentials
-            with open(service_account_path, "r") as f:
-                sa_creds = json.load(f)
+            async with aiofiles.open(service_account_path, "r") as f:
+                content = await f.read()
+                sa_creds = json.loads(content)
 
             # Create JWT header
             header = {
