@@ -5,9 +5,17 @@ Slim response models that expose only essential fields to the agent.
 Hide internal system fields, pipeline statuses, and third-party IDs.
 """
 
+from datetime import datetime
 from typing import List, Optional
 
 from pydantic import BaseModel
+
+
+def format_date(dt: Optional[datetime]) -> Optional[str]:
+    """Format datetime as YYYY-MM-DD date string."""
+    if dt is None:
+        return None
+    return dt.strftime("%Y-%m-%d")
 
 from melting.core.models.contacts import (
     Contact,
@@ -31,6 +39,7 @@ class ContactSummary(BaseModel):
     company: str
     company_id: str
     email: Optional[str] = None
+    discovered_at: Optional[str] = None  # YYYY-MM-DD, when contact was discovered
     temperature: str
     starred: bool
     tags: List[str]
@@ -52,6 +61,7 @@ class ContactSummary(BaseModel):
             company=contact.company_name,
             company_id=contact.company_id,
             email=contact.email,
+            discovered_at=None,  # Not available in TrackedContactListItem
             temperature=contact.temperature or "cold",
             starred=contact.is_starred or False,
             tags=contact.tags or [],
@@ -73,6 +83,7 @@ class ContactSummary(BaseModel):
             company=company_name,
             company_id=contact.company_id,
             email=contact.email,
+            discovered_at=format_date(contact.discovered_at),
             temperature="cold",  # Not tracked yet
             starred=False,  # Not tracked yet
             tags=[],  # Not tracked yet

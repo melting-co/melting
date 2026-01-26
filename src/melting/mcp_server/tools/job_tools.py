@@ -185,7 +185,7 @@ async def get_company_jobs(
         List of jobs with title, location, department, salary, etc.
     """
     # Get company name for the response
-    company = await company_manager.get_company(company_id)
+    company = await company_manager.get(company_id)
     company_name = company.name if company else "Unknown Company"
 
     jobs = await company_manager.get_jobs(

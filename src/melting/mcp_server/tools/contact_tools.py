@@ -220,7 +220,7 @@ async def enrich_contact(
     contact = await company_manager.enrich_contact(contact_id, user_id)
 
     # Get company name for the response
-    company = await company_manager.get_company(contact.company_id)
+    company = await company_manager.get(contact.company_id)
     company_name = company.name if company else "Unknown Company"
 
     return ContactDetail.from_contact(contact, company_name).model_dump()
@@ -248,7 +248,7 @@ async def get_company_contacts(
         List of contacts with name, title, email, LinkedIn, etc.
     """
     # Get company name for the response
-    company = await company_manager.get_company(company_id)
+    company = await company_manager.get(company_id)
     company_name = company.name if company else "Unknown Company"
 
     contacts = await company_manager.get_contacts(

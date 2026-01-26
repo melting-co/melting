@@ -61,7 +61,7 @@ else:
 def get_mcp_http_app():
     """Get MCP HTTP app for mounting in FastAPI.
 
-    Imports tools here to register them with the mcp instance.
+    Imports tools and resources here to register them with the mcp instance.
     Done lazily to avoid circular imports at module load time.
     """
     # Import tools to register them with the mcp instance
@@ -74,4 +74,17 @@ def get_mcp_http_app():
         signal_tools,
         user_tools,
     )
+
+    # Import resources to register them with the mcp instance
+    from melting.mcp_server.resources import (  # noqa: F401
+        company_resources,
+        contact_resources,
+        job_resources,
+        outreach_resources,
+        user_resources,
+    )
+
+    # Import prompts to register them with the mcp instance
+    from melting.mcp_server.prompts import workflow_prompts  # noqa: F401
+
     return mcp.http_app(path="/")
