@@ -22,7 +22,6 @@ from melting.core.dao.admin_dao import admin_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import (
     ResourceNotFoundException,
-    SystemOperationException,
     ValidationException,
 )
 from melting.core.models.admin import ApplicationResponse
@@ -411,7 +410,10 @@ class AdminManager:
         temp_password: str,
     ) -> None:
         """
-        Send invite email with temporary credentials using system Gmail account.
+        Send invite email with temporary credentials using service account.
+
+        Uses Google Workspace service account with domain-wide delegation.
+        This method never has token expiry issues.
 
         Args:
             to_email: Recipient email address
@@ -422,23 +424,20 @@ class AdminManager:
             SystemOperationException: If system email is not configured or sending fails
         """
         from melting.connectors.gmail_client import gmail_client
-        from melting.core.config import Config
-        from melting.core.utils.encryption import decrypt_token
 
-        # Get system email credentials
-        system_email = Config.get_system_gmail_email()
-        encrypted_refresh_token = Config.get_system_gmail_refresh_token()
+        # Service account paths - Cloud Run mounts secret at this path
+        service_account_path = os.getenv(
+            "GMAIL_SERVICE_ACCOUNT_PATH",
+            "/secrets/gmail/service-account.json"
+        )
+        # Email to send from (must be in the Workspace domain)
+        system_email = os.getenv("SYSTEM_GMAIL_EMAIL", "davis@melting.live")
 
-        if not system_email or not encrypted_refresh_token:
-            raise SystemOperationException(
-                "Invite email cannot be sent: system email not configured"
-            )
-
-        # Decrypt the refresh token and get access token
-        encrypted_bytes = encrypted_refresh_token.encode('utf-8')
-        refresh_token = decrypt_token(encrypted_bytes)
-        token_response = await gmail_client.refresh_access_token(refresh_token)
-        access_token = token_response["access_token"]
+        # Get access token via service account
+        access_token = await gmail_client.get_service_account_token(
+            service_account_path=service_account_path,
+            impersonate_email=system_email,
+        )
 
         # Build login link
         frontend_url = os.getenv("FRONTEND_URL", "https://melting.live")

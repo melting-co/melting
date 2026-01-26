@@ -3,10 +3,16 @@ Gmail API Client
 
 Handles Gmail OAuth and email operations via Gmail API.
 Uses raw OAuth with httpx (no google-auth libraries).
+
+Supports two authentication methods:
+1. User OAuth (refresh tokens) - for user-connected Gmail accounts
+2. Service Account with Domain-Wide Delegation - for system emails (no token expiry)
 """
 
 import base64
+import json
 import os
+import time
 from datetime import datetime, timedelta
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
@@ -14,7 +20,10 @@ from email.mime.text import MIMEText
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
 
+import aiofiles
 import httpx
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
 
 from melting.core.auth.user_context import get_current_user_id
 from melting.core.exceptions import (
@@ -237,6 +246,117 @@ class GmailClient:
             raise
         except Exception as e:
             raise SystemOperationException("Failed to get Gmail profile", e)
+
+    # ============================================
+    # SERVICE ACCOUNT AUTHENTICATION
+    # ============================================
+
+    async def get_service_account_token(
+        self,
+        service_account_path: str,
+        impersonate_email: str,
+    ) -> str:
+        """
+        Get access token using service account with domain-wide delegation.
+
+        This method creates a JWT signed with the service account's private key,
+        then exchanges it for an access token that can send emails as the
+        impersonated user.
+
+        Args:
+            service_account_path: Path to service account JSON key file
+            impersonate_email: Email address to send as (must be in the Workspace domain)
+
+        Returns:
+            Access token string
+
+        Raises:
+            SystemOperationException: If authentication fails
+        """
+        try:
+            # Load service account credentials
+            async with aiofiles.open(service_account_path, "r") as f:
+                content = await f.read()
+                sa_creds = json.loads(content)
+
+            # Create JWT header
+            header = {
+                "alg": "RS256",
+                "typ": "JWT",
+            }
+
+            # Create JWT claims
+            now = int(time.time())
+            claims = {
+                "iss": sa_creds["client_email"],
+                "sub": impersonate_email,  # User to impersonate
+                "scope": "https://www.googleapis.com/auth/gmail.send",
+                "aud": "https://oauth2.googleapis.com/token",
+                "iat": now,
+                "exp": now + 3600,  # 1 hour
+            }
+
+            # Encode header and claims
+            header_b64 = base64.urlsafe_b64encode(
+                json.dumps(header).encode()
+            ).rstrip(b"=").decode()
+            claims_b64 = base64.urlsafe_b64encode(
+                json.dumps(claims).encode()
+            ).rstrip(b"=").decode()
+
+            # Create signature input
+            unsigned_jwt = f"{header_b64}.{claims_b64}"
+
+            # Load private key and sign
+            private_key = serialization.load_pem_private_key(
+                sa_creds["private_key"].encode(),
+                password=None,
+            )
+            signature = private_key.sign(
+                unsigned_jwt.encode(),
+                padding.PKCS1v15(),
+                hashes.SHA256(),
+            )
+            signature_b64 = base64.urlsafe_b64encode(signature).rstrip(b"=").decode()
+
+            # Complete JWT
+            signed_jwt = f"{unsigned_jwt}.{signature_b64}"
+
+            # Exchange JWT for access token
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.post(
+                    "https://oauth2.googleapis.com/token",
+                    data={
+                        "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                        "assertion": signed_jwt,
+                    },
+                )
+
+                if response.status_code != 200:
+                    error_body = response.text
+                    app_logger.error(f"Service account token exchange failed: {error_body}")
+                    raise SystemOperationException(
+                        "Failed to get service account token"
+                    )
+
+                data = response.json()
+                return data["access_token"]
+
+        except FileNotFoundError:
+            raise SystemOperationException(
+                "Service account key file not found"
+            )
+        except json.JSONDecodeError:
+            raise SystemOperationException(
+                "Invalid service account key file format"
+            )
+        except SystemOperationException:
+            raise
+        except Exception as e:
+            app_logger.error(f"Service account authentication failed: {e}")
+            raise SystemOperationException(
+                "Service account authentication failed", e
+            )
 
     # ============================================
     # EMAIL METHODS
