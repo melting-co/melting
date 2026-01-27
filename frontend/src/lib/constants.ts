@@ -44,7 +44,7 @@ export const API_ENDPOINTS = {
   },
 
   // ==========================================================================
-  // MCP OAUTH (/api/mcp) - OAuth 2.1 for Claude MCP integration
+  // MCP OAUTH (/api/mcp) - OAuth 2.1 for AI MCP integration
   // ==========================================================================
   MCP: {
     // OAuth consents (authorized clients)

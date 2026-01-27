@@ -18,7 +18,7 @@ class SequenceDetail(BaseModel):
     """
     Sequence details for viewing and creating sequences.
 
-    Used by: get_sequence, create_sequence, get_sequence_by_id
+    Used by: get_sequence, create_sequence
     """
 
     sequence_id: str
@@ -103,7 +103,7 @@ class EnrollmentResult(BaseModel):
     """
     Result of enrollment operations.
 
-    Used by: enroll_contact, unenroll_contact, pause_enrollment, resume_enrollment
+    Used by: update_enrollment
 
     Excludes: error_message, error_count
     """

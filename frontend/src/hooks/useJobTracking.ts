@@ -3,6 +3,7 @@
  *
  * Provides:
  * - Fetching full job tracking data (job + tracking + interviews + activities)
+ * - Fetching basic job details for untracked jobs (fallback)
  * - Interview scheduling and completion
  * - Offer recording, acceptance, and decline
  * - Timeline/activity management
@@ -13,6 +14,7 @@ import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type {
   FullTrackedJob,
+  Job,
   JobActivity,
   Interview,
   InterviewType,
@@ -65,11 +67,19 @@ interface AddActivityParams {
 }
 
 // =============================================================================
-// useJobTrackingData - Fetch full job tracking data
+// useJobTrackingData - Fetch full job tracking data (with fallback for untracked)
 // =============================================================================
 
+/**
+ * Fetches job data, supporting both tracked and untracked jobs.
+ *
+ * - First tries to fetch from tracking endpoint (full tracking data)
+ * - If job is not tracked, falls back to basic job endpoint
+ * - Returns `isTracked` flag to indicate which mode
+ */
 export function useJobTrackingData(jobId: string | undefined) {
-  const [job, setJob] = useState<FullTrackedJob | null>(null);
+  const [job, setJob] = useState<FullTrackedJob | Job | null>(null);
+  const [isTracked, setIsTracked] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,6 +88,7 @@ export function useJobTrackingData(jobId: string | undefined) {
   const fetchJob = useCallback(async () => {
     if (!jobId) {
       setJob(null);
+      setIsTracked(false);
       setIsLoading(false);
       return;
     }
@@ -86,14 +97,28 @@ export function useJobTrackingData(jobId: string | undefined) {
     setError(null);
 
     try {
-      const response = await authenticatedFetch<ApiResponse<FullTrackedJob>>(
+      // First try to fetch tracked job data
+      const trackingResponse = await authenticatedFetch<ApiResponse<FullTrackedJob>>(
         API_ENDPOINTS.TRACKING_JOBS.GET(jobId)
       );
 
-      if (response.status === 'success' && response.data) {
-        setJob(response.data);
+      if (trackingResponse.status === 'success' && trackingResponse.data) {
+        setJob(trackingResponse.data);
+        setIsTracked(true);
+        setIsLoading(false);
+        return;
+      }
+
+      // If tracking endpoint failed, try basic job endpoint (for untracked jobs)
+      const jobResponse = await authenticatedFetch<ApiResponse<Job>>(
+        API_ENDPOINTS.COMPANIES.GET_JOB(jobId)
+      );
+
+      if (jobResponse.status === 'success' && jobResponse.data) {
+        setJob(jobResponse.data);
+        setIsTracked(false);
       } else {
-        setError(response.message ?? 'Failed to fetch job');
+        setError(jobResponse.message ?? 'Failed to fetch job');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch job');
@@ -106,7 +131,7 @@ export function useJobTrackingData(jobId: string | undefined) {
     fetchJob();
   }, [fetchJob]);
 
-  return { job, isLoading, error, refetch: fetchJob, setJob };
+  return { job, isTracked, isLoading, error, refetch: fetchJob, setJob };
 }
 
 // =============================================================================

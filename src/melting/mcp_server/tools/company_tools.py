@@ -34,9 +34,16 @@ async def search_companies(
     """
     Search for companies by name.
 
+    IMPORTANT - Follow this workflow:
+    1. ALWAYS call with include_apollo=False first (the default)
+    2. ONLY if no results are found, call again with include_apollo=True
+
+    Apollo searches consume API credits, so only use when the company isn't
+    already in our database. Most companies the user mentions will already exist.
+
     Args:
         query: Search query (company name or keywords)
-        include_apollo: If True, also search Apollo for companies not in local DB
+        include_apollo: Set to True ONLY if first search returned no results
 
     Returns:
         List of matching companies with id, name, domain, industry, source
@@ -86,66 +93,57 @@ async def create_company(
 
 
 @mcp.tool
-async def track_company(
+async def update_company(
     company_id: str,
-    interest_level: str = "interested",
-    notes: Optional[str] = None,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Add a company to your tracked list.
-
-    Args:
-        company_id: UUID of the company to track
-        interest_level: One of: interested, priority, paused, not_interested
-        notes: Optional notes about this company
-
-    Returns:
-        Tracking record with company details
-    """
-    user_id = get_user_id(ctx)
-    result = await company_tracking_manager.track_company(
-        user_id, company_id, interest_level, notes
-    )
-    return CompanyTrackingResult.from_tracking_response(
-        result, message="Company now tracked"
-    ).model_dump()
-
-
-@mcp.tool
-async def update_company_tracking(
-    company_id: str,
+    action: str,
     interest_level: Optional[str] = None,
     notes: Optional[str] = None,
     ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
-    Update tracking info for a company (interest level or notes).
+    Track, update, or untrack a company. Use the action parameter to specify the operation.
+
+    Actions:
+    - track: Add company to tracked list (interest_level defaults to "interested")
+    - update: Update interest_level and/or notes
+    - untrack: Remove company from tracked list
 
     Args:
-        company_id: UUID of the tracked company
-        interest_level: New interest level (interested/priority/paused/not_interested)
-        notes: New notes (replaces existing)
+        company_id: UUID of the company
+        action: One of: track, update, untrack
+        interest_level: For track/update - one of: interested, priority, paused, not_interested
+        notes: For track/update - optional notes
 
     Returns:
-        Updated tracking record
+        Updated tracking record (or success status for untrack)
     """
     user_id = get_user_id(ctx)
 
-    if interest_level:
-        result = await company_tracking_manager.update_interest_level(
-            user_id, company_id, interest_level
+    if action == "track":
+        result = await company_tracking_manager.track_company(
+            user_id, company_id, interest_level or "interested", notes
         )
-    if notes is not None:
-        result = await company_tracking_manager.update_notes(user_id, company_id, notes)
+        message = "Company now tracked"
+    elif action == "update":
+        if interest_level:
+            result = await company_tracking_manager.update_interest_level(
+                user_id, company_id, interest_level
+            )
+        if notes is not None:
+            result = await company_tracking_manager.update_notes(user_id, company_id, notes)
+        if not interest_level and notes is None:
+            result = await company_tracking_manager.get_tracked_company(user_id, company_id)
+        message = "Company tracking updated"
+    elif action == "untrack":
+        removed = await company_tracking_manager.untrack_company(user_id, company_id)
+        return {
+            "success": removed,
+            "message": "Company untracked" if removed else "Company was not tracked",
+        }
+    else:
+        return {"error": f"Invalid action: {action}. Use track, update, or untrack"}
 
-    # If neither provided, just get current state
-    if not interest_level and notes is None:
-        result = await company_tracking_manager.get_tracked_company(user_id, company_id)
-
-    return CompanyTrackingResult.from_tracking_response(
-        result, message="Company tracking updated"
-    ).model_dump()
+    return CompanyTrackingResult.from_tracking_response(result, message=message).model_dump()
 
 
 @mcp.tool
@@ -193,28 +191,49 @@ async def get_pursuit_status(
     return PursuitSummary.from_pursuit_status(status).model_dump()
 
 
+# =============================================================================
+# RESEARCH REPORTS
+# =============================================================================
+
+
 @mcp.tool
-async def untrack_company(
+async def get_company_report(
     company_id: str,
     ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
-    Remove a company from your tracked list.
+    Get an existing research report for a company.
+
+    IMPORTANT - Check this BEFORE generating a new report:
+    - If a report exists, return it to the user - do NOT regenerate
+    - Only use get_company_report_prompt if this returns no report AND
+      the user explicitly wants a report generated
 
     Args:
-        company_id: UUID of the company to untrack
+        company_id: UUID of the company
 
     Returns:
-        Success status
+        report: The research report data (or null if none exists)
+        exists: Whether a report exists
+        generated_at: When the report was generated (if exists)
     """
-    user_id = get_user_id(ctx)
-    removed = await company_tracking_manager.untrack_company(user_id, company_id)
-    return {"success": removed, "message": "Company untracked" if removed else "Company was not tracked"}
+    company = await company_manager.get(company_id)
+    report = await company_manager.get_research(company_id)
 
-
-# =============================================================================
-# RESEARCH REPORTS
-# =============================================================================
+    if report:
+        return {
+            "exists": True,
+            "generated_at": report.generated_at.isoformat(),
+            "report": report.report,
+            "company_name": company.name,
+        }
+    else:
+        return {
+            "exists": False,
+            "report": None,
+            "company_name": company.name,
+            "hint": "No report exists. Use get_company_report_prompt to generate one if the user wants it.",
+        }
 
 
 @mcp.tool
@@ -224,7 +243,13 @@ async def get_company_report_prompt(
     ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
-    Get a prompt template for generating a company research report.
+    Get a prompt template for generating a NEW company research report.
+
+    IMPORTANT - Only use this tool when:
+    1. get_company_report returned exists=False, OR
+    2. The user EXPLICITLY asks to regenerate/update an existing report
+
+    Do NOT generate reports proactively. Always check get_company_report first.
 
     The returned prompt should be executed by the LLM to generate the report.
     After generation, use save_company_report to store the result.

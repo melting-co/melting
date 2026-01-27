@@ -31,13 +31,7 @@ from melting.mcp_server.models.sequence_responses import (
     EnrollmentSummary,
     SequenceDetail,
 )
-from melting.mcp_server.models.user_responses import (
-    ContactActivitySummary,
-    JobActivitySummary,
-    PipelineStats,
-    ProfileStatusResult,
-    UserProfile,
-)
+from melting.mcp_server.models.user_responses import UserProfile
 
 __all__ = [
     # Contact models
@@ -68,8 +62,4 @@ __all__ = [
     "EnrollmentResult",
     # User models
     "UserProfile",
-    "ProfileStatusResult",
-    "PipelineStats",
-    "JobActivitySummary",
-    "ContactActivitySummary",
 ]

@@ -320,6 +320,65 @@ class ScraperClient:
         }
 
     # =========================================================================
+    # Job Content Fetching (Synchronous)
+    # =========================================================================
+
+    async def fetch_job_content(
+        self,
+        url: str,
+        scraper_source: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Fetch job posting content with smart ATS routing.
+
+        Automatically detects the job board type from the URL and routes to
+        the appropriate fetcher:
+        - Ashby, Greenhouse, Lever, Dover, YC -> HTTP API (fast, no browser)
+        - Custom career pages -> Playwright browser (handles JS rendering)
+
+        This is a synchronous call - it waits for the content and returns.
+
+        Args:
+            url: Job posting URL to fetch
+            scraper_source: Optional hint for ATS type ('ashby', 'greenhouse', etc.)
+
+        Returns:
+            {
+                "content": "Job description text...",
+                "content_type": "html" | "text",
+                "source": "ashby" | "greenhouse" | "lever" | "dover" | "yc" | "company_site",
+                "title": "Software Engineer",  # if available
+                "location": "San Francisco, CA"  # if available
+            }
+
+        Raises:
+            SystemOperationException: If fetch fails
+        """
+        app_logger.info(f"Fetching job content via scraper service: {url}")
+
+        result = await self._request(
+            "POST",
+            "/scrape/job",
+            json={
+                "url": url,
+                "scraper_source": scraper_source,
+            }
+        )
+
+        if result["status"] != "success":
+            raise SystemOperationException(
+                f"Failed to fetch job content: {result['message']}"
+            )
+
+        data = result["data"]
+        app_logger.info(
+            f"Job content fetched via {data['source']}: "
+            f"{data['title']} ({len(data['content'])} chars)"
+        )
+
+        return data
+
+    # =========================================================================
     # Startups Gallery Scraping
     # =========================================================================
 

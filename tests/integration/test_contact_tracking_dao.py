@@ -5,8 +5,9 @@ Tests user contact tracking, sequences, enrollment, and activities.
 V2 Redesign: Separate temperature (relationship) from enrollment_status (sequence state).
 """
 import uuid
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from datetime import datetime, timezone, timedelta
 
 from melting.core.dao.contact_tracking_dao import contact_tracking_dao
 from melting.core.dao.outreach_messages_dao import outreach_messages_dao
@@ -848,3 +849,114 @@ class TestEnrollmentWorkflow:
         # No longer enrolled after response
         assert tracking.is_enrolled is False
         assert tracking.enrollment_status is None
+
+
+class TestContactsNeedingFollowup:
+    """Tests for getting contacts who replied but we haven't responded to."""
+
+    @pytest.mark.asyncio
+    async def test_get_contacts_needing_followup(self, test_user, test_company):
+        """Returns contacts where last_response_at > last_contacted_at."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        # Create a contact
+        contact = await companies_dao.create_contact({
+            "company_id": test_company.id,
+            "first_name": "Alice",
+            "last_name": "Responder",
+            "email": "alice@test.com",
+            "source": "apollo",
+        })
+
+        # Track the contact
+        await contact_tracking_dao.track_contact(
+            user_id=test_user.id,
+            contact_id=contact.id,
+        )
+
+        # Simulate: we contacted them first
+        await contact_tracking_dao.increment_times_contacted(
+            user_id=test_user.id,
+            contact_id=contact.id,
+        )
+
+        # Simulate: they responded after we contacted them
+        await contact_tracking_dao.update_response_timestamp(
+            user_id=test_user.id,
+            contact_id=contact.id,
+        )
+
+        # Should appear in needing followup
+        results = await contact_tracking_dao.get_contacts_needing_followup(test_user.id)
+
+        assert len(results) == 1
+        assert results[0]["contact_id"] == contact.id
+        assert results[0]["first_name"] == "Alice"
+        assert results[0]["last_response_at"] is not None
+
+    @pytest.mark.asyncio
+    async def test_excludes_contacts_we_already_responded_to(self, test_user, test_company):
+        """Excludes contacts where we've already responded (last_contacted_at > last_response_at)."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        contact = await companies_dao.create_contact({
+            "company_id": test_company.id,
+            "first_name": "Bob",
+            "last_name": "Handled",
+            "email": "bob@test.com",
+            "source": "apollo",
+        })
+
+        await contact_tracking_dao.track_contact(
+            user_id=test_user.id,
+            contact_id=contact.id,
+        )
+
+        # Simulate: we contacted them
+        await contact_tracking_dao.increment_times_contacted(
+            user_id=test_user.id,
+            contact_id=contact.id,
+        )
+
+        # Simulate: they responded
+        await contact_tracking_dao.update_response_timestamp(
+            user_id=test_user.id,
+            contact_id=contact.id,
+        )
+
+        # Simulate: we responded back (contacted them again)
+        await contact_tracking_dao.increment_times_contacted(
+            user_id=test_user.id,
+            contact_id=contact.id,
+        )
+
+        # Should NOT appear - we already responded
+        results = await contact_tracking_dao.get_contacts_needing_followup(test_user.id)
+        contact_ids = [r["contact_id"] for r in results]
+        assert contact.id not in contact_ids
+
+    @pytest.mark.asyncio
+    async def test_returns_empty_when_no_contacts_need_followup(self, test_user, test_company):
+        """Returns empty list when no contacts have unanswered replies."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        contact = await companies_dao.create_contact({
+            "company_id": test_company.id,
+            "first_name": "Charlie",
+            "last_name": "NoReply",
+            "email": "charlie@test.com",
+            "source": "apollo",
+        })
+
+        # Track but no responses
+        await contact_tracking_dao.track_contact(
+            user_id=test_user.id,
+            contact_id=contact.id,
+        )
+
+        # No responses, so nothing to follow up on
+        results = await contact_tracking_dao.get_contacts_needing_followup(test_user.id)
+
+        # Filter to just this contact (other tests may have left data)
+        our_contacts = [r for r in results if r["contact_id"] == contact.id]
+        assert len(our_contacts) == 0

@@ -36,7 +36,9 @@ import {
   useEnrichContact,
   useContactOutreach,
   useGmailStatus,
+  useAuthenticatedFetch,
 } from '@/hooks';
+import { API_ENDPOINTS } from '@/lib/constants';
 import type { PendingDraft, ContactMessage } from '@/types';
 import type {
   ContactWarmth,
@@ -68,6 +70,7 @@ export function ContactPage() {
   const [showGmailRequired, setShowGmailRequired] = useState(false);
   const [showMessageDetail, setShowMessageDetail] = useState(false);
   const [selectedMessage, setSelectedMessage] = useState<ContactMessage | null>(null);
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
 
   // Data fetching
   const { contact, tracking, isLoading, error, refetch } = useContactTrackingData(contactId);
@@ -87,6 +90,9 @@ export function ContactPage() {
     refetch();
     refetchMessages();
   });
+
+  // Authenticated fetch for direct API calls
+  const authenticatedFetch = useAuthenticatedFetch();
 
   // Notes from tracking record (stored as a single notes field)
   // We'll display them as an array for the UI
@@ -176,6 +182,25 @@ export function ContactPage() {
     if (success) {
       setShowDraftReview(false);
       setSelectedDraft(null);
+    }
+  };
+
+  // Save draft handler
+  const handleSaveDraft = async (editedSubject: string, editedBody: string) => {
+    if (!selectedDraft) return;
+    setIsSavingDraft(true);
+    try {
+      await authenticatedFetch(API_ENDPOINTS.OUTREACH.UPDATE_DRAFT(selectedDraft.id), {
+        method: 'PATCH',
+        body: { subject: editedSubject, body: editedBody },
+      });
+      // Update the local draft state with saved values
+      setSelectedDraft({ ...selectedDraft, subject: editedSubject, body: editedBody });
+      refetch();
+    } catch (err) {
+      console.error('Failed to save draft:', err);
+    } finally {
+      setIsSavingDraft(false);
     }
   };
 
@@ -559,9 +584,11 @@ export function ContactPage() {
         }}
         draft={selectedDraft}
         onSend={handleApproveDraft}
+        onSave={handleSaveDraft}
         onSkip={handleSkipContact}
         onPause={handlePauseSequence}
         isSending={contactOutreach.isSending}
+        isSaving={isSavingDraft}
         isSkipping={contactOutreach.isUpdatingSequence}
         isPausing={contactOutreach.isUpdatingSequence}
         error={contactOutreach.error}

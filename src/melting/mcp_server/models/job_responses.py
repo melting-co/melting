@@ -56,6 +56,8 @@ class JobSummary(BaseModel):
     remote_policy: Optional[str] = None
     seniority: Optional[str] = None
     salary_range: Optional[str] = None
+    application_url: str  # URL to the job posting
+    discovered_at: Optional[str] = None  # YYYY-MM-DD, when job was discovered
     status: Optional[str] = None  # Only set if tracked
     applied_at: Optional[str] = None  # YYYY-MM-DD, only set if tracked
 
@@ -71,6 +73,10 @@ class JobSummary(BaseModel):
         if data.get("applied_at"):
             applied_at = format_date(data["applied_at"])
 
+        discovered_at = None
+        if data.get("discovered_at"):
+            discovered_at = format_date(data["discovered_at"])
+
         return cls(
             job_id=data["job_id"],
             title=data["title"],
@@ -80,6 +86,8 @@ class JobSummary(BaseModel):
             remote_policy=data.get("remote_policy"),
             seniority=data.get("seniority"),
             salary_range=salary_range,
+            application_url=data["application_url"],
+            discovered_at=discovered_at,
             status=data.get("status"),
             applied_at=applied_at,
         )
@@ -102,6 +110,8 @@ class JobSummary(BaseModel):
             remote_policy=job.remote_policy,
             seniority=job.seniority,
             salary_range=salary_range,
+            application_url=job.application_url,
+            discovered_at=format_date(job.discovered_at),
             status=None,  # Not tracked
             applied_at=None,
         )
@@ -183,7 +193,7 @@ class JobTrackingResult(BaseModel):
     """
     Result of track/update operations.
 
-    Used by: track_job, update_job_status
+    Used by: update_job
     """
 
     job_id: str

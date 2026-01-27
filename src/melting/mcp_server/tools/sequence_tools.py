@@ -4,7 +4,7 @@ MCP Tools for Sequence Operations
 Tools for managing outreach sequences and contact enrollment.
 """
 
-from typing import List
+from typing import List, Optional
 
 from fastmcp import Context
 from fastmcp.server.dependencies import CurrentContext
@@ -22,26 +22,35 @@ from melting.mcp_server.models.sequence_responses import (
 
 @mcp.tool
 async def get_sequence(
-    company_id: str,
+    sequence_id: Optional[str] = None,
+    company_id: Optional[str] = None,
     ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
-    Get the outreach sequence for a company.
+    Get an outreach sequence by ID or company.
 
     Sequences are company-scoped (one per company). They define the email steps
     and timing for automated outreach campaigns.
 
     Args:
-        company_id: UUID of the company
+        sequence_id: UUID of the sequence (use this OR company_id)
+        company_id: UUID of the company (use this OR sequence_id)
 
     Returns:
         Sequence details with steps, status, and enrolled contact count.
-        Returns null if no sequence exists for this company.
+        Returns null if no sequence exists.
     """
     user_id = get_user_id(ctx)
-    sequence = await sequence_manager.get_sequence(user_id, company_id)
+
+    if sequence_id:
+        sequence = await sequence_manager.get_sequence_by_id(sequence_id, user_id)
+    elif company_id:
+        sequence = await sequence_manager.get_sequence(user_id, company_id)
+    else:
+        return {"error": "Must provide either sequence_id or company_id"}
+
     if not sequence:
-        return {"sequence": None, "message": "No sequence exists for this company"}
+        return {"sequence": None, "message": "No sequence found"}
     return SequenceDetail.from_sequence_response(sequence).model_dump()
 
 
@@ -90,27 +99,6 @@ async def create_sequence(
 
 
 @mcp.tool
-async def get_sequence_by_id(
-    sequence_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Get a sequence by its ID.
-
-    Args:
-        sequence_id: UUID of the sequence
-
-    Returns:
-        Sequence details with steps, status, and enrolled contact count.
-    """
-    user_id = get_user_id(ctx)
-    sequence = await sequence_manager.get_sequence_by_id(sequence_id, user_id)
-    if not sequence:
-        return {"error": "Sequence not found"}
-    return SequenceDetail.from_sequence_response(sequence).model_dump()
-
-
-@mcp.tool
 async def get_enrolled_contacts(
     sequence_id: str,
     ctx: Context = CurrentContext(),  # noqa: B008
@@ -131,97 +119,50 @@ async def get_enrolled_contacts(
 
 
 @mcp.tool
-async def enroll_contact(
+async def update_enrollment(
     contact_id: str,
-    sequence_id: str,
+    action: str,
+    sequence_id: Optional[str] = None,
     ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
-    Enroll a contact in an outreach sequence.
+    Enroll, unenroll, pause, or resume a contact in a sequence.
 
-    Auto-generates the first draft email from the sequence's step 1 template.
-    The contact must be tracked and have an email address.
-
-    Args:
-        contact_id: UUID of the contact to enroll
-        sequence_id: UUID of the sequence
-
-    Returns:
-        Updated tracking record showing enrollment status (draft_pending)
-    """
-    user_id = get_user_id(ctx)
-    result = await contact_relationship_manager.enroll_contact(
-        user_id=user_id,
-        contact_id=contact_id,
-        sequence_id=sequence_id,
-    )
-    return EnrollmentResult.from_tracking_response(
-        result, message="Contact enrolled in sequence"
-    ).model_dump()
-
-
-@mcp.tool
-async def unenroll_contact(
-    contact_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Remove a contact from their sequence.
-
-    Deletes any pending draft and clears enrollment. Does not change temperature.
+    Actions:
+    - enroll: Add contact to sequence (requires sequence_id). Generates first draft.
+    - unenroll: Remove from sequence, delete pending drafts
+    - pause: Stop processing steps (stays enrolled)
+    - resume: Continue processing paused enrollment
 
     Args:
-        contact_id: UUID of the contact to unenroll
+        contact_id: UUID of the contact
+        action: One of: enroll, unenroll, pause, resume
+        sequence_id: Required for "enroll" action only
 
     Returns:
-        Updated tracking record
+        Updated tracking record with enrollment status
     """
     user_id = get_user_id(ctx)
-    result = await contact_relationship_manager.unenroll_contact(user_id, contact_id)
-    return EnrollmentResult.from_tracking_response(
-        result, message="Contact unenrolled from sequence"
-    ).model_dump()
 
+    if action == "enroll":
+        if not sequence_id:
+            return {"error": "sequence_id required for enroll action"}
+        result = await contact_relationship_manager.enroll_contact(
+            user_id=user_id,
+            contact_id=contact_id,
+            sequence_id=sequence_id,
+        )
+        message = "Contact enrolled in sequence"
+    elif action == "unenroll":
+        result = await contact_relationship_manager.unenroll_contact(user_id, contact_id)
+        message = "Contact unenrolled from sequence"
+    elif action == "pause":
+        result = await contact_relationship_manager.pause_enrollment(user_id, contact_id)
+        message = "Enrollment paused"
+    elif action == "resume":
+        result = await contact_relationship_manager.resume_enrollment(user_id, contact_id)
+        message = "Enrollment resumed"
+    else:
+        return {"error": f"Invalid action: {action}. Use enroll, unenroll, pause, or resume"}
 
-@mcp.tool
-async def pause_enrollment(
-    contact_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Pause a contact's sequence enrollment.
-
-    The contact stays enrolled but no further steps will be processed until resumed.
-
-    Args:
-        contact_id: UUID of the contact to pause
-
-    Returns:
-        Updated tracking record showing paused status
-    """
-    user_id = get_user_id(ctx)
-    result = await contact_relationship_manager.pause_enrollment(user_id, contact_id)
-    return EnrollmentResult.from_tracking_response(
-        result, message="Enrollment paused"
-    ).model_dump()
-
-
-@mcp.tool
-async def resume_enrollment(
-    contact_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Resume a paused contact's sequence enrollment.
-
-    Args:
-        contact_id: UUID of the contact to resume
-
-    Returns:
-        Updated tracking record showing resumed status
-    """
-    user_id = get_user_id(ctx)
-    result = await contact_relationship_manager.resume_enrollment(user_id, contact_id)
-    return EnrollmentResult.from_tracking_response(
-        result, message="Enrollment resumed"
-    ).model_dump()
+    return EnrollmentResult.from_tracking_response(result, message=message).model_dump()

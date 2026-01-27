@@ -12,6 +12,7 @@ import {
   Calendar,
   Clock,
   Plus,
+  Bookmark,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent, Button, Badge } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -24,6 +25,7 @@ import {
   useJobStatus,
   useJobNotes,
 } from '@/hooks/useJobTracking';
+import { useTrackJob } from '@/hooks/useTrackJob';
 import {
   TimelineTab,
   DetailsTab,
@@ -37,7 +39,7 @@ import {
   DeclineOfferModal,
   AddActivityModal,
 } from '@/components/job';
-import type { JobTrackingStatus, Interview } from '@/types';
+import type { JobTrackingStatus, Interview, FullTrackedJob } from '@/types';
 
 // =============================================================================
 // Pipeline Stepper
@@ -134,6 +136,11 @@ function PipelineStepper({
 // Job Page
 // =============================================================================
 
+// Type guard to check if job is a FullTrackedJob
+function isFullTrackedJob(job: unknown): job is FullTrackedJob {
+  return job !== null && typeof job === 'object' && 'tracking' in job;
+}
+
 export function JobPage() {
   const { jobId } = useParams();
   const [searchParams] = useSearchParams();
@@ -148,9 +155,12 @@ export function JobPage() {
   const [showDeclineOffer, setShowDeclineOffer] = useState(false);
   const [showAddActivity, setShowAddActivity] = useState(false);
 
-  // Data fetching
-  const { job, isLoading, error, refetch } = useJobTrackingData(jobId);
-  const { activities, refetch: refetchTimeline } = useJobTimeline(jobId);
+  // Data fetching - now supports both tracked and untracked jobs
+  const { job, isTracked, isLoading, error, refetch } = useJobTrackingData(jobId);
+  const { activities, refetch: refetchTimeline } = useJobTimeline(isTracked ? jobId : undefined);
+
+  // Track job mutation (for untracked jobs)
+  const { trackJob, isLoading: isTracking } = useTrackJob();
 
   // Mutation hooks
   const { updateStatus, isLoading: isUpdatingStatus } = useJobStatus(jobId ?? '', refetch);
@@ -209,10 +219,20 @@ export function JobPage() {
   };
 
   const salary = formatSalary();
-  const upcomingInterviews = job.interviews?.filter(
+
+  // For tracked jobs, get tracking-specific data
+  const trackedJob = isFullTrackedJob(job) ? job : null;
+  const upcomingInterviews = trackedJob?.interviews?.filter(
     (i) => !i.completed_at && new Date(i.scheduled_at) > new Date()
   ) || [];
-  const hasOffer = job.tracking?.offer_details;
+  const hasOffer = trackedJob?.tracking?.offer_details;
+
+  // Handle saving untracked job
+  const handleSaveJob = async () => {
+    if (!jobId) return;
+    await trackJob({ jobId });
+    refetch(); // Refresh to get tracking data
+  };
 
   const getStatusBadgeVariant = (status: JobTrackingStatus) => {
     switch (status) {
@@ -249,10 +269,10 @@ export function JobPage() {
         <div className="flex items-start gap-4">
           {/* Company Logo */}
           <div className="flex-shrink-0 w-14 h-14 rounded-lg bg-elevated flex items-center justify-center">
-            {job.company?.logo_url ? (
+            {(trackedJob?.company?.logo_url || (job.company as { logo_url?: string })?.logo_url) ? (
               <img
-                src={job.company.logo_url}
-                alt={job.company.name}
+                src={trackedJob?.company?.logo_url || (job.company as { logo_url?: string })?.logo_url}
+                alt={job.company?.name || 'Company'}
                 className="w-10 h-10 rounded object-contain"
               />
             ) : (
@@ -264,9 +284,25 @@ export function JobPage() {
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-2xl font-semibold text-primary">{job.title}</h1>
-              <Badge variant={getStatusBadgeVariant(job.tracking.status)}>
-                {job.tracking.status.charAt(0).toUpperCase() + job.tracking.status.slice(1)}
-              </Badge>
+              {trackedJob && (
+                <Badge variant={getStatusBadgeVariant(trackedJob.tracking.status)}>
+                  {trackedJob.tracking.status.charAt(0).toUpperCase() + trackedJob.tracking.status.slice(1)}
+                </Badge>
+              )}
+              {!trackedJob && (
+                <Button
+                  size="sm"
+                  onClick={handleSaveJob}
+                  disabled={isTracking}
+                >
+                  {isTracking ? (
+                    <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                  ) : (
+                    <Bookmark className="h-4 w-4 mr-1.5" />
+                  )}
+                  Save Job
+                </Button>
+              )}
               {job.application_url && (
                 <a
                   href={job.application_url}
@@ -297,139 +333,152 @@ export function JobPage() {
           </div>
         </div>
 
-        {/* Pipeline Stepper */}
-        <div className="mt-6 p-4 bg-surface rounded-lg border border-border">
-          <PipelineStepper
-            status={job.tracking.status}
-            onStatusChange={updateStatus}
-            isUpdating={isUpdatingStatus}
-          />
-        </div>
+        {/* Pipeline Stepper - only for tracked jobs */}
+        {trackedJob && (
+          <div className="mt-6 p-4 bg-surface rounded-lg border border-border">
+            <PipelineStepper
+              status={trackedJob.tracking.status}
+              onStatusChange={updateStatus}
+              isUpdating={isUpdatingStatus}
+            />
+          </div>
+        )}
 
-        {/* Quick Info Cards */}
-        <div className="grid grid-cols-2 gap-4 mt-4">
-          {/* Next Interview */}
-          {upcomingInterviews[0] && (
-            <div className="p-4 bg-accent/10 rounded-lg border border-accent/20">
-              <div className="flex items-center gap-2 mb-2">
-                <Calendar className="h-4 w-4 text-accent" />
-                <span className="text-sm font-medium text-accent">Next Interview</span>
-              </div>
-              <p className="text-sm text-primary font-medium">
-                {upcomingInterviews[0].interview_type.replace('_', ' ')}
-              </p>
-              <p className="text-sm text-secondary">
-                {new Date(upcomingInterviews[0].scheduled_at).toLocaleDateString('en-US', {
-                  weekday: 'short',
-                  month: 'short',
-                  day: 'numeric',
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}
-              </p>
-              {upcomingInterviews[0].interviewer_name && (
-                <p className="text-xs text-muted mt-1">
-                  With: {upcomingInterviews[0].interviewer_name}
+        {/* Quick Info Cards - only for tracked jobs */}
+        {trackedJob && (
+          <div className="grid grid-cols-2 gap-4 mt-4">
+            {/* Next Interview */}
+            {upcomingInterviews[0] && (
+              <div className="p-4 bg-accent/10 rounded-lg border border-accent/20">
+                <div className="flex items-center gap-2 mb-2">
+                  <Calendar className="h-4 w-4 text-accent" />
+                  <span className="text-sm font-medium text-accent">Next Interview</span>
+                </div>
+                <p className="text-sm text-primary font-medium">
+                  {upcomingInterviews[0].interview_type.replace('_', ' ')}
                 </p>
-              )}
-            </div>
-          )}
-
-          {/* Application Date */}
-          {job.tracking.applied_at && (
-            <div className="p-4 bg-surface rounded-lg border border-border">
-              <div className="flex items-center gap-2 mb-2">
-                <Clock className="h-4 w-4 text-muted" />
-                <span className="text-sm font-medium text-secondary">Applied</span>
+                <p className="text-sm text-secondary">
+                  {new Date(upcomingInterviews[0].scheduled_at).toLocaleDateString('en-US', {
+                    weekday: 'short',
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })}
+                </p>
+                {upcomingInterviews[0].interviewer_name && (
+                  <p className="text-xs text-muted mt-1">
+                    With: {upcomingInterviews[0].interviewer_name}
+                  </p>
+                )}
               </div>
-              <p className="text-sm text-primary">
-                {new Date(job.tracking.applied_at).toLocaleDateString('en-US', {
-                  month: 'long',
-                  day: 'numeric',
-                  year: 'numeric',
-                })}
-              </p>
-            </div>
-          )}
-        </div>
+            )}
+
+            {/* Application Date */}
+            {trackedJob.tracking.applied_at && (
+              <div className="p-4 bg-surface rounded-lg border border-border">
+                <div className="flex items-center gap-2 mb-2">
+                  <Clock className="h-4 w-4 text-muted" />
+                  <span className="text-sm font-medium text-secondary">Applied</span>
+                </div>
+                <p className="text-sm text-primary">
+                  {new Date(trackedJob.tracking.applied_at).toLocaleDateString('en-US', {
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Tabs */}
-      <Tabs defaultValue={defaultTab}>
-        <div className="flex items-center justify-between mb-4">
-          <TabsList>
-            <TabsTrigger value="timeline">Timeline</TabsTrigger>
-            <TabsTrigger value="details">Details</TabsTrigger>
-            <TabsTrigger value="interviews">
-              Interviews
-              {upcomingInterviews.length > 0 && (
-                <span className="ml-1.5 px-1.5 py-0.5 text-xs bg-accent/20 text-accent rounded-full">
-                  {upcomingInterviews.length}
-                </span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="offer">
-              Offer
-              {hasOffer && (
-                <span className="ml-1.5 w-2 h-2 bg-success rounded-full" />
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="notes">Notes</TabsTrigger>
-          </TabsList>
+      <Tabs defaultValue={trackedJob ? defaultTab : 'details'}>
+        {/* Only show tab list for tracked jobs (untracked only has Details) */}
+        {trackedJob && (
+          <div className="flex items-center justify-between mb-4">
+            <TabsList>
+              <TabsTrigger value="timeline">Timeline</TabsTrigger>
+              <TabsTrigger value="details">Details</TabsTrigger>
+              <TabsTrigger value="interviews">
+                Interviews
+                {upcomingInterviews.length > 0 && (
+                  <span className="ml-1.5 px-1.5 py-0.5 text-xs bg-accent/20 text-accent rounded-full">
+                    {upcomingInterviews.length}
+                  </span>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="offer">
+                Offer
+                {hasOffer && (
+                  <span className="ml-1.5 w-2 h-2 bg-success rounded-full" />
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="notes">Notes</TabsTrigger>
+            </TabsList>
 
-          {/* Quick Actions */}
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowScheduleInterview(true)}
-            >
-              <Plus className="h-4 w-4 mr-1" />
-              Interview
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowAddActivity(true)}
-            >
-              <Plus className="h-4 w-4 mr-1" />
-              Activity
-            </Button>
+            {/* Quick Actions */}
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowScheduleInterview(true)}
+              >
+                <Plus className="h-4 w-4 mr-1" />
+                Interview
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowAddActivity(true)}
+              >
+                <Plus className="h-4 w-4 mr-1" />
+                Activity
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
 
-        <TabsContent value="timeline">
-          <TimelineTab activities={activities} />
-        </TabsContent>
+        {trackedJob && (
+          <TabsContent value="timeline">
+            <TimelineTab activities={activities} />
+          </TabsContent>
+        )}
 
         <TabsContent value="details">
           <DetailsTab job={job} />
         </TabsContent>
 
-        <TabsContent value="interviews">
-          <InterviewsTab
-            interviews={job.interviews || []}
-            onSchedule={() => setShowScheduleInterview(true)}
-            onComplete={handleCompleteInterview}
-          />
-        </TabsContent>
+        {trackedJob && (
+          <>
+            <TabsContent value="interviews">
+              <InterviewsTab
+                interviews={trackedJob.interviews || []}
+                onSchedule={() => setShowScheduleInterview(true)}
+                onComplete={handleCompleteInterview}
+              />
+            </TabsContent>
 
-        <TabsContent value="offer">
-          <OfferTab
-            offer={job.tracking.offer_details || null}
-            onRecordOffer={() => setShowRecordOffer(true)}
-            onAcceptOffer={() => setShowAcceptOffer(true)}
-            onDeclineOffer={() => setShowDeclineOffer(true)}
-          />
-        </TabsContent>
+            <TabsContent value="offer">
+              <OfferTab
+                offer={trackedJob.tracking.offer_details || null}
+                onRecordOffer={() => setShowRecordOffer(true)}
+                onAcceptOffer={() => setShowAcceptOffer(true)}
+                onDeclineOffer={() => setShowDeclineOffer(true)}
+              />
+            </TabsContent>
 
-        <TabsContent value="notes">
-          <NotesTab
-            notes={job.tracking.notes || ''}
-            onSave={updateNotes}
-            isSaving={isNotesLoading}
-          />
-        </TabsContent>
+            <TabsContent value="notes">
+              <NotesTab
+                notes={trackedJob.tracking.notes || ''}
+                onSave={updateNotes}
+                isSaving={isNotesLoading}
+              />
+            </TabsContent>
+          </>
+        )}
       </Tabs>
 
       {/* Modals */}

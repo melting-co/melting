@@ -10,6 +10,7 @@ import {
   AlertCircle,
   Pencil,
   FileStack,
+  Save,
 } from 'lucide-react';
 import {
   Dialog,
@@ -34,9 +35,11 @@ interface DraftReviewPanelProps {
   contact?: TrackedContact | null;
   companyName?: string;
   onSend?: (editedSubject?: string, editedBody?: string, attachResume?: boolean) => void | Promise<void>;
+  onSave?: (editedSubject: string, editedBody: string) => void | Promise<void>;
   onSkip?: () => void | Promise<void>;
   onPause?: () => void | Promise<void>;
   isSending?: boolean;
+  isSaving?: boolean;
   isSkipping?: boolean;
   isPausing?: boolean;
   error?: string | null;
@@ -91,9 +94,11 @@ export function DraftReviewPanel({
   contact,
   companyName,
   onSend,
+  onSave,
   onSkip,
   onPause,
   isSending = false,
+  isSaving = false,
   isSkipping = false,
   isPausing = false,
   error,
@@ -210,7 +215,12 @@ export function DraftReviewPanel({
     }, 0);
   };
 
-  const isLoading = isSending || isSkipping || isPausing || isPreviewing;
+  const isLoading = isSending || isSaving || isSkipping || isPausing || isPreviewing;
+  const hasUnsavedChanges = isEditing && (subject !== draft.subject || body !== draft.body);
+
+  const handleSave = async () => {
+    await onSave?.(subject, body);
+  };
 
   return (
     <>
@@ -349,7 +359,7 @@ export function DraftReviewPanel({
               </div>
             )}
             {isEditing && (
-              <div className="flex justify-end mt-2">
+              <div className="flex justify-end gap-2 mt-2">
                 <Button
                   size="sm"
                   variant="ghost"
@@ -358,9 +368,25 @@ export function DraftReviewPanel({
                     setBody(draft.body);
                     setIsEditing(false);
                   }}
+                  disabled={isLoading}
                 >
                   Revert
                 </Button>
+                {hasUnsavedChanges && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={handleSave}
+                    disabled={isLoading}
+                  >
+                    {isSaving ? (
+                      <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                    ) : (
+                      <Save className="h-3.5 w-3.5 mr-1.5" />
+                    )}
+                    Save Draft
+                  </Button>
+                )}
               </div>
             )}
           </div>

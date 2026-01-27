@@ -138,16 +138,17 @@ For production, use:
 
 ## Available MCP Tools
 
-The Melting MCP server provides 51 tools including:
+The Melting MCP server provides tools for job search automation:
 
 | Category | Tools |
 |----------|-------|
-| **User** | `get_user_profile`, `get_profile_status`, `get_job_pipeline_stats` |
-| **Jobs** | `search_jobs`, `get_tracked_job`, `track_job`, `update_job_status` |
-| **Companies** | `search_companies`, `get_company`, `track_company` |
-| **Contacts** | `search_contacts`, `get_contact`, `track_contact` |
-| **Outreach** | `draft_email`, `send_email`, `get_conversation` |
-| **Sequences** | `get_sequences`, `add_contact_to_sequence` |
+| **User** | `get_user_profile` |
+| **Jobs** | `get_tracked_jobs`, `get_job`, `update_job`, `get_company_jobs`, `discover_jobs`, `fetch_job_posting`, `update_job_details` |
+| **Companies** | `search_companies`, `get_company`, `create_company`, `update_company`, `get_tracked_companies`, `get_pursuit_status`, `get_company_report`, `save_company_report` |
+| **Contacts** | `get_tracked_contacts`, `get_contact`, `update_contact`, `enrich_contact`, `get_company_contacts`, `discover_contacts` |
+| **Outreach** | `get_templates`, `save_message_draft`, `send_email`, `get_outreach_inbox`, `get_contact_conversation` |
+| **Sequences** | `get_sequence`, `create_sequence`, `get_enrolled_contacts`, `update_enrollment` |
+| **Signals** | `get_company_signals`, `get_hot_companies` |
 
 ## Debugging
 

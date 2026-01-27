@@ -1,7 +1,8 @@
 """
 MCP Tools for Outreach Operations
 
-Tools for managing email templates, drafting emails, and viewing conversations.
+Simplified API for managing email templates, drafting emails, and viewing conversations.
+The system automatically handles sequence vs one-off routing - no need to check enrollment status.
 """
 
 from typing import Optional
@@ -10,18 +11,11 @@ from fastmcp import Context
 from fastmcp.server.dependencies import CurrentContext
 
 from melting.core.contact_relationship_manager import contact_relationship_manager
-from melting.core.email_operations import get_conversation
 from melting.core.template_manager import template_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_user_id
 from melting.mcp_server.models.outreach_responses import (
-    DraftResult,
-    MessageSummary,
-    PendingDraftSummary,
-    SendResult,
-    TemplateDetail,
     TemplateSummary,
-    ThreadSummary,
 )
 
 # =============================================================================
@@ -41,15 +35,17 @@ async def get_templates(
     List your email templates.
 
     Templates contain {{variable}} placeholders that get filled with contact/company data.
+    Use template_id with save_message_draft or send_email to reference which template was used.
 
     Args:
-        channel: Filter by channel (email/linkedin/sms)
+        channel: Filter by channel (email/linkedin)
         category: Filter by category (initial/follow_up/final/custom)
         search: Search by template name
         limit: Max number to return (default 50)
 
     Returns:
-        List of templates with name, subject, body, and variables
+        templates: List with id, name, subject, body, variables
+        count: Number of templates
     """
     user_id = get_user_id(ctx)
     templates = await template_manager.list_templates(
@@ -63,66 +59,16 @@ async def get_templates(
     return {"templates": summaries, "count": len(templates)}
 
 
-@mcp.tool
-async def get_template(
-    template_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Get a specific template by ID.
-
-    Args:
-        template_id: UUID of the template
-
-    Returns:
-        Template details including name, subject, body, variables, and usage stats
-    """
-    user_id = get_user_id(ctx)
-    template = await template_manager.get_template(user_id, template_id)
-    return TemplateDetail.from_template_response(template).model_dump()
-
-
-@mcp.tool
-async def render_template(
-    template_id: str,
-    contact_id: Optional[str] = None,
-    company_id: Optional[str] = None,
-    job_id: Optional[str] = None,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Render a template with real data.
-
-    Substitutes {{variable}} placeholders with actual contact/company/job data.
-    For example, {{contact.first_name}} becomes "John".
-
-    Args:
-        template_id: UUID of the template to render
-        contact_id: Contact UUID for {{contact.*}} variables
-        company_id: Company UUID for {{company.*}} variables
-        job_id: Job UUID for {{job.*}} variables
-
-    Returns:
-        Rendered subject and body with variables replaced
-    """
-    user_id = get_user_id(ctx)
-    rendered = await template_manager.render_template(
-        user_id=user_id,
-        template_id=template_id,
-        contact_id=contact_id,
-        company_id=company_id,
-        job_id=job_id,
-    )
-    return rendered
-
-
 # =============================================================================
 # EMAIL TOOLS
+#
+# Unified API - the system automatically handles sequence vs one-off routing.
+# No need to check enrollment status or use different tools for different cases.
 # =============================================================================
 
 
 @mcp.tool
-async def draft_email(
+async def save_message_draft(
     contact_id: str,
     subject: str,
     body: str,
@@ -130,60 +76,74 @@ async def draft_email(
     ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
-    Create a draft email for a contact.
+    Save an email draft for a contact.
 
-    Creates a draft that can be reviewed before sending.
-    Does NOT enroll the contact in any sequence - this is for one-off emails.
+    Works for any contact - the system automatically handles:
+    - If contact has pending sequence step: updates that draft
+    - If contact not in sequence: creates/updates one-off draft
+
+    Call send_email when ready to send. Use get_outreach_inbox to see all drafts.
 
     Args:
-        contact_id: UUID of the contact to email
+        contact_id: UUID of the contact
         subject: Email subject
-        body: Email body (can include {{variable}} placeholders)
-        template_id: Optional template ID used to generate the draft
+        body: Email body (fully written content, not a template)
+        template_id: Optional template ID this draft was based on
 
     Returns:
-        Draft message details
+        draft_id: ID of the saved draft
+        draft_type: "sequence" or "one_off"
+        contact_id: Contact UUID
+        contact_name: Name of the contact
+        subject: Saved subject
     """
     user_id = get_user_id(ctx)
-    draft = await contact_relationship_manager.create_one_off_draft(
+    result = await contact_relationship_manager.save_message_draft(
         user_id=user_id,
         contact_id=contact_id,
         subject=subject,
         body=body,
         template_id=template_id,
     )
-    return DraftResult.from_message_response(draft, message="Draft created").model_dump()
+    return result
 
 
 @mcp.tool
 async def send_email(
     contact_id: str,
-    subject: str,
-    body: str,
+    subject: Optional[str] = None,
+    body: Optional[str] = None,
     template_id: Optional[str] = None,
     attach_resume: bool = False,
     gmail_thread_id: Optional[str] = None,
     ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
-    Send an email to a contact immediately.
+    Send an email to a contact.
 
-    Sends a one-off email without enrolling in any sequence.
-    Use get_contact_threads first if you want to continue an existing conversation.
+    Works for any contact - the system automatically handles:
+    - If contact has pending draft (sequence or one-off): sends that draft
+      (subject/body override the draft if provided)
+    - If no pending draft: sends new email with provided subject/body
+
+    Use get_contact_conversation to find gmail_thread_id for replying to existing threads.
 
     Args:
-        contact_id: UUID of the contact to email
-        subject: Email subject
-        body: Email body
+        contact_id: UUID of the contact
+        subject: Email subject (optional if pending draft exists)
+        body: Email body (optional if pending draft exists)
         template_id: Optional template ID used
         attach_resume: Whether to attach your resume
-        gmail_thread_id: Optional thread ID to reply to existing conversation
+        gmail_thread_id: Thread ID to reply in existing conversation
 
     Returns:
-        Sent message details including Gmail message ID
+        message_id: ID of sent message
+        gmail_message_id: Gmail message ID
+        sent_at: Timestamp
+        message_type: "sequence" or "one_off"
     """
     user_id = get_user_id(ctx)
-    result = await contact_relationship_manager.send_one_off_email(
+    result = await contact_relationship_manager.send_message(
         user_id=user_id,
         contact_id=contact_id,
         subject=subject,
@@ -192,41 +152,32 @@ async def send_email(
         attach_resume=attach_resume,
         gmail_thread_id=gmail_thread_id,
     )
-    return SendResult.from_message_response(result, message="Email sent").model_dump()
+    return result
 
 
 @mcp.tool
-async def approve_draft(
-    contact_id: str,
-    edited_subject: Optional[str] = None,
-    edited_body: Optional[str] = None,
-    attach_resume: bool = False,
+async def get_outreach_inbox(
     ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
-    Approve and send a pending sequence draft.
+    Get your outreach inbox - drafts needing review and contacts who replied.
 
-    Use this to approve drafts from sequence enrollments (shown by get_pending_drafts).
-    You can optionally edit the subject/body before sending.
+    Returns two sections:
+    1. pending_drafts: Emails you've drafted but not sent (both sequence and one-off)
+    2. new_replies: Contacts who have responded and need follow-up
 
-    Args:
-        contact_id: UUID of the contact with the pending draft
-        edited_subject: Optional new subject (overrides draft)
-        edited_body: Optional new body (overrides draft)
-        attach_resume: Whether to attach your resume
+    Use send_email to send pending drafts. Use get_contact_conversation to see
+    full conversation with contacts who replied.
 
     Returns:
-        Updated tracking record showing enrollment status
+        pending_drafts: List of drafts with contact info, subject, body preview, draft_type
+        new_replies: List of contacts who replied (contact_id, contact_name, last_response_at)
+        draft_count: Total pending drafts
+        reply_count: Total contacts with new replies
     """
     user_id = get_user_id(ctx)
-    result = await contact_relationship_manager.approve_draft(
-        user_id=user_id,
-        contact_id=contact_id,
-        edited_subject=edited_subject,
-        edited_body=edited_body,
-        attach_resume=attach_resume,
-    )
-    return SendResult.from_message_response(result, message="Draft approved and sent").model_dump()
+    result = await contact_relationship_manager.get_outreach_inbox(user_id)
+    return result
 
 
 @mcp.tool
@@ -235,60 +186,22 @@ async def get_contact_conversation(
     ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
-    Get the email conversation history with a contact.
+    Get the full email conversation history with a contact.
 
-    Returns all sent and received messages, sorted by date (newest first).
-
-    Args:
-        contact_id: UUID of the contact
-
-    Returns:
-        List of messages with subject, body, sent_at, direction (inbound/outbound)
-    """
-    user_id = get_user_id(ctx)
-    messages = await get_conversation(user_id, contact_id)
-    summaries = [MessageSummary.from_message_response(m).model_dump() for m in messages]
-    return {"messages": summaries, "count": len(messages)}
-
-
-@mcp.tool
-async def get_pending_drafts(
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Get all email drafts awaiting your approval.
-
-    These are drafts from sequence enrollments that need review before sending.
-    Use approve_draft to send them.
-
-    Returns:
-        List of pending drafts with contact info and message preview
-    """
-    user_id = get_user_id(ctx)
-    drafts = await contact_relationship_manager.get_pending_drafts(user_id)
-    summaries = [PendingDraftSummary.from_pending_draft(d).model_dump() for d in drafts]
-    return {"drafts": summaries, "count": len(drafts)}
-
-
-@mcp.tool
-async def get_contact_threads(
-    contact_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Get Gmail threads for a contact.
-
-    Shows existing email conversations you can continue or reply to.
-    Pass a thread ID to send_email to reply in that conversation.
+    Returns all messages grouped by thread, with thread IDs for replying.
+    Pass gmail_thread_id to send_email to continue a conversation in the same thread.
 
     Args:
         contact_id: UUID of the contact
 
     Returns:
-        List of threads with subject and last activity date
+        threads: List of conversation threads, each containing:
+            - gmail_thread_id: Use this to reply in the same thread
+            - subject: Thread subject
+            - last_activity: Most recent message timestamp
+            - messages: List of messages (direction, body, sent_at)
+        total_messages: Total message count across all threads
     """
     user_id = get_user_id(ctx)
-    threads = await contact_relationship_manager.get_contact_threads(user_id, contact_id)
-    # NOTE: ThreadSummary keeps gmail_thread_id because it's needed for send_email replies
-    summaries = [ThreadSummary.from_contact_thread(t).model_dump() for t in threads]
-    return {"threads": summaries, "count": len(threads)}
+    result = await contact_relationship_manager.get_conversation_with_threads(user_id, contact_id)
+    return result
