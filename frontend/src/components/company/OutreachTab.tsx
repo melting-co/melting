@@ -99,6 +99,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
   const [conversationContact, setConversationContact] = useState<TrackedContact | null>(null);
   const [showGmailRequired, setShowGmailRequired] = useState(false);
   const [showCreateSequence, setShowCreateSequence] = useState(false);
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
 
   // Fetch sequence for this company
   const {
@@ -169,6 +170,25 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
 
   // Get authenticated fetch for direct API calls
   const authenticatedFetch = useAuthenticatedFetch();
+
+  // Handle save draft (used from modal)
+  const handleSaveDraft = useCallback(async (editedSubject: string, editedBody: string) => {
+    if (!selectedDraft) return;
+    setIsSavingDraft(true);
+    try {
+      await authenticatedFetch(API_ENDPOINTS.OUTREACH.UPDATE_DRAFT(selectedDraft.id), {
+        method: 'PATCH',
+        body: { subject: editedSubject, body: editedBody },
+      });
+      // Update the local draft state with saved values
+      setSelectedDraft({ ...selectedDraft, subject: editedSubject, body: editedBody });
+      refetch();
+    } catch (err) {
+      console.error('Failed to save draft:', err);
+    } finally {
+      setIsSavingDraft(false);
+    }
+  }, [selectedDraft, authenticatedFetch, refetch]);
 
   // Direct action handlers for cards (contactId passed directly, bypasses hook state issue)
   const handleCardSkip = useCallback(async (contactId: string) => {
@@ -434,9 +454,11 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
         }}
         draft={selectedDraft}
         onSend={handleSend}
+        onSave={handleSaveDraft}
         onSkip={handleSkip}
         onPause={handlePause}
         isSending={contactOutreach.isSending}
+        isSaving={isSavingDraft}
         isSkipping={contactOutreach.isUpdatingSequence}
         isPausing={contactOutreach.isUpdatingSequence}
         error={contactOutreach.error}

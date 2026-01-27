@@ -1036,5 +1036,305 @@ class ContactRelationshipManager:
             f"Contact {contact_id} responded, temperature set to warm"
         )
 
+    # =========================================================================
+    # UNIFIED OUTREACH API (MCP-friendly)
+    # =========================================================================
+
+    async def save_message_draft(
+        self,
+        user_id: str,
+        contact_id: str,
+        subject: str,
+        body: str,
+        template_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Save an email draft for any contact (unified API).
+
+        Automatically routes based on contact state:
+        - If contact has pending sequence step: updates that draft
+        - If contact not in sequence: creates/updates one-off draft
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+            subject: Email subject
+            body: Email body (fully written)
+            template_id: Optional template ID this was based on
+
+        Returns:
+            dict with draft_id, draft_type, contact_name, subject
+        """
+        # Use existing create_one_off_draft which already handles routing
+        draft = await self.create_one_off_draft(
+            user_id=user_id,
+            contact_id=contact_id,
+            subject=subject,
+            body=body,
+            template_id=template_id,
+        )
+
+        # Get contact info for response
+        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
+        contact = await companies_dao.get_contact(contact_id)
+        contact_name = f"{contact.first_name} {contact.last_name}".strip() if contact else "Unknown"
+
+        # Determine draft type
+        draft_type = "sequence" if tracking and tracking.enrollment_status == "draft_pending" else "one_off"
+
+        return {
+            "draft_id": draft.id,
+            "draft_type": draft_type,
+            "contact_id": contact_id,
+            "contact_name": contact_name,
+            "subject": draft.subject,
+        }
+
+    async def send_message(
+        self,
+        user_id: str,
+        contact_id: str,
+        subject: Optional[str] = None,
+        body: Optional[str] = None,
+        template_id: Optional[str] = None,
+        attach_resume: bool = False,
+        gmail_thread_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Send an email to any contact (unified API).
+
+        Automatically routes based on contact state:
+        - If contact has pending draft (sequence or one-off): sends that draft
+          (subject/body override the draft if provided)
+        - If no pending draft: sends new email with provided subject/body
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+            subject: Email subject (optional if pending draft exists)
+            body: Email body (optional if pending draft exists)
+            template_id: Optional template ID used
+            attach_resume: Whether to attach resume
+            gmail_thread_id: Thread ID to reply in existing conversation
+
+        Returns:
+            dict with message_id, gmail_message_id, sent_at, message_type
+        """
+        # Check contact state
+        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
+        if not tracking:
+            raise ResourceNotFoundException("Contact not tracked")
+
+        # Check for pending sequence draft
+        if tracking.enrollment_status == "draft_pending" and tracking.draft_message_id:
+            # Send sequence draft via approve_draft
+            result = await self.approve_draft(
+                user_id=user_id,
+                contact_id=contact_id,
+                edited_subject=subject,
+                edited_body=body,
+                attach_resume=attach_resume,
+            )
+            return {
+                "message_id": tracking.draft_message_id,
+                "gmail_message_id": result.gmail_thread_ids[-1] if result.gmail_thread_ids else None,
+                "sent_at": datetime.now(timezone.utc).isoformat(),
+                "message_type": "sequence",
+            }
+
+        # Check for pending one-off draft
+        drafts = await outreach_messages_dao.get_user_messages(
+            user_id=user_id,
+            contact_id=contact_id,
+            status="draft",
+            limit=1,
+        )
+
+        if drafts:
+            # Send the one-off draft
+            draft = drafts[0]
+            final_subject = subject or draft.subject
+            final_body = body or draft.body
+
+            result = await send_email(
+                user_id=user_id,
+                draft_id=draft.id,
+                subject=final_subject,
+                body=final_body,
+                attach_resume=attach_resume,
+                gmail_thread_id=gmail_thread_id,
+            )
+
+            # Update contact tracking
+            await contact_tracking_dao.increment_times_contacted(
+                user_id=user_id,
+                contact_id=contact_id,
+                gmail_thread_id=result.gmail_thread_id,
+            )
+
+            return {
+                "message_id": result.id,
+                "gmail_message_id": result.gmail_message_id,
+                "sent_at": result.sent_at.isoformat() if result.sent_at else None,
+                "message_type": "one_off",
+            }
+
+        # No pending draft - send new one-off email
+        if not subject or not body:
+            raise ValidationException("subject and body required when no pending draft exists")
+
+        result = await self.send_one_off_email(
+            user_id=user_id,
+            contact_id=contact_id,
+            subject=subject,
+            body=body,
+            template_id=template_id,
+            attach_resume=attach_resume,
+            gmail_thread_id=gmail_thread_id,
+        )
+
+        return {
+            "message_id": result.id,
+            "gmail_message_id": result.gmail_message_id,
+            "sent_at": result.sent_at.isoformat() if result.sent_at else None,
+            "message_type": "one_off",
+        }
+
+    async def get_outreach_inbox(self, user_id: str) -> Dict[str, Any]:
+        """
+        Get outreach inbox - pending drafts and contacts who replied.
+
+        Returns:
+            dict with pending_drafts, new_replies, draft_count, reply_count
+        """
+        # Get sequence drafts (enrollment_status='draft_pending')
+        sequence_drafts = await contact_tracking_dao.get_pending_drafts(user_id)
+
+        # Get one-off drafts (status='draft' in outreach_messages)
+        one_off_messages = await outreach_messages_dao.get_drafts_for_user(user_id)
+
+        # Format one-off drafts to match sequence draft structure
+        one_off_drafts = []
+        for msg in one_off_messages:
+            # Skip if this is a sequence draft (already in sequence_drafts)
+            # Sequence drafts have sequence_id set
+            if msg.sequence_id:
+                continue
+
+            # Get contact info
+            contact = await companies_dao.get_contact(msg.contact_id)
+            company_name = ""
+            if contact and contact.company_id:
+                company = await companies_dao.get_by_id(contact.company_id)
+                company_name = company.name if company else ""
+
+            one_off_drafts.append({
+                "id": msg.id,
+                "contact_id": msg.contact_id,
+                "contact": {
+                    "first_name": contact.first_name if contact else "",
+                    "last_name": contact.last_name if contact else "",
+                    "email": contact.email if contact else "",
+                    "title": contact.title if contact else None,
+                    "company_name": company_name,
+                },
+                "sequence": None,  # One-off, no sequence
+                "subject": msg.subject or "",
+                "body": msg.body,
+                "created_at": msg.created_at,
+                "draft_type": "one_off",
+            })
+
+        # Add draft_type to sequence drafts
+        for draft in sequence_drafts:
+            draft["draft_type"] = "sequence"
+
+        # Get contacts needing follow-up (they replied, we haven't)
+        contacts_needing_followup = await contact_tracking_dao.get_contacts_needing_followup(user_id)
+
+        # Format replies
+        # These are contacts who replied to us, so name/email must exist
+        new_replies = []
+        for contact in contacts_needing_followup:
+            new_replies.append({
+                "contact_id": contact["contact_id"],
+                "contact_name": f"{contact['first_name']} {contact['last_name']}".strip(),
+                "company_name": contact["company_name"],  # Can be NULL from LEFT JOIN
+                "email": contact["email"],
+                "last_response_at": contact["last_response_at"],
+            })
+
+        all_drafts = sequence_drafts + one_off_drafts
+
+        return {
+            "pending_drafts": all_drafts,
+            "new_replies": new_replies,
+            "draft_count": len(all_drafts),
+            "reply_count": len(new_replies),
+        }
+
+    async def get_conversation_with_threads(
+        self,
+        user_id: str,
+        contact_id: str,
+    ) -> Dict[str, Any]:
+        """
+        Get conversation history grouped by thread (unified API).
+
+        Returns messages grouped by Gmail thread, with thread IDs for replying.
+
+        Args:
+            user_id: User UUID
+            contact_id: Contact UUID
+
+        Returns:
+            dict with threads (each containing messages) and total_messages
+        """
+        # Get all messages for this contact
+        messages = await outreach_messages_dao.get_conversation_with_contact(user_id, contact_id)
+
+        # Group by gmail_thread_id
+        threads_map: Dict[str, Dict[str, Any]] = {}
+
+        for msg in messages:
+            thread_id = msg.gmail_thread_id or f"no_thread_{msg.id}"
+
+            if thread_id not in threads_map:
+                threads_map[thread_id] = {
+                    "gmail_thread_id": msg.gmail_thread_id,
+                    "subject": msg.subject or "(No subject)",
+                    "last_activity": msg.sent_at or msg.created_at,
+                    "messages": [],
+                }
+
+            threads_map[thread_id]["messages"].append({
+                "direction": msg.direction,
+                "body": msg.body,
+                "sent_at": (msg.sent_at or msg.created_at).isoformat() if (msg.sent_at or msg.created_at) else None,
+                "subject": msg.subject,
+            })
+
+            # Update last_activity if this message is newer
+            msg_time = msg.sent_at or msg.created_at
+            if msg_time and msg_time > threads_map[thread_id]["last_activity"]:
+                threads_map[thread_id]["last_activity"] = msg_time
+
+        # Convert to list and sort by last_activity (newest first)
+        threads = list(threads_map.values())
+        threads.sort(key=lambda t: t["last_activity"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+
+        # Format last_activity as ISO string
+        for thread in threads:
+            if thread["last_activity"]:
+                thread["last_activity"] = thread["last_activity"].isoformat()
+
+        total_messages = sum(len(t["messages"]) for t in threads)
+
+        return {
+            "threads": threads,
+            "total_messages": total_messages,
+        }
+
+
 # Singleton instance
 contact_relationship_manager = ContactRelationshipManager()

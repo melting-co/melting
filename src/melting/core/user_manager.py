@@ -166,6 +166,18 @@ class UserManager:
             download_url=download_url,
         )
 
+    async def get_resume_text(self, user_id: str) -> Optional[str]:
+        """
+        Get just the resume text content.
+
+        Returns:
+            Resume text or None if no resume uploaded
+        """
+        resume = await users_dao.get_resume(user_id)
+        if not resume:
+            return None
+        return resume.get("text")
+
     async def delete_resume(self, user_id: str) -> None:
         """Delete user's resume from GCS and database."""
         resume = await users_dao.get_resume(user_id)

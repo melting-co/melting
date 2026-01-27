@@ -164,7 +164,7 @@ class CompanyTrackingResult(BaseModel):
     """
     Result of track/update operations.
 
-    Used by: track_company, update_company_tracking
+    Used by: update_company
     """
 
     company_id: str

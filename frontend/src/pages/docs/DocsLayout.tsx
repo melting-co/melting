@@ -95,7 +95,7 @@ export function DocsLayout() {
               </div>
 
               <div className="text-xs font-medium text-muted uppercase tracking-wide mb-3">
-                Claude MCP
+                MCP
               </div>
 
               {NAV_ITEMS.map((item) => {
@@ -132,7 +132,7 @@ export function DocsLayout() {
               <aside className="absolute left-0 top-16 bottom-0 w-64 bg-background border-r border-border overflow-y-auto">
                 <nav className="p-4 space-y-1">
                   <div className="text-xs font-medium text-muted uppercase tracking-wide mb-3">
-                    Claude MCP
+                    MCP
                   </div>
 
                   {NAV_ITEMS.map((item) => {

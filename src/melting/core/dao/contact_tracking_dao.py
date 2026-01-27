@@ -517,6 +517,45 @@ class ContactTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get pending drafts")
 
+    async def get_contacts_needing_followup(self, user_id: str) -> List[Dict[str, Any]]:
+        """
+        Get contacts who have replied but we haven't responded yet.
+
+        Finds contacts where last_response_at > last_contacted_at, meaning
+        they sent us a message and we haven't replied since.
+
+        Returns:
+            List of contacts with contact details and last response info
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    ct.contact_id,
+                    ct.last_response_at,
+                    ct.last_contacted_at,
+                    ct.temperature,
+                    c.first_name,
+                    c.last_name,
+                    c.email,
+                    c.title,
+                    c.company_id,
+                    co.name as company_name
+                FROM contact_tracking ct
+                JOIN contacts c ON c.id = ct.contact_id
+                LEFT JOIN companies co ON c.company_id = co.id
+                WHERE ct.user_id = $1
+                  AND ct.last_response_at IS NOT NULL
+                  AND (ct.last_contacted_at IS NULL OR ct.last_response_at > ct.last_contacted_at)
+                ORDER BY ct.last_response_at DESC
+                """,
+                user_id,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get contacts needing followup")
+
     # =========================================================================
     # SEQUENCES
     # =========================================================================

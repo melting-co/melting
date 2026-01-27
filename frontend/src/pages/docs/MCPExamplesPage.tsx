@@ -6,8 +6,8 @@ export function MCPExamplesPage() {
     <div className="max-w-4xl">
       <h1 className="text-3xl font-bold text-primary mb-4">Example Conversations</h1>
       <p className="text-lg text-secondary mb-8">
-        See how to use Claude with Melting through these example conversations.
-        These showcase common workflows and how Claude responds.
+        See how to use AI Assistant with Melting through these example conversations.
+        These showcase common workflows and how AI Assistant responds.
       </p>
 
       {/* Examples */}

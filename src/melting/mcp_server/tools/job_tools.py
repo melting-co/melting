@@ -77,44 +77,22 @@ async def get_job(
 
 
 @mcp.tool
-async def track_job(
+async def update_job(
     job_id: str,
+    action: str,
+    status: Optional[str] = None,
     notes: Optional[str] = None,
     ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
-    Add a job to your tracked pipeline.
+    Track, update, or untrack a job. Use the action parameter to specify the operation.
 
-    Jobs start with status "saved". Use update_job_status to progress through the pipeline.
+    Actions:
+    - track: Add job to your pipeline (starts with status "saved")
+    - update: Update status or notes for a tracked job
+    - untrack: Remove job from your pipeline
 
-    Args:
-        job_id: UUID of the job to track
-        notes: Optional notes about this job
-
-    Returns:
-        Tracking record with status and timestamps
-    """
-    user_id = get_user_id(ctx)
-    tracking = await job_tracking_manager.track_job(
-        user_id=user_id,
-        job_id=job_id,
-        notes=notes,
-    )
-    return JobTrackingResult.from_tracking_response(
-        tracking, message="Job now tracked"
-    ).model_dump()
-
-
-@mcp.tool
-async def update_job_status(
-    job_id: str,
-    status: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Update the status of a tracked job.
-
-    Valid statuses (in typical order):
+    Valid statuses (for update action):
     - saved: Initial state when job is tracked
     - applied: You've submitted an application
     - interviewing: You're in the interview process
@@ -123,43 +101,59 @@ async def update_job_status(
     - withdrawn: You withdrew from consideration
 
     Args:
-        job_id: UUID of the tracked job
-        status: New status (saved/applied/interviewing/offer/rejected/withdrawn)
+        job_id: UUID of the job
+        action: One of: track, update, untrack
+        status: New status (for update action)
+        notes: Notes about this job (for track or update action)
 
     Returns:
-        Updated tracking record
+        Updated tracking record or success status
     """
     user_id = get_user_id(ctx)
-    tracking = await job_tracking_manager.update_status(
-        user_id=user_id,
-        job_id=job_id,
-        status=status,
-    )
-    return JobTrackingResult.from_tracking_response(
-        tracking, message=f"Status updated to {status}"
-    ).model_dump()
 
+    if action == "track":
+        tracking = await job_tracking_manager.track_job(
+            user_id=user_id,
+            job_id=job_id,
+            notes=notes,
+        )
+        return JobTrackingResult.from_tracking_response(
+            tracking, message="Job now tracked"
+        ).model_dump()
 
-@mcp.tool
-async def untrack_job(
-    job_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Remove a job from your tracked pipeline.
+    elif action == "update":
+        if status:
+            tracking = await job_tracking_manager.update_status(
+                user_id=user_id,
+                job_id=job_id,
+                status=status,
+            )
+            return JobTrackingResult.from_tracking_response(
+                tracking, message=f"Status updated to {status}"
+            ).model_dump()
+        else:
+            # Update notes only - need to add this capability or just update status
+            tracking = await job_tracking_manager.update_notes(
+                user_id=user_id,
+                job_id=job_id,
+                notes=notes,
+            )
+            return JobTrackingResult.from_tracking_response(
+                tracking, message="Notes updated"
+            ).model_dump()
 
-    Args:
-        job_id: UUID of the job to untrack
+    elif action == "untrack":
+        removed = await job_tracking_manager.untrack_job(user_id, job_id)
+        return {
+            "success": removed,
+            "message": "Job untracked" if removed else "Job was not tracked",
+        }
 
-    Returns:
-        Success status
-    """
-    user_id = get_user_id(ctx)
-    removed = await job_tracking_manager.untrack_job(user_id, job_id)
-    return {
-        "success": removed,
-        "message": "Job untracked" if removed else "Job was not tracked",
-    }
+    else:
+        return {
+            "success": False,
+            "error": f"Invalid action: {action}. Must be one of: track, update, untrack",
+        }
 
 
 @mcp.tool
@@ -176,6 +170,11 @@ async def get_company_jobs(
     Returns jobs from the company's career page that have been discovered via scraping.
     These are the available positions you can track.
 
+    IMPORTANT - Check the last_discovered_at field in the response:
+    - If no jobs exist (count=0), call discover_jobs to find them
+    - If last_discovered_at is over 24 hours ago, call discover_jobs to refresh
+    - If jobs exist and are fresh, do NOT call discover_jobs
+
     Args:
         company_id: UUID of the company
         department: Filter by department name (optional)
@@ -183,7 +182,9 @@ async def get_company_jobs(
         limit: Max number to return (default 100)
 
     Returns:
-        List of jobs with title, location, department, salary, etc.
+        jobs: List of jobs with title, location, department, salary, etc.
+        count: Number of jobs
+        last_discovered_at: When jobs were last discovered (use to check freshness)
     """
     # Get company name for the response
     company = await company_manager.get(company_id)
@@ -196,7 +197,19 @@ async def get_company_jobs(
         limit=limit,
     )
     summaries = [JobSummary.from_job(j, company_name).model_dump() for j in jobs]
-    return {"jobs": summaries, "count": len(jobs)}
+
+    # Find most recent discovery time
+    last_discovered_at = None
+    if jobs:
+        discovered_times = [j.discovered_at for j in jobs if j.discovered_at]
+        if discovered_times:
+            last_discovered_at = max(discovered_times).isoformat()
+
+    return {
+        "jobs": summaries,
+        "count": len(jobs),
+        "last_discovered_at": last_discovered_at,
+    }
 
 
 @mcp.tool
@@ -206,6 +219,13 @@ async def discover_jobs(
 ) -> dict:
     """
     Trigger job discovery for a company.
+
+    IMPORTANT - Only call this tool when:
+    1. get_company_jobs returned count=0 (no jobs exist), OR
+    2. get_company_jobs.last_discovered_at is over 24 hours ago
+
+    Do NOT call if jobs exist and were discovered recently - this wastes
+    scraping resources and slows down the user experience.
 
     Initiates scraping of the company's career page to find job listings.
     This is an async operation - jobs will appear once scraping completes.
@@ -323,7 +343,7 @@ async def update_job_details(
         enrichment["additional_data"] = additional_data
 
     # Update job in database
-    updated_job = await companies_dao.update_job(job_id, {
+    await companies_dao.update_job(job_id, {
         "enrichment": enrichment,
         "enrichment_status": "complete",
         "enrichment_error": None,

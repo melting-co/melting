@@ -65,17 +65,6 @@ def get_mcp_http_app():
     Done lazily to avoid circular imports at module load time.
     """
     # Import tools to register them with the mcp instance
-    from melting.mcp_server.tools import (  # noqa: F401
-        company_tools,
-        contact_tools,
-        job_tools,
-        outreach_tools,
-        sequence_tools,
-        signal_tools,
-        user_tools,
-    )
-
-
     # Resources kept but not registered - tools provide same functionality     
     # Import resources to register them with the mcp instance
     # from melting.mcp_server.resources import (  # noqa: F401
@@ -85,8 +74,16 @@ def get_mcp_http_app():
     #     outreach_resources,
     #     user_resources,
     # )
-
     # Import prompts to register them with the mcp instance
     from melting.mcp_server.prompts import workflow_prompts  # noqa: F401
+    from melting.mcp_server.tools import (  # noqa: F401
+        company_tools,
+        contact_tools,
+        job_tools,
+        outreach_tools,
+        sequence_tools,
+        signal_tools,
+        user_tools,
+    )
 
     return mcp.http_app(path="/")

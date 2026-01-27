@@ -10,13 +10,6 @@ from typing import List, Optional
 
 from pydantic import BaseModel
 
-
-def format_date(dt: Optional[datetime]) -> Optional[str]:
-    """Format datetime as YYYY-MM-DD date string."""
-    if dt is None:
-        return None
-    return dt.strftime("%Y-%m-%d")
-
 from melting.core.models.contacts import (
     Contact,
     ContactTracking,
@@ -24,6 +17,13 @@ from melting.core.models.contacts import (
     TrackedContactListItem,
     TrackedContactWithDetails,
 )
+
+
+def format_date(dt: Optional[datetime]) -> Optional[str]:
+    """Format datetime as YYYY-MM-DD date string."""
+    if dt is None:
+        return None
+    return dt.strftime("%Y-%m-%d")
 
 
 class ContactSummary(BaseModel):
@@ -162,14 +162,15 @@ class ContactDetail(BaseModel):
         name = f"{first} {last}".strip() or "Unknown"
 
         # Extract phone from enrichment if available
-        # Note: enrichment is JSONB from Apollo that may not have phone fields
+        # Note: enrichment is JSONB from Apollo - external API, fields may not exist
         phone = None
         if contact.enrichment and isinstance(contact.enrichment, dict):
-            # noqa: ignore principle linter - enrichment JSONB may not have these keys
-            phone_numbers = contact.enrichment.get("phone_numbers", [])  # noqa: ignore principle linter
-            phone = phone_numbers[0].get("number") if phone_numbers else None
-            if not phone:
-                phone = contact.enrichment.get("phone")
+            if "phone_numbers" in contact.enrichment and contact.enrichment["phone_numbers"]:
+                first_phone = contact.enrichment["phone_numbers"][0]
+                if "number" in first_phone:
+                    phone = first_phone["number"]
+            if not phone and "phone" in contact.enrichment:
+                phone = contact.enrichment["phone"]
 
         return cls(
             contact_id=contact.id,
@@ -198,7 +199,7 @@ class ContactTrackingResult(BaseModel):
     """
     Result of track/update operations.
 
-    Used by: track_contact, update_contact_tracking, update_contact_temperature
+    Used by: update_contact
     """
 
     contact_id: str

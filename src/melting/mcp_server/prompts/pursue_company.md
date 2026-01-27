@@ -11,7 +11,7 @@ Execute this workflow to help me target {company_name}. Work autonomously betwee
    - If not found → Ask me for the domain, then use `create_company`
    - If multiple matches → Ask me to confirm which one
    - If found → Continue
-3. **Track company**: Use `track_company` with interest_level="{interest_level}"
+3. **Track company**: Use `update_company` with company_id and action="track", interest_level="{interest_level}"
    - If already tracked, continue
 
 ---
@@ -73,10 +73,10 @@ Wait for my response before continuing.
 
 ## Phase 6: Outreach Setup
 
-15. **Track contacts**: Use `track_contact` for each selected contact
+15. **Track contacts**: Use `update_contact` with action="track" for each selected contact
 16. **Enrich if needed**: Use `enrich_contact` for contacts missing email
 17. **Create sequence**: Use `create_sequence` for the company
-18. **Enroll contacts**: Use `enroll_contact` for each tracked contact
+18. **Enroll contacts**: Use `update_enrollment` with action="enroll" and sequence_id for each tracked contact
 
 ---
 

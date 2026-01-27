@@ -74,7 +74,7 @@ export interface McpTool {
 
 export const MCP_TOOLS: McpTool[] = [
   // =========================================================================
-  // COMPANY TOOLS (8)
+  // COMPANY TOOLS (9)
   // =========================================================================
   {
     name: 'search_companies',
@@ -104,24 +104,16 @@ export const MCP_TOOLS: McpTool[] = [
     example: '"Add linear.app to the database"',
   },
   {
-    name: 'track_company',
-    description: 'Add a company to your tracked list',
+    name: 'update_company',
+    description: 'Track, update, or untrack a company. Use action parameter to specify operation.',
     category: 'companies',
     parameters: [
-      { name: 'company_id', type: 'string', required: true, description: 'UUID of the company to track' },
+      { name: 'company_id', type: 'string', required: true, description: 'UUID of the company' },
+      { name: 'action', type: 'string', required: true, description: 'One of: track, update, untrack' },
       { name: 'interest_level', type: 'string', required: false, description: 'One of: interested, priority, paused, not_interested' },
-      { name: 'notes', type: 'string', required: false, description: 'Optional notes about this company' },
+      { name: 'notes', type: 'string', required: false, description: 'Notes about this company' },
     ],
-  },
-  {
-    name: 'update_company_tracking',
-    description: 'Update tracking info for a company (interest level or notes)',
-    category: 'companies',
-    parameters: [
-      { name: 'company_id', type: 'string', required: true, description: 'UUID of the tracked company' },
-      { name: 'interest_level', type: 'string', required: false, description: 'New interest level' },
-      { name: 'notes', type: 'string', required: false, description: 'New notes (replaces existing)' },
-    ],
+    example: '"Track Stripe as a priority company" or "Untrack Linear"',
   },
   {
     name: 'get_tracked_companies',
@@ -143,11 +135,30 @@ export const MCP_TOOLS: McpTool[] = [
     example: '"What\'s my status at Stripe?"',
   },
   {
-    name: 'untrack_company',
-    description: 'Remove a company from your tracked list',
+    name: 'get_company_report',
+    description: 'Get an existing research report for a company. Check this BEFORE generating a new report.',
     category: 'companies',
     parameters: [
-      { name: 'company_id', type: 'string', required: true, description: 'UUID of the company to untrack' },
+      { name: 'company_id', type: 'string', required: true, description: 'UUID of the company' },
+    ],
+    example: '"Show me the research report for Stripe"',
+  },
+  {
+    name: 'get_company_report_prompt',
+    description: 'Get the prompt template for generating a NEW company research report. Only use if no report exists.',
+    category: 'companies',
+    parameters: [
+      { name: 'company_id', type: 'string', required: false, description: 'UUID of an existing company' },
+      { name: 'domain', type: 'string', required: false, description: 'Company domain to look up (e.g., "stripe.com")' },
+    ],
+  },
+  {
+    name: 'save_company_report',
+    description: 'Save a generated research report for a company.',
+    category: 'companies',
+    parameters: [
+      { name: 'company_id', type: 'string', required: true, description: 'UUID of the company' },
+      { name: 'report', type: 'object', required: true, description: 'The generated report matching the expected schema' },
     ],
   },
 
@@ -174,31 +185,16 @@ export const MCP_TOOLS: McpTool[] = [
     ],
   },
   {
-    name: 'track_job',
-    description: 'Add a job to your tracked pipeline. Jobs start with status "saved".',
+    name: 'update_job',
+    description: 'Track, update, or untrack a job. Use the action parameter to specify the operation.',
     category: 'jobs',
     parameters: [
-      { name: 'job_id', type: 'string', required: true, description: 'UUID of the job to track' },
-      { name: 'notes', type: 'string', required: false, description: 'Optional notes about this job' },
+      { name: 'job_id', type: 'string', required: true, description: 'UUID of the job' },
+      { name: 'action', type: 'string', required: true, description: 'One of: track, update, untrack' },
+      { name: 'status', type: 'string', required: false, description: 'New status: saved, applied, interviewing, offer, rejected, withdrawn' },
+      { name: 'notes', type: 'string', required: false, description: 'Notes about this job' },
     ],
-  },
-  {
-    name: 'update_job_status',
-    description: 'Update the status of a tracked job through the pipeline',
-    category: 'jobs',
-    parameters: [
-      { name: 'job_id', type: 'string', required: true, description: 'UUID of the tracked job' },
-      { name: 'status', type: 'string', required: true, description: 'New status: saved, applied, interviewing, offer, rejected, withdrawn' },
-    ],
-    example: '"Move my Stripe job to interviewing"',
-  },
-  {
-    name: 'untrack_job',
-    description: 'Remove a job from your tracked pipeline',
-    category: 'jobs',
-    parameters: [
-      { name: 'job_id', type: 'string', required: true, description: 'UUID of the job to untrack' },
-    ],
+    example: '"Track this job" or "Move my Stripe job to interviewing"',
   },
   {
     name: 'get_company_jobs',
@@ -221,9 +217,33 @@ export const MCP_TOOLS: McpTool[] = [
     ],
     example: '"Find jobs at Notion"',
   },
+  {
+    name: 'fetch_job_posting',
+    description: 'Fetch a job posting URL and return its content for extraction. Use with update_job_details to enrich jobs.',
+    category: 'jobs',
+    parameters: [
+      { name: 'url', type: 'string', required: true, description: 'URL of the job posting to fetch' },
+    ],
+    example: '"Fetch the job details from this Greenhouse link"',
+  },
+  {
+    name: 'update_job_details',
+    description: 'Save extracted job details (salary, requirements, skills, etc.) to enrich a job after fetching.',
+    category: 'jobs',
+    parameters: [
+      { name: 'job_id', type: 'string', required: true, description: 'UUID of the job to update' },
+      { name: 'description', type: 'string', required: true, description: 'Full job description text' },
+      { name: 'requirements', type: 'string[]', required: false, description: 'List of requirements' },
+      { name: 'salary_min', type: 'number', required: false, description: 'Minimum salary' },
+      { name: 'salary_max', type: 'number', required: false, description: 'Maximum salary' },
+      { name: 'skills', type: 'string[]', required: false, description: 'Required skills' },
+      { name: 'remote_policy', type: 'string', required: false, description: 'Remote, Hybrid, or On-site' },
+    ],
+    example: '"Save the job details I just extracted"',
+  },
 
   // =========================================================================
-  // CONTACT TOOLS (9)
+  // CONTACT TOOLS (6)
   // =========================================================================
   {
     name: 'get_tracked_contacts',
@@ -247,44 +267,20 @@ export const MCP_TOOLS: McpTool[] = [
     ],
   },
   {
-    name: 'track_contact',
-    description: 'Add a contact to your tracked list. Contacts start with temperature "cold".',
+    name: 'update_contact',
+    description: 'Track, update, or untrack a contact. Use action parameter to specify operation.',
     category: 'contacts',
     parameters: [
-      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact to track' },
-      { name: 'notes', type: 'string', required: false, description: 'Optional notes about this contact' },
-    ],
-  },
-  {
-    name: 'update_contact_tracking',
-    description: 'Update tracking info for a contact (notes, tags, starred status, etc.)',
-    category: 'contacts',
-    parameters: [
-      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the tracked contact' },
-      { name: 'notes', type: 'string', required: false, description: 'New notes (replaces existing)' },
-      { name: 'tags', type: 'string[]', required: false, description: 'New tags list' },
+      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact' },
+      { name: 'action', type: 'string', required: true, description: 'One of: track, update, untrack' },
+      { name: 'temperature', type: 'string', required: false, description: 'Relationship warmth: cold, warm, or hot' },
+      { name: 'notes', type: 'string', required: false, description: 'Notes about this contact' },
+      { name: 'tags', type: 'string[]', required: false, description: 'Tags list' },
       { name: 'is_starred', type: 'boolean', required: false, description: 'Whether to star this contact' },
       { name: 'how_we_met', type: 'string', required: false, description: 'How you met this person' },
       { name: 'can_refer_me', type: 'boolean', required: false, description: 'Whether they can refer you' },
     ],
-  },
-  {
-    name: 'update_contact_temperature',
-    description: 'Update the relationship temperature for a contact (cold, warm, hot)',
-    category: 'contacts',
-    parameters: [
-      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the tracked contact' },
-      { name: 'temperature', type: 'string', required: true, description: 'New temperature: cold, warm, or hot' },
-    ],
-    example: '"Mark Sarah as a warm contact"',
-  },
-  {
-    name: 'untrack_contact',
-    description: 'Remove a contact from your tracked list',
-    category: 'contacts',
-    parameters: [
-      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact to untrack' },
-    ],
+    example: '"Track Sarah at Stripe" or "Mark Sarah as a warm contact"',
   },
   {
     name: 'enrich_contact',
@@ -317,92 +313,54 @@ export const MCP_TOOLS: McpTool[] = [
   },
 
   // =========================================================================
-  // OUTREACH TOOLS (9)
+  // OUTREACH TOOLS (5)
   // =========================================================================
   {
     name: 'get_templates',
-    description: 'List your email templates. Templates contain {{variable}} placeholders.',
+    description: 'List your email templates. Templates contain {{variable}} placeholders for personalization.',
     category: 'outreach',
     parameters: [
-      { name: 'channel', type: 'string', required: false, description: 'Filter by channel: email, linkedin, sms' },
+      { name: 'channel', type: 'string', required: false, description: 'Filter by channel: email, linkedin' },
       { name: 'category', type: 'string', required: false, description: 'Filter by category: initial, follow_up, final, custom' },
       { name: 'search', type: 'string', required: false, description: 'Search by template name' },
       { name: 'limit', type: 'number', required: false, description: 'Max number to return (default 50)' },
     ],
   },
   {
-    name: 'get_template',
-    description: 'Get a specific template by ID with full details',
+    name: 'save_message_draft',
+    description: 'Save an email draft for a contact. Works for both sequence and one-off emails - the system routes automatically.',
     category: 'outreach',
     parameters: [
-      { name: 'template_id', type: 'string', required: true, description: 'UUID of the template' },
-    ],
-  },
-  {
-    name: 'render_template',
-    description: 'Render a template with real contact/company/job data. Substitutes {{variable}} placeholders.',
-    category: 'outreach',
-    parameters: [
-      { name: 'template_id', type: 'string', required: true, description: 'UUID of the template to render' },
-      { name: 'contact_id', type: 'string', required: false, description: 'Contact UUID for {{contact.*}} variables' },
-      { name: 'company_id', type: 'string', required: false, description: 'Company UUID for {{company.*}} variables' },
-      { name: 'job_id', type: 'string', required: false, description: 'Job UUID for {{job.*}} variables' },
-    ],
-  },
-  {
-    name: 'draft_email',
-    description: 'Create a draft email for a contact. Does NOT enroll in any sequence - for one-off emails.',
-    category: 'outreach',
-    parameters: [
-      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact to email' },
+      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact' },
       { name: 'subject', type: 'string', required: true, description: 'Email subject' },
-      { name: 'body', type: 'string', required: true, description: 'Email body' },
-      { name: 'template_id', type: 'string', required: false, description: 'Optional template ID used' },
+      { name: 'body', type: 'string', required: true, description: 'Email body (fully written, not a template)' },
+      { name: 'template_id', type: 'string', required: false, description: 'Optional template ID this draft was based on' },
     ],
     example: '"Draft an intro email to Sarah at Stripe"',
   },
   {
     name: 'send_email',
-    description: 'Send an email to a contact immediately. For one-off emails, not sequences.',
-    category: 'outreach',
-    parameters: [
-      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact to email' },
-      { name: 'subject', type: 'string', required: true, description: 'Email subject' },
-      { name: 'body', type: 'string', required: true, description: 'Email body' },
-      { name: 'template_id', type: 'string', required: false, description: 'Optional template ID' },
-      { name: 'attach_resume', type: 'boolean', required: false, description: 'Whether to attach your resume' },
-      { name: 'gmail_thread_id', type: 'string', required: false, description: 'Thread ID to reply to existing conversation' },
-    ],
-  },
-  {
-    name: 'approve_draft',
-    description: 'Approve and send a pending sequence draft. Can optionally edit before sending.',
-    category: 'outreach',
-    parameters: [
-      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact with pending draft' },
-      { name: 'edited_subject', type: 'string', required: false, description: 'Optional new subject' },
-      { name: 'edited_body', type: 'string', required: false, description: 'Optional new body' },
-      { name: 'attach_resume', type: 'boolean', required: false, description: 'Whether to attach your resume' },
-    ],
-    example: '"Approve Mike\'s draft" or "Send the pending email to Sarah"',
-  },
-  {
-    name: 'get_contact_conversation',
-    description: 'Get the email conversation history with a contact (sent and received messages)',
+    description: 'Send an email to a contact. If they have a pending draft, sends that; otherwise sends new email with provided content.',
     category: 'outreach',
     parameters: [
       { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact' },
+      { name: 'subject', type: 'string', required: false, description: 'Email subject (optional if pending draft exists)' },
+      { name: 'body', type: 'string', required: false, description: 'Email body (optional if pending draft exists)' },
+      { name: 'template_id', type: 'string', required: false, description: 'Optional template ID' },
+      { name: 'attach_resume', type: 'boolean', required: false, description: 'Whether to attach your resume' },
+      { name: 'gmail_thread_id', type: 'string', required: false, description: 'Thread ID to reply in existing conversation' },
     ],
+    example: '"Send the email to Sarah" or "Approve Mike\'s draft"',
   },
   {
-    name: 'get_pending_drafts',
-    description: 'Get all email drafts awaiting your approval from sequence enrollments',
+    name: 'get_outreach_inbox',
+    description: 'Get your outreach inbox - pending drafts needing review and contacts who replied.',
     category: 'outreach',
-    example: '"Show my pending drafts" or "What emails need review?"',
+    example: '"Show my pending drafts" or "Who replied to my emails?"',
   },
   {
-    name: 'get_contact_threads',
-    description: 'Get Gmail threads for a contact. Shows existing conversations you can reply to.',
+    name: 'get_contact_conversation',
+    description: 'Get full email conversation history with a contact, grouped by thread. Returns thread IDs for replying.',
     category: 'outreach',
     parameters: [
       { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact' },
@@ -410,14 +368,15 @@ export const MCP_TOOLS: McpTool[] = [
   },
 
   // =========================================================================
-  // SEQUENCE TOOLS (8)
+  // SEQUENCE TOOLS (4)
   // =========================================================================
   {
     name: 'get_sequence',
-    description: 'Get the outreach sequence for a company. Sequences are company-scoped (one per company).',
+    description: 'Get an outreach sequence by ID or by company. Provide either sequence_id or company_id.',
     category: 'sequences',
     parameters: [
-      { name: 'company_id', type: 'string', required: true, description: 'UUID of the company' },
+      { name: 'sequence_id', type: 'string', required: false, description: 'UUID of the sequence (use this OR company_id)' },
+      { name: 'company_id', type: 'string', required: false, description: 'UUID of the company (use this OR sequence_id)' },
     ],
   },
   {
@@ -433,14 +392,6 @@ export const MCP_TOOLS: McpTool[] = [
     example: '"Create a 3-step sequence for Stripe outreach"',
   },
   {
-    name: 'get_sequence_by_id',
-    description: 'Get a sequence by its ID',
-    category: 'sequences',
-    parameters: [
-      { name: 'sequence_id', type: 'string', required: true, description: 'UUID of the sequence' },
-    ],
-  },
-  {
     name: 'get_enrolled_contacts',
     description: 'Get all contacts enrolled in a sequence with their enrollment status and current step',
     category: 'sequences',
@@ -450,76 +401,25 @@ export const MCP_TOOLS: McpTool[] = [
     example: '"Who is enrolled in my Stripe sequence?"',
   },
   {
-    name: 'enroll_contact',
-    description: 'Enroll a contact in an outreach sequence. Auto-generates first draft from step 1 template.',
+    name: 'update_enrollment',
+    description: 'Enroll, unenroll, pause, or resume a contact in a sequence. Use action parameter to specify operation.',
     category: 'sequences',
     parameters: [
-      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact to enroll' },
-      { name: 'sequence_id', type: 'string', required: true, description: 'UUID of the sequence' },
+      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact' },
+      { name: 'action', type: 'string', required: true, description: 'One of: enroll, unenroll, pause, resume' },
+      { name: 'sequence_id', type: 'string', required: false, description: 'UUID of the sequence (required for enroll action)' },
     ],
-    example: '"Add Sarah to the Stripe outreach sequence"',
-  },
-  {
-    name: 'unenroll_contact',
-    description: 'Remove a contact from their sequence. Deletes any pending draft.',
-    category: 'sequences',
-    parameters: [
-      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact to unenroll' },
-    ],
-  },
-  {
-    name: 'pause_enrollment',
-    description: 'Pause a contact\'s sequence enrollment. No further steps will process until resumed.',
-    category: 'sequences',
-    parameters: [
-      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact to pause' },
-    ],
-  },
-  {
-    name: 'resume_enrollment',
-    description: 'Resume a paused contact\'s sequence enrollment',
-    category: 'sequences',
-    parameters: [
-      { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact to resume' },
-    ],
+    example: '"Add Sarah to the Stripe sequence" or "Pause Mike\'s outreach"',
   },
 
   // =========================================================================
-  // PROFILE / USER TOOLS (5)
+  // PROFILE / USER TOOLS (1)
   // =========================================================================
   {
     name: 'get_user_profile',
-    description: 'Get your user profile including name, preferences, Gmail email, and resume info',
+    description: 'Get your user profile including name, preferences, Gmail email, and resume text for personalization',
     category: 'profile',
     example: '"What\'s my profile?" or "Show my settings"',
-  },
-  {
-    name: 'get_profile_status',
-    description: 'Check your profile completeness. Shows which fields are complete and which are missing.',
-    category: 'profile',
-  },
-  {
-    name: 'get_job_pipeline_stats',
-    description: 'Get your job pipeline statistics - counts of jobs by status',
-    category: 'profile',
-    example: '"How many jobs am I tracking?" or "Pipeline summary"',
-  },
-  {
-    name: 'get_recent_job_activities',
-    description: 'Get recent activity across all your tracked jobs (status changes, interviews, offers)',
-    category: 'profile',
-    parameters: [
-      { name: 'limit', type: 'number', required: false, description: 'Max activities to return (default 20)' },
-    ],
-  },
-  {
-    name: 'get_recent_contact_activities',
-    description: 'Get recent activity across all your tracked contacts (emails sent, responses, sequence events)',
-    category: 'profile',
-    parameters: [
-      { name: 'limit', type: 'number', required: false, description: 'Max activities to return (default 20)' },
-    ],
-    example: '"Show recent outreach activity"',
   },
 ];
 

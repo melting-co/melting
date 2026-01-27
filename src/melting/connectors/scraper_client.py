@@ -367,13 +367,13 @@ class ScraperClient:
 
         if result["status"] != "success":
             raise SystemOperationException(
-                f"Failed to fetch job content: {result.get('message', 'Unknown error')}"
+                f"Failed to fetch job content: {result['message']}"
             )
 
         data = result["data"]
         app_logger.info(
             f"Job content fetched via {data['source']}: "
-            f"{data.get('title', 'Unknown')} ({len(data['content'])} chars)"
+            f"{data['title']} ({len(data['content'])} chars)"
         )
 
         return data

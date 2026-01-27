@@ -169,12 +169,23 @@ Tools are defined in `tools/` and registered with the FastMCP instance:
 
 | File | Tools |
 |------|-------|
-| `company_tools.py` | `search_companies`, `get_company`, `create_company`, `list_tracked_companies`, `track_company`, `untrack_company` |
-| `job_tools.py` | `list_tracked_jobs`, `get_tracked_job`, `track_job`, `update_job_status`, `untrack_job` |
-| `contact_tools.py` | `list_contacts`, `get_contact`, `add_contact`, `update_contact`, `remove_contact`, `search_contacts_apollo` |
-| `outreach_tools.py` | `list_templates`, `get_template`, `generate_email_draft`, `list_drafts`, `send_draft` |
-| `sequence_tools.py` | `list_sequences`, `get_sequence`, `create_sequence`, `add_to_sequence`, `remove_from_sequence` |
-| `user_tools.py` | `get_user_profile`, `get_api_usage` |
+| `company_tools.py` | `search_companies`, `get_company`, `create_company`, `update_company`, `get_tracked_companies`, `get_pursuit_status`, `get_company_report`, `get_company_report_prompt`, `save_company_report` |
+| `job_tools.py` | `get_tracked_jobs`, `get_job`, `update_job`, `get_company_jobs`, `discover_jobs`, `fetch_job_posting`, `update_job_details` |
+| `contact_tools.py` | `get_tracked_contacts`, `get_contact`, `update_contact`, `enrich_contact`, `get_company_contacts`, `discover_contacts` |
+| `outreach_tools.py` | `get_templates`, `save_message_draft`, `send_email`, `get_outreach_inbox`, `get_contact_conversation` |
+| `sequence_tools.py` | `get_sequence`, `create_sequence`, `get_enrolled_contacts`, `update_enrollment` |
+| `signal_tools.py` | `get_company_signals`, `get_hot_companies` |
+| `user_tools.py` | `get_user_profile` |
+
+### Consolidated Tools Pattern
+
+Several tools use an `action` parameter for related operations:
+
+- **`update_company(company_id, action, ...)`** - Actions: `track`, `update`, `untrack`
+- **`update_contact(contact_id, action, ...)`** - Actions: `track`, `update`, `untrack`
+- **`update_job(job_id, action, ...)`** - Actions: `track`, `update`, `untrack`
+- **`update_enrollment(contact_id, action, ...)`** - Actions: `enroll`, `unenroll`, `pause`, `resume`
+- **`get_sequence(sequence_id?, company_id?)`** - Get sequence by either ID or company
 
 ## Scopes
 

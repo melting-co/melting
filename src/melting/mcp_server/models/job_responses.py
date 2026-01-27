@@ -193,7 +193,7 @@ class JobTrackingResult(BaseModel):
     """
     Result of track/update operations.
 
-    Used by: track_job, update_job_status
+    Used by: update_job
     """
 
     job_id: str

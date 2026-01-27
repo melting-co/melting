@@ -116,10 +116,10 @@ export function MCPToolsPage() {
       {/* Usage Note */}
       <section className="mt-12">
         <div className="rounded-lg border border-border bg-surface p-6">
-          <h3 className="font-medium text-primary mb-2">How Claude Uses Tools</h3>
+          <h3 className="font-medium text-primary mb-2">How AI Assistant Uses Tools</h3>
           <p className="text-base text-secondary mb-4">
             You don't need to call these tools directly. Just describe what you want in
-            natural language—Claude figures out which tools to use and chains them together.
+            natural language — AI-Assistant figures out which tools to use and chains them together.
           </p>
           <div className="space-y-4">
             <div className="rounded-lg bg-elevated p-4">
@@ -131,7 +131,7 @@ export function MCPToolsPage() {
             <div className="rounded-lg bg-elevated p-4">
               <p className="text-xs text-muted mb-2">Claude automatically:</p>
               <ol className="text-sm text-secondary space-y-1 list-decimal list-inside">
-                <li>Uses <code className="text-accent">update_contact_temperature</code> to mark Sarah as warm</li>
+                <li>Uses <code className="text-accent">update_contact</code> to mark Sarah as warm</li>
                 <li>Uses <code className="text-accent">get_contact</code> to get context about your conversation</li>
                 <li>Uses <code className="text-accent">draft_email</code> to create a personalized thank you</li>
               </ol>

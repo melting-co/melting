@@ -90,33 +90,6 @@ async def get_company_signals(
 
 
 @mcp.tool
-async def get_market_intelligence(
-    days: int = 14,
-    limit: int = 30,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Get general market intelligence (signals not linked to specific companies).
-
-    Use this for broader market trends and industry signals that aren't
-    associated with a particular company in the database.
-
-    Args:
-        days: Look back period in days (default 14)
-        limit: Maximum number of signals to return (default 30)
-
-    Returns:
-        List of unlinked market signals
-
-    Example queries:
-        - "What are the latest market trends?"
-        - "Any industry-wide signals I should know about?"
-    """
-    signals = await signals_manager.get_market_intelligence(days=days, limit=limit)
-    return {"signals": signals, "count": len(signals)}
-
-
-@mcp.tool
 async def get_hot_companies(
     days: int = 14,
     limit: int = 20,

@@ -78,37 +78,10 @@ async def get_contact(
 
 
 @mcp.tool
-async def track_contact(
+async def update_contact(
     contact_id: str,
-    notes: Optional[str] = None,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Add a contact to your tracked list.
-
-    Contacts start with temperature "cold". Use update_contact_temperature to change.
-
-    Args:
-        contact_id: UUID of the contact to track
-        notes: Optional notes about this contact
-
-    Returns:
-        Tracking record with status and timestamps
-    """
-    user_id = get_user_id(ctx)
-    tracking = await contact_relationship_manager.track_contact(
-        user_id=user_id,
-        contact_id=contact_id,
-        notes=notes,
-    )
-    return ContactTrackingResult.from_tracking_response(
-        tracking, message="Contact now tracked"
-    ).model_dump()
-
-
-@mcp.tool
-async def update_contact_tracking(
-    contact_id: str,
+    action: str,
+    temperature: Optional[str] = None,
     notes: Optional[str] = None,
     tags: Optional[List[str]] = None,
     is_starred: Optional[bool] = None,
@@ -117,86 +90,69 @@ async def update_contact_tracking(
     ctx: Context = CurrentContext(),  # noqa: B008
 ) -> dict:
     """
-    Update tracking info for a contact.
+    Track, update, or untrack a contact. Use the action parameter to specify the operation.
+
+    Actions:
+    - track: Add contact to tracked list (starts as "cold")
+    - update: Update any tracking fields (temperature, notes, tags, etc.)
+    - untrack: Remove contact from tracked list
 
     Args:
-        contact_id: UUID of the tracked contact
-        notes: New notes (replaces existing)
-        tags: New tags list (replaces existing)
+        contact_id: UUID of the contact
+        action: One of: track, update, untrack
+        temperature: Relationship temperature (cold/warm/hot)
+        notes: Notes about this contact
+        tags: Tags list
         is_starred: Whether to star this contact
         how_we_met: How you met this person
         can_refer_me: Whether they can refer you
 
-    Returns:
-        Updated tracking record
-    """
-    user_id = get_user_id(ctx)
-    tracking = await contact_relationship_manager.update_tracking(
-        user_id=user_id,
-        contact_id=contact_id,
-        notes=notes,
-        tags=tags,
-        is_starred=is_starred,
-        how_we_met=how_we_met,
-        can_refer_me=can_refer_me,
-    )
-    return ContactTrackingResult.from_tracking_response(
-        tracking, message="Contact tracking updated"
-    ).model_dump()
-
-
-@mcp.tool
-async def update_contact_temperature(
-    contact_id: str,
-    temperature: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Update the relationship temperature for a contact.
-
-    Temperature indicates how well you know this person:
+    Temperature values:
     - cold: No relationship yet (default)
     - warm: Have communicated, they know who you are
     - hot: Strong relationship, actively engaged
 
-    Args:
-        contact_id: UUID of the tracked contact
-        temperature: New temperature (cold/warm/hot)
-
     Returns:
-        Updated tracking record
+        Updated tracking record (or success status for untrack)
     """
     user_id = get_user_id(ctx)
-    tracking = await contact_relationship_manager.set_temperature(
-        user_id=user_id,
-        contact_id=contact_id,
-        temperature=temperature,
-    )
-    return ContactTrackingResult.from_tracking_response(
-        tracking, message=f"Temperature set to {temperature}"
-    ).model_dump()
 
+    if action == "track":
+        tracking = await contact_relationship_manager.track_contact(
+            user_id=user_id,
+            contact_id=contact_id,
+            notes=notes,
+        )
+        message = "Contact now tracked"
+    elif action == "update":
+        # Update temperature if provided
+        if temperature:
+            await contact_relationship_manager.set_temperature(
+                user_id=user_id,
+                contact_id=contact_id,
+                temperature=temperature,
+            )
+        # Update other fields
+        tracking = await contact_relationship_manager.update_tracking(
+            user_id=user_id,
+            contact_id=contact_id,
+            notes=notes,
+            tags=tags,
+            is_starred=is_starred,
+            how_we_met=how_we_met,
+            can_refer_me=can_refer_me,
+        )
+        message = "Contact tracking updated"
+    elif action == "untrack":
+        removed = await contact_relationship_manager.untrack_contact(user_id, contact_id)
+        return {
+            "success": removed,
+            "message": "Contact untracked" if removed else "Contact was not tracked",
+        }
+    else:
+        return {"error": f"Invalid action: {action}. Use track, update, or untrack"}
 
-@mcp.tool
-async def untrack_contact(
-    contact_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Remove a contact from your tracked list.
-
-    Args:
-        contact_id: UUID of the contact to untrack
-
-    Returns:
-        Success status
-    """
-    user_id = get_user_id(ctx)
-    removed = await contact_relationship_manager.untrack_contact(user_id, contact_id)
-    return {
-        "success": removed,
-        "message": "Contact untracked" if removed else "Contact was not tracked",
-    }
+    return ContactTrackingResult.from_tracking_response(tracking, message=message).model_dump()
 
 
 @mcp.tool
@@ -239,13 +195,18 @@ async def get_company_contacts(
     Returns contacts from Apollo enrichment or manual entry.
     These are the people you can track for outreach.
 
+    IMPORTANT - Check the count in the response:
+    - If count=0, call discover_contacts to find contacts via Apollo
+    - If contacts exist, do NOT call discover_contacts
+
     Args:
         company_id: UUID of the company
         title_filter: Filter by job title keyword (optional)
         limit: Max number to return (default 100)
 
     Returns:
-        List of contacts with name, title, email, LinkedIn, etc.
+        contacts: List of contacts with name, title, email, LinkedIn, etc.
+        count: Number of contacts found
     """
     # Get company name for the response
     company = await company_manager.get(company_id)
@@ -269,11 +230,22 @@ async def discover_contacts(
     """
     Trigger contact discovery for a company via Apollo.
 
+    IMPORTANT - Only call this tool when:
+    - get_company_contacts returned count=0 (no contacts exist)
+
+    Do NOT call if contacts already exist - Apollo searches consume API credits.
+
     Searches Apollo for people at the company. Optionally filter by title keywords.
+
+    TITLE FILTERS - Apply based on user's target role to find relevant contacts:
+    - Use broad department keywords (Apollo matches partial strings)
+    - Example: Engineer seeking role → ["engineering", "software", "cto", "vp engineering"]
+    - Example: Product manager → ["product", "pm", "cpo"]
+    - No filter = broad mix of contacts
 
     Args:
         company_id: UUID of the company to discover contacts for
-        title_keywords: Optional list of title keywords to filter (e.g., ["engineering", "cto"])
+        title_keywords: Optional list of title keywords to filter by department/role
 
     Returns:
         Operation status (queued/pending/processing/complete/failed)

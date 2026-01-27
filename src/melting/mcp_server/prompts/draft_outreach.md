@@ -17,8 +17,8 @@ Craft a personalized outreach email for {contact_name}. Work autonomously, then 
    - If report exists, extract key personalization angles
    - If no report, do quick web research on the company
 
-4. **Get user profile**: Use `get_profile_status` for user context
-   - Note: user's background, target roles, skills
+4. **Get user profile**: Use `get_user_profile` for user context
+   - Note: user's background, target roles, skills, resume_text
 
 ---
 

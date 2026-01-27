@@ -1,11 +1,11 @@
 /**
  * Hook for managing MCP OAuth consents.
  *
- * OAuth 2.1 flow for Claude MCP integration:
- * 1. User clicks "Connect" in Claude Desktop
+ * OAuth 2.1 flow for  MCP integration:
+ * 1. User clicks "Connect" in  AI Assistant
  * 2. Claude redirects to /api/mcp/authorize
  * 3. User sees consent page and approves
- * 4. Claude receives OAuth token automatically
+ * 4. AI Assistant receives OAuth token automatically
  *
  * This hook manages the list of authorized clients (consents).
  */
