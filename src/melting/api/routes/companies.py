@@ -71,12 +71,23 @@ class ContactSearchRequest(BaseModel):
 @router.get("/jobs/{job_id}")
 @handle_exceptions
 async def get_job(job_id: str) -> Dict[str, Any]:
-    """Fetch job details including enrichment data."""
+    """Fetch job details including enrichment data and company info."""
     job = await company_manager.get_job(job_id)
+    company = await company_manager.get(job.company_id)
+
+    # Build response with company info (consistent with FullTrackedJob)
+    job_data = job.model_dump()
+    if company:
+        job_data["company"] = {
+            "id": company.id,
+            "name": company.name,
+            "domain": company.domain,
+            "logo_url": company.logo_url,
+        }
 
     return {
         "status": "success",
-        "data": job,
+        "data": job_data,
     }
 
 

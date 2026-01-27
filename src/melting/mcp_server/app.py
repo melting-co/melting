@@ -75,14 +75,16 @@ def get_mcp_http_app():
         user_tools,
     )
 
+
+    # Resources kept but not registered - tools provide same functionality     
     # Import resources to register them with the mcp instance
-    from melting.mcp_server.resources import (  # noqa: F401
-        company_resources,
-        contact_resources,
-        job_resources,
-        outreach_resources,
-        user_resources,
-    )
+    # from melting.mcp_server.resources import (  # noqa: F401
+    #     company_resources,
+    #     contact_resources,
+    #     job_resources,
+    #     outreach_resources,
+    #     user_resources,
+    # )
 
     # Import prompts to register them with the mcp instance
     from melting.mcp_server.prompts import workflow_prompts  # noqa: F401

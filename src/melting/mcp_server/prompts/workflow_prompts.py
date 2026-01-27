@@ -39,3 +39,69 @@ def pursue_company(
             role="assistant",
         ),
     ]
+
+
+@mcp.prompt
+def draft_outreach(
+    contact_id: str,
+    contact_name: str = "",
+) -> list:
+    """
+    Craft a personalized outreach email for a specific contact.
+
+    Gathers context from contact details, company research, and user profile
+    to draft a targeted, specific email. Presents draft for review before sending.
+
+    Args:
+        contact_id: UUID of the contact to reach out to
+        contact_name: Display name for the contact (optional, will be fetched)
+    """
+    display_name = contact_name or "this contact"
+    prompt_text = load_prompt(
+        "draft_outreach",
+        contact_id=contact_id,
+        contact_name=display_name,
+        contact_email="{contact_email}",  # Placeholder - AI will fill after lookup
+    )
+
+    return [
+        Message(prompt_text, role="user"),
+        Message(
+            f"I'll help you craft a personalized outreach email. Let me gather context on {display_name}...",
+            role="assistant",
+        ),
+    ]
+
+
+@mcp.prompt
+def enrich_job(
+    job_url: str,
+    job_id: str,
+    job_title: str = "",
+) -> list:
+    """
+    Browse a job posting URL and extract details to save to the database.
+
+    Claude will visit the job URL, extract structured data (description,
+    requirements, salary, skills, etc.), and save it using update_job_details.
+
+    Args:
+        job_url: Full URL of the job posting to browse
+        job_id: UUID of the job in the database to update
+        job_title: Display name for the job (optional)
+    """
+    display_title = job_title or "this job"
+    prompt_text = load_prompt(
+        "enrich_job",
+        job_url=job_url,
+        job_id=job_id,
+        job_title=display_title,
+    )
+
+    return [
+        Message(prompt_text, role="user"),
+        Message(
+            f"I'll browse the job posting and extract the details. Opening {job_url}...",
+            role="assistant",
+        ),
+    ]

@@ -289,6 +289,6 @@ async def get_contact_threads(
     """
     user_id = get_user_id(ctx)
     threads = await contact_relationship_manager.get_contact_threads(user_id, contact_id)
-    # NOTE: ThreadSummary keeps gmail_thread_id because it's needed for send_email replies
+    # note: ThreadSummary keeps gmail_thread_id because it's needed for send_email replies
     summaries = [ThreadSummary.from_contact_thread(t).model_dump() for t in threads]
     return {"threads": summaries, "count": len(threads)}

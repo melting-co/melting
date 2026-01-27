@@ -10,10 +10,10 @@ import {
   Coins,
   FileCheck,
 } from 'lucide-react';
-import type { FullTrackedJob } from '@/types';
+import type { FullTrackedJob, Job } from '@/types';
 
 interface DetailsTabProps {
-  job: FullTrackedJob;
+  job: FullTrackedJob | Job;
 }
 
 export function DetailsTab({ job }: DetailsTabProps) {

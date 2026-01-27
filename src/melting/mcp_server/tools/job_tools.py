@@ -9,6 +9,7 @@ from typing import Optional
 from fastmcp import Context
 from fastmcp.server.dependencies import CurrentContext
 
+from melting.connectors.scraper_client import scraper_client
 from melting.core.company_manager import company_manager
 from melting.core.job_tracking_manager import job_tracking_manager
 from melting.mcp_server.app import mcp
@@ -217,3 +218,157 @@ async def discover_jobs(
     """
     status = await company_manager.trigger_job_discovery(company_id)
     return status.model_dump()
+
+
+@mcp.tool
+async def update_job_details(
+    job_id: str,
+    description: str,
+    requirements: Optional[list] = None,
+    salary_min: Optional[int] = None,
+    salary_max: Optional[int] = None,
+    salary_currency: str = "USD",
+    experience_years_min: Optional[int] = None,
+    experience_years_max: Optional[int] = None,
+    employment_type: Optional[str] = None,
+    department: Optional[str] = None,
+    remote_policy: Optional[str] = None,
+    skills: Optional[list] = None,
+    benefits: Optional[list] = None,
+    equity: Optional[bool] = None,
+    visa_sponsorship: Optional[bool] = None,
+    education: Optional[str] = None,
+    reports_to: Optional[str] = None,
+    team_size: Optional[str] = None,
+    ctx: Context = CurrentContext(),  # noqa: B008
+) -> dict:
+    """
+    Save extracted job details to the database.
+
+    Use this after browsing a job posting URL and extracting the details.
+    This enriches the job with full description, requirements, salary, etc.
+
+    Args:
+        job_id: UUID of the job to update
+        description: Full job description text
+        requirements: List of requirements (skills, qualifications, experience)
+        salary_min: Minimum salary (numeric, e.g., 150000)
+        salary_max: Maximum salary (numeric, e.g., 200000)
+        salary_currency: Currency code (default: USD)
+        experience_years_min: Minimum years of experience required
+        experience_years_max: Maximum years of experience
+        employment_type: Full-time, Part-time, Contract, etc.
+        department: Department or team name
+        remote_policy: Remote, Hybrid, On-site, or specific details
+        skills: List of specific technical or soft skills
+        benefits: List of benefits mentioned
+        equity: Whether equity compensation is offered
+        visa_sponsorship: Whether visa sponsorship is available
+        education: Required education level or degrees
+        reports_to: Who this role reports to
+        team_size: Size of the team
+
+    Returns:
+        Updated job details with enrichment status
+    """
+    from datetime import datetime, timezone
+
+    from melting.core.dao.companies_dao import companies_dao
+
+    # Build enrichment object
+    enrichment = {
+        "description": description,
+        "requirements": requirements or [],
+    }
+
+    # Add salary if provided
+    if salary_min or salary_max:
+        enrichment["salary"] = {
+            "min": salary_min,
+            "max": salary_max,
+            "currency": salary_currency,
+        }
+
+    # Add experience years if provided
+    if experience_years_min or experience_years_max:
+        enrichment["experience_years"] = {
+            "min": experience_years_min,
+            "max": experience_years_max,
+        }
+
+    # Add additional data
+    additional_data = {}
+    if employment_type:
+        additional_data["employment_type"] = employment_type
+    if department:
+        additional_data["department"] = department
+    if remote_policy:
+        additional_data["remote_policy"] = remote_policy
+    if skills:
+        additional_data["skills"] = skills
+    if benefits:
+        additional_data["benefits"] = benefits
+    if equity is not None:
+        additional_data["equity"] = equity
+    if visa_sponsorship is not None:
+        additional_data["visa_sponsorship"] = visa_sponsorship
+    if education:
+        additional_data["education"] = education
+    if reports_to:
+        additional_data["reports_to"] = reports_to
+    if team_size:
+        additional_data["team_size"] = team_size
+
+    if additional_data:
+        enrichment["additional_data"] = additional_data
+
+    # Update job in database
+    updated_job = await companies_dao.update_job(job_id, {
+        "enrichment": enrichment,
+        "enrichment_status": "complete",
+        "enrichment_error": None,
+        "enriched_at": datetime.now(timezone.utc),
+    })
+
+    return {
+        "success": True,
+        "job_id": job_id,
+        "enrichment_status": "complete",
+        "fields_saved": list(enrichment.keys()),
+    }
+
+
+@mcp.tool
+async def fetch_job_posting(
+    url: str,
+) -> dict:
+    """
+    Fetch a job posting and return its content for extraction.
+
+    WORKFLOW: This tool returns raw content. You MUST then:
+    1. Extract structured data (description, requirements, salary, etc.) from the content
+    2. Call `update_job_details` to save the extracted data to the database
+
+    Automatically detects the job board type from the URL:
+    - Ashby, Greenhouse, Lever, Dover, YC -> HTTP API (fast, no browser needed)
+    - Custom career pages -> Browser rendering (handles JavaScript)
+
+    Args:
+        url: Full URL of the job posting to fetch
+
+    Returns:
+        content: The job posting content (description, requirements, etc.)
+        content_type: Format of the content ('html' or 'text')
+        source: Which fetcher was used (ashby/greenhouse/lever/dover/yc/company_site)
+        title: Job title if available
+        location: Job location if available
+    """
+    result = await scraper_client.fetch_job_content(url=url)
+
+    return {
+        "content": result["content"],
+        "content_type": result["content_type"],
+        "source": result["source"],
+        "title": result.get("title"),
+        "location": result.get("location"),
+    }
