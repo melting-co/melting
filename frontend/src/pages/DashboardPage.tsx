@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { SignalsSection, CompaniesSection } from '@/components/dashboard';
+import { ProfileNudge } from '@/components/onboarding/ProfileNudge';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
 import { useTrackedCompanies, useAuthenticatedFetch, useSignals, useTrackCompany } from '@/hooks';
 import { API_ENDPOINTS } from '@/lib/constants';
@@ -46,8 +47,11 @@ export function DashboardPage() {
   );
 
   return (
-    <div className="h-[calc(100vh-64px)] max-w-7xl mx-auto px-6 py-6">
-      <div className="h-full grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className="h-[calc(100vh-64px)] max-w-7xl mx-auto px-6 py-6 flex flex-col">
+      {/* Profile completion nudge */}
+      <ProfileNudge />
+
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left column: Signals feed */}
         <div className="min-h-0 overflow-hidden rounded-lg border border-border bg-background p-4">
           {signalsLoading ? (

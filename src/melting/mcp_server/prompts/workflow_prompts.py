@@ -105,3 +105,22 @@ def enrich_job(
             role="assistant",
         ),
     ]
+
+
+@mcp.prompt
+def build_profile() -> list:
+    """
+    Guide the user through setting up their job search profile.
+
+    Has a natural conversation to understand background, goals, and preferences.
+    Saves incrementally as each section is completed.
+    """
+    prompt_text = load_prompt("build_profile")
+
+    return [
+        Message(prompt_text, role="user"),
+        Message(
+            "I'll help you set up your job search profile. Let me first check what we already have...",
+            role="assistant",
+        ),
+    ]

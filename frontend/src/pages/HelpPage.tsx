@@ -196,44 +196,85 @@ function QuickSetupTab() {
 }
 
 function WorkflowsTab() {
+  const availableWorkflows = MCP_WORKFLOWS.filter(w => w.status === 'available');
+  const comingSoonWorkflows = MCP_WORKFLOWS.filter(w => w.status === 'coming_soon');
+
   return (
     <div className="space-y-6">
-      <p className="text-secondary">
-        Use these slash commands in Claude Desktop to quickly accomplish common tasks.
-      </p>
+      <div className="rounded-lg border border-accent/20 bg-accent/5 p-4">
+        <p className="text-sm text-secondary">
+          Ask your AI assistant these prompts to trigger guided workflows.
+          Just type naturally — no special commands needed.
+        </p>
+      </div>
 
+      {/* Available workflows */}
       <div className="space-y-4">
-        {MCP_WORKFLOWS.map((workflow) => (
+        {availableWorkflows.map((workflow) => (
           <div
-            key={workflow.command}
+            key={workflow.prompt}
             className="rounded-lg border border-border bg-surface p-4"
           >
             <div className="flex items-start gap-4">
-              <code className="px-2 py-1 bg-accent/10 rounded font-mono text-accent font-medium shrink-0">
-                {workflow.command}
-              </code>
               <div className="flex-1 min-w-0">
-                <h4 className="font-medium text-primary">{workflow.name}</h4>
-                <p className="text-sm text-secondary mt-1">{workflow.description}</p>
-                {workflow.example && (
-                  <p className="text-xs text-muted mt-2 font-mono">
-                    Example: {workflow.example}
-                  </p>
-                )}
+                <div className="flex items-center gap-2 mb-1">
+                  <h4 className="font-medium text-primary">{workflow.name}</h4>
+                </div>
+                <p className="text-sm text-secondary">{workflow.description}</p>
+                <p className="text-xs text-muted mt-2">{workflow.details}</p>
+                <code className="inline-block mt-3 px-2 py-1 bg-elevated rounded text-sm text-primary">
+                  "{workflow.prompt}"
+                </code>
               </div>
             </div>
           </div>
         ))}
       </div>
 
+      {/* Coming soon */}
+      {comingSoonWorkflows.length > 0 && (
+        <>
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-border" />
+            <span className="text-xs text-muted uppercase tracking-wide">Coming Soon</span>
+            <div className="h-px flex-1 bg-border" />
+          </div>
+
+          <div className="space-y-3">
+            {comingSoonWorkflows.map((workflow) => (
+              <div
+                key={workflow.prompt}
+                className="rounded-lg border border-border bg-surface/50 p-4 opacity-60"
+              >
+                <div className="flex items-start gap-4">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <h4 className="font-medium text-primary">{workflow.name}</h4>
+                      <span className="px-1.5 py-0.5 text-xs bg-elevated rounded text-muted">
+                        Soon
+                      </span>
+                    </div>
+                    <p className="text-sm text-secondary">{workflow.description}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
       <div className="text-center pt-4">
-        <Link
-          to="/docs/mcp/workflows"
-          className="text-sm text-accent hover:underline inline-flex items-center gap-1"
-        >
-          View full workflow documentation
-          <ExternalLink className="h-3 w-3" />
-        </Link>
+        <p className="text-xs text-muted">
+          We're actively developing more guided workflows. Have a suggestion?{' '}
+          <a
+            href="https://discord.gg/yDw9PcnGV3"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-accent hover:underline"
+          >
+            Let us know on Discord
+          </a>
+        </p>
       </div>
     </div>
   );

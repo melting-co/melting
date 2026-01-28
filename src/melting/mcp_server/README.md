@@ -175,7 +175,7 @@ Tools are defined in `tools/` and registered with the FastMCP instance:
 | `outreach_tools.py` | `get_templates`, `save_message_draft`, `send_email`, `get_outreach_inbox`, `get_contact_conversation` |
 | `sequence_tools.py` | `get_sequence`, `create_sequence`, `get_enrolled_contacts`, `update_enrollment` |
 | `signal_tools.py` | `get_company_signals`, `get_hot_companies` |
-| `user_tools.py` | `get_user_profile` |
+| `user_tools.py` | `get_user_profile`, `get_resume_text`, `update_user_profile` |
 
 ### Consolidated Tools Pattern
 
@@ -186,6 +186,18 @@ Several tools use an `action` parameter for related operations:
 - **`update_job(job_id, action, ...)`** - Actions: `track`, `update`, `untrack`
 - **`update_enrollment(contact_id, action, ...)`** - Actions: `enroll`, `unenroll`, `pause`, `resume`
 - **`get_sequence(sequence_id?, company_id?)`** - Get sequence by either ID or company
+
+### User Profile Tools
+
+The user profile tools are split for context efficiency:
+
+| Tool | Tokens | Use Case |
+|------|--------|----------|
+| `get_user_profile` | ~500 | **Use frequently!** Job matching, outreach personalization, company fit evaluation. Returns structured profile (name, skills, preferences, pitch, etc.) WITHOUT resume text. |
+| `get_resume_text` | 2-5K | **Use during onboarding only.** Returns raw resume text for extracting work history, skills, and building the initial profile. |
+| `update_user_profile` | — | Update any profile fields. Supports partial updates. |
+
+**Why split?** The resume text is 2-5K tokens but rarely needed after initial profile setup. By separating it, the AI can fetch the lightweight profile (~500 tokens) frequently without wasting context on resume text.
 
 ## Scopes
 

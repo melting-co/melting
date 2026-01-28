@@ -36,7 +36,6 @@ Example:
 ```bash
 MCP_USER_ID=6b5a033c-5043-40a1-b1b4-f5ab8202e4b6 ./scripts/run_dev_server.sh --mcp-dev
 ```
-
 ### 3. Test the Connection
 
 Verify MCP is working through ngrok:
@@ -87,6 +86,9 @@ Example:
 
 You should see the Melting MCP tools available. Try asking:
 > "What's my user profile?"
+
+Or to build your profile from your resume:
+> "Help me build my Melting profile"
 
 ## Full Local Testing Workflow
 
@@ -142,13 +144,21 @@ The Melting MCP server provides tools for job search automation:
 
 | Category | Tools |
 |----------|-------|
-| **User** | `get_user_profile` |
+| **User** | `get_user_profile`, `get_resume_text`, `update_user_profile` |
 | **Jobs** | `get_tracked_jobs`, `get_job`, `update_job`, `get_company_jobs`, `discover_jobs`, `fetch_job_posting`, `update_job_details` |
 | **Companies** | `search_companies`, `get_company`, `create_company`, `update_company`, `get_tracked_companies`, `get_pursuit_status`, `get_company_report`, `save_company_report` |
 | **Contacts** | `get_tracked_contacts`, `get_contact`, `update_contact`, `enrich_contact`, `get_company_contacts`, `discover_contacts` |
 | **Outreach** | `get_templates`, `save_message_draft`, `send_email`, `get_outreach_inbox`, `get_contact_conversation` |
 | **Sequences** | `get_sequence`, `create_sequence`, `get_enrolled_contacts`, `update_enrollment` |
 | **Signals** | `get_company_signals`, `get_hot_companies` |
+
+### User Profile Tools
+
+| Tool | Description |
+|------|-------------|
+| `get_user_profile` | Returns structured profile (~500 tokens). Used frequently for job matching, outreach, etc. Does NOT include resume text. |
+| `get_resume_text` | Returns raw resume text (2-5K tokens). Used during profile building/onboarding to extract skills and work history. |
+| `update_user_profile` | Update profile fields (background, skills, preferences, pitch, etc.). Supports partial updates. |
 
 ## Debugging
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Plus,
@@ -37,7 +37,23 @@ import type { Template, TemplateCategory, CreateTemplateRequest, UpdateTemplateR
 import { cn } from '@/lib/utils';
 import { MCP_SERVER_URL } from '@/lib/mcp-content';
 
+// Profile field options - must match backend validation in models/users.py
+const SENIORITY_LEVELS = ['junior', 'mid', 'senior', 'staff', 'principal', 'director', 'vp', 'c-level'];
+const REMOTE_PREFERENCES = ['remote', 'hybrid', 'onsite', 'flexible'];
+const TONES = ['professional', 'casual', 'friendly'];
+const COMPANY_STAGES = ['pre-seed', 'seed', 'series_a', 'series_b', 'series_c', 'growth', 'public'];
 const COMPANY_SIZES = ['1-10', '11-50', '51-200', '201-1000', '1000+'];
+
+// Display labels for company stages
+const STAGE_LABELS: Record<string, string> = {
+  'pre-seed': 'Pre-Seed',
+  'seed': 'Seed',
+  'series_a': 'Series A',
+  'series_b': 'Series B',
+  'series_c': 'Series C',
+  'growth': 'Growth',
+  'public': 'Public',
+};
 
 export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -45,6 +61,17 @@ export function SettingsPage() {
 
   // Fetch user profile
   const { userContext, isLoading: profileLoading, error: profileError, updateProfile, isUpdating, refetch: refetchProfile } = useProfile();
+
+  // Fetch resume once at page level (not per-tab)
+  const {
+    resume,
+    isLoading: resumeLoading,
+    error: resumeError,
+    uploadResume,
+    deleteResume,
+    isUploading,
+    isDeleting,
+  } = useResume();
 
   // Profile status for onboarding wizard auto-close
   const { refetch: refetchProfileStatus } = useProfileStatus();
@@ -121,6 +148,13 @@ export function SettingsPage() {
             isUpdating={isUpdating}
             onRefetch={refetchProfile}
             onRefetchProfileStatus={refetchProfileStatus}
+            resume={resume}
+            resumeLoading={resumeLoading}
+            resumeError={resumeError}
+            uploadResume={uploadResume}
+            deleteResume={deleteResume}
+            isUploading={isUploading}
+            isDeleting={isDeleting}
           />
         </TabsContent>
 
@@ -155,27 +189,56 @@ interface ProfileTabProps {
   isUpdating: boolean;
   onRefetch: () => Promise<void>;
   onRefetchProfileStatus: () => Promise<void>;
+  // Resume (fetched at page level to avoid re-fetching on tab switch)
+  resume: { file_name: string; size_bytes: number; uploaded_at?: string; download_url: string } | null;
+  resumeLoading: boolean;
+  resumeError: string | null;
+  uploadResume: (file: File) => Promise<boolean>;
+  deleteResume: () => Promise<boolean>;
+  isUploading: boolean;
+  isDeleting: boolean;
 }
 
-function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRefetch, onRefetchProfileStatus }: ProfileTabProps) {
+function ProfileTab({
+  userContext,
+  isLoading,
+  error,
+  onUpdate,
+  isUpdating,
+  onRefetch,
+  onRefetchProfileStatus,
+  resume,
+  resumeLoading,
+  resumeError,
+  uploadResume,
+  deleteResume,
+  isUploading,
+  isDeleting,
+}: ProfileTabProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const {
-    resume,
-    isLoading: resumeLoading,
-    error: resumeError,
-    uploadResume,
-    deleteResume,
-    isUploading,
-    isDeleting,
-  } = useResume();
+  const backgroundRef = useRef<HTMLTextAreaElement>(null);
+  const [showAiHelpModal, setShowAiHelpModal] = useState(false);
 
-  // Local form state
+  // Auto-resize textarea to fit content
+  const autoResize = useCallback((textarea: HTMLTextAreaElement | null) => {
+    if (textarea) {
+      textarea.style.height = 'auto';
+      textarea.style.height = `${textarea.scrollHeight}px`;
+    }
+  }, []);
+
+  // Local form state - User info
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [linkedinUrl, setLinkedinUrl] = useState('');
   const [githubUsername, setGithubUsername] = useState('');
-  const [skills, setSkills] = useState<string[]>([]);
+
+  // Local form state - Profile (WHO)
+  const [background, setBackground] = useState('');
+  const [topSkills, setTopSkills] = useState<string[]>([]);
   const [experienceYears, setExperienceYears] = useState<number | ''>('');
+  const [seniority, setSeniority] = useState('');
+  const [jobFunction, setJobFunction] = useState('');
   const [newSkill, setNewSkill] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
 
@@ -186,11 +249,20 @@ function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRef
       setLastName(userContext.last_name || '');
       setLinkedinUrl(userContext.linkedin_url || '');
       setGithubUsername(userContext.github_username || '');
-      setSkills(userContext.profile?.skills || []);
+      // Use new field names with fallback to legacy names
+      setBackground(userContext.profile?.background || userContext.profile?.summary || '');
+      setTopSkills(userContext.profile?.top_skills || userContext.profile?.skills || []);
       setExperienceYears(userContext.profile?.experience_years ?? '');
+      setSeniority(userContext.profile?.seniority || '');
+      setJobFunction(userContext.profile?.function || '');
       setHasChanges(false);
     }
   }, [userContext]);
+
+  // Auto-resize background textarea when content changes
+  useEffect(() => {
+    autoResize(backgroundRef.current);
+  }, [background, autoResize]);
 
   const handleSave = async () => {
     const success = await onUpdate({
@@ -198,8 +270,12 @@ function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRef
       last_name: lastName || undefined,
       linkedin_url: linkedinUrl || undefined,
       github_username: githubUsername || undefined,
-      skills: skills, // Always send, even if empty (to allow clearing)
+      // Use new field names
+      background: background || undefined,
+      top_skills: topSkills, // Always send, even if empty (to allow clearing)
       experience_years: experienceYears !== '' ? experienceYears : undefined,
+      seniority: seniority || undefined,
+      function: jobFunction || undefined,
     });
     if (success) {
       setHasChanges(false);
@@ -209,15 +285,15 @@ function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRef
   };
 
   const handleAddSkill = () => {
-    if (newSkill.trim() && !skills.includes(newSkill.trim())) {
-      setSkills([...skills, newSkill.trim()]);
+    if (newSkill.trim() && !topSkills.includes(newSkill.trim())) {
+      setTopSkills([...topSkills, newSkill.trim()]);
       setNewSkill('');
       setHasChanges(true);
     }
   };
 
   const handleRemoveSkill = (skillToRemove: string) => {
-    setSkills(skills.filter((s) => s !== skillToRemove));
+    setTopSkills(topSkills.filter((s) => s !== skillToRemove));
     setHasChanges(true);
   };
 
@@ -281,18 +357,26 @@ function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRef
     <div className="space-y-6">
       {/* AI enhancement prompt */}
       <div className="rounded-lg border border-accent/20 bg-accent/5 p-4">
-        <h3 className="text-sm font-medium text-primary mb-1">
-          Enhance your profile with AI
-        </h3>
-        <p className="text-xs text-secondary mb-3">
-          Ask your AI assistant: "Extract skills from my resume and generate a professional
-          summary"
-        </p>
-        <Button variant="secondary" size="sm">
-          Open AI Assistant
-          <ExternalLink className="h-3 w-3 ml-2" />
-        </Button>
+        <div className="flex items-start justify-between">
+          <div>
+            <h3 className="text-sm font-medium text-primary mb-1">
+              Build your profile with AI
+            </h3>
+            <p className="text-xs text-secondary">
+              Connect your AI assistant (Claude, ChatGPT, etc.) and let it extract your skills,
+              generate summaries, and fill out your profile from your resume.
+            </p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => setShowAiHelpModal(true)}>
+            Learn How
+          </Button>
+        </div>
       </div>
+
+      {/* AI Help Modal */}
+      {showAiHelpModal && (
+        <AiProfileHelpModal onClose={() => setShowAiHelpModal(false)} />
+      )}
 
       {/* About You */}
       <section className="rounded-lg border border-border bg-surface p-6">
@@ -369,29 +453,80 @@ function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRef
           </div>
         </div>
 
-        {/* Experience Years */}
+        {/* Background / Career Narrative */}
         <div className="mb-6">
-          <label className="block text-sm text-secondary mb-1.5">Years of Experience</label>
-          <Input
-            type="number"
-            min={0}
-            value={experienceYears}
+          <label className="block text-sm text-secondary mb-1.5">
+            Background
+            <span className="text-muted ml-1">(Your career story in 100-150 words)</span>
+          </label>
+          <textarea
+            ref={backgroundRef}
+            value={background}
             onChange={(e) => {
-              const val = e.target.value ? parseInt(e.target.value, 10) : '';
-              // Prevent negative values
-              setExperienceYears(val === '' ? '' : Math.max(0, val));
+              setBackground(e.target.value);
               setHasChanges(true);
+              autoResize(e.target);
             }}
-            placeholder="0"
-            className="w-32"
+            placeholder="Describe your career journey and what drives you..."
+            className="w-full p-3 rounded-lg bg-surface border border-border text-primary text-sm resize-none focus:outline-none focus:border-accent min-h-[100px] overflow-hidden"
           />
         </div>
 
-        {/* Skills */}
+        {/* Experience, Seniority, Function */}
+        <div className="grid grid-cols-3 gap-4 mb-6">
+          <div>
+            <label className="block text-sm text-secondary mb-1.5">Years of Experience</label>
+            <Input
+              type="number"
+              min={0}
+              value={experienceYears}
+              onChange={(e) => {
+                const val = e.target.value ? parseInt(e.target.value, 10) : '';
+                setExperienceYears(val === '' ? '' : Math.max(0, val));
+                setHasChanges(true);
+              }}
+              placeholder="0"
+            />
+          </div>
+          <div>
+            <label className="block text-sm text-secondary mb-1.5">Seniority Level</label>
+            <select
+              value={seniority}
+              onChange={(e) => {
+                setSeniority(e.target.value);
+                setHasChanges(true);
+              }}
+              className="w-full h-10 px-3 rounded-lg bg-surface border border-border text-primary text-sm focus:outline-none focus:border-accent"
+            >
+              <option value="">Select level...</option>
+              {SENIORITY_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {level.charAt(0).toUpperCase() + level.slice(1).replace('-', ' ')}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm text-secondary mb-1.5">Function</label>
+            <Input
+              value={jobFunction}
+              onChange={(e) => {
+                setJobFunction(e.target.value);
+                setHasChanges(true);
+              }}
+              placeholder="e.g., Engineering, Product"
+            />
+          </div>
+        </div>
+
+        {/* Top Skills */}
         <div>
-          <label className="block text-sm text-secondary mb-1.5">Skills</label>
+          <label className="block text-sm text-secondary mb-1.5">
+            Top Skills
+            <span className="text-muted ml-1">(5-10 prioritized skills)</span>
+          </label>
           <div className="flex flex-wrap gap-2 mb-2">
-            {skills.map((skill) => (
+            {topSkills.map((skill) => (
               <Badge key={skill} variant="secondary" className="gap-1">
                 {skill}
                 <button
@@ -413,8 +548,8 @@ function ProfileTab({ userContext, isLoading, error, onUpdate, isUpdating, onRef
                   handleAddSkill();
                 }
               }}
-              placeholder="Add a skill..."
-              className="w-48"
+              placeholder="e.g., Python, React, Project Management"
+              className="w-64"
             />
             <Button variant="secondary" size="sm" onClick={handleAddSkill}>
               <Plus className="h-4 w-4" />
@@ -543,44 +678,95 @@ interface PreferencesTabProps {
 }
 
 function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, onRefetchProfileStatus }: PreferencesTabProps) {
-  // Local form state
+  const pitchRef = useRef<HTMLTextAreaElement>(null);
+
+  // Auto-resize textarea to fit content
+  const autoResize = useCallback((textarea: HTMLTextAreaElement | null) => {
+    if (textarea) {
+      textarea.style.height = 'auto';
+      textarea.style.height = `${textarea.scrollHeight}px`;
+    }
+  }, []);
+
+  // Local form state - WHAT (targets)
   const [targetRoles, setTargetRoles] = useState<string[]>([]);
-  const [salaryMin, setSalaryMin] = useState<number | ''>('');
+  const [minSalary, setMinSalary] = useState<number | ''>('');
   const [remotePreference, setRemotePreference] = useState<string>('');
-  const [locationPreferences, setLocationPreferences] = useState<string[]>([]);
-  const [targetCompanySizes, setTargetCompanySizes] = useState<string[]>([]);
+  const [locations, setLocations] = useState<string[]>([]);
+  const [companyStages, setCompanyStages] = useState<string[]>([]);
+  const [companySizes, setCompanySizes] = useState<string[]>([]);
+  const [industries, setIndustries] = useState<string[]>([]);
   const [newRole, setNewRole] = useState('');
   const [newLocation, setNewLocation] = useState('');
+  const [newIndustry, setNewIndustry] = useState('');
+
+  // Local form state - HOW (outreach)
+  const [pitch, setPitch] = useState('');
+  const [differentiators, setDifferentiators] = useState<string[]>([]);
+  const [tone, setTone] = useState('');
+  const [newDifferentiator, setNewDifferentiator] = useState('');
+
+  // Local form state - WHY (motivation)
+  const [goals, setGoals] = useState<string[]>([]);
+  const [values, setValues] = useState<string[]>([]);
+  const [newGoal, setNewGoal] = useState('');
+  const [newValue, setNewValue] = useState('');
+
   const [hasChanges, setHasChanges] = useState(false);
 
   // Sync local state with fetched data
   useEffect(() => {
     if (userContext?.profile) {
       const profile = userContext.profile;
+      // WHAT - use new names with fallback to legacy
       setTargetRoles(profile.target_roles || []);
-      setSalaryMin(profile.salary_min ?? '');
+      setMinSalary(profile.min_salary ?? profile.salary_min ?? '');
       setRemotePreference(profile.remote_preference || '');
-      setLocationPreferences(profile.location_preferences || []);
-      setTargetCompanySizes(profile.target_company_sizes || []);
+      setLocations(profile.locations || profile.location_preferences || []);
+      setCompanyStages(profile.company_stages || profile.preferred_stages || []);
+      setCompanySizes(profile.company_sizes || profile.target_company_sizes || profile.preferred_sizes || []);
+      setIndustries(profile.industries || profile.target_industries || []);
+      // HOW
+      setPitch(profile.pitch || '');
+      setDifferentiators(profile.differentiators || []);
+      setTone(profile.tone || '');
+      // WHY
+      setGoals(profile.goals || []);
+      setValues(profile.values || []);
       setHasChanges(false);
     }
   }, [userContext]);
 
+  // Auto-resize pitch textarea when content changes
+  useEffect(() => {
+    autoResize(pitchRef.current);
+  }, [pitch, autoResize]);
+
   const handleSave = async () => {
     const success = await onUpdate({
+      // WHAT
       target_roles: targetRoles.length > 0 ? targetRoles : undefined,
-      salary_min: salaryMin !== '' ? salaryMin : undefined,
+      min_salary: minSalary !== '' ? minSalary : undefined,
       remote_preference: remotePreference || undefined,
-      location_preferences: locationPreferences.length > 0 ? locationPreferences : undefined,
-      target_company_sizes: targetCompanySizes.length > 0 ? targetCompanySizes : undefined,
+      locations: locations.length > 0 ? locations : undefined,
+      company_stages: companyStages.length > 0 ? companyStages : undefined,
+      company_sizes: companySizes.length > 0 ? companySizes : undefined,
+      industries: industries.length > 0 ? industries : undefined,
+      // HOW
+      pitch: pitch || undefined,
+      differentiators: differentiators.length > 0 ? differentiators : undefined,
+      tone: tone || undefined,
+      // WHY
+      goals: goals.length > 0 ? goals : undefined,
+      values: values.length > 0 ? values : undefined,
     });
     if (success) {
       setHasChanges(false);
-      // Refresh profile status for onboarding wizard auto-close
       await onRefetchProfileStatus();
     }
   };
 
+  // Tag list handlers
   const handleAddRole = () => {
     if (newRole.trim() && !targetRoles.includes(newRole.trim())) {
       setTargetRoles([...targetRoles, newRole.trim()]);
@@ -588,30 +774,85 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
       setHasChanges(true);
     }
   };
-
   const handleRemoveRole = (role: string) => {
     setTargetRoles(targetRoles.filter((r) => r !== role));
     setHasChanges(true);
   };
 
   const handleAddLocation = () => {
-    if (newLocation.trim() && !locationPreferences.includes(newLocation.trim())) {
-      setLocationPreferences([...locationPreferences, newLocation.trim()]);
+    if (newLocation.trim() && !locations.includes(newLocation.trim())) {
+      setLocations([...locations, newLocation.trim()]);
       setNewLocation('');
       setHasChanges(true);
     }
   };
-
   const handleRemoveLocation = (loc: string) => {
-    setLocationPreferences(locationPreferences.filter((l) => l !== loc));
+    setLocations(locations.filter((l) => l !== loc));
+    setHasChanges(true);
+  };
+
+  const handleAddIndustry = () => {
+    if (newIndustry.trim() && !industries.includes(newIndustry.trim())) {
+      setIndustries([...industries, newIndustry.trim()]);
+      setNewIndustry('');
+      setHasChanges(true);
+    }
+  };
+  const handleRemoveIndustry = (ind: string) => {
+    setIndustries(industries.filter((i) => i !== ind));
+    setHasChanges(true);
+  };
+
+  const handleAddDifferentiator = () => {
+    if (newDifferentiator.trim() && !differentiators.includes(newDifferentiator.trim())) {
+      setDifferentiators([...differentiators, newDifferentiator.trim()]);
+      setNewDifferentiator('');
+      setHasChanges(true);
+    }
+  };
+  const handleRemoveDifferentiator = (diff: string) => {
+    setDifferentiators(differentiators.filter((d) => d !== diff));
+    setHasChanges(true);
+  };
+
+  const handleAddGoal = () => {
+    if (newGoal.trim() && !goals.includes(newGoal.trim())) {
+      setGoals([...goals, newGoal.trim()]);
+      setNewGoal('');
+      setHasChanges(true);
+    }
+  };
+  const handleRemoveGoal = (goal: string) => {
+    setGoals(goals.filter((g) => g !== goal));
+    setHasChanges(true);
+  };
+
+  const handleAddValue = () => {
+    if (newValue.trim() && !values.includes(newValue.trim())) {
+      setValues([...values, newValue.trim()]);
+      setNewValue('');
+      setHasChanges(true);
+    }
+  };
+  const handleRemoveValue = (val: string) => {
+    setValues(values.filter((v) => v !== val));
+    setHasChanges(true);
+  };
+
+  const toggleCompanyStage = (stage: string) => {
+    if (companyStages.includes(stage)) {
+      setCompanyStages(companyStages.filter((s) => s !== stage));
+    } else {
+      setCompanyStages([...companyStages, stage]);
+    }
     setHasChanges(true);
   };
 
   const toggleCompanySize = (size: string) => {
-    if (targetCompanySizes.includes(size)) {
-      setTargetCompanySizes(targetCompanySizes.filter((s) => s !== size));
+    if (companySizes.includes(size)) {
+      setCompanySizes(companySizes.filter((s) => s !== size));
     } else {
-      setTargetCompanySizes([...targetCompanySizes, size]);
+      setCompanySizes([...companySizes, size]);
     }
     setHasChanges(true);
   };
@@ -656,10 +897,10 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
         </div>
       )}
 
-      {/* Job Preferences */}
+      {/* Job Targets (WHAT) */}
       <section className="rounded-lg border border-border bg-surface p-6">
         <h3 className="text-sm font-medium text-secondary uppercase tracking-wide mb-4">
-          Job Preferences
+          Job Targets
         </h3>
 
         <div className="space-y-4">
@@ -667,15 +908,13 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
           <div>
             <label className="block text-sm text-secondary mb-1.5">
               Target Roles
+              <span className="text-muted ml-1">(job titles you're looking for)</span>
             </label>
             <div className="flex flex-wrap gap-2 mb-2">
               {targetRoles.map((role) => (
                 <Badge key={role} variant="secondary" className="gap-1">
                   {role}
-                  <button
-                    className="ml-1 hover:text-primary"
-                    onClick={() => handleRemoveRole(role)}
-                  >
+                  <button className="ml-1 hover:text-primary" onClick={() => handleRemoveRole(role)}>
                     <X className="h-3 w-3" />
                   </button>
                 </Badge>
@@ -685,13 +924,8 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
               <Input
                 value={newRole}
                 onChange={(e) => setNewRole(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddRole();
-                  }
-                }}
-                placeholder="Add a role..."
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddRole(); } }}
+                placeholder="e.g., Senior Software Engineer, Staff Engineer"
                 className="w-64"
               />
               <Button variant="secondary" size="sm" onClick={handleAddRole}>
@@ -700,44 +934,39 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
             </div>
           </div>
 
-          {/* Minimum Salary */}
-          <div>
-            <label className="block text-sm text-secondary mb-1.5">
-              Minimum Salary
-            </label>
-            <Input
-              type="number"
-              value={salaryMin}
-              onChange={(e) => {
-                setSalaryMin(e.target.value ? parseInt(e.target.value, 10) : '');
-                setHasChanges(true);
-              }}
-              placeholder="150000"
-              className="w-48"
-            />
-          </div>
-
-          {/* Remote Preference */}
-          <div>
-            <label className="block text-sm text-secondary mb-2">
-              Remote Preference
-            </label>
-            <div className="flex items-center gap-4">
-              {['remote', 'hybrid', 'onsite', 'flexible'].map((option) => (
-                <label key={option} className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="remote"
-                    checked={remotePreference === option}
-                    onChange={() => {
-                      setRemotePreference(option);
-                      setHasChanges(true);
-                    }}
-                    className="h-4 w-4 text-accent border-border"
-                  />
-                  <span className="text-sm text-primary capitalize">{option}</span>
-                </label>
-              ))}
+          {/* Minimum Salary & Remote Preference */}
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm text-secondary mb-1.5">
+                Minimum Salary
+                <span className="text-muted ml-1">(annual USD)</span>
+              </label>
+              <Input
+                type="number"
+                value={minSalary}
+                onChange={(e) => {
+                  setMinSalary(e.target.value ? parseInt(e.target.value, 10) : '');
+                  setHasChanges(true);
+                }}
+                placeholder="e.g., 150000"
+              />
+            </div>
+            <div>
+              <label className="block text-sm text-secondary mb-1.5">Remote Preference</label>
+              <div className="flex items-center gap-3 h-10">
+                {REMOTE_PREFERENCES.map((option) => (
+                  <label key={option} className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="remote"
+                      checked={remotePreference === option}
+                      onChange={() => { setRemotePreference(option); setHasChanges(true); }}
+                      className="h-4 w-4 text-accent border-border"
+                    />
+                    <span className="text-sm text-primary capitalize">{option}</span>
+                  </label>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -745,15 +974,13 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
           <div>
             <label className="block text-sm text-secondary mb-1.5">
               Preferred Locations
+              <span className="text-muted ml-1">(or "Remote" if fully flexible)</span>
             </label>
             <div className="flex flex-wrap gap-2 mb-2">
-              {locationPreferences.map((loc) => (
+              {locations.map((loc) => (
                 <Badge key={loc} variant="secondary" className="gap-1">
                   {loc}
-                  <button
-                    className="ml-1 hover:text-primary"
-                    onClick={() => handleRemoveLocation(loc)}
-                  >
+                  <button className="ml-1 hover:text-primary" onClick={() => handleRemoveLocation(loc)}>
                     <X className="h-3 w-3" />
                   </button>
                 </Badge>
@@ -763,13 +990,8 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
               <Input
                 value={newLocation}
                 onChange={(e) => setNewLocation(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddLocation();
-                  }
-                }}
-                placeholder="Add a location..."
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddLocation(); } }}
+                placeholder="e.g., San Francisco, NYC, Remote"
                 className="w-64"
               />
               <Button variant="secondary" size="sm" onClick={handleAddLocation}>
@@ -786,26 +1008,218 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
           Company Preferences
         </h3>
 
-        {/* Size */}
-        <div>
-          <label className="block text-sm text-secondary mb-2">Preferred Company Size</label>
-          <div className="flex flex-wrap gap-2">
-            {COMPANY_SIZES.map((size) => {
-              const isSelected = targetCompanySizes.includes(size);
-              return (
-                <button
-                  key={size}
-                  onClick={() => toggleCompanySize(size)}
-                  className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
-                    isSelected
-                      ? 'border-accent bg-accent/10 text-accent'
-                      : 'border-border text-secondary hover:border-accent/50'
-                  }`}
-                >
-                  {size}
-                </button>
-              );
-            })}
+        <div className="space-y-4">
+          {/* Company Stage */}
+          <div>
+            <label className="block text-sm text-secondary mb-2">Preferred Company Stage</label>
+            <div className="flex flex-wrap gap-2">
+              {COMPANY_STAGES.map((stage) => {
+                const isSelected = companyStages.includes(stage);
+                return (
+                  <button
+                    key={stage}
+                    onClick={() => toggleCompanyStage(stage)}
+                    className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
+                      isSelected
+                        ? 'border-accent bg-accent/10 text-accent'
+                        : 'border-border text-secondary hover:border-accent/50'
+                    }`}
+                  >
+                    {STAGE_LABELS[stage] || stage}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Company Size */}
+          <div>
+            <label className="block text-sm text-secondary mb-2">Preferred Company Size</label>
+            <div className="flex flex-wrap gap-2">
+              {COMPANY_SIZES.map((size) => {
+                const isSelected = companySizes.includes(size);
+                return (
+                  <button
+                    key={size}
+                    onClick={() => toggleCompanySize(size)}
+                    className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
+                      isSelected
+                        ? 'border-accent bg-accent/10 text-accent'
+                        : 'border-border text-secondary hover:border-accent/50'
+                    }`}
+                  >
+                    {size}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Industries */}
+          <div>
+            <label className="block text-sm text-secondary mb-1.5">Preferred Industries</label>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {industries.map((ind) => (
+                <Badge key={ind} variant="secondary" className="gap-1">
+                  {ind}
+                  <button className="ml-1 hover:text-primary" onClick={() => handleRemoveIndustry(ind)}>
+                    <X className="h-3 w-3" />
+                  </button>
+                </Badge>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={newIndustry}
+                onChange={(e) => setNewIndustry(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddIndustry(); } }}
+                placeholder="e.g., Fintech, Healthcare, AI/ML"
+                className="w-64"
+              />
+              <Button variant="secondary" size="sm" onClick={handleAddIndustry}>
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Outreach (HOW) */}
+      <section className="rounded-lg border border-border bg-surface p-6">
+        <h3 className="text-sm font-medium text-secondary uppercase tracking-wide mb-4">
+          Outreach Style
+        </h3>
+
+        <div className="space-y-4">
+          {/* Pitch */}
+          <div>
+            <label className="block text-sm text-secondary mb-1.5">
+              Elevator Pitch
+              <span className="text-muted ml-1">(2-3 sentences)</span>
+            </label>
+            <textarea
+              ref={pitchRef}
+              value={pitch}
+              onChange={(e) => { setPitch(e.target.value); setHasChanges(true); autoResize(e.target); }}
+              placeholder="A brief intro that explains who you are and what you're looking for..."
+              className="w-full p-3 rounded-lg bg-surface border border-border text-primary text-sm resize-none focus:outline-none focus:border-accent min-h-[76px] overflow-hidden"
+            />
+          </div>
+
+          {/* Differentiators */}
+          <div>
+            <label className="block text-sm text-secondary mb-1.5">
+              What Makes You Stand Out
+              <span className="text-muted ml-1">(3-5 unique selling points)</span>
+            </label>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {differentiators.map((diff) => (
+                <Badge key={diff} variant="secondary" className="gap-1">
+                  {diff}
+                  <button className="ml-1 hover:text-primary" onClick={() => handleRemoveDifferentiator(diff)}>
+                    <X className="h-3 w-3" />
+                  </button>
+                </Badge>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={newDifferentiator}
+                onChange={(e) => setNewDifferentiator(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddDifferentiator(); } }}
+                placeholder="e.g., Led 10x revenue growth, Built teams from 0 to 50"
+                className="w-80"
+              />
+              <Button variant="secondary" size="sm" onClick={handleAddDifferentiator}>
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+
+          {/* Tone */}
+          <div>
+            <label className="block text-sm text-secondary mb-2">Preferred Tone</label>
+            <div className="flex items-center gap-4">
+              {TONES.map((t) => (
+                <label key={t} className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="tone"
+                    checked={tone === t}
+                    onChange={() => { setTone(t); setHasChanges(true); }}
+                    className="h-4 w-4 text-accent border-border"
+                  />
+                  <span className="text-sm text-primary capitalize">{t}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Motivation (WHY) */}
+      <section className="rounded-lg border border-border bg-surface p-6">
+        <h3 className="text-sm font-medium text-secondary uppercase tracking-wide mb-4">
+          Motivation
+        </h3>
+
+        <div className="space-y-4">
+          {/* Goals */}
+          <div>
+            <label className="block text-sm text-secondary mb-1.5">
+              What do you want from your next role?
+            </label>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {goals.map((goal) => (
+                <Badge key={goal} variant="secondary" className="gap-1">
+                  {goal}
+                  <button className="ml-1 hover:text-primary" onClick={() => handleRemoveGoal(goal)}>
+                    <X className="h-3 w-3" />
+                  </button>
+                </Badge>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={newGoal}
+                onChange={(e) => setNewGoal(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddGoal(); } }}
+                placeholder="e.g., Career growth, Technical depth, Leadership"
+                className="w-64"
+              />
+              <Button variant="secondary" size="sm" onClick={handleAddGoal}>
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+
+          {/* Values */}
+          <div>
+            <label className="block text-sm text-secondary mb-1.5">
+              What matters to you in a workplace?
+            </label>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {values.map((val) => (
+                <Badge key={val} variant="secondary" className="gap-1">
+                  {val}
+                  <button className="ml-1 hover:text-primary" onClick={() => handleRemoveValue(val)}>
+                    <X className="h-3 w-3" />
+                  </button>
+                </Badge>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={newValue}
+                onChange={(e) => setNewValue(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddValue(); } }}
+                placeholder="e.g., Autonomy, Work-life balance, Innovation"
+                className="w-64"
+              />
+              <Button variant="secondary" size="sm" onClick={handleAddValue}>
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         </div>
       </section>
@@ -1546,7 +1960,7 @@ function TemplateEditorModal({
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 placeholder="Write your message here..."
-                className="w-full p-3 rounded-lg bg-surface border border-border text-primary text-sm font-mono resize-none focus:outline-none focus:ring-2 focus:ring-accent"
+                className="w-full p-3 rounded-lg bg-surface border border-border text-primary text-sm font-mono resize-none focus:outline-none focus:border-accent"
                 rows={8}
                 required
               />
@@ -1655,6 +2069,109 @@ function TemplateEditorModal({
             ) : (
               'Create Template'
             )}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Modal explaining how to use AI to build your profile
+ */
+function AiProfileHelpModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      {/* Backdrop */}
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+
+      {/* Modal */}
+      <div className="relative w-full max-w-lg bg-background rounded-lg shadow-xl overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between p-4 border-b border-border">
+          <h2 className="text-lg font-semibold text-primary">
+            Build Your Profile with AI
+          </h2>
+          <button onClick={onClose} className="text-muted hover:text-primary">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="p-6 space-y-6">
+          <p className="text-sm text-secondary">
+            Your AI assistant can interview you and automatically fill out your entire profile
+            based on your resume and conversation. Here's how:
+          </p>
+
+          {/* Step 1 */}
+          <div className="flex gap-3">
+            <span className="flex items-center justify-center w-6 h-6 rounded-full bg-accent text-white text-sm font-medium shrink-0">
+              1
+            </span>
+            <div>
+              <p className="text-sm font-medium text-primary">Connect your AI assistant</p>
+              <p className="text-xs text-muted mt-1">
+                Go to the <strong>Connectors</strong> tab and follow the setup instructions
+                to connect Claude Desktop, ChatGPT, or another MCP-compatible assistant.
+              </p>
+            </div>
+          </div>
+
+          {/* Step 2 */}
+          <div className="flex gap-3">
+            <span className="flex items-center justify-center w-6 h-6 rounded-full bg-accent text-white text-sm font-medium shrink-0">
+              2
+            </span>
+            <div>
+              <p className="text-sm font-medium text-primary">Upload your resume</p>
+              <p className="text-xs text-muted mt-1">
+                Upload your resume below so the AI can extract your skills, experience,
+                and work history automatically.
+              </p>
+            </div>
+          </div>
+
+          {/* Step 3 */}
+          <div className="flex gap-3">
+            <span className="flex items-center justify-center w-6 h-6 rounded-full bg-accent text-white text-sm font-medium shrink-0">
+              3
+            </span>
+            <div>
+              <p className="text-sm font-medium text-primary">Ask your AI to build your profile</p>
+              <p className="text-xs text-muted mt-1">
+                In your AI assistant, just ask:
+              </p>
+              <code className="block mt-2 px-3 py-2 bg-elevated rounded text-sm text-primary">
+                "Help me build my Melting profile"
+              </code>
+              <p className="text-xs text-muted mt-2">
+                The AI will interview you about your background, goals, preferences, and more —
+                then save everything directly to Melting.
+              </p>
+            </div>
+          </div>
+
+          {/* What gets filled */}
+          <div className="p-3 rounded-lg bg-accent/5 border border-accent/20">
+            <p className="text-xs font-medium text-primary mb-2">What the AI will help you fill out:</p>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-secondary">
+              <span>• Background narrative</span>
+              <span>• Work history</span>
+              <span>• Top skills</span>
+              <span>• Target roles</span>
+              <span>• Salary & locations</span>
+              <span>• Company preferences</span>
+              <span>• Elevator pitch</span>
+              <span>• Differentiators</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-end gap-2 p-4 border-t border-border">
+          <Button variant="ghost" onClick={onClose}>
+            Got it
           </Button>
         </div>
       </div>

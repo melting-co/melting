@@ -413,74 +413,89 @@ export const MCP_TOOLS: McpTool[] = [
   },
 
   // =========================================================================
-  // PROFILE / USER TOOLS (1)
+  // PROFILE / USER TOOLS (3)
   // =========================================================================
   {
     name: 'get_user_profile',
-    description: 'Get your user profile including name, preferences, Gmail email, and resume text for personalization',
+    description: 'Get your structured profile (~500 tokens). Used frequently for job matching, outreach personalization, and company fit evaluation. Does NOT include resume text.',
     category: 'profile',
-    example: '"What\'s my profile?" or "Show my settings"',
+    example: '"What\'s my Melting profile?" or "Show my preferences"',
+  },
+  {
+    name: 'get_resume_text',
+    description: 'Get your raw resume text (2-5K tokens). Used during profile building/onboarding to extract skills and work history. Only needed when specifically working with resume content.',
+    category: 'profile',
+    example: '"Read my resume" (used internally during profile building)',
+  },
+  {
+    name: 'update_user_profile',
+    description: 'Update your profile fields (background, skills, preferences, pitch, differentiators, etc.). Supports partial updates - only fields you provide will be changed.',
+    category: 'profile',
+    parameters: [
+      { name: 'updates', type: 'object', required: true, description: 'Dict of profile fields to update' },
+    ],
+    example: '"Update my target salary to $180k" or "Add Python to my skills"',
   },
 ];
 
-// Workflow commands (slash prompts)
+// Workflow prompts (natural language requests)
 export interface McpWorkflow {
-  command: string;
+  prompt: string;
   name: string;
   description: string;
   details: string;
-  example?: string;
+  status: 'available' | 'coming_soon';
 }
 
 export const MCP_WORKFLOWS: McpWorkflow[] = [
   {
-    command: '/review',
+    prompt: 'Help me build my Melting profile',
+    name: 'Profile Builder',
+    description: 'Have your AI interview you to build your complete profile',
+    details: 'Your AI reads your resume, then interviews you about your background, goals, preferences, and pitch. It saves each section to your Melting profile as you go.',
+    status: 'available',
+  },
+  {
+    prompt: 'Research [company] for me',
+    name: 'Company Research',
+    description: 'Deep dive into a target company',
+    details: 'Researches the company\'s culture, tech stack, funding, recent news, and generates a comprehensive report saved to your Melting dashboard.',
+    status: 'available',
+  },
+  {
+    prompt: 'Find engineering jobs at [company]',
+    name: 'Job Discovery',
+    description: 'Find and save open positions at target companies',
+    details: 'Discovers jobs from company career pages, lets you filter by department or role, and saves interesting ones to your pipeline for tracking.',
+    status: 'available',
+  },
+  {
+    prompt: 'Help me reach out to [contact] at [company]',
+    name: 'Outreach & Sequences',
+    description: 'Draft, send, and manage your email outreach',
+    details: 'Draft personalized emails, set up multi-step sequences, review your inbox for replies, and send via Gmail. You always approve before anything sends.',
+    status: 'available',
+  },
+  {
+    prompt: 'What should I focus on today?',
     name: 'Daily Review',
     description: 'Review your pipeline and get prioritized action items',
     details: 'Analyzes your tracked jobs, pending outreach, and new signals to create a prioritized task list for the day.',
-    example: '"What should I focus on today?"',
+    status: 'coming_soon',
   },
   {
-    command: '/prep',
+    prompt: 'Help me prep for my interview at [company]',
     name: 'Interview Prep',
     description: 'Prepare for an upcoming interview',
     details: 'Researches the company, role, and interviewers to create a comprehensive prep guide with talking points and questions to ask.',
-    example: '"/prep for my Stripe interview tomorrow"',
+    status: 'coming_soon',
   },
   {
-    command: '/plan',
-    name: 'Weekly Plan',
-    description: 'Create a weekly job search plan',
-    details: 'Reviews your goals, current pipeline, and available time to create a structured weekly plan with daily targets.',
-    example: '"/plan my job search this week"',
-  },
-  {
-    command: '/hot',
-    name: 'Hot Leads',
-    description: 'Find companies with recent hiring signals',
-    details: 'Identifies companies in your tracked list (or suggests new ones) that have strong hiring signals like new job posts, funding, or growth news.',
-    example: '"/hot show me who is actively hiring"',
-  },
-  {
-    command: '/outreach',
-    name: 'Outreach Review',
-    description: 'Review and approve pending email drafts',
-    details: 'Shows all pending email drafts with AI-suggested improvements and lets you approve, edit, or skip each one.',
-    example: '"/outreach review my pending emails"',
-  },
-  {
-    command: '/profile',
-    name: 'Profile Builder',
-    description: 'Extract and update your profile from your resume',
-    details: 'Analyzes your resume to extract skills, experience, and achievements, then updates your Melting profile.',
-    example: '"/profile update from my resume"',
-  },
-  {
-    command: '/targets',
+    prompt: 'Find companies that match my preferences',
     name: 'Target Discovery',
-    description: 'Discover new companies matching your preferences',
+    description: 'Discover new companies matching your criteria',
     details: 'Searches for companies that match your target roles, company size preferences, and industry interests.',
-    example: '"/targets find AI companies in healthcare"',
+    status: 'coming_soon',
   },
 ];
 
@@ -556,6 +571,10 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: 'What if the AI makes a mistake?',
     answer: 'Operations that modify data (like tracking a job or enrolling in a sequence) can be undone in the Melting web app. For emails, nothing sends without your explicit approval. Always review AI suggestions before taking action.',
+  },
+  {
+    question: 'How do I set up my profile with AI?',
+    answer: 'Upload your resume in Settings > Profile, then ask your AI assistant: "Help me build my Melting profile." The AI will interview you about your background, goals, and preferences, extracting information from your resume and saving everything to your profile as you go.',
   },
 ];
 

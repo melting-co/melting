@@ -88,7 +88,7 @@ export function MCPExamplesPage() {
           title="Weekly Planning"
           description="Create a structured job search plan"
           messages={[
-            { role: 'user', content: '/plan help me plan this week - I can spend about 10 hours on job search' },
+            { role: 'user', content: 'help me plan this week - I can spend about 10 hours on job search' },
             { role: 'assistant', content: 'Here\'s your job search plan for this week (10 hours):\n\n**Monday (2 hours)**\n- Review and approve 3 pending email drafts\n- Research Anthropic before Thursday interview\n- Follow up with Stripe (5 days since last contact)\n\n**Tuesday (2 hours)**\n- Discover new jobs at tracked companies\n- Review 2 new Notion postings that match your profile\n- Track any interesting new companies\n\n**Wednesday (2 hours)**\n- Send new outreach to 2 engineering managers\n- Update applications with any responses\n- Prep talking points for Anthropic\n\n**Thursday (3 hours)**\n- Anthropic interview @ 2pm\n- Post-interview notes and follow-up thank you\n- Review pipeline and update statuses\n\n**Friday (1 hour)**\n- Weekly review - summarize progress\n- Plan adjustments for next week\n\nWant me to add any of these as reminders or help with any specific task?' },
           ]}
         />
@@ -117,16 +117,17 @@ export function MCPExamplesPage() {
             <li className="flex items-start gap-2">
               <span className="text-accent font-bold">3.</span>
               <span>
-                <strong className="text-primary">Ask follow-up questions:</strong> Claude
-                remembers the conversation, so you can say "tell me more about #2" or
+                <strong className="text-primary">Ask follow-up questions:</strong> AI Assistants
+                remember the conversation well, so you can say "tell me more about #2" or
                 "draft an email to Alex instead"
               </span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-accent font-bold">4.</span>
               <span>
-                <strong className="text-primary">Use workflows:</strong> Commands like /review
-                and /prep give Claude a clear starting point for complex tasks
+                <strong className="text-primary">Use workflows:</strong> Tell your AI to follow a workflow so 
+                it can go from finding a company, tracking it, adding all job and contact matches to your pipeline,
+                draft & send messages, then submit applications for you
               </span>
             </li>
           </ul>

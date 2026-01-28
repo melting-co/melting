@@ -18,6 +18,11 @@ from melting.connectors.gmail_client import gmail_client
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ExternalServiceAuthException, ValidationException
 from melting.core.models.users import (
+    VALID_COMPANY_SIZES,
+    VALID_COMPANY_STAGES,
+    VALID_REMOTE_PREFERENCES,
+    VALID_SENIORITY_LEVELS,
+    VALID_TONES,
     GmailInfo,
     ProfileStatus,
     ResumeInfo,
@@ -28,16 +33,9 @@ from melting.core.utils.resume_parser import resume_parser
 from melting.infra.logging import app_logger
 
 # Required fields for profile completeness - single source of truth
+# Only block users on the 4 basics - profile fields are nudged, not required
 REQUIRED_USER_FIELDS = ["first_name", "last_name", "linkedin_url"]
-REQUIRED_PROFILE_FIELDS = [
-    "experience_years",
-    "skills",
-    "target_roles",
-    "salary_min",
-    "remote_preference",
-    "location_preferences",
-]
-COMPANY_PREF_FIELDS = ["target_industries", "target_company_sizes"]
+REQUIRED_PROFILE_FIELDS = []  # No profile fields block the user - they can complete via AI onboarding
 
 
 # Convenience function for mocking in tests
@@ -203,10 +201,88 @@ class UserManager:
         """
         Update user profile (merge with existing).
 
+        Args:
+            user_id: User UUID
+            updates: Profile fields to update (will be merged with existing)
+
         Returns:
             Updated profile dict
+
+        Raises:
+            ValidationException: Invalid field values
         """
+        self._validate_profile_updates(updates)
         return await users_dao.update_profile(user_id, updates)
+
+    def _validate_profile_updates(self, updates: Dict[str, Any]) -> None:
+        """
+        Validate profile update fields.
+
+        Raises:
+            ValidationException: Invalid field values
+        """
+        # Validate enum fields (single value)
+        if "seniority" in updates and updates["seniority"] is not None:
+            if updates["seniority"] not in VALID_SENIORITY_LEVELS:
+                raise ValidationException(
+                    f"Invalid seniority. Must be one of: {', '.join(sorted(VALID_SENIORITY_LEVELS))}"
+                )
+
+        if "remote_preference" in updates and updates["remote_preference"] is not None:
+            if updates["remote_preference"] not in VALID_REMOTE_PREFERENCES:
+                raise ValidationException(
+                    f"Invalid remote_preference. Must be one of: {', '.join(sorted(VALID_REMOTE_PREFERENCES))}"
+                )
+
+        if "tone" in updates and updates["tone"] is not None:
+            if updates["tone"] not in VALID_TONES:
+                raise ValidationException(
+                    f"Invalid tone. Must be one of: {', '.join(sorted(VALID_TONES))}"
+                )
+
+        # Validate list-of-enum fields
+        if "company_stages" in updates and updates["company_stages"] is not None:
+            if not isinstance(updates["company_stages"], list):
+                raise ValidationException("company_stages must be a list")
+            invalid = set(updates["company_stages"]) - VALID_COMPANY_STAGES
+            if invalid:
+                raise ValidationException(
+                    f"Invalid company_stages: {', '.join(invalid)}. "
+                    f"Must be from: {', '.join(sorted(VALID_COMPANY_STAGES))}"
+                )
+
+        if "company_sizes" in updates and updates["company_sizes"] is not None:
+            if not isinstance(updates["company_sizes"], list):
+                raise ValidationException("company_sizes must be a list")
+            invalid = set(updates["company_sizes"]) - VALID_COMPANY_SIZES
+            if invalid:
+                raise ValidationException(
+                    f"Invalid company_sizes: {', '.join(invalid)}. "
+                    f"Must be from: {', '.join(sorted(VALID_COMPANY_SIZES))}"
+                )
+
+        # Validate numeric fields
+        if "experience_years" in updates and updates["experience_years"] is not None:
+            if not isinstance(updates["experience_years"], int) or updates["experience_years"] < 0:
+                raise ValidationException("experience_years must be a non-negative integer")
+
+        if "min_salary" in updates and updates["min_salary"] is not None:
+            if not isinstance(updates["min_salary"], int) or updates["min_salary"] <= 0:
+                raise ValidationException("min_salary must be a positive integer")
+
+        # Validate work_history structure
+        if "work_history" in updates and updates["work_history"] is not None:
+            if not isinstance(updates["work_history"], list):
+                raise ValidationException("work_history must be a list")
+            for i, entry in enumerate(updates["work_history"]):
+                if not isinstance(entry, dict):
+                    raise ValidationException(f"work_history[{i}] must be a dict")
+                required_fields = {"company", "title", "start_date"}
+                missing = required_fields - set(entry.keys())
+                if missing:
+                    raise ValidationException(
+                        f"work_history[{i}] missing required fields: {', '.join(missing)}"
+                    )
 
     async def replace_profile(
         self,
@@ -393,48 +469,26 @@ class UserManager:
         """
         Compute profile completeness from gathered data.
 
-        Note: gmail_connected is a simple bool check. If token is revoked,
-        GmailClient clears it from DB, so this check will fail on next load.
+        Only checks 4 blocking requirements:
+        - first_name, last_name, linkedin_url (user info)
+        - resume (uploaded)
+
+        Profile JSONB fields are NOT blocking - users can complete them
+        via AI-assisted onboarding or Settings page.
+
+        Note: gmail_connected is NOT required for profile completion.
+        Users can connect Gmail later from Settings > Connectors.
         """
         missing = []
 
-        # User info checks
+        # User info checks (blocking)
         for field in REQUIRED_USER_FIELDS:
             if not user_info.get(field):
                 missing.append(field)
 
-        # Resume check
+        # Resume check (blocking)
         if not resume_info:
             missing.append("resume")
-
-        # Note: Gmail connection is NOT required for profile completion.
-        # Users can connect Gmail later from Settings > Connectors.
-        # (Google verification pending - users must be added as test users first)
-
-        # Profile checks
-        if not profile:
-            # If entire profile is missing, add all profile fields
-            missing.extend(REQUIRED_PROFILE_FIELDS)
-            missing.append("company_preferences")
-        else:
-            # Check individual profile fields (0 is valid for fresh grads)
-            if profile.get("experience_years") is None:
-                missing.append("experience_years")
-            if not profile.get("skills"):
-                missing.append("skills")
-            if not profile.get("target_roles"):
-                missing.append("target_roles")
-            if not profile.get("salary_min") or profile["salary_min"] <= 0:
-                missing.append("salary_min")
-            if not profile.get("remote_preference"):
-                missing.append("remote_preference")
-            if not profile.get("location_preferences"):
-                missing.append("location_preferences")
-
-            # Company preferences - any one satisfies the requirement
-            has_company_pref = any(profile.get(field) for field in COMPANY_PREF_FIELDS)
-            if not has_company_pref:
-                missing.append("company_preferences")
 
         return ProfileStatus(
             profile_complete=len(missing) == 0,

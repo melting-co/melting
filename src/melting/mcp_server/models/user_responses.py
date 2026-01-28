@@ -12,14 +12,13 @@ from pydantic import BaseModel
 
 class UserProfile(BaseModel):
     """
-    User profile summary.
+    User profile summary (without resume text for efficiency).
 
     Used by: get_user_profile
     """
 
     name: str
     gmail_email: Optional[str] = None
-    resume_text: Optional[str] = None
     profile: Optional[Dict[str, Any]] = None
 
     @classmethod
@@ -28,7 +27,6 @@ class UserProfile(BaseModel):
         first_name: Optional[str],
         last_name: Optional[str],
         gmail_email: Optional[str],
-        resume_text: Optional[str],
         profile: Optional[Dict[str, Any]],
     ) -> "UserProfile":
         """Create from user context data."""
@@ -39,6 +37,5 @@ class UserProfile(BaseModel):
         return cls(
             name=name,
             gmail_email=gmail_email,
-            resume_text=resume_text,
             profile=profile,
         )

@@ -12,6 +12,21 @@ from pydantic import BaseModel, Field, field_validator
 
 from melting.core.utils.jsonb_utils import jsonb_to_dict
 
+# =============================================================================
+# Profile Validation Constants
+# =============================================================================
+
+# Enum fields (single value)
+VALID_SENIORITY_LEVELS = {"junior", "mid", "senior", "staff", "principal", "director", "vp", "c-level"}
+VALID_REMOTE_PREFERENCES = {"remote", "hybrid", "onsite", "flexible"}
+VALID_TONES = {"professional", "casual", "friendly"}
+
+# List of enum fields
+VALID_COMPANY_STAGES = {"pre-seed", "seed", "series_a", "series_b", "series_c", "growth", "public"}
+VALID_COMPANY_SIZES = {"1-10", "11-50", "51-200", "201-1000", "1000+"}
+
+# Note: `function` is free-form (not validated) - job functions are too diverse to enumerate
+
 
 def convert_uuid(v: Any) -> str:
     """Convert UUID to string if needed."""
