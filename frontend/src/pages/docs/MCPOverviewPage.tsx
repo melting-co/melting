@@ -151,16 +151,16 @@ export function MCPOverviewPage() {
           </Link>
         </div>
         <p className="text-secondary text-base mb-4">
-          Use slash commands for common tasks. Just type the command in Claude (claude code).
+          Ask your AI assistant naturally to trigger guided workflows.
         </p>
         <div className="flex flex-wrap gap-2">
-          {MCP_WORKFLOWS.map((workflow) => (
+          {MCP_WORKFLOWS.filter(w => w.status === 'available').map((workflow) => (
             <Link
-              key={workflow.command}
+              key={workflow.name}
               to="/docs/mcp/workflows"
-              className="px-3 py-1.5 rounded-full text-sm font-mono bg-surface border border-border hover:border-accent/50 text-secondary hover:text-accent transition-colors"
+              className="px-3 py-1.5 rounded-full text-sm bg-surface border border-border hover:border-accent/50 text-secondary hover:text-accent transition-colors"
             >
-              {workflow.command}
+              {workflow.name}
             </Link>
           ))}
         </div>
