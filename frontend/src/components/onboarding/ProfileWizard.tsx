@@ -15,20 +15,13 @@ import { Button } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProfileStatus } from '@/contexts/ProfileStatusContext';
 
-// Human-readable labels for missing fields - actionable descriptions
+// Human-readable labels for blocking fields only (the 4 basics)
+// Profile fields are NOT blocking - users complete them via AI onboarding or Settings
 const FIELD_LABELS: Record<string, string> = {
   first_name: 'Add your first name',
   last_name: 'Add your last name',
   linkedin_url: 'Add your LinkedIn profile URL',
   resume: 'Upload your resume',
-  gmail_connected: 'Connect your Gmail account',
-  experience_years: 'Enter your years of experience',
-  skills: 'Add at least one skill',
-  target_roles: 'Add your target job titles',
-  salary_min: 'Set your minimum salary',
-  remote_preference: 'Select your remote work preference',
-  location_preferences: 'Add your preferred locations',
-  company_preferences: 'Set company size or industry preferences',
 };
 
 export function ProfileWizard() {

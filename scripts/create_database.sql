@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.5.0
--- Last Updated: 2026-01-26
+-- Schema Version: v2.6.0
+-- Last Updated: 2026-01-28
 --
 -- Version History:
+-- v2.6.0 - Migrate profile JSONB to new schema for AI-assisted onboarding
 -- v2.5.0 - Add listing_removed_at to jobs for tracking removed listings
 -- v2.4.0 - Add scraper_runs table for tracking signal scraper executions
 -- v2.3.0 - Add signals table for funding/hiring signals from scrapers
@@ -103,11 +104,16 @@ CREATE TABLE users (
     -- Structure: { text, gcs_key, gcs_bucket, file_name, size_bytes, uploaded_at }
     resume JSONB DEFAULT NULL,
 
-    -- Profile (merged preferences + ai_profile)
-    -- Structure: { summary, function, seniority, skills[], goals[], values[], passions[],
-    --              target_titles[], min_salary, remote_preference, locations[],
-    --              preferred_stages[], preferred_sizes[], preferred_industries[],
-    --              email_tone, email_signature, generated_at, last_edited_at }
+    -- Profile (AI context for assistant)
+    -- Structure: {
+    --   WHO: background, work_history[{company,title,start_date,end_date,highlights[]}],
+    --        top_skills[], experience_years, seniority, function
+    --   WHAT: target_roles[], min_salary, remote_preference, locations[],
+    --         company_stages[], company_sizes[], industries[]
+    --   HOW: pitch, differentiators[], tone
+    --   WHY: goals[], values[]
+    --   META: last_edited_at
+    -- }
     profile JSONB DEFAULT NULL,
 
     -- Gmail OAuth (consolidated JSONB)
@@ -1007,7 +1013,7 @@ CREATE INDEX idx_api_usage_user_created ON api_usage(user_id, created_at DESC);
 
 -- Register current schema version
 INSERT INTO schema_migrations (version, description)
-VALUES ('2.4.0', 'Add scraper_runs table for tracking signal scraper executions')
+VALUES ('2.6.0', 'Migrate profile JSONB fields to new schema for AI-assisted onboarding')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

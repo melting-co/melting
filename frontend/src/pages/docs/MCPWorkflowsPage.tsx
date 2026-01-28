@@ -1,83 +1,92 @@
 import { MCP_WORKFLOWS } from '@/lib/mcp-content';
 import {
+  User,
+  Building2,
+  Mail,
+  Briefcase,
   Calendar,
   UserCheck,
-  ListTodo,
-  Flame,
-  Mail,
-  User,
   Target,
+  Sparkles,
 } from 'lucide-react';
 
 const WORKFLOW_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  '/review': Calendar,
-  '/prep': UserCheck,
-  '/plan': ListTodo,
-  '/hot': Flame,
-  '/outreach': Mail,
-  '/profile': User,
-  '/targets': Target,
+  'Profile Builder': User,
+  'Company Research': Building2,
+  'Job Discovery': Briefcase,
+  'Outreach & Sequences': Mail,
+  'Daily Review': Calendar,
+  'Interview Prep': UserCheck,
+  'Target Discovery': Target,
 };
 
 export function MCPWorkflowsPage() {
+  const availableWorkflows = MCP_WORKFLOWS.filter(w => w.status === 'available');
+  const comingSoonWorkflows = MCP_WORKFLOWS.filter(w => w.status === 'coming_soon');
+
   return (
     <div className="max-w-4xl">
-      <h1 className="text-3xl font-bold text-primary mb-4">Workflow Commands</h1>
+      <h1 className="text-3xl font-bold text-primary mb-4">AI Workflows</h1>
       <p className="text-lg text-secondary mb-8">
-        Use these slash commands to quickly accomplish common job search tasks.
-        Just type the command in Claude Desktop to get started.
+        Ask your AI assistant these prompts to trigger guided workflows.
+        Just type naturally — no special commands needed.
       </p>
 
-      {/* Quick Reference */}
+      {/* Available Workflows */}
       <section className="mb-10">
-        <h2 className="text-xl font-semibold text-primary mb-4">Quick Reference</h2>
-        <div className="rounded-lg border border-border bg-surface overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border bg-elevated">
-                <th className="text-left px-4 py-3 font-medium text-secondary">Command</th>
-                <th className="text-left px-4 py-3 font-medium text-secondary">Description</th>
-              </tr>
-            </thead>
-            <tbody>
-              {MCP_WORKFLOWS.map((workflow, index) => (
-                <tr
-                  key={workflow.command}
-                  className={index < MCP_WORKFLOWS.length - 1 ? 'border-b border-border' : ''}
-                >
-                  <td className="px-4 py-3">
-                    <code className="px-2 py-1 bg-elevated rounded font-mono text-accent">
-                      {workflow.command}
-                    </code>
-                  </td>
-                  <td className="px-4 py-3 text-secondary">{workflow.description}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="flex items-center gap-2 mb-6">
+          <Sparkles className="h-5 w-5 text-accent" />
+          <h2 className="text-xl font-semibold text-primary">Available Now</h2>
         </div>
-      </section>
-
-      {/* Detailed Workflows */}
-      <section>
-        <h2 className="text-xl font-semibold text-primary mb-6">Workflow Details</h2>
-        <div className="space-y-6">
-          {MCP_WORKFLOWS.map((workflow) => {
-            const Icon = WORKFLOW_ICONS[workflow.command] || ListTodo;
+        <div className="space-y-4">
+          {availableWorkflows.map((workflow) => {
+            const Icon = WORKFLOW_ICONS[workflow.name] || Sparkles;
             return (
               <WorkflowCard
-                key={workflow.command}
+                key={workflow.prompt}
                 icon={Icon}
-                command={workflow.command}
+                prompt={workflow.prompt}
                 name={workflow.name}
                 description={workflow.description}
                 details={workflow.details}
-                example={workflow.example}
               />
             );
           })}
         </div>
       </section>
+
+      {/* Coming Soon */}
+      {comingSoonWorkflows.length > 0 && (
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-primary mb-6">Coming Soon</h2>
+          <div className="space-y-4 opacity-60">
+            {comingSoonWorkflows.map((workflow) => {
+              const Icon = WORKFLOW_ICONS[workflow.name] || Sparkles;
+              return (
+                <div
+                  key={workflow.prompt}
+                  className="rounded-lg border border-border bg-surface p-4"
+                >
+                  <div className="flex items-start gap-4">
+                    <div className="p-2 rounded-md bg-elevated text-muted shrink-0">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="font-medium text-primary">{workflow.name}</span>
+                        <span className="px-1.5 py-0.5 text-xs bg-elevated rounded text-muted">
+                          Soon
+                        </span>
+                      </div>
+                      <p className="text-secondary text-sm">{workflow.description}</p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Tips */}
       <section className="mt-12">
@@ -87,88 +96,52 @@ export function MCPWorkflowsPage() {
             <li className="flex items-start gap-2">
               <span className="text-accent">•</span>
               <span>
-                You can add context after the command:{' '}
-                <code className="px-1.5 py-0.5 bg-elevated rounded font-mono">
-                  /prep for my Google interview tomorrow at 2pm
+                Be specific with context:{' '}
+                <code className="px-1.5 py-0.5 bg-elevated rounded font-mono text-sm">
+                  "Research Stripe for me — I'm interested in their payments team"
                 </code>
               </span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-accent">•</span>
               <span>
-                Workflows can be combined:{' '}
-                <code className="px-1.5 py-0.5 bg-elevated rounded font-mono">
-                  /review and then help me with /outreach
+                Combine requests naturally:{' '}
+                <code className="px-1.5 py-0.5 bg-elevated rounded font-mono text-sm">
+                  "Research Notion and then draft an outreach email to their eng manager"
                 </code>
               </span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-accent">•</span>
               <span>
-                If a workflow doesn't have enough data, Claude will ask clarifying questions
+                If your AI needs more info, it will ask clarifying questions
               </span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-accent">•</span>
               <span>
-                You don't have to use the exact command—describe what you want and Claude
-                will figure it out
+                You can phrase requests however feels natural — the AI understands intent
               </span>
             </li>
           </ul>
         </div>
       </section>
 
-      {/* Best Practices */}
+      {/* Feedback */}
       <section className="mt-8">
-        <h2 className="text-xl font-semibold text-primary mb-4">Suggested Daily Workflow</h2>
-        <div className="rounded-lg border border-accent/30 bg-accent/5 p-6">
-          <ol className="space-y-4">
-            <li className="flex gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-accent text-white text-sm font-medium shrink-0">
-                1
-              </span>
-              <div>
-                <p className="font-medium text-primary">Morning: /review</p>
-                <p className="text-base text-secondary mt-0.5">
-                  Start your day by reviewing your pipeline and getting prioritized tasks
-                </p>
-              </div>
-            </li>
-            <li className="flex gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-accent text-white text-sm font-medium shrink-0">
-                2
-              </span>
-              <div>
-                <p className="font-medium text-primary">Mid-day: /outreach</p>
-                <p className="text-base text-secondary mt-0.5">
-                  Review and approve pending email drafts
-                </p>
-              </div>
-            </li>
-            <li className="flex gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-accent text-white text-sm font-medium shrink-0">
-                3
-              </span>
-              <div>
-                <p className="font-medium text-primary">Before interviews: /prep</p>
-                <p className="text-base text-secondary mt-0.5">
-                  Get a comprehensive prep guide for upcoming interviews
-                </p>
-              </div>
-            </li>
-            <li className="flex gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-accent text-white text-sm font-medium shrink-0">
-                4
-              </span>
-              <div>
-                <p className="font-medium text-primary">Weekly: /plan + /targets</p>
-                <p className="text-base text-secondary mt-0.5">
-                  Plan your week and discover new companies to track
-                </p>
-              </div>
-            </li>
-          </ol>
+        <div className="rounded-lg border border-accent/30 bg-accent/5 p-6 text-center">
+          <h3 className="font-medium text-primary mb-2">Help us build more workflows</h3>
+          <p className="text-sm text-secondary mb-4">
+            We're actively developing new guided workflows. Have an idea for one that would help your job search?
+          </p>
+          <a
+            href="https://discord.gg/yDw9PcnGV3"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent/90 transition-colors"
+          >
+            Share feedback on Discord
+          </a>
         </div>
       </section>
     </div>
@@ -177,18 +150,16 @@ export function MCPWorkflowsPage() {
 
 function WorkflowCard({
   icon: Icon,
-  command,
+  prompt,
   name,
   description,
   details,
-  example,
 }: {
   icon: React.ComponentType<{ className?: string }>;
-  command: string;
+  prompt: string;
   name: string;
   description: string;
   details: string;
-  example?: string;
 }) {
   return (
     <div className="rounded-lg border border-border bg-surface overflow-hidden">
@@ -198,26 +169,15 @@ function WorkflowCard({
             <Icon className="h-5 w-5" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-3 mb-1">
-              <code className="text-lg font-mono font-semibold text-accent">
-                {command}
-              </code>
-              <span className="text-sm text-secondary">—</span>
-              <span className="text-sm font-medium text-primary">{name}</span>
-            </div>
-            <p className="text-secondary text-base mb-3">{description}</p>
-            <p className="text-sm text-muted">{details}</p>
+            <h3 className="font-medium text-primary mb-1">{name}</h3>
+            <p className="text-secondary text-sm mb-3">{description}</p>
+            <p className="text-xs text-muted mb-3">{details}</p>
+            <code className="inline-block px-3 py-2 bg-elevated rounded text-sm text-primary">
+              "{prompt}"
+            </code>
           </div>
         </div>
       </div>
-      {example && (
-        <div className="px-4 pb-4">
-          <div className="rounded-lg bg-elevated p-3">
-            <p className="text-xs text-muted mb-1">Example:</p>
-            <p className="text-sm font-mono text-primary">{example}</p>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

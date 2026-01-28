@@ -13,32 +13,50 @@ import { API_ENDPOINTS } from '@/lib/constants';
 // =============================================================================
 
 export interface UserProfile {
-  // Basic info
-  first_name?: string;
-  last_name?: string;
-  linkedin_url?: string;
-  github_username?: string;
-  phone_number?: string;
-  // Profile fields
-  skills?: string[];
+  // WHO (identity)
+  background?: string;
+  work_history?: Array<{
+    company: string;
+    title: string;
+    start_date: string;
+    end_date?: string | null;
+    highlights?: string[];
+  }>;
+  top_skills?: string[];
   experience_years?: number;
-  job_search_stage?: string;
+  seniority?: string;
+  function?: string;
+
+  // WHAT (targets)
   target_roles?: string[];
+  min_salary?: number;
+  remote_preference?: string;
+  locations?: string[];
+  company_stages?: string[];
+  company_sizes?: string[];
+  industries?: string[];
+
+  // HOW (outreach)
+  pitch?: string;
+  differentiators?: string[];
+  tone?: string;
+
+  // WHY (motivation)
+  goals?: string[];
+  values?: string[];
+
+  // Metadata
+  last_edited_at?: string;
+
+  // Legacy field names (for backwards compatibility during migration)
+  skills?: string[];
+  summary?: string;
+  salary_min?: number;
+  location_preferences?: string[];
   target_industries?: string[];
   target_company_sizes?: string[];
-  salary_min?: number;
-  remote_preference?: string;
-  location_preferences?: string[];
-  // From profile JSONB (extended fields)
-  summary?: string;
-  function?: string;
-  seniority?: string;
-  years_experience?: number;
-  years_in_function?: number;
-  goals?: string[];
   preferred_stages?: string[];
   preferred_sizes?: string[];
-  preferred_locations?: string[];
 }
 
 export interface UserContext {
@@ -61,20 +79,44 @@ interface ApiResponse<T> {
 }
 
 export interface UpdateProfileRequest {
+  // User info (not profile JSONB)
   first_name?: string;
   last_name?: string;
   linkedin_url?: string;
   github_username?: string;
   phone_number?: string;
-  skills?: string[];
+
+  // WHO (identity)
+  background?: string;
+  top_skills?: string[];
   experience_years?: number;
-  job_search_stage?: string;
+  seniority?: string;
+  function?: string;
+
+  // WHAT (targets)
   target_roles?: string[];
+  min_salary?: number;
+  remote_preference?: string;
+  locations?: string[];
+  company_stages?: string[];
+  company_sizes?: string[];
+  industries?: string[];
+
+  // HOW (outreach)
+  pitch?: string;
+  differentiators?: string[];
+  tone?: string;
+
+  // WHY (motivation)
+  goals?: string[];
+  values?: string[];
+
+  // Legacy field names (for backwards compatibility)
+  skills?: string[];
+  salary_min?: number;
+  location_preferences?: string[];
   target_industries?: string[];
   target_company_sizes?: string[];
-  salary_min?: number;
-  remote_preference?: string;
-  location_preferences?: string[];
 }
 
 interface UseProfileResult {

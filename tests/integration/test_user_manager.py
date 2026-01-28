@@ -657,18 +657,20 @@ class TestProfileStatus:
         assert "gmail_connected" not in result.missing_fields
 
     @pytest.mark.asyncio
-    async def test_profile_status_skills_empty_array(self, user_manager, test_user):
-        """skills = [] counts as missing."""
+    async def test_profile_status_skills_not_blocking(self, user_manager, test_user):
+        """Profile fields like skills are NOT blocking - only 4 basics matter."""
         await users_dao.update_profile(
             user_id=test_user.id,
             profile_updates={
-                "skills": [],  # Empty array
+                "top_skills": [],  # Empty array - but not blocking
                 "experience_years": 5,
             },
         )
 
         result = await user_manager.get_profile_status(test_user.id)
-        assert "skills" in result.missing_fields
+        # Profile fields should NOT be in missing_fields (only basics are blocking)
+        assert "top_skills" not in result.missing_fields
+        assert "skills" not in result.missing_fields
 
     @pytest.mark.asyncio
     async def test_profile_status_experience_years_zero_is_valid(self, user_manager, test_user):
@@ -723,32 +725,322 @@ class TestProfileStatus:
         assert "company_preferences" not in result.missing_fields
 
     @pytest.mark.asyncio
-    async def test_profile_status_company_prefs_none(self, user_manager, test_user):
-        """No company preferences returns 'company_preferences' in missing_fields."""
+    async def test_profile_status_company_prefs_not_blocking(self, user_manager, test_user):
+        """Company preferences are NOT blocking - only 4 basics matter."""
         await users_dao.update_profile(
             user_id=test_user.id,
             profile_updates={
                 "experience_years": 5,
-                # No company preferences at all
+                # No company preferences - but not blocking
             },
         )
 
         result = await user_manager.get_profile_status(test_user.id)
-        assert "company_preferences" in result.missing_fields
+        # Company preferences should NOT be in missing_fields
+        assert "company_preferences" not in result.missing_fields
 
     @pytest.mark.asyncio
-    async def test_profile_status_no_profile(self, user_manager, test_user):
-        """User with no profile JSONB returns all profile fields as missing."""
+    async def test_profile_status_no_profile_only_basics_missing(self, user_manager, test_user):
+        """User with no profile JSONB only has 4 basics in missing_fields, not profile fields."""
         result = await user_manager.get_profile_status(test_user.id)
 
-        # All profile fields should be missing
-        assert "experience_years" in result.missing_fields
-        assert "skills" in result.missing_fields
-        assert "target_roles" in result.missing_fields
-        assert "salary_min" in result.missing_fields
-        assert "remote_preference" in result.missing_fields
-        assert "location_preferences" in result.missing_fields
-        assert "company_preferences" in result.missing_fields
+        # Only the 4 blocking fields should be in missing_fields
+        # (first_name, last_name, linkedin_url, resume)
+        # Profile fields are NOT blocking
+        assert "experience_years" not in result.missing_fields
+        assert "skills" not in result.missing_fields
+        assert "top_skills" not in result.missing_fields
+        assert "target_roles" not in result.missing_fields
+        assert "salary_min" not in result.missing_fields
+        assert "min_salary" not in result.missing_fields
+        assert "remote_preference" not in result.missing_fields
+        assert "location_preferences" not in result.missing_fields
+        assert "locations" not in result.missing_fields
+        assert "company_preferences" not in result.missing_fields
+
+
+# =============================================================================
+# PROFILE VALIDATION
+# =============================================================================
+
+
+class TestProfileValidation:
+    """Tests for _validate_profile_updates() - profile field validation."""
+
+    @pytest.mark.asyncio
+    async def test_valid_seniority(self, user_manager, test_user):
+        """Valid seniority values are accepted."""
+        for seniority in ["junior", "mid", "senior", "staff", "principal", "director", "vp", "c-level"]:
+            result = await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"seniority": seniority},
+            )
+            assert result["seniority"] == seniority
+
+    @pytest.mark.asyncio
+    async def test_invalid_seniority(self, user_manager, test_user):
+        """Invalid seniority raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"seniority": "expert"},
+            )
+        assert "Invalid seniority" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_remote_preference(self, user_manager, test_user):
+        """Valid remote_preference values are accepted."""
+        for pref in ["remote", "hybrid", "onsite", "flexible"]:
+            result = await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"remote_preference": pref},
+            )
+            assert result["remote_preference"] == pref
+
+    @pytest.mark.asyncio
+    async def test_invalid_remote_preference(self, user_manager, test_user):
+        """Invalid remote_preference raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"remote_preference": "work-from-home"},
+            )
+        assert "Invalid remote_preference" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_tone(self, user_manager, test_user):
+        """Valid tone values are accepted."""
+        for tone in ["professional", "casual", "friendly"]:
+            result = await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"tone": tone},
+            )
+            assert result["tone"] == tone
+
+    @pytest.mark.asyncio
+    async def test_invalid_tone(self, user_manager, test_user):
+        """Invalid tone raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"tone": "formal"},
+            )
+        assert "Invalid tone" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_company_stages(self, user_manager, test_user):
+        """Valid company_stages list is accepted."""
+        stages = ["seed", "series_a", "growth"]
+        result = await user_manager.update_profile(
+            user_id=test_user.id,
+            updates={"company_stages": stages},
+        )
+        assert result["company_stages"] == stages
+
+    @pytest.mark.asyncio
+    async def test_invalid_company_stages_not_list(self, user_manager, test_user):
+        """company_stages must be a list."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"company_stages": "seed"},
+            )
+        assert "must be a list" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_invalid_company_stages_value(self, user_manager, test_user):
+        """Invalid company_stages values raise ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"company_stages": ["seed", "unicorn"]},
+            )
+        assert "Invalid company_stages" in str(exc_info.value)
+        assert "unicorn" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_company_sizes(self, user_manager, test_user):
+        """Valid company_sizes list is accepted."""
+        sizes = ["1-10", "11-50", "51-200"]
+        result = await user_manager.update_profile(
+            user_id=test_user.id,
+            updates={"company_sizes": sizes},
+        )
+        assert result["company_sizes"] == sizes
+
+    @pytest.mark.asyncio
+    async def test_invalid_company_sizes_not_list(self, user_manager, test_user):
+        """company_sizes must be a list."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"company_sizes": "1-10"},
+            )
+        assert "must be a list" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_invalid_company_sizes_value(self, user_manager, test_user):
+        """Invalid company_sizes values raise ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"company_sizes": ["1-10", "small"]},
+            )
+        assert "Invalid company_sizes" in str(exc_info.value)
+        assert "small" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_experience_years_positive(self, user_manager, test_user):
+        """Positive experience_years is accepted."""
+        result = await user_manager.update_profile(
+            user_id=test_user.id,
+            updates={"experience_years": 5},
+        )
+        assert result["experience_years"] == 5
+
+    @pytest.mark.asyncio
+    async def test_valid_experience_years_zero(self, user_manager, test_user):
+        """experience_years = 0 is valid (fresh grads)."""
+        result = await user_manager.update_profile(
+            user_id=test_user.id,
+            updates={"experience_years": 0},
+        )
+        assert result["experience_years"] == 0
+
+    @pytest.mark.asyncio
+    async def test_invalid_experience_years_negative(self, user_manager, test_user):
+        """Negative experience_years raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"experience_years": -1},
+            )
+        assert "experience_years must be a non-negative integer" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_invalid_experience_years_not_int(self, user_manager, test_user):
+        """experience_years must be an integer."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"experience_years": "five"},
+            )
+        assert "experience_years must be a non-negative integer" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_min_salary(self, user_manager, test_user):
+        """Positive min_salary is accepted."""
+        result = await user_manager.update_profile(
+            user_id=test_user.id,
+            updates={"min_salary": 150000},
+        )
+        assert result["min_salary"] == 150000
+
+    @pytest.mark.asyncio
+    async def test_invalid_min_salary_zero(self, user_manager, test_user):
+        """min_salary = 0 raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"min_salary": 0},
+            )
+        assert "min_salary must be a positive integer" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_invalid_min_salary_negative(self, user_manager, test_user):
+        """Negative min_salary raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"min_salary": -50000},
+            )
+        assert "min_salary must be a positive integer" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_work_history(self, user_manager, test_user):
+        """Valid work_history structure is accepted."""
+        work_history = [
+            {
+                "company": "Acme Inc",
+                "title": "Software Engineer",
+                "start_date": "2020-01",
+                "end_date": "2023-06",
+                "highlights": ["Built API", "Led team"],
+            },
+            {
+                "company": "Beta Corp",
+                "title": "Senior Engineer",
+                "start_date": "2023-07",
+            },
+        ]
+        result = await user_manager.update_profile(
+            user_id=test_user.id,
+            updates={"work_history": work_history},
+        )
+        assert len(result["work_history"]) == 2
+        assert result["work_history"][0]["company"] == "Acme Inc"
+
+    @pytest.mark.asyncio
+    async def test_invalid_work_history_not_list(self, user_manager, test_user):
+        """work_history must be a list."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"work_history": {"company": "Acme"}},
+            )
+        assert "work_history must be a list" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_invalid_work_history_entry_not_dict(self, user_manager, test_user):
+        """work_history entries must be dicts."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"work_history": ["not a dict"]},
+            )
+        assert "work_history[0] must be a dict" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_invalid_work_history_missing_required_field(self, user_manager, test_user):
+        """work_history entries must have company, title, start_date."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"work_history": [{"company": "Acme", "title": "Engineer"}]},
+            )
+        assert "work_history[0] missing required fields" in str(exc_info.value)
+        assert "start_date" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_none_values_skip_validation(self, user_manager, test_user):
+        """None values are allowed and skip validation."""
+        # All these should pass without error
+        result = await user_manager.update_profile(
+            user_id=test_user.id,
+            updates={
+                "seniority": None,
+                "remote_preference": None,
+                "tone": None,
+                "company_stages": None,
+                "company_sizes": None,
+                "experience_years": None,
+                "min_salary": None,
+                "work_history": None,
+            },
+        )
+        # Fields should be set to None in the result
+        assert result.get("seniority") is None
+
+    @pytest.mark.asyncio
+    async def test_function_free_form(self, user_manager, test_user):
+        """function field is free-form (any string accepted)."""
+        # Any string should work - no validation
+        for func in ["engineering", "product management", "customer success", "sales ops", "whatever"]:
+            result = await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"function": func},
+            )
+            assert result["function"] == func
 
 
 # =============================================================================

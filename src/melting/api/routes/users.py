@@ -26,23 +26,47 @@ router = APIRouter()
 
 
 class UpdateProfileRequest(BaseModel):
-    """Update profile request"""
+    """Update profile request - supports both legacy and new field names."""
 
+    # User info (not profile JSONB)
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     linkedin_url: Optional[str] = None
     github_username: Optional[str] = None
     phone_number: Optional[str] = None
-    # Profile fields (merged into profile JSONB)
-    skills: Optional[List[str]] = None
+
+    # WHO (identity)
+    background: Optional[str] = None
+    top_skills: Optional[List[str]] = None
     experience_years: Optional[int] = None
-    job_search_stage: Optional[str] = None
+    seniority: Optional[str] = None
+    function: Optional[str] = None
+
+    # WHAT (targets)
     target_roles: Optional[List[str]] = None
+    min_salary: Optional[int] = None
+    remote_preference: Optional[str] = None
+    locations: Optional[List[str]] = None
+    company_stages: Optional[List[str]] = None
+    company_sizes: Optional[List[str]] = None
+    industries: Optional[List[str]] = None
+
+    # HOW (outreach)
+    pitch: Optional[str] = None
+    differentiators: Optional[List[str]] = None
+    tone: Optional[str] = None
+
+    # WHY (motivation)
+    goals: Optional[List[str]] = None
+    values: Optional[List[str]] = None
+
+    # Legacy field names (for backwards compatibility)
+    skills: Optional[List[str]] = None
+    salary_min: Optional[int] = None
+    location_preferences: Optional[List[str]] = None
     target_industries: Optional[List[str]] = None
     target_company_sizes: Optional[List[str]] = None
-    salary_min: Optional[int] = None
-    remote_preference: Optional[str] = None
-    location_preferences: Optional[List[str]] = None
+    job_search_stage: Optional[str] = None
 
     @field_validator("experience_years")
     @classmethod
@@ -51,9 +75,9 @@ class UpdateProfileRequest(BaseModel):
             raise ValueError("Years of experience cannot be negative")
         return v
 
-    @field_validator("salary_min")
+    @field_validator("min_salary", "salary_min")
     @classmethod
-    def salary_min_not_negative(cls, v):
+    def salary_not_negative(cls, v):
         if v is not None and v < 0:
             raise ValueError("Minimum salary cannot be negative")
         return v
@@ -110,21 +134,49 @@ async def update_current_user_profile(
 
     # Build profile updates from remaining fields
     profile_updates = {}
-    profile_fields = [
-        "skills",
+
+    # New field names (preferred)
+    new_profile_fields = [
+        "background",
+        "top_skills",
         "experience_years",
-        "job_search_stage",
+        "seniority",
+        "function",
         "target_roles",
-        "target_industries",
-        "target_company_sizes",
-        "salary_min",
+        "min_salary",
         "remote_preference",
-        "location_preferences",
+        "locations",
+        "company_stages",
+        "company_sizes",
+        "industries",
+        "pitch",
+        "differentiators",
+        "tone",
+        "goals",
+        "values",
     ]
-    for field in profile_fields:
+    for field in new_profile_fields:
         value = getattr(request, field, None)
         if value is not None:
             profile_updates[field] = value
+
+    # Legacy field names (for backwards compatibility)
+    legacy_mappings = {
+        "skills": "top_skills",
+        "salary_min": "min_salary",
+        "location_preferences": "locations",
+        "target_industries": "industries",
+        "target_company_sizes": "company_sizes",
+    }
+    for legacy_field, new_field in legacy_mappings.items():
+        value = getattr(request, legacy_field, None)
+        # Only use legacy if new field wasn't provided
+        if value is not None and new_field not in profile_updates:
+            profile_updates[new_field] = value
+
+    # Pass through job_search_stage as-is (not renamed)
+    if request.job_search_stage is not None:
+        profile_updates["job_search_stage"] = request.job_search_stage
 
     if profile_updates:
         await user_manager.update_profile(current_user.user_id, profile_updates)
