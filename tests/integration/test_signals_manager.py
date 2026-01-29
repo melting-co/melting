@@ -85,7 +85,7 @@ async def test_signals(clean_signals, test_company):
         "company_name": test_company.name,
         "company_domain": test_company.domain,
         "category": "company_hiring",
-        "signal_type": "new_jobs",
+        "signal_type": "hiring",
         "source": "linkedin",
         "source_url": "https://linkedin.com/jobs-1",
         "title": f"{test_company.name} hiring engineers",
@@ -228,17 +228,16 @@ class TestGetFilteredSignals:
             assert signal["type"] == "funding"
 
     @pytest.mark.asyncio
-    async def test_filters_by_signal_type_new_jobs(
+    async def test_filters_by_signal_type_hiring(
         self, test_user, test_signals, test_company
     ):
-        """Filter by signal_type=new_jobs returns hiring signals."""
+        """Filter by signal_type=hiring returns hiring signals."""
         result = await signals_manager.get_filtered_signals(
             user_id=test_user.id,
-            signal_type="new_jobs",
+            signal_type="hiring",
         )
 
         assert len(result) >= 1
-        # new_jobs maps to "hiring" in frontend format
         for signal in result:
             assert signal["type"] == "hiring"
 
@@ -347,7 +346,7 @@ class TestGetFilteredSignals:
         """Hiring signals have formatted description from data."""
         result = await signals_manager.get_filtered_signals(
             user_id=test_user.id,
-            signal_type="new_jobs",
+            signal_type="hiring",
         )
 
         hiring_signals = [s for s in result if s["type"] == "hiring"]

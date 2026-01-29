@@ -277,7 +277,7 @@ class SignalsDAO(BaseDAO):
             days: Only include signals from the last N days
             limit: Maximum number of signals to return
             category: Filter by category (company_funding, company_hiring, market_trend)
-            signal_type: Filter by signal_type (funding, new_jobs, news)
+            signal_type: Filter by signal_type (funding, hiring, news)
             user_id: If provided, marks isTracked for companies the user tracks
 
         Returns:
@@ -394,7 +394,7 @@ class SignalsDAO(BaseDAO):
                     c.industry,
                     COUNT(s.id) as signal_count,
                     COUNT(CASE WHEN s.signal_type = 'funding' THEN 1 END) as funding_count,
-                    COUNT(CASE WHEN s.signal_type = 'new_jobs' THEN 1 END) as hiring_count,
+                    COUNT(CASE WHEN s.signal_type = 'hiring' THEN 1 END) as hiring_count,
                     COUNT(CASE WHEN s.signal_type = 'news' THEN 1 END) as news_count,
                     MAX(s.signal_date) as latest_signal_date
                 FROM signals s

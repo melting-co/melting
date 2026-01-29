@@ -767,7 +767,7 @@ class BuiltInSignalScraper:
             company_name=company.company_name,
             company_domain="",  # Users link via "Find company" in UI
             category="company_hiring",
-            signal_type="new_jobs",
+            signal_type="hiring",
             source=self.source,
             source_url=company.company_builtin_url,
             title=title,

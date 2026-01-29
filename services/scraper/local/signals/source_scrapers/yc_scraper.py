@@ -586,7 +586,7 @@ class YCombinatorSignalScraper:
             company_name=company.name,
             company_domain="",  # Users link via "Find company" in UI
             category="company_hiring",
-            signal_type="new_jobs",
+            signal_type="hiring",
             source=self.source,
             source_url=company.company_url or COMPANIES_URL,
             title=title,

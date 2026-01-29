@@ -72,7 +72,7 @@ class StartupsGallerySignalScraper:
     async def scrape(
         self,
         days: int = 7,
-        max_pages: int = 3,
+        max_pages: int = 10,
         signal_type: str = "all",
     ) -> list[dict]:
         """
@@ -195,7 +195,7 @@ class StartupsGallerySignalScraper:
     async def _scrape_news_page(
         self,
         page: Page,
-        max_pages: int = 3,
+        max_pages: int = 10,
     ) -> list[dict]:
         """
         Scrape the news page for funding announcements.
@@ -371,7 +371,7 @@ class StartupsGallerySignalScraper:
     async def _scrape_jobs_page(
         self,
         page: Page,
-        max_pages: int = 3,
+        max_pages: int = 10,
     ) -> list[dict]:
         """
         Scrape the jobs page for companies with recent job postings.
@@ -719,8 +719,9 @@ class StartupsGallerySignalScraper:
         if item.get('job_urls'):
             data["sample_job_urls"] = item['job_urls']
 
-        # Store startups.gallery URL as reference
-        data["startups_gallery_url"] = f"https://startups.gallery/companies/{item['slug']}"
+        # Company-specific URL on startups.gallery
+        company_url = f"https://startups.gallery/companies/{item['slug']}"
+        data["startups_gallery_url"] = company_url
 
         # Determine signal date (most recent job posting)
         signal_date = item.get('signal_date')
@@ -732,8 +733,8 @@ class StartupsGallerySignalScraper:
         position_word = "position" if job_count == 1 else "positions"
         title = f"{company_name} is hiring ({job_count} open {position_word})"
 
-        # Source URL is the jobs page
-        source_url = "https://startups.gallery/jobs"
+        # Source URL must be unique per company (used for deduplication)
+        source_url = company_url
 
         return Signal(
             company_name=company_name,
