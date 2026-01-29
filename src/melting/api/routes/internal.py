@@ -19,7 +19,6 @@ from melting.api.response_handler import handle_exceptions
 from melting.api.routes.companies import (
     publish_job_enrich_event,
     publish_job_scrape_event,
-    publish_news_event,
 )
 from melting.core.company_manager import company_manager
 from melting.infra.logging import app_logger
@@ -58,27 +57,6 @@ class JobDetailWebhookPayload(BaseModel):
     raw_content: Optional[str] = None  # Raw job page content
     content_type: Optional[str] = None  # Content type (html, markdown, etc.)
     scraper_source: Optional[str] = None
-    error: Optional[str] = None
-
-
-class NewsArticlePayload(BaseModel):
-    """Discovered article in site crawl payload."""
-
-    url: str
-    title: str
-    content_preview: str  # First 500 chars
-    published_date: Optional[str] = None
-
-
-class SiteCrawlWebhookPayload(BaseModel):
-    """Scraper service news discovery payload."""
-
-    webhook_api_version: str = "1.0"
-    job_id: str
-    company_id: str
-    status: Literal["completed", "failed"]
-    blog_url: Optional[str] = None
-    articles: List[NewsArticlePayload] = []
     error: Optional[str] = None
 
 
@@ -286,78 +264,6 @@ async def handle_scraper_job_detail_complete(
         await publish_job_enrich_event(
             payload.job_id,
             {"status": "failed", "error": payload.error or "Job enrichment failed"},
-        )
-
-    return {"status": "success", "data": result}
-
-
-@router.post("/scraper/news")
-@handle_exceptions
-async def handle_scraper_news_complete(
-    payload: SiteCrawlWebhookPayload,
-    authorization: str = Header(...),
-    x_webhook_signature: Optional[str] = Header(None, alias="X-Webhook-Signature"),
-) -> Dict[str, Any]:
-    """
-    Receive news discovery results from scraper microservice.
-
-    Called when a queued site crawl completes.
-    Stores discovered articles and updates company status.
-    """
-    _verify_webhook_secret(authorization)
-
-    secret = _get_webhook_secret()
-    if not _verify_signature(payload.model_dump(), x_webhook_signature, secret):
-        app_logger.warning(
-            f"Invalid webhook signature for site crawl {payload.job_id}, "
-            f"company {payload.company_id}"
-        )
-        raise HTTPException(status_code=401, detail="Invalid webhook signature")
-
-    app_logger.info(
-        f"Received site crawl webhook: job_id={payload.job_id}, "
-        f"company_id={payload.company_id}, status={payload.status}"
-    )
-
-    if payload.status == "completed":
-        # Convert payload articles to dicts for company_manager
-        articles = [
-            {
-                "url": a.url,
-                "title": a.title,
-                "content_preview": a.content_preview,
-                "published_date": a.published_date,
-            }
-            for a in payload.articles
-        ]
-        result = await company_manager.process_news_crawl_result(
-            company_id=payload.company_id,
-            articles=articles,
-            blog_url=payload.blog_url,
-        )
-        app_logger.info(
-            f"News crawl completed for company {payload.company_id}: "
-            f"{len(payload.articles)} articles"
-        )
-        await publish_news_event(
-            payload.company_id,
-            {
-                "status": "success",
-                "article_count": len(payload.articles),
-                "blog_url": payload.blog_url,
-            },
-        )
-    else:
-        result = await company_manager.process_news_crawl_failure(
-            company_id=payload.company_id,
-            error=payload.error,
-        )
-        app_logger.warning(
-            f"News crawl failed for company {payload.company_id}: {payload.error}"
-        )
-        await publish_news_event(
-            payload.company_id,
-            {"status": "failed", "error": payload.error or "News discovery failed"},
         )
 
     return {"status": "success", "data": result}
