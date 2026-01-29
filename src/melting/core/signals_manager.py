@@ -346,7 +346,8 @@ class SignalsManager:
         # Map signal_type to frontend type
         type_mapping = {
             "funding": "funding",
-            "new_jobs": "hiring",
+            "hiring": "hiring",  # startups.gallery hiring signals
+            "new_jobs": "hiring",  # builtin hiring signals
             "news": "news",
         }
         signal_type = type_mapping.get(signal.get("signal_type", ""), "news")
@@ -372,8 +373,9 @@ class SignalsManager:
                 parts.append(f"led by {data['lead_investor']}")
             description = " ".join(parts) if parts else None
         elif signal_type == "hiring":
-            if data.get("open_positions"):
-                count = data["open_positions"]
+            # Different scrapers use different field names for job count
+            count = data.get("job_count") or data.get("new_jobs_count") or data.get("open_positions")
+            if count:
                 description = f"{count} open position" if count == 1 else f"{count} open positions"
 
         return {
