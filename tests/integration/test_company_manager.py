@@ -620,20 +620,7 @@ class TestContactEnrich:
 
 
 class TestNewsOperations:
-    """Tests for news discovery (scraper integration) and news article storage."""
-
-    @pytest.mark.asyncio
-    async def test_trigger_news_discovery(self, test_company):
-        """Trigger news discovery for company."""
-        from melting.core.company_manager import company_manager
-
-        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
-            mock_scraper.queue_site_crawl = AsyncMock(return_value={"queued": True})
-
-            result = await company_manager.trigger_news_discovery(test_company.id)
-
-            assert result.status == "queued"
-            mock_scraper.queue_site_crawl.assert_called_once()
+    """Tests for news article storage (via MCP tools)."""
 
     @pytest.mark.asyncio
     async def test_save_and_get_news_article(self, test_company):
@@ -1145,75 +1132,3 @@ class TestTriggerJobEnrichment:
 
         with pytest.raises(ResourceNotFoundException):
             await company_manager.trigger_job_enrichment(str(uuid.uuid4()))
-
-
-class TestNewsCrawlProcessing:
-    """Tests for processing news crawl webhooks."""
-
-    @pytest.mark.asyncio
-    async def test_process_news_crawl_result_success(self, test_company):
-        """Process successful news crawl with articles."""
-        from melting.core.company_manager import company_manager
-        from melting.core.dao.companies_dao import companies_dao
-
-        articles = [
-            {
-                "url": "https://techcrunch.com/testcompany-funding",
-                "title": "TestCompany raises Series A",
-                "content_preview": "TestCompany announced today...",
-                "published_date": datetime(2024, 1, 15, tzinfo=timezone.utc),
-            },
-            {
-                "url": "https://blog.testcompany.com/new-product",
-                "title": "Introducing our new product",
-                "content_preview": "We are excited to announce...",
-            },
-        ]
-
-        result = await company_manager.process_news_crawl_result(
-            company_id=test_company.id,
-            articles=articles,
-            blog_url="https://blog.testcompany.com",
-        )
-
-        assert result.status == "success"
-        assert result.article_count == 2
-
-        # Check company was updated
-        company = await companies_dao.get_by_id(test_company.id)
-        assert company.news_status == "complete"
-        assert company.blog_url == "https://blog.testcompany.com"
-
-        # Check articles were stored
-        news = await companies_dao.get_news_articles(test_company.id)
-        assert len(news) == 2
-
-    @pytest.mark.asyncio
-    async def test_process_news_crawl_result_empty(self, test_company):
-        """Process news crawl with no articles found."""
-        from melting.core.company_manager import company_manager
-
-        result = await company_manager.process_news_crawl_result(
-            company_id=test_company.id,
-            articles=[],
-        )
-
-        assert result.status == "success"
-        assert result.article_count == 0
-
-    @pytest.mark.asyncio
-    async def test_process_news_crawl_failure(self, test_company):
-        """Process failed news crawl."""
-        from melting.core.company_manager import company_manager
-        from melting.core.dao.companies_dao import companies_dao
-
-        result = await company_manager.process_news_crawl_failure(
-            company_id=test_company.id,
-            error="No blog found",
-        )
-
-        assert result.status == "failed"
-        assert result.error == "No blog found"
-
-        company = await companies_dao.get_by_id(test_company.id)
-        assert company.news_status == "failed"
