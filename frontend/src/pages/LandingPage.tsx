@@ -324,7 +324,7 @@ export function LandingPage() {
             <div className="p-5 rounded-lg border border-border bg-background">
               <p className="text-3xl font-bold text-accent mb-2">Minutes</p>
               <p className="text-secondary text-base">
-                AI can research a company, find contacts, and draft personalized outreach in minutes. What takes hours happens almost instantly.
+                AI can research a company, find contacts, and draft + send personalized outreach in minutes. What takes hours happens almost instantly.
               </p>
             </div>
             <div className="p-5 rounded-lg border border-border bg-background">

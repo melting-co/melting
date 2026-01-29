@@ -641,7 +641,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     question: 'What can AI assistants do with Melting?',
-    answer: 'They can: search and research companies, find matching jobs, track applications in your pipeline, find contacts at companies, draft personalized outreach emails, manage email sequences, analyze your profile, and create action plans. Think of it as having an AI job search assistant.',
+    answer: 'They can: search and research companies, find matching jobs, track applications in your pipeline, find contacts at companies, draft + send personalized outreach emails, manage email sequences, analyze your profile, and create action plans. Think of it as having an AI job search assistant.',
   },
   {
     question: 'Will AI assistants send emails automatically?',

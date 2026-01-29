@@ -204,7 +204,7 @@ Please write a professional, personalized outreach email. Keep it concise (under
       case 'template-edit':
         return selectedTemplate?.name || 'Edit Email';
       case 'claude':
-        return 'Generate with Claude';
+        return 'Generate with AI';
     }
   };
 
@@ -659,18 +659,36 @@ Please write a professional, personalized outreach email. Keep it concise (under
                 )}
               </Button>
               <a
+                href="https://chatgpt.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-sm text-accent hover:text-accent-hover mr-2"
+              >
+                ChatGPT
+                <ExternalLink className="h-3 w-3" />
+              </a>
+              <a
                 href="https://claude.ai"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-sm text-accent hover:text-accent-hover mr-2"
+              >
+                Claude
+                <ExternalLink className="h-3 w-3" />
+              </a>
+              <a
+                href="https://gemini.google.com"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-sm text-accent hover:text-accent-hover"
               >
-                Open Claude
+                Gemini
                 <ExternalLink className="h-3 w-3" />
               </a>
             </div>
 
             <p className="text-xs text-muted">
-              After Claude generates your email, come back here and paste it using
+              After your AI generates the email, come back here and paste it using
               "Write from scratch".
             </p>
           </div>

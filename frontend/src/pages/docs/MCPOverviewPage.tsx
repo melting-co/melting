@@ -69,7 +69,7 @@ export function MCPOverviewPage() {
           </p>
           <p className="text-secondary text-base">
             When you connect Melting via MCP, your LLM can access your job search data, research
-            companies, track applications, draft personalized emails, and more. It's like having
+            companies, track applications, draft + send personalized emails, and more. It's like having
             a job search assistant that knows your entire pipeline.
           </p>
         </div>

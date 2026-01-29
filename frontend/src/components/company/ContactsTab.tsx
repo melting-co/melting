@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback } from 'react';
-import { User, Loader2, Linkedin, Mail, Check, Search, ChevronDown, RefreshCw, UserPlus } from 'lucide-react';
+import { User, Loader2, Linkedin, Mail, Check, Search, ChevronDown, UserPlus } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { ContactDetailPanel } from './ContactDetailPanel';
 import { EnrollSequenceModal } from '@/components/contact/modals';
@@ -122,11 +122,12 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
 
   // Empty state
   if (contacts.length === 0) {
+    const hasSearchedBefore = !!lastSearchedAt;
     return (
       <div className="rounded-lg border border-border bg-surface p-12 text-center">
         <p className="text-primary font-medium mb-2">No contacts found yet</p>
         <p className="text-secondary text-sm mb-4">
-          Click "Find Contacts" to discover people at this company.
+          Click "{hasSearchedBefore ? 'Scan for New' : 'Find Contacts'}" to discover people at this company.
         </p>
         <Button onClick={handleSearchContacts} disabled={isSearching}>
           {isSearching ? (
@@ -137,7 +138,7 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
           ) : (
             <>
               <Search className="h-4 w-4 mr-2" />
-              Find Contacts
+              {hasSearchedBefore ? 'Scan for New' : 'Find Contacts'}
             </>
           )}
         </Button>
@@ -199,13 +200,8 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
           ) : (
             <Search className="h-4 w-4 mr-2" />
           )}
-          Find Contacts
+          {lastSearchedAt ? 'Scan for New' : 'Find Contacts'}
         </Button>
-        {onRefresh && (
-          <Button variant="ghost" size="sm" onClick={onRefresh}>
-            <RefreshCw className="h-4 w-4" />
-          </Button>
-        )}
       </div>
 
       {/* Contacts list */}

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import { Briefcase, MessageSquare, Search, Loader2 } from 'lucide-react';
+import { Briefcase, MessageSquare, Search, Loader2, Rss } from 'lucide-react';
 import { Button } from '@/components/ui';
-import { useDiscoverJobs, useSearchContacts } from '@/hooks';
+import { useDiscoverJobs, useSearchContacts, useCompanyNews } from '@/hooks';
 import type { Company, Job, Contact, PendingDraft } from '@/types';
 
 interface OverviewTabProps {
@@ -18,6 +18,7 @@ export function OverviewTab({ company, companyId, jobs = [], contacts = [], pend
   // Pass onRefreshJobs to hook - SSE will call it when job discovery completes
   const { discoverJobs, isDiscovering } = useDiscoverJobs(onRefreshJobs);
   const { searchContacts, isSearching } = useSearchContacts();
+  const { news, isDiscovering: isDiscoveringNews, discoverNews } = useCompanyNews(companyId);
 
   const handleDiscoverJobs = async () => {
     await discoverJobs(companyId);
@@ -30,9 +31,15 @@ export function OverviewTab({ company, companyId, jobs = [], contacts = [], pend
       onRefreshContacts();
     }
   };
+
+  const handleDiscoverNews = async () => {
+    await discoverNews();
+  };
+
   // Use passed jobs/contacts data
   const jobCount = jobs.length;
   const contactCount = contacts.length;
+  const newsCount = news.length;
 
   return (
     <div className="space-y-6">
@@ -87,14 +94,14 @@ export function OverviewTab({ company, companyId, jobs = [], contacts = [], pend
       </div>
 
       {/* Quick Actions */}
-      <div className="flex items-center gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <Button variant="secondary" onClick={handleDiscoverJobs} disabled={isDiscovering}>
           {isDiscovering ? (
             <Loader2 className="h-4 w-4 mr-2 animate-spin" />
           ) : (
             <Briefcase className="h-4 w-4 mr-2" />
           )}
-          {isDiscovering ? 'Discovering...' : 'Find Jobs'}
+          {isDiscovering ? 'Discovering...' : (jobCount > 0 ? 'Scan for New Jobs' : 'Find Jobs')}
         </Button>
         <Button variant="secondary" onClick={handleSearchContacts} disabled={isSearching}>
           {isSearching ? (
@@ -102,12 +109,22 @@ export function OverviewTab({ company, companyId, jobs = [], contacts = [], pend
           ) : (
             <MessageSquare className="h-4 w-4 mr-2" />
           )}
-          {isSearching ? 'Searching...' : 'Find Contacts'}
+          {isSearching ? 'Searching...' : (contactCount > 0 ? 'Scan for New Contacts' : 'Find Contacts')}
         </Button>
-        <Button variant="secondary">
-          <Search className="h-4 w-4 mr-2" />
-          Research with Claude
+        <Button variant="secondary" onClick={handleDiscoverNews} disabled={isDiscoveringNews}>
+          {isDiscoveringNews ? (
+            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+          ) : (
+            <Rss className="h-4 w-4 mr-2" />
+          )}
+          {isDiscoveringNews ? 'Discovering...' : (newsCount > 0 ? 'Scan for News' : 'Discover News')}
         </Button>
+        <Link to={`/companies/${companyId}?tab=research`}>
+          <Button variant="secondary" className="w-full">
+            <Search className="h-4 w-4 mr-2" />
+            Research Company with AI Assistant
+          </Button>
+        </Link>
       </div>
     </div>
   );

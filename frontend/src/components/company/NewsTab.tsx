@@ -142,7 +142,7 @@ export function NewsTab({ companyId, newsStatus, blogUrl }: NewsTabProps) {
         )}
         <Button variant="default" onClick={discoverNews}>
           <Rss className="h-4 w-4 mr-2" />
-          {hasSearchedBefore ? 'Search Again' : 'Discover News'}
+          {hasSearchedBefore ? 'Scan for New' : 'Discover News'}
         </Button>
       </div>
     );
@@ -173,14 +173,6 @@ export function NewsTab({ companyId, newsStatus, blogUrl }: NewsTabProps) {
             )}
           </p>
         </div>
-        <Button variant="secondary" size="sm" onClick={discoverNews} disabled={isDiscovering}>
-          {isDiscovering ? (
-            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-          ) : (
-            <RefreshCw className="h-4 w-4 mr-2" />
-          )}
-          Refresh
-        </Button>
       </div>
 
       {/* News Articles */}
