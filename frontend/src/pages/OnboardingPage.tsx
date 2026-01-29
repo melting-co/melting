@@ -269,14 +269,14 @@ export function OnboardingPage() {
                   <textarea
                     value={data.summary}
                     onChange={(e) => updateData({ summary: e.target.value })}
-                    placeholder="Write a brief professional summary, or ask Claude to generate one from your resume"
+                    placeholder="Write a brief professional summary, or ask your AI assistant to generate one from your resume"
                     className="w-full h-24 rounded-md border border-border bg-surface px-3 py-2 text-sm text-primary placeholder:text-muted focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none focus-visible:outline-none resize-none"
                   />
                   <button
                     type="button"
                     className="mt-2 text-sm text-accent hover:text-accent-hover transition-colors"
                   >
-                    Generate with Claude &rarr;
+                    Generate with AI &rarr;
                   </button>
                 </div>
               </div>
@@ -491,7 +491,7 @@ export function OnboardingPage() {
                     </div>
                   )}
                   <p className="text-xs text-muted mt-2">
-                    You can flesh out your profile later with Claude.
+                    You can flesh out your profile later with your AI assistant.
                   </p>
                 </div>
               </div>

@@ -20,7 +20,7 @@ export function HelpPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-primary mb-2">Help & Setup</h1>
         <p className="text-secondary">
-          Get started with Claude + Melting and learn how to use the integration effectively.
+          Get started with AI + Melting and learn how to use the integration effectively.
         </p>
       </div>
 
@@ -87,9 +87,9 @@ function QuickSetupTab() {
             1
           </div>
           <div className="flex-1">
-            <h3 className="text-lg font-medium text-primary mb-2">Open Claude Settings</h3>
+            <h3 className="text-lg font-medium text-primary mb-2">Open AI Settings</h3>
             <p className="text-sm text-secondary">
-              In Claude (Desktop, Web, or Claude Code), go to <strong>Settings</strong> → <strong>Connectors</strong>.
+              In your AI assistant (Claude, ChatGPT, or Gemini), go to <strong>Settings</strong> → <strong>Connectors</strong>.
             </p>
           </div>
         </div>
@@ -150,7 +150,7 @@ function QuickSetupTab() {
           <div className="flex-1">
             <h3 className="text-lg font-medium text-primary mb-2">Authorize Access</h3>
             <p className="text-sm text-secondary mb-4">
-              Your browser will open automatically. Log in to Melting (if needed) and click <strong>"Authorize"</strong> to grant Claude access.
+              Your browser will open automatically. Log in to Melting (if needed) and click <strong>"Authorize"</strong> to grant access.
             </p>
             <div className="p-3 rounded-lg bg-accent/5 border border-accent/20">
               <p className="text-xs text-secondary">
@@ -171,7 +171,7 @@ function QuickSetupTab() {
           <div className="flex-1">
             <h3 className="text-lg font-medium text-primary mb-2">Start Using Melting</h3>
             <p className="text-sm text-secondary">
-              You're connected! Try asking Claude:
+              You're connected! Try asking:
               <code className="ml-2 px-2 py-1 bg-elevated rounded font-mono text-primary">
                 "Show me my tracked companies"
               </code>

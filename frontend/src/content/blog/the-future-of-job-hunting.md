@@ -31,7 +31,7 @@ Traditional career coaches charge hundreds to thousands of dollars. Melting deli
 
 ### Faster, richer insights
 
-AI can research a company, find relevant contacts, and draft personalized outreach in minutes. What might take a human coach hours happens almost instantly — and you can save any useful output directly to your Melting account for later reference.
+AI can research a company, find relevant contacts, and draft + send personalized outreach in minutes. What might take a human coach hours happens almost instantly — and you can save any useful output directly to your Melting account for later reference.
 
 ## Why did I build Melting?
 

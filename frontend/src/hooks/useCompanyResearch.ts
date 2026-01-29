@@ -1,7 +1,7 @@
 /**
  * Hook for fetching company research reports from the API.
  *
- * Research reports are generated via Claude Desktop + MCP tools,
+ * Research reports are generated via AI assistant + MCP tools,
  * then saved to the backend. This hook fetches existing reports.
  */
 

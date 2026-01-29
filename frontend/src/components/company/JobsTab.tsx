@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
-import { Briefcase, ExternalLink, RefreshCw, Loader2, Check, Search } from 'lucide-react';
+import { Briefcase, ExternalLink, Loader2, Check, Search } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { JobDetailPanel } from './JobDetailPanel';
 import { CompanyJobsKanban } from './CompanyJobsKanban';
@@ -257,7 +257,7 @@ export function JobsTab({ companyId, jobs = [], isLoading = false, onRefresh, la
           ) : (
             <>
               <Search className="h-4 w-4 mr-2" />
-              {hasSearchedBefore ? 'Check Again' : 'Find Jobs'}
+              {hasSearchedBefore ? 'Scan for New' : 'Find Jobs'}
             </>
           )}
         </Button>
@@ -324,15 +324,10 @@ export function JobsTab({ companyId, jobs = [], isLoading = false, onRefresh, la
           ) : (
             <>
               <Search className="h-4 w-4 mr-2" />
-              Find Jobs
+              {lastJobsScrapeAt ? 'Scan for New' : 'Find Jobs'}
             </>
           )}
         </Button>
-        {onRefresh && (
-          <Button variant="ghost" size="sm" onClick={onRefresh}>
-            <RefreshCw className="h-4 w-4" />
-          </Button>
-        )}
       </div>
 
       {/* Jobs content - Kanban for My Jobs, List for All Jobs */}

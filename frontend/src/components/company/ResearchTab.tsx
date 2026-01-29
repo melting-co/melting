@@ -268,17 +268,11 @@ export function ResearchTab({ companyId, companyName }: ResearchTabProps) {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-sm font-medium text-secondary uppercase tracking-wide">
-            Research Report
-          </h3>
-          <p className="text-xs text-muted mt-1">Generated {formattedDate}</p>
-        </div>
-        <Button variant="secondary" size="sm" onClick={refetch}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
-        </Button>
+      <div>
+        <h3 className="text-sm font-medium text-secondary uppercase tracking-wide">
+          Research Report
+        </h3>
+        <p className="text-xs text-muted mt-1">Generated {formattedDate}</p>
       </div>
 
       {/* Executive Summary */}

@@ -222,20 +222,117 @@ class PlaywrightBrowser:
 
         self._last_navigation_time = time.monotonic()
 
-    async def navigate_with_rate_limit(self, page: Page, url: str, **kwargs) -> None:
+    # Bot protection patterns - if page title/content matches, we're on a challenge page
+    BOT_PROTECTION_PATTERNS = [
+        # Vercel
+        "vercel security checkpoint",
+        "we're verifying your browser",
+        # Cloudflare
+        "just a moment",
+        "checking your browser",
+        "attention required",
+        # Generic
+        "security check",
+        "please wait",
+    ]
+
+    async def _is_bot_protection_page(self, page: Page) -> bool:
+        """Check if current page is a bot protection/challenge page."""
+        try:
+            title = (await page.title()).lower()
+
+            # Check title first (fast)
+            for pattern in self.BOT_PROTECTION_PATTERNS:
+                if pattern in title:
+                    logger.info(f"Bot protection detected in title: '{pattern}'")
+                    return True
+
+            # Check visible text (more thorough)
+            body_text = (await page.inner_text("body")).lower()
+
+            for pattern in self.BOT_PROTECTION_PATTERNS:
+                if pattern in body_text:
+                    logger.info(f"Bot protection detected in body: '{pattern}'")
+                    return True
+
+            return False
+        except Exception as e:
+            logger.warning(f"Bot protection check failed: {e}")
+            return False
+
+    async def _wait_for_bot_check_to_pass(
+        self,
+        page: Page,
+        timeout_seconds: float = 15.0,
+        check_interval_seconds: float = 1.0
+    ) -> bool:
         """
-        Navigate to URL with automatic rate limiting.
+        Wait for bot protection challenge to auto-resolve.
+
+        Args:
+            page: Page that may be on a bot check
+            timeout_seconds: Max time to wait for challenge to pass
+            check_interval_seconds: How often to check if challenge passed
+
+        Returns:
+            True if challenge passed, False if still blocked after timeout
+        """
+        start_time = time.monotonic()
+
+        while (time.monotonic() - start_time) < timeout_seconds:
+            if not await self._is_bot_protection_page(page):
+                elapsed = time.monotonic() - start_time
+                logger.info(f"Bot protection challenge passed after {elapsed:.1f}s")
+                return True
+
+            await asyncio.sleep(check_interval_seconds)
+
+        return False
+
+    async def navigate_with_rate_limit(
+        self,
+        page: Page,
+        url: str,
+        wait_for_bot_check: bool = True,
+        bot_check_timeout: float = 15.0,
+        wait_for_js: bool = True,
+        js_wait_seconds: float = 2.0,
+        **kwargs
+    ) -> None:
+        """
+        Navigate to URL with automatic rate limiting and bot protection handling.
 
         Args:
             page: Page to navigate
             url: Target URL
+            wait_for_bot_check: If True, wait for bot protection to auto-resolve
+            bot_check_timeout: Max seconds to wait for bot check to pass
+            wait_for_js: If True, wait for JavaScript to render content
+            js_wait_seconds: Seconds to wait for JS rendering
             **kwargs: Additional arguments for page.goto()
 
         Raises:
-            ScraperException: If navigation fails
+            ScraperException: If navigation fails or bot protection doesn't resolve
         """
         await self.rate_limit()
         try:
             await page.goto(url, **kwargs)
+
+            # Check for and handle bot protection
+            if wait_for_bot_check and await self._is_bot_protection_page(page):
+                logger.info(f"Bot protection detected on {url}, waiting for challenge to pass...")
+
+                if not await self._wait_for_bot_check_to_pass(page, timeout_seconds=bot_check_timeout):
+                    raise ScraperException(
+                        f"Bot protection did not resolve after {bot_check_timeout}s. "
+                        f"Site may require manual intervention or different approach."
+                    )
+
+            # Wait for JavaScript to render dynamic content
+            if wait_for_js:
+                await page.wait_for_timeout(int(js_wait_seconds * 1000))
+
+        except ScraperException:
+            raise
         except Exception as e:
             raise ScraperException("Failed to navigate to URL", e)

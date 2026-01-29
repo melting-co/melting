@@ -48,7 +48,7 @@ export function MCPToolsPage() {
       <h1 className="text-3xl font-bold text-primary mb-4">Tools Reference</h1>
       <p className="text-lg text-secondary mb-8">
         Complete reference for all MCP tools available through the Melting integration.
-        These tools allow Claude to interact with your job search data.
+        These tools allow your AI assistant to interact with your job search data.
       </p>
 
       {/* Category Filter */}
@@ -131,7 +131,7 @@ export function MCPToolsPage() {
               </p>
             </div>
             <div className="rounded-lg bg-elevated p-4">
-              <p className="text-xs text-muted mb-2">Claude automatically:</p>
+              <p className="text-xs text-muted mb-2">Your AI assistant automatically:</p>
               <ol className="text-sm text-secondary space-y-1 list-decimal list-inside">
                 <li>Uses <code className="text-accent">update_contact</code> to mark Sarah as warm</li>
                 <li>Uses <code className="text-accent">get_contact</code> to get context about your conversation</li>
