@@ -3,9 +3,13 @@ MCP Response Models for Company Tools
 
 Slim response models that expose only essential fields to the agent.
 Hide internal system fields, pipeline statuses, and third-party IDs.
+
+These models serve dual purposes:
+1. Structure responses for type safety
+2. Generate return schemas visible to the LLM agent via FastMCP
 """
 
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
 
@@ -230,3 +234,65 @@ class PursuitSummary(BaseModel):
             contacts_enrolled=status.contacts.enrolled,
             contacts_by_temperature=status.contacts.by_temperature,
         )
+
+
+# =============================================================================
+# List/Collection Result Models (for LLM output schema visibility)
+# =============================================================================
+
+
+class CompanyListResult(BaseModel):
+    """Result of searching companies."""
+
+    companies: List[CompanySummary]
+    count: int
+
+
+class TrackedCompanyListResult(BaseModel):
+    """Result of listing tracked companies."""
+
+    companies: List[TrackedCompanySummary]
+    count: int
+
+
+# =============================================================================
+# Action Result Models
+# =============================================================================
+
+
+class UntrackResult(BaseModel):
+    """Result of untrack operations."""
+
+    success: bool
+    message: str
+
+
+class CompanyReportResult(BaseModel):
+    """Result of getting a company research report."""
+
+    exists: bool
+    report: Optional[Dict[str, Any]] = None
+    company_name: str
+    generated_at: Optional[str] = None
+    hint: Optional[str] = None
+
+
+class ReportPromptResult(BaseModel):
+    """Result of getting a report generation prompt."""
+
+    prompt: str
+    company_id: str
+    company_name: str
+
+
+class SaveReportResult(BaseModel):
+    """Result of saving a company report."""
+
+    success: bool
+    company_id: str
+
+
+class CompanyErrorResult(BaseModel):
+    """Error response for company operations."""
+
+    error: str

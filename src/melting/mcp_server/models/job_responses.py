@@ -3,6 +3,10 @@ MCP Response Models for Job Tools
 
 Slim response models that expose only essential fields to the agent.
 Hide internal system fields, pipeline statuses, and third-party IDs.
+
+These models serve dual purposes:
+1. Structure responses for type safety
+2. Generate return schemas visible to the LLM agent via FastMCP
 """
 
 from datetime import datetime
@@ -212,3 +216,70 @@ class JobTrackingResult(BaseModel):
             status=tracking.status,
             message=message,
         )
+
+
+# =============================================================================
+# List/Collection Result Models (for LLM output schema visibility)
+# =============================================================================
+
+
+class JobListResult(BaseModel):
+    """Result of listing tracked jobs."""
+
+    jobs: List[JobSummary]
+    count: int
+
+
+class CompanyJobsResult(BaseModel):
+    """Result of listing jobs at a company."""
+
+    jobs: List[JobSummary]
+    count: int
+    last_discovered_at: Optional[str] = None
+
+
+# =============================================================================
+# Action Result Models
+# =============================================================================
+
+
+class UntrackResult(BaseModel):
+    """Result of untrack operations."""
+
+    success: bool
+    message: str
+
+
+class JobDetailsUpdateResult(BaseModel):
+    """Result of updating job details (enrichment)."""
+
+    success: bool
+    job_id: str
+    enrichment_status: str
+    fields_saved: List[str]
+
+
+class JobPostingContent(BaseModel):
+    """Content fetched from a job posting URL."""
+
+    content: str
+    content_type: str
+    source: str
+    title: Optional[str] = None
+    location: Optional[str] = None
+
+
+class DiscoveryStatusResult(BaseModel):
+    """Status of an async discovery operation."""
+
+    status: str
+    company_id: Optional[str] = None
+    job_id: Optional[str] = None
+    message: Optional[str] = None
+    contacts_found: Optional[int] = None
+
+
+class JobErrorResult(BaseModel):
+    """Error response for job operations."""
+
+    error: str

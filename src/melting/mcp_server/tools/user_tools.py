@@ -4,35 +4,35 @@ MCP Tools for User Operations
 Tools for user profile and settings.
 """
 
-from fastmcp import Context
-from fastmcp.server.dependencies import CurrentContext
+from typing import Annotated
+
+from fastmcp.dependencies import Depends
+from pydantic import Field
 
 from melting.core.user_manager import user_manager
 from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_user_id
-from melting.mcp_server.models.user_responses import UserProfile
+from melting.mcp_server.auth import get_current_user_id
+from melting.mcp_server.models.user_responses import (
+    ProfileUpdateResult,
+    ResumeTextResult,
+    UserProfile,
+)
 
 
 @mcp.tool
 async def get_user_profile(
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    user_id: str = Depends(get_current_user_id),
+) -> UserProfile:
     """
-    Get the user's profile and preferences. Use this frequently!
+    Get user profile and preferences - call this frequently for personalization!
 
-    Call this tool whenever you need user context:
-    - Matching jobs to user preferences (target_roles, locations, salary, etc.)
-    - Writing personalized outreach (pitch, differentiators, tone)
-    - Evaluating company fit (company_stages, company_sizes, industries)
-    - Personalizing any communication (background, top_skills)
+    ALWAYS call before:
+    - Writing outreach emails (use pitch, differentiators, tone)
+    - Evaluating job/company fit (target_roles, locations, salary, company_stages)
+    - Any personalized communication (background, top_skills)
 
-    This is lightweight (~500 tokens). Does NOT include resume text -
-    use get_resume_text separately when you need the full resume.
-
-    Returns:
-        name, gmail_email, and profile dict with all structured fields
+    Lightweight (~500 tokens). Use get_resume_text separately for full resume.
     """
-    user_id = get_user_id(ctx)
     context = await user_manager.get_user_context(user_id)
     gmail_info = await user_manager.get_gmail_info(user_id)
 
@@ -41,76 +41,59 @@ async def get_user_profile(
         last_name=context.get("last_name"),
         gmail_email=gmail_info.gmail_email if gmail_info else None,
         profile=context.get("profile"),
-    ).model_dump()
+    )
 
 
 @mcp.tool
 async def get_resume_text(
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    user_id: str = Depends(get_current_user_id),
+) -> ResumeTextResult:
     """
-    Get the user's raw resume text.
+    Get the user's raw resume text (2-5K tokens).
 
-    Use this during onboarding to extract skills, work history, and other
-    profile data from the user's uploaded resume. This can be 2-5K tokens,
-    so only call when you specifically need resume content.
-
-    Returns:
-        Dict with resume_text (str or None if no resume uploaded)
+    Use during onboarding to extract skills, work history, and populate profile.
+    Only call when you specifically need resume content - prefer get_user_profile
+    for day-to-day personalization.
     """
-    user_id = get_user_id(ctx)
     resume_text = await user_manager.get_resume_text(user_id)
-    return {"resume_text": resume_text}
+    return ResumeTextResult(resume_text=resume_text)
 
 
 @mcp.tool
 async def update_user_profile(
-    updates: dict,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    updates: Annotated[dict, Field(description="Dict of profile fields to update (see docstring for field list)")],
+    user_id: str = Depends(get_current_user_id),
+) -> ProfileUpdateResult:
     """
-    Update your profile with new information.
+    Update user profile - use during onboarding or when user wants to change preferences.
 
-    Use this during onboarding or when the user wants to update preferences.
-    Supports partial updates - only fields you provide will be changed.
+    Supports partial updates - only provide fields you want to change.
 
-    Args:
-        updates: Dict of fields to update. Supported fields:
+    WHO (identity):
+    - background: str - 100-150 word career narrative
+    - work_history: list[dict] - Each with company, title, start_date, end_date, highlights
+    - top_skills: list[str] - 5-10 prioritized skills
+    - experience_years: int - Years of professional experience
+    - seniority: str - junior, mid, senior, staff, principal, director, vp, c-level
+    - function: str - Job function (e.g., "engineering", "product")
 
-            WHO (identity):
-            - background: str - 100-150 word career narrative (the arc/story)
-            - work_history: list[dict] - Structured work experience. Each entry:
-                - company: str - Company name
-                - title: str - Job title
-                - start_date: str - Start date (YYYY-MM or YYYY)
-                - end_date: str | None - End date or None if current
-                - highlights: list[str] - 2-4 key accomplishments
-            - top_skills: list[str] - 5-10 prioritized skills
-            - experience_years: int - Years of professional experience
-            - seniority: str - (junior, mid, senior, staff, principal, director, vp, c-level)
-            - function: str - Job function (free-form, e.g., "engineering", "product", "customer success")
+    WHAT (targets):
+    - target_roles: list[str] - Job titles you're targeting
+    - min_salary: int - Minimum acceptable salary
+    - remote_preference: str - remote, hybrid, onsite, flexible
+    - locations: list[str] - Preferred locations
+    - company_stages: list[str] - pre-seed, seed, series_a, series_b, series_c, growth, public
+    - company_sizes: list[str] - 1-10, 11-50, 51-200, 201-1000, 1000+
+    - industries: list[str] - Industries of interest
 
-            WHAT (targets):
-            - target_roles: list[str] - Job titles you're targeting
-            - min_salary: int - Minimum acceptable salary
-            - remote_preference: str - (remote, hybrid, onsite, flexible)
-            - locations: list[str] - Preferred locations
-            - company_stages: list[str] - (pre-seed, seed, series_a, series_b, series_c, growth, public)
-            - company_sizes: list[str] - (1-10, 11-50, 51-200, 201-1000, 1000+)
-            - industries: list[str] - Industries of interest
+    HOW (outreach):
+    - pitch: str - 2-3 sentence elevator intro
+    - differentiators: list[str] - 3-5 unique selling points
+    - tone: str - professional, casual, friendly
 
-            HOW (outreach):
-            - pitch: str - 2-3 sentence elevator intro
-            - differentiators: list[str] - 3-5 unique selling points
-            - tone: str - (professional, casual, friendly)
-
-            WHY (motivation):
-            - goals: list[str] - What you want from next role
-            - values: list[str] - What matters in a workplace
-
-    Returns:
-        Updated profile dict
+    WHY (motivation):
+    - goals: list[str] - What you want from next role
+    - values: list[str] - What matters in a workplace
     """
-    user_id = get_user_id(ctx)
     updated_profile = await user_manager.update_profile(user_id, updates)
-    return {"profile": updated_profile}
+    return ProfileUpdateResult(profile=updated_profile)
