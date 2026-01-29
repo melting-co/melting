@@ -75,7 +75,7 @@ export interface McpTool {
 
 export const MCP_TOOLS: McpTool[] = [
   // =========================================================================
-  // COMPANY TOOLS (9)
+  // COMPANY TOOLS (11)
   // =========================================================================
   {
     name: 'search_companies',
@@ -170,6 +170,31 @@ export const MCP_TOOLS: McpTool[] = [
       { name: 'report', type: 'object', required: true, description: 'The generated report matching the expected schema' },
     ],
     returns: 'Confirmation with company ID',
+  },
+  {
+    name: 'get_company_news',
+    description: 'Get saved news articles for a company. Use to check existing articles before generating new TLDRs.',
+    category: 'companies',
+    parameters: [
+      { name: 'company_id', type: 'string', required: true, description: 'UUID of the company' },
+      { name: 'limit', type: 'number', required: false, description: 'Max articles to return (1-50, default 10)' },
+    ],
+    example: '"Show me the news for Stripe"',
+    returns: 'List of news articles with URL, headline, TLDR, and published date',
+  },
+  {
+    name: 'save_news_tldr',
+    description: 'Save a news article TLDR for a company. Use after reading and summarizing articles from a blog or news page.',
+    category: 'companies',
+    parameters: [
+      { name: 'company_id', type: 'string', required: true, description: 'UUID of the company' },
+      { name: 'article_url', type: 'string', required: true, description: 'URL of the article' },
+      { name: 'headline', type: 'string', required: true, description: 'Article headline/title' },
+      { name: 'tldr', type: 'string', required: true, description: '2-3 sentence summary of the article' },
+      { name: 'published_date', type: 'string', required: false, description: 'Publication date in ISO format (YYYY-MM-DD)' },
+    ],
+    example: '"Save this article summary for Stripe"',
+    returns: 'Confirmation with article ID',
   },
 
   // =========================================================================
@@ -548,6 +573,13 @@ export const MCP_WORKFLOWS: McpWorkflow[] = [
     name: 'Outreach & Sequences',
     description: 'Draft, send, and manage your email outreach',
     details: 'Draft personalized emails, set up multi-step sequences, review your inbox for replies, and send via Gmail. You always approve before anything sends.',
+    status: 'available',
+  },
+  {
+    prompt: 'Find and summarize news for [company]',
+    name: 'News Discovery',
+    description: 'Find recent blog posts and news about a company',
+    details: 'Discovers recent blog posts, press releases, and company news. Creates concise TLDRs for each article and saves them to your Melting dashboard for reference during outreach.',
     status: 'available',
   },
   {

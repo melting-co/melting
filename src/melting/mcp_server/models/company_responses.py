@@ -296,3 +296,50 @@ class CompanyErrorResult(BaseModel):
     """Error response for company operations."""
 
     error: str
+
+
+# =============================================================================
+# News/TLDR Result Models
+# =============================================================================
+
+
+class NewsArticleSummary(BaseModel):
+    """
+    News article summary for list views.
+
+    Used by: get_company_news
+    """
+
+    article_id: str
+    article_url: str
+    headline: Optional[str] = None
+    tldr: Optional[str] = None
+    published_date: Optional[str] = None
+
+    @classmethod
+    def from_news_article(cls, article) -> "NewsArticleSummary":
+        """Create from NewsArticle model."""
+        return cls(
+            article_id=article.id,
+            article_url=article.article_url,
+            headline=article.headline,
+            tldr=article.tldr,
+            published_date=article.published_date.isoformat() if article.published_date else None,
+        )
+
+
+class NewsListResult(BaseModel):
+    """Result of getting company news."""
+
+    articles: List[NewsArticleSummary]
+    count: int
+    company_id: str
+
+
+class SaveNewsTldrResult(BaseModel):
+    """Result of saving a news TLDR."""
+
+    success: bool
+    article_id: str
+    company_id: str
+    article_url: str

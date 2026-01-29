@@ -4,6 +4,7 @@ MCP Tools for Company Operations
 Tools for searching, tracking, and managing companies.
 """
 
+from datetime import datetime
 from typing import Annotated, Any, Dict, Literal, Optional, Union
 
 from fastmcp.dependencies import Depends
@@ -21,8 +22,11 @@ from melting.mcp_server.models.company_responses import (
     CompanyReportResult,
     CompanySummary,
     CompanyTrackingResult,
+    NewsArticleSummary,
+    NewsListResult,
     PursuitSummary,
     ReportPromptResult,
+    SaveNewsTldrResult,
     SaveReportResult,
     TrackedCompanyListResult,
     TrackedCompanySummary,
@@ -271,4 +275,65 @@ async def save_company_report(
     return SaveReportResult(
         success=True,
         company_id=company_id,
+    )
+
+
+# =============================================================================
+# NEWS / TLDR TOOLS
+# =============================================================================
+
+
+@mcp.tool
+async def get_company_news(
+    company_id: Annotated[str, Field(description="UUID of the company")],
+    limit: Annotated[int, Field(description="Max articles to return", ge=1, le=50)] = 10,
+) -> NewsListResult:
+    """
+    Get saved news articles for a company.
+
+    Use this to check what news has already been saved before generating new TLDRs.
+    Returns articles ordered by published date (most recent first).
+    """
+    articles = await company_manager.get_news(company_id, limit=limit)
+    summaries = [NewsArticleSummary.from_news_article(a) for a in articles]
+    return NewsListResult(
+        articles=summaries,
+        count=len(summaries),
+        company_id=company_id,
+    )
+
+
+@mcp.tool
+async def save_news_tldr(
+    company_id: Annotated[str, Field(description="UUID of the company")],
+    article_url: Annotated[str, Field(description="URL of the article")],
+    headline: Annotated[str, Field(description="Article headline/title")],
+    tldr: Annotated[str, Field(description="2-3 sentence summary of the article")],
+    published_date: Annotated[Optional[str], Field(description="Publication date in ISO format (YYYY-MM-DD)")] = None,
+) -> SaveNewsTldrResult:
+    """
+    Save a news article TLDR for a company.
+
+    Use this after reading/summarizing articles from a company's blog or news page.
+    The TLDR should be a concise 2-3 sentence summary of the article's key points.
+
+    If an article with the same URL already exists, it will be updated with the new data.
+    """
+    parsed_date = None
+    if published_date:
+        parsed_date = datetime.fromisoformat(published_date)
+
+    article = await company_manager.save_news_article(
+        company_id=company_id,
+        article_url=article_url,
+        headline=headline,
+        tldr=tldr,
+        published_date=parsed_date,
+    )
+
+    return SaveNewsTldrResult(
+        success=True,
+        article_id=article.id,
+        company_id=company_id,
+        article_url=article_url,
     )

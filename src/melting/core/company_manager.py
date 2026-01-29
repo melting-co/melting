@@ -16,7 +16,6 @@ from melting.connectors.apollo_client import apollo_client
 from melting.connectors.scraper_client import scraper_client
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.llm.llm_manager import LLMMessage, get_llm_manager
 from melting.core.models.common import AsyncOperationStatus, WebhookProcessingResult
 from melting.core.models.companies import (
     Company,
@@ -27,37 +26,6 @@ from melting.core.models.companies import (
 from melting.core.models.contacts import Contact
 from melting.core.models.jobs import Job
 from melting.infra.logging import app_logger
-
-
-async def _summarize_article(title: str, content: str) -> Optional[str]:
-    """
-    Generate 2-3 sentence summary using cheap LLM model.
-
-    Returns None if summarization fails (caller should use content preview fallback).
-    """
-    if not content or len(content.strip()) < 50:
-        return None
-
-    try:
-        llm_manager = get_llm_manager()
-        response = await llm_manager.chat_untracked(
-            messages=[
-                LLMMessage(
-                    role="user",
-                    content=f"""Write a concise TLDR (2-3 sentences) of this article. Focus on the key points and what's newsworthy.
-
-Title: {title}
-Content: {content[:2000]}""",
-                )
-            ],
-            model="gpt-4o-mini",
-            temperature=0.3,
-            context_label="NEWS_SUMMARY",
-        )
-        return response.message.content
-    except Exception as e:
-        app_logger.warning(f"LLM summarization failed for article '{title}': {e}")
-        return None
 
 
 class CompanyManager:
@@ -631,39 +599,8 @@ class CompanyManager:
         return contact
 
     # =========================================================================
-    # NEWS DISCOVERY
+    # NEWS
     # =========================================================================
-
-    async def trigger_news_discovery(self, company_id: str) -> AsyncOperationStatus:
-        """
-        Trigger news discovery for company via scraper microservice.
-
-        Raises:
-            ResourceNotFoundException: Company not found
-            ValidationException: Company has no domain
-        """
-        company = await companies_dao.get_by_id(company_id)
-        if not company:
-            raise ResourceNotFoundException("Company not found")
-
-        if not company.domain:
-            raise ValidationException(
-                "Company does not have a domain configured. "
-                "Please set domain first."
-            )
-
-        # Queue news discovery (site crawl)
-        await scraper_client.queue_site_crawl(
-            company_id=company_id,
-            domain=company.domain,
-        )
-
-        # Update status
-        await companies_dao.update_news_status(company_id, "processing")
-
-        app_logger.info(f"Queued news discovery for company: {company_id}")
-
-        return AsyncOperationStatus(status="queued", company_id=company_id)
 
     async def get_news(
         self,
@@ -911,77 +848,6 @@ class CompanyManager:
         app_logger.warning(f"Job detail scrape failed for job {job_id}: {error}")
 
         return WebhookProcessingResult(status="failed", error=error_msg)
-
-    async def process_news_crawl_result(
-        self,
-        company_id: str,
-        articles: List[Dict[str, Any]],
-        blog_url: Optional[str] = None,
-    ) -> WebhookProcessingResult:
-        """
-        Process successful news crawl from scraper microservice.
-
-        Stores articles in DB with LLM-generated summaries.
-
-        Args:
-            company_id: Company UUID
-            articles: List of article dicts [{url, title, content_preview, published_date}, ...]
-            blog_url: Discovered blog URL
-
-        Returns:
-            WebhookProcessingResult for SSE
-        """
-        for article in articles:
-            title = article.get("title", "")  # External scraper data - may be missing
-            content_preview = article.get("content_preview", "")  # External scraper data - may be missing
-
-            # Generate LLM summary, fallback to truncated content preview
-            summary = await _summarize_article(title, content_preview)
-            tldr = summary if summary else (content_preview[:500] if content_preview else None)
-
-            await companies_dao.upsert_news_article(
-                company_id=company_id,
-                article_url=article["url"],
-                headline=title,
-                tldr=tldr,
-                published_date=article.get("published_date"),
-            )
-
-        # Update company status
-        await companies_dao.update_news_status(
-            company_id=company_id,
-            status="complete",
-            blog_url=blog_url,
-        )
-
-        app_logger.info(f"Processed news crawl for company {company_id}: {len(articles)} articles")
-
-        return WebhookProcessingResult(status="success", article_count=len(articles))
-
-    async def process_news_crawl_failure(
-        self,
-        company_id: str,
-        error: Optional[str] = None,
-    ) -> WebhookProcessingResult:
-        """
-        Process failed news crawl from scraper microservice.
-
-        Args:
-            company_id: Company UUID
-            error: Error message from scraper
-
-        Returns:
-            WebhookProcessingResult for SSE
-        """
-        await companies_dao.update_news_status(
-            company_id=company_id,
-            status="failed",
-            error=error,
-        )
-
-        app_logger.warning(f"News crawl failed for company {company_id}: {error}")
-
-        return WebhookProcessingResult(status="failed", error=error or "News discovery failed")
 
     # =========================================================================
     # JOB ENRICHMENT TRIGGER

@@ -20,8 +20,7 @@ class AsyncOperationStatus(BaseModel):
     """
     Status response for async operations like job discovery, contact search, etc.
 
-    Used by: trigger_job_discovery, trigger_contact_search, trigger_news_discovery,
-             trigger_job_enrichment
+    Used by: trigger_job_discovery, trigger_contact_search, trigger_job_enrichment
     """
 
     status: Literal["queued", "pending", "processing", "complete", "failed"]
@@ -40,8 +39,8 @@ class WebhookProcessingResult(BaseModel):
     """
     Result from processing scraper webhook callbacks.
 
-    Used by: process_career_scrape_result, process_news_crawl_result,
-             process_job_enrichment_result, and their failure variants
+    Used by: process_career_scrape_result, process_job_enrichment_result,
+             and their failure variants
     """
 
     status: Literal["success", "failed"]

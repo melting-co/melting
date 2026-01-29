@@ -15,6 +15,8 @@ import {
   AlertCircle,
   Copy,
   Check,
+  Bot,
+  FileText,
 } from 'lucide-react';
 import { Button, Badge } from '@/components/ui';
 import { useCompanyResearch } from '@/hooks/useCompanyResearch';
@@ -234,27 +236,24 @@ export function ResearchTab({ companyId, companyName }: ResearchTabProps) {
 
   if (!research) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-8 text-center">
+      <div className="rounded-lg border border-border bg-surface p-12 text-center">
+        <FileText className="h-8 w-8 text-muted mx-auto mb-3" />
         <p className="text-primary font-medium mb-2">No research report yet</p>
         <p className="text-secondary text-sm mb-4">
-          Copy the prompt below and paste it into your AI assistant to generate a report.
-          <br />
-          When the report is generated and saved, you can read it here!
+          Ask your AI assistant to generate a research report. Results will be saved here.
         </p>
-        <div className="inline-flex items-center gap-2 bg-elevated rounded-lg px-4 py-3 max-w-md">
-          <code className="text-sm text-accent">{suggestedPrompt}</code>
-          <button
-            onClick={handleCopyPrompt}
-            className="p-1 hover:bg-surface rounded transition-colors"
-            title="Copy prompt"
-          >
-            {copied ? (
-              <Check className="h-4 w-4 text-green-500" />
-            ) : (
-              <Copy className="h-4 w-4 text-muted hover:text-secondary" />
-            )}
-          </button>
-        </div>
+        <button
+          onClick={handleCopyPrompt}
+          className="inline-flex items-center gap-2 px-3 py-2 rounded-md bg-surface-elevated hover:bg-surface-hover border border-border transition-colors text-sm text-secondary cursor-pointer"
+        >
+          <Bot className="h-4 w-4 text-muted" />
+          <span>"{suggestedPrompt}"</span>
+          {copied ? (
+            <Check className="h-4 w-4 text-green-500" />
+          ) : (
+            <Copy className="h-4 w-4 text-muted" />
+          )}
+        </button>
       </div>
     );
   }

@@ -28,7 +28,6 @@ router = APIRouter()
 
 job_scrape_channel = SSEChannel("job_scrape")
 job_enrich_channel = SSEChannel("job_enrich")
-news_channel = SSEChannel("news_discovery")
 
 
 async def publish_job_scrape_event(company_id: str, event: dict) -> None:
@@ -39,11 +38,6 @@ async def publish_job_scrape_event(company_id: str, event: dict) -> None:
 async def publish_job_enrich_event(job_id: str, event: dict) -> None:
     """Publish job enrichment event to SSE subscribers."""
     await job_enrich_channel.publish(job_id, event)
-
-
-async def publish_news_event(company_id: str, event: dict) -> None:
-    """Publish news discovery event to SSE subscribers."""
-    await news_channel.publish(company_id, event)
 
 
 # =============================================================================
@@ -330,30 +324,6 @@ async def get_company_news(
         "status": "success",
         "data": news,
     }
-
-
-@router.post("/{company_id}/news/discover")
-@handle_exceptions
-async def discover_news(company_id: str) -> Dict[str, Any]:
-    """
-    Trigger news discovery via scraper microservice.
-
-    Crawls company blog/news pages for recent articles.
-    Subscribe to GET /{company_id}/news/events for real-time results.
-    """
-    result = await company_manager.trigger_news_discovery(company_id)
-
-    return {
-        "status": "success",
-        "message": "News discovery queued",
-        "data": result,
-    }
-
-
-@router.get("/{company_id}/news/events")
-async def news_discovery_events(company_id: str, request: Request):
-    """SSE endpoint for news discovery completion events."""
-    return news_channel.create_response(company_id, request)
 
 
 # =============================================================================

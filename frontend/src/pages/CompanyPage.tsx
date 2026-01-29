@@ -165,7 +165,7 @@ export function CompanyPage() {
         <TabsContent value="news">
           <NewsTab
             companyId={companyId!}
-            newsStatus={company.news_status}
+            companyName={company.name}
             blogUrl={company.blog_url}
           />
         </TabsContent>
