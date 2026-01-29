@@ -82,8 +82,6 @@ export const API_ENDPOINTS = {
 
     // News
     NEWS: (companyId: string) => `/api/companies/${companyId}/news`,
-    DISCOVER_NEWS: (companyId: string) => `/api/companies/${companyId}/news/discover`,
-    NEWS_EVENTS: (companyId: string) => `/api/companies/${companyId}/news/events`,
 
     // Research
     RESEARCH: (companyId: string) => `/api/companies/${companyId}/research`,
