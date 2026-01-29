@@ -319,7 +319,6 @@ async def save_news_tldr(
 
     If an article with the same URL already exists, it will be updated with the new data.
     """
-    # Parse published_date if provided
     parsed_date = None
     if published_date:
         parsed_date = datetime.fromisoformat(published_date)
