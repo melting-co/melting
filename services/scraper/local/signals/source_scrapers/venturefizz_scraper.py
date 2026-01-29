@@ -325,7 +325,7 @@ class VentureFizzSignalScraper:
             company_name=company.company_name,
             company_domain="",  # Users link via "Find company" in UI
             category="company_hiring",
-            signal_type="new_jobs",
+            signal_type="hiring",
             source=self.source,
             source_url=f"{BASE_URL}/company/{company.company_slug}/",
             title=title,

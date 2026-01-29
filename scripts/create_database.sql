@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.6.0
--- Last Updated: 2026-01-28
+-- Schema Version: v2.7.0
+-- Last Updated: 2026-01-29
 --
 -- Version History:
+-- v2.7.0 - Standardize hiring signal_type from 'new_jobs' to 'hiring'
 -- v2.6.0 - Migrate profile JSONB to new schema for AI-assisted onboarding
 -- v2.5.0 - Add listing_removed_at to jobs for tracking removed listings
 -- v2.4.0 - Add scraper_runs table for tracking signal scraper executions
@@ -336,7 +337,7 @@ CREATE TABLE signals (
 
     -- Signal classification
     category VARCHAR(50) NOT NULL,    -- company_funding, company_hiring
-    signal_type VARCHAR(50) NOT NULL, -- funding, new_jobs
+    signal_type VARCHAR(50) NOT NULL, -- funding, hiring, news
 
     -- Source info
     source VARCHAR(50) NOT NULL,      -- techcrunch, builtin_nyc, yc, venturefizz, startups_gallery

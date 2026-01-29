@@ -19,7 +19,7 @@ from melting.mcp_server.models.signal_responses import (
 
 # Type aliases for common Literal types
 SignalCategory = Literal["company_funding", "company_hiring", "market_trend"]
-SignalType = Literal["funding", "new_jobs", "news"]
+SignalType = Literal["funding", "hiring", "news"]
 
 # =============================================================================
 # SIGNAL QUERY TOOLS
@@ -30,7 +30,7 @@ SignalType = Literal["funding", "new_jobs", "news"]
 async def get_recent_signals(
     days: Annotated[int, Field(description="Look back period in days", ge=1, le=90)] = 14,
     category: Annotated[Optional[SignalCategory], Field(description="Filter: company_funding, company_hiring, market_trend")] = None,
-    signal_type: Annotated[Optional[SignalType], Field(description="Filter: funding, new_jobs, news")] = None,
+    signal_type: Annotated[Optional[SignalType], Field(description="Filter: funding, hiring, news")] = None,
     limit: Annotated[int, Field(description="Max signals to return", ge=1, le=500)] = 50,
     user_id: str = Depends(get_current_user_id),
 ) -> SignalListResult:
@@ -42,7 +42,7 @@ async def get_recent_signals(
 
     Example queries:
     - "What companies raised funding this week?" → days=7, signal_type="funding"
-    - "Who's hiring right now?" → signal_type="new_jobs"
+    - "Who's hiring right now?" → signal_type="hiring"
     - "Recent startup news" → signal_type="news"
     """
     signals = await signals_manager.get_filtered_signals(

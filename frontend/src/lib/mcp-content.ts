@@ -482,7 +482,7 @@ export const MCP_TOOLS: McpTool[] = [
     parameters: [
       { name: 'days', type: 'number', required: false, description: 'Look back period (1-90 days, default 14)' },
       { name: 'category', type: 'string', required: false, description: 'Signal category', validValues: ['company_funding', 'company_hiring', 'market_trend'] },
-      { name: 'signal_type', type: 'string', required: false, description: 'Signal type', validValues: ['funding', 'new_jobs', 'news'] },
+      { name: 'signal_type', type: 'string', required: false, description: 'Signal type', validValues: ['funding', 'hiring', 'news'] },
       { name: 'limit', type: 'number', required: false, description: 'Max signals to return (1-500, default 50)' },
     ],
     example: '"What companies raised funding this week?" or "Who\'s hiring right now?"',

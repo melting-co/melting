@@ -88,7 +88,7 @@ class SignalPayload(BaseModel):
     company_name: str
     company_domain: Optional[str] = None
     category: str  # company_funding, company_hiring
-    signal_type: str  # funding, new_jobs
+    signal_type: str  # funding, hiring, news
     source_url: str
     title: str
     signal_date: Optional[str] = None

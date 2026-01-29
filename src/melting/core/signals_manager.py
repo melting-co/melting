@@ -346,8 +346,7 @@ class SignalsManager:
         # Map signal_type to frontend type
         type_mapping = {
             "funding": "funding",
-            "hiring": "hiring",  # startups.gallery hiring signals
-            "new_jobs": "hiring",  # builtin hiring signals
+            "hiring": "hiring",
             "news": "news",
         }
         signal_type = type_mapping.get(signal.get("signal_type", ""), "news")
@@ -407,7 +406,7 @@ class SignalsManager:
             days: Look back period (default 14)
             limit: Maximum number of signals to return
             category: Filter by category (company_funding, company_hiring, market_trend)
-            signal_type: Filter by signal_type (funding, new_jobs, news)
+            signal_type: Filter by signal_type (funding, hiring, news)
 
         Returns:
             List of signals formatted for frontend/MCP consumption

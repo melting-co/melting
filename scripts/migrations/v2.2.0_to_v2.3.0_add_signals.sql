@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS signals (
 
     -- Signal classification
     category VARCHAR(50) NOT NULL,    -- company_funding, company_hiring
-    signal_type VARCHAR(50) NOT NULL, -- funding, new_jobs
+    signal_type VARCHAR(50) NOT NULL, -- funding, hiring, news
 
     -- Source info
     source VARCHAR(50) NOT NULL,      -- techcrunch, builtin_nyc, yc, venturefizz, startups_gallery
