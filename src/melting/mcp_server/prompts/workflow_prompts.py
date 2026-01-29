@@ -124,3 +124,34 @@ def build_profile() -> list:
             role="assistant",
         ),
     ]
+
+
+@mcp.prompt
+def discover_company_news(
+    company_id: str,
+    company_name: str = "",
+) -> list:
+    """
+    Find and summarize recent news/blog articles for a company.
+
+    Discovers the company's blog or news page, fetches recent articles,
+    generates TLDRs, and saves them to the database.
+
+    Args:
+        company_id: UUID of the company
+        company_name: Display name (optional, for context)
+    """
+    display_name = company_name or "this company"
+    prompt_text = load_prompt(
+        "discover_company_news",
+        company_id=company_id,
+        company_name=display_name,
+    )
+
+    return [
+        Message(prompt_text, role="user"),
+        Message(
+            f"I'll find and summarize recent news for {display_name}. Let me check what's already saved...",
+            role="assistant",
+        ),
+    ]

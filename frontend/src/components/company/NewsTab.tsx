@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { RefreshCw, ExternalLink, Loader2, AlertCircle, Newspaper, Rss, ChevronDown, ChevronUp } from 'lucide-react';
+import { RefreshCw, ExternalLink, Loader2, AlertCircle, Newspaper, Bot, ChevronDown, ChevronUp, Copy, Check } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { useCompanyNews } from '@/hooks';
 import type { NewsArticle } from '@/types';
 
 interface NewsTabProps {
   companyId: string;
-  newsStatus?: 'processing' | 'completed' | 'failed' | null;
+  companyName: string;
   blogUrl?: string;
 }
 
@@ -72,15 +72,21 @@ function NewsArticleCard({ article, isExpanded, onToggle }: {
   );
 }
 
-export function NewsTab({ companyId, newsStatus, blogUrl }: NewsTabProps) {
-  const { news, isLoading, error, isDiscovering, refetch, discoverNews } = useCompanyNews(companyId);
+export function NewsTab({ companyId, companyName, blogUrl }: NewsTabProps) {
+  const { news, isLoading, error, refetch } = useCompanyNews(companyId);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-
-  // Determine if we're in a discovering state (from prop or local state)
-  const isCurrentlyDiscovering = isDiscovering || newsStatus === 'processing';
+  const [copied, setCopied] = useState(false);
 
   const toggleExpanded = (id: string) => {
     setExpandedId(expandedId === id ? null : id);
+  };
+
+  const promptText = `Find and summarize news for ${companyName}`;
+
+  const copyPrompt = async () => {
+    await navigator.clipboard.writeText(promptText);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   if (isLoading) {
@@ -106,44 +112,27 @@ export function NewsTab({ companyId, newsStatus, blogUrl }: NewsTabProps) {
     );
   }
 
-  if (isCurrentlyDiscovering) {
-    return (
-      <div className="rounded-lg border border-border bg-surface p-12 text-center">
-        <Loader2 className="h-6 w-6 animate-spin text-muted mx-auto mb-3" />
-        <p className="text-primary font-medium mb-2">Discovering news...</p>
-        <p className="text-secondary text-sm">
-          Searching for blog posts and company news. This may take a minute.
-        </p>
-      </div>
-    );
-  }
-
-  // Empty state - differentiate between "never searched" and "searched but empty"
+  // Empty state - direct users to use AI assistant
   if (news.length === 0) {
-    const hasSearchedBefore = newsStatus === 'completed' || newsStatus === 'failed';
-
     return (
       <div className="rounded-lg border border-border bg-surface p-12 text-center">
         <Newspaper className="h-8 w-8 text-muted mx-auto mb-3" />
-        {hasSearchedBefore ? (
-          <>
-            <p className="text-primary font-medium mb-2">No news found</p>
-            <p className="text-secondary text-sm mb-4">
-              No blog posts or news articles were found for this company.
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="text-primary font-medium mb-2">No news discovered yet</p>
-            <p className="text-secondary text-sm mb-4">
-              Click below to search for blog posts and company news.
-            </p>
-          </>
-        )}
-        <Button variant="default" onClick={discoverNews}>
-          <Rss className="h-4 w-4 mr-2" />
-          {hasSearchedBefore ? 'Scan for New' : 'Discover News'}
-        </Button>
+        <p className="text-primary font-medium mb-2">No news yet</p>
+        <p className="text-secondary text-sm mb-4">
+          Ask your AI assistant to find and summarize recent news. Results will be saved here.
+        </p>
+        <button
+          onClick={copyPrompt}
+          className="inline-flex items-center gap-2 px-3 py-2 rounded-md bg-surface-elevated hover:bg-surface-hover border border-border transition-colors text-sm text-secondary cursor-pointer"
+        >
+          <Bot className="h-4 w-4 text-muted" />
+          <span>"{promptText}"</span>
+          {copied ? (
+            <Check className="h-4 w-4 text-green-500" />
+          ) : (
+            <Copy className="h-4 w-4 text-muted" />
+          )}
+        </button>
       </div>
     );
   }

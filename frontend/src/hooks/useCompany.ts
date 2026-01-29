@@ -368,16 +368,13 @@ interface UseCompanyNewsResult {
   news: NewsArticle[];
   isLoading: boolean;
   error: string | null;
-  isDiscovering: boolean;
   refetch: () => Promise<void>;
-  discoverNews: () => Promise<void>;
 }
 
 export function useCompanyNews(companyId: string | undefined): UseCompanyNewsResult {
   const [news, setNews] = useState<NewsArticle[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isDiscovering, setIsDiscovering] = useState(false);
   const authenticatedFetch = useAuthenticatedFetch();
 
   const fetchNews = useCallback(async () => {
@@ -410,65 +407,6 @@ export function useCompanyNews(companyId: string | undefined): UseCompanyNewsRes
     }
   }, [companyId, authenticatedFetch]);
 
-  const discoverNews = useCallback(async () => {
-    if (!companyId) return;
-
-    setIsDiscovering(true);
-    setError(null);
-
-    try {
-      const response = await authenticatedFetch<ApiResponse<{ status: string }>>(
-        API_ENDPOINTS.COMPANIES.DISCOVER_NEWS(companyId),
-        { method: 'POST' }
-      );
-
-      if (response.status !== 'success') {
-        setError(response.message ?? 'Failed to start news discovery');
-      }
-      // SSE will handle updating when discovery completes
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to start news discovery';
-      setError(message);
-      setIsDiscovering(false);
-    }
-  }, [companyId, authenticatedFetch]);
-
-  // Subscribe to SSE for news discovery completion
-  useEffect(() => {
-    if (!companyId || !isDiscovering) return;
-
-    const eventSource = new EventSource(
-      `${API_ENDPOINTS.COMPANIES.NEWS_EVENTS(companyId)}`,
-      { withCredentials: true }
-    );
-
-    eventSource.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.status === 'success' || data.status === 'failed') {
-          setIsDiscovering(false);
-          if (data.status === 'success') {
-            fetchNews();
-          } else if (data.error) {
-            setError(data.error);
-          }
-          eventSource.close();
-        }
-      } catch {
-        // Ignore parse errors from keepalive messages
-      }
-    };
-
-    eventSource.onerror = () => {
-      setIsDiscovering(false);
-      eventSource.close();
-    };
-
-    return () => {
-      eventSource.close();
-    };
-  }, [companyId, isDiscovering, fetchNews]);
-
   useEffect(() => {
     fetchNews();
   }, [fetchNews]);
@@ -477,8 +415,6 @@ export function useCompanyNews(companyId: string | undefined): UseCompanyNewsRes
     news,
     isLoading,
     error,
-    isDiscovering,
     refetch: fetchNews,
-    discoverNews,
   };
 }
