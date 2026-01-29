@@ -6,6 +6,7 @@ import {
   Mail,
   User,
   ListOrdered,
+  TrendingUp,
   ArrowRight,
   MessageSquare,
   Zap,
@@ -21,6 +22,7 @@ const CATEGORY_ICONS = {
   contacts: Users,
   outreach: Mail,
   sequences: ListOrdered,
+  signals: TrendingUp,
   profile: User,
 };
 

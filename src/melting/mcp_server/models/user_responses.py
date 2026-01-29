@@ -3,6 +3,10 @@ MCP Response Models for User Tools
 
 Slim response models that expose only essential fields to the agent.
 Hide internal system fields like user_id and metadata.
+
+These models serve dual purposes:
+1. Structure responses for type safety
+2. Generate return schemas visible to the LLM agent via FastMCP
 """
 
 from typing import Any, Dict, Optional
@@ -39,3 +43,20 @@ class UserProfile(BaseModel):
             gmail_email=gmail_email,
             profile=profile,
         )
+
+
+# =============================================================================
+# Action Result Models
+# =============================================================================
+
+
+class ResumeTextResult(BaseModel):
+    """Result of getting user's resume text."""
+
+    resume_text: Optional[str] = None
+
+
+class ProfileUpdateResult(BaseModel):
+    """Result of updating user profile."""
+
+    profile: Dict[str, Any]

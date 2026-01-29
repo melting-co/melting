@@ -4,10 +4,14 @@ MCP Response Models for Outreach Tools
 Slim response models that expose only essential fields to the agent.
 Hide internal system fields, Gmail IDs (except where needed for replies),
 and internal timestamps.
+
+These models serve dual purposes:
+1. Structure responses for type safety
+2. Generate return schemas visible to the LLM agent via FastMCP
 """
 
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
 
@@ -238,3 +242,102 @@ class ThreadSummary(BaseModel):
             subject=thread.subject,
             last_message_at=format_date(thread.last_message_at),
         )
+
+
+# =============================================================================
+# List/Collection Result Models (for LLM output schema visibility)
+# =============================================================================
+
+
+class TemplateListResult(BaseModel):
+    """Result of listing templates."""
+
+    templates: List[TemplateSummary]
+    count: int
+
+
+# =============================================================================
+# Action Result Models
+# =============================================================================
+
+
+class DraftSaveResult(BaseModel):
+    """Result of saving a message draft."""
+
+    draft_id: str
+    draft_type: str  # "sequence" or "one_off"
+    contact_id: str
+    contact_name: str
+    subject: Optional[str] = None
+
+
+class EmailSendResult(BaseModel):
+    """Result of sending an email."""
+
+    message_id: str
+    gmail_message_id: Optional[str] = None
+    sent_at: Optional[str] = None
+    message_type: str  # "sequence" or "one_off"
+
+
+class InboxDraftItem(BaseModel):
+    """A pending draft in the outreach inbox."""
+
+    id: str
+    contact_id: str
+    contact_name: str
+    contact_email: Optional[str] = None
+    contact_title: Optional[str] = None
+    company_name: Optional[str] = None
+    subject: str
+    draft_type: str  # "sequence" or "one_off"
+    sequence_name: Optional[str] = None
+    step_number: Optional[int] = None
+    total_steps: Optional[int] = None
+
+
+class InboxReplyItem(BaseModel):
+    """A contact who replied and needs follow-up."""
+
+    contact_id: str
+    contact_name: str
+    contact_email: Optional[str] = None
+    company_name: Optional[str] = None
+    last_response_at: Optional[str] = None
+    gmail_thread_id: Optional[str] = None
+
+
+class OutreachInboxResult(BaseModel):
+    """Result of getting the outreach inbox."""
+
+    pending_drafts: List[Dict[str, Any]]
+    new_replies: List[Dict[str, Any]]
+    draft_count: int
+    reply_count: int
+
+
+class ConversationMessage(BaseModel):
+    """A message in a conversation thread."""
+
+    message_id: str
+    direction: str  # "outbound" or "inbound"
+    subject: Optional[str] = None
+    body: Optional[str] = None
+    sent_at: Optional[str] = None
+    status: str
+
+
+class ConversationThread(BaseModel):
+    """A conversation thread with messages."""
+
+    gmail_thread_id: Optional[str] = None
+    subject: str
+    last_activity: Optional[str] = None
+    messages: List[Dict[str, Any]]
+
+
+class ConversationResult(BaseModel):
+    """Result of getting a contact conversation."""
+
+    threads: List[Dict[str, Any]]
+    total_messages: int

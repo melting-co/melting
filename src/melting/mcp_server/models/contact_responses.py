@@ -3,6 +3,10 @@ MCP Response Models for Contact Tools
 
 Slim response models that expose only essential fields to the agent.
 Hide internal system fields, pipeline statuses, and third-party IDs.
+
+These models serve dual purposes:
+1. Structure responses for type safety
+2. Generate return schemas visible to the LLM agent via FastMCP
 """
 
 from datetime import datetime
@@ -249,3 +253,43 @@ class ContactTrackingResult(BaseModel):
             enrolled=tracking.is_enrolled,
             message=message,
         )
+
+
+# =============================================================================
+# List/Collection Result Models (for LLM output schema visibility)
+# =============================================================================
+
+
+class ContactListResult(BaseModel):
+    """Result of listing contacts (tracked or discovered)."""
+
+    contacts: List[ContactSummary]
+    count: int
+
+
+# =============================================================================
+# Action Result Models
+# =============================================================================
+
+
+class UntrackResult(BaseModel):
+    """Result of untrack operations."""
+
+    success: bool
+    message: str
+
+
+class DiscoveryStatusResult(BaseModel):
+    """Status of an async contact discovery operation."""
+
+    status: str
+    company_id: Optional[str] = None
+    job_id: Optional[str] = None
+    message: Optional[str] = None
+    contacts_found: Optional[int] = None
+
+
+class ContactErrorResult(BaseModel):
+    """Error response for contact operations."""
+
+    error: str

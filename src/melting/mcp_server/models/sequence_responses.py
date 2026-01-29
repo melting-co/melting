@@ -3,6 +3,10 @@ MCP Response Models for Sequence Tools
 
 Slim response models that exclude only error tracking fields.
 Most fields are kept as the agent needs them for sequence management.
+
+These models serve dual purposes:
+1. Structure responses for type safety
+2. Generate return schemas visible to the LLM agent via FastMCP
 """
 
 from datetime import datetime
@@ -158,3 +162,33 @@ class EnrollmentResult(BaseModel):
             updated_at=tracking.updated_at,
             message=message,
         )
+
+
+# =============================================================================
+# List/Collection Result Models (for LLM output schema visibility)
+# =============================================================================
+
+
+class EnrolledContactListResult(BaseModel):
+    """Result of listing enrolled contacts."""
+
+    contacts: List[EnrollmentSummary]
+    count: int
+
+
+# =============================================================================
+# Other Result Models
+# =============================================================================
+
+
+class SequenceNotFoundResult(BaseModel):
+    """Result when sequence is not found."""
+
+    sequence: None = None
+    message: str
+
+
+class SequenceErrorResult(BaseModel):
+    """Error response for sequence operations."""
+
+    error: str

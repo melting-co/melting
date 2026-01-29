@@ -4,45 +4,40 @@ MCP Tools for Contact Operations
 Tools for tracking, managing, and discovering contacts.
 """
 
-from typing import List, Optional
+from typing import Annotated, List, Literal, Optional, Union
 
-from fastmcp import Context
-from fastmcp.server.dependencies import CurrentContext
+from fastmcp.dependencies import Depends
+from pydantic import Field
 
 from melting.core.company_manager import company_manager
 from melting.core.contact_relationship_manager import contact_relationship_manager
 from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.contact_responses import (
     ContactDetail,
+    ContactErrorResult,
+    ContactListResult,
     ContactSummary,
     ContactTrackingResult,
+    DiscoveryStatusResult,
+    UntrackResult,
 )
+
+# Type aliases for common Literal types
+ContactTemperature = Literal["cold", "warm", "hot"]
+ContactAction = Literal["track", "update", "untrack"]
 
 
 @mcp.tool
 async def get_tracked_contacts(
-    company_id: Optional[str] = None,
-    temperature: Optional[str] = None,
-    is_enrolled: Optional[bool] = None,
-    is_starred: Optional[bool] = None,
-    limit: int = 50,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    List your tracked contacts.
-
-    Args:
-        company_id: Filter by company UUID (optional)
-        temperature: Filter by relationship temperature: cold, warm, hot
-        is_enrolled: Filter by sequence enrollment status (optional)
-        is_starred: Filter by starred status (optional)
-        limit: Max number to return (default 50)
-
-    Returns:
-        List of tracked contacts with contact details and tracking info
-    """
-    user_id = get_user_id(ctx)
+    company_id: Annotated[Optional[str], Field(description="Filter by company UUID")] = None,
+    temperature: Annotated[Optional[ContactTemperature], Field(description="Filter by relationship temperature: cold, warm, hot")] = None,
+    is_enrolled: Annotated[Optional[bool], Field(description="Filter by sequence enrollment status")] = None,
+    is_starred: Annotated[Optional[bool], Field(description="Filter by starred status")] = None,
+    limit: Annotated[int, Field(description="Max contacts to return", ge=1, le=500)] = 50,
+    user_id: str = Depends(get_current_user_id),
+) -> ContactListResult:
+    """List your tracked contacts with optional filters."""
     contacts = await contact_relationship_manager.get_tracked_contacts(
         user_id=user_id,
         company_id=company_id,
@@ -51,72 +46,40 @@ async def get_tracked_contacts(
         is_starred=is_starred,
         limit=limit,
     )
-    summaries = [ContactSummary.from_tracked_list_item(c).model_dump() for c in contacts]
-    return {"contacts": summaries, "count": len(contacts)}
+    summaries = [ContactSummary.from_tracked_list_item(c) for c in contacts]
+    return ContactListResult(contacts=summaries, count=len(contacts))
 
 
 @mcp.tool
 async def get_contact(
-    contact_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Get detailed information about a tracked contact.
-
-    Includes contact details, company info, tracking status, and relationship data.
-
-    Args:
-        contact_id: UUID of the contact
-
-    Returns:
-        Full contact details with tracking info.
-        Returns error if contact not found or not tracked.
-    """
-    user_id = get_user_id(ctx)
+    contact_id: Annotated[str, Field(description="UUID of the contact")],
+    user_id: str = Depends(get_current_user_id),
+) -> ContactDetail:
+    """Get detailed information about a tracked contact including company info, tracking status, and relationship data."""
     contact = await contact_relationship_manager.get_tracked_contact(user_id, contact_id)
-    return ContactDetail.from_tracked_with_details(contact).model_dump()
+    return ContactDetail.from_tracked_with_details(contact)
 
 
 @mcp.tool
 async def update_contact(
-    contact_id: str,
-    action: str,
-    temperature: Optional[str] = None,
-    notes: Optional[str] = None,
-    tags: Optional[List[str]] = None,
-    is_starred: Optional[bool] = None,
-    how_we_met: Optional[str] = None,
-    can_refer_me: Optional[bool] = None,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    contact_id: Annotated[str, Field(description="UUID of the contact")],
+    action: Annotated[ContactAction, Field(description="Operation to perform: track, update, untrack")],
+    temperature: Annotated[Optional[ContactTemperature], Field(description="Relationship temperature: cold (no relationship), warm (have communicated), hot (strong relationship)")] = None,
+    notes: Annotated[Optional[str], Field(description="Notes about this contact")] = None,
+    tags: Annotated[Optional[List[str]], Field(description="Tags list")] = None,
+    is_starred: Annotated[Optional[bool], Field(description="Whether to star this contact")] = None,
+    how_we_met: Annotated[Optional[str], Field(description="How you met this person")] = None,
+    can_refer_me: Annotated[Optional[bool], Field(description="Whether they can refer you")] = None,
+    user_id: str = Depends(get_current_user_id),
+) -> Union[ContactTrackingResult, UntrackResult, ContactErrorResult]:
     """
-    Track, update, or untrack a contact. Use the action parameter to specify the operation.
+    Track, update, or untrack a contact.
 
     Actions:
     - track: Add contact to tracked list (starts as "cold")
     - update: Update any tracking fields (temperature, notes, tags, etc.)
     - untrack: Remove contact from tracked list
-
-    Args:
-        contact_id: UUID of the contact
-        action: One of: track, update, untrack
-        temperature: Relationship temperature (cold/warm/hot)
-        notes: Notes about this contact
-        tags: Tags list
-        is_starred: Whether to star this contact
-        how_we_met: How you met this person
-        can_refer_me: Whether they can refer you
-
-    Temperature values:
-    - cold: No relationship yet (default)
-    - warm: Have communicated, they know who you are
-    - hot: Strong relationship, actively engaged
-
-    Returns:
-        Updated tracking record (or success status for untrack)
     """
-    user_id = get_user_id(ctx)
-
     if action == "track":
         tracking = await contact_relationship_manager.track_contact(
             user_id=user_id,
@@ -145,50 +108,42 @@ async def update_contact(
         message = "Contact tracking updated"
     elif action == "untrack":
         removed = await contact_relationship_manager.untrack_contact(user_id, contact_id)
-        return {
-            "success": removed,
-            "message": "Contact untracked" if removed else "Contact was not tracked",
-        }
+        return UntrackResult(
+            success=removed,
+            message="Contact untracked" if removed else "Contact was not tracked",
+        )
     else:
-        return {"error": f"Invalid action: {action}. Use track, update, or untrack"}
+        return ContactErrorResult(error=f"Invalid action: {action}. Use track, update, or untrack")
 
-    return ContactTrackingResult.from_tracking_response(tracking, message=message).model_dump()
+    return ContactTrackingResult.from_tracking_response(tracking, message=message)
 
 
 @mcp.tool
 async def enrich_contact(
-    contact_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    contact_id: Annotated[str, Field(description="UUID of the contact to enrich")],
+    user_id: str = Depends(get_current_user_id),
+) -> ContactDetail:
     """
     Enrich a contact with Apollo data.
 
     Fetches additional info like email, phone, LinkedIn, employment history.
     Uses Apollo credits. Works best when contact has apollo_id, email, or name+company.
-
-    Args:
-        contact_id: UUID of the contact to enrich
-
-    Returns:
-        Enriched contact with email, phone, LinkedIn, etc.
     """
-    user_id = get_user_id(ctx)
     contact = await company_manager.enrich_contact(contact_id, user_id)
 
     # Get company name for the response
     company = await company_manager.get(contact.company_id)
     company_name = company.name if company else "Unknown Company"
 
-    return ContactDetail.from_contact(contact, company_name).model_dump()
+    return ContactDetail.from_contact(contact, company_name)
 
 
 @mcp.tool
 async def get_company_contacts(
-    company_id: str,
-    title_filter: Optional[str] = None,
-    limit: int = 100,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    company_id: Annotated[str, Field(description="UUID of the company")],
+    title_filter: Annotated[Optional[str], Field(description="Filter by job title keyword")] = None,
+    limit: Annotated[int, Field(description="Max contacts to return", ge=1, le=500)] = 100,
+) -> ContactListResult:
     """
     Get all discovered contacts at a company.
 
@@ -198,15 +153,6 @@ async def get_company_contacts(
     IMPORTANT - Check the count in the response:
     - If count=0, call discover_contacts to find contacts via Apollo
     - If contacts exist, do NOT call discover_contacts
-
-    Args:
-        company_id: UUID of the company
-        title_filter: Filter by job title keyword (optional)
-        limit: Max number to return (default 100)
-
-    Returns:
-        contacts: List of contacts with name, title, email, LinkedIn, etc.
-        count: Number of contacts found
     """
     # Get company name for the response
     company = await company_manager.get(company_id)
@@ -217,16 +163,15 @@ async def get_company_contacts(
         title_filter=title_filter,
         limit=limit,
     )
-    summaries = [ContactSummary.from_contact(c, company_name).model_dump() for c in contacts]
-    return {"contacts": summaries, "count": len(contacts)}
+    summaries = [ContactSummary.from_contact(c, company_name) for c in contacts]
+    return ContactListResult(contacts=summaries, count=len(contacts))
 
 
 @mcp.tool
 async def discover_contacts(
-    company_id: str,
-    title_keywords: Optional[List[str]] = None,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    company_id: Annotated[str, Field(description="UUID of the company to discover contacts for")],
+    title_keywords: Annotated[Optional[List[str]], Field(description="Title keywords to filter by department/role (e.g., ['engineering', 'cto'])")] = None,
+) -> DiscoveryStatusResult:
     """
     Trigger contact discovery for a company via Apollo.
 
@@ -235,23 +180,20 @@ async def discover_contacts(
 
     Do NOT call if contacts already exist - Apollo searches consume API credits.
 
-    Searches Apollo for people at the company. Optionally filter by title keywords.
-
     TITLE FILTERS - Apply based on user's target role to find relevant contacts:
     - Use broad department keywords (Apollo matches partial strings)
     - Example: Engineer seeking role → ["engineering", "software", "cto", "vp engineering"]
     - Example: Product manager → ["product", "pm", "cpo"]
     - No filter = broad mix of contacts
-
-    Args:
-        company_id: UUID of the company to discover contacts for
-        title_keywords: Optional list of title keywords to filter by department/role
-
-    Returns:
-        Operation status (queued/pending/processing/complete/failed)
     """
     status = await company_manager.trigger_contact_search(
         company_id=company_id,
         title_keywords=title_keywords,
     )
-    return status.model_dump()
+    return DiscoveryStatusResult(
+        status=status.status,
+        company_id=status.company_id,
+        job_id=status.job_id,
+        message=status.message,
+        contacts_found=status.contacts_found,
+    )
