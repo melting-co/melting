@@ -6,6 +6,7 @@ import {
   Mail,
   User,
   ListOrdered,
+  TrendingUp,
   ChevronDown,
 } from 'lucide-react';
 import { MCP_TOOLS, TOOL_CATEGORIES, type McpTool } from '@/lib/mcp-content';
@@ -17,6 +18,7 @@ const CATEGORY_ICONS = {
   contacts: Users,
   outreach: Mail,
   sequences: ListOrdered,
+  signals: TrendingUp,
   profile: User,
 };
 
@@ -213,13 +215,25 @@ function ToolCard({ tool }: { tool: McpTool }) {
                       {param.name}
                     </code>
                     <div className="flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-muted">{param.type}</span>
                         {param.required && (
                           <span className="text-xs text-warning">required</span>
                         )}
                       </div>
                       <p className="text-secondary">{param.description}</p>
+                      {param.validValues && param.validValues.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {param.validValues.map((value) => (
+                            <code
+                              key={value}
+                              className="px-1.5 py-0.5 text-xs bg-accent/10 text-accent rounded"
+                            >
+                              {value}
+                            </code>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -230,6 +244,16 @@ function ToolCard({ tool }: { tool: McpTool }) {
           {/* No parameters */}
           {(!tool.parameters || tool.parameters.length === 0) && (
             <p className="text-sm text-muted">No parameters required</p>
+          )}
+
+          {/* Returns */}
+          {tool.returns && (
+            <div>
+              <h4 className="text-xs font-medium text-muted uppercase tracking-wide mb-2">
+                Returns
+              </h4>
+              <p className="text-sm text-secondary">{tool.returns}</p>
+            </div>
           )}
 
           {/* Example */}

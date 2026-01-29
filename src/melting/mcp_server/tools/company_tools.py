@@ -4,33 +4,43 @@ MCP Tools for Company Operations
 Tools for searching, tracking, and managing companies.
 """
 
-from typing import Any, Dict, Optional
+from typing import Annotated, Any, Dict, Literal, Optional, Union
 
-from fastmcp import Context
-from fastmcp.server.dependencies import CurrentContext
+from fastmcp.dependencies import Depends
+from pydantic import Field
 
 from melting.core.company_manager import company_manager
 from melting.core.company_tracking_manager import company_tracking_manager
 from melting.core.exceptions import ValidationException
 from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.company_responses import (
     CompanyDetail,
+    CompanyErrorResult,
+    CompanyListResult,
+    CompanyReportResult,
     CompanySummary,
     CompanyTrackingResult,
     PursuitSummary,
+    ReportPromptResult,
+    SaveReportResult,
+    TrackedCompanyListResult,
     TrackedCompanySummary,
+    UntrackResult,
 )
 from melting.mcp_server.prompts import load_prompt
 from melting.mcp_server.validation.validators import validate_research_report
 
+# Type aliases for common Literal types
+CompanyAction = Literal["track", "update", "untrack"]
+InterestLevel = Literal["interested", "priority", "paused", "not_interested"]
+
 
 @mcp.tool
 async def search_companies(
-    query: str,
-    include_apollo: bool = False,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    query: Annotated[str, Field(description="Company name or keywords")],
+    include_apollo: Annotated[bool, Field(description="Search Apollo API (uses credits)")] = False,
+) -> CompanyListResult:
     """
     Search for companies by name.
 
@@ -40,84 +50,57 @@ async def search_companies(
 
     Apollo searches consume API credits, so only use when the company isn't
     already in our database. Most companies the user mentions will already exist.
-
-    Args:
-        query: Search query (company name or keywords)
-        include_apollo: Set to True ONLY if first search returned no results
-
-    Returns:
-        List of matching companies with id, name, domain, industry, source
     """
     results = await company_manager.search(query, limit=20, include_apollo=include_apollo)
-    summaries = [CompanySummary.from_search_result(r).model_dump() for r in results]
-    return {"companies": summaries, "count": len(results)}
+    summaries = [CompanySummary.from_search_result(r) for r in results]
+    return CompanyListResult(companies=summaries, count=len(results))
 
 
 @mcp.tool
 async def get_company(
-    company_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Get detailed information about a company.
-
-    Args:
-        company_id: UUID of the company
-
-    Returns:
-        Company details including enrichment data (funding, tech stack, etc.)
-    """
+    company_id: Annotated[str, Field(description="UUID of the company")],
+) -> CompanyDetail:
+    """Get detailed information about a company including enrichment data (funding, tech stack, etc.)."""
     company = await company_manager.get(company_id)
-    return CompanyDetail.from_company(company).model_dump()
+    return CompanyDetail.from_company(company)
 
 
 @mcp.tool
 async def create_company(
-    domain: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    domain: Annotated[str, Field(description="Company domain (e.g., 'stripe.com')")],
+) -> CompanySummary:
     """
     Create a company by domain.
 
     If the company already exists, returns the existing record (no duplicate created).
     New companies are auto-enriched via Apollo.
-
-    Args:
-        domain: Company domain (e.g., "stripe.com")
-
-    Returns:
-        Company details
     """
     company = await company_manager.create(domain)
-    return CompanySummary.from_company(company).model_dump()
+    return CompanySummary.from_company(company)
 
 
 @mcp.tool
 async def update_company(
-    company_id: str,
-    action: str,
-    interest_level: Optional[str] = None,
-    notes: Optional[str] = None,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    company_id: Annotated[str, Field(description="UUID of the company")],
+    action: Annotated[CompanyAction, Field(description="Operation to perform")],
+    interest_level: Annotated[Optional[InterestLevel], Field(description="Interest level for track/update")] = None,
+    notes: Annotated[Optional[str], Field(description="Notes about this company")] = None,
+    user_id: str = Depends(get_current_user_id),
+) -> Union[CompanyTrackingResult, UntrackResult, CompanyErrorResult]:
     """
-    Track, update, or untrack a company. Use the action parameter to specify the operation.
+    Track, update, or untrack a company.
 
     Actions:
     - track: Add company to tracked list (interest_level defaults to "interested")
     - update: Update interest_level and/or notes
     - untrack: Remove company from tracked list
 
-    Args:
-        company_id: UUID of the company
-        action: One of: track, update, untrack
-        interest_level: For track/update - one of: interested, priority, paused, not_interested
-        notes: For track/update - optional notes
-
-    Returns:
-        Updated tracking record (or success status for untrack)
+    Interest levels:
+    - interested: General interest
+    - priority: High priority target
+    - paused: Temporarily not pursuing
+    - not_interested: No longer interested
     """
-    user_id = get_user_id(ctx)
 
     if action == "track":
         result = await company_tracking_manager.track_company(
@@ -136,59 +119,43 @@ async def update_company(
         message = "Company tracking updated"
     elif action == "untrack":
         removed = await company_tracking_manager.untrack_company(user_id, company_id)
-        return {
-            "success": removed,
-            "message": "Company untracked" if removed else "Company was not tracked",
-        }
+        return UntrackResult(
+            success=removed,
+            message="Company untracked" if removed else "Company was not tracked",
+        )
     else:
-        return {"error": f"Invalid action: {action}. Use track, update, or untrack"}
+        return CompanyErrorResult(error=f"Invalid action: {action}. Use track, update, or untrack")
 
-    return CompanyTrackingResult.from_tracking_response(result, message=message).model_dump()
+    return CompanyTrackingResult.from_tracking_response(result, message=message)
 
 
 @mcp.tool
 async def get_tracked_companies(
-    interest_level: Optional[str] = None,
-    limit: int = 100,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    List your tracked companies.
-
-    Args:
-        interest_level: Filter by interest level (interested/priority/paused/not_interested)
-        limit: Max number to return (default 100)
-
-    Returns:
-        List of tracked companies with tracking info and company details
-    """
-    user_id = get_user_id(ctx)
+    interest_level: Annotated[Optional[InterestLevel], Field(description="Filter by interest level")] = None,
+    limit: Annotated[int, Field(description="Max companies to return", ge=1, le=500)] = 100,
+    user_id: str = Depends(get_current_user_id),
+) -> TrackedCompanyListResult:
+    """List your tracked companies with tracking info and company details."""
     companies = await company_tracking_manager.get_tracked_companies_with_stats(
         user_id, interest_level=interest_level, limit=limit
     )
-    summaries = [TrackedCompanySummary.from_tracked_with_stats(c).model_dump() for c in companies]
-    return {"companies": summaries, "count": len(companies)}
+    summaries = [TrackedCompanySummary.from_tracked_with_stats(c) for c in companies]
+    return TrackedCompanyListResult(companies=summaries, count=len(companies))
 
 
 @mcp.tool
 async def get_pursuit_status(
-    company_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    company_id: Annotated[str, Field(description="UUID of the tracked company")],
+    user_id: str = Depends(get_current_user_id),
+) -> PursuitSummary:
     """
     Get your full pursuit status at a company.
 
-    Aggregates data from tracked jobs and contacts to show overall progress.
-
-    Args:
-        company_id: UUID of the tracked company
-
-    Returns:
-        Pursuit status with job counts by status, contact counts by temperature
+    Aggregates data from tracked jobs and contacts to show overall progress
+    with job counts by status and contact counts by temperature.
     """
-    user_id = get_user_id(ctx)
     status = await company_tracking_manager.get_pursuit_status(user_id, company_id)
-    return PursuitSummary.from_pursuit_status(status).model_dump()
+    return PursuitSummary.from_pursuit_status(status)
 
 
 # =============================================================================
@@ -198,9 +165,8 @@ async def get_pursuit_status(
 
 @mcp.tool
 async def get_company_report(
-    company_id: str,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    company_id: Annotated[str, Field(description="UUID of the company")],
+) -> CompanyReportResult:
     """
     Get an existing research report for a company.
 
@@ -208,40 +174,31 @@ async def get_company_report(
     - If a report exists, return it to the user - do NOT regenerate
     - Only use get_company_report_prompt if this returns no report AND
       the user explicitly wants a report generated
-
-    Args:
-        company_id: UUID of the company
-
-    Returns:
-        report: The research report data (or null if none exists)
-        exists: Whether a report exists
-        generated_at: When the report was generated (if exists)
     """
     company = await company_manager.get(company_id)
     report = await company_manager.get_research(company_id)
 
     if report:
-        return {
-            "exists": True,
-            "generated_at": report.generated_at.isoformat(),
-            "report": report.report,
-            "company_name": company.name,
-        }
+        return CompanyReportResult(
+            exists=True,
+            generated_at=report.generated_at.isoformat(),
+            report=report.report,
+            company_name=company.name,
+        )
     else:
-        return {
-            "exists": False,
-            "report": None,
-            "company_name": company.name,
-            "hint": "No report exists. Use get_company_report_prompt to generate one if the user wants it.",
-        }
+        return CompanyReportResult(
+            exists=False,
+            report=None,
+            company_name=company.name,
+            hint="No report exists. Use get_company_report_prompt to generate one if the user wants it.",
+        )
 
 
 @mcp.tool
 async def get_company_report_prompt(
-    company_id: Optional[str] = None,
-    domain: Optional[str] = None,
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
+    company_id: Annotated[Optional[str], Field(description="UUID of an existing company (preferred)")] = None,
+    domain: Annotated[Optional[str], Field(description="Company domain to look up or create")] = None,
+) -> ReportPromptResult:
     """
     Get a prompt template for generating a NEW company research report.
 
@@ -253,15 +210,6 @@ async def get_company_report_prompt(
 
     The returned prompt should be executed by the LLM to generate the report.
     After generation, use save_company_report to store the result.
-
-    Args:
-        company_id: UUID of an existing company (preferred)
-        domain: Company domain to look up or create (e.g., "stripe.com")
-
-    Returns:
-        prompt: The full prompt to execute
-        company_id: The company UUID (for use with save_company_report)
-        company_name: Company name for reference
     """
     if not company_id and not domain:
         raise ValidationException("Either company_id or domain is required")
@@ -299,30 +247,19 @@ async def get_company_report_prompt(
         existing_context=existing_context,
     )
 
-    return {
-        "prompt": prompt,
-        "company_id": company.id,
-        "company_name": company.name,
-    }
+    return ReportPromptResult(
+        prompt=prompt,
+        company_id=company.id,
+        company_name=company.name,
+    )
 
 
 @mcp.tool
 async def save_company_report(
-    company_id: str,
-    report: Dict[str, Any],
-    ctx: Context = CurrentContext(),  # noqa: B008
-) -> dict:
-    """
-    Save a generated research report for a company.
-
-    Args:
-        company_id: UUID of the company
-        report: The generated report matching the expected schema
-
-    Returns:
-        success: Whether the report was saved
-        company_id: The company UUID
-    """
+    company_id: Annotated[str, Field(description="UUID of the company")],
+    report: Annotated[Dict[str, Any], Field(description="The generated report matching expected schema")],
+) -> SaveReportResult:
+    """Save a generated research report for a company."""
     # Validate report
     is_valid, errors = validate_research_report(report)
     if not is_valid:
@@ -331,7 +268,7 @@ async def save_company_report(
     # Save via manager
     await company_manager.save_research(company_id, report)
 
-    return {
-        "success": True,
-        "company_id": company_id,
-    }
+    return SaveReportResult(
+        success=True,
+        company_id=company_id,
+    )

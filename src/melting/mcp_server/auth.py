@@ -22,6 +22,35 @@ READ_ONLY_PREFIXES = ("get_", "list_", "search_", "find_")
 _dev_user_id = os.environ.get("MCP_USER_ID")
 
 
+def get_current_user_id() -> str:
+    """
+    Dependency for injecting user_id into MCP tools.
+
+    Use with Depends() to hide user_id from LLM tool schema:
+        user_id: str = Depends(get_current_user_id)
+
+    For development, set MCP_USER_ID env var to bypass OAuth.
+
+    Returns:
+        User ID from the JWT 'sub' claim or MCP_USER_ID env var
+
+    Raises:
+        AuthenticationException: If not authenticated or user_id not in token
+    """
+    if _dev_user_id:
+        return _dev_user_id
+
+    token = get_access_token()
+    if token is None:
+        raise AuthenticationException("Not authenticated - no access token")
+
+    user_id = token.claims.get("sub")
+    if not user_id:
+        raise AuthenticationException("Not authenticated - no user_id in token")
+
+    return user_id
+
+
 def get_user_id(ctx: Context) -> str:
     """
     Get user_id from FastMCP's access token.
