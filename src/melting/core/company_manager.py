@@ -940,6 +940,67 @@ class CompanyManager:
         return True
 
     # =========================================================================
+    # MANUAL JOB EXTRACTION
+    # =========================================================================
+
+    async def save_manually_extracted_jobs(
+        self,
+        company_id: str,
+        jobs: List[Dict[str, Any]],
+        career_page_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Save jobs manually extracted by Claude from a careers page.
+
+        Used when the automated scraper fails but Claude can find jobs.
+        Does NOT update company scrape status or process removed listings.
+
+        Args:
+            company_id: Company UUID
+            jobs: List of job dicts with at least 'title' and 'application_url'
+            career_page_url: URL of the careers page where jobs were found
+
+        Returns:
+            Dict with 'jobs_saved', 'company_id', 'company_name'
+
+        Raises:
+            ResourceNotFoundException: Company not found
+            ValidationException: Job missing required fields
+        """
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        # Validate jobs have required fields
+        for i, job in enumerate(jobs):
+            if not job.get("title"):
+                raise ValidationException(f"Job {i + 1} is missing required field: title")
+            if not job.get("application_url"):
+                raise ValidationException(f"Job {i + 1} is missing required field: application_url")
+
+        # Update company with career page URL if provided
+        if career_page_url:
+            await companies_dao.update(company_id, {"career_page_url": career_page_url})
+            app_logger.info(f"Updated career page URL for company {company_id}: {career_page_url}")
+
+        # Add company_id and source to each job
+        jobs_with_company = [
+            {**job, "company_id": company_id, "source": "manual_extraction"}
+            for job in jobs
+        ]
+
+        # Bulk upsert (will update existing jobs with same application_url)
+        job_count = await companies_dao.bulk_upsert_jobs(jobs_with_company)
+
+        app_logger.info(f"Manually extracted {job_count} jobs for company {company_id}")
+
+        return {
+            "jobs_saved": job_count,
+            "company_id": company_id,
+            "company_name": company.name,
+        }
+
+    # =========================================================================
     # HELPERS
     # =========================================================================
 

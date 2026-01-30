@@ -198,7 +198,7 @@ export const MCP_TOOLS: McpTool[] = [
   },
 
   // =========================================================================
-  // JOB TOOLS (7)
+  // JOB TOOLS (8)
   // =========================================================================
   {
     name: 'get_tracked_jobs',
@@ -282,6 +282,18 @@ export const MCP_TOOLS: McpTool[] = [
     ],
     example: '"Save the job details I just extracted"',
     returns: 'Confirmation with list of fields that were saved',
+  },
+  {
+    name: 'save_extracted_jobs',
+    description: 'Save jobs manually extracted from a careers page. Use when discover_jobs fails but you can find jobs via web search.',
+    category: 'jobs',
+    parameters: [
+      { name: 'company_id', type: 'string', required: true, description: 'UUID of the company' },
+      { name: 'jobs', type: 'array', required: true, description: 'List of job objects with title (required), application_url (required), and optional: location, department, seniority, employment_type, remote_policy, salary_min, salary_max' },
+      { name: 'career_page_url', type: 'string', required: false, description: 'URL of the careers page where jobs were found' },
+    ],
+    example: '"I found 3 jobs on their careers page, save them"',
+    returns: 'Confirmation with jobs_saved count and company details',
   },
 
   // =========================================================================
