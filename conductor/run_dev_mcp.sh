@@ -11,12 +11,20 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Use Conductor's port if available, otherwise default to 8000
 export SERVER_PORT="${CONDUCTOR_PORT:-8000}"
 
+# Set URLs for dynamic port support
+export MAIN_APP_URL="http://localhost:$SERVER_PORT"
+export BASE_URL="http://localhost:$SERVER_PORT"
+export GMAIL_REDIRECT_URI="http://localhost:$SERVER_PORT/api/gmail/callback"
+
 CLAUDE_CONFIG="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
 TUNNEL_LOG="/tmp/cloudflared_mcp_${CONDUCTOR_WORKSPACE_NAME:-default}.log"
 
 cleanup() {
     echo ""
-    echo "Shutting down tunnel..."
+    echo "Shutting down services..."
+    if [ -n "$SCRAPER_PID" ] && kill -0 $SCRAPER_PID 2>/dev/null; then
+        kill $SCRAPER_PID 2>/dev/null
+    fi
     if [ -n "$TUNNEL_PID" ] && kill -0 $TUNNEL_PID 2>/dev/null; then
         kill $TUNNEL_PID 2>/dev/null
     fi
@@ -83,6 +91,54 @@ echo "MCP URL: $MCP_URL"
 echo ""
 echo "Restart Claude Desktop to pick up the new config."
 echo ""
+
+# Start scraper service
+SCRAPER_DIR="$(pwd)/services/scraper"
+if [ -d "$SCRAPER_DIR" ]; then
+    echo "Starting scraper service..."
+    mkdir -p logs
+
+    # Source .env files for scraper
+    (
+        cd "$SCRAPER_DIR"
+
+        # Source main .env
+        if [ -f "../../.env" ]; then
+            set -a
+            source "../../.env"
+            set +a
+        fi
+
+        # Source scraper .env
+        if [ -f ".env" ]; then
+            set -a
+            source ".env"
+            set +a
+        fi
+
+        # Re-export main .env keys that scraper .env might have overwritten
+        if [ -f "../../.env" ]; then
+            export OPENAI_API_KEY=$(grep "^OPENAI_API_KEY=" "../../.env" | cut -d'=' -f2-)
+        fi
+
+        # Activate scraper venv if it exists
+        if [ -d "venv" ]; then
+            source venv/bin/activate
+        fi
+
+        export PORT=8001
+        uvicorn api.servers.main:app --host 0.0.0.0 --port $PORT --reload
+    ) > logs/scraper.log 2>&1 &
+    SCRAPER_PID=$!
+
+    sleep 2
+    if kill -0 $SCRAPER_PID 2>/dev/null; then
+        echo "Scraper started (PID: $SCRAPER_PID) - http://localhost:8001"
+    else
+        echo "WARNING: Scraper failed to start. Check logs/scraper.log"
+    fi
+    echo ""
+fi
 
 # Start dev server (backend + frontend)
 ./scripts/run_dev_server.sh --mcp-dev

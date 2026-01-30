@@ -27,7 +27,7 @@ The `conductor.json` file in the repo root configures Conductor for all team mem
   "scripts": {
     "setup": "./conductor/setup_workspace.sh",
     "run": "./conductor/run_dev_mcp.sh",
-    "archive": "rm -rf plans/ logs/ venv/ ..."
+    "archive": "./conductor/archive_workspace.sh"
   },
   "runScriptMode": "concurrent"
 }
@@ -46,10 +46,24 @@ The `conductor.json` file in the repo root configures Conductor for all team mem
 | Script | Purpose |
 |--------|---------|
 | `setup_workspace.sh` | One-time workspace setup |
-| `run_dev_mcp.sh` | Run dev server + Cloudflare tunnel + update Claude Desktop config |
-| `run_scraper.sh` | Run scraper service locally on port 8001 |
+| `run_dev_mcp.sh` | Run all services (backend, frontend, scraper) + Cloudflare tunnel + MCP |
+| `run_scraper.sh` | Run scraper service standalone on port 8001 |
 | `run_tests.sh` | Run tests (wrapper for `tests/run_tests.sh`) |
 | `pre-commit-hook.sh` | Git hook that blocks `logs/` and `plans/` from being committed |
+| `archive_workspace.sh` | Cleanup script for archiving (copy to Conductor settings) |
+
+## What `run_dev_mcp.sh` Starts
+
+When you click **Run** in Conductor, this script starts:
+
+| Service | Port | Log File |
+|---------|------|----------|
+| Backend (FastAPI) | `$CONDUCTOR_PORT` (dynamic) | `logs/server.log` |
+| Frontend (Vite) | 5174 | `logs/frontend.log` |
+| Scraper | 8001 | `logs/scraper.log` |
+| Cloudflare Tunnel | — | `/tmp/cloudflared_mcp_*.log` |
+
+It also updates your Claude Desktop config with the tunnel URL for MCP access.
 
 ## What `setup_workspace.sh` Does
 
@@ -136,15 +150,36 @@ Consider documenting these changes before committing.
 (This is a warning only - commit will proceed)
 ```
 
+## Archive Script
+
+The `archive_workspace.sh` script cleans up external resources when you archive a workspace.
+
+**What it cleans up:**
+
+*External resources:*
+- `/tmp/cloudflared_mcp_*.log` - Tunnel log files
+- Lingering `cloudflared` processes for this workspace
+- `melting` entry from Claude Desktop's MCP config
+
+*Large directories (speeds up archive):*
+- `frontend/node_modules/` - Regeneratable with `npm install`
+- `venv/`, `services/scraper/venv/` - Python virtual environments
+- `logs/`, `plans/` - Workspace-specific files
+
+**Setup:** Already configured in `conductor.json`. If you have personal Repository Settings overriding it, either clear them or copy the script contents into the **Archive** field.
+
+**Note:** The database and GCS bucket are intentionally shared across workspaces and are NOT cleaned up.
+
 ## Logs Directory
 
 Log files are visible in Conductor for debugging:
 
-- `logs/server.log` - Main app logs (check this for backend errors)
-- `logs/test_server.log` - Test server logs
-- `logs/frontend.log` - Frontend build logs
+- `logs/server.log` - Backend API logs (check this for backend errors)
+- `logs/frontend.log` - Vite dev server logs
+- `logs/scraper.log` - Scraper service logs
+- `logs/test_server.log` - Test server logs (when running tests)
 
-These are also blocked from commits by the pre-commit hook.
+These are blocked from commits by the pre-commit hook.
 
 ## Workflow
 

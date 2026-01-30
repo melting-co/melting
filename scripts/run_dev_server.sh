@@ -192,7 +192,7 @@ if [ -z "$BACKEND_ONLY" ]; then
             npm install
         fi
 
-        npm run dev > ../logs/frontend.log 2>&1 &
+        VITE_API_PORT="${SERVER_PORT:-8000}" npm run dev > ../logs/frontend.log 2>&1 &
         FRONTEND_PID=$!
         cd ..
 
