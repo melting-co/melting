@@ -1,0 +1,12 @@
+{
+  "posts": [
+    {
+      "slug": "the-future-of-job-hunting",
+      "title": "The Future of Job Hunting — Melting",
+      "date": "2026-01-19",
+      "author": "Davis Cohen",
+      "description": "What is Melting? A job search agent and AI career coach that works directly inside the AI chat tools you already use.",
+      "tags": ["announcement", "product"]
+    }
+  ]
+}
