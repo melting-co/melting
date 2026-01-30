@@ -2,7 +2,7 @@ venv/
 __pycache__/
 *.pyc
 .env
-logs/*.log
+# logs/*.log
 data/
 .pytest_cache/
 *.db
@@ -10,7 +10,7 @@ job_pages/
 credentials/
 features/
 bugs/
-plans/
+# plans/
 lessons/
 conversations/
 backups/
