@@ -1,0 +1,47 @@
+#!/bin/zsh
+# Conductor Archive Script for Melting
+# =====================================
+# This script runs when archiving a workspace in Conductor.
+# Copy its contents into Repository Settings > Scripts > Archive
+#
+# It cleans up external resources and removes large regeneratable directories
+# to speed up the archive process.
+
+# ===================
+# External Resources
+# ===================
+
+# Clean up tunnel log
+rm -f "/tmp/cloudflared_mcp_$CONDUCTOR_WORKSPACE_NAME.log"
+
+# Kill any lingering cloudflared tunnels for this workspace
+pkill -f "cloudflared.*tunnel.*$CONDUCTOR_PORT" 2>/dev/null || true
+
+# Remove melting from Claude Desktop MCP config
+python3 -c "
+import json
+import os
+config_path = os.path.expanduser('~/Library/Application Support/Claude/claude_desktop_config.json')
+if os.path.exists(config_path):
+    with open(config_path, 'r') as f:
+        config = json.load(f)
+    if 'mcpServers' in config and 'melting' in config['mcpServers']:
+        del config['mcpServers']['melting']
+        with open(config_path, 'w') as f:
+            json.dump(config, f, indent=2)
+"
+
+# ===================
+# Large Directories (speeds up archive)
+# ===================
+
+# Remove node_modules (large, regeneratable with npm install)
+rm -rf frontend/node_modules/
+
+# Remove Python virtual environments (regeneratable)
+rm -rf venv/
+rm -rf services/scraper/venv/
+
+# Remove logs and plans (workspace-specific, not committed)
+rm -rf logs/
+rm -rf plans/

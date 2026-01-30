@@ -1,0 +1,241 @@
+#!/bin/bash
+# Setup Workspace - One-time setup for development
+# Usage: ./conductor/setup_workspace.sh
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$PROJECT_ROOT"
+
+echo "=== Melting Workspace Setup ==="
+
+# 1. Conductor workspace files (plans, gitignore tweaks)
+echo ""
+echo "1. Setting up Conductor workspace files..."
+
+# Create plans/ directory with template files
+mkdir -p plans
+
+if [ ! -f "plans/spec_doc.md" ]; then
+    cat > plans/spec_doc.md << 'EOF'
+# Specification Document
+
+## Overview
+<!-- What are we building? Why? -->
+
+## Requirements
+<!-- Functional requirements -->
+
+## Non-Functional Requirements
+<!-- Performance, security, scalability -->
+
+## Out of Scope
+<!-- What we're NOT building -->
+EOF
+    echo "   Created plans/spec_doc.md"
+fi
+
+if [ ! -f "plans/implementation_plan.md" ]; then
+    cat > plans/implementation_plan.md << 'EOF'
+# Implementation Plan
+
+## Approach
+<!-- High-level approach -->
+
+## Tasks
+<!-- Ordered task list -->
+- [ ] Task 1
+- [ ] Task 2
+- [ ] Task 3
+
+## Files to Modify
+<!-- Key files that will be changed -->
+
+## Testing Strategy
+<!-- How we'll verify the implementation -->
+EOF
+    echo "   Created plans/implementation_plan.md"
+fi
+
+if [ ! -f "plans/progress_log.md" ]; then
+    cat > plans/progress_log.md << 'EOF'
+# Progress Log
+
+## Session Log
+<!-- Append progress updates here -->
+
+### [Date]
+- What was done
+- Blockers encountered
+- Next steps
+EOF
+    echo "   Created plans/progress_log.md"
+fi
+
+# Comment out logs/*.log in .gitignore for Conductor visibility
+if grep -q "^logs/\*\.log$" .gitignore 2>/dev/null; then
+    sed -i '' 's|^logs/\*\.log$|# logs/*.log|' .gitignore
+    echo "   Commented out logs/*.log in .gitignore (for Conductor visibility)"
+fi
+
+# Comment out plans/ in .gitignore for Conductor visibility
+if grep -q "^plans/$" .gitignore 2>/dev/null; then
+    sed -i '' 's|^plans/$|# plans/|' .gitignore
+    echo "   Commented out plans/ in .gitignore (for Conductor visibility)"
+fi
+
+# Install pre-commit hook to prevent logs/ and plans/ from being committed
+HOOK_SRC="$SCRIPT_DIR/pre-commit-hook.sh"
+if [ -f "$HOOK_SRC" ]; then
+    # Handle git worktrees (Conductor uses worktrees)
+    if [ -f "$PROJECT_ROOT/.git" ]; then
+        # .git is a file pointing to the real git dir (worktree)
+        GIT_DIR=$(cat "$PROJECT_ROOT/.git" | sed 's/gitdir: //')
+        # Get the main repo's hooks dir (hooks are shared across worktrees)
+        MAIN_GIT_DIR=$(cd "$GIT_DIR" && git rev-parse --git-common-dir)
+        HOOK_DST="$MAIN_GIT_DIR/hooks/pre-commit"
+    else
+        # Regular git repo
+        GIT_DIR="$PROJECT_ROOT/.git"
+        HOOK_DST="$GIT_DIR/hooks/pre-commit"
+    fi
+    mkdir -p "$(dirname "$HOOK_DST")"
+    cp "$HOOK_SRC" "$HOOK_DST"
+    chmod +x "$HOOK_DST"
+    echo "   Installed pre-commit hook (blocks logs/ and plans/ commits)"
+fi
+
+# Add logs/ and plans/ to .git/info/exclude (local-only gitignore)
+# This prevents them from being staged while keeping them visible in Conductor
+if [ -f "$PROJECT_ROOT/.git" ]; then
+    # Worktree: need to use the common git dir for exclude to work
+    WORKTREE_GIT_DIR=$(cat "$PROJECT_ROOT/.git" | sed 's/gitdir: //')
+    COMMON_GIT_DIR=$(cd "$WORKTREE_GIT_DIR" && git rev-parse --git-common-dir)
+    EXCLUDE_FILE="$COMMON_GIT_DIR/info/exclude"
+else
+    EXCLUDE_FILE="$PROJECT_ROOT/.git/info/exclude"
+fi
+mkdir -p "$(dirname "$EXCLUDE_FILE")"
+touch "$EXCLUDE_FILE"
+
+# Add entries if not already present
+if ! grep -q "^logs/$" "$EXCLUDE_FILE" 2>/dev/null; then
+    echo "logs/" >> "$EXCLUDE_FILE"
+fi
+if ! grep -q "^plans/$" "$EXCLUDE_FILE" 2>/dev/null; then
+    echo "plans/" >> "$EXCLUDE_FILE"
+fi
+echo "   Added logs/ and plans/ to .git/info/exclude (can't be staged)"
+
+# 2. Environment files
+echo ""
+echo "2. Setting up environment files..."
+
+# Main .env - prefer symlinking from CONDUCTOR_ROOT_PATH if available
+if [ ! -f ".env" ] && [ ! -L ".env" ]; then
+    if [ -n "$CONDUCTOR_ROOT_PATH" ] && [ -f "$CONDUCTOR_ROOT_PATH/.env" ]; then
+        # Symlink to root .env (contains API keys, shared across workspaces)
+        ln -s "$CONDUCTOR_ROOT_PATH/.env" .env
+        echo "   Symlinked .env from $CONDUCTOR_ROOT_PATH/.env"
+    else
+        # Fallback: copy from .env.example
+        cp .env.example .env
+        # Fix for local development
+        sed -i '' 's/DB_NAME=melting_db/DB_NAME=melting_v2_db/' .env
+        sed -i '' 's|SCRAPER_SERVICE_URL=http://10.128.0.2:8080|SCRAPER_SERVICE_URL=http://localhost:8001|' .env
+        sed -i '' 's/SCRAPER_AUTH_TOKEN=your_scraper_auth_token_here/SCRAPER_AUTH_TOKEN=dev-token/' .env
+        sed -i '' 's/SCRAPER_WEBHOOK_SECRET=your_webhook_secret_here/SCRAPER_WEBHOOK_SECRET=dev-webhook-secret/' .env
+        echo "   Created .env from .env.example (edit with your secrets)"
+        echo "   TIP: Create $CONDUCTOR_ROOT_PATH/.env to share secrets across workspaces"
+    fi
+else
+    echo "   .env already exists"
+fi
+
+# Scraper .env - prefer symlinking from CONDUCTOR_ROOT_PATH if available
+if [ ! -f "services/scraper/.env" ] && [ ! -L "services/scraper/.env" ]; then
+    if [ -n "$CONDUCTOR_ROOT_PATH" ] && [ -f "$CONDUCTOR_ROOT_PATH/services/scraper/.env" ]; then
+        ln -s "$CONDUCTOR_ROOT_PATH/services/scraper/.env" services/scraper/.env
+        echo "   Symlinked services/scraper/.env from root"
+    else
+        cp services/scraper/.env.example services/scraper/.env
+        echo "   Created services/scraper/.env (edit with your secrets)"
+    fi
+else
+    echo "   services/scraper/.env already exists"
+fi
+
+# 3. Main app venv
+echo ""
+echo "3. Setting up main app Python environment..."
+
+if [ ! -d "venv" ]; then
+    python3 -m venv venv
+    echo "   Created venv"
+fi
+
+source venv/bin/activate
+pip install -q -r requirements.txt
+echo "   Dependencies installed"
+
+# 4. Scraper venv
+echo ""
+echo "4. Setting up scraper Python environment..."
+
+if [ ! -d "services/scraper/venv" ]; then
+    python3 -m venv services/scraper/venv
+    echo "   Created services/scraper/venv"
+fi
+
+source services/scraper/venv/bin/activate
+pip install -q -r services/scraper/requirements.txt
+echo "   Scraper dependencies installed"
+
+# 5. Frontend dependencies
+echo ""
+echo "5. Setting up frontend..."
+
+cd "$PROJECT_ROOT/frontend"
+rm -rf node_modules
+npm install --silent
+echo "   Frontend dependencies installed"
+
+cd "$PROJECT_ROOT"
+
+# 6. Find dev user for MCP testing
+echo ""
+echo "6. Finding dev user for MCP testing..."
+
+source .env
+export PGPASSWORD="$DB_PASSWORD"
+
+DEV_EMAIL="daviscohen090@gmail.com"
+USER_ID=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "melting_v2_db" -tAc "
+SELECT id FROM users WHERE email = '$DEV_EMAIL';
+")
+
+if [ -z "$USER_ID" ]; then
+    echo "   WARNING: Dev user $DEV_EMAIL not found in database"
+    echo "   You'll need to create a user and set MCP_USER_ID manually"
+else
+    USER_ID=$(echo "$USER_ID" | tr -d ' ')
+    echo "   Found dev user: $DEV_EMAIL"
+    echo "   User ID: $USER_ID"
+
+    # Save user ID to .env if not already there
+    if ! grep -q "MCP_USER_ID" .env; then
+        echo "" >> .env
+        echo "# Dev user for MCP testing" >> .env
+        echo "MCP_USER_ID=$USER_ID" >> .env
+        echo "   Added MCP_USER_ID to .env"
+    fi
+fi
+
+echo ""
+echo "=== Setup Complete ==="
+echo ""
+echo "Next steps:"
+echo "  1. Edit .env with your API keys (OPENAI_API_KEY, etc.)"
+echo "  2. Edit services/scraper/.env with matching secrets"
+echo "  3. Run: ./conductor/run_dev_mcp.sh"
