@@ -4,7 +4,7 @@ MCP Tools for Job Operations
 Tools for tracking, managing, and discovering jobs.
 """
 
-from typing import Annotated, Literal, Optional, Union
+from typing import Annotated, List, Literal, Optional, Union
 
 from fastmcp.dependencies import Depends
 from pydantic import Field
@@ -24,6 +24,7 @@ from melting.mcp_server.models.job_responses import (
     JobPostingContent,
     JobSummary,
     JobTrackingResult,
+    SaveExtractedJobsResult,
     UntrackResult,
 )
 
@@ -192,6 +193,12 @@ async def discover_jobs(
 
     Initiates scraping of the company's career page to find job listings.
     This is an async operation - jobs will appear once scraping completes.
+
+    FALLBACK - If discovery fails or returns no jobs:
+    1. Use WebSearch to find the company's careers page (e.g., "CompanyName careers")
+    2. Use WebFetch or browser to read the careers page content
+    3. Extract job listings (title, application URL, location, etc.)
+    4. Call save_extracted_jobs to save them manually
     """
     status = await company_manager.trigger_job_discovery(company_id)
     return DiscoveryStatusResult(
@@ -320,4 +327,51 @@ async def fetch_job_posting(
         source=result["source"],
         title=result.get("title"),
         location=result.get("location"),
+    )
+
+
+@mcp.tool
+async def save_extracted_jobs(
+    company_id: Annotated[str, Field(description="UUID of the company")],
+    jobs: Annotated[List[dict], Field(description="List of job objects extracted from careers page")],
+    career_page_url: Annotated[Optional[str], Field(description="URL of the careers page where jobs were found")] = None,
+) -> Union[SaveExtractedJobsResult, JobErrorResult]:
+    """
+    Save jobs manually extracted from a company's careers page.
+
+    Use this when the automated job discovery (discover_jobs) fails but you
+    can find jobs by browsing the company's careers page directly.
+
+    WORKFLOW:
+    1. Call get_company_jobs or discover_jobs first
+    2. If no jobs found, use WebSearch to find the company's careers page
+    3. Use WebFetch to read the careers page content
+    4. Extract job listings into structured format
+    5. Call this tool to save them (include the career_page_url!)
+
+    Each job in the list must have:
+    - title: Job title (required)
+    - application_url: Full URL to apply (required)
+
+    Optional fields:
+    - location: Job location (e.g., "San Francisco, CA")
+    - department: Department name (e.g., "Engineering")
+    - seniority: Level (e.g., "senior", "staff", "manager")
+    - employment_type: Type (e.g., "full_time", "contract")
+    - remote_policy: Policy (e.g., "remote", "hybrid", "onsite")
+    - salary_min: Minimum salary as integer (e.g., 150000)
+    - salary_max: Maximum salary as integer (e.g., 200000)
+    """
+    result = await company_manager.save_manually_extracted_jobs(
+        company_id=company_id,
+        jobs=jobs,
+        career_page_url=career_page_url,
+    )
+
+    return SaveExtractedJobsResult(
+        success=True,
+        jobs_saved=result["jobs_saved"],
+        company_id=result["company_id"],
+        company_name=result["company_name"],
+        message=f"Successfully saved {result['jobs_saved']} jobs for {result['company_name']}",
     )

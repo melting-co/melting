@@ -283,3 +283,13 @@ class JobErrorResult(BaseModel):
     """Error response for job operations."""
 
     error: str
+
+
+class SaveExtractedJobsResult(BaseModel):
+    """Result of saving manually extracted jobs."""
+
+    success: bool
+    jobs_saved: int
+    company_id: str
+    company_name: str
+    message: str

@@ -170,7 +170,7 @@ Tools are defined in `tools/` and registered with the FastMCP instance:
 | File | Tools |
 |------|-------|
 | `company_tools.py` | `search_companies`, `get_company`, `create_company`, `update_company`, `get_tracked_companies`, `get_pursuit_status`, `get_company_report`, `get_company_report_prompt`, `save_company_report` |
-| `job_tools.py` | `get_tracked_jobs`, `get_job`, `update_job`, `get_company_jobs`, `discover_jobs`, `fetch_job_posting`, `update_job_details` |
+| `job_tools.py` | `get_tracked_jobs`, `get_job`, `update_job`, `get_company_jobs`, `discover_jobs`, `fetch_job_posting`, `update_job_details`, `save_extracted_jobs` |
 | `contact_tools.py` | `get_tracked_contacts`, `get_contact`, `update_contact`, `enrich_contact`, `get_company_contacts`, `discover_contacts` |
 | `outreach_tools.py` | `get_templates`, `save_message_draft`, `send_email`, `get_outreach_inbox`, `get_contact_conversation` |
 | `sequence_tools.py` | `get_sequence`, `create_sequence`, `get_enrolled_contacts`, `update_enrollment` |

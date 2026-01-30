@@ -8,15 +8,23 @@ The MCP server runs as part of the main FastAPI application at `/mcp`. It uses S
 
 ## Quick Start
 
-### 1. Start ngrok (HTTPS tunnel)
+### 1. Start an HTTPS Tunnel
 
-Claude Desktop requires HTTPS URLs. Use ngrok to create a tunnel to your local server:
+Claude Desktop requires HTTPS URLs. Use ngrok or cloudflared to create a tunnel to your local server:
 
+**Option A: ngrok**
 ```bash
 ngrok http 8000
 ```
 
 Note the HTTPS URL (e.g., `https://abc123.ngrok-free.app`). This URL changes each time you restart ngrok.
+
+**Option B: Cloudflare Tunnel (recommended)**
+```bash
+cloudflared tunnel --url http://localhost:8000
+```
+
+Note the HTTPS URL (e.g., `https://random-words.trycloudflare.com`). This URL changes each time you restart cloudflared.
 
 ### 2. Start the Dev Server with MCP Dev Mode
 
@@ -145,7 +153,7 @@ The Melting MCP server provides tools for job search automation:
 | Category | Tools |
 |----------|-------|
 | **User** | `get_user_profile`, `get_resume_text`, `update_user_profile` |
-| **Jobs** | `get_tracked_jobs`, `get_job`, `update_job`, `get_company_jobs`, `discover_jobs`, `fetch_job_posting`, `update_job_details` |
+| **Jobs** | `get_tracked_jobs`, `get_job`, `update_job`, `get_company_jobs`, `discover_jobs`, `fetch_job_posting`, `update_job_details`, `save_extracted_jobs` |
 | **Companies** | `search_companies`, `get_company`, `create_company`, `update_company`, `get_tracked_companies`, `get_pursuit_status`, `get_company_report`, `save_company_report` |
 | **Contacts** | `get_tracked_contacts`, `get_contact`, `update_contact`, `enrich_contact`, `get_company_contacts`, `discover_contacts` |
 | **Outreach** | `get_templates`, `save_message_draft`, `send_email`, `get_outreach_inbox`, `get_contact_conversation` |
