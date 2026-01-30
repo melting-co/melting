@@ -22,6 +22,7 @@ import {
   SignalsPage,
   BlogPage,
   BlogPostPage,
+  ChangelogPage,
   AboutPage,
   PrivacyPolicyPage,
   TermsOfServicePage,
@@ -102,6 +103,7 @@ export function App() {
       <Route path="/oauth/consent" element={<OAuthConsentPage />} />
       <Route path="/blog" element={<BlogPage />} />
       <Route path="/blog/:slug" element={<BlogPostPage />} />
+      <Route path="/changelog" element={<ChangelogPage />} />
       <Route path="/about" element={<AboutPage />} />
       <Route path="/privacy" element={<PrivacyPolicyPage />} />
       <Route path="/terms" element={<TermsOfServicePage />} />

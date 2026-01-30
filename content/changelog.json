@@ -1,0 +1,88 @@
+{
+  "entries": [
+    {
+      "id": "2026-01-29-user-profile-generation",
+      "date": "2026-01-29",
+      "title": "AI-Powered Profile Generation",
+      "subtitle": "Let your AI assistant understand who you are",
+      "type": "feature",
+      "tags": ["mcp", "profile", "ai"],
+      "summary": "Have a conversation with Claude or any AI assistant to build your job seeker profile. The AI learns about your background, skills, and what you're looking for, then saves it directly to your Melting profile.",
+      "highlights": [
+        "Conversational profile building through your AI assistant",
+        "AI understands your career goals and preferences",
+        "Profile details saved automatically to Melting"
+      ],
+      "content": [
+        {
+          "type": "text",
+          "body": "Building a compelling job seeker profile just got easier. Instead of filling out forms, simply have a conversation with your AI assistant. Tell it about your experience, what kind of roles you're targeting, your salary expectations, and your ideal company culture."
+        },
+        {
+          "type": "tip",
+          "body": "Try saying: \"Help me set up my Melting profile. I'm a senior software engineer looking for remote roles at AI startups.\""
+        }
+      ],
+      "cta": {
+        "label": "View Profile",
+        "route": "/settings"
+      }
+    },
+    {
+      "id": "2026-01-28-company-research",
+      "date": "2026-01-28",
+      "title": "AI Company Research",
+      "subtitle": "Deep dive into any company with AI assistance",
+      "type": "feature",
+      "tags": ["mcp", "companies", "ai", "research"],
+      "summary": "Use Claude or any AI assistant to research companies you're interested in. The AI performs web searches, gathers insights, and saves the research directly to your tracked companies in Melting.",
+      "highlights": [
+        "AI-powered company research via web search",
+        "Insights saved directly to your company profile",
+        "Works with any MCP-compatible AI assistant"
+      ],
+      "content": [
+        {
+          "type": "text",
+          "body": "Researching companies before applying is crucial but time-consuming. Now you can ask your AI assistant to do the heavy lifting. It will search the web for recent news, funding rounds, company culture, tech stack, and more — then save everything to your Melting dashboard."
+        },
+        {
+          "type": "tip",
+          "body": "Try asking: \"Research Stripe for me and save the findings to Melting.\""
+        }
+      ],
+      "cta": {
+        "label": "View Companies",
+        "route": "/"
+      }
+    },
+    {
+      "id": "2026-01-27-news-discovery",
+      "date": "2026-01-27",
+      "title": "AI News Discovery",
+      "subtitle": "Stay informed with AI-curated company news",
+      "type": "feature",
+      "tags": ["mcp", "news", "ai"],
+      "summary": "Ask Claude or any AI assistant to find the latest news articles for companies you're tracking. The AI searches for recent articles and saves them to Melting so you're always prepared for interviews.",
+      "highlights": [
+        "AI finds and curates latest company news",
+        "News articles saved to your company profiles",
+        "Stay interview-ready with fresh insights"
+      ],
+      "content": [
+        {
+          "type": "text",
+          "body": "Knowing what's happening at a company before an interview gives you a major advantage. Now you can ask your AI assistant to find recent news articles about any company and save them directly to your Melting dashboard."
+        },
+        {
+          "type": "tip",
+          "body": "Try asking: \"Find the latest news about Anthropic and save it to Melting.\""
+        }
+      ],
+      "cta": {
+        "label": "View Companies",
+        "route": "/"
+      }
+    }
+  ]
+}

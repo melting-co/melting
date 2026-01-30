@@ -1,14 +1,17 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Command, ChevronDown, Menu, Search, X, HelpCircle, ExternalLink } from 'lucide-react';
+import { Command, ChevronDown, Menu, Search, X, HelpCircle, ExternalLink, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { fetchChangelog, hasUnreadChangelog } from '@/lib/content';
 
 const baseNavItems = [
   { label: 'Companies', path: '/' },
   { label: 'Pipeline', path: '/pipeline' },
 ];
+
+const LAST_VIEWED_KEY = 'melting_changelog_last_viewed';
 
 export function Header() {
   const location = useLocation();
@@ -17,6 +20,21 @@ export function Header() {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const { open: openCommandPalette } = useCommandPalette();
+  const [hasUnread, setHasUnread] = useState(false);
+
+  // Check for unread changelog entries
+  useEffect(() => {
+    async function checkUnread() {
+      try {
+        const changelog = await fetchChangelog();
+        const lastViewed = localStorage.getItem(LAST_VIEWED_KEY);
+        setHasUnread(hasUnreadChangelog(changelog, lastViewed));
+      } catch {
+        // Silently fail - badge just won't show
+      }
+    }
+    checkUnread();
+  }, []);
 
   // Build nav items - include Admin link for admin users
   const navItems = useMemo(() => {
@@ -101,6 +119,22 @@ export function Header() {
             <span>K</span>
           </kbd>
         </button>
+
+        {/* What's New Badge */}
+        <Link
+          to="/changelog"
+          className="relative flex items-center gap-1.5 px-2 py-1.5 rounded-md text-sm text-secondary hover:text-primary hover:bg-elevated transition-colors"
+          title="What's New"
+        >
+          <Sparkles className="h-4 w-4" />
+          <span className="hidden md:inline">What's New</span>
+          {hasUnread && (
+            <span className="absolute -top-0.5 -right-0.5 md:static md:ml-1 flex h-2 w-2 md:h-1.5 md:w-1.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 md:h-1.5 md:w-1.5 bg-accent" />
+            </span>
+          )}
+        </Link>
 
         {/* User Menu */}
         <div className="relative">
@@ -211,6 +245,19 @@ export function Header() {
                 );
               })}
               <div className="my-2 border-t border-border" />
+              <Link
+                to="/changelog"
+                className="flex items-center gap-2 px-4 py-3 rounded-md text-sm font-medium text-secondary hover:text-primary hover:bg-elevated/50 transition-colors"
+                onClick={() => setShowMobileMenu(false)}
+              >
+                <Sparkles className="h-4 w-4" />
+                What's New
+                {hasUnread && (
+                  <span className="ml-auto flex h-2 w-2">
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-accent" />
+                  </span>
+                )}
+              </Link>
               <Link
                 to="/help"
                 className="flex items-center gap-2 px-4 py-3 rounded-md text-sm font-medium text-secondary hover:text-primary hover:bg-elevated/50 transition-colors"

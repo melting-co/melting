@@ -1,14 +1,52 @@
+import { useState, useEffect, type ReactNode } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
-import { getPostBySlug } from '@/lib/blog';
-import { ArrowLeft, Calendar, User } from 'lucide-react';
+import { getPostBySlug, type BlogPost } from '@/lib/blog';
+import { ArrowLeft, Calendar, User, Loader2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { PublicLayout } from '@/components/layout';
 
 export function BlogPostPage() {
   const { slug } = useParams<{ slug: string }>();
-  const post = slug ? getPostBySlug(slug) : null;
+  const [post, setPost] = useState<BlogPost | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
-  if (!post) {
+  useEffect(() => {
+    async function loadPost() {
+      if (!slug) {
+        setNotFound(true);
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        const data = await getPostBySlug(slug);
+        if (data) {
+          setPost(data);
+        } else {
+          setNotFound(true);
+        }
+      } catch (err) {
+        console.error('Failed to load blog post:', err);
+        setNotFound(true);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadPost();
+  }, [slug]);
+
+  if (isLoading) {
+    return (
+      <PublicLayout>
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="h-8 w-8 animate-spin text-secondary" />
+        </div>
+      </PublicLayout>
+    );
+  }
+
+  if (notFound || !post) {
     return <Navigate to="/blog" replace />;
   }
 
@@ -47,31 +85,31 @@ export function BlogPostPage() {
           <div className="prose prose-invert max-w-none">
             <ReactMarkdown
               components={{
-                h2: ({ children }) => (
+                h2: ({ children }: { children?: ReactNode }) => (
                   <h2 className="text-2xl font-semibold text-primary mt-8 mb-4">{children}</h2>
                 ),
-                h3: ({ children }) => (
+                h3: ({ children }: { children?: ReactNode }) => (
                   <h3 className="text-xl font-semibold text-primary mt-6 mb-3">{children}</h3>
                 ),
-                p: ({ children }) => (
+                p: ({ children }: { children?: ReactNode }) => (
                   <p className="text-primary/80 text-base mb-4 leading-relaxed">{children}</p>
                 ),
-                ul: ({ children }) => (
+                ul: ({ children }: { children?: ReactNode }) => (
                   <ul className="list-disc list-inside space-y-2 mb-4 text-primary/80">{children}</ul>
                 ),
-                ol: ({ children }) => (
+                ol: ({ children }: { children?: ReactNode }) => (
                   <ol className="list-decimal list-inside space-y-2 mb-4 text-primary/80">{children}</ol>
                 ),
-                li: ({ children }) => (
+                li: ({ children }: { children?: ReactNode }) => (
                   <li className="text-primary/80">{children}</li>
                 ),
-                strong: ({ children }) => (
+                strong: ({ children }: { children?: ReactNode }) => (
                   <strong className="font-semibold text-primary">{children}</strong>
                 ),
-                em: ({ children }) => (
+                em: ({ children }: { children?: ReactNode }) => (
                   <em className="italic">{children}</em>
                 ),
-                a: ({ href, children }) => (
+                a: ({ href, children }: { href?: string; children?: ReactNode }) => (
                   <a
                     href={href}
                     target="_blank"
@@ -82,7 +120,7 @@ export function BlogPostPage() {
                   </a>
                 ),
                 hr: () => <hr className="border-border my-8" />,
-                blockquote: ({ children }) => (
+                blockquote: ({ children }: { children?: ReactNode }) => (
                   <blockquote className="border-l-4 border-accent pl-4 italic text-primary/70 my-4">
                     {children}
                   </blockquote>
