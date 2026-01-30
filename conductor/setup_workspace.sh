@@ -97,13 +97,36 @@ if [ -f "$HOOK_SRC" ]; then
         HOOK_DST="$MAIN_GIT_DIR/hooks/pre-commit"
     else
         # Regular git repo
-        HOOK_DST="$PROJECT_ROOT/.git/hooks/pre-commit"
+        GIT_DIR="$PROJECT_ROOT/.git"
+        HOOK_DST="$GIT_DIR/hooks/pre-commit"
     fi
     mkdir -p "$(dirname "$HOOK_DST")"
     cp "$HOOK_SRC" "$HOOK_DST"
     chmod +x "$HOOK_DST"
     echo "   Installed pre-commit hook (blocks logs/ and plans/ commits)"
 fi
+
+# Add logs/ and plans/ to .git/info/exclude (local-only gitignore)
+# This prevents them from being staged while keeping them visible in Conductor
+if [ -f "$PROJECT_ROOT/.git" ]; then
+    # Worktree: need to use the common git dir for exclude to work
+    WORKTREE_GIT_DIR=$(cat "$PROJECT_ROOT/.git" | sed 's/gitdir: //')
+    COMMON_GIT_DIR=$(cd "$WORKTREE_GIT_DIR" && git rev-parse --git-common-dir)
+    EXCLUDE_FILE="$COMMON_GIT_DIR/info/exclude"
+else
+    EXCLUDE_FILE="$PROJECT_ROOT/.git/info/exclude"
+fi
+mkdir -p "$(dirname "$EXCLUDE_FILE")"
+touch "$EXCLUDE_FILE"
+
+# Add entries if not already present
+if ! grep -q "^logs/$" "$EXCLUDE_FILE" 2>/dev/null; then
+    echo "logs/" >> "$EXCLUDE_FILE"
+fi
+if ! grep -q "^plans/$" "$EXCLUDE_FILE" 2>/dev/null; then
+    echo "plans/" >> "$EXCLUDE_FILE"
+fi
+echo "   Added logs/ and plans/ to .git/info/exclude (can't be staged)"
 
 # 2. Environment files
 echo ""
