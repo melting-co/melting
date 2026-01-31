@@ -38,10 +38,13 @@ def format_salary_range(
         return f"Up to {currency} {salary_max:,}"
 
 
-def format_date(dt: Optional[datetime]) -> Optional[str]:
+def format_date(dt: Optional[datetime | str]) -> Optional[str]:
     """Format datetime as YYYY-MM-DD date string."""
     if dt is None:
         return None
+    if isinstance(dt, str):
+        # Already a string - extract just the date part (YYYY-MM-DD)
+        return dt[:10]
     return dt.strftime("%Y-%m-%d")
 
 
