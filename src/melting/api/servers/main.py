@@ -400,6 +400,11 @@ app.include_router(mcp_oauth.oauth_router, prefix="/api/mcp", tags=["oauth"])
 # Internal (microservice callbacks)
 app.include_router(internal.router, prefix="/api/internal", tags=["internal"])
 
+# Extension WebSocket
+from melting.infra.extension_websocket import extension_websocket_handler
+
+app.add_api_websocket_route("/api/extension/ws", extension_websocket_handler)
+
 # Frontend static files (must be last)
 app.include_router(frontend.router)
 frontend.register_static_file_mounts(app)

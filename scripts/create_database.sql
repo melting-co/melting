@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.7.0
--- Last Updated: 2026-01-29
+-- Schema Version: v2.8.0
+-- Last Updated: 2026-02-01
 --
 -- Version History:
+-- v2.8.0 - Add application automation fields to job_tracking
 -- v2.7.0 - Standardize hiring signal_type from 'new_jobs' to 'hiring'
 -- v2.6.0 - Migrate profile JSONB to new schema for AI-assisted onboarding
 -- v2.5.0 - Add listing_removed_at to jobs for tracking removed listings
@@ -593,6 +594,15 @@ CREATE TABLE job_tracking (
     -- Structure: { salary, equity, bonus, start_date, deadline, notes }
     offer JSONB,
 
+    -- Application automation fields
+    -- NOTE: jobs.application_url is the job LISTING page
+    -- form_url is the actual APPLICATION FORM discovered by the extension
+    form_url TEXT,                           -- Actual apply form URL (may differ from job listing URL)
+    application_state VARCHAR(50),           -- null | 'draft' | 'submitted' | 'failed'
+    application_submitted_at TIMESTAMPTZ,    -- When successfully submitted
+    application_draft JSONB,                 -- Saved fill values and form structure
+    application_error TEXT,                  -- Error message if failed
+
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),
@@ -606,6 +616,12 @@ CREATE INDEX idx_job_tracking_job_id ON job_tracking(job_id);
 CREATE INDEX idx_job_tracking_status ON job_tracking(user_id, status);
 CREATE INDEX idx_job_tracking_applied ON job_tracking(user_id, applied_at)
     WHERE applied_at IS NOT NULL;
+
+-- Application automation indexes
+CREATE INDEX idx_job_tracking_application_state ON job_tracking(user_id, application_state)
+    WHERE application_state IS NOT NULL;
+CREATE INDEX idx_job_tracking_form_url ON job_tracking(user_id, form_url)
+    WHERE form_url IS NOT NULL;
 
 -- Trigger for job_tracking table
 CREATE TRIGGER update_job_tracking_updated_at
@@ -1014,7 +1030,7 @@ CREATE INDEX idx_api_usage_user_created ON api_usage(user_id, created_at DESC);
 
 -- Register current schema version
 INSERT INTO schema_migrations (version, description)
-VALUES ('2.6.0', 'Migrate profile JSONB fields to new schema for AI-assisted onboarding')
+VALUES ('2.8.0', 'Add application automation fields to job_tracking')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
