@@ -12,7 +12,7 @@
  */
 
 // Configuration
-const WS_URL_PROD = "wss://api.melting.co/api/extension/ws";
+const WS_URL_PROD = "wss://api.melting.live/api/extension/ws";
 const DEFAULT_DEV_PORT = 8000;
 const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 16000, 30000]; // Exponential backoff, max 30s
 
@@ -23,14 +23,16 @@ let userEmail = null;
 let reconnectAttempt = 0;
 let reconnectTimeout = null;
 let currentDevPort = DEFAULT_DEV_PORT;
+let currentEnvironment = null; // 'localhost' or 'production'
 
 /**
  * Get the WebSocket URL based on environment.
- * Uses localhost for development, production URL otherwise.
+ * Uses localhost for development, production URL for melting.live sessions.
  */
 function getWebSocketUrl() {
-  // Check if we're in development mode (extension loaded unpacked or localhost)
-  // In production, this would be the production URL
+  if (currentEnvironment === "production") {
+    return WS_URL_PROD;
+  }
   return `ws://localhost:${currentDevPort}/api/extension/ws`;
 }
 
@@ -69,6 +71,7 @@ async function loadDevPort() {
 /**
  * Get session cookie from the Melting domain.
  * Returns the session_id cookie value or null if not found.
+ * Also sets currentEnvironment based on which cookie source is found.
  */
 async function getSessionCookie() {
   try {
@@ -79,23 +82,27 @@ async function getSessionCookie() {
     });
     if (localCookie) {
       console.log("[Melting] Found session cookie for localhost");
+      currentEnvironment = "localhost";
       return localCookie.value;
     }
 
     // Try production domain
     const prodCookie = await chrome.cookies.get({
-      url: "https://melting.co",
+      url: "https://melting.live",
       name: "session_id",
     });
     if (prodCookie) {
-      console.log("[Melting] Found session cookie for melting.co");
+      console.log("[Melting] Found session cookie for melting.live");
+      currentEnvironment = "production";
       return prodCookie.value;
     }
 
     console.log("[Melting] No session cookie found");
+    currentEnvironment = null;
     return null;
   } catch (error) {
     console.error("[Melting] Failed to get session cookie:", error);
+    currentEnvironment = null;
     return null;
   }
 }
@@ -314,6 +321,45 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   return true; // Keep message channel open for async response
+});
+
+// Listen for cookie changes to detect logout/session expiry
+chrome.cookies.onChanged.addListener((changeInfo) => {
+  const { cookie, removed } = changeInfo;
+
+  // Only care about session_id cookie being removed
+  if (cookie.name !== "session_id") {
+    return;
+  }
+
+  // Check if it's from a domain we care about
+  const isLocalhost = cookie.domain === "localhost";
+  const isProduction = cookie.domain === "melting.live" || cookie.domain === ".melting.live";
+
+  if (!isLocalhost && !isProduction) {
+    return;
+  }
+
+  if (removed) {
+    console.log(`[Melting] Session cookie removed for ${cookie.domain}`);
+
+    // Only disconnect if we were connected to that environment
+    if (
+      (isLocalhost && currentEnvironment === "localhost") ||
+      (isProduction && currentEnvironment === "production")
+    ) {
+      console.log("[Melting] Disconnecting due to logout");
+      disconnect();
+      userEmail = null;
+      updateState("not_logged_in");
+    }
+  } else {
+    // Cookie was added - try to connect if we're not already
+    console.log(`[Melting] Session cookie added for ${cookie.domain}`);
+    if (connectionState === "not_logged_in" || connectionState === "disconnected") {
+      connect();
+    }
+  }
 });
 
 // Initialize on service worker start
