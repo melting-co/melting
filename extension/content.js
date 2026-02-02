@@ -1,11 +1,1092 @@
 /**
  * Melting Extension Content Script
  *
- * This script runs in the context of web pages and handles DOM interactions
- * for auto-apply functionality.
- *
- * Phase 2+ implementation - currently a placeholder.
+ * Handles form detection and extraction on job application pages.
+ * Runs in the context of web pages matched by manifest.json content_scripts.
  */
 
-// Content script will be implemented in Phase 2
-console.log("[Melting] Content script loaded");
+console.log("[Melting] Content script loaded on:", window.location.href);
+
+// ============================================================================
+// Form Field Extraction
+// ============================================================================
+
+/**
+ * Extract all form fields from the page.
+ * Returns every input/select/textarea found in forms, with full context.
+ *
+ * Uses top-down semantic label matching to handle modern ATS forms where:
+ * - File inputs are hidden inside styled dropzones
+ * - Radio button questions are far from the actual inputs
+ * - Multiple identical inputs are only distinguishable by visual proximity to labels
+ */
+function extractFormFields() {
+  const fields = [];
+
+  // Find all forms on the page
+  const forms = document.querySelectorAll("form");
+  if (forms.length === 0) {
+    // Some pages have inputs outside <form> tags
+    return extractFieldsFromContainer(document.body);
+  }
+
+  // Extract from all forms (some pages have multiple form sections)
+  for (const form of forms) {
+    fields.push(...extractFieldsFromContainer(form));
+  }
+
+  // Also extract from document.body to catch inputs outside <form> tags
+  // (common in modern SPAs like Ashby, Greenhouse, etc.)
+  const bodyFields = extractFieldsFromContainer(document.body);
+  fields.push(...bodyFields);
+
+  // Deduplicate by selector (in case same field is in multiple forms or body)
+  const seen = new Set();
+  return fields.filter((field) => {
+    if (seen.has(field.selector)) return false;
+    seen.add(field.selector);
+    return true;
+  });
+}
+
+// ============================================================================
+// Top-Down Semantic Label Matching
+// ============================================================================
+
+/**
+ * Find all potential label candidates in a container.
+ * Labels are typically short text elements that precede form inputs.
+ */
+function findLabelCandidates(container) {
+  const candidates = [];
+
+  // Find text-containing elements that look like labels
+  const textElements = container.querySelectorAll(
+    "label, span, div, p, legend, h1, h2, h3, h4, h5, h6, dt, th"
+  );
+
+  for (const el of textElements) {
+    // Skip if inside input elements or buttons
+    if (el.closest("input, select, textarea, button")) continue;
+
+    // Skip if not visible
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) continue;
+
+    // Check computed style for visibility
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") {
+      continue;
+    }
+
+    // Get direct text content (prefer direct text, fall back to innerText)
+    let text = getDirectText(el).trim();
+    if (!text) {
+      // For elements like <label><span>Name</span></label>, get innerText
+      text = el.innerText?.trim() || "";
+    }
+
+    // Skip if too long or too short
+    if (text.length > 100 || text.length < 1) continue;
+
+    // Skip if it's just punctuation or symbols (e.g., lone asterisks for required markers)
+    if (/^[*:.,;!?·•\-–—\s]+$/.test(text.trim())) continue;
+
+    // Skip if it looks like a button or option value
+    if (el.tagName.toLowerCase() === "button") continue;
+    if (el.closest('button, [role="option"], [role="button"]')) continue;
+
+    // Skip common button/action text that shouldn't be labels
+    const lowerText = text.toLowerCase().trim();
+    if (
+      /^(attach|upload|browse|choose file|select file|drop|drag|add|remove|delete|clear)$/i.test(
+        lowerText
+      )
+    ) {
+      continue;
+    }
+
+    candidates.push({
+      element: el,
+      text: text,
+      rect: rect,
+      // Check if it ends with * or : (common label patterns)
+      hasMarker: /[*:]$/.test(text.trim()),
+      isLabelElement: el.tagName.toLowerCase() === "label",
+    });
+  }
+
+  return candidates;
+}
+
+/**
+ * Get direct text content of an element, excluding child elements.
+ */
+function getDirectText(el) {
+  let text = "";
+  for (const node of el.childNodes) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      text += node.textContent;
+    }
+  }
+  return text;
+}
+
+/**
+ * Find the visible bounding box for an input element.
+ * For hidden inputs (like file inputs in styled dropzones), find the visible wrapper.
+ */
+function getInputVisibleRect(input) {
+  const inputRect = input.getBoundingClientRect();
+
+  // If the input itself is visible, use its rect
+  if (inputRect.width > 0 && inputRect.height > 0) {
+    return inputRect;
+  }
+
+  // For hidden inputs, find the nearest visible parent
+  let parent = input.parentElement;
+  for (let i = 0; i < 10 && parent; i++) {
+    const rect = parent.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const style = window.getComputedStyle(parent);
+      if (style.display !== "none" && style.visibility !== "hidden") {
+        return rect;
+      }
+    }
+    parent = parent.parentElement;
+  }
+
+  return inputRect; // Fallback to input's rect
+}
+
+/**
+ * Calculate proximity score between a label and an input.
+ * Higher score = better match.
+ */
+function calculateProximityScore(labelInfo, inputRect, input) {
+  const labelRect = labelInfo.rect;
+
+  // Calculate visual distance (edge to edge, not center to center)
+  // This better captures the "nearest label" concept
+  const dx = Math.max(0, labelRect.left - inputRect.right, inputRect.left - labelRect.right);
+  const dy = Math.max(0, labelRect.top - inputRect.bottom, inputRect.top - labelRect.bottom);
+  const distance = Math.sqrt(dx * dx + dy * dy);
+
+  // Score components
+  let score = 0;
+
+  // 1. Visual proximity (closer = higher score, max 100 points)
+  // Distance of 0 = 100 points, distance of 500px = 0 points
+  const proximityScore = Math.max(0, 100 - distance / 5);
+  score += proximityScore;
+
+  // 2. Bonus for label being above or to the left of input (common patterns)
+  const labelCenterY = labelRect.top + labelRect.height / 2;
+  const inputCenterY = inputRect.top + inputRect.height / 2;
+
+  if (labelRect.bottom <= inputRect.top + 5) {
+    score += 25; // Label is above input (most common)
+  } else if (
+    labelRect.right <= inputRect.left + 5 &&
+    Math.abs(labelCenterY - inputCenterY) < 30
+  ) {
+    score += 20; // Label is to the left, same row
+  }
+
+  // 3. Strong bonus for explicit label association
+  if (labelInfo.isLabelElement) {
+    const forAttr = labelInfo.element.getAttribute("for");
+    if (forAttr && input.id && forAttr === input.id) {
+      score += 200; // Definitive match via for attribute
+    }
+    score += 5; // Small bonus for being a <label> element
+  }
+
+  // 4. Bonus for having required marker (* or :)
+  if (labelInfo.hasMarker) {
+    score += 5;
+  }
+
+  // 5. Same container/section bonus
+  const labelContainer = labelInfo.element.closest(
+    "fieldset, section, [role='group'], .form-group, .field-container, .form-field, .field"
+  );
+  const inputContainer = input.closest(
+    "fieldset, section, [role='group'], .form-group, .field-container, .form-field, .field"
+  );
+  if (labelContainer && inputContainer && labelContainer === inputContainer) {
+    score += 20;
+  }
+
+  // 6. Bonus if label is in same vertical column (for grid layouts)
+  const labelCenterX = labelRect.left + labelRect.width / 2;
+  const inputCenterX = inputRect.left + inputRect.width / 2;
+  if (Math.abs(labelCenterX - inputCenterX) < 50) {
+    score += 10; // Same column
+  }
+
+  // 7. Penalty for label being below or far to the right of input
+  if (labelRect.top > inputRect.bottom + 10) {
+    score -= 40; // Label below input is unusual
+  }
+  if (labelRect.left > inputRect.right + 100) {
+    score -= 30; // Label far to the right is unusual
+  }
+
+  // 8. Penalty for labels that are very far away
+  if (distance > 300) {
+    score -= 20;
+  }
+
+  return score;
+}
+
+/**
+ * Match inputs to labels using top-down semantic matching.
+ * Returns a Map of input element -> label text.
+ *
+ * This approach works top-down: first find all labels, then match each input
+ * to the most appropriate label using visual proximity and DOM structure.
+ */
+function matchInputsToLabels(container) {
+  const labels = findLabelCandidates(container);
+  const inputs = container.querySelectorAll("input, select, textarea");
+  const matches = new Map();
+  const usedLabels = new Set(); // Track labels already assigned to avoid duplicates
+
+  // Collect all inputs with their visible rects
+  const inputsWithRects = [];
+  for (const input of inputs) {
+    // Skip hidden/submit inputs
+    if (input.type === "hidden" || input.type === "submit" || input.type === "button") {
+      continue;
+    }
+    if (!isInputFunctional(input)) {
+      continue;
+    }
+    inputsWithRects.push({
+      input,
+      rect: getInputVisibleRect(input),
+    });
+  }
+
+  // Score all input-label pairs
+  const scoredPairs = [];
+  for (const { input, rect } of inputsWithRects) {
+    for (const labelInfo of labels) {
+      const score = calculateProximityScore(labelInfo, rect, input);
+      scoredPairs.push({ input, labelInfo, score });
+    }
+  }
+
+  // Sort by score descending (best matches first)
+  scoredPairs.sort((a, b) => b.score - a.score);
+
+  // Greedy assignment: assign best available label to each input
+  for (const { input, labelInfo, score } of scoredPairs) {
+    // Skip if this input already has a label or this label is used
+    if (matches.has(input)) continue;
+    if (usedLabels.has(labelInfo)) continue;
+
+    // Only accept matches with positive scores
+    if (score > 0) {
+      matches.set(input, labelInfo.text);
+      usedLabels.add(labelInfo);
+    }
+  }
+
+  return matches;
+}
+
+/**
+ * Extract fields from a container element.
+ * Returns simplified field objects with context for Claude to interpret.
+ *
+ * Uses top-down semantic matching to assign labels to inputs based on
+ * visual proximity, which handles modern ATS forms with styled components.
+ */
+function extractFieldsFromContainer(container) {
+  const fields = [];
+  const inputs = container.querySelectorAll("input, select, textarea");
+  const processedGroups = new Set(); // Track radio/checkbox groups we've already processed
+
+  // Use top-down matching to find labels for all inputs
+  const labelMatches = matchInputsToLabels(container);
+
+  for (const input of inputs) {
+    // Skip hidden inputs, submit buttons, and invisible elements
+    if (input.type === "hidden" || input.type === "submit" || input.type === "button") {
+      continue;
+    }
+
+    // Skip elements that aren't functional (not visible and no visible wrapper)
+    if (!isInputFunctional(input)) {
+      continue;
+    }
+
+    const fieldType = getFieldType(input);
+
+    // For radio/checkbox groups, only add once per group
+    if ((fieldType === "radio" || fieldType === "checkbox") && input.name) {
+      const groupKey = `${fieldType}:${input.name}`;
+      if (processedGroups.has(groupKey)) {
+        continue;
+      }
+      processedGroups.add(groupKey);
+    }
+
+    // Get label: prioritize explicit associations, then use proximity matching
+    // Explicit associations (for=, aria-label) are more reliable than visual proximity
+    let label = getExplicitLabel(input);
+    if (!label) {
+      // Fall back to top-down proximity matching
+      label = labelMatches.get(input);
+    }
+
+    const field = {
+      selector: getSelector(input),
+      type: fieldType,
+      id: input.id || null,
+      value: getCurrentValue(input),
+      label: label,
+      context: getContext(input),
+    };
+
+    // For select/radio/checkbox, include options
+    if (fieldType === "select") {
+      field.options = getSelectOptions(input);
+    } else if (fieldType === "radio" || fieldType === "checkbox") {
+      field.options = getRadioCheckboxOptions(input);
+    }
+
+    fields.push(field);
+  }
+
+  return fields;
+}
+
+/**
+ * Get the normalized field type.
+ */
+function getFieldType(input) {
+  if (input.tagName === "SELECT") return "select";
+  if (input.tagName === "TEXTAREA") return "textarea";
+
+  const type = input.type?.toLowerCase() || "text";
+
+  // Normalize common types
+  if (["text", "email", "tel", "url", "number", "date", "file", "password"].includes(type)) {
+    return type;
+  }
+  if (type === "radio") return "radio";
+  if (type === "checkbox") return "checkbox";
+
+  return "text"; // Default
+}
+
+/**
+ * Get explicit label associations for an input.
+ * Used as a fallback when top-down matching doesn't find a label.
+ * Only checks explicit associations (for=, aria-label, aria-labelledby).
+ */
+function getExplicitLabel(input) {
+  // 1. Check for explicit <label for="id">
+  if (input.id) {
+    const label = document.querySelector(`label[for="${CSS.escape(input.id)}"]`);
+    if (label) {
+      const text = label.textContent.trim().replace(/\s+/g, " ");
+      // Skip if label text looks like button text (Greenhouse uses <label for="resume">Attach</label>)
+      if (text && !isButtonLikeText(text)) {
+        return text;
+      }
+    }
+  }
+
+  // 2. Check for parent <label>
+  const parentLabel = input.closest("label");
+  if (parentLabel) {
+    // Get text excluding the input itself
+    const clone = parentLabel.cloneNode(true);
+    clone.querySelectorAll("input, select, textarea").forEach((el) => el.remove());
+    const text = clone.textContent.trim().replace(/\s+/g, " ");
+
+    // Skip if parent label text looks like button text (common in file upload wrappers)
+    if (text && !isButtonLikeText(text)) {
+      return text;
+    }
+  }
+
+  // 3. Check aria-label
+  const ariaLabel = input.getAttribute("aria-label");
+  if (ariaLabel && !isButtonLikeText(ariaLabel)) {
+    return ariaLabel.trim();
+  }
+
+  // 4. Check aria-labelledby
+  const labelledBy = input.getAttribute("aria-labelledby");
+  if (labelledBy) {
+    const labelEl = document.getElementById(labelledBy);
+    if (labelEl) {
+      const text = labelEl.textContent.trim().replace(/\s+/g, " ");
+      if (text && !isButtonLikeText(text)) {
+        return text;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Check if text looks like button/action text rather than a field label.
+ * Handles cases like "Attach Dropbox Google Drive" which starts with button text.
+ */
+function isButtonLikeText(text) {
+  const lower = text.toLowerCase().trim();
+  // Check if text starts with common button/action words
+  // This catches "Attach Dropbox Google Drive..." type patterns
+  return /^(attach|upload|browse|choose|select|drop|drag|add|remove|delete|clear|submit|cancel|save|ok|close)\b/i.test(lower);
+}
+
+/**
+ * Get context for an input by finding the question/section text.
+ * Used for radio/checkbox (question text) and file inputs (section heading).
+ * For text inputs, label + placeholder is sufficient.
+ *
+ * Uses visual proximity to find the question text for radio/checkbox groups,
+ * which may be several DOM levels away from the actual inputs.
+ */
+function getContext(input) {
+  // Capture context for radio/checkbox (question) and file inputs (section heading)
+  // For text inputs, label + placeholder provides enough info
+  const needsContext =
+    input.type === "radio" || input.type === "checkbox" || input.type === "file";
+
+  if (!needsContext) {
+    return null;
+  }
+
+  // For radio/checkbox, find the question text using visual proximity
+  if (input.type === "radio" || input.type === "checkbox") {
+    const questionText = findQuestionTextForRadioCheckbox(input);
+    if (questionText) {
+      return questionText;
+    }
+  }
+
+  // Fallback: Walk up the DOM tree to find the question/section container
+  let container = input.parentElement;
+  let depth = 0;
+  const maxDepth = 10;
+
+  while (container && container !== document.body && depth < maxDepth) {
+    const text = (container.innerText || "").trim();
+    // Keep going until we find substantial text (more than just option values or button text)
+    const wordCount = text.split(/\s+/).length;
+    if (wordCount > 6) {
+      break;
+    }
+    container = container.parentElement;
+    depth++;
+  }
+
+  if (!container) return null;
+
+  const text = container.innerText || "";
+  return text.slice(0, 300).replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Find the question text for a radio/checkbox input using visual proximity.
+ * Questions are typically above the options and may be in different DOM branches.
+ */
+function findQuestionTextForRadioCheckbox(input) {
+  const inputRect = getInputVisibleRect(input);
+
+  // Find all siblings with the same name (the radio/checkbox group)
+  const groupSelector = input.name
+    ? `input[name="${CSS.escape(input.name)}"]`
+    : null;
+  const groupInputs = groupSelector
+    ? Array.from(document.querySelectorAll(groupSelector))
+    : [input];
+
+  // Get the bounding box of the entire group
+  let groupTop = Infinity;
+  let groupLeft = Infinity;
+  let groupRight = -Infinity;
+  let groupBottom = -Infinity;
+
+  for (const groupInput of groupInputs) {
+    const rect = getInputVisibleRect(groupInput);
+    groupTop = Math.min(groupTop, rect.top);
+    groupLeft = Math.min(groupLeft, rect.left);
+    groupRight = Math.max(groupRight, rect.right);
+    groupBottom = Math.max(groupBottom, rect.bottom);
+  }
+
+  // Find text elements that are above the group (likely the question)
+  const textElements = document.querySelectorAll(
+    "span, div, p, label, legend, h1, h2, h3, h4, h5, h6"
+  );
+
+  let bestQuestion = null;
+  let bestScore = -Infinity;
+
+  for (const el of textElements) {
+    // Skip if inside an input or button
+    if (el.closest("input, select, textarea, button")) continue;
+
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) continue;
+
+    // Get the text content
+    const text = el.innerText?.trim() || "";
+    if (text.length < 5 || text.length > 200) continue;
+
+    // Skip if it looks like an option label (short text next to an input)
+    // Questions are usually longer and contain question marks or specific phrases
+    const looksLikeOption = text.length < 30 && !text.includes("?") && !text.includes(":");
+
+    // Score based on position relative to the group
+    let score = 0;
+
+    // Must be above or to the left of the group
+    if (rect.bottom <= groupTop + 20) {
+      // Above the group
+      const verticalDistance = groupTop - rect.bottom;
+      score = 100 - verticalDistance / 2;
+
+      // Bonus for being horizontally aligned with the group
+      const horizontalOverlap =
+        Math.min(rect.right, groupRight) - Math.max(rect.left, groupLeft);
+      if (horizontalOverlap > 0) {
+        score += 20;
+      }
+    } else if (rect.right <= groupLeft + 20 && rect.top < groupBottom) {
+      // To the left of the group, same vertical area
+      const horizontalDistance = groupLeft - rect.right;
+      score = 80 - horizontalDistance / 2;
+    }
+
+    // Bonus for question-like content
+    if (text.includes("?")) score += 30;
+    if (text.match(/^(are|is|do|does|can|will|have|has|would|could|should)\s/i)) {
+      score += 25;
+    }
+    if (text.includes(":")) score += 10;
+
+    // Penalty for looking like an option
+    if (looksLikeOption) score -= 30;
+
+    // Penalty for being an option label (inside a label with a checkbox/radio)
+    const parentLabel = el.closest("label");
+    if (parentLabel && parentLabel.querySelector("input[type=radio], input[type=checkbox]")) {
+      score -= 50;
+    }
+
+    if (score > bestScore && score > 0) {
+      bestScore = score;
+      bestQuestion = text;
+    }
+  }
+
+  return bestQuestion;
+}
+
+/**
+ * Get options for a select element.
+ */
+function getSelectOptions(select) {
+  return Array.from(select.options).map((opt) => ({
+    value: opt.value,
+    text: opt.textContent.trim(),
+    selected: opt.selected,
+  }));
+}
+
+/**
+ * Get options for radio/checkbox groups.
+ * Returns a simple array of option values.
+ */
+function getRadioCheckboxOptions(input) {
+  const name = input.name;
+  if (!name) {
+    // Single checkbox without group
+    return [input.value || "on"];
+  }
+
+  // Find all inputs with same name
+  const siblings = document.querySelectorAll(`input[name="${CSS.escape(name)}"]`);
+  return Array.from(siblings).map((sib) => sib.value);
+}
+
+/**
+ * Get the current value of a field.
+ */
+function getCurrentValue(input) {
+  if (input.type === "file") {
+    return input.files?.length > 0 ? input.files[0].name : null;
+  }
+  if (input.type === "checkbox") {
+    return input.checked;
+  }
+  return input.value || null;
+}
+
+// ============================================================================
+// Submit Button Detection
+// ============================================================================
+
+/**
+ * Find the submit button for the form.
+ */
+function findSubmitButton() {
+  // 1. Look for explicit submit input
+  const submitInput = document.querySelector('input[type="submit"]');
+  if (submitInput && isVisible(submitInput)) {
+    return {
+      id: submitInput.id || null,
+      text: submitInput.value || "Submit",
+      selector: getSelector(submitInput),
+    };
+  }
+
+  // 2. Look for button[type="submit"]
+  const submitBtn = document.querySelector('button[type="submit"]');
+  if (submitBtn && isVisible(submitBtn)) {
+    return {
+      id: submitBtn.id || null,
+      text: submitBtn.textContent.trim() || "Submit",
+      selector: getSelector(submitBtn),
+    };
+  }
+
+  // 3. Look for buttons with submit-like text inside forms
+  const forms = document.querySelectorAll("form");
+  for (const form of forms) {
+    const buttons = form.querySelectorAll('button, input[type="button"]');
+    for (const btn of buttons) {
+      const text = btn.textContent?.trim() || btn.value || "";
+      if (isSubmitText(text) && isVisible(btn)) {
+        return {
+          id: btn.id || null,
+          text: text,
+          selector: getSelector(btn),
+        };
+      }
+    }
+  }
+
+  // 4. Look for any button with submit-like text on page
+  const allButtons = document.querySelectorAll("button, input[type='button'], a.btn, a.button");
+  for (const btn of allButtons) {
+    const text = btn.textContent?.trim() || btn.value || "";
+    if (isSubmitText(text) && isVisible(btn)) {
+      return {
+        id: btn.id || null,
+        text: text,
+        selector: getSelector(btn),
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Check if text looks like a submit button label.
+ */
+function isSubmitText(text) {
+  const patterns = [
+    /^submit$/i,
+    /^submit\s+application$/i,
+    /^apply$/i,
+    /^apply\s+now$/i,
+    /^apply\s+for\s+this\s+(job|position|role)$/i,
+    /^send$/i,
+    /^send\s+application$/i,
+    /^complete$/i,
+    /^complete\s+application$/i,
+    /^finish$/i,
+  ];
+  return patterns.some((p) => p.test(text.trim()));
+}
+
+/**
+ * Get a CSS selector for an element.
+ * Generates unique selectors even for elements with identical structure.
+ */
+function getSelector(el) {
+  if (el.id) {
+    return `#${CSS.escape(el.id)}`;
+  }
+  if (el.name) {
+    return `[name="${CSS.escape(el.name)}"]`;
+  }
+
+  // Build a path selector with nth-of-type for uniqueness
+  const path = [];
+  let current = el;
+  while (current && current !== document.body) {
+    let selector = current.tagName.toLowerCase();
+    if (current.id) {
+      selector = `#${CSS.escape(current.id)}`;
+      path.unshift(selector);
+      break;
+    }
+
+    // Add nth-of-type to differentiate siblings with same tag
+    const parent = current.parentElement;
+    if (parent) {
+      const siblings = Array.from(parent.children).filter(
+        (child) => child.tagName === current.tagName
+      );
+      if (siblings.length > 1) {
+        const index = siblings.indexOf(current) + 1;
+        selector += `:nth-of-type(${index})`;
+      }
+    }
+
+    if (current.className && typeof current.className === "string") {
+      const classes = current.className.trim().split(/\s+/).slice(0, 2);
+      if (classes.length > 0) {
+        selector += "." + classes.map((c) => CSS.escape(c)).join(".");
+      }
+    }
+    path.unshift(selector);
+    current = current.parentElement;
+  }
+
+  return path.join(" > ");
+}
+
+// ============================================================================
+// Apply Button Detection
+// ============================================================================
+
+/**
+ * Find an Apply button on the page.
+ */
+function findApplyButton() {
+  // Priority 1: Selector-based detection
+  const selectors = [
+    'a[href*="/apply"]',
+    'a[href*="apply"]',
+    'button[data-action="apply"]',
+    "a.apply-button",
+    "button.apply-button",
+    '[class*="apply-btn"]',
+    '[class*="apply_btn"]',
+  ];
+
+  for (const selector of selectors) {
+    try {
+      const el = document.querySelector(selector);
+      if (el && isVisible(el) && isApplyElement(el)) {
+        return el;
+      }
+    } catch (e) {
+      // Invalid selector, skip
+    }
+  }
+
+  // Priority 2: Text-based detection
+  const textPatterns = [
+    /^apply$/i,
+    /^apply\s+now$/i,
+    /^apply\s+for\s+this\s+(job|position|role)$/i,
+    /^start\s+application$/i,
+    /^begin\s+application$/i,
+  ];
+
+  const candidates = document.querySelectorAll("a, button");
+  for (const el of candidates) {
+    const text = el.textContent.trim();
+    if (textPatterns.some((p) => p.test(text)) && isVisible(el)) {
+      return el;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Verify an element looks like an Apply button.
+ */
+function isApplyElement(el) {
+  const text = el.textContent.trim().toLowerCase();
+  return text.includes("apply") || text.includes("start") || el.tagName === "BUTTON";
+}
+
+// ============================================================================
+// Visibility Helpers
+// ============================================================================
+
+/**
+ * Check if an element is visible.
+ */
+function isVisible(el) {
+  if (!el) return false;
+
+  // Check if element is in DOM
+  if (!el.isConnected) return false;
+
+  // Check computed style
+  const style = window.getComputedStyle(el);
+  if (style.display === "none") return false;
+  if (style.visibility === "hidden") return false;
+  if (style.opacity === "0") return false;
+
+  // Check dimensions
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return false;
+
+  return true;
+}
+
+/**
+ * Check if a form input is functional (visible or has visible wrapper).
+ * Handles cases like hidden inputs inside visible styled wrappers.
+ */
+function isInputFunctional(input) {
+  // If the input itself is visible, it's functional
+  if (isVisible(input)) return true;
+
+  // For certain input types, check if parent container is visible
+  // Many modern UIs hide the actual input but show a styled wrapper:
+  // - Checkboxes/radios: styled toggle buttons
+  // - File inputs: styled dropzones or upload buttons
+  // - Textareas: sometimes wrapped in custom editors
+  const typesWithHiddenInputs = ["checkbox", "radio", "file"];
+  const tagName = input.tagName.toLowerCase();
+
+  if (typesWithHiddenInputs.includes(input.type) || tagName === "textarea") {
+    // Check up to 5 levels of parent for a visible container
+    let parent = input.parentElement;
+    for (let i = 0; i < 5 && parent; i++) {
+      if (isVisible(parent)) {
+        // Parent is visible - this is likely a styled component
+        return true;
+      }
+      parent = parent.parentElement;
+    }
+  }
+
+  return false;
+}
+
+// ============================================================================
+// Main Form Discovery
+// ============================================================================
+
+/**
+ * Find and extract the application form.
+ * If form is not directly on page, tries to find and click Apply button.
+ */
+async function findApplicationForm() {
+  const initialUrl = window.location.href;
+
+  // Step 1: Always check for Apply button first
+  // Many job pages have other forms (newsletter, beta signup) but the real
+  // application is behind an Apply button that may link to an external ATS
+  const applyButton = findApplyButton();
+
+  if (applyButton) {
+    // Check if it's an external link (different origin)
+    const href = applyButton.getAttribute("href");
+    if (href) {
+      try {
+        const targetUrl = new URL(href, window.location.href);
+        if (targetUrl.origin !== window.location.origin) {
+          // External ATS link - return URL for background.js to navigate
+          console.log(`[Melting] Found Apply button with external URL: ${targetUrl.href}`);
+          return {
+            found: false,
+            navigated: false,
+            initial_url: initialUrl,
+            final_url: initialUrl,
+            apply_button_url: targetUrl.href,
+          };
+        }
+      } catch (e) {
+        // Invalid URL, continue with normal flow
+      }
+    }
+  }
+
+  // Step 2: Check if form exists on current page
+  let inputs = extractFormFields();
+  if (inputs.length > 0) {
+    console.log(`[Melting] Found form with ${inputs.length} inputs`);
+    return {
+      found: true,
+      navigated: false,
+      initial_url: initialUrl,
+      final_url: window.location.href,
+      inputs: inputs,
+      submit_button: findSubmitButton(),
+    };
+  }
+
+  // Step 3: No form - try clicking Apply button if we found one
+  if (!applyButton) {
+    console.log("[Melting] No form or Apply button found");
+    return {
+      found: false,
+      initial_url: initialUrl,
+      final_url: window.location.href,
+      error: "No form or Apply button found",
+    };
+  }
+
+  // Click Apply button (same-origin, might open modal or navigate)
+  console.log("[Melting] Clicking Apply button:", applyButton.textContent.trim());
+  applyButton.click();
+
+  // Step 4: Wait for result (navigation or DOM change)
+  await waitForFormOrNavigation();
+
+  // Step 5: Extract form from new state
+  inputs = extractFormFields();
+  const finalUrl = window.location.href;
+  const navigated = finalUrl !== initialUrl;
+
+  if (inputs.length === 0) {
+    console.log("[Melting] Apply button clicked but no form found");
+    return {
+      found: false,
+      navigated: navigated,
+      initial_url: initialUrl,
+      final_url: finalUrl,
+      error: "Apply button clicked but no form found",
+    };
+  }
+
+  console.log(`[Melting] Found form with ${inputs.length} inputs after clicking Apply`);
+  return {
+    found: true,
+    navigated: navigated,
+    initial_url: initialUrl,
+    final_url: finalUrl,
+    inputs: inputs,
+    submit_button: findSubmitButton(),
+  };
+}
+
+/**
+ * Wait for either navigation or form appearing via DOM mutation.
+ */
+function waitForFormOrNavigation(timeout = 5000) {
+  const startUrl = window.location.href;
+
+  return new Promise((resolve) => {
+    let resolved = false;
+
+    const cleanup = () => {
+      if (!resolved) {
+        resolved = true;
+        observer.disconnect();
+        clearInterval(checkUrl);
+        clearTimeout(timeoutId);
+      }
+    };
+
+    // Watch for URL changes
+    const checkUrl = setInterval(() => {
+      if (window.location.href !== startUrl) {
+        console.log("[Melting] URL changed, waiting for page load");
+        cleanup();
+        // Give the new page time to render
+        setTimeout(resolve, 1500);
+      }
+    }, 100);
+
+    // Watch for DOM changes that might indicate form appeared
+    const observer = new MutationObserver(() => {
+      const fields = extractFormFields();
+      if (fields.length > 0) {
+        console.log("[Melting] Form appeared in DOM");
+        cleanup();
+        // Short delay for any remaining rendering
+        setTimeout(resolve, 500);
+      }
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+
+    // Timeout fallback
+    const timeoutId = setTimeout(() => {
+      console.log("[Melting] Timeout waiting for form/navigation");
+      cleanup();
+      resolve();
+    }, timeout);
+  });
+}
+
+// ============================================================================
+// Message Handling (for background script communication)
+// ============================================================================
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  console.log("[Melting] Content script received message:", message.type);
+
+  if (message.type === "extract_form") {
+    // Run form extraction asynchronously
+    findApplicationForm()
+      .then((result) => {
+        console.log("[Melting] Form extraction result:", result);
+        sendResponse(result);
+      })
+      .catch((error) => {
+        console.error("[Melting] Form extraction error:", error);
+        sendResponse({
+          found: false,
+          error: error.message,
+        });
+      });
+
+    return true; // Keep channel open for async response
+  }
+
+  if (message.type === "ping") {
+    // Health check
+    sendResponse({ ok: true });
+    return;
+  }
+
+  return false;
+});
+
+// ============================================================================
+// Message handling for main world test interface
+// ============================================================================
+
+// Listen for messages from the main world (content-main.js)
+window.addEventListener("message", async (event) => {
+  if (event.source !== window) return;
+  if (!event.data?.type?.startsWith("__melting_")) return;
+
+  const { type, id } = event.data;
+
+  if (type === "__melting_extract_fields") {
+    const result = extractFormFields();
+    window.postMessage({ type: "__melting_extract_fields_result", id, result }, "*");
+  } else if (type === "__melting_find_form") {
+    const result = await findApplicationForm();
+    window.postMessage({ type: "__melting_find_form_result", id, result }, "*");
+  } else if (type === "__melting_find_apply_button") {
+    const btn = findApplyButton();
+    const result = btn ? { found: true, text: btn.textContent.trim() } : { found: false };
+    window.postMessage({ type: "__melting_find_apply_button_result", id, result }, "*");
+  } else if (type === "__melting_find_submit_button") {
+    const result = findSubmitButton();
+    window.postMessage({ type: "__melting_find_submit_button_result", id, result }, "*");
+  }
+});
+
+console.log("[Melting] Content script ready (isolated world).");

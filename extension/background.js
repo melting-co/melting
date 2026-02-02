@@ -25,6 +25,9 @@ let reconnectTimeout = null;
 let currentDevPort = DEFAULT_DEV_PORT;
 let currentEnvironment = null; // 'localhost' or 'production'
 
+// Track active tabs for form operations
+const activeFormTabs = new Map(); // correlation_id -> tab_id
+
 /**
  * Get the WebSocket URL based on environment.
  * Uses localhost for development, production URL for melting.live sessions.
@@ -216,6 +219,10 @@ function handleMessage(message) {
       handleCommand(message);
       break;
 
+    case "extract_form":
+      handleExtractForm(message);
+      break;
+
     default:
       console.log(`[Melting] Unknown message type: ${type}`);
   }
@@ -271,6 +278,171 @@ async function handleCommand(message) {
         ...response,
       })
     );
+  }
+}
+
+/**
+ * Handle extract_form command: open tab, extract form fields, return structure.
+ *
+ * Handles the case where the form is on a different page (e.g., job listing page
+ * has an Apply button that navigates to the actual application form).
+ */
+async function handleExtractForm(message) {
+  const { url, correlation_id } = message;
+  console.log(`[Melting] Extracting form from: ${url}`);
+
+  let tab = null;
+
+  try {
+    // Open new tab with the URL
+    tab = await chrome.tabs.create({ url, active: true });
+    activeFormTabs.set(correlation_id, tab.id);
+    console.log(`[Melting] Created tab ${tab.id} for form extraction`);
+
+    // Wait for tab to finish loading
+    await waitForTabLoad(tab.id);
+    console.log(`[Melting] Tab ${tab.id} loaded`);
+
+    // Get initial URL for comparison
+    const initialUrl = (await chrome.tabs.get(tab.id)).url;
+
+    // Send message to content script to extract form
+    let response = await sendMessageWithRetry(tab.id, {
+      type: "extract_form",
+      correlation_id,
+    });
+
+    console.log(`[Melting] Form extraction response:`, response);
+
+    // If content script found an Apply button with external URL, navigate there
+    if (response.apply_button_url) {
+      console.log(`[Melting] Navigating to external ATS: ${response.apply_button_url}`);
+      await chrome.tabs.update(tab.id, { url: response.apply_button_url });
+      await waitForTabLoad(tab.id);
+
+      // Extract form from the external ATS page
+      response = await sendMessageWithRetry(tab.id, {
+        type: "extract_form",
+        correlation_id,
+      });
+
+      console.log(`[Melting] External ATS extraction response:`, response);
+      response.initial_url = url;
+      response.navigated = true;
+    }
+
+    // If content script clicked Apply and form still not found, it might have
+    // triggered a full page navigation. Check if URL changed and retry.
+    else if (!response.found && response.navigated !== false) {
+      const currentUrl = (await chrome.tabs.get(tab.id)).url;
+
+      if (currentUrl !== initialUrl) {
+        console.log(`[Melting] Page navigated to ${currentUrl}, retrying extraction`);
+
+        // Wait for the new page to fully load
+        await waitForTabLoad(tab.id);
+
+        // Try extraction again on the new page
+        response = await sendMessageWithRetry(tab.id, {
+          type: "extract_form",
+          correlation_id,
+        });
+
+        console.log(`[Melting] Retry extraction response:`, response);
+
+        // Update URLs in response
+        response.initial_url = initialUrl;
+        response.final_url = currentUrl;
+        response.navigated = true;
+      }
+    }
+
+    // Send response back to backend
+    sendToBackend({
+      type: "form_structure",
+      correlation_id,
+      tab_id: tab.id,
+      ...response,
+    });
+  } catch (error) {
+    console.error(`[Melting] Form extraction error:`, error);
+
+    sendToBackend({
+      type: "form_structure",
+      correlation_id,
+      found: false,
+      error: error.message,
+      tab_id: tab?.id || null,
+    });
+  }
+}
+
+/**
+ * Send message to content script with retry logic.
+ * Handles cases where content script isn't ready yet (e.g., after navigation).
+ */
+async function sendMessageWithRetry(tabId, message, maxRetries = 3, delayMs = 500) {
+  let lastError;
+
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      const response = await chrome.tabs.sendMessage(tabId, message);
+      return response;
+    } catch (error) {
+      lastError = error;
+      console.log(`[Melting] sendMessage attempt ${attempt + 1} failed:`, error.message);
+
+      // Wait before retrying (content script may not be injected yet)
+      if (attempt < maxRetries - 1) {
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+
+  throw lastError;
+}
+
+/**
+ * Wait for a tab to finish loading.
+ */
+function waitForTabLoad(tabId, timeout = 30000) {
+  return new Promise((resolve, reject) => {
+    const timeoutId = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      reject(new Error("Tab load timeout"));
+    }, timeout);
+
+    const listener = (updatedTabId, changeInfo) => {
+      if (updatedTabId === tabId && changeInfo.status === "complete") {
+        clearTimeout(timeoutId);
+        chrome.tabs.onUpdated.removeListener(listener);
+        // Give page extra time to render JS content and pass Cloudflare
+        setTimeout(resolve, 3000);
+      }
+    };
+
+    chrome.tabs.onUpdated.addListener(listener);
+
+    // Check if tab is already complete
+    chrome.tabs.get(tabId, (tab) => {
+      if (tab && tab.status === "complete") {
+        clearTimeout(timeoutId);
+        chrome.tabs.onUpdated.removeListener(listener);
+        setTimeout(resolve, 3000);
+      }
+    });
+  });
+}
+
+/**
+ * Send a message back to the backend via WebSocket.
+ */
+function sendToBackend(message) {
+  if (websocket && websocket.readyState === WebSocket.OPEN) {
+    websocket.send(JSON.stringify(message));
+    console.log(`[Melting] Sent to backend:`, message.type);
+  } else {
+    console.error(`[Melting] Cannot send to backend - WebSocket not connected`);
   }
 }
 
@@ -365,3 +537,7 @@ chrome.cookies.onChanged.addListener((changeInfo) => {
 // Initialize on service worker start
 console.log("[Melting] Extension service worker starting");
 connect();
+
+// Expose functions to global scope for devtools testing
+// (ES modules are scoped, so we need to explicitly expose them)
+self.handleExtractForm = handleExtractForm;

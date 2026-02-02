@@ -363,6 +363,14 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
                 if "correlation_id" in data:
                     extension_manager.handle_response(user_id, data["correlation_id"], data)
 
+            elif msg_type == "form_structure":
+                # Form extraction response from auto-apply flow
+                # Import here to avoid circular imports
+                from melting.core.auto_apply_manager import auto_apply_manager
+
+                correlation_id = data["correlation_id"]
+                auto_apply_manager.handle_response(correlation_id, data)
+
             else:
                 app_logger.debug(f"Extension sent unknown message type: {msg_type}")
 

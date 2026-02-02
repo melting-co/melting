@@ -851,9 +851,9 @@ class TestApplicationAutomation:
                 "email": "john@example.com",
             },
             "form_structure": {
-                "fields": [
-                    {"id": "first_name", "type": "text", "label": "First Name"},
-                    {"id": "last_name", "type": "text", "label": "Last Name"},
+                "inputs": [
+                    {"selector": "#first_name", "type": "text", "context": "First Name*"},
+                    {"selector": "#last_name", "type": "text", "context": "Last Name*"},
                 ]
             },
             "created_at": "2026-02-01T10:00:00Z",
@@ -912,7 +912,7 @@ class TestApplicationAutomation:
 
         draft_data = {
             "fill_values": {"company": "Acme Corp"},
-            "form_structure": {"fields": []},
+            "form_structure": {"inputs": []},
         }
         await job_tracking_dao.save_application_draft(
             job_id=test_job.id,
@@ -1060,7 +1060,7 @@ class TestApplicationAutomation:
         form_url = "https://boards.lever.co/test/apply"
         draft_data = {
             "fill_values": {"name": "Test User", "email": "test@example.com"},
-            "form_structure": {"fields": [{"id": "name"}, {"id": "email"}]},
+            "form_structure": {"inputs": [{"selector": "#name"}, {"selector": "#email"}]},
         }
         tracking = await job_tracking_dao.save_application_draft(
             job_id=test_job.id,

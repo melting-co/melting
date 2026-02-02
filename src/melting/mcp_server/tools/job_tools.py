@@ -230,6 +230,7 @@ async def update_job_details(
     education: Annotated[Optional[str], Field(description="Required education level")] = None,
     reports_to: Annotated[Optional[str], Field(description="Who this role reports to")] = None,
     team_size: Annotated[Optional[str], Field(description="Size of the team")] = None,
+    seniority: Annotated[Optional[str], Field(description="Level: junior, mid, senior, staff, principal, manager, director")] = None,
 ) -> JobDetailsUpdateResult:
     """
     Save extracted job details to the database.
@@ -284,6 +285,8 @@ async def update_job_details(
         additional_data["reports_to"] = reports_to
     if team_size:
         additional_data["team_size"] = team_size
+    if seniority:
+        additional_data["seniority"] = seniority
 
     if additional_data:
         enrichment["additional_data"] = additional_data
