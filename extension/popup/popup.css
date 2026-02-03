@@ -1,0 +1,263 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  width: 280px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  color: #333;
+  background: #fff;
+}
+
+.container {
+  padding: 16px;
+}
+
+.header {
+  margin-bottom: 16px;
+}
+
+.header h1 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: #f5f5f5;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+
+.status-indicator {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ccc;
+}
+
+.status-indicator.connected {
+  background: #22c55e;
+}
+
+.status-indicator.connecting {
+  background: #eab308;
+  animation: pulse 1s infinite;
+}
+
+.status-indicator.disconnected {
+  background: #ef4444;
+}
+
+.status-indicator.not-logged-in {
+  background: #f97316;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+#status-text {
+  font-weight: 500;
+}
+
+.user-info {
+  padding: 8px 12px;
+  background: #f0fdf4;
+  border-radius: 6px;
+  color: #166534;
+  font-size: 13px;
+}
+
+.login-prompt {
+  text-align: center;
+  padding: 16px 0;
+}
+
+.login-prompt p {
+  margin-bottom: 12px;
+  color: #666;
+  font-size: 13px;
+}
+
+.login-button {
+  display: inline-block;
+  padding: 10px 20px;
+  background: #2563eb;
+  color: #fff;
+  text-decoration: none;
+  border-radius: 6px;
+  font-weight: 500;
+  transition: background 0.2s;
+}
+
+.login-button:hover {
+  background: #1d4ed8;
+}
+
+.error-message {
+  text-align: center;
+  padding: 12px;
+  background: #fef2f2;
+  border-radius: 6px;
+}
+
+.error-message p {
+  color: #991b1b;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.retry-button {
+  padding: 6px 16px;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.retry-button:hover {
+  background: #f5f5f5;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Auto-Fill Section */
+.auto-fill-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e5e5e5;
+}
+
+.action-btn {
+  width: 100%;
+  padding: 10px;
+  background: #4CAF50;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.action-btn:hover {
+  background: #45a049;
+}
+
+.action-btn:disabled {
+  background: #ccc;
+  cursor: not-allowed;
+}
+
+#autofill-status {
+  margin-top: 10px;
+  padding: 8px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+#autofill-status:empty {
+  display: none;
+}
+
+#autofill-status.success {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
+#autofill-status.error {
+  background: #ffebee;
+  color: #c62828;
+}
+
+#autofill-status.info {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+
+/* Dev Settings */
+.dev-settings {
+  margin-top: 16px;
+  border-top: 1px solid #e5e5e5;
+  padding-top: 12px;
+}
+
+.dev-settings details {
+  cursor: pointer;
+}
+
+.dev-settings summary {
+  font-size: 12px;
+  color: #666;
+  user-select: none;
+}
+
+.dev-settings summary:hover {
+  color: #333;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.setting-row label {
+  font-size: 13px;
+  color: #333;
+}
+
+.setting-row input {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 13px;
+  width: 80px;
+}
+
+.setting-row input:focus {
+  outline: none;
+  border-color: #2563eb;
+}
+
+.save-button {
+  padding: 6px 12px;
+  background: #2563eb;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.save-button:hover {
+  background: #1d4ed8;
+}
+
+.save-button.saved {
+  background: #22c55e;
+}
+
+.setting-hint {
+  font-size: 11px;
+  color: #999;
+  margin-top: 8px;
+}

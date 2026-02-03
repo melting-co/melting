@@ -67,7 +67,7 @@ export const GEMINI_CONFIG_TEMPLATE = `{
 export interface McpTool {
   name: string;
   description: string;
-  category: 'companies' | 'jobs' | 'contacts' | 'outreach' | 'sequences' | 'profile' | 'signals';
+  category: 'companies' | 'jobs' | 'contacts' | 'outreach' | 'sequences' | 'profile' | 'signals' | 'application';
   parameters?: { name: string; type: string; required: boolean; description: string; validValues?: string[] }[];
   example?: string;
   returns?: string; // Brief description of what the tool returns
@@ -547,6 +547,50 @@ export const MCP_TOOLS: McpTool[] = [
     example: '"Which companies are most active right now?"',
     returns: 'Companies ranked by signal count with funding_signals, hiring_signals, and news_signals counts',
   },
+
+  // =========================================================================
+  // APPLICATION TOOLS (4) - Auto-Apply via Chrome Extension
+  // =========================================================================
+  {
+    name: 'get_extension_status',
+    description: 'Check if the Chrome extension is connected. Required before using any auto-apply features.',
+    category: 'application',
+    example: '"Is my extension connected?" or "Check extension status"',
+    returns: 'Connection status (connected/disconnected) and helpful error message if not connected',
+  },
+  {
+    name: 'get_form_structure',
+    description: 'Open a job application page and extract all form fields. Opens a new Chrome tab.',
+    category: 'application',
+    parameters: [
+      { name: 'job_id', type: 'string', required: true, description: 'UUID of the tracked job to apply to' },
+    ],
+    example: '"Apply to the Senior Engineer job at Stripe" or "Start my application for the PM role"',
+    returns: 'Form fields with labels, types, and options; submit button details; Chrome tab ID for subsequent operations',
+  },
+  {
+    name: 'fill_form_fields',
+    description: 'Fill form fields in an open application tab with user data. Saves draft automatically.',
+    category: 'application',
+    parameters: [
+      { name: 'job_id', type: 'string', required: true, description: 'UUID of the tracked job' },
+      { name: 'tab_id', type: 'number', required: true, description: 'Chrome tab ID from get_form_structure' },
+      { name: 'fields', type: 'array', required: true, description: 'List of fields to fill: {selector, value, file_key?, label}' },
+    ],
+    example: '"Fill the application with my info" (used after get_form_structure)',
+    returns: 'Success status and per-field results; draft is saved for later restoration',
+  },
+  {
+    name: 'submit_application',
+    description: 'Submit a filled job application. Requires user approval. Cannot be undone.',
+    category: 'application',
+    parameters: [
+      { name: 'job_id', type: 'string', required: true, description: 'UUID of the tracked job' },
+      { name: 'tab_id', type: 'number', required: true, description: 'Chrome tab ID from get_form_structure' },
+    ],
+    example: '"Submit my application" or "Go ahead and submit"',
+    returns: 'Success status; confirmation URL on success; error message on failure',
+  },
 ];
 
 // Workflow prompts (natural language requests)
@@ -592,6 +636,13 @@ export const MCP_WORKFLOWS: McpWorkflow[] = [
     name: 'News Discovery',
     description: 'Find recent blog posts and news about a company',
     details: 'Discovers recent blog posts, press releases, and company news. Creates concise TLDRs for each article and saves them to your Melting dashboard for reference during outreach.',
+    status: 'available',
+  },
+  {
+    prompt: 'Apply to [job title] at [company]',
+    name: 'Auto-Apply',
+    description: 'Fill and submit job applications automatically',
+    details: 'Opens the application in Chrome, extracts form fields, fills them with your profile info and resume. You review the form before submission. Requires the Chrome extension.',
     status: 'available',
   },
   {
@@ -653,6 +704,11 @@ export const TOOL_CATEGORIES = {
     name: 'Profile & Stats',
     description: 'View your profile, pipeline stats, and activity',
     icon: 'User',
+  },
+  application: {
+    name: 'Auto-Apply',
+    description: 'Fill and submit job applications via Chrome extension',
+    icon: 'Zap',
   },
 } as const;
 

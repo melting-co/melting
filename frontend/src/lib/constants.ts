@@ -110,6 +110,7 @@ export const API_ENDPOINTS = {
     LIST: '/api/tracking/jobs',
     STATS: '/api/tracking/jobs/stats',
     UPCOMING_INTERVIEWS: '/api/tracking/jobs/upcoming-interviews',
+    PENDING_APPLICATIONS: '/api/tracking/jobs/pending-applications',
     ACTIVITIES: '/api/tracking/jobs/activities',
     TRACK: '/api/tracking/jobs', // POST with {job_id}
     GET: (jobId: string) => `/api/tracking/jobs/${jobId}`,

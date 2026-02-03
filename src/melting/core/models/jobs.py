@@ -39,6 +39,44 @@ class JobTrackingStatus(str, Enum):
     WITHDRAWN = "withdrawn"
 
 
+class ApplicationState(str, Enum):
+    """Application automation state machine.
+
+    State transitions:
+    - null → draft: fill_and_save() called
+    - draft → submitted: Extension reports success
+    - draft → failed: Extension reports failure
+    - failed → draft: Retry with fill_and_save()
+    """
+    DRAFT = "draft"
+    SUBMITTED = "submitted"
+    FAILED = "failed"
+
+
+class ApplicationDraft(BaseModel):
+    """
+    Saved application form data for auto-fill and restore.
+
+    Stored in job_tracking.application_draft JSONB column.
+    """
+    fill_values: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Field ID to value mapping for form auto-fill"
+    )
+    form_structure: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Extracted form fields structure from extension"
+    )
+    created_at: datetime = Field(
+        default_factory=datetime.utcnow,
+        description="When draft was first created"
+    )
+    updated_at: datetime = Field(
+        default_factory=datetime.utcnow,
+        description="When draft was last updated"
+    )
+
+
 # =============================================================================
 # Entity Models (Database)
 # =============================================================================
@@ -132,6 +170,20 @@ class JobTracking(BaseModel):
             return None
         return jsonb_to_dict(v) if v else None
 
+    # Application automation fields
+    form_url: Optional[str] = None  # Actual apply form URL (may differ from job listing URL)
+    application_state: Optional[str] = None  # null | 'draft' | 'submitted' | 'failed'
+    application_submitted_at: Optional[datetime] = None  # When successfully submitted
+    application_draft: Optional[Dict[str, Any]] = None  # Saved fill values and form structure
+    application_error: Optional[str] = None  # Error message if failed
+
+    @field_validator('application_draft', mode='before')
+    @classmethod
+    def parse_application_draft(cls, v):
+        if v is None:
+            return None
+        return jsonb_to_dict(v) if v else None
+
     created_at: datetime
     updated_at: datetime
 
@@ -186,6 +238,12 @@ class JobTrackingResponse(BaseModel):
     interview_date: Optional[datetime] = None
     notes: Optional[str] = None
     offer: Optional[Dict[str, Any]] = None
+    # Application automation fields
+    form_url: Optional[str] = None
+    application_state: Optional[str] = None
+    application_submitted_at: Optional[datetime] = None
+    application_draft: Optional[Dict[str, Any]] = None
+    application_error: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
@@ -200,6 +258,11 @@ class JobTrackingResponse(BaseModel):
             interview_date=tracking.interview_date,
             notes=tracking.notes,
             offer=tracking.offer,
+            form_url=tracking.form_url,
+            application_state=tracking.application_state,
+            application_submitted_at=tracking.application_submitted_at,
+            application_draft=tracking.application_draft,
+            application_error=tracking.application_error,
             created_at=tracking.created_at,
             updated_at=tracking.updated_at,
         )
@@ -242,6 +305,12 @@ class JobTrackingDetails(BaseModel):
     interview_date: Optional[str] = None
     notes: Optional[str] = None
     offer_details: Optional[Dict[str, Any]] = None
+    # Application automation fields
+    form_url: Optional[str] = None
+    application_state: Optional[str] = None
+    application_submitted_at: Optional[str] = None
+    application_draft: Optional[Dict[str, Any]] = None
+    application_error: Optional[str] = None
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
 
@@ -323,6 +392,11 @@ class FullTrackedJob(BaseModel):
                 interview_date=tracking.interview_date.isoformat() if tracking.interview_date else None,
                 notes=tracking.notes,
                 offer_details=tracking.offer,
+                form_url=tracking.form_url,
+                application_state=tracking.application_state,
+                application_submitted_at=tracking.application_submitted_at.isoformat() if tracking.application_submitted_at else None,
+                application_draft=tracking.application_draft,
+                application_error=tracking.application_error,
                 created_at=tracking.created_at.isoformat() if tracking.created_at else None,
                 updated_at=tracking.updated_at.isoformat() if tracking.updated_at else None,
             ),

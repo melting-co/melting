@@ -331,6 +331,328 @@ class JobTrackingDAO(BaseDAO):
         return await self._execute_query(query, "Failed to get upcoming interviews")
 
     # =========================================================================
+    # APPLICATION AUTOMATION
+    # =========================================================================
+
+    async def update_application_state(
+        self,
+        job_id: str,
+        user_id: str,
+        state: Optional[str],
+        error: Optional[str] = None,
+        form_url: Optional[str] = None,
+    ) -> Optional[JobTracking]:
+        """
+        Update application state for a tracked job.
+
+        State transitions:
+        - null → 'draft': fill_and_save() called
+        - 'draft' → 'submitted': Extension reports success
+        - 'draft' → 'failed': Extension reports failure
+        - 'failed' → 'draft': Retry with fill_and_save()
+
+        Args:
+            job_id: Job UUID
+            user_id: User UUID
+            state: New application state ('draft', 'submitted', 'failed', or None)
+            error: Error message if state is 'failed'
+            form_url: Actual form URL discovered by extension (optional)
+
+        Returns:
+            Updated JobTracking or None if not found
+        """
+
+        async def query(conn):
+            update_fields = ["application_state = $3"]
+            values = [user_id, job_id, state]
+            param_num = 4
+
+            if state == "submitted":
+                update_fields.append("application_submitted_at = NOW()")
+                update_fields.append("application_error = NULL")
+            elif state == "failed":
+                update_fields.append(f"application_error = ${param_num}")
+                values.append(error)
+                param_num += 1
+            elif state == "draft":
+                update_fields.append("application_error = NULL")
+
+            if form_url is not None:
+                update_fields.append(f"form_url = ${param_num}")
+                values.append(form_url)
+                param_num += 1
+
+            query_str = f"""
+                UPDATE job_tracking
+                SET {', '.join(update_fields)}, updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+            """
+
+            row = await conn.fetchrow(query_str, *values)
+            return JobTracking(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to update application state")
+
+    async def save_application_draft(
+        self,
+        job_id: str,
+        user_id: str,
+        draft_data: Dict[str, Any],
+        form_url: Optional[str] = None,
+    ) -> Optional[JobTracking]:
+        """
+        Save application draft data for a tracked job.
+
+        Sets application_state to 'draft' if not already set.
+
+        Args:
+            job_id: Job UUID
+            user_id: User UUID
+            draft_data: ApplicationDraft as dict (fill_values, form_structure, timestamps)
+            form_url: Actual form URL discovered by extension (optional)
+
+        Returns:
+            Updated JobTracking or None if not found
+        """
+
+        async def query(conn):
+            update_fields = [
+                "application_draft = $3",
+                "application_state = COALESCE(application_state, 'draft')",
+            ]
+            values = [user_id, job_id, dict_to_jsonb(draft_data)]
+            param_num = 4
+
+            if form_url is not None:
+                update_fields.append(f"form_url = ${param_num}")
+                values.append(form_url)
+                param_num += 1
+
+            query_str = f"""
+                UPDATE job_tracking
+                SET {', '.join(update_fields)}, updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+            """
+
+            row = await conn.fetchrow(query_str, *values)
+            return JobTracking(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to save application draft")
+
+    async def get_application_draft(
+        self,
+        job_id: str,
+        user_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Get application draft for a tracked job.
+
+        Returns:
+            Draft data dict or None if not found or no draft
+        """
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT application_draft FROM job_tracking
+                WHERE user_id = $1 AND job_id = $2
+                """,
+                user_id,
+                job_id,
+            )
+            if row and row["application_draft"]:
+                return row_to_dict({"draft": row["application_draft"]})["draft"]
+            return None
+
+        return await self._execute_query(query, "Failed to get application draft")
+
+    async def get_jobs_by_application_state(
+        self,
+        user_id: str,
+        state: str,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get tracked jobs filtered by application state.
+
+        Used by get_pending_applications MCP tool to find jobs in 'draft' state.
+
+        Returns:
+            List of dicts with tracking + job + company details
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    jt.user_id,
+                    jt.job_id,
+                    jt.status,
+                    jt.applied_at,
+                    jt.notes,
+                    jt.form_url,
+                    jt.application_state,
+                    jt.application_submitted_at,
+                    jt.application_draft,
+                    jt.application_error,
+                    jt.created_at,
+                    jt.updated_at,
+                    j.title,
+                    j.location,
+                    j.application_url,
+                    j.company_id,
+                    c.name as company_name,
+                    c.logo_url as company_logo_url
+                FROM job_tracking jt
+                JOIN jobs j ON j.id = jt.job_id
+                JOIN companies c ON c.id = j.company_id
+                WHERE jt.user_id = $1 AND jt.application_state = $2
+                ORDER BY jt.updated_at DESC
+                LIMIT $3 OFFSET $4
+                """,
+                user_id,
+                state,
+                limit,
+                offset,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get jobs by application state")
+
+    async def get_draft_by_form_url(
+        self,
+        user_id: str,
+        form_url: str,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Find a draft by the form URL.
+
+        Used by extension to check if there's a saved draft for the current page.
+        Matches on form_url column (set during extract_form when navigation occurs).
+        Also checks application_url from jobs table as fallback.
+
+        Returns:
+            Dict with job_id, draft data, and metadata if found
+        """
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT
+                    jt.job_id,
+                    jt.application_draft,
+                    jt.application_state,
+                    jt.form_url,
+                    j.application_url,
+                    j.title as job_title,
+                    c.name as company_name
+                FROM job_tracking jt
+                JOIN jobs j ON j.id = jt.job_id
+                JOIN companies c ON c.id = j.company_id
+                WHERE jt.user_id = $1
+                  AND jt.application_state = 'draft'
+                  AND jt.application_draft IS NOT NULL
+                  AND (jt.form_url = $2 OR j.application_url = $2)
+                LIMIT 1
+                """,
+                user_id,
+                form_url,
+            )
+            return row_to_dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to get draft by form URL")
+
+    async def mark_application_submitted(
+        self,
+        job_id: str,
+        user_id: str,
+        confirmation_url: Optional[str] = None,
+    ) -> Optional[JobTracking]:
+        """
+        Mark application as successfully submitted.
+
+        Sets:
+        - application_state = 'submitted'
+        - status = 'applied'
+        - application_submitted_at = NOW()
+        - applied_at = NOW()
+        - application_error = NULL (clear any previous error)
+
+        Args:
+            job_id: Job UUID
+            user_id: User UUID
+            confirmation_url: Optional confirmation page URL from extension
+
+        Returns:
+            Updated JobTracking or None if not found
+        """
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE job_tracking
+                SET application_state = 'submitted',
+                    status = 'applied',
+                    application_submitted_at = NOW(),
+                    applied_at = NOW(),
+                    application_error = NULL,
+                    updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+                """,
+                user_id,
+                job_id,
+            )
+            return JobTracking(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to mark application submitted")
+
+    async def mark_application_failed(
+        self,
+        job_id: str,
+        user_id: str,
+        error: str,
+    ) -> Optional[JobTracking]:
+        """
+        Mark application submission as failed.
+
+        Sets:
+        - application_state = 'failed'
+        - application_error = error message
+
+        Preserves the application_draft so user can retry.
+
+        Args:
+            job_id: Job UUID
+            user_id: User UUID
+            error: Error message from extension
+
+        Returns:
+            Updated JobTracking or None if not found
+        """
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE job_tracking
+                SET application_state = 'failed',
+                    application_error = $3,
+                    updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+                """,
+                user_id,
+                job_id,
+                error,
+            )
+            return JobTracking(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to mark application failed")
+
+    # =========================================================================
     # JOB ACTIVITIES
     # =========================================================================
 

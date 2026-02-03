@@ -80,7 +80,17 @@ src/melting/
 │   ├── scheduler.py           # APScheduler setup
 │   └── sequence_processing.py # Sequence step execution
 │
-└── mcp_server/                # MCP server integration
+├── mcp_server/                # MCP server for Claude Desktop
+│   ├── tools/                 # MCP tools (jobs, companies, contacts, auto-apply)
+│   └── models/                # Response models
+│
+└── infra/
+    └── extension_websocket.py # WebSocket for Chrome extension
+
+extension/                     # Chrome Extension (Manifest V3)
+├── background.js              # Service worker
+├── content.js                 # Form extraction/filling
+└── popup/                     # Extension UI
 
 services/                      # Standalone microservices (GCE VMs)
 └── scraper/                   # Job & news discovery service
@@ -106,6 +116,8 @@ services/                      # Standalone microservices (GCE VMs)
 | `/api/outreach/*` | Templates, drafts, conversations |
 | `/api/gmail/*` | Gmail OAuth and connection status |
 | `/api/internal/*` | Scraper microservice webhooks |
+| `/api/extension/ws` | Chrome extension WebSocket |
+| `/mcp` | MCP server endpoint for Claude Desktop |
 
 ## Documentation
 
@@ -127,6 +139,8 @@ services/                      # Standalone microservices (GCE VMs)
 ### Infrastructure & Deployment (`docs/`)
 | Document | Purpose |
 |----------|---------|
+| `AUTO_APPLY.md` | Auto-apply system (extension, MCP, WebSocket architecture) |
+| `mcp_local_testing.md` | Testing MCP server with Claude Desktop |
 | `server_ci_cd.md` | Dev/prod server setup, CI/CD pipeline |
 | `CI_PIPELINE.md` | GitHub Actions CI configuration |
 | `LINTING_AND_SECURITY.md` | Linting tools, security scanners, custom checkers |
@@ -208,6 +222,27 @@ Job discovery uses smart routing to choose the fastest method:
 - **Manager pattern** - Domain managers contain all business logic
 - **Centralized DAOs** - 11 DAOs in `core/dao/` handle all database operations
 - **Fail fast** - No fallbacks, no silent errors, no default values for missing config
+
+## Auto-Apply System
+
+Claude can automate job applications via MCP tools and a Chrome extension:
+
+```
+Claude Desktop → MCP Tools → AutoApplyManager → WebSocket → Chrome Extension
+```
+
+**Components:**
+- **MCP Server** (`/mcp`): Exposes tools like `get_form_structure`, `fill_form_fields`, `submit_application`
+- **AutoApplyManager** (`core/auto_apply_manager.py`): Orchestrates extension commands
+- **WebSocket** (`/api/extension/ws`): Real-time communication with Chrome extension
+- **Chrome Extension** (`extension/`): Extracts forms, fills fields, submits applications
+
+**Workflow:**
+1. Claude calls `get_form_structure(job_id)` → Opens Chrome tab, extracts form fields
+2. Claude calls `fill_form_fields(job_id, tab_id, fields)` → Fills form with user data
+3. Claude calls `submit_application(job_id, tab_id)` → Submits and tracks status
+
+See `docs/AUTO_APPLY.md` for full architecture documentation.
 
 ## Key Commands
 

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -9,7 +9,7 @@ import {
   DragStartEvent,
   DragEndEvent,
 } from '@dnd-kit/core';
-import { Calendar, Loader2, AlertCircle, ChevronDown } from 'lucide-react';
+import { Calendar, Loader2, AlertCircle, ChevronDown, ChevronUp, ClipboardList, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useColumnJobs, usePipelineStats, useEnrichJob } from '@/hooks';
@@ -25,11 +25,23 @@ import {
 } from '@/components/pipeline';
 import type { TrackedJob, JobTrackingStatus, PipelineSummary } from '@/types';
 
+// Type for pending application
+interface PendingApplication {
+  job_id: string;
+  title: string;
+  company_name: string;
+  form_url: string | null;
+}
+
 export function PipelinePage() {
   const [mobileTab, setMobileTab] = useState<JobTrackingStatus>('saved');
   const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
   const [activeJob, setActiveJob] = useState<TrackedJob | null>(null);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+
+  // Pending applications banner state
+  const [pendingApplications, setPendingApplications] = useState<PendingApplication[]>([]);
+  const [isPendingExpanded, setIsPendingExpanded] = useState(false);
 
   // Refetch keys - increment to trigger column refetch
   const [refetchKeys, setRefetchKeys] = useState<Record<JobTrackingStatus, number>>({
@@ -42,6 +54,23 @@ export function PipelinePage() {
   });
 
   const authenticatedFetch = useAuthenticatedFetch();
+
+  // Fetch pending applications
+  useEffect(() => {
+    const fetchPendingApplications = async () => {
+      try {
+        const response = await authenticatedFetch<{ status: string; data: PendingApplication[] }>(
+          API_ENDPOINTS.TRACKING_JOBS.PENDING_APPLICATIONS
+        );
+        if (response.status === 'success' && response.data) {
+          setPendingApplications(response.data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch pending applications:', error);
+      }
+    };
+    fetchPendingApplications();
+  }, [authenticatedFetch]);
 
   // Fetch pipeline stats (counts + next event)
   const {
@@ -184,6 +213,65 @@ export function PipelinePage() {
           )}
         </div>
       </div>
+
+      {/* Pending Applications Banner */}
+      {pendingApplications.length > 0 && (
+        <div className="px-4 md:px-6 py-3 border-b border-amber-500/20 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent">
+          <div className="max-w-7xl mx-auto">
+            <button
+              onClick={() => setIsPendingExpanded(!isPendingExpanded)}
+              className="w-full flex items-center justify-between text-left group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-1.5 rounded-md bg-amber-500/20">
+                  <ClipboardList className="h-4 w-4 text-amber-500" />
+                </div>
+                <span className="text-sm font-medium text-primary">
+                  {pendingApplications.length} application{pendingApplications.length !== 1 ? 's' : ''} ready to submit
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-xs font-medium text-muted group-hover:text-primary transition-colors">
+                <span>{isPendingExpanded ? 'Hide' : 'Show'}</span>
+                {isPendingExpanded ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </div>
+            </button>
+            {isPendingExpanded && (
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {pendingApplications.map((app) => (
+                  <div
+                    key={app.job_id}
+                    className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-surface border border-border hover:border-amber-500/30 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-primary truncate">
+                        {app.title}
+                      </p>
+                      <p className="text-xs text-muted truncate">
+                        {app.company_name}
+                      </p>
+                    </div>
+                    {app.form_url && (
+                      <a
+                        href={app.form_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 transition-colors flex-shrink-0"
+                      >
+                        <span>Open</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Mobile Tabs - visible only on mobile */}
       <div className="md:hidden border-b border-border bg-background overflow-x-auto">

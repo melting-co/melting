@@ -1,6 +1,57 @@
 {
   "entries": [
     {
+      "id": "2026-02-03-auto-apply",
+      "date": "2026-02-03",
+      "title": "Auto-Apply with AI",
+      "subtitle": "Let your AI assistant fill and submit job applications",
+      "type": "feature",
+      "tags": ["mcp", "auto-apply", "extension", "ai"],
+      "summary": "Your AI assistant can now fill out and submit job applications on your behalf. The Chrome extension opens application pages, extracts form fields, and fills them with your profile info. You review everything before submission.",
+      "highlights": [
+        "AI fills application forms with your profile data",
+        "Resume uploaded automatically to file fields",
+        "Review and edit before submission",
+        "Draft saving - return to applications later",
+        "Duplicate prevention - won't apply twice to the same job"
+      ],
+      "content": [
+        {
+          "type": "text",
+          "body": "Applying to jobs just got a lot faster. Instead of manually copying your info into dozens of application forms, ask your AI assistant to do it for you."
+        },
+        {
+          "type": "steps",
+          "title": "How it works",
+          "items": [
+            "Track a job in your Melting pipeline",
+            "Ask your AI: \"Apply to the Senior Engineer job at Stripe\"",
+            "AI opens the application and extracts all form fields",
+            "AI fills the form with your profile info and resume",
+            "Review the filled form and make any edits",
+            "Tell your AI to submit when ready"
+          ]
+        },
+        {
+          "type": "callout",
+          "body": "You're always in control. Nothing is submitted without your explicit approval.",
+          "variant": "info"
+        },
+        {
+          "type": "text",
+          "body": "The Chrome extension is required for auto-apply. It acts as a bridge between your AI assistant and job application forms, enabling the AI to interact with web pages on your behalf."
+        },
+        {
+          "type": "tip",
+          "body": "Try saying: \"Apply to the PM role at Figma\" or \"Fill out my application for the DevRel position at Vercel\""
+        }
+      ],
+      "cta": {
+        "label": "Learn More",
+        "route": "/docs/mcp/auto-apply"
+      }
+    },
+    {
       "id": "2026-01-29-user-profile-generation",
       "date": "2026-01-29",
       "title": "AI-Powered Profile Generation",

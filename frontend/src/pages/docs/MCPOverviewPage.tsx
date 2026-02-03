@@ -24,6 +24,7 @@ const CATEGORY_ICONS = {
   sequences: ListOrdered,
   signals: TrendingUp,
   profile: User,
+  application: Zap,
 };
 
 export function MCPOverviewPage() {
@@ -42,7 +43,10 @@ export function MCPOverviewPage() {
         <p className="text-lg text-secondary mb-6">
           Connect your LLM of choice (ChatGPT, Claude, Gemini) to your Melting account and supercharge your job search
           with conversational AI. Research companies, track applications, draft outreach,
-          and get personalized recommendations—all through natural conversation. (Auto Apply coming soon!)
+          and get personalized recommendations—all through natural conversation. Now with{' '}
+          <Link to="/docs/mcp/auto-apply" className="text-accent hover:underline">
+            Auto-Apply
+          </Link>!
         </p>
         <div className="flex flex-wrap gap-3">
           <Button asChild>

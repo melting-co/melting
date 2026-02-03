@@ -40,6 +40,12 @@ export function LandingPage() {
               Blog
             </Link>
             <Link
+              to="/changelog"
+              className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
+            >
+              Changelog
+            </Link>
+            <Link
               to="/docs/mcp"
               className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
             >

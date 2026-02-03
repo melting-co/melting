@@ -311,6 +311,7 @@ def get_mcp_http_app():
     # Import prompts to register them with the mcp instance
     from melting.mcp_server.prompts import workflow_prompts  # noqa: F401
     from melting.mcp_server.tools import (  # noqa: F401
+        application_tools,
         company_tools,
         contact_tools,
         job_tools,

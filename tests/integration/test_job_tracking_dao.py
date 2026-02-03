@@ -726,3 +726,483 @@ class TestJobTrackingWorkflows:
         )
 
         assert tracking.status == "withdrawn"
+
+
+class TestApplicationAutomation:
+    """Tests for application automation methods (Phase 0)."""
+
+    @pytest.mark.asyncio
+    async def test_update_application_state_to_draft(self, test_user, test_job):
+        """Test transitioning application state to draft."""
+        # Track job first
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="saved",
+        )
+
+        # Update to draft state
+        tracking = await job_tracking_dao.update_application_state(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            state="draft",
+            form_url="https://boards.greenhouse.io/company/jobs/123",
+        )
+
+        assert tracking is not None
+        assert tracking.application_state == "draft"
+        assert tracking.form_url == "https://boards.greenhouse.io/company/jobs/123"
+        assert tracking.application_error is None
+
+    @pytest.mark.asyncio
+    async def test_update_application_state_to_submitted(self, test_user, test_job):
+        """Test transitioning application state to submitted."""
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="saved",
+        )
+
+        # Set to draft first
+        await job_tracking_dao.update_application_state(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            state="draft",
+        )
+
+        # Transition to submitted
+        tracking = await job_tracking_dao.update_application_state(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            state="submitted",
+        )
+
+        assert tracking.application_state == "submitted"
+        assert tracking.application_submitted_at is not None
+        assert tracking.application_error is None
+
+    @pytest.mark.asyncio
+    async def test_update_application_state_to_failed(self, test_user, test_job):
+        """Test transitioning application state to failed with error."""
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="saved",
+        )
+
+        # Set to draft first
+        await job_tracking_dao.update_application_state(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            state="draft",
+        )
+
+        # Transition to failed
+        tracking = await job_tracking_dao.update_application_state(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            state="failed",
+            error="Form submission timed out",
+        )
+
+        assert tracking.application_state == "failed"
+        assert tracking.application_error == "Form submission timed out"
+
+    @pytest.mark.asyncio
+    async def test_update_application_state_retry_clears_error(self, test_user, test_job):
+        """Test that retrying (failed -> draft) clears error."""
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="saved",
+        )
+
+        # Set to failed with error
+        await job_tracking_dao.update_application_state(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            state="failed",
+            error="Network error",
+        )
+
+        # Retry - go back to draft
+        tracking = await job_tracking_dao.update_application_state(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            state="draft",
+        )
+
+        assert tracking.application_state == "draft"
+        assert tracking.application_error is None
+
+    @pytest.mark.asyncio
+    async def test_save_application_draft(self, test_user, test_job):
+        """Test saving application draft data."""
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="saved",
+        )
+
+        draft_data = {
+            "fill_values": {
+                "first_name": "John",
+                "last_name": "Doe",
+                "email": "john@example.com",
+            },
+            "form_structure": {
+                "inputs": [
+                    {"selector": "#first_name", "type": "text", "context": "First Name*"},
+                    {"selector": "#last_name", "type": "text", "context": "Last Name*"},
+                ]
+            },
+            "created_at": "2026-02-01T10:00:00Z",
+            "updated_at": "2026-02-01T10:00:00Z",
+        }
+
+        tracking = await job_tracking_dao.save_application_draft(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            draft_data=draft_data,
+            form_url="https://boards.greenhouse.io/test/jobs/456",
+        )
+
+        assert tracking is not None
+        assert tracking.application_state == "draft"  # Auto-set to draft
+        assert tracking.form_url == "https://boards.greenhouse.io/test/jobs/456"
+        assert tracking.application_draft is not None
+        assert tracking.application_draft["fill_values"]["first_name"] == "John"
+
+    @pytest.mark.asyncio
+    async def test_save_application_draft_preserves_state(self, test_user, test_job):
+        """Test that saving draft preserves existing state if already set."""
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="saved",
+        )
+
+        # Set state to failed first
+        await job_tracking_dao.update_application_state(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            state="failed",
+            error="Previous error",
+        )
+
+        # Save draft - should not change state from failed
+        draft_data = {"fill_values": {"name": "Test"}, "form_structure": {}}
+        tracking = await job_tracking_dao.save_application_draft(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            draft_data=draft_data,
+        )
+
+        # State should still be failed (COALESCE keeps existing)
+        assert tracking.application_state == "failed"
+
+    @pytest.mark.asyncio
+    async def test_get_application_draft(self, test_user, test_job):
+        """Test retrieving application draft."""
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="saved",
+        )
+
+        draft_data = {
+            "fill_values": {"company": "Acme Corp"},
+            "form_structure": {"inputs": []},
+        }
+        await job_tracking_dao.save_application_draft(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            draft_data=draft_data,
+        )
+
+        draft = await job_tracking_dao.get_application_draft(
+            job_id=test_job.id,
+            user_id=test_user.id,
+        )
+
+        assert draft is not None
+        assert draft["fill_values"]["company"] == "Acme Corp"
+
+    @pytest.mark.asyncio
+    async def test_get_application_draft_not_found(self, test_user, test_job):
+        """Test retrieving draft returns None if not saved."""
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="saved",
+        )
+
+        draft = await job_tracking_dao.get_application_draft(
+            job_id=test_job.id,
+            user_id=test_user.id,
+        )
+
+        assert draft is None
+
+    @pytest.mark.asyncio
+    async def test_get_jobs_by_application_state(self, test_user, test_company):
+        """Test filtering jobs by application state."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        # Create multiple jobs
+        job1 = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Draft Job",
+            "application_url": "https://jobs.test.com/draft",
+        })
+        job2 = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Submitted Job",
+            "application_url": "https://jobs.test.com/submitted",
+        })
+        job3 = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "No State Job",
+            "application_url": "https://jobs.test.com/nostate",
+        })
+
+        # Track all jobs
+        await job_tracking_dao.track_job(
+            user_id=test_user.id, job_id=job1.id, status="saved"
+        )
+        await job_tracking_dao.track_job(
+            user_id=test_user.id, job_id=job2.id, status="saved"
+        )
+        await job_tracking_dao.track_job(
+            user_id=test_user.id, job_id=job3.id, status="saved"
+        )
+
+        # Set application states
+        await job_tracking_dao.update_application_state(
+            job_id=job1.id, user_id=test_user.id, state="draft"
+        )
+        await job_tracking_dao.update_application_state(
+            job_id=job2.id, user_id=test_user.id, state="submitted"
+        )
+        # job3 has no application state
+
+        # Get draft jobs
+        draft_jobs = await job_tracking_dao.get_jobs_by_application_state(
+            user_id=test_user.id,
+            state="draft",
+        )
+
+        assert len(draft_jobs) == 1
+        assert draft_jobs[0]["title"] == "Draft Job"
+        assert draft_jobs[0]["application_state"] == "draft"
+        assert draft_jobs[0]["company_name"] == test_company.name
+
+    @pytest.mark.asyncio
+    async def test_get_draft_by_form_url(self, test_user, test_company):
+        """Test looking up draft by form URL."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        job = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Software Engineer",
+            "application_url": "https://company.com/jobs/123",
+        })
+
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=job.id,
+            status="saved",
+        )
+
+        form_url = "https://boards.greenhouse.io/company/jobs/123#app"
+        draft_data = {"fill_values": {"resume": "uploaded"}, "form_structure": {}}
+
+        await job_tracking_dao.save_application_draft(
+            job_id=job.id,
+            user_id=test_user.id,
+            draft_data=draft_data,
+            form_url=form_url,
+        )
+
+        # Look up by form URL
+        result = await job_tracking_dao.get_draft_by_form_url(
+            user_id=test_user.id,
+            form_url=form_url,
+        )
+
+        assert result is not None
+        assert result["job_id"] == job.id
+        assert result["job_title"] == "Software Engineer"
+        assert result["company_name"] == test_company.name
+        assert result["application_draft"]["fill_values"]["resume"] == "uploaded"
+
+    @pytest.mark.asyncio
+    async def test_get_draft_by_form_url_not_found(self, test_user):
+        """Test form URL lookup returns None if not found."""
+        result = await job_tracking_dao.get_draft_by_form_url(
+            user_id=test_user.id,
+            form_url="https://nonexistent.com/form",
+        )
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_get_draft_by_application_url(self, test_user, test_company):
+        """Test looking up draft by application_url (from jobs table)."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        application_url = "https://company.com/jobs/123/apply"
+        job = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Software Engineer",
+            "application_url": application_url,
+        })
+
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=job.id,
+            status="saved",
+        )
+
+        # Save draft (form_url is different from application_url)
+        draft_data = {
+            "fields": [{"selector": "#name", "value": "Test"}],
+            "filled_at": "2026-02-01T10:00:00",
+        }
+        await job_tracking_dao.save_application_draft(
+            job_id=job.id,
+            user_id=test_user.id,
+            draft_data=draft_data,
+            form_url="https://boards.greenhouse.io/company/jobs/123#app",  # Different URL
+        )
+
+        # Look up by application_url (not form_url)
+        result = await job_tracking_dao.get_draft_by_form_url(
+            user_id=test_user.id,
+            form_url=application_url,  # Using application_url
+        )
+
+        assert result is not None
+        assert result["job_id"] == job.id
+        assert result["job_title"] == "Software Engineer"
+
+    @pytest.mark.asyncio
+    async def test_get_draft_by_form_url_only_returns_draft_state(self, test_user, test_company):
+        """Test form URL lookup only returns drafts with state='draft'."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        job = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Software Engineer",
+            "application_url": "https://company.com/jobs/123",
+        })
+
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=job.id,
+            status="saved",
+        )
+
+        form_url = "https://boards.greenhouse.io/company/jobs/123#app"
+        draft_data = {
+            "fields": [{"selector": "#name", "value": "Test"}],
+            "filled_at": "2026-02-01T10:00:00",
+        }
+
+        # Save draft and then mark as submitted
+        await job_tracking_dao.save_application_draft(
+            job_id=job.id,
+            user_id=test_user.id,
+            draft_data=draft_data,
+            form_url=form_url,
+        )
+        await job_tracking_dao.update_application_state(
+            job_id=job.id,
+            user_id=test_user.id,
+            state="submitted",
+        )
+
+        # Lookup should return None because state is 'submitted' not 'draft'
+        result = await job_tracking_dao.get_draft_by_form_url(
+            user_id=test_user.id,
+            form_url=form_url,
+        )
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_get_draft_by_form_url_requires_draft_data(self, test_user, test_company):
+        """Test form URL lookup only returns records with application_draft IS NOT NULL."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        job = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Software Engineer",
+            "application_url": "https://company.com/jobs/123",
+        })
+
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=job.id,
+            status="saved",
+        )
+
+        form_url = "https://boards.greenhouse.io/company/jobs/123#app"
+
+        # Set state to draft but don't save any draft data
+        await job_tracking_dao.update_application_state(
+            job_id=job.id,
+            user_id=test_user.id,
+            state="draft",
+            form_url=form_url,
+        )
+
+        # Lookup should return None because application_draft is NULL
+        result = await job_tracking_dao.get_draft_by_form_url(
+            user_id=test_user.id,
+            form_url=form_url,
+        )
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_application_automation_workflow(self, test_user, test_job):
+        """Test full application automation workflow."""
+        # 1. Track job
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="saved",
+        )
+
+        # 2. Extension discovers form URL and saves draft
+        form_url = "https://boards.lever.co/test/apply"
+        draft_data = {
+            "fill_values": {"name": "Test User", "email": "test@example.com"},
+            "form_structure": {"inputs": [{"selector": "#name"}, {"selector": "#email"}]},
+        }
+        tracking = await job_tracking_dao.save_application_draft(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            draft_data=draft_data,
+            form_url=form_url,
+        )
+        assert tracking.application_state == "draft"
+        assert tracking.form_url == form_url
+
+        # 3. User navigates back to form - lookup by URL
+        result = await job_tracking_dao.get_draft_by_form_url(
+            user_id=test_user.id,
+            form_url=form_url,
+        )
+        assert result is not None
+        assert result["application_draft"]["fill_values"]["name"] == "Test User"
+
+        # 4. Extension submits successfully
+        tracking = await job_tracking_dao.update_application_state(
+            job_id=test_job.id,
+            user_id=test_user.id,
+            state="submitted",
+        )
+        assert tracking.application_state == "submitted"
+        assert tracking.application_submitted_at is not None

@@ -1,0 +1,1148 @@
+"""
+Tests for AutoApplyManager
+
+Tests form extraction orchestration with mocked extension connection.
+Uses mocks for extension_manager, companies_dao, and job_tracking_dao
+since we can't have a real browser extension in tests.
+"""
+
+import asyncio
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from melting.core.auto_apply_manager import AutoApplyManager
+from melting.core.exceptions import ResourceNotFoundException, ValidationException
+
+# =============================================================================
+# FIXTURES
+# =============================================================================
+
+
+@pytest.fixture
+def auto_apply_manager():
+    """Fresh AutoApplyManager instance for each test."""
+    return AutoApplyManager()
+
+
+@pytest.fixture
+def mock_job():
+    """Mock job with application URL."""
+    job = MagicMock()
+    job.id = "job-123"
+    job.application_url = "https://example.com/jobs/123/apply"
+    return job
+
+
+@pytest.fixture
+def mock_tracking():
+    """Mock job tracking record."""
+    tracking = MagicMock()
+    tracking.job_id = "job-123"
+    tracking.user_id = "user-123"
+    tracking.application_state = None
+    return tracking
+
+
+# =============================================================================
+# GET EXTENSION STATUS
+# =============================================================================
+
+
+class TestGetExtensionStatus:
+    """Tests for checking extension connection status."""
+
+    @pytest.mark.asyncio
+    async def test_extension_connected(self, auto_apply_manager):
+        """Returns connected=True when extension is connected."""
+        with patch("melting.core.auto_apply_manager.extension_manager") as mock_ext:
+            mock_ext.is_connected.return_value = True
+
+            result = await auto_apply_manager.get_extension_status("user-123")
+
+            assert result["connected"] is True
+            assert "error" not in result
+            mock_ext.is_connected.assert_called_once_with("user-123")
+
+    @pytest.mark.asyncio
+    async def test_extension_not_connected(self, auto_apply_manager):
+        """Returns connected=False with error message when extension not connected."""
+        with patch("melting.core.auto_apply_manager.extension_manager") as mock_ext:
+            mock_ext.is_connected.return_value = False
+
+            result = await auto_apply_manager.get_extension_status("user-123")
+
+            assert result["connected"] is False
+            assert "error" in result
+            assert "Extension not connected" in result["error"]
+
+
+# =============================================================================
+# EXTRACT FORM STRUCTURE
+# =============================================================================
+
+
+class TestExtractFormStructure:
+    """Tests for form extraction orchestration."""
+
+    @pytest.mark.asyncio
+    async def test_job_not_found(self, auto_apply_manager):
+        """Raises ResourceNotFoundException when job doesn't exist."""
+        with patch("melting.core.auto_apply_manager.companies_dao") as mock_dao:
+            mock_dao.get_job = AsyncMock(return_value=None)
+
+            with pytest.raises(ResourceNotFoundException) as exc_info:
+                await auto_apply_manager.extract_form_structure("user-123", "bad-job-id")
+
+            assert "Job not found" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_job_no_application_url(self, auto_apply_manager):
+        """Raises ValidationException when job has no application URL."""
+        mock_job = MagicMock()
+        mock_job.application_url = None
+
+        with patch("melting.core.auto_apply_manager.companies_dao") as mock_dao:
+            mock_dao.get_job = AsyncMock(return_value=mock_job)
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.extract_form_structure("user-123", "job-123")
+
+            assert "no application URL" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_job_not_tracked(self, auto_apply_manager, mock_job):
+        """Raises ValidationException when user isn't tracking the job."""
+        with (
+            patch("melting.core.auto_apply_manager.companies_dao") as mock_companies,
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=None)
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.extract_form_structure("user-123", "job-123")
+
+            assert "not tracked" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_extension_not_connected(self, auto_apply_manager, mock_job, mock_tracking):
+        """Raises ValidationException when extension is not connected."""
+        with (
+            patch("melting.core.auto_apply_manager.companies_dao") as mock_companies,
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_ext.is_connected.return_value = False
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.extract_form_structure("user-123", "job-123")
+
+            assert "Extension not connected" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_successful_extraction(self, auto_apply_manager, mock_job, mock_tracking):
+        """Returns form structure on successful extraction."""
+        extension_response = {
+            "found": True,
+            "navigated": False,
+            "initial_url": mock_job.application_url,
+            "final_url": mock_job.application_url,
+            "tab_id": 42,
+            "inputs": [
+                {"selector": "#name", "name": "name", "type": "text", "required": True, "label": "Full Name*", "context": "Full Name*"},
+                {"selector": "#email", "name": "email", "type": "email", "required": True, "label": "Email*", "context": "Email*"},
+            ],
+            "submit_button": {"id": "submit", "text": "Submit Application", "selector": "#submit"},
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.companies_dao") as mock_companies,
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            # Simulate extension response by resolving the future
+            async def simulate_response(*args, **kwargs):
+                # Give the manager time to register the future
+                await asyncio.sleep(0.01)
+                # Find and resolve the pending future
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.extract_form_structure("user-123", "job-123")
+
+            assert result["found"] is True
+            assert result["navigated"] is False
+            assert len(result["inputs"]) == 2
+            assert result["submit_button"]["text"] == "Submit Application"
+            assert result["tab_id"] == 42
+
+    @pytest.mark.asyncio
+    async def test_extraction_with_navigation(self, auto_apply_manager, mock_job, mock_tracking):
+        """Persists form_url when extension navigates to different URL."""
+        final_url = "https://boards.greenhouse.io/company/jobs/456"
+        extension_response = {
+            "found": True,
+            "navigated": True,
+            "initial_url": mock_job.application_url,
+            "final_url": final_url,
+            "tab_id": 42,
+            "inputs": [{"selector": "#name", "type": "text", "required": True, "label": "Name*", "context": "Name*"}],
+            "submit_button": {"text": "Submit"},
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.companies_dao") as mock_companies,
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.update_application_state = AsyncMock(return_value=mock_tracking)
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.extract_form_structure("user-123", "job-123")
+
+            assert result["found"] is True
+            assert result["navigated"] is True
+            assert result["final_url"] == final_url
+
+            # Verify form_url was persisted
+            mock_tracking_dao.update_application_state.assert_called_once()
+            call_kwargs = mock_tracking_dao.update_application_state.call_args.kwargs
+            assert call_kwargs["form_url"] == final_url
+
+    @pytest.mark.asyncio
+    async def test_extraction_form_not_found(self, auto_apply_manager, mock_job, mock_tracking):
+        """Returns error dict when extension doesn't find a form."""
+        extension_response = {
+            "found": False,
+            "error": "No form or Apply button found",
+            "initial_url": mock_job.application_url,
+            "final_url": mock_job.application_url,
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.companies_dao") as mock_companies,
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.extract_form_structure("user-123", "job-123")
+
+            assert result["found"] is False
+            assert "No form or Apply button found" in result["error"]
+
+    @pytest.mark.asyncio
+    async def test_extraction_timeout(self, auto_apply_manager, mock_job, mock_tracking):
+        """Returns timeout error when extension doesn't respond."""
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.companies_dao") as mock_companies,
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            # Don't simulate response - let it timeout
+            mock_websocket.send_json = AsyncMock()
+
+            # Use very short timeout for test
+            result = await auto_apply_manager.extract_form_structure(
+                "user-123", "job-123", timeout_seconds=0.1
+            )
+
+            assert result["found"] is False
+            assert "timed out" in result["error"]
+
+
+# =============================================================================
+# HANDLE RESPONSE
+# =============================================================================
+
+
+class TestHandleResponse:
+    """Tests for response handling from extension."""
+
+    @pytest.mark.asyncio
+    async def test_handle_response_resolves_future(self, auto_apply_manager):
+        """handle_response resolves pending future with response data."""
+        loop = asyncio.get_running_loop()
+        future = loop.create_future()
+        auto_apply_manager._pending_responses["test-correlation-id"] = future
+
+        response = {"found": True, "inputs": []}
+        result = auto_apply_manager.handle_response("test-correlation-id", response)
+
+        assert result is True
+        assert future.done()
+        assert future.result() == response
+
+    @pytest.mark.asyncio
+    async def test_handle_response_unknown_correlation_id(self, auto_apply_manager):
+        """handle_response returns False for unknown correlation ID."""
+        result = auto_apply_manager.handle_response("unknown-id", {"found": True})
+
+        assert result is False
+
+    @pytest.mark.asyncio
+    async def test_handle_response_already_done_future(self, auto_apply_manager):
+        """handle_response returns False if future is already done."""
+        loop = asyncio.get_running_loop()
+        future = loop.create_future()
+        future.set_result({"old": "result"})
+        auto_apply_manager._pending_responses["test-id"] = future
+
+        result = auto_apply_manager.handle_response("test-id", {"new": "result"})
+
+        assert result is False
+        assert future.result() == {"old": "result"}  # Original result unchanged
+
+
+# =============================================================================
+# FILL FORM FIELDS
+# =============================================================================
+
+
+class TestFillFormFields:
+    """Tests for form filling orchestration."""
+
+    @pytest.mark.asyncio
+    async def test_job_not_tracked(self, auto_apply_manager):
+        """Raises ValidationException when user isn't tracking the job."""
+        with patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao:
+            mock_dao.get_tracked_job = AsyncMock(return_value=None)
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.fill_form_fields(
+                    user_id="user-123",
+                    job_id="job-123",
+                    tab_id=42,
+                    fields=[{"selector": "#name", "value": "John"}],
+                )
+
+            assert "not tracked" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_extension_not_connected(self, auto_apply_manager, mock_tracking):
+        """Raises ValidationException when extension is not connected."""
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_ext.is_connected.return_value = False
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.fill_form_fields(
+                    user_id="user-123",
+                    job_id="job-123",
+                    tab_id=42,
+                    fields=[{"selector": "#name", "value": "John"}],
+                )
+
+            assert "Extension not connected" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_successful_fill(self, auto_apply_manager, mock_tracking):
+        """Returns success with per-field results on successful fill."""
+        extension_response = {
+            "success": True,
+            "results": [
+                {"selector": "#name", "success": True},
+                {"selector": "#email", "success": True},
+            ],
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.get_application_draft = AsyncMock(return_value=None)
+            mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[
+                    {"selector": "#name", "value": "John"},
+                    {"selector": "#email", "value": "john@example.com"},
+                ],
+            )
+
+            assert result["success"] is True
+            assert len(result["results"]) == 2
+            assert all(r["success"] for r in result["results"])
+
+            # Verify draft was saved
+            mock_tracking_dao.save_application_draft.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_fill_with_resume(self, auto_apply_manager, mock_tracking):
+        """Resolves resume file_key to signed GCS URL."""
+        extension_response = {
+            "success": True,
+            "results": [{"selector": "#resume", "success": True}],
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.users_dao") as mock_users_dao,
+            patch("melting.core.auto_apply_manager.gcs_client") as mock_gcs,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.get_application_draft = AsyncMock(return_value=None)
+            mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_users_dao.get_resume = AsyncMock(return_value={
+                "gcs_key": "users/user-123/resume_abc123.pdf",
+                "file_name": "John_Doe_Resume.pdf",
+            })
+            mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed-url")
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            sent_command = None
+
+            async def capture_and_respond(*args, **kwargs):
+                nonlocal sent_command
+                sent_command = args[0]
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=capture_and_respond)
+
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[{"selector": "#resume", "file_key": "resume"}],
+            )
+
+            assert result["success"] is True
+
+            # Verify the command sent to extension has the resolved URL
+            assert sent_command is not None
+            assert sent_command["fields"][0]["file_url"] == "https://storage.googleapis.com/signed-url"
+            assert sent_command["fields"][0]["file_name"] == "John_Doe_Resume.pdf"
+
+    @pytest.mark.asyncio
+    async def test_fill_with_no_resume(self, auto_apply_manager, mock_tracking):
+        """Handles missing resume gracefully."""
+        extension_response = {
+            "success": False,
+            "results": [{"selector": "#resume", "success": False, "error": "No resume uploaded"}],
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.users_dao") as mock_users_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_users_dao.get_resume = AsyncMock(return_value=None)  # No resume
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[{"selector": "#resume", "file_key": "resume"}],
+            )
+
+            # The fill should complete but report the field as failed
+            assert result["success"] is False
+
+    @pytest.mark.asyncio
+    async def test_fill_timeout(self, auto_apply_manager, mock_tracking):
+        """Returns timeout error when extension doesn't respond."""
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+            mock_websocket.send_json = AsyncMock()  # Don't respond
+
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[{"selector": "#name", "value": "John"}],
+                timeout_seconds=0.1,
+            )
+
+            assert result["success"] is False
+            assert "timed out" in result["error"]
+
+    @pytest.mark.asyncio
+    async def test_successful_fill_returns_draft_saved_true(self, auto_apply_manager, mock_tracking):
+        """Returns draft_saved=True when fill succeeds and draft is saved."""
+        extension_response = {
+            "success": True,
+            "results": [{"selector": "#name", "success": True}],
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.get_application_draft = AsyncMock(return_value=None)
+            mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[{"selector": "#name", "value": "John"}],
+            )
+
+            assert result["success"] is True
+            assert result["draft_saved"] is True
+            mock_tracking_dao.save_application_draft.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_failed_fill_returns_draft_saved_false(self, auto_apply_manager, mock_tracking):
+        """Returns draft_saved=False when fill fails - draft is NOT saved."""
+        extension_response = {
+            "success": False,
+            "results": [{"selector": "#name", "success": False, "error": "Field not found"}],
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[{"selector": "#name", "value": "John"}],
+            )
+
+            assert result["success"] is False
+            assert result["draft_saved"] is False
+            # Draft should NOT be saved on failure
+            mock_tracking_dao.save_application_draft.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_fill_merges_with_existing_draft(self, auto_apply_manager, mock_tracking):
+        """Multiple fill calls merge fields instead of replacing entire draft."""
+        extension_response = {
+            "success": True,
+            "results": [{"selector": "#phone", "success": True}],
+        }
+
+        existing_draft = {
+            "fields": [
+                {"selector": "#name", "label": "Full Name", "value": "John Doe"},
+                {"selector": "#email", "label": "Email", "value": "john@example.com"},
+            ],
+            "filled_at": "2026-02-01T10:00:00",
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.get_application_draft = AsyncMock(return_value=existing_draft)
+            mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            # Fill a new field (phone)
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[{"selector": "#phone", "label": "Phone", "value": "555-1234"}],
+            )
+
+            assert result["success"] is True
+            assert result["draft_saved"] is True
+
+            # Verify the saved draft contains all 3 fields (2 existing + 1 new)
+            save_call = mock_tracking_dao.save_application_draft.call_args
+            saved_draft = save_call.args[2]  # draft_data is 3rd positional arg
+            saved_fields = saved_draft["fields"]
+
+            # Should have 3 fields total
+            assert len(saved_fields) == 3
+            labels = {f.get("label") for f in saved_fields}
+            assert labels == {"Full Name", "Email", "Phone"}
+
+    @pytest.mark.asyncio
+    async def test_fill_updates_existing_field_by_label(self, auto_apply_manager, mock_tracking):
+        """Filling a field with same label updates the existing field."""
+        extension_response = {
+            "success": True,
+            "results": [{"selector": "#name", "success": True}],
+        }
+
+        existing_draft = {
+            "fields": [
+                {"selector": "#name", "label": "Full Name", "value": "John Doe"},
+                {"selector": "#email", "label": "Email", "value": "john@example.com"},
+            ],
+            "filled_at": "2026-02-01T10:00:00",
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.get_application_draft = AsyncMock(return_value=existing_draft)
+            mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            # Fill the same field with updated value
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[{"selector": "#name", "label": "Full Name", "value": "Jane Smith"}],
+            )
+
+            assert result["success"] is True
+            assert result["draft_saved"] is True
+
+            # Verify the saved draft has 2 fields with updated name
+            save_call = mock_tracking_dao.save_application_draft.call_args
+            saved_draft = save_call.args[2]
+            saved_fields = saved_draft["fields"]
+
+            assert len(saved_fields) == 2
+            name_field = next(f for f in saved_fields if f.get("label") == "Full Name")
+            assert name_field["value"] == "Jane Smith"
+
+    @pytest.mark.asyncio
+    async def test_fill_with_no_existing_draft(self, auto_apply_manager, mock_tracking):
+        """First fill creates new draft when no existing draft."""
+        extension_response = {
+            "success": True,
+            "results": [{"selector": "#name", "success": True}],
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.get_application_draft = AsyncMock(return_value=None)
+            mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[{"selector": "#name", "label": "Full Name", "value": "John Doe"}],
+            )
+
+            assert result["success"] is True
+            assert result["draft_saved"] is True
+
+            # Verify draft was saved with just the new field
+            save_call = mock_tracking_dao.save_application_draft.call_args
+            saved_draft = save_call.args[2]
+            saved_fields = saved_draft["fields"]
+
+            assert len(saved_fields) == 1
+            assert saved_fields[0]["label"] == "Full Name"
+            assert saved_fields[0]["value"] == "John Doe"
+
+
+# =============================================================================
+# GET DRAFT FOR URL
+# =============================================================================
+
+
+class TestGetDraftForUrl:
+    """Tests for draft URL lookup."""
+
+    @pytest.mark.asyncio
+    async def test_returns_draft_when_found(self, auto_apply_manager):
+        """Returns formatted draft data when found."""
+        mock_draft = {
+            "job_id": "job-123",
+            "job_title": "Software Engineer",
+            "company_name": "Acme Corp",
+            "application_draft": {
+                "fields": [
+                    {"selector": "#name", "value": "John"},
+                    {"selector": "#email", "value": "john@example.com"},
+                ],
+                "filled_at": "2026-02-01T10:00:00",
+            },
+        }
+
+        with patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao:
+            mock_dao.get_draft_by_form_url = AsyncMock(return_value=mock_draft)
+
+            result = await auto_apply_manager.get_draft_for_url(
+                user_id="user-123",
+                url="https://boards.greenhouse.io/company/jobs/123",
+            )
+
+            assert result is not None
+            assert result["job_id"] == "job-123"
+            assert result["job_title"] == "Software Engineer"
+            assert result["company_name"] == "Acme Corp"
+            assert len(result["fields"]) == 2
+            mock_dao.get_draft_by_form_url.assert_called_once_with(
+                "user-123", "https://boards.greenhouse.io/company/jobs/123"
+            )
+
+    @pytest.mark.asyncio
+    async def test_returns_none_when_not_found(self, auto_apply_manager):
+        """Returns None when no draft exists for URL."""
+        with patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao:
+            mock_dao.get_draft_by_form_url = AsyncMock(return_value=None)
+
+            result = await auto_apply_manager.get_draft_for_url(
+                user_id="user-123",
+                url="https://nonexistent.com/form",
+            )
+
+            assert result is None
+
+    @pytest.mark.asyncio
+    async def test_resolves_resume_file_key_to_signed_url(self, auto_apply_manager):
+        """Resolves file_key references to signed URLs when returning draft."""
+        mock_draft = {
+            "job_id": "job-123",
+            "job_title": "Software Engineer",
+            "company_name": "Acme Corp",
+            "application_draft": {
+                "fields": [
+                    {"selector": "#name", "value": "John"},
+                    {"selector": "#resume", "file_key": "resume"},
+                ],
+                "filled_at": "2026-02-01T10:00:00",
+            },
+        }
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao,
+            patch("melting.core.auto_apply_manager.users_dao") as mock_users_dao,
+            patch("melting.core.auto_apply_manager.gcs_client") as mock_gcs,
+        ):
+            mock_dao.get_draft_by_form_url = AsyncMock(return_value=mock_draft)
+            mock_users_dao.get_resume = AsyncMock(return_value={
+                "gcs_key": "users/user-123/resume.pdf",
+                "file_name": "John_Resume.pdf",
+            })
+            mock_gcs.get_signed_url = AsyncMock(
+                return_value="https://storage.googleapis.com/signed-url"
+            )
+
+            result = await auto_apply_manager.get_draft_for_url(
+                user_id="user-123",
+                url="https://boards.greenhouse.io/company/jobs/123",
+            )
+
+            assert result is not None
+            assert len(result["fields"]) == 2
+
+            # Find the resume field and verify it has signed URL
+            resume_field = next(f for f in result["fields"] if f.get("selector") == "#resume")
+            assert resume_field["file_url"] == "https://storage.googleapis.com/signed-url"
+            assert resume_field["file_name"] == "John_Resume.pdf"
+            assert "file_key" not in resume_field  # file_key should be replaced
+
+
+# =============================================================================
+# SUBMIT APPLICATION
+# =============================================================================
+
+
+class TestSubmitApplication:
+    """Tests for application submission orchestration."""
+
+    @pytest.mark.asyncio
+    async def test_job_not_tracked(self, auto_apply_manager):
+        """Raises ValidationException when user isn't tracking the job."""
+        with patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao:
+            mock_dao.get_tracked_job = AsyncMock(return_value=None)
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.submit_application(
+                    user_id="user-123",
+                    job_id="job-123",
+                    tab_id=42,
+                )
+
+            assert "not tracked" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_already_applied_by_status(self, auto_apply_manager):
+        """Raises ValidationException when job status is 'applied'."""
+        mock_tracking = MagicMock()
+        mock_tracking.status = "applied"
+        mock_tracking.application_state = "draft"
+
+        with patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao:
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.submit_application(
+                    user_id="user-123",
+                    job_id="job-123",
+                    tab_id=42,
+                )
+
+            assert "Already applied" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_already_applied_by_application_state(self, auto_apply_manager):
+        """Raises ValidationException when application_state is 'submitted'."""
+        mock_tracking = MagicMock()
+        mock_tracking.status = "saved"
+        mock_tracking.application_state = "submitted"
+
+        with patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao:
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.submit_application(
+                    user_id="user-123",
+                    job_id="job-123",
+                    tab_id=42,
+                )
+
+            assert "Already applied" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_extension_not_connected(self, auto_apply_manager, mock_tracking):
+        """Raises ValidationException when extension is not connected."""
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_ext.is_connected.return_value = False
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.submit_application(
+                    user_id="user-123",
+                    job_id="job-123",
+                    tab_id=42,
+                )
+
+            assert "Extension not connected" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_successful_submission(self, auto_apply_manager, mock_tracking):
+        """Marks application as submitted on success."""
+        extension_response = {
+            "success": True,
+            "confirmation_url": "https://example.com/thank-you",
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.mark_application_submitted = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.submit_application(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+            )
+
+            assert result["success"] is True
+            assert result["confirmation_url"] == "https://example.com/thank-you"
+
+            # Verify mark_application_submitted was called
+            mock_tracking_dao.mark_application_submitted.assert_called_once_with(
+                job_id="job-123",
+                user_id="user-123",
+                confirmation_url="https://example.com/thank-you",
+            )
+
+    @pytest.mark.asyncio
+    async def test_submission_failure(self, auto_apply_manager, mock_tracking):
+        """Marks application as failed and preserves draft on failure."""
+        extension_response = {
+            "success": False,
+            "error": "Validation error: Phone number is required",
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.mark_application_failed = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.submit_application(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+            )
+
+            assert result["success"] is False
+            assert "Phone number is required" in result["error"]
+
+            # Verify mark_application_failed was called
+            mock_tracking_dao.mark_application_failed.assert_called_once_with(
+                job_id="job-123",
+                user_id="user-123",
+                error="Validation error: Phone number is required",
+            )
+
+    @pytest.mark.asyncio
+    async def test_submission_timeout(self, auto_apply_manager, mock_tracking):
+        """Returns timeout error without marking failed (user should check manually)."""
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.mark_application_submitted = AsyncMock()
+            mock_tracking_dao.mark_application_failed = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            # Don't simulate response - let it timeout
+            mock_websocket.send_json = AsyncMock()
+
+            result = await auto_apply_manager.submit_application(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                timeout_seconds=0.1,
+            )
+
+            assert result["success"] is False
+            assert "timed out" in result["error"]
+
+            # Neither submitted nor failed should be called on timeout
+            mock_tracking_dao.mark_application_submitted.assert_not_called()
+            mock_tracking_dao.mark_application_failed.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_sends_correct_command(self, auto_apply_manager, mock_tracking):
+        """Sends submit_form command with correct parameters."""
+        extension_response = {
+            "success": True,
+            "confirmation_url": "https://example.com/thank-you",
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        sent_command = None
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.mark_application_submitted = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def capture_and_respond(*args, **kwargs):
+                nonlocal sent_command
+                sent_command = args[0]
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=capture_and_respond)
+
+            await auto_apply_manager.submit_application(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+            )
+
+            assert sent_command is not None
+            assert sent_command["type"] == "submit_form"
+            assert sent_command["tab_id"] == 42
+            assert "correlation_id" in sent_command

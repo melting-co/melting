@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Melting</h1>
+    </div>
+
+    <div id="status" class="status">
+      <div class="status-indicator" id="status-indicator"></div>
+      <span id="status-text">Checking...</span>
+    </div>
+
+    <div id="user-info" class="user-info hidden">
+      <span id="user-email"></span>
+    </div>
+
+    <div id="login-prompt" class="login-prompt hidden">
+      <p>Log in to Melting to connect the extension.</p>
+      <a href="https://melting.co" target="_blank" class="login-button">Open Melting</a>
+    </div>
+
+    <div id="error-message" class="error-message hidden">
+      <p id="error-text"></p>
+      <button id="retry-button" class="retry-button">Retry</button>
+    </div>
+
+    <div id="auto-fill-section" class="auto-fill-section hidden">
+      <button id="check-autofill-btn" class="action-btn">
+        Check & Auto-Fill
+      </button>
+      <div id="autofill-status"></div>
+    </div>
+
+    <div class="dev-settings">
+      <details>
+        <summary>Dev Settings</summary>
+        <div class="setting-row">
+          <label for="dev-port">Port:</label>
+          <input type="number" id="dev-port" placeholder="8000" min="1" max="65535">
+          <button id="save-port" class="save-button">Save</button>
+        </div>
+        <p class="setting-hint">Set the local dev server port (default: 8000)</p>
+      </details>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

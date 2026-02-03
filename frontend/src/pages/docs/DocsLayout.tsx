@@ -11,6 +11,8 @@ import {
   Menu,
   X,
   ChevronLeft,
+  Puzzle,
+  Zap,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -25,6 +27,8 @@ const NAV_ITEMS: NavItem[] = [
   { path: '/docs/mcp', label: 'Overview', icon: Book },
   { path: '/docs/mcp/getting-started', label: 'Getting Started', icon: Rocket },
   { path: '/docs/mcp/setup', label: 'Setup Guide', icon: Settings },
+  { path: '/docs/mcp/extension', label: 'Chrome Extension', icon: Puzzle },
+  { path: '/docs/mcp/auto-apply', label: 'Auto-Apply', icon: Zap },
   { path: '/docs/mcp/tools', label: 'Tools Reference', icon: Wrench },
   { path: '/docs/mcp/workflows', label: 'Workflows', icon: Workflow },
   { path: '/docs/mcp/examples', label: 'Examples', icon: MessageSquare },
