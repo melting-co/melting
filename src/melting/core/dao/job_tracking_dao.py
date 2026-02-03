@@ -565,6 +565,93 @@ class JobTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get draft by form URL")
 
+    async def mark_application_submitted(
+        self,
+        job_id: str,
+        user_id: str,
+        confirmation_url: Optional[str] = None,
+    ) -> Optional[JobTracking]:
+        """
+        Mark application as successfully submitted.
+
+        Sets:
+        - application_state = 'submitted'
+        - status = 'applied'
+        - application_submitted_at = NOW()
+        - applied_at = NOW()
+        - application_error = NULL (clear any previous error)
+
+        Args:
+            job_id: Job UUID
+            user_id: User UUID
+            confirmation_url: Optional confirmation page URL from extension
+
+        Returns:
+            Updated JobTracking or None if not found
+        """
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE job_tracking
+                SET application_state = 'submitted',
+                    status = 'applied',
+                    application_submitted_at = NOW(),
+                    applied_at = NOW(),
+                    application_error = NULL,
+                    updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+                """,
+                user_id,
+                job_id,
+            )
+            return JobTracking(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to mark application submitted")
+
+    async def mark_application_failed(
+        self,
+        job_id: str,
+        user_id: str,
+        error: str,
+    ) -> Optional[JobTracking]:
+        """
+        Mark application submission as failed.
+
+        Sets:
+        - application_state = 'failed'
+        - application_error = error message
+
+        Preserves the application_draft so user can retry.
+
+        Args:
+            job_id: Job UUID
+            user_id: User UUID
+            error: Error message from extension
+
+        Returns:
+            Updated JobTracking or None if not found
+        """
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE job_tracking
+                SET application_state = 'failed',
+                    application_error = $3,
+                    updated_at = NOW()
+                WHERE user_id = $1 AND job_id = $2
+                RETURNING *
+                """,
+                user_id,
+                job_id,
+                error,
+            )
+            return JobTracking(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to mark application failed")
+
     # =========================================================================
     # JOB ACTIVITIES
     # =========================================================================

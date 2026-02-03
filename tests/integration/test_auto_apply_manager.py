@@ -900,3 +900,249 @@ class TestGetDraftForUrl:
             assert resume_field["file_url"] == "https://storage.googleapis.com/signed-url"
             assert resume_field["file_name"] == "John_Resume.pdf"
             assert "file_key" not in resume_field  # file_key should be replaced
+
+
+# =============================================================================
+# SUBMIT APPLICATION
+# =============================================================================
+
+
+class TestSubmitApplication:
+    """Tests for application submission orchestration."""
+
+    @pytest.mark.asyncio
+    async def test_job_not_tracked(self, auto_apply_manager):
+        """Raises ValidationException when user isn't tracking the job."""
+        with patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao:
+            mock_dao.get_tracked_job = AsyncMock(return_value=None)
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.submit_application(
+                    user_id="user-123",
+                    job_id="job-123",
+                    tab_id=42,
+                )
+
+            assert "not tracked" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_already_applied_by_status(self, auto_apply_manager):
+        """Raises ValidationException when job status is 'applied'."""
+        mock_tracking = MagicMock()
+        mock_tracking.status = "applied"
+        mock_tracking.application_state = "draft"
+
+        with patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao:
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.submit_application(
+                    user_id="user-123",
+                    job_id="job-123",
+                    tab_id=42,
+                )
+
+            assert "Already applied" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_already_applied_by_application_state(self, auto_apply_manager):
+        """Raises ValidationException when application_state is 'submitted'."""
+        mock_tracking = MagicMock()
+        mock_tracking.status = "saved"
+        mock_tracking.application_state = "submitted"
+
+        with patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao:
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.submit_application(
+                    user_id="user-123",
+                    job_id="job-123",
+                    tab_id=42,
+                )
+
+            assert "Already applied" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_extension_not_connected(self, auto_apply_manager, mock_tracking):
+        """Raises ValidationException when extension is not connected."""
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_ext.is_connected.return_value = False
+
+            with pytest.raises(ValidationException) as exc_info:
+                await auto_apply_manager.submit_application(
+                    user_id="user-123",
+                    job_id="job-123",
+                    tab_id=42,
+                )
+
+            assert "Extension not connected" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_successful_submission(self, auto_apply_manager, mock_tracking):
+        """Marks application as submitted on success."""
+        extension_response = {
+            "success": True,
+            "confirmation_url": "https://example.com/thank-you",
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.mark_application_submitted = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.submit_application(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+            )
+
+            assert result["success"] is True
+            assert result["confirmation_url"] == "https://example.com/thank-you"
+
+            # Verify mark_application_submitted was called
+            mock_tracking_dao.mark_application_submitted.assert_called_once_with(
+                job_id="job-123",
+                user_id="user-123",
+                confirmation_url="https://example.com/thank-you",
+            )
+
+    @pytest.mark.asyncio
+    async def test_submission_failure(self, auto_apply_manager, mock_tracking):
+        """Marks application as failed and preserves draft on failure."""
+        extension_response = {
+            "success": False,
+            "error": "Validation error: Phone number is required",
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.mark_application_failed = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def simulate_response(*args, **kwargs):
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=simulate_response)
+
+            result = await auto_apply_manager.submit_application(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+            )
+
+            assert result["success"] is False
+            assert "Phone number is required" in result["error"]
+
+            # Verify mark_application_failed was called
+            mock_tracking_dao.mark_application_failed.assert_called_once_with(
+                job_id="job-123",
+                user_id="user-123",
+                error="Validation error: Phone number is required",
+            )
+
+    @pytest.mark.asyncio
+    async def test_submission_timeout(self, auto_apply_manager, mock_tracking):
+        """Returns timeout error without marking failed (user should check manually)."""
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.mark_application_submitted = AsyncMock()
+            mock_tracking_dao.mark_application_failed = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            # Don't simulate response - let it timeout
+            mock_websocket.send_json = AsyncMock()
+
+            result = await auto_apply_manager.submit_application(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                timeout_seconds=0.1,
+            )
+
+            assert result["success"] is False
+            assert "timed out" in result["error"]
+
+            # Neither submitted nor failed should be called on timeout
+            mock_tracking_dao.mark_application_submitted.assert_not_called()
+            mock_tracking_dao.mark_application_failed.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_sends_correct_command(self, auto_apply_manager, mock_tracking):
+        """Sends submit_form command with correct parameters."""
+        extension_response = {
+            "success": True,
+            "confirmation_url": "https://example.com/thank-you",
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        sent_command = None
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.mark_application_submitted = AsyncMock()
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            async def capture_and_respond(*args, **kwargs):
+                nonlocal sent_command
+                sent_command = args[0]
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=capture_and_respond)
+
+            await auto_apply_manager.submit_application(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+            )
+
+            assert sent_command is not None
+            assert sent_command["type"] == "submit_form"
+            assert sent_command["tab_id"] == 42
+            assert "correlation_id" in sent_command

@@ -230,6 +230,10 @@ function handleMessage(message) {
       handleFillForm(message);
       break;
 
+    case "submit_form":
+      handleSubmitForm(message);
+      break;
+
     case "draft_result":
       // Response to check_draft query
       handleDraftResult(message);
@@ -671,6 +675,56 @@ async function handleFillForm(message) {
 }
 
 /**
+ * Handle submit_form command: click submit button and detect outcome.
+ *
+ * Expects message to contain:
+ * - tab_id: Chrome tab ID where form is open
+ * - correlation_id: For response matching
+ */
+async function handleSubmitForm(message) {
+  const { tab_id, correlation_id } = message;
+  console.log(`[Melting] Submitting form in tab ${tab_id}`);
+
+  try {
+    // Verify tab exists
+    const tab = await chrome.tabs.get(tab_id);
+    if (!tab) {
+      sendToBackend({
+        type: "submit_result",
+        correlation_id,
+        success: false,
+        error: "Tab not found",
+      });
+      return;
+    }
+
+    // Send message to content script to click submit
+    const response = await sendMessageWithRetry(tab_id, {
+      type: "submit_form",
+      correlation_id,
+    });
+
+    console.log(`[Melting] Form submit response:`, response);
+
+    // Send response back to backend
+    sendToBackend({
+      type: "submit_result",
+      correlation_id,
+      ...response,
+    });
+  } catch (error) {
+    console.error(`[Melting] Form submit error:`, error);
+
+    sendToBackend({
+      type: "submit_result",
+      correlation_id,
+      success: false,
+      error: error.message,
+    });
+  }
+}
+
+/**
  * Process fields before sending to content script.
  * Fetches file URLs and converts to base64 data since content scripts
  * cannot fetch from cross-origin URLs (like GCS signed URLs).
@@ -913,3 +967,4 @@ connect();
 // (ES modules are scoped, so we need to explicitly expose them)
 self.handleExtractForm = handleExtractForm;
 self.handleFillForm = handleFillForm;
+self.handleSubmitForm = handleSubmitForm;

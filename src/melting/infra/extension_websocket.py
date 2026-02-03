@@ -379,6 +379,14 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
                 correlation_id = data["correlation_id"]
                 auto_apply_manager.handle_response(correlation_id, data)
 
+            elif msg_type == "submit_result":
+                # Form submission response from auto-apply flow
+                # Import here to avoid circular imports
+                from melting.core.auto_apply_manager import auto_apply_manager
+
+                correlation_id = data["correlation_id"]
+                auto_apply_manager.handle_response(correlation_id, data)
+
             elif msg_type == "check_draft":
                 # Extension checking for saved draft at a URL
                 # Import here to avoid circular imports

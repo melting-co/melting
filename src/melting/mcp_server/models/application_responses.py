@@ -119,3 +119,20 @@ class FormFillResult(BaseModel):
             results=results,
             error=result.get("error"),
         )
+
+
+class SubmitResult(BaseModel):
+    """Result from submitting a job application."""
+
+    success: bool  # True if application submitted successfully
+    confirmation_url: Optional[str] = None  # Confirmation page URL if successful
+    error: Optional[str] = None  # Error message if failed
+
+    @classmethod
+    def from_manager_result(cls, result: Dict[str, Any]) -> "SubmitResult":
+        """Create from AutoApplyManager.submit_application result."""
+        return cls(
+            success=result["success"],
+            confirmation_url=result.get("confirmation_url"),
+            error=result.get("error"),
+        )

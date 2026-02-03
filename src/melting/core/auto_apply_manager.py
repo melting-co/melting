@@ -290,6 +290,100 @@ class AutoApplyManager:
             "fields": processed_fields,
         }
 
+    async def submit_application(
+        self,
+        user_id: str,
+        job_id: str,
+        tab_id: int,
+        timeout_seconds: int = 60,
+    ) -> Dict[str, Any]:
+        """
+        Submit a filled application form.
+
+        Flow:
+        1. Verify user is tracking the job
+        2. Check not already submitted (duplicate prevention)
+        3. Send submit_form command to extension
+        4. Wait for submit_result response
+        5. On success: mark application submitted
+        6. On failure: mark application failed (preserves draft)
+
+        Args:
+            user_id: User UUID
+            job_id: Job UUID
+            tab_id: Chrome tab ID where form is open
+            timeout_seconds: Response timeout in seconds
+
+        Returns:
+            dict with success, confirmation_url (on success), error (on failure)
+
+        Raises:
+            ValidationException: Job not tracked, already applied, or extension not connected
+        """
+        # Verify user is tracking this job
+        tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
+        if not tracking:
+            raise ValidationException("Job not tracked by user")
+
+        # Check for duplicate submission
+        if tracking.status == "applied" or tracking.application_state == "submitted":
+            raise ValidationException("Already applied to this job")
+
+        # Check extension is connected
+        status = await self.get_extension_status(user_id)
+        if not status["connected"]:
+            raise ValidationException(status["error"])
+
+        # Send command and wait for response
+        correlation_id = str(uuid.uuid4())
+        command = {
+            "type": "submit_form",
+            "tab_id": tab_id,
+            "correlation_id": correlation_id,
+        }
+
+        try:
+            response = await self._send_and_wait(user_id, command, correlation_id, timeout_seconds)
+        except asyncio.TimeoutError:
+            app_logger.warning(f"Submit timed out for job {job_id}")
+            # Don't mark as failed on timeout - user should check manually
+            return {
+                "success": False,
+                "error": "Submission timed out. Please check the browser to verify if application was submitted.",
+            }
+        except asyncio.CancelledError:
+            app_logger.warning(f"Submit cancelled for job {job_id}")
+            return {
+                "success": False,
+                "error": "Submission was cancelled",
+            }
+
+        # Handle result
+        if response.get("success"):
+            confirmation_url = response.get("confirmation_url")
+            await job_tracking_dao.mark_application_submitted(
+                job_id=job_id,
+                user_id=user_id,
+                confirmation_url=confirmation_url,
+            )
+            app_logger.info(f"Application submitted for job {job_id}")
+            return {
+                "success": True,
+                "confirmation_url": confirmation_url,
+            }
+        else:
+            error = response["error"]
+            await job_tracking_dao.mark_application_failed(
+                job_id=job_id,
+                user_id=user_id,
+                error=error,
+            )
+            app_logger.warning(f"Application submission failed for job {job_id}: {error}")
+            return {
+                "success": False,
+                "error": error,
+            }
+
     async def _process_fields_for_fill(
         self,
         user_id: str,

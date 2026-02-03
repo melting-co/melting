@@ -16,6 +16,7 @@ from melting.mcp_server.models.application_responses import (
     ExtensionStatusResult,
     FormExtractionResult,
     FormFillResult,
+    SubmitResult,
 )
 
 
@@ -137,3 +138,40 @@ async def fill_form_fields(
         fields=fields_data,
     )
     return FormFillResult.from_manager_result(result)
+
+
+@mcp.tool
+async def submit_application(
+    job_id: Annotated[str, Field(description="UUID of the tracked job")],
+    tab_id: Annotated[int, Field(description="Chrome tab ID from get_form_structure")],
+    user_id: str = Depends(get_current_user_id),
+) -> SubmitResult:
+    """
+    Submit a filled job application form.
+
+    Use this after fill_form_fields to submit the completed application.
+    The form must already be filled in the specified Chrome tab.
+
+    IMPORTANT NOTES:
+    - This will actually submit the application - there is no undo!
+    - Single-page forms only - multi-step forms are not supported
+    - Will fail if already applied to this job (duplicate prevention)
+    - If submission fails, the draft is preserved for retry
+
+    WORKFLOW:
+    1. Call get_form_structure to open the form and get tab_id
+    2. Call fill_form_fields to populate all required fields
+    3. Confirm with user that they want to submit
+    4. Call this tool to submit the application
+
+    Returns:
+        success: True if application submitted successfully
+        confirmation_url: URL of confirmation page if submission succeeded
+        error: Error message if submission failed
+    """
+    result = await auto_apply_manager.submit_application(
+        user_id=user_id,
+        job_id=job_id,
+        tab_id=tab_id,
+    )
+    return SubmitResult.from_manager_result(result)

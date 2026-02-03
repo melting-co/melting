@@ -1321,6 +1321,257 @@ function fillCheckbox(input, value) {
 }
 
 // ============================================================================
+// Form Submission
+// ============================================================================
+
+/**
+ * Submit the form by clicking the submit button.
+ * Detects success/failure by watching for:
+ * - URL change (navigation to confirmation page)
+ * - Success message appearing in DOM
+ * - Error message appearing in DOM
+ *
+ * @returns {Object} - {success: bool, confirmation_url?: string, error?: string}
+ */
+async function submitForm() {
+  const submitButton = findSubmitButton();
+
+  if (!submitButton) {
+    return {
+      success: false,
+      error: "Submit button not found",
+    };
+  }
+
+  console.log(`[Melting] Clicking submit button: ${submitButton.text}`);
+
+  // Capture initial state
+  const initialUrl = window.location.href;
+
+  // Click the submit button
+  const buttonElement = document.querySelector(submitButton.selector);
+  if (!buttonElement) {
+    return {
+      success: false,
+      error: "Submit button element not found",
+    };
+  }
+
+  buttonElement.click();
+
+  // Wait for outcome with 5 second timeout
+  const result = await detectSubmitOutcome(initialUrl, 5000);
+
+  return result;
+}
+
+/**
+ * Detect submission outcome by watching for URL changes or DOM messages.
+ *
+ * @param {string} initialUrl - URL before submission
+ * @param {number} timeout - Max time to wait in ms
+ * @returns {Object} - {success: bool, confirmation_url?: string, error?: string}
+ */
+function detectSubmitOutcome(initialUrl, timeout = 5000) {
+  // Capture initial form state for comparison
+  const initialFormCount = document.querySelectorAll("form").length;
+  const initialInputCount = document.querySelectorAll("input, select, textarea").length;
+  const submitButton = findSubmitButton();
+
+  return new Promise((resolve) => {
+    let resolved = false;
+
+    const cleanup = () => {
+      if (!resolved) {
+        resolved = true;
+        observer.disconnect();
+        clearInterval(checkInterval);
+        clearTimeout(timeoutId);
+      }
+    };
+
+    // Watch for URL changes (navigation to confirmation page)
+    const checkInterval = setInterval(() => {
+      if (window.location.href !== initialUrl) {
+        console.log(`[Melting] URL changed to: ${window.location.href}`);
+        cleanup();
+        resolve({
+          success: true,
+          confirmation_url: window.location.href,
+        });
+      }
+    }, 100);
+
+    // Watch for success/error messages in DOM
+    const observer = new MutationObserver(() => {
+      // Check for success indicators
+      const successIndicators = [
+        // Common success message patterns
+        '[class*="success"]',
+        '[class*="thank"]',
+        '[class*="confirmation"]',
+        '[class*="complete"]',
+        '[data-testid*="success"]',
+        '[role="alert"][class*="success"]',
+      ];
+
+      for (const selector of successIndicators) {
+        try {
+          const elements = document.querySelectorAll(selector);
+          for (const element of elements) {
+            if (element && isVisible(element)) {
+              const text = element.textContent.toLowerCase();
+              if (
+                text.includes("thank") ||
+                text.includes("success") ||
+                text.includes("submitted") ||
+                text.includes("received") ||
+                text.includes("we got your") ||
+                text.includes("application complete")
+              ) {
+                console.log(`[Melting] Success message detected: ${text.slice(0, 100)}`);
+                cleanup();
+                resolve({
+                  success: true,
+                  confirmation_url: window.location.href,
+                });
+                return;
+              }
+            }
+          }
+        } catch (e) {
+          // Ignore selector errors
+        }
+      }
+
+      // Check for error indicators
+      const errorIndicators = [
+        '[class*="error"]:not([class*="no-error"])',
+        '[class*="invalid"]',
+        '[role="alert"]:not([class*="success"])',
+        '[data-testid*="error"]',
+        '.field-error',
+        '.validation-error',
+      ];
+
+      for (const selector of errorIndicators) {
+        try {
+          const element = document.querySelector(selector);
+          if (element && isVisible(element)) {
+            const text = element.textContent.trim();
+            // Only treat as error if it has meaningful error text
+            if (text.length > 5 && text.length < 500) {
+              console.log(`[Melting] Error message detected: ${text.slice(0, 100)}`);
+              cleanup();
+              resolve({
+                success: false,
+                error: text.slice(0, 200),
+              });
+              return;
+            }
+          }
+        } catch (e) {
+          // Ignore selector errors
+        }
+      }
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "style"],
+    });
+
+    // Timeout - check for indirect success indicators
+    const timeoutId = setTimeout(() => {
+      console.log("[Melting] Submit outcome timeout - checking final state");
+      cleanup();
+
+      // Check if URL changed
+      if (window.location.href !== initialUrl) {
+        resolve({
+          success: true,
+          confirmation_url: window.location.href,
+        });
+        return;
+      }
+
+      // Check for visible errors first
+      const visibleErrors = document.querySelectorAll(
+        '[class*="error"]:not([class*="no-error"]), [role="alert"], .invalid-feedback:not(:empty)'
+      );
+      for (const el of visibleErrors) {
+        if (isVisible(el)) {
+          const text = el.textContent.trim();
+          if (text.length > 5 && text.length < 500) {
+            resolve({
+              success: false,
+              error: text.slice(0, 200),
+            });
+            return;
+          }
+        }
+      }
+
+      // Check for indirect success indicators:
+      // 1. Form disappeared or significantly changed
+      const currentFormCount = document.querySelectorAll("form").length;
+      const currentInputCount = document.querySelectorAll("input, select, textarea").length;
+
+      if (currentFormCount < initialFormCount || currentInputCount < initialInputCount * 0.5) {
+        console.log("[Melting] Form appears to have disappeared - assuming success");
+        resolve({
+          success: true,
+          confirmation_url: window.location.href,
+        });
+        return;
+      }
+
+      // 2. Submit button is now disabled or hidden
+      if (submitButton) {
+        const btn = document.querySelector(submitButton.selector);
+        if (btn) {
+          const isDisabled = btn.disabled || btn.getAttribute("disabled") !== null;
+          const isHidden = !isVisible(btn);
+          if (isDisabled || isHidden) {
+            console.log("[Melting] Submit button is now disabled/hidden - assuming success");
+            resolve({
+              success: true,
+              confirmation_url: window.location.href,
+            });
+            return;
+          }
+        }
+      }
+
+      // 3. Look for any text containing "thank" or "submitted" in the page
+      const pageText = document.body.innerText.toLowerCase();
+      if (
+        pageText.includes("thank you for applying") ||
+        pageText.includes("application submitted") ||
+        pageText.includes("application received") ||
+        pageText.includes("we've received your application") ||
+        pageText.includes("your application has been submitted")
+      ) {
+        console.log("[Melting] Found success text in page body");
+        resolve({
+          success: true,
+          confirmation_url: window.location.href,
+        });
+        return;
+      }
+
+      // No clear outcome - report as uncertain
+      resolve({
+        success: false,
+        error: "Could not determine submission outcome. Please check the page.",
+      });
+    }, timeout);
+  });
+}
+
+// ============================================================================
 // Message Handling (for background script communication)
 // ============================================================================
 
@@ -1354,6 +1605,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       })
       .catch((error) => {
         console.error("[Melting] Form fill error:", error);
+        sendResponse({
+          success: false,
+          error: error.message,
+        });
+      });
+
+    return true; // Keep channel open for async response
+  }
+
+  if (message.type === "submit_form") {
+    // Submit form asynchronously
+    submitForm()
+      .then((result) => {
+        console.log("[Melting] Form submit result:", result);
+        sendResponse(result);
+      })
+      .catch((error) => {
+        console.error("[Melting] Form submit error:", error);
         sendResponse({
           success: false,
           error: error.message,
