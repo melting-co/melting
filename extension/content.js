@@ -1029,6 +1029,298 @@ function waitForFormOrNavigation(timeout = 5000) {
 }
 
 // ============================================================================
+// Form Filling
+// ============================================================================
+
+/**
+ * Fill form fields with provided values.
+ *
+ * @param {Array} fields - Array of field objects:
+ *   - For text/select/radio/checkbox: {selector, value}
+ *   - For file inputs: {selector, file_data, file_type, file_name}
+ *   - For failed file fetches: {selector, file_error}
+ * @returns {Object} - {success: bool, results: [{selector, success, error?}]}
+ */
+async function fillFormFields(fields) {
+  const results = [];
+
+  for (const field of fields) {
+    const result = { selector: field.selector, success: false };
+
+    try {
+      const input = document.querySelector(field.selector);
+      if (!input) {
+        result.error = "Element not found";
+        results.push(result);
+        continue;
+      }
+
+      const inputType = getFieldType(input);
+
+      // Handle file inputs specially
+      if (inputType === "file") {
+        // Check for file_error from background script fetch failure
+        if (field.file_error) {
+          result.error = field.file_error;
+          results.push(result);
+          continue;
+        }
+        if (!field.file_data) {
+          result.error = "File data required for file input";
+          results.push(result);
+          continue;
+        }
+        const fileResult = await fillFileInput(
+          input,
+          field.file_data,
+          field.file_type || "application/pdf",
+          field.file_name || "resume.pdf"
+        );
+        result.success = fileResult.success;
+        if (!fileResult.success) {
+          result.error = fileResult.error;
+        }
+        results.push(result);
+        continue;
+      }
+
+      // Handle other input types
+      const fillResult = fillInputByType(input, inputType, field.value);
+      result.success = fillResult.success;
+      if (!fillResult.success) {
+        result.error = fillResult.error;
+      }
+      results.push(result);
+    } catch (error) {
+      result.error = error.message;
+      results.push(result);
+    }
+  }
+
+  const allSuccess = results.every((r) => r.success);
+  return { success: allSuccess, results };
+}
+
+/**
+ * Fill a file input using base64 data and DataTransfer.
+ * The file is already fetched by the background script to avoid CORS issues.
+ *
+ * @param {HTMLInputElement} input - The file input element
+ * @param {string} fileData - Base64 encoded file data
+ * @param {string} fileType - MIME type (e.g., "application/pdf")
+ * @param {string} fileName - Name for the file (e.g., "resume.pdf")
+ */
+async function fillFileInput(input, fileData, fileType, fileName) {
+  try {
+    console.log(`[Melting] Filling file input with: ${fileName} (${fileType})`);
+
+    // Convert base64 to Blob
+    const byteCharacters = atob(fileData);
+    const byteNumbers = new Array(byteCharacters.length);
+    for (let i = 0; i < byteCharacters.length; i++) {
+      byteNumbers[i] = byteCharacters.charCodeAt(i);
+    }
+    const byteArray = new Uint8Array(byteNumbers);
+    const blob = new Blob([byteArray], { type: fileType });
+
+    // Create File object
+    const file = new File([blob], fileName, { type: fileType });
+
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(file);
+    input.files = dataTransfer.files;
+
+    // Dispatch events for React/Vue controlled components
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+
+    console.log(`[Melting] File input filled: ${fileName}`);
+    return { success: true };
+  } catch (error) {
+    console.error("[Melting] File fill error:", error);
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Fill an input element based on its type.
+ */
+function fillInputByType(input, inputType, value) {
+  try {
+    switch (inputType) {
+      case "text":
+      case "email":
+      case "tel":
+      case "url":
+      case "number":
+      case "date":
+      case "password":
+        return fillTextInput(input, value);
+
+      case "textarea":
+        return fillTextInput(input, value);
+
+      case "select":
+        return fillSelect(input, value);
+
+      case "radio":
+        return fillRadio(input, value);
+
+      case "checkbox":
+        return fillCheckbox(input, value);
+
+      default:
+        // Fallback: try to set value directly
+        return fillTextInput(input, value);
+    }
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Fill a text-like input (text, email, tel, textarea, etc.)
+ */
+function fillTextInput(input, value) {
+  // Clear existing value
+  input.value = "";
+
+  // Set new value using native setter to work with React
+  const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    "value"
+  )?.set;
+  const nativeTextAreaValueSetter = Object.getOwnPropertyDescriptor(
+    window.HTMLTextAreaElement.prototype,
+    "value"
+  )?.set;
+
+  if (input.tagName === "TEXTAREA" && nativeTextAreaValueSetter) {
+    nativeTextAreaValueSetter.call(input, value);
+  } else if (nativeInputValueSetter) {
+    nativeInputValueSetter.call(input, value);
+  } else {
+    input.value = value;
+  }
+
+  // Dispatch events for React/Vue/Angular
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  input.dispatchEvent(new Event("blur", { bubbles: true }));
+
+  return { success: true };
+}
+
+/**
+ * Fill a select element.
+ * Value can be the option value or option text.
+ */
+function fillSelect(select, value) {
+  // Try to find option by value first
+  let option = Array.from(select.options).find((opt) => opt.value === value);
+
+  // Fall back to finding by text
+  if (!option) {
+    option = Array.from(select.options).find(
+      (opt) => opt.textContent.trim().toLowerCase() === value.toLowerCase()
+    );
+  }
+
+  if (!option) {
+    return { success: false, error: `Option not found: ${value}` };
+  }
+
+  select.value = option.value;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+
+  return { success: true };
+}
+
+/**
+ * Fill a radio button group.
+ * Finds the radio with matching value and clicks it.
+ */
+function fillRadio(input, value) {
+  const name = input.name;
+  if (!name) {
+    // Single radio without name - just check it
+    input.checked = true;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return { success: true };
+  }
+
+  // Find radio with matching value
+  const radios = document.querySelectorAll(`input[name="${CSS.escape(name)}"]`);
+  let targetRadio = Array.from(radios).find((r) => r.value === value);
+
+  // Fall back to partial match or label text
+  if (!targetRadio) {
+    targetRadio = Array.from(radios).find((r) => {
+      // Check if value matches
+      if (r.value.toLowerCase().includes(value.toLowerCase())) return true;
+      // Check if associated label matches
+      const label = findRadioLabel(r);
+      if (label && label.toLowerCase().includes(value.toLowerCase())) return true;
+      return false;
+    });
+  }
+
+  if (!targetRadio) {
+    return { success: false, error: `Radio option not found: ${value}` };
+  }
+
+  targetRadio.checked = true;
+  targetRadio.dispatchEvent(new Event("change", { bubbles: true }));
+  targetRadio.click(); // Some forms need actual click
+
+  return { success: true };
+}
+
+/**
+ * Find the label text for a radio button.
+ */
+function findRadioLabel(radio) {
+  // Check for wrapping label
+  const parentLabel = radio.closest("label");
+  if (parentLabel) {
+    const clone = parentLabel.cloneNode(true);
+    clone.querySelectorAll("input").forEach((el) => el.remove());
+    return clone.textContent.trim();
+  }
+
+  // Check for label[for]
+  if (radio.id) {
+    const label = document.querySelector(`label[for="${CSS.escape(radio.id)}"]`);
+    if (label) return label.textContent.trim();
+  }
+
+  // Check next sibling text
+  const nextSibling = radio.nextSibling;
+  if (nextSibling && nextSibling.nodeType === Node.TEXT_NODE) {
+    return nextSibling.textContent.trim();
+  }
+
+  return null;
+}
+
+/**
+ * Fill a checkbox.
+ * Value can be boolean or string "true"/"false".
+ */
+function fillCheckbox(input, value) {
+  const shouldCheck =
+    value === true || value === "true" || value === "yes" || value === "1" || value === input.value;
+
+  if (input.checked !== shouldCheck) {
+    input.checked = shouldCheck;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.click(); // Some forms need actual click
+  }
+
+  return { success: true };
+}
+
+// ============================================================================
 // Message Handling (for background script communication)
 // ============================================================================
 
@@ -1046,6 +1338,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         console.error("[Melting] Form extraction error:", error);
         sendResponse({
           found: false,
+          error: error.message,
+        });
+      });
+
+    return true; // Keep channel open for async response
+  }
+
+  if (message.type === "fill_form") {
+    // Fill form fields asynchronously
+    fillFormFields(message.fields)
+      .then((result) => {
+        console.log("[Melting] Form fill result:", result);
+        sendResponse(result);
+      })
+      .catch((error) => {
+        console.error("[Melting] Form fill error:", error);
+        sendResponse({
+          success: false,
           error: error.message,
         });
       });
@@ -1086,6 +1396,9 @@ window.addEventListener("message", async (event) => {
   } else if (type === "__melting_find_submit_button") {
     const result = findSubmitButton();
     window.postMessage({ type: "__melting_find_submit_button_result", id, result }, "*");
+  } else if (type === "__melting_fill_fields") {
+    const result = await fillFormFields(event.data.fields);
+    window.postMessage({ type: "__melting_fill_fields_result", id, result }, "*");
   }
 });
 

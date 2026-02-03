@@ -85,3 +85,37 @@ class FormExtractionResult(BaseModel):
             inputs=inputs,
             submit_button=submit_button,
         )
+
+
+class FieldFillResult(BaseModel):
+    """Result of filling a single form field."""
+
+    selector: str
+    success: bool
+    error: Optional[str] = None
+
+
+class FormFillResult(BaseModel):
+    """Result from filling form fields."""
+
+    success: bool  # True if all fields filled successfully
+    results: List[FieldFillResult] = []  # Per-field results
+    error: Optional[str] = None  # Overall error message if failed
+
+    @classmethod
+    def from_manager_result(cls, result: Dict[str, Any]) -> "FormFillResult":
+        """Create from AutoApplyManager.fill_form_fields result."""
+        results = []
+        raw_results = result["results"] if "results" in result else []
+        for r in raw_results:
+            results.append(FieldFillResult(
+                selector=r["selector"],
+                success=r["success"],
+                error=r.get("error"),
+            ))
+
+        return cls(
+            success=result["success"] if "success" in result else False,
+            results=results,
+            error=result.get("error"),
+        )

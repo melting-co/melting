@@ -223,6 +223,10 @@ function handleMessage(message) {
       handleExtractForm(message);
       break;
 
+    case "fill_form":
+      handleFillForm(message);
+      break;
+
     default:
       console.log(`[Melting] Unknown message type: ${type}`);
   }
@@ -375,6 +379,130 @@ async function handleExtractForm(message) {
       tab_id: tab?.id || null,
     });
   }
+}
+
+/**
+ * Handle fill_form command: fill form fields in an existing tab.
+ *
+ * Expects message to contain:
+ * - tab_id: Chrome tab ID to fill
+ * - correlation_id: For response matching
+ * - fields: Array of {selector, value, file_url?, file_name?}
+ *
+ * For file fields, background.js fetches the file (to avoid CORS issues in content script)
+ * and passes base64 data to the content script.
+ */
+async function handleFillForm(message) {
+  const { tab_id, correlation_id, fields } = message;
+  console.log(`[Melting] Filling form in tab ${tab_id} with ${fields.length} fields`);
+
+  try {
+    // Verify tab exists
+    const tab = await chrome.tabs.get(tab_id);
+    if (!tab) {
+      sendToBackend({
+        type: "fill_result",
+        correlation_id,
+        success: false,
+        error: "Tab not found",
+      });
+      return;
+    }
+
+    // Process fields: fetch file URLs and convert to base64
+    // (content scripts can't fetch from GCS due to CORS)
+    const processedFields = await processFieldsForContentScript(fields);
+
+    // Send message to content script to fill form
+    const response = await sendMessageWithRetry(tab_id, {
+      type: "fill_form",
+      fields: processedFields,
+    });
+
+    console.log(`[Melting] Form fill response:`, response);
+
+    // Send response back to backend
+    sendToBackend({
+      type: "fill_result",
+      correlation_id,
+      ...response,
+    });
+  } catch (error) {
+    console.error(`[Melting] Form fill error:`, error);
+
+    sendToBackend({
+      type: "fill_result",
+      correlation_id,
+      success: false,
+      error: error.message,
+    });
+  }
+}
+
+/**
+ * Process fields before sending to content script.
+ * Fetches file URLs and converts to base64 data since content scripts
+ * cannot fetch from cross-origin URLs (like GCS signed URLs).
+ */
+async function processFieldsForContentScript(fields) {
+  const processedFields = [];
+
+  for (const field of fields) {
+    if (field.file_url) {
+      // Fetch the file and convert to base64
+      try {
+        console.log(`[Melting] Fetching file: ${field.file_url.substring(0, 100)}...`);
+        const response = await fetch(field.file_url);
+        if (!response.ok) {
+          processedFields.push({
+            ...field,
+            file_url: undefined,
+            file_error: `Failed to fetch file: ${response.status}`,
+          });
+          continue;
+        }
+
+        const blob = await response.blob();
+        const base64 = await blobToBase64(blob);
+
+        processedFields.push({
+          selector: field.selector,
+          file_name: field.file_name || "file",
+          file_data: base64,
+          file_type: blob.type || "application/octet-stream",
+        });
+        console.log(`[Melting] File fetched and converted to base64: ${field.file_name}`);
+      } catch (error) {
+        console.error(`[Melting] Failed to fetch file:`, error);
+        processedFields.push({
+          ...field,
+          file_url: undefined,
+          file_error: error.message,
+        });
+      }
+    } else {
+      // Pass through non-file fields as-is
+      processedFields.push(field);
+    }
+  }
+
+  return processedFields;
+}
+
+/**
+ * Convert a Blob to base64 string.
+ */
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      // Remove the data URL prefix (e.g., "data:application/pdf;base64,")
+      const base64 = reader.result.split(",")[1];
+      resolve(base64);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
 }
 
 /**
@@ -541,3 +669,4 @@ connect();
 // Expose functions to global scope for devtools testing
 // (ES modules are scoped, so we need to explicitly expose them)
 self.handleExtractForm = handleExtractForm;
+self.handleFillForm = handleFillForm;

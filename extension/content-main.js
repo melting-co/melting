@@ -89,6 +89,35 @@ window.__melting = {
       }, 10000);
     });
   },
+
+  /**
+   * Fill form fields with provided values.
+   * @param {Array} fields - Array of {selector, value} or {selector, file_url, file_name}
+   * @example
+   * await __melting.fillFormFields([
+   *   {selector: "#first_name", value: "John"},
+   *   {selector: "#email", value: "john@example.com"}
+   * ])
+   */
+  fillFormFields: function (fields) {
+    return new Promise((resolve) => {
+      const id = Math.random().toString(36).slice(2);
+      window.postMessage({ type: "__melting_fill_fields", id, fields }, "*");
+
+      function handler(event) {
+        if (event.data?.type === "__melting_fill_fields_result" && event.data?.id === id) {
+          window.removeEventListener("message", handler);
+          resolve(event.data.result);
+        }
+      }
+      window.addEventListener("message", handler);
+
+      setTimeout(() => {
+        window.removeEventListener("message", handler);
+        resolve({ error: "Timeout waiting for response" });
+      }, 30000);
+    });
+  },
 };
 
 console.log("[Melting] Test functions available:");
@@ -96,3 +125,4 @@ console.log("  await __melting.extractFormFields()");
 console.log("  await __melting.findApplicationForm()");
 console.log("  await __melting.findApplyButton()");
 console.log("  await __melting.findSubmitButton()");
+console.log("  await __melting.fillFormFields([{selector, value}])");

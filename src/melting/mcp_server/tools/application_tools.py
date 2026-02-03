@@ -4,10 +4,10 @@ MCP Tools for Application Operations
 Tools for auto-apply functionality via the browser extension.
 """
 
-from typing import Annotated
+from typing import Annotated, List
 
 from fastmcp.dependencies import Depends
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from melting.core.auto_apply_manager import auto_apply_manager
 from melting.mcp_server.app import mcp
@@ -15,6 +15,7 @@ from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.application_responses import (
     ExtensionStatusResult,
     FormExtractionResult,
+    FormFillResult,
 )
 
 
@@ -71,3 +72,64 @@ async def get_form_structure(
     """
     result = await auto_apply_manager.extract_form_structure(user_id, job_id)
     return FormExtractionResult.from_manager_result(result)
+
+
+class FormFieldValue(BaseModel):
+    """A field to fill in the form."""
+
+    selector: str = Field(description="CSS selector for the input element")
+    value: str = Field(default=None, description="Value to fill (for text/select/radio)")
+    file_key: str = Field(default=None, description="File key: 'resume' to attach user's resume")
+
+
+@mcp.tool
+async def fill_form_fields(
+    job_id: Annotated[str, Field(description="UUID of the tracked job")],
+    tab_id: Annotated[int, Field(description="Chrome tab ID from get_form_structure")],
+    fields: Annotated[List[FormFieldValue], Field(description="List of fields to fill")],
+    user_id: str = Depends(get_current_user_id),
+) -> FormFillResult:
+    """
+    Fill form fields in an open application tab.
+
+    Use this after get_form_structure to fill the form with user data.
+    The form must already be open in the specified Chrome tab.
+
+    FIELD TYPES:
+    - Text fields (text, email, tel, etc.): Use value="the text"
+    - Select dropdowns: Use value="option value or text"
+    - Radio buttons: Use value="option value"
+    - Checkboxes: Use value="true" or value="false"
+    - File uploads: Use file_key="resume" (attaches user's uploaded resume)
+
+    EXAMPLE:
+    ```
+    fields = [
+        {"selector": "#first_name", "value": "John"},
+        {"selector": "#email", "value": "john@example.com"},
+        {"selector": "[name='gender']", "value": "male"},
+        {"selector": "#resume", "file_key": "resume"}
+    ]
+    ```
+
+    WORKFLOW:
+    1. Call get_form_structure to open the form and get tab_id
+    2. Call this tool with the field values to fill
+    3. Review results - some fields may fail
+    4. (Future) Call submit_form to submit the application
+
+    Returns:
+        success: True if all fields filled successfully
+        results: Per-field success/failure with error messages
+        error: Overall error message if operation failed
+    """
+    # Convert Pydantic models to dicts
+    fields_data = [f.model_dump(exclude_none=True) for f in fields]
+
+    result = await auto_apply_manager.fill_form_fields(
+        user_id=user_id,
+        job_id=job_id,
+        tab_id=tab_id,
+        fields=fields_data,
+    )
+    return FormFillResult.from_manager_result(result)
