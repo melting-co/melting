@@ -15,7 +15,7 @@ export function PrivacyPolicyPage() {
         </Link>
 
         <h1 className="text-3xl font-bold text-primary mb-6">Privacy Policy</h1>
-        <p className="text-secondary mb-8">Last updated: January 20, 2026</p>
+        <p className="text-secondary mb-8">Last updated: February 3, 2026</p>
 
         <div className="space-y-8 text-primary/80 text-base leading-relaxed">
           <section>
@@ -115,21 +115,52 @@ export function PrivacyPolicyPage() {
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold text-primary mb-4">8. Third-Party Services</h2>
+            <h2 className="text-2xl font-semibold text-primary mb-4">8. Chrome Extension (Auto-Apply)</h2>
+            <p>
+              The Melting Auto-Apply Chrome extension enables AI-assisted job application filling. When you install and use the extension:
+            </p>
+            <div className="space-y-4 mt-4">
+              <div>
+                <h3 className="font-semibold text-primary mb-2">What the Extension Accesses</h3>
+                <ul className="list-disc list-inside space-y-1 ml-4">
+                  <li><strong>Job application forms:</strong> The extension reads form fields on job application pages to enable AI-assisted filling</li>
+                  <li><strong>Session authentication:</strong> Uses your Melting session cookie to securely connect to our backend</li>
+                  <li><strong>Active tab:</strong> Only interacts with tabs when you explicitly request an application through your AI assistant</li>
+                </ul>
+              </div>
+              <div>
+                <h3 className="font-semibold text-primary mb-2">How Data is Used</h3>
+                <ul className="list-disc list-inside space-y-1 ml-4">
+                  <li>Form field data is sent to Melting servers to enable AI-assisted filling with your profile information</li>
+                  <li>Filled form data may be saved as drafts so you can return to applications later</li>
+                  <li>No form data is shared with third parties or used for advertising</li>
+                </ul>
+              </div>
+              <div>
+                <h3 className="font-semibold text-primary mb-2">User Control</h3>
+                <p>
+                  The extension only activates when you explicitly request an application through your AI assistant. You always review filled forms before submission, and nothing is submitted without your approval.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <h2 className="text-2xl font-semibold text-primary mb-4">9. Third-Party Services</h2>
             <p>
               Our Service integrates with third-party services including Google (Gmail API) and Apollo.io (for contact enrichment). These services have their own privacy policies, and we encourage you to review them.
             </p>
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold text-primary mb-4">9. Changes to This Policy</h2>
+            <h2 className="text-2xl font-semibold text-primary mb-4">10. Changes to This Policy</h2>
             <p>
               We may update this Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page and updating the "Last updated" date.
             </p>
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold text-primary mb-4">10. Contact Us</h2>
+            <h2 className="text-2xl font-semibold text-primary mb-4">11. Contact Us</h2>
             <p>
               If you have questions about this Privacy Policy or our data practices, please contact us at:
             </p>
