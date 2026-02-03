@@ -189,6 +189,22 @@ async def get_upcoming_interviews(
     }
 
 
+@router.get("/pending-applications")
+@handle_exceptions
+async def get_pending_applications(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get jobs with draft applications ready to submit."""
+    applications = await job_tracking_manager.get_pending_applications(
+        user_id=current_user.user_id,
+    )
+
+    return {
+        "status": "success",
+        "data": applications,
+    }
+
+
 @router.get("/activities")
 @handle_exceptions
 async def get_recent_activities(

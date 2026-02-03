@@ -13,6 +13,7 @@ Architecture:
 
 import asyncio
 import uuid
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.connectors.gcs_client import gcs_client
@@ -233,23 +234,60 @@ class AutoApplyManager:
                 "error": "Form fill was cancelled",
             }
 
-        # Save draft to database (even on partial success)
-        try:
-            draft_data = {
-                "fields": fields,  # Original fields (without resolved URLs)
-                "results": response["results"] if "results" in response else [],
-                "tab_id": tab_id,
-            }
-            await job_tracking_dao.save_application_draft(job_id, user_id, draft_data)
-            app_logger.info(f"Saved application draft for job {job_id}")
-        except Exception as e:
-            app_logger.error(f"Failed to save draft for job {job_id}: {e}")
-            # Don't fail the overall operation if draft save fails
+        # Only save draft on full success
+        draft_saved = False
+        if response.get("success"):
+            try:
+                # Load existing draft to merge fields (preserves previously filled fields)
+                existing_draft = await job_tracking_dao.get_application_draft(job_id, user_id)
+                existing_fields = existing_draft["fields"] if existing_draft else []
+                merged_fields = self._merge_fields(existing_fields, fields)
+
+                draft_data = {
+                    "fields": merged_fields,
+                    "filled_at": datetime.utcnow().isoformat(),
+                }
+                await job_tracking_dao.save_application_draft(job_id, user_id, draft_data)
+                draft_saved = True
+                app_logger.info(f"Saved draft and set state='draft' for job {job_id}")
+            except Exception as e:
+                app_logger.error(f"Failed to save draft for job {job_id}: {e}")
+                # Don't fail the overall operation if draft save fails
 
         return {
-            "success": response["success"] if "success" in response else False,
-            "results": response["results"] if "results" in response else [],
+            "success": response["success"],
+            "results": response["results"],
+            "draft_saved": draft_saved,
             "error": response.get("error"),
+        }
+
+    async def get_draft_for_url(self, user_id: str, url: str) -> Optional[Dict[str, Any]]:
+        """
+        Check if there's a saved draft for this URL.
+
+        Called by extension when user clicks "Check & Auto-Fill".
+
+        Args:
+            user_id: User UUID
+            url: Current page URL to check for drafts
+
+        Returns:
+            Dict with draft fields to auto-fill, or None if no draft
+        """
+        result = await job_tracking_dao.get_draft_by_form_url(user_id, url)
+
+        if not result:
+            return None
+
+        # Process fields to resolve file_key references to signed URLs
+        raw_fields = result["application_draft"]["fields"]
+        processed_fields = await self._process_fields_for_fill(user_id, raw_fields)
+
+        return {
+            "job_id": result["job_id"],
+            "job_title": result["job_title"],
+            "company_name": result["company_name"],
+            "fields": processed_fields,
         }
 
     async def _process_fields_for_fill(
@@ -267,11 +305,12 @@ class AutoApplyManager:
 
         for field in fields:
             if "file_key" in field and field["file_key"] == "resume":
-                # Resolve resume to signed URL
+                # Resolve resume to signed URL, preserving other fields (like label)
                 resume_url = await self._get_resume_signed_url(user_id)
                 if resume_url:
                     processed.append({
                         "selector": field["selector"],
+                        "label": field.get("label"),
                         "file_url": resume_url["url"],
                         "file_name": resume_url["filename"],
                     })
@@ -279,6 +318,7 @@ class AutoApplyManager:
                     # No resume uploaded - include field with error marker
                     processed.append({
                         "selector": field["selector"],
+                        "label": field.get("label"),
                         "error": "No resume uploaded",
                     })
             else:
@@ -311,6 +351,32 @@ class AutoApplyManager:
             "url": signed_url,
             "filename": resume["file_name"] if "file_name" in resume else "resume.pdf",
         }
+
+    def _merge_fields(
+        self,
+        existing_fields: List[Dict[str, Any]],
+        new_fields: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """
+        Merge new fields with existing fields, using label as the key.
+
+        New fields overwrite existing fields with the same label.
+        Fields without labels are matched by selector.
+        """
+        # Build map from existing fields: label -> field (or selector as fallback)
+        fields_by_key: Dict[str, Dict[str, Any]] = {}
+        for field in existing_fields:
+            key = field.get("label") or field.get("selector")
+            if key:
+                fields_by_key[key] = field
+
+        # Update/add new fields
+        for field in new_fields:
+            key = field.get("label") or field.get("selector")
+            if key:
+                fields_by_key[key] = field
+
+        return list(fields_by_key.values())
 
     async def _send_and_wait(
         self,

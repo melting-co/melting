@@ -528,13 +528,14 @@ class JobTrackingDAO(BaseDAO):
         form_url: str,
     ) -> Optional[Dict[str, Any]]:
         """
-        Look up application draft by form URL.
+        Find a draft by the form URL.
 
-        Used for auto-restore: when extension navigates to a form URL,
-        check if we have a saved draft for it.
+        Used by extension to check if there's a saved draft for the current page.
+        Matches on form_url column (set during extract_form when navigation occurs).
+        Also checks application_url from jobs table as fallback.
 
         Returns:
-            Dict with job_id and application_draft, or None if not found
+            Dict with job_id, draft data, and metadata if found
         """
 
         async def query(conn):
@@ -544,12 +545,18 @@ class JobTrackingDAO(BaseDAO):
                     jt.job_id,
                     jt.application_draft,
                     jt.application_state,
+                    jt.form_url,
+                    j.application_url,
                     j.title as job_title,
                     c.name as company_name
                 FROM job_tracking jt
                 JOIN jobs j ON j.id = jt.job_id
                 JOIN companies c ON c.id = j.company_id
-                WHERE jt.user_id = $1 AND jt.form_url = $2
+                WHERE jt.user_id = $1
+                  AND jt.application_state = 'draft'
+                  AND jt.application_draft IS NOT NULL
+                  AND (jt.form_url = $2 OR j.application_url = $2)
+                LIMIT 1
                 """,
                 user_id,
                 form_url,

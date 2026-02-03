@@ -137,6 +137,60 @@ body {
   display: none !important;
 }
 
+/* Auto-Fill Section */
+.auto-fill-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e5e5e5;
+}
+
+.action-btn {
+  width: 100%;
+  padding: 10px;
+  background: #4CAF50;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.action-btn:hover {
+  background: #45a049;
+}
+
+.action-btn:disabled {
+  background: #ccc;
+  cursor: not-allowed;
+}
+
+#autofill-status {
+  margin-top: 10px;
+  padding: 8px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+#autofill-status:empty {
+  display: none;
+}
+
+#autofill-status.success {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
+#autofill-status.error {
+  background: #ffebee;
+  color: #c62828;
+}
+
+#autofill-status.info {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+
 /* Dev Settings */
 .dev-settings {
   margin-top: 16px;

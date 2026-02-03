@@ -80,6 +80,7 @@ class FormFieldValue(BaseModel):
     selector: str = Field(description="CSS selector for the input element")
     value: str = Field(default=None, description="Value to fill (for text/select/radio)")
     file_key: str = Field(default=None, description="File key: 'resume' to attach user's resume")
+    label: str = Field(default=None, description="Field label (for draft restoration matching)")
 
 
 @mcp.tool
@@ -102,19 +103,22 @@ async def fill_form_fields(
     - Checkboxes: Use value="true" or value="false"
     - File uploads: Use file_key="resume" (attaches user's uploaded resume)
 
+    IMPORTANT: Always include the label field from get_form_structure!
+    The label is used to restore drafts later when the user returns to the form.
+
     EXAMPLE:
     ```
     fields = [
-        {"selector": "#first_name", "value": "John"},
-        {"selector": "#email", "value": "john@example.com"},
-        {"selector": "[name='gender']", "value": "male"},
-        {"selector": "#resume", "file_key": "resume"}
+        {"selector": "#first_name", "value": "John", "label": "First name"},
+        {"selector": "#email", "value": "john@example.com", "label": "Email"},
+        {"selector": "[name='gender']", "value": "male", "label": "Gender"},
+        {"selector": "#resume", "file_key": "resume", "label": "Resume"}
     ]
     ```
 
     WORKFLOW:
     1. Call get_form_structure to open the form and get tab_id
-    2. Call this tool with the field values to fill
+    2. Call this tool with the field values to fill (include labels!)
     3. Review results - some fields may fail
     4. (Future) Call submit_form to submit the application
 

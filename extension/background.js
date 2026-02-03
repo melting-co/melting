@@ -28,6 +28,9 @@ let currentEnvironment = null; // 'localhost' or 'production'
 // Track active tabs for form operations
 const activeFormTabs = new Map(); // correlation_id -> tab_id
 
+// Track pending responses for correlation IDs
+const pendingResponses = new Map(); // correlation_id -> { resolve, reject, timeout }
+
 /**
  * Get the WebSocket URL based on environment.
  * Uses localhost for development, production URL for melting.live sessions.
@@ -227,9 +230,237 @@ function handleMessage(message) {
       handleFillForm(message);
       break;
 
+    case "draft_result":
+      // Response to check_draft query
+      handleDraftResult(message);
+      break;
+
     default:
       console.log(`[Melting] Unknown message type: ${type}`);
   }
+}
+
+/**
+ * Handle draft_result response from backend.
+ */
+function handleDraftResult(message) {
+  const { correlation_id } = message;
+  const pending = pendingResponses.get(correlation_id);
+
+  if (pending) {
+    clearTimeout(pending.timeout);
+    pendingResponses.delete(correlation_id);
+    pending.resolve(message);
+  } else {
+    console.log(`[Melting] Received draft_result for unknown correlation_id: ${correlation_id}`);
+  }
+}
+
+/**
+ * Generate a unique correlation ID.
+ */
+function generateCorrelationId() {
+  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+}
+
+/**
+ * Wait for a WebSocket response with a specific correlation ID.
+ */
+function waitForResponse(correlationId, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      pendingResponses.delete(correlationId);
+      reject(new Error("Response timeout"));
+    }, timeoutMs);
+
+    pendingResponses.set(correlationId, { resolve, reject, timeout });
+  });
+}
+
+/**
+ * Check for a saved draft and fill the form if found.
+ * Called from popup when user clicks "Check & Auto-Fill".
+ *
+ * Since form selectors are session-specific (dynamic IDs), we:
+ * 1. Extract the current form structure to get current selectors and labels
+ * 2. Fetch the saved draft (which has labels and values)
+ * 3. Match draft fields to current fields by label
+ * 4. Fill using the current selectors
+ */
+async function handleCheckAndFillDraft(url, tabId) {
+  // Check if WebSocket is connected
+  if (!websocket || websocket.readyState !== WebSocket.OPEN) {
+    return { success: false, error: "Extension not connected to Melting" };
+  }
+
+  // Step 1: Extract current form structure to get current selectors
+  let currentForm;
+  try {
+    currentForm = await sendMessageWithRetry(tabId, {
+      type: "extract_form",
+      correlation_id: generateCorrelationId(),
+    });
+  } catch (error) {
+    return { success: false, error: "Could not analyze form. Try refreshing." };
+  }
+
+  if (!currentForm.found || !currentForm.inputs || currentForm.inputs.length === 0) {
+    return { success: false, error: "No form found on this page" };
+  }
+
+  // Step 2: Query backend for draft
+  const correlationId = generateCorrelationId();
+  websocket.send(JSON.stringify({
+    type: "check_draft",
+    correlation_id: correlationId,
+    url: url,
+  }));
+
+  let response;
+  try {
+    response = await waitForResponse(correlationId, 10000);
+  } catch (error) {
+    return { success: false, error: "Request timed out" };
+  }
+
+  if (!response.has_draft) {
+    return { success: false, no_draft: true };
+  }
+
+  // Step 3: Match draft fields to current form fields by label
+  const draftFields = response.draft.fields;
+  const matchedFields = matchFieldsByLabel(draftFields, currentForm.inputs);
+
+  if (matchedFields.length === 0) {
+    console.log("[Melting] No fields matched by label");
+    return { success: false, error: "Could not match saved fields to current form" };
+  }
+
+  console.log(`[Melting] Matched ${matchedFields.length}/${draftFields.length} fields by label`);
+
+  // Step 4: Process fields (resolve file URLs to base64)
+  const processedFields = await processFieldsForContentScript(matchedFields);
+
+  // Step 5: Send fill command to content script
+  try {
+    const fillResult = await chrome.tabs.sendMessage(tabId, {
+      type: "fill_form",
+      fields: processedFields,
+    });
+
+    if (fillResult.success) {
+      return {
+        success: true,
+        job_title: response.draft.job_title,
+        company_name: response.draft.company_name,
+      };
+    } else {
+      return {
+        success: false,
+        error: fillResult.error || "Failed to fill some fields",
+      };
+    }
+  } catch (error) {
+    return {
+      success: false,
+      error: "Could not communicate with page. Try refreshing.",
+    };
+  }
+}
+
+/**
+ * Match draft fields to current form fields by label.
+ *
+ * Draft fields have: {selector (stale), value, label?, file_key?}
+ * Current form fields have: {selector (current), label, type, ...}
+ *
+ * Strategy:
+ * 1. Match by label (most reliable across sessions)
+ * 2. Fallback: Match by field type if unique (e.g., only one file input)
+ *
+ * Returns array of fields with current selectors and draft values.
+ */
+function matchFieldsByLabel(draftFields, currentFormFields) {
+  const matched = [];
+  const matchedCurrentFields = new Set(); // Track which current fields have been matched
+
+  // Build maps for matching
+  const labelToCurrentField = new Map();
+  const typeToCurrentFields = new Map(); // type -> array of fields
+
+  for (const field of currentFormFields) {
+    // Index by normalized label
+    if (field.label) {
+      const normalizedLabel = normalizeLabel(field.label);
+      labelToCurrentField.set(normalizedLabel, field);
+    }
+
+    // Index by type for fallback matching
+    const type = field.type || "text";
+    if (!typeToCurrentFields.has(type)) {
+      typeToCurrentFields.set(type, []);
+    }
+    typeToCurrentFields.get(type).push(field);
+  }
+
+  for (const draftField of draftFields) {
+    let matchedField = null;
+
+    // Strategy 1: Match by label
+    if (draftField.label) {
+      const normalizedLabel = normalizeLabel(draftField.label);
+      const currentField = labelToCurrentField.get(normalizedLabel);
+
+      if (currentField && !matchedCurrentFields.has(currentField.selector)) {
+        matchedField = currentField;
+        console.log(`[Melting] Matched field by label: "${draftField.label}"`);
+      }
+    }
+
+    // Strategy 2: Fallback for file inputs (usually unique on form)
+    if (!matchedField && draftField.file_key) {
+      const fileFields = typeToCurrentFields.get("file") || [];
+      const unmatchedFileFields = fileFields.filter(f => !matchedCurrentFields.has(f.selector));
+
+      if (unmatchedFileFields.length === 1) {
+        matchedField = unmatchedFileFields[0];
+        console.log(`[Melting] Matched file field by type uniqueness`);
+      }
+    }
+
+    if (matchedField) {
+      matchedCurrentFields.add(matchedField.selector);
+
+      const result = {
+        selector: matchedField.selector,
+        value: draftField.value,
+      };
+      // Copy file-related fields (file_url from backend, or legacy file_key)
+      if (draftField.file_url) {
+        result.file_url = draftField.file_url;
+        result.file_name = draftField.file_name;
+      } else if (draftField.file_key) {
+        result.file_key = draftField.file_key;
+      }
+      matched.push(result);
+    } else {
+      console.log(`[Melting] Could not match field: label="${draftField.label || 'none'}", file_key=${draftField.file_key || 'none'}`);
+    }
+  }
+
+  return matched;
+}
+
+/**
+ * Normalize a label for matching.
+ * Removes extra whitespace, converts to lowercase, removes common suffixes.
+ */
+function normalizeLabel(label) {
+  return label
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/[*:?]/g, "") // Remove required markers
+    .trim();
 }
 
 /**
@@ -593,31 +824,43 @@ function disconnect() {
 
 // Handle messages from popup
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  switch (message.action) {
-    case "getState":
-      sendResponse({
-        connectionState: connectionState,
-        userEmail: userEmail,
-      });
-      break;
+  // Handle action-based messages (old style)
+  if (message.action) {
+    switch (message.action) {
+      case "getState":
+        sendResponse({
+          connectionState: connectionState,
+          userEmail: userEmail,
+        });
+        break;
 
-    case "connect":
-      connect().then(() => sendResponse({ success: true }));
-      return true; // Async response
+      case "connect":
+        connect().then(() => sendResponse({ success: true }));
+        return true; // Async response
 
-    case "disconnect":
-      disconnect();
-      sendResponse({ success: true });
-      break;
+      case "disconnect":
+        disconnect();
+        sendResponse({ success: true });
+        break;
 
-    case "reconnect":
-      // Disconnect and reconnect with new settings
-      disconnect();
-      connect().then(() => sendResponse({ success: true }));
-      return true; // Async response
+      case "reconnect":
+        // Disconnect and reconnect with new settings
+        disconnect();
+        connect().then(() => sendResponse({ success: true }));
+        return true; // Async response
 
-    default:
-      sendResponse({ error: "Unknown action" });
+      default:
+        sendResponse({ error: "Unknown action" });
+    }
+    return true;
+  }
+
+  // Handle type-based messages (new style for auto-fill)
+  if (message.type === "check_and_fill_draft") {
+    handleCheckAndFillDraft(message.url, message.tabId)
+      .then(sendResponse)
+      .catch(error => sendResponse({ success: false, error: error.message }));
+    return true; // Async response
   }
 
   return true; // Keep message channel open for async response

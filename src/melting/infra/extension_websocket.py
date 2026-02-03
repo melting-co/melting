@@ -379,6 +379,23 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
                 correlation_id = data["correlation_id"]
                 auto_apply_manager.handle_response(correlation_id, data)
 
+            elif msg_type == "check_draft":
+                # Extension checking for saved draft at a URL
+                # Import here to avoid circular imports
+                from melting.core.auto_apply_manager import auto_apply_manager
+
+                url = data.get("url")
+                correlation_id = data.get("correlation_id")
+
+                draft = await auto_apply_manager.get_draft_for_url(user_id, url)
+
+                await websocket.send_json({
+                    "type": "draft_result",
+                    "correlation_id": correlation_id,
+                    "has_draft": draft is not None,
+                    "draft": draft,
+                })
+
             else:
                 app_logger.debug(f"Extension sent unknown message type: {msg_type}")
 

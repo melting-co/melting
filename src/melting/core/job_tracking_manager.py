@@ -475,6 +475,37 @@ class JobTrackingManager:
         """Get recent activities across all jobs with job_title, company_name."""
         return await job_tracking_dao.get_recent_activities(user_id, limit)
 
+    # =========================================================================
+    # PENDING APPLICATIONS
+    # =========================================================================
+
+    async def get_pending_applications(
+        self,
+        user_id: str,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get jobs with draft applications ready to submit.
+
+        Returns simplified list for the Pipeline banner:
+        - job_id, title, company_name, form_url (or application_url as fallback)
+        """
+        jobs = await job_tracking_dao.get_jobs_by_application_state(
+            user_id=user_id,
+            state="draft",
+            limit=100,
+        )
+
+        # Transform to minimal response for banner
+        return [
+            {
+                "job_id": job["job_id"],
+                "title": job["title"],
+                "company_name": job["company_name"],
+                "form_url": job.get("form_url") or job.get("application_url"),
+            }
+            for job in jobs
+        ]
+
 
 # Singleton instance
 job_tracking_manager = JobTrackingManager()

@@ -1047,6 +1047,125 @@ class TestApplicationAutomation:
         assert result is None
 
     @pytest.mark.asyncio
+    async def test_get_draft_by_application_url(self, test_user, test_company):
+        """Test looking up draft by application_url (from jobs table)."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        application_url = "https://company.com/jobs/123/apply"
+        job = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Software Engineer",
+            "application_url": application_url,
+        })
+
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=job.id,
+            status="saved",
+        )
+
+        # Save draft (form_url is different from application_url)
+        draft_data = {
+            "fields": [{"selector": "#name", "value": "Test"}],
+            "filled_at": "2026-02-01T10:00:00",
+        }
+        await job_tracking_dao.save_application_draft(
+            job_id=job.id,
+            user_id=test_user.id,
+            draft_data=draft_data,
+            form_url="https://boards.greenhouse.io/company/jobs/123#app",  # Different URL
+        )
+
+        # Look up by application_url (not form_url)
+        result = await job_tracking_dao.get_draft_by_form_url(
+            user_id=test_user.id,
+            form_url=application_url,  # Using application_url
+        )
+
+        assert result is not None
+        assert result["job_id"] == job.id
+        assert result["job_title"] == "Software Engineer"
+
+    @pytest.mark.asyncio
+    async def test_get_draft_by_form_url_only_returns_draft_state(self, test_user, test_company):
+        """Test form URL lookup only returns drafts with state='draft'."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        job = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Software Engineer",
+            "application_url": "https://company.com/jobs/123",
+        })
+
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=job.id,
+            status="saved",
+        )
+
+        form_url = "https://boards.greenhouse.io/company/jobs/123#app"
+        draft_data = {
+            "fields": [{"selector": "#name", "value": "Test"}],
+            "filled_at": "2026-02-01T10:00:00",
+        }
+
+        # Save draft and then mark as submitted
+        await job_tracking_dao.save_application_draft(
+            job_id=job.id,
+            user_id=test_user.id,
+            draft_data=draft_data,
+            form_url=form_url,
+        )
+        await job_tracking_dao.update_application_state(
+            job_id=job.id,
+            user_id=test_user.id,
+            state="submitted",
+        )
+
+        # Lookup should return None because state is 'submitted' not 'draft'
+        result = await job_tracking_dao.get_draft_by_form_url(
+            user_id=test_user.id,
+            form_url=form_url,
+        )
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_get_draft_by_form_url_requires_draft_data(self, test_user, test_company):
+        """Test form URL lookup only returns records with application_draft IS NOT NULL."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        job = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Software Engineer",
+            "application_url": "https://company.com/jobs/123",
+        })
+
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=job.id,
+            status="saved",
+        )
+
+        form_url = "https://boards.greenhouse.io/company/jobs/123#app"
+
+        # Set state to draft but don't save any draft data
+        await job_tracking_dao.update_application_state(
+            job_id=job.id,
+            user_id=test_user.id,
+            state="draft",
+            form_url=form_url,
+        )
+
+        # Lookup should return None because application_draft is NULL
+        result = await job_tracking_dao.get_draft_by_form_url(
+            user_id=test_user.id,
+            form_url=form_url,
+        )
+
+        assert result is None
+
+    @pytest.mark.asyncio
     async def test_application_automation_workflow(self, test_user, test_job):
         """Test full application automation workflow."""
         # 1. Track job

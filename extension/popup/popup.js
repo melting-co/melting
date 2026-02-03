@@ -14,6 +14,12 @@ const errorText = document.getElementById("error-text");
 const retryButton = document.getElementById("retry-button");
 const devPortInput = document.getElementById("dev-port");
 const savePortButton = document.getElementById("save-port");
+const autoFillSection = document.getElementById("auto-fill-section");
+const checkAutofillBtn = document.getElementById("check-autofill-btn");
+const autofillStatus = document.getElementById("autofill-status");
+
+// Track current tab for auto-fill
+let currentTab = null;
 
 /**
  * Update the UI based on connection state.
@@ -23,6 +29,7 @@ function updateUI(state, email) {
   userInfo.classList.add("hidden");
   loginPrompt.classList.add("hidden");
   errorMessage.classList.add("hidden");
+  autoFillSection.classList.add("hidden");
 
   // Reset indicator classes
   statusIndicator.className = "status-indicator";
@@ -35,6 +42,8 @@ function updateUI(state, email) {
         userEmail.textContent = email;
         userInfo.classList.remove("hidden");
       }
+      // Show auto-fill section if on a valid page
+      updateAutoFillSection();
       break;
 
     case "connecting":
@@ -73,6 +82,67 @@ function updateUI(state, email) {
       statusText.textContent = "Unknown";
   }
 }
+
+/**
+ * Update auto-fill section visibility based on current tab.
+ */
+async function updateAutoFillSection() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    currentTab = tab;
+
+    // Only show on valid pages (not chrome://, about:, etc.)
+    if (tab?.url && !tab.url.startsWith("chrome://") && !tab.url.startsWith("about:")) {
+      autoFillSection.classList.remove("hidden");
+    }
+  } catch (error) {
+    console.error("Error getting current tab:", error);
+  }
+}
+
+/**
+ * Handle check & auto-fill button click.
+ */
+async function handleCheckAndFill() {
+  if (!currentTab?.url) {
+    autofillStatus.textContent = "No valid page detected";
+    autofillStatus.className = "error";
+    return;
+  }
+
+  checkAutofillBtn.disabled = true;
+  checkAutofillBtn.textContent = "Checking...";
+  autofillStatus.textContent = "";
+  autofillStatus.className = "";
+
+  try {
+    const result = await chrome.runtime.sendMessage({
+      type: "check_and_fill_draft",
+      url: currentTab.url,
+      tabId: currentTab.id,
+    });
+
+    if (result.success) {
+      autofillStatus.textContent = `Filled application for ${result.job_title} at ${result.company_name}`;
+      autofillStatus.className = "success";
+    } else if (result.no_draft) {
+      autofillStatus.textContent = "No saved application found. Use AI assistant to fill this form.";
+      autofillStatus.className = "info";
+    } else {
+      autofillStatus.textContent = result.error || "Failed to fill form";
+      autofillStatus.className = "error";
+    }
+  } catch (error) {
+    autofillStatus.textContent = "Error: " + error.message;
+    autofillStatus.className = "error";
+  } finally {
+    checkAutofillBtn.disabled = false;
+    checkAutofillBtn.textContent = "Check & Auto-Fill";
+  }
+}
+
+// Set up auto-fill button
+checkAutofillBtn.addEventListener("click", handleCheckAndFill);
 
 /**
  * Get current state from background script.
