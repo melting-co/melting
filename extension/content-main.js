@@ -6,7 +6,8 @@
  * isolated content script via window.postMessage.
  */
 
-console.log("[Melting] Main world script loaded");
+// Debug logging - set to true during development
+const DEBUG = false;
 
 window.__melting = {
   extractFormFields: function () {
@@ -120,9 +121,4 @@ window.__melting = {
   },
 };
 
-console.log("[Melting] Test functions available:");
-console.log("  await __melting.extractFormFields()");
-console.log("  await __melting.findApplicationForm()");
-console.log("  await __melting.findApplyButton()");
-console.log("  await __melting.findSubmitButton()");
-console.log("  await __melting.fillFormFields([{selector, value}])");
+// Test functions are available via window.__melting in the console

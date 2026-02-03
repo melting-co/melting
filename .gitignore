@@ -34,3 +34,6 @@ services/scraper/local/signals/output/
 # Content drafts and temp files
 content/drafts/
 content/**/.DS_Store
+
+# Build artifacts
+dist/

@@ -2113,7 +2113,7 @@ function AiProfileHelpModal({ onClose }: { onClose: () => void }) {
               <p className="text-sm font-medium text-primary">Connect your AI assistant</p>
               <p className="text-xs text-muted mt-1">
                 Go to the <strong>Connectors</strong> tab and follow the setup instructions
-                to connect Claude Desktop, ChatGPT, or another MCP-compatible assistant.
+                to connect Claude, ChatGPT, or another MCP-compatible assistant.
               </p>
             </div>
           </div>

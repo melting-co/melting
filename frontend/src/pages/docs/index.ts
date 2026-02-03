@@ -6,3 +6,5 @@ export * from './MCPToolsPage';
 export * from './MCPWorkflowsPage';
 export * from './MCPExamplesPage';
 export * from './MCPFAQPage';
+export * from './ExtensionPage';
+export * from './AutoApplyPage';

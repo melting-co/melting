@@ -11,6 +11,13 @@
  * - error: Connection failed (will retry)
  */
 
+// Debug logging - set to true during development
+const DEBUG = false;
+
+function debugLog(...args) {
+  if (DEBUG) console.log("[Melting]", ...args);
+}
+
 // Configuration
 const WS_URL_PROD = "wss://api.melting.live/api/extension/ws";
 const DEFAULT_DEV_PORT = 8000;
@@ -57,7 +64,7 @@ function updateState(newState, email = null) {
     userEmail: userEmail,
   });
 
-  console.log(`[Melting] State: ${connectionState}, User: ${userEmail || "none"}`);
+  debugLog(`State: ${connectionState}, User: ${userEmail || "none"}`);
 }
 
 /**
@@ -87,7 +94,7 @@ async function getSessionCookie() {
       name: "session_id",
     });
     if (localCookie) {
-      console.log("[Melting] Found session cookie for localhost");
+      debugLog("Found session cookie for localhost");
       currentEnvironment = "localhost";
       return localCookie.value;
     }
@@ -98,12 +105,12 @@ async function getSessionCookie() {
       name: "session_id",
     });
     if (prodCookie) {
-      console.log("[Melting] Found session cookie for melting.live");
+      debugLog("Found session cookie for melting.live");
       currentEnvironment = "production";
       return prodCookie.value;
     }
 
-    console.log("[Melting] No session cookie found");
+    debugLog("No session cookie found");
     currentEnvironment = null;
     return null;
   } catch (error) {
@@ -118,7 +125,7 @@ async function getSessionCookie() {
  */
 async function connect() {
   if (websocket && websocket.readyState === WebSocket.OPEN) {
-    console.log("[Melting] Already connected");
+    debugLog("Already connected");
     return;
   }
 
@@ -130,7 +137,7 @@ async function connect() {
   // Get session token for authentication
   const token = await getSessionCookie();
   if (!token) {
-    console.log("[Melting] No session cookie - user needs to log in");
+    debugLog("No session cookie - user needs to log in");
     updateState("not_logged_in");
     return;
   }
@@ -138,13 +145,13 @@ async function connect() {
   // Build WebSocket URL with token as query parameter
   const baseUrl = getWebSocketUrl();
   const url = `${baseUrl}?token=${encodeURIComponent(token)}`;
-  console.log(`[Melting] Connecting to ${baseUrl}`);
+  debugLog(`Connecting to ${baseUrl}`);
 
   try {
     websocket = new WebSocket(url);
 
     websocket.onopen = () => {
-      console.log("[Melting] WebSocket connected");
+      debugLog("WebSocket connected");
       reconnectAttempt = 0; // Reset reconnect counter on successful connection
 
       // Send ready message
@@ -156,7 +163,7 @@ async function connect() {
     };
 
     websocket.onclose = (event) => {
-      console.log(`[Melting] WebSocket closed: ${event.code} ${event.reason}`);
+      debugLog(`WebSocket closed: ${event.code} ${event.reason}`);
 
       if (event.code === 4001) {
         // Not authenticated - user needs to log in
@@ -192,7 +199,7 @@ function scheduleReconnect() {
   }
 
   const delay = RECONNECT_DELAYS[Math.min(reconnectAttempt, RECONNECT_DELAYS.length - 1)];
-  console.log(`[Melting] Reconnecting in ${delay}ms (attempt ${reconnectAttempt + 1})`);
+  debugLog(`Reconnecting in ${delay}ms (attempt ${reconnectAttempt + 1})`);
 
   reconnectTimeout = setTimeout(() => {
     reconnectAttempt++;
@@ -240,7 +247,7 @@ function handleMessage(message) {
       break;
 
     default:
-      console.log(`[Melting] Unknown message type: ${type}`);
+      console.warn(`[Melting] Unknown message type: ${type}`);
   }
 }
 
@@ -256,7 +263,7 @@ function handleDraftResult(message) {
     pendingResponses.delete(correlation_id);
     pending.resolve(message);
   } else {
-    console.log(`[Melting] Received draft_result for unknown correlation_id: ${correlation_id}`);
+    console.warn(`[Melting] Received draft_result for unknown correlation_id: ${correlation_id}`);
   }
 }
 
@@ -336,11 +343,11 @@ async function handleCheckAndFillDraft(url, tabId) {
   const matchedFields = matchFieldsByLabel(draftFields, currentForm.inputs);
 
   if (matchedFields.length === 0) {
-    console.log("[Melting] No fields matched by label");
+    debugLog("No fields matched by label");
     return { success: false, error: "Could not match saved fields to current form" };
   }
 
-  console.log(`[Melting] Matched ${matchedFields.length}/${draftFields.length} fields by label`);
+  debugLog(`Matched ${matchedFields.length}/${draftFields.length} fields by label`);
 
   // Step 4: Process fields (resolve file URLs to base64)
   const processedFields = await processFieldsForContentScript(matchedFields);
@@ -417,7 +424,7 @@ function matchFieldsByLabel(draftFields, currentFormFields) {
 
       if (currentField && !matchedCurrentFields.has(currentField.selector)) {
         matchedField = currentField;
-        console.log(`[Melting] Matched field by label: "${draftField.label}"`);
+        debugLog(`Matched field by label: "${draftField.label}"`);
       }
     }
 
@@ -428,7 +435,7 @@ function matchFieldsByLabel(draftFields, currentFormFields) {
 
       if (unmatchedFileFields.length === 1) {
         matchedField = unmatchedFileFields[0];
-        console.log(`[Melting] Matched file field by type uniqueness`);
+        debugLog("Matched file field by type uniqueness");
       }
     }
 
@@ -448,7 +455,7 @@ function matchFieldsByLabel(draftFields, currentFormFields) {
       }
       matched.push(result);
     } else {
-      console.log(`[Melting] Could not match field: label="${draftField.label || 'none'}", file_key=${draftField.file_key || 'none'}`);
+      debugLog(`Could not match field: label="${draftField.label || 'none'}", file_key=${draftField.file_key || 'none'}`);
     }
   }
 
@@ -472,7 +479,7 @@ function normalizeLabel(label) {
  */
 async function handleCommand(message) {
   const { correlation_id, command, payload } = message;
-  console.log(`[Melting] Received command: ${command}`, payload);
+  debugLog(`Received command: ${command}`, payload);
 
   let response;
 
@@ -528,7 +535,7 @@ async function handleCommand(message) {
  */
 async function handleExtractForm(message) {
   const { url, correlation_id } = message;
-  console.log(`[Melting] Extracting form from: ${url}`);
+  debugLog(`Extracting form from: ${url}`);
 
   let tab = null;
 
@@ -536,11 +543,11 @@ async function handleExtractForm(message) {
     // Open new tab with the URL
     tab = await chrome.tabs.create({ url, active: true });
     activeFormTabs.set(correlation_id, tab.id);
-    console.log(`[Melting] Created tab ${tab.id} for form extraction`);
+    debugLog(`Created tab ${tab.id} for form extraction`);
 
     // Wait for tab to finish loading
     await waitForTabLoad(tab.id);
-    console.log(`[Melting] Tab ${tab.id} loaded`);
+    debugLog(`Tab ${tab.id} loaded`);
 
     // Get initial URL for comparison
     const initialUrl = (await chrome.tabs.get(tab.id)).url;
@@ -551,11 +558,11 @@ async function handleExtractForm(message) {
       correlation_id,
     });
 
-    console.log(`[Melting] Form extraction response:`, response);
+    debugLog("Form extraction response:", response);
 
     // If content script found an Apply button with external URL, navigate there
     if (response.apply_button_url) {
-      console.log(`[Melting] Navigating to external ATS: ${response.apply_button_url}`);
+      debugLog(`Navigating to external ATS: ${response.apply_button_url}`);
       await chrome.tabs.update(tab.id, { url: response.apply_button_url });
       await waitForTabLoad(tab.id);
 
@@ -565,7 +572,7 @@ async function handleExtractForm(message) {
         correlation_id,
       });
 
-      console.log(`[Melting] External ATS extraction response:`, response);
+      debugLog("External ATS extraction response:", response);
       response.initial_url = url;
       response.navigated = true;
     }
@@ -576,7 +583,7 @@ async function handleExtractForm(message) {
       const currentUrl = (await chrome.tabs.get(tab.id)).url;
 
       if (currentUrl !== initialUrl) {
-        console.log(`[Melting] Page navigated to ${currentUrl}, retrying extraction`);
+        debugLog(`Page navigated to ${currentUrl}, retrying extraction`);
 
         // Wait for the new page to fully load
         await waitForTabLoad(tab.id);
@@ -587,7 +594,7 @@ async function handleExtractForm(message) {
           correlation_id,
         });
 
-        console.log(`[Melting] Retry extraction response:`, response);
+        debugLog("Retry extraction response:", response);
 
         // Update URLs in response
         response.initial_url = initialUrl;
@@ -629,7 +636,7 @@ async function handleExtractForm(message) {
  */
 async function handleFillForm(message) {
   const { tab_id, correlation_id, fields } = message;
-  console.log(`[Melting] Filling form in tab ${tab_id} with ${fields.length} fields`);
+  debugLog(`Filling form in tab ${tab_id} with ${fields.length} fields`);
 
   try {
     // Verify tab exists
@@ -654,7 +661,7 @@ async function handleFillForm(message) {
       fields: processedFields,
     });
 
-    console.log(`[Melting] Form fill response:`, response);
+    debugLog("Form fill response:", response);
 
     // Send response back to backend
     sendToBackend({
@@ -683,7 +690,7 @@ async function handleFillForm(message) {
  */
 async function handleSubmitForm(message) {
   const { tab_id, correlation_id } = message;
-  console.log(`[Melting] Submitting form in tab ${tab_id}`);
+  debugLog(`Submitting form in tab ${tab_id}`);
 
   try {
     // Verify tab exists
@@ -704,7 +711,7 @@ async function handleSubmitForm(message) {
       correlation_id,
     });
 
-    console.log(`[Melting] Form submit response:`, response);
+    debugLog("Form submit response:", response);
 
     // Send response back to backend
     sendToBackend({
@@ -736,7 +743,7 @@ async function processFieldsForContentScript(fields) {
     if (field.file_url) {
       // Fetch the file and convert to base64
       try {
-        console.log(`[Melting] Fetching file: ${field.file_url.substring(0, 100)}...`);
+        debugLog(`Fetching file: ${field.file_url.substring(0, 100)}...`);
         const response = await fetch(field.file_url);
         if (!response.ok) {
           processedFields.push({
@@ -756,7 +763,7 @@ async function processFieldsForContentScript(fields) {
           file_data: base64,
           file_type: blob.type || "application/octet-stream",
         });
-        console.log(`[Melting] File fetched and converted to base64: ${field.file_name}`);
+        debugLog(`File fetched and converted to base64: ${field.file_name}`);
       } catch (error) {
         console.error(`[Melting] Failed to fetch file:`, error);
         processedFields.push({
@@ -803,7 +810,7 @@ async function sendMessageWithRetry(tabId, message, maxRetries = 3, delayMs = 50
       return response;
     } catch (error) {
       lastError = error;
-      console.log(`[Melting] sendMessage attempt ${attempt + 1} failed:`, error.message);
+      debugLog(`sendMessage attempt ${attempt + 1} failed:`, error.message);
 
       // Wait before retrying (content script may not be injected yet)
       if (attempt < maxRetries - 1) {
@@ -853,9 +860,9 @@ function waitForTabLoad(tabId, timeout = 30000) {
 function sendToBackend(message) {
   if (websocket && websocket.readyState === WebSocket.OPEN) {
     websocket.send(JSON.stringify(message));
-    console.log(`[Melting] Sent to backend:`, message.type);
+    debugLog("Sent to backend:", message.type);
   } else {
-    console.error(`[Melting] Cannot send to backend - WebSocket not connected`);
+    console.error("[Melting] Cannot send to backend - WebSocket not connected");
   }
 }
 
@@ -938,21 +945,21 @@ chrome.cookies.onChanged.addListener((changeInfo) => {
   }
 
   if (removed) {
-    console.log(`[Melting] Session cookie removed for ${cookie.domain}`);
+    debugLog(`Session cookie removed for ${cookie.domain}`);
 
     // Only disconnect if we were connected to that environment
     if (
       (isLocalhost && currentEnvironment === "localhost") ||
       (isProduction && currentEnvironment === "production")
     ) {
-      console.log("[Melting] Disconnecting due to logout");
+      debugLog("Disconnecting due to logout");
       disconnect();
       userEmail = null;
       updateState("not_logged_in");
     }
   } else {
     // Cookie was added - try to connect if we're not already
-    console.log(`[Melting] Session cookie added for ${cookie.domain}`);
+    debugLog(`Session cookie added for ${cookie.domain}`);
     if (connectionState === "not_logged_in" || connectionState === "disconnected") {
       connect();
     }
@@ -960,7 +967,7 @@ chrome.cookies.onChanged.addListener((changeInfo) => {
 });
 
 // Initialize on service worker start
-console.log("[Melting] Extension service worker starting");
+debugLog("Extension service worker starting");
 connect();
 
 // Expose functions to global scope for devtools testing

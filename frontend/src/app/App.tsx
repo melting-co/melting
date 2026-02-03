@@ -36,6 +36,8 @@ import {
   MCPWorkflowsPage,
   MCPExamplesPage,
   MCPFAQPage,
+  ExtensionPage,
+  AutoApplyPage,
 } from '@/pages/docs';
 import { HelpPage } from '@/pages/HelpPage';
 import { Loader2 } from 'lucide-react';
@@ -113,6 +115,8 @@ export function App() {
         <Route index element={<MCPOverviewPage />} />
         <Route path="getting-started" element={<MCPGettingStartedPage />} />
         <Route path="setup" element={<MCPSetupPage />} />
+        <Route path="extension" element={<ExtensionPage />} />
+        <Route path="auto-apply" element={<AutoApplyPage />} />
         <Route path="tools" element={<MCPToolsPage />} />
         <Route path="workflows" element={<MCPWorkflowsPage />} />
         <Route path="examples" element={<MCPExamplesPage />} />

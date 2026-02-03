@@ -8,6 +8,7 @@ import {
   ListOrdered,
   TrendingUp,
   ChevronDown,
+  Zap,
 } from 'lucide-react';
 import { MCP_TOOLS, TOOL_CATEGORIES, type McpTool } from '@/lib/mcp-content';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,7 @@ const CATEGORY_ICONS = {
   sequences: ListOrdered,
   signals: TrendingUp,
   profile: User,
+  application: Zap,
 };
 
 type CategoryKey = keyof typeof TOOL_CATEGORIES;

@@ -5,7 +5,14 @@
  * Runs in the context of web pages matched by manifest.json content_scripts.
  */
 
-console.log("[Melting] Content script loaded on:", window.location.href);
+// Debug logging - set to true during development
+const DEBUG = false;
+
+function debugLog(...args) {
+  if (DEBUG) console.log("[Melting]", ...args);
+}
+
+debugLog("Content script loaded on:", window.location.href);
 
 // ============================================================================
 // Form Field Extraction
@@ -901,7 +908,7 @@ async function findApplicationForm() {
         const targetUrl = new URL(href, window.location.href);
         if (targetUrl.origin !== window.location.origin) {
           // External ATS link - return URL for background.js to navigate
-          console.log(`[Melting] Found Apply button with external URL: ${targetUrl.href}`);
+          debugLog(`Found Apply button with external URL: ${targetUrl.href}`);
           return {
             found: false,
             navigated: false,
@@ -919,7 +926,7 @@ async function findApplicationForm() {
   // Step 2: Check if form exists on current page
   let inputs = extractFormFields();
   if (inputs.length > 0) {
-    console.log(`[Melting] Found form with ${inputs.length} inputs`);
+    debugLog(`Found form with ${inputs.length} inputs`);
     return {
       found: true,
       navigated: false,
@@ -932,7 +939,7 @@ async function findApplicationForm() {
 
   // Step 3: No form - try clicking Apply button if we found one
   if (!applyButton) {
-    console.log("[Melting] No form or Apply button found");
+    debugLog("No form or Apply button found");
     return {
       found: false,
       initial_url: initialUrl,
@@ -942,7 +949,7 @@ async function findApplicationForm() {
   }
 
   // Click Apply button (same-origin, might open modal or navigate)
-  console.log("[Melting] Clicking Apply button:", applyButton.textContent.trim());
+  debugLog("Clicking Apply button:", applyButton.textContent.trim());
   applyButton.click();
 
   // Step 4: Wait for result (navigation or DOM change)
@@ -954,7 +961,7 @@ async function findApplicationForm() {
   const navigated = finalUrl !== initialUrl;
 
   if (inputs.length === 0) {
-    console.log("[Melting] Apply button clicked but no form found");
+    debugLog("Apply button clicked but no form found");
     return {
       found: false,
       navigated: navigated,
@@ -964,7 +971,7 @@ async function findApplicationForm() {
     };
   }
 
-  console.log(`[Melting] Found form with ${inputs.length} inputs after clicking Apply`);
+  debugLog(`Found form with ${inputs.length} inputs after clicking Apply`);
   return {
     found: true,
     navigated: navigated,
@@ -996,7 +1003,7 @@ function waitForFormOrNavigation(timeout = 5000) {
     // Watch for URL changes
     const checkUrl = setInterval(() => {
       if (window.location.href !== startUrl) {
-        console.log("[Melting] URL changed, waiting for page load");
+        debugLog("URL changed, waiting for page load");
         cleanup();
         // Give the new page time to render
         setTimeout(resolve, 1500);
@@ -1007,7 +1014,7 @@ function waitForFormOrNavigation(timeout = 5000) {
     const observer = new MutationObserver(() => {
       const fields = extractFormFields();
       if (fields.length > 0) {
-        console.log("[Melting] Form appeared in DOM");
+        debugLog("Form appeared in DOM");
         cleanup();
         // Short delay for any remaining rendering
         setTimeout(resolve, 500);
@@ -1021,7 +1028,7 @@ function waitForFormOrNavigation(timeout = 5000) {
 
     // Timeout fallback
     const timeoutId = setTimeout(() => {
-      console.log("[Melting] Timeout waiting for form/navigation");
+      debugLog("Timeout waiting for form/navigation");
       cleanup();
       resolve();
     }, timeout);
@@ -1112,7 +1119,7 @@ async function fillFormFields(fields) {
  */
 async function fillFileInput(input, fileData, fileType, fileName) {
   try {
-    console.log(`[Melting] Filling file input with: ${fileName} (${fileType})`);
+    debugLog(`Filling file input with: ${fileName} (${fileType})`);
 
     // Convert base64 to Blob
     const byteCharacters = atob(fileData);
@@ -1134,7 +1141,7 @@ async function fillFileInput(input, fileData, fileType, fileName) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
 
-    console.log(`[Melting] File input filled: ${fileName}`);
+    debugLog(`File input filled: ${fileName}`);
     return { success: true };
   } catch (error) {
     console.error("[Melting] File fill error:", error);
@@ -1343,7 +1350,7 @@ async function submitForm() {
     };
   }
 
-  console.log(`[Melting] Clicking submit button: ${submitButton.text}`);
+  debugLog(`Clicking submit button: ${submitButton.text}`);
 
   // Capture initial state
   const initialUrl = window.location.href;
@@ -1393,7 +1400,7 @@ function detectSubmitOutcome(initialUrl, timeout = 5000) {
     // Watch for URL changes (navigation to confirmation page)
     const checkInterval = setInterval(() => {
       if (window.location.href !== initialUrl) {
-        console.log(`[Melting] URL changed to: ${window.location.href}`);
+        debugLog(`URL changed to: ${window.location.href}`);
         cleanup();
         resolve({
           success: true,
@@ -1429,7 +1436,7 @@ function detectSubmitOutcome(initialUrl, timeout = 5000) {
                 text.includes("we got your") ||
                 text.includes("application complete")
               ) {
-                console.log(`[Melting] Success message detected: ${text.slice(0, 100)}`);
+                debugLog(`Success message detected: ${text.slice(0, 100)}`);
                 cleanup();
                 resolve({
                   success: true,
@@ -1461,7 +1468,7 @@ function detectSubmitOutcome(initialUrl, timeout = 5000) {
             const text = element.textContent.trim();
             // Only treat as error if it has meaningful error text
             if (text.length > 5 && text.length < 500) {
-              console.log(`[Melting] Error message detected: ${text.slice(0, 100)}`);
+              debugLog(`Error message detected: ${text.slice(0, 100)}`);
               cleanup();
               resolve({
                 success: false,
@@ -1485,7 +1492,7 @@ function detectSubmitOutcome(initialUrl, timeout = 5000) {
 
     // Timeout - check for indirect success indicators
     const timeoutId = setTimeout(() => {
-      console.log("[Melting] Submit outcome timeout - checking final state");
+      debugLog("Submit outcome timeout - checking final state");
       cleanup();
 
       // Check if URL changed
@@ -1520,7 +1527,7 @@ function detectSubmitOutcome(initialUrl, timeout = 5000) {
       const currentInputCount = document.querySelectorAll("input, select, textarea").length;
 
       if (currentFormCount < initialFormCount || currentInputCount < initialInputCount * 0.5) {
-        console.log("[Melting] Form appears to have disappeared - assuming success");
+        debugLog("Form appears to have disappeared - assuming success");
         resolve({
           success: true,
           confirmation_url: window.location.href,
@@ -1535,7 +1542,7 @@ function detectSubmitOutcome(initialUrl, timeout = 5000) {
           const isDisabled = btn.disabled || btn.getAttribute("disabled") !== null;
           const isHidden = !isVisible(btn);
           if (isDisabled || isHidden) {
-            console.log("[Melting] Submit button is now disabled/hidden - assuming success");
+            debugLog("Submit button is now disabled/hidden - assuming success");
             resolve({
               success: true,
               confirmation_url: window.location.href,
@@ -1554,7 +1561,7 @@ function detectSubmitOutcome(initialUrl, timeout = 5000) {
         pageText.includes("we've received your application") ||
         pageText.includes("your application has been submitted")
       ) {
-        console.log("[Melting] Found success text in page body");
+        debugLog("Found success text in page body");
         resolve({
           success: true,
           confirmation_url: window.location.href,
@@ -1576,13 +1583,13 @@ function detectSubmitOutcome(initialUrl, timeout = 5000) {
 // ============================================================================
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  console.log("[Melting] Content script received message:", message.type);
+  debugLog("Content script received message:", message.type);
 
   if (message.type === "extract_form") {
     // Run form extraction asynchronously
     findApplicationForm()
       .then((result) => {
-        console.log("[Melting] Form extraction result:", result);
+        debugLog("Form extraction result:", result);
         sendResponse(result);
       })
       .catch((error) => {
@@ -1600,7 +1607,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Fill form fields asynchronously
     fillFormFields(message.fields)
       .then((result) => {
-        console.log("[Melting] Form fill result:", result);
+        debugLog("Form fill result:", result);
         sendResponse(result);
       })
       .catch((error) => {
@@ -1618,7 +1625,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Submit form asynchronously
     submitForm()
       .then((result) => {
-        console.log("[Melting] Form submit result:", result);
+        debugLog("Form submit result:", result);
         sendResponse(result);
       })
       .catch((error) => {
@@ -1671,4 +1678,4 @@ window.addEventListener("message", async (event) => {
   }
 });
 
-console.log("[Melting] Content script ready (isolated world).");
+debugLog("Content script ready (isolated world).");
