@@ -15,6 +15,7 @@ Detailed implementation guides are in `guides/`. Reference these when working on
 | [exception_handling_guide.md](guides/exception_handling_guide.md) | Error handling, which exception to use |
 | [api_response_conventions.md](guides/api_response_conventions.md) | Response formats, status codes |
 | [testing_guide.md](guides/testing_guide.md) | Writing and running tests |
+| [AUTO_APPLY.md](docs/AUTO_APPLY.md) | Auto-apply system (extension, MCP, WebSocket) |
 
 ---
 
@@ -547,7 +548,30 @@ src/melting/
 │   ├── scheduler.py               # APScheduler setup
 │   └── sequence_processing.py     # Sequence step execution
 │
-└── mcp_server/                    # MCP server integration
+├── mcp_server/                    # MCP server integration
+│   ├── app.py                     # FastMCP application
+│   ├── auth.py                    # MCP authentication (OAuth/dev mode)
+│   ├── tools/                     # MCP tools by domain
+│   │   ├── application_tools.py   # Auto-apply tools (extension control)
+│   │   ├── job_tools.py           # Job management tools
+│   │   ├── company_tools.py       # Company tools
+│   │   ├── contact_tools.py       # Contact tools
+│   │   ├── outreach_tools.py      # Email/outreach tools
+│   │   └── user_tools.py          # User profile tools
+│   └── models/                    # Response models for tools
+│
+└── infra/
+    └── extension_websocket.py     # WebSocket handler for Chrome extension
+
+extension/                         # Chrome Extension (Manifest V3)
+├── manifest.json                  # Extension manifest
+├── background.js                  # Service worker (WebSocket, command routing)
+├── content.js                     # Content script (form extraction/filling)
+├── popup/                         # Extension popup UI
+│   ├── popup.html
+│   ├── popup.js
+│   └── popup.css
+└── icons/                         # Extension icons
 
 services/                          # Standalone microservices (GCE VMs)
 └── scraper/                       # Job & news discovery service
@@ -589,6 +613,12 @@ services/                          # Standalone microservices (GCE VMs)
 - **Rate Limiting**: Two systems:
   - `rate_limiter.py` = Inbound (protects our API via middleware)
   - `client_rate_limiter.py` = Outbound (protects us from third-party API limits)
+- **Auto-Apply System**: Claude-controlled job application via Chrome extension:
+  - MCP tools in `mcp_server/tools/application_tools.py`
+  - `AutoApplyManager` (`core/auto_apply_manager.py`) orchestrates operations
+  - WebSocket handler (`infra/extension_websocket.py`) connects to Chrome extension
+  - Extension extracts forms, fills fields, submits applications
+  - See `docs/AUTO_APPLY.md` for full architecture documentation
 
 ## Testing Strategy
 
