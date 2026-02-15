@@ -19,7 +19,7 @@ function debugLog(...args) {
 }
 
 // Configuration
-const WS_URL_PROD = "wss://api.melting.live/api/extension/ws";
+const WS_URL_PROD = "wss://melting.live/api/extension/ws";
 const DEFAULT_DEV_PORT = 8000;
 const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 16000, 30000]; // Exponential backoff, max 30s
 
@@ -85,21 +85,13 @@ async function loadDevPort() {
  * Get session cookie from the Melting domain.
  * Returns the session_id cookie value or null if not found.
  * Also sets currentEnvironment based on which cookie source is found.
+ *
+ * IMPORTANT: Check production first to avoid stale localhost cookies
+ * causing connection issues when users are on melting.live.
  */
 async function getSessionCookie() {
   try {
-    // Try localhost first (development)
-    const localCookie = await chrome.cookies.get({
-      url: `http://localhost:${currentDevPort}`,
-      name: "session_id",
-    });
-    if (localCookie) {
-      debugLog("Found session cookie for localhost");
-      currentEnvironment = "localhost";
-      return localCookie.value;
-    }
-
-    // Try production domain
+    // Try production domain first (prioritize production over stale dev cookies)
     const prodCookie = await chrome.cookies.get({
       url: "https://melting.live",
       name: "session_id",
@@ -108,6 +100,17 @@ async function getSessionCookie() {
       debugLog("Found session cookie for melting.live");
       currentEnvironment = "production";
       return prodCookie.value;
+    }
+
+    // Fall back to localhost (development)
+    const localCookie = await chrome.cookies.get({
+      url: `http://localhost:${currentDevPort}`,
+      name: "session_id",
+    });
+    if (localCookie) {
+      debugLog("Found session cookie for localhost");
+      currentEnvironment = "localhost";
+      return localCookie.value;
     }
 
     debugLog("No session cookie found");
