@@ -124,29 +124,30 @@ services/                      # Standalone microservices (GCE VMs)
 ### Getting Started
 | Document | Purpose |
 |----------|---------|
-| `CLAUDE.md` | **Start here** - Architecture principles, coding standards, layer boundaries |
-| `README.md` | Project overview and quick reference |
+| `CLAUDE.md` | **Start here** - Architecture principles, coding standards |
+| `docs/developer_setup.md` | Full development environment setup guide |
+| `docs/conductor.md` | Using Conductor for cloud development |
 
-### Implementation Guides (`guides/`)
-| Guide | Purpose |
-|-------|---------|
-| `dao_guide.md` | Writing database operations, creating new DAOs |
-| `api_endpoints_guide.md` | Creating FastAPI routes, HTTP handling |
-| `api_response_conventions.md` | Response formats, status codes |
-| `exception_handling_guide.md` | Error handling, which exception to use |
-| `testing_guide.md` | Writing and running tests |
-
-### Infrastructure & Deployment (`docs/`)
+### Quick Reference (`agent_docs/`)
 | Document | Purpose |
 |----------|---------|
-| `AUTO_APPLY.md` | Auto-apply system (extension, MCP, WebSocket architecture) |
-| `mcp_local_testing.md` | Testing MCP server with Claude Desktop |
-| `server_ci_cd.md` | Dev/prod server setup, CI/CD pipeline |
-| `CI_PIPELINE.md` | GitHub Actions CI configuration |
-| `LINTING_AND_SECURITY.md` | Linting tools, security scanners, custom checkers |
-| `gcp_deployment/ARCHITECTURE.md` | GCP architecture (Cloud Run + GCE scraper) |
-| `gcp_deployment/gcp-deployment-setup.md` | GCP resource setup, secrets, deployment |
-| `gcp_deployment/MANAGING_SERVICES.md` | Managing deployed services |
+| `index.md` | Documentation index |
+| `architecture.md` | System architecture overview |
+| `backend-patterns.md` | API and manager patterns |
+| `database.md` | Database schema and conventions |
+| `testing.md` | Testing patterns |
+
+### Detailed Documentation (`docs/`)
+| Document | Purpose |
+|----------|---------|
+| `extension.md` | Chrome extension and auto-apply system |
+| `deployment.md` | Server setup, CI/CD pipeline |
+| `ci_pipeline.md` | GitHub Actions configuration |
+| `linting_and_security.md` | Linting tools, security scanners |
+| `signal_sources.md` | Signal scraping pipeline |
+| `ui_testing.md` | Automated UI testing with Playwright MCP |
+| `coding_agent_practices.md` | Claude Code setup and workflows |
+| `gcp/` | GCP deployment and architecture |
 
 ### Code-Level Documentation
 | Location | Purpose |

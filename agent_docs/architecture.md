@@ -1,0 +1,135 @@
+# Architecture
+
+## Layer Diagram
+
+```
+┌─────────────────────────────────────────────────────┐
+│                     API LAYER                        │
+│  FastAPI Routes (api/routes/)                       │
+│  - Request/response handling                        │
+│  - Authentication via get_current_user_id           │
+│  - Input validation                                 │
+│  - NO business logic - only delegation              │
+│  ↓ Calls core managers ↓                            │
+├─────────────────────────────────────────────────────┤
+│                     CORE LAYER                       │
+│  Business Logic Managers (core/)                    │
+│  - CompanyManager (company CRUD, enrichment)        │
+│  - CompanyTrackingManager (tracked companies)       │
+│  - JobTrackingManager (tracked jobs, workflow)      │
+│  - ContactRelationshipManager (contacts, outreach)  │
+│  - SequenceManager (outreach sequences)             │
+│  - TemplateManager (email templates)                │
+│  - UserManager (user settings, resume)              │
+│  - Domain models and exceptions                     │
+│  ↓ Uses DAOs for data access ↓                      │
+├─────────────────────────────────────────────────────┤
+│                      DAO LAYER                       │
+│  Data Access Objects (core/dao/)                    │
+│  - All inherit from BaseDAO                         │
+│  - Database queries and connections                 │
+│  - Transaction management                           │
+│  - NO business logic - only CRUD                    │
+│  ↓ Accesses storage systems ↓                       │
+├─────────────────────────────────────────────────────┤
+│                   STORAGE LAYER                      │
+│  PostgreSQL, GCS, External APIs (Apollo, Gmail)     │
+└─────────────────────────────────────────────────────┘
+```
+
+## File Structure
+
+```
+src/melting/
+├── core/                          # Business logic layer
+│   ├── auth/                      # Authentication & sessions
+│   │   ├── auth_manager.py        # Login, registration
+│   │   ├── auth_middleware.py     # JWT validation
+│   │   └── user_context.py        # Current user context
+│   │
+│   ├── dao/                       # Data access layer
+│   │   ├── base_dao.py            # BaseDAO with connection management
+│   │   ├── companies_dao.py       # Global companies
+│   │   ├── company_tracking_dao.py
+│   │   ├── job_tracking_dao.py
+│   │   ├── contact_tracking_dao.py
+│   │   └── ...
+│   │
+│   ├── llm/                       # LLM abstraction
+│   │   └── llm_manager.py         # Unified LLM interface
+│   │
+│   ├── company_manager.py         # Company CRUD, enrichment
+│   ├── company_tracking_manager.py
+│   ├── job_tracking_manager.py
+│   ├── contact_relationship_manager.py
+│   ├── sequence_manager.py
+│   ├── template_manager.py
+│   ├── user_manager.py
+│   ├── exceptions.py              # Custom exceptions
+│   └── config.py
+│
+├── api/
+│   ├── routes/                    # FastAPI endpoints
+│   │   ├── auth.py
+│   │   ├── companies.py
+│   │   ├── tracking/
+│   │   │   ├── companies.py
+│   │   │   ├── jobs.py
+│   │   │   └── contacts.py
+│   │   ├── sequences.py
+│   │   ├── outreach.py
+│   │   └── users.py
+│   └── servers/
+│       └── main.py                # FastAPI app + router mounts
+│
+├── connectors/                    # External API clients
+│   ├── apollo_client.py           # Apollo.io enrichment
+│   ├── gmail_client.py            # Gmail API
+│   ├── gcs_client.py              # Google Cloud Storage
+│   └── scraper_client.py          # Scraper microservice
+│
+├── infra/                         # Infrastructure
+│   ├── database.py                # DB connection
+│   ├── pool_manager.py            # Connection pooling
+│   ├── logging.py                 # app_logger
+│   └── rate_limiter.py
+│
+├── mcp_server/                    # MCP server for Claude
+│   ├── app.py                     # FastMCP application
+│   └── tools/                     # MCP tools by domain
+│
+└── tasks/                         # Background jobs
+    └── scheduler.py               # APScheduler setup
+
+extension/                         # Chrome Extension
+├── manifest.json
+├── background.js                  # Service worker
+├── content.js                     # Form extraction/filling
+└── popup/
+
+services/scraper/                  # Scraper microservice
+├── main.py
+└── connectors/                    # ATS API clients
+```
+
+## Domain Concepts
+
+| Entity | Description | Key Fields |
+|--------|-------------|------------|
+| Company | Target company | domain, name, enrichment data |
+| Job | Job listing at company | title, url, location, salary |
+| Contact | Person at company | name, email, title, linkedin |
+| Sequence | Outreach campaign | steps, templates, timing |
+| Template | Email template | subject, body, variables |
+
+## Tracking vs Global
+
+- **Global entities** (companies, jobs, contacts): Shared across users
+- **Tracking entities** (user_tracked_*): Per-user tracking with status, notes
+
+## Key Patterns
+
+- **Singletons**: DAOs and managers are module-level singletons
+- **Async everywhere**: All I/O is async
+- **BaseDAO**: All DAOs inherit from BaseDAO for connection management
+- **Fail fast**: No fallbacks, no silent defaults

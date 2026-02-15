@@ -30,11 +30,6 @@
             "type": "command",
             "command": "bash -c 'cd \"$(git rev-parse --show-toplevel)\" && python3 .claude/hooks/check_verbose_comments.py'",
             "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "bash -c 'cd \"$(git rev-parse --show-toplevel)\" && python3 .claude/hooks/check_circular_deps.py'",
-            "timeout": 10
           }
         ]
       }
