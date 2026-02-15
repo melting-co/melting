@@ -1,14 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Melting Auto-Apply",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Automate job applications with Melting",
   "permissions": [
-    "storage",
-    "activeTab",
     "cookies",
-    "tabs",
-    "scripting"
+    "storage"
   ],
   "host_permissions": [
     "https://melting.live/*",
