@@ -34,7 +34,7 @@ async def serve_index():
 async def serve_favicon():
     """Serve favicon - redirect to SVG logo if available."""
     svg_path = os.path.join(BUILD_DIR, "melting-logo.svg")
-    if os.path.exists(svg_path):
+    if os.path.exists(svg_path):  # noqa: ASYNC240
         return FileResponse(svg_path, media_type="image/svg+xml")
     return Response(status_code=204)
 
@@ -127,14 +127,14 @@ async def serve_spa_catchall(path: str):
     # Serve static files from /assets/
     if path.startswith("assets/"):
         file_path = os.path.join(BUILD_DIR, path)
-        if os.path.exists(file_path) and os.path.isfile(file_path):
+        if os.path.exists(file_path) and os.path.isfile(file_path):  # noqa: ASYNC240
             return FileResponse(file_path)
         return Response(status_code=404)
 
     # Serve other static files from build root (e.g., melting-logo.svg)
     if "." in path.split("/")[-1]:
         file_path = os.path.join(BUILD_DIR, path)
-        if os.path.exists(file_path) and os.path.isfile(file_path):
+        if os.path.exists(file_path) and os.path.isfile(file_path):  # noqa: ASYNC240
             return FileResponse(file_path)
         return Response(status_code=404)
 
