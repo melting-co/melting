@@ -357,9 +357,6 @@ result = await scraper_client.queue_career_scrape(
 )
 # Returns: {"job_id": "...", "status": "queued", "is_duplicate": False}
 # Results delivered via webhook when complete
-
-# Scrape startups.gallery (sync)
-items = await scraper_client.scrape_gallery(cutoff_time)
 ```
 
 **Webhook Callback:** When a queued job completes, the scraper POSTs to `/api/webhooks/scraper/job-complete` with:

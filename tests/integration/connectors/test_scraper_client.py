@@ -8,7 +8,6 @@ These tests verify the HTTP layer works correctly:
 - Authentication
 """
 import pytest
-from datetime import datetime, timezone
 from melting.connectors.scraper_client import ScraperClient
 from melting.core.exceptions import SystemOperationException
 
@@ -101,22 +100,6 @@ class TestScraperClientSiteCrawl:
         assert result["status"] == "queued"
         assert "job_id" in result
         assert result["is_duplicate"] is False
-
-
-class TestScraperClientGallery:
-    """Tests for gallery scraping."""
-
-    async def test_scrape_gallery_success(self):
-        """Verify gallery scrape returns items."""
-        client = ScraperClient()
-
-        result = await client.scrape_gallery(
-            cutoff_time=datetime(2024, 1, 1, tzinfo=timezone.utc)
-        )
-
-        assert len(result) > 0
-        assert result[0]["name"] == "Test Startup"
-        assert result[0]["domain"] == "teststartup.com"
 
 
 class TestScraperClientAuth:

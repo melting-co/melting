@@ -57,7 +57,6 @@ class GmailClient:
         self.client_secret = os.getenv("GMAIL_CLIENT_SECRET")
         self.redirect_uri = os.getenv("GMAIL_REDIRECT_URI")
 
-        # Rate limiting for email sending
         # Per-user: max 20 emails per minute
         self._per_user_limiter = PerUserRateLimiter(
             max_requests_per_window=20,
@@ -98,9 +97,6 @@ class GmailClient:
         """
         Exchange authorization code for access and refresh tokens.
 
-        Args:
-            code: Authorization code from OAuth callback
-
         Returns:
             {
                 "access_token": "...",
@@ -108,9 +104,6 @@ class GmailClient:
                 "expires_at": datetime,
                 "email": "user@gmail.com"
             }
-
-        Raises:
-            SystemOperationException: If token exchange fails
         """
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
@@ -132,11 +125,9 @@ class GmailClient:
 
                 data = response.json()
 
-                # Calculate expiration time
                 expires_in = data.get("expires_in", 3600)
                 expires_at = datetime.now() + timedelta(seconds=expires_in)
 
-                # Get user's email address
                 email = await self._get_user_email(data["access_token"])
 
                 return {
@@ -159,17 +150,11 @@ class GmailClient:
         """
         Refresh an expired access token.
 
-        Args:
-            refresh_token: The refresh token
-
         Returns:
             {
                 "access_token": "...",
                 "expires_at": datetime
             }
-
-        Raises:
-            SystemOperationException: If refresh fails
         """
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
@@ -187,7 +172,6 @@ class GmailClient:
                     error_body = response.text
                     app_logger.error(f"Gmail token refresh failed: {error_body}")
 
-                    # Check if this is an invalid_grant error (token revoked or expired)
                     if "invalid_grant" in error_body:
                         raise ExternalServiceAuthException(
                             service="gmail",
@@ -198,7 +182,6 @@ class GmailClient:
 
                 data = response.json()
 
-                # Calculate expiration time
                 expires_in = data.get("expires_in", 3600)
                 expires_at = datetime.now() + timedelta(seconds=expires_in)
 
@@ -217,15 +200,7 @@ class GmailClient:
             raise SystemOperationException("Gmail token refresh failed", e)
 
     async def _get_user_email(self, access_token: str) -> str:
-        """
-        Get user's email address from Gmail API.
-
-        Args:
-            access_token: Valid access token
-
-        Returns:
-            User's email address
-        """
+        """Get user's email address from Gmail API."""
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.get(
@@ -269,9 +244,6 @@ class GmailClient:
 
         Returns:
             Access token string
-
-        Raises:
-            SystemOperationException: If authentication fails
         """
         try:
             # Load service account credentials
@@ -279,7 +251,6 @@ class GmailClient:
                 content = await f.read()
                 sa_creds = json.loads(content)
 
-            # Create JWT header
             header = {
                 "alg": "RS256",
                 "typ": "JWT",
@@ -652,9 +623,6 @@ class GmailClient:
         """
         Extract common headers from a Gmail message.
 
-        Args:
-            message: Gmail message response
-
         Returns:
             Dict with from, to, subject, date headers
         """
@@ -671,9 +639,6 @@ class GmailClient:
     def parse_message_body(self, message: Dict[str, Any]) -> str:
         """
         Extract plain text body from a Gmail message.
-
-        Args:
-            message: Gmail message response
 
         Returns:
             Plain text body (decoded from base64)
@@ -703,5 +668,4 @@ class GmailClient:
         return ""
 
 
-# Singleton instance
 gmail_client = GmailClient()

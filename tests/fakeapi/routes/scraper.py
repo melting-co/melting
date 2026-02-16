@@ -172,50 +172,6 @@ async def queue_site_crawl(
     }
 
 
-@router.get("/queue/undelivered")
-async def get_undelivered(
-    authorization: Optional[str] = Header(None),
-    since_hours: int = 24,
-    company_id: Optional[str] = None,
-):
-    """Get jobs with failed webhook delivery. Matches real scraper API."""
-    check_auth(authorization)
-
-    # Return success response with empty jobs list
-    return {
-        "status": "success",
-        "data": {
-            "jobs": []
-        }
-    }
-
-
-@router.post("/scrape/gallery")
-async def scrape_gallery(
-    request: Request,
-    authorization: Optional[str] = Header(None),
-):
-    """Scrape startups.gallery. Matches real scraper API."""
-    check_auth(authorization)
-    body = await request.json()
-
-    cutoff_time = body["cutoff_time"]
-
-    return {
-        "status": "success",
-        "data": {
-            "items": [
-                {
-                    "name": "Test Startup",
-                    "domain": "teststartup.com",
-                    "description": "A test startup for testing",
-                    "founded_date": "2024-01-01",
-                }
-            ]
-        }
-    }
-
-
 @router.post("/reset")
 async def reset_state():
     """Reset server state between tests."""

@@ -52,7 +52,6 @@ class GCSClient:
         self._bucket: Optional[storage.Bucket] = None
 
         # Rate limiting for cost protection
-        # Conservative: 100 ops/minute (well under Google's ~1000 writes/sec limit)
         # This prevents runaway loops while allowing normal user operations
         self._rate_limiter = InMemoryRateLimiter(
             max_requests_per_window=100,
@@ -81,18 +80,7 @@ class GCSClient:
         content_type: str,
         metadata: Optional[dict] = None,
     ) -> None:
-        """
-        Upload bytes to GCS.
-
-        Args:
-            key: GCS object key (path)
-            content: File bytes
-            content_type: MIME type
-            metadata: Optional metadata dict
-
-        Raises:
-            SystemOperationException: Upload failed
-        """
+        """Upload bytes to GCS."""
         await self._rate_limiter.acquire()
         try:
             blob = self._get_bucket().blob(key)
@@ -112,19 +100,7 @@ class GCSClient:
         key: str,
         expires_in_seconds: int,
     ) -> str:
-        """
-        Generate signed URL for downloading blob.
-
-        Args:
-            key: GCS object key
-            expires_in_seconds: URL expiry time
-
-        Returns:
-            Signed URL string
-
-        Raises:
-            SystemOperationException: URL generation failed
-        """
+        """Generate signed URL for downloading blob."""
         await self._rate_limiter.acquire()
         try:
             blob = self._get_bucket().blob(key)
@@ -139,15 +115,7 @@ class GCSClient:
             raise SystemOperationException("Failed to generate signed URL", e)
 
     async def delete_blob(self, key: str) -> None:
-        """
-        Delete blob from GCS.
-
-        Args:
-            key: GCS object key
-
-        Raises:
-            SystemOperationException: Deletion failed
-        """
+        """Delete blob from GCS."""
         await self._rate_limiter.acquire()
         try:
             blob = self._get_bucket().blob(key)
@@ -158,18 +126,7 @@ class GCSClient:
             raise SystemOperationException("Failed to delete from GCS", e)
 
     async def download_blob(self, key: str) -> bytes:
-        """
-        Download blob content from GCS.
-
-        Args:
-            key: GCS object key
-
-        Returns:
-            File content as bytes
-
-        Raises:
-            SystemOperationException: Download failed
-        """
+        """Download blob content from GCS."""
         await self._rate_limiter.acquire()
         try:
             blob = self._get_bucket().blob(key)
@@ -181,18 +138,7 @@ class GCSClient:
             raise SystemOperationException("Failed to download from GCS", e)
 
     async def get_blob_metadata(self, key: str) -> Optional[dict]:
-        """
-        Get blob metadata from GCS.
-
-        Args:
-            key: GCS object key
-
-        Returns:
-            Metadata dict with content_type, size, etc. or None if not found
-
-        Raises:
-            SystemOperationException: Failed to get metadata
-        """
+        """Get blob metadata from GCS."""
         await self._rate_limiter.acquire()
         try:
             blob = self._get_bucket().blob(key)
@@ -207,5 +153,4 @@ class GCSClient:
             raise SystemOperationException("Failed to get blob metadata from GCS", e)
 
 
-# Singleton instance
 gcs_client = GCSClient()
