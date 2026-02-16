@@ -1,0 +1,209 @@
+# Moving Pieces
+
+Complete overview of Melting's services, components, and how they connect.
+
+## System Diagram
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                              FRONTEND                                    │
+│  React + TypeScript (Vite)                                              │
+│  Deployed: Vercel                                                       │
+│  URL: melting.live                                                      │
+└────────────────────────────────────┬────────────────────────────────────┘
+                                     │ HTTPS
+                                     ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                           BACKEND API                                    │
+│  FastAPI (Python)                                                       │
+│  Deployed: Cloud Run                                                    │
+│  URL: api.melting.live                                                  │
+│                                                                         │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐    │
+│  │ API Routes  │  │  Managers   │  │    DAOs     │  │ Connectors  │    │
+│  │ /api/*      │─▶│  Business   │─▶│  Database   │  │  External   │    │
+│  │             │  │   Logic     │  │   Access    │  │   APIs      │    │
+│  └─────────────┘  └─────────────┘  └──────┬──────┘  └──────┬──────┘    │
+└────────────────────────────────────────────┼───────────────┼────────────┘
+                                             │               │
+        ┌────────────────────────────────────┼───────────────┼────────────┐
+        │                                    │               │            │
+        ▼                                    ▼               ▼            ▼
+┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐
+│  Cloud SQL    │  │   Apollo.io   │  │   Gmail API   │  │     GCS       │
+│  PostgreSQL   │  │  Enrichment   │  │    OAuth      │  │   Storage     │
+│               │  │               │  │               │  │               │
+│  melting_db   │  │  Contacts     │  │  Send emails  │  │  Resumes      │
+│               │  │  Companies    │  │  Read replies │  │  Content      │
+└───────────────┘  └───────────────┘  └───────────────┘  └───────────────┘
+```
+
+## Services
+
+### 1. Frontend (Vercel)
+
+| Aspect | Detail |
+|--------|--------|
+| Location | `frontend/` |
+| Stack | React, TypeScript, Vite, TailwindCSS |
+| Deployment | Vercel (auto-deploy on push to main) |
+| URL | `melting.live` |
+
+### 2. Backend API (Cloud Run)
+
+| Aspect | Detail |
+|--------|--------|
+| Location | `src/melting/` |
+| Stack | FastAPI, Python 3.12, asyncpg |
+| Deployment | Cloud Run (via Cloud Build) |
+| URL | `api.melting.live` |
+| Database | Cloud SQL PostgreSQL |
+
+### 3. MCP Server (Cloud Run)
+
+| Aspect | Detail |
+|--------|--------|
+| Location | `src/melting/mcp_server/` |
+| Stack | FastMCP, Python |
+| Purpose | Claude Code integration |
+| Auth | OAuth 2.1 or dev token |
+
+Provides tools for Claude to:
+- Search/track companies, jobs, contacts
+- Manage outreach sequences
+- Auto-apply via Chrome extension
+
+### 4. Scraper Service (GCE VM)
+
+| Aspect | Detail |
+|--------|--------|
+| Location | `services/scraper/` |
+| Stack | FastAPI, Playwright, SQLite |
+| Deployment | GCE VM (Docker) |
+| Purpose | Job discovery |
+
+Communication flow:
+1. Backend queues scrape job
+2. Scraper processes (ATS API or Playwright)
+3. Scraper webhooks results back to backend
+
+### 5. Chrome Extension
+
+| Aspect | Detail |
+|--------|--------|
+| Location | `extension/` |
+| Stack | Manifest V3, vanilla JS |
+| Purpose | Auto-apply automation |
+
+Connects to backend via WebSocket for:
+- Form extraction
+- Field filling
+- Application submission
+
+### 6. Content CMS (GCS)
+
+| Aspect | Detail |
+|--------|--------|
+| Location | `content/` |
+| Storage | GCS bucket `melting-io-content` |
+| Purpose | Changelog, blog posts |
+
+Static JSON/markdown served directly from GCS.
+
+## External Services
+
+| Service | Purpose | Rate Limited |
+|---------|---------|--------------|
+| Apollo.io | Company/contact enrichment | Yes (monthly quota) |
+| Gmail API | Send/receive emails | Yes (daily quota) |
+| OpenAI | LLM for job extraction | Yes (usage-based) |
+
+## Databases
+
+### Cloud SQL (Production)
+
+```
+Instance: melting-db
+Database: melting_db
+User: melting
+Region: us-central1
+```
+
+### Local Development
+
+```
+Database: melting_db
+Port: 5432
+User: melting
+```
+
+### Test Database
+
+```
+Database: melting_test_v2
+Script: ./scripts/setup_test_database.sh
+```
+
+## Storage Buckets (GCS)
+
+| Bucket | Purpose | Access |
+|--------|---------|--------|
+| `melting-io-user-data` | Resumes, user files | Private |
+| `melting-io-content` | Changelog, blog | Public |
+
+## Secrets (Secret Manager)
+
+| Secret | Purpose |
+|--------|---------|
+| `DATABASE_URL` | PostgreSQL connection |
+| `JWT_SECRET` | Auth token signing |
+| `APOLLO_API_KEY` | Apollo.io enrichment |
+| `GMAIL_CLIENT_ID` | Gmail OAuth |
+| `GMAIL_CLIENT_SECRET` | Gmail OAuth |
+| `OPENAI_API_KEY` | LLM extraction |
+
+## Deployment Flow
+
+### Backend (Cloud Run)
+
+```
+Push to main → Cloud Build → Build image → Deploy to Cloud Run
+```
+
+### Frontend (Vercel)
+
+```
+Push to main → Vercel auto-deploys
+```
+
+### Scraper (GCE)
+
+```
+./services/scraper/deploy.sh → Build → Push to GCR → SSH + restart
+```
+
+## Ports (Local Dev)
+
+| Service | Port |
+|---------|------|
+| Backend API | 8000 |
+| Frontend | 5173 |
+| Scraper | 8001 |
+| PostgreSQL | 5432 |
+
+## Key Integrations
+
+### Backend ↔ Scraper
+
+- Backend calls scraper to queue jobs
+- Scraper POSTs results to `/api/internal/webhook/jobs`
+
+### Backend ↔ Extension
+
+- WebSocket connection for real-time commands
+- Extension extracts forms, fills fields, submits
+
+### Backend ↔ MCP Server
+
+- Shared codebase (same deployment)
+- MCP tools call managers directly

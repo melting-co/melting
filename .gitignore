@@ -29,6 +29,7 @@ node_modules/
 *.egg-info/
 .DS_Store
 playground/
+specs/
 services/scraper/local/signals/output/
 
 # Content drafts and temp files

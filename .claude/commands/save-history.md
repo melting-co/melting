@@ -1,78 +1,91 @@
-# Save Conversation History
+# Save Session History
 
-Summarize the current conversation and save it to the `/conversations` directory.
+Save conversation summary to `specs/{issue}/sessions/` for context in future sessions.
 
-## What This Command Does
+**When to use:** At ~70% context usage, before starting a new chat.
 
-1. Generates a lightweight summary of the current conversation
-2. Saves it as a markdown file with date prefix
+## Workflow
 
-## Summary Format
+### Step 1: Identify Current Issue
 
-Create a file at `conversations/YYYY-MM-DD_brief-description.md`:
+1. Check current git branch:
+   ```bash
+   git branch --show-current
+   ```
+
+2. Find matching `specs/{branch-name}/` folder
+   - If exists, use that folder
+   - If no match, use `specs/_general/sessions/`
+
+### Step 2: Determine Session Number
+
+```bash
+ls specs/{issue}/sessions/ 2>/dev/null | tail -1
+```
+
+Next session = highest number + 1 (start at 001)
+
+### Step 3: Create Session File
+
+Create `specs/{issue}/sessions/{NNN}_{summary}.md`:
+
+- `{NNN}` = session number (001, 002, 003...)
+- `{summary}` = 3-5 word description (lowercase, hyphens)
+
+Example: `specs/add-oauth-login/sessions/002_implement-token-refresh.md`
+
+### Step 4: Write Summary
 
 ```markdown
-# Conversation: [Brief Description]
+# Session: {Brief Summary}
 
 **Date:** YYYY-MM-DD
-**Duration:** ~X messages
+**Branch:** {branch-name}
 
 ## Summary
 
-[1-3 sentences describing what was accomplished]
+[2-3 sentences: what was accomplished this session]
 
 ## Key Decisions
 
-- Decision 1
-- Decision 2
-- Decision 3
+- Decision 1: Why we chose X over Y
+- Decision 2: Approach for handling Z
 
-## Files Modified
+## Code Changes
 
-- path/to/file1.py
-- path/to/file2.md
-- path/to/file3.sql
+- Created: `src/melting/core/new_file.py`
+- Modified: `src/melting/api/routes/endpoint.py`
+- Deleted: `src/melting/old_file.py`
 
-## Commands Run
+## Open Questions
 
-- `./tests/run_tests.sh --module`
-- `python scripts/run_migrations.py`
+- Unresolved question for next session
 
 ## Next Steps
 
-- [ ] Task 1
-- [ ] Task 2
-- [ ] Task 3
-
-## Notes
-
-[Any additional context or notes for future reference]
+- [ ] Task still pending
+- [ ] Follow-up work needed
 ```
 
-## Guidelines
+## What to Include
 
-### What to Include
+- High-level summary of work done
+- Key architectural decisions and rationale
+- File paths changed (not code snippets)
+- Open questions and blockers
+- Next steps for continuation
 
-- **Summary**: High-level description of the work done
-- **Key Decisions**: Architectural choices, approach decisions, trade-offs made
-- **Files Modified**: List file paths only (no code snippets)
-- **Commands Run**: Significant commands (tests, migrations, deployments)
-- **Next Steps**: Unfinished tasks or follow-up work
+## What NOT to Include
 
-### What NOT to Include
-
-- Full code snippets (just file paths)
+- Full code snippets
 - Verbose debugging logs
-- Intermediate failed attempts (unless relevant)
-- Conversation back-and-forth details
+- Back-and-forth conversation details
+- Intermediate failed attempts
 
-### File Naming
+## Loading Context in Future Sessions
 
-Format: `YYYY-MM-DD_brief-description.md`
+At start of new session on same issue:
 
-Examples:
-- `2024-12-02_claude-commands-setup.md`
-- `2024-12-02_fix-auth-session-bug.md`
-- `2024-12-02_add-contacts-api.md`
-
-Use lowercase, hyphens for spaces, keep it short (3-5 words).
+1. Read latest session file in `specs/{issue}/sessions/`
+2. Read `specs/{issue}/requirements.md`, `design.md`, `tasks.md` if they exist
+3. Continue work with full context

@@ -1,0 +1,226 @@
+# API Reference
+
+## Router Prefixes
+
+Defined in `src/melting/api/servers/main.py`:
+
+| Router | Prefix | Description |
+|--------|--------|-------------|
+| auth | `/api/auth` | Login, logout, registration |
+| users | `/api/users` | User profile, settings |
+| companies | `/api/companies` | Company search, enrichment |
+| tracking/companies | `/api/tracking/companies` | Tracked companies |
+| tracking/jobs | `/api/tracking/jobs` | Tracked jobs |
+| tracking/contacts | `/api/tracking/contacts` | Tracked contacts |
+| sequences | `/api/sequences` | Outreach sequences |
+| outreach | `/api/outreach` | Templates, messages |
+| gmail | `/api/gmail` | Gmail OAuth |
+
+Full path = `main.py prefix` + `route path`
+
+## Response Handler
+
+All endpoints use the `@handle_exceptions` decorator for consistent error handling.
+
+### Usage
+
+```python
+from melting.api.response_handler import handle_exceptions, ResponseHandler
+
+@router.get("/{company_id}")
+@handle_exceptions
+async def get_company(company_id: str, user_id: str = Depends(get_current_user_id)):
+    company = await company_manager.get_company(company_id)
+    return ResponseHandler.success(company)
+```
+
+### Exception → HTTP Mapping
+
+| Exception | HTTP Status | Response |
+|-----------|-------------|----------|
+| `ValidationException` | 400 | `{"error": "Validation Error", "message": "..."}` |
+| `AuthenticationException` | 401 | `{"error": "Authentication Error", "message": "..."}` |
+| `AuthorizationException` | 403 | `{"error": "Authorization Error", "message": "..."}` |
+| `ResourceNotFoundException` | 404 | `{"error": "Resource Not Found", "message": "..."}` |
+| `RateLimitException` | 429 | `{"error": "Rate Limit Exceeded", "message": "...", "retry_after": N}` |
+| `ExternalServiceAuthException` | 400 | `{"error_code": "gmail_reauth_required", ...}` |
+| `SystemOperationException` | 500 | `{"error": "Internal server error", "message": "..."}` |
+| Other exceptions | 500 | `{"error": "...", "message": "Internal server error"}` |
+
+### Response Format
+
+```python
+# Success response
+return ResponseHandler.success(data, "Optional message")
+# → {"status": "success", "message": "...", "data": {...}}
+
+# Error (raised automatically via @handle_exceptions)
+raise ValidationException("Invalid company ID")
+# → HTTP 400: {"error": "Validation Error", "message": "Invalid company ID"}
+```
+
+### Key Rule
+
+**Let exceptions bubble up.** Don't catch and convert them manually - the decorator handles it:
+
+```python
+# WRONG - don't catch exceptions
+@handle_exceptions
+async def get_company(company_id: str):
+    try:
+        return await company_manager.get_company(company_id)
+    except ResourceNotFoundException:
+        return {"status": "error", "message": "Not found"}  # DON'T DO THIS
+
+# CORRECT - let decorator handle it
+@handle_exceptions
+async def get_company(company_id: str):
+    return ResponseHandler.success(await company_manager.get_company(company_id))
+```
+
+## Rate Limiting
+
+Global rate limiting via `GlobalRateLimitMiddleware` in `infra/rate_limiter.py`.
+
+### How It Works
+
+- **In-memory** per-minute sliding window
+- **Path-based rules** - different limits for different endpoints
+- **User tracking** - authenticated users get 2x the limit
+- **IP fallback** - unauthenticated requests tracked by IP
+
+### Rate Limit Rules (per minute)
+
+| Endpoint Pattern | Unauth | Auth | Reason |
+|------------------|--------|------|--------|
+| `/api/auth/login` | 3 | 5 | Prevent brute force |
+| `/api/auth/register` | 3 | 5 | Prevent spam |
+| `/api/contacts/search` | 5 | 10 | Apollo API credits |
+| `/api/contacts/enrich` | 3 | 5 | Apollo API credits |
+| `/api/companies/.*/scrape` | 3 | 5 | Expensive scraping |
+| `/api/jobs/search` | 30 | 60 | Moderate usage |
+| `/api/companies/.*` | 60 | 120 | General company ops |
+| `/api/.*` (default) | 100 | 200 | Default catch-all |
+
+### Response Headers
+
+All responses include rate limit headers:
+
+```
+X-RateLimit-Limit: 60        # Max requests per minute
+X-RateLimit-Remaining: 45    # Requests remaining
+X-RateLimit-Reset: 1707980400  # Unix timestamp when limit resets
+```
+
+### Rate Limit Exceeded (429)
+
+```json
+{
+  "detail": {
+    "error": "Rate limit exceeded: 60 requests per minute allowed",
+    "code": "RATE_LIMIT_EXCEEDED",
+    "retry_after": 35
+  }
+}
+```
+
+With header: `Retry-After: 35`
+
+### Exempt Paths
+
+No rate limiting on:
+- `/health`
+- `/assets/*`, `/static/*`
+- `/docs`, `/openapi.json`
+
+### Disable for Tests
+
+Set `DISABLE_RATE_LIMIT=true` in environment.
+
+## Authentication
+
+All authenticated endpoints require JWT token:
+
+```
+Authorization: Bearer <jwt_token>
+```
+
+Use `Depends(get_current_user_id)` in routes.
+
+## Key Endpoints
+
+### Auth
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/auth/login` | Login, returns JWT |
+| POST | `/api/auth/register` | Create account |
+| POST | `/api/auth/logout` | Logout |
+| GET | `/api/auth/session` | Validate session |
+
+### Companies
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/companies/search` | Search companies |
+| GET | `/api/companies/{id}` | Get company details |
+| POST | `/api/companies` | Create company (by domain) |
+| GET | `/api/companies/{id}/jobs` | Get company jobs |
+| GET | `/api/companies/{id}/contacts` | Get company contacts |
+
+### Tracking - Jobs
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/tracking/jobs` | List tracked jobs |
+| GET | `/api/tracking/jobs/{id}` | Get tracked job |
+| POST | `/api/tracking/jobs` | Track a job |
+| PATCH | `/api/tracking/jobs/{id}` | Update status/notes |
+| DELETE | `/api/tracking/jobs/{id}` | Untrack job |
+
+### Tracking - Companies
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/tracking/companies` | List tracked companies |
+| POST | `/api/tracking/companies` | Track company |
+| PATCH | `/api/tracking/companies/{id}` | Update interest/notes |
+| DELETE | `/api/tracking/companies/{id}` | Untrack company |
+
+### Tracking - Contacts
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/tracking/contacts` | List tracked contacts |
+| POST | `/api/tracking/contacts` | Track contact |
+| PATCH | `/api/tracking/contacts/{id}` | Update temperature/notes |
+| DELETE | `/api/tracking/contacts/{id}` | Untrack contact |
+
+### Outreach
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/outreach/templates` | List templates |
+| POST | `/api/outreach/templates` | Create template |
+| GET | `/api/outreach/inbox` | Get pending drafts, replies |
+| POST | `/api/outreach/drafts` | Save draft |
+| POST | `/api/outreach/send` | Send email |
+| GET | `/api/outreach/conversations/{contact_id}` | Get thread |
+
+## Status Values
+
+### Job Status
+
+`saved` → `applied` → `interviewing` → `offer` / `rejected` / `withdrawn`
+
+### Contact Temperature
+
+`cold` → `warm` → `hot`
+
+### Company Interest
+
+`interested` | `priority` | `paused` | `not_interested`
+
+### Message Status
+
+`draft` → `pending` → `sent` / `failed`
