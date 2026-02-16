@@ -803,5 +803,4 @@ class JobTrackingDAO(BaseDAO):
         return await self._execute_query(query, "Failed to fetch activities by type")
 
 
-# Singleton instance
 job_tracking_dao = JobTrackingDAO()

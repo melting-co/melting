@@ -350,5 +350,4 @@ class OutreachTemplatesDAO(BaseDAO):
         return sorted(list(variables))
 
 
-# Singleton instance
 outreach_templates_dao = OutreachTemplatesDAO()

@@ -592,5 +592,4 @@ class ApiUsageDAO(BaseDAO):
         )
 
 
-# Singleton instance
 api_usage_dao = ApiUsageDAO()

@@ -412,5 +412,4 @@ class CompanyTrackingDAO(BaseDAO):
         )
 
 
-# Singleton instance
 company_tracking_dao = CompanyTrackingDAO()
