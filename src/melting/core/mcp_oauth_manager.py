@@ -194,9 +194,6 @@ class McpOAuthManager:
 
         For CIMD clients (URL-based client_id), fetches and validates metadata.
         For registered clients, looks up in database.
-
-        Returns:
-            (is_valid, client_data, error_message)
         """
         # Check if client_id is a URL (CIMD)
         if client_id.startswith("http://") or client_id.startswith("https://"):
@@ -321,12 +318,7 @@ class McpOAuthManager:
     # =========================================================================
 
     def validate_scopes(self, scope_string: Optional[str]) -> Tuple[bool, List[str], Optional[str]]:
-        """
-        Validate and parse scope string.
-
-        Returns:
-            (is_valid, parsed_scopes, error_message)
-        """
+        """Validate and parse scope string."""
         if not scope_string:
             # Default to read scope
             return True, ["mcp:read"], None
@@ -380,18 +372,6 @@ class McpOAuthManager:
         Exchange authorization code for access and refresh tokens.
 
         Validates PKCE, marks code as used, and issues tokens.
-
-        Returns:
-            {
-                "access_token": "...",
-                "token_type": "Bearer",
-                "expires_in": 3600,
-                "refresh_token": "...",
-                "scope": "mcp:read mcp:write"
-            }
-
-        Raises:
-            ValidationException: If code is invalid, expired, or PKCE fails
         """
         # Get authorization code
         auth_code = await mcp_oauth_dao.get_authorization_code(code)
@@ -438,9 +418,6 @@ class McpOAuthManager:
         Implements token rotation with grace period.
 
         Returns same format as exchange_code_for_tokens.
-
-        Raises:
-            ValidationException: If refresh token is invalid or expired
         """
         # Get token record
         token_record = await mcp_oauth_dao.get_token_by_refresh_hash(refresh_token)
@@ -579,12 +556,6 @@ class McpOAuthManager:
 
         Does NOT check revocation - caller should check revocation cache
         for critical revocations.
-
-        Returns:
-            Token payload dict
-
-        Raises:
-            ValidationException: If token is invalid or expired
         """
         try:
             payload = jwt.decode(
@@ -686,12 +657,7 @@ class McpOAuthManager:
         redirect_uris: List[str],
         grant_types: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
-        """
-        Register a new OAuth client (Dynamic Client Registration).
-
-        Returns:
-            Client registration response with client_id
-        """
+        """Register a new OAuth client (Dynamic Client Registration)."""
         # Validate redirect_uris
         for uri in redirect_uris:
             parsed = urlparse(uri)
@@ -785,5 +751,4 @@ class McpOAuthManager:
         return True
 
 
-# Global singleton instance
 mcp_oauth_manager = McpOAuthManager()

@@ -54,13 +54,7 @@ class AdminManager:
         additional_info: Optional[str] = None,
         ip_address: Optional[str] = None,
     ) -> ApplicationResponse:
-        """
-        Create new onboarding application.
-
-        Raises:
-            ValidationException: If email already exists
-        """
-        # Check if application already exists
+        """Create new onboarding application."""
         exists = await admin_dao.exists_by_email(email)
         if exists:
             raise ValidationException(f"Application with email {email} already exists")
@@ -82,12 +76,7 @@ class AdminManager:
         return ApplicationResponse.from_application(application)
 
     async def get_application(self, application_id: str) -> ApplicationResponse:
-        """
-        Get application by ID.
-
-        Raises:
-            ResourceNotFoundException: If application not found
-        """
+        """Get application by ID."""
         application = await admin_dao.get_application(application_id)
         if not application:
             raise ResourceNotFoundException("Application not found")
@@ -116,12 +105,7 @@ class AdminManager:
         status: Optional[str] = None,
         admin_notes: Optional[str] = None,
     ) -> ApplicationResponse:
-        """
-        Update application status and notes.
-
-        Raises:
-            ResourceNotFoundException: If application not found
-        """
+        """Update application status and notes."""
         application = await admin_dao.update_application(
             application_id=application_id,
             status=status,
@@ -141,27 +125,19 @@ class AdminManager:
         application_id: str,
         admin_user_id: str,
     ) -> Dict[str, Any]:
-        """
-        Approve application and create user account.
-
-        Returns:
-            Dict with application status and temporary password
-        """
+        """Approve application and create user account."""
         application = await admin_dao.get_application(application_id)
         if not application:
             raise ResourceNotFoundException("Application not found")
 
-        # Generate temporary password
         temp_password = generate_temporary_password()
         password_hash = generate_password_hash(temp_password)
 
-        # Create user account
         user = await users_dao.create(
             email=application.email,
             password_hash=password_hash,
         )
 
-        # Update user info from application
         await users_dao.update_user_info(
             user_id=user.id,
             first_name=application.name.split()[0] if application.name else None,
@@ -190,8 +166,6 @@ class AdminManager:
             )
             email_sent = True
         except Exception as e:
-            # Log error but don't fail approval - user was created successfully
-            # Admin can use "Reset Password" to send new credentials if needed
             email_error = str(e)
             app_logger.error(f"Failed to send invite email to {application.email}: {e}")
 
@@ -212,12 +186,7 @@ class AdminManager:
         admin_user_id: str,
         reason: Optional[str] = None,
     ) -> ApplicationResponse:
-        """
-        Reject application.
-
-        Raises:
-            ResourceNotFoundException: If application not found
-        """
+        """Reject application."""
         application = await admin_dao.update_application(
             application_id=application_id,
             status="rejected",
@@ -255,12 +224,7 @@ class AdminManager:
         ]
 
     async def get_user_details(self, user_id: str) -> Dict[str, Any]:
-        """
-        Get detailed user info.
-
-        Raises:
-            ResourceNotFoundException: If user not found
-        """
+        """Get detailed user info."""
         user = await users_dao.get_by_id(user_id)
         if not user:
             raise ResourceNotFoundException("User not found")
@@ -286,13 +250,7 @@ class AdminManager:
         admin_user_id: str,
         data: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """
-        Update user fields.
-
-        Raises:
-            ValidationException: If trying to demote self or invalid fields
-            ResourceNotFoundException: If user not found
-        """
+        """Update user fields."""
         user = await users_dao.get_by_id(user_id)
         if not user:
             raise ResourceNotFoundException("User not found")
@@ -328,12 +286,7 @@ class AdminManager:
         user_id: str,
         admin_user_id: str,
     ) -> Dict[str, str]:
-        """
-        Reset user password to temporary password.
-
-        Raises:
-            ResourceNotFoundException: If user not found
-        """
+        """Reset user password to temporary password."""
         user = await users_dao.get_by_id(user_id)
         if not user:
             raise ResourceNotFoundException("User not found")
@@ -363,13 +316,7 @@ class AdminManager:
         user_id: str,
         admin_user_id: str,
     ) -> Dict[str, str]:
-        """
-        Delete user.
-
-        Raises:
-            ValidationException: If trying to delete self
-            ResourceNotFoundException: If user not found
-        """
+        """Delete user."""
         if user_id == admin_user_id:
             raise ValidationException("Cannot delete your own account")
 
@@ -413,15 +360,6 @@ class AdminManager:
         Send invite email with temporary credentials using service account.
 
         Uses Google Workspace service account with domain-wide delegation.
-        This method never has token expiry issues.
-
-        Args:
-            to_email: Recipient email address
-            to_name: Recipient name
-            temp_password: Temporary password for first login
-
-        Raises:
-            SystemOperationException: If system email is not configured or sending fails
         """
         from melting.connectors.gmail_client import gmail_client
 
@@ -466,7 +404,6 @@ Best regards,
 The Melting Team
 """
 
-        # Send the email
         await gmail_client.send_email(
             access_token=access_token,
             to_email=to_email,
@@ -478,5 +415,4 @@ The Melting Team
         app_logger.info(f"Sent invite email to {to_email}")
 
 
-# Singleton instance
 admin_manager = AdminManager()

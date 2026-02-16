@@ -38,12 +38,7 @@ class AutoApplyManager:
         self._pending_responses: Dict[str, asyncio.Future] = {}
 
     async def get_extension_status(self, user_id: str) -> Dict[str, Any]:
-        """
-        Check if browser extension is connected for this user.
-
-        Returns:
-            dict with 'connected' bool and optional 'error' message
-        """
+        """Check if browser extension is connected for this user."""
         connected = extension_manager.is_connected(user_id)
 
         if connected:
@@ -72,18 +67,6 @@ class AutoApplyManager:
         3. Wait for form_structure response
         4. Persist final_url as form_url if navigation occurred
         5. Return form fields
-
-        Args:
-            user_id: User UUID
-            job_id: Job UUID
-            timeout_seconds: Response timeout in seconds
-
-        Returns:
-            dict with found, inputs, submit_button, tab_id, etc.
-
-        Raises:
-            ResourceNotFoundException: Job not found
-            ValidationException: Job has no application URL or extension not connected
         """
         # Get job and its application URL
         job = await companies_dao.get_job(job_id)
@@ -99,7 +82,6 @@ class AutoApplyManager:
         if not tracking:
             raise ValidationException("Job not tracked by user")
 
-        # Check extension is connected
         status = await self.get_extension_status(user_id)
         if not status["connected"]:
             raise ValidationException(status["error"])
@@ -182,20 +164,6 @@ class AutoApplyManager:
         3. Send fill_form command to extension
         4. Wait for fill_result response
         5. Save draft to database
-
-        Args:
-            user_id: User UUID
-            job_id: Job UUID (for draft persistence)
-            tab_id: Chrome tab ID where form is open
-            fields: List of {selector, value} or {selector, file_key} for files
-            timeout_seconds: Response timeout in seconds
-
-        Returns:
-            dict with success, results (per-field success/failure)
-
-        Raises:
-            ResourceNotFoundException: Job not found
-            ValidationException: Job not tracked or extension not connected
         """
         # Verify user is tracking this job
         tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
@@ -266,13 +234,6 @@ class AutoApplyManager:
         Check if there's a saved draft for this URL.
 
         Called by extension when user clicks "Check & Auto-Fill".
-
-        Args:
-            user_id: User UUID
-            url: Current page URL to check for drafts
-
-        Returns:
-            Dict with draft fields to auto-fill, or None if no draft
         """
         result = await job_tracking_dao.get_draft_by_form_url(user_id, url)
 
@@ -307,18 +268,6 @@ class AutoApplyManager:
         4. Wait for submit_result response
         5. On success: mark application submitted
         6. On failure: mark application failed (preserves draft)
-
-        Args:
-            user_id: User UUID
-            job_id: Job UUID
-            tab_id: Chrome tab ID where form is open
-            timeout_seconds: Response timeout in seconds
-
-        Returns:
-            dict with success, confirmation_url (on success), error (on failure)
-
-        Raises:
-            ValidationException: Job not tracked, already applied, or extension not connected
         """
         # Verify user is tracking this job
         tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
@@ -426,12 +375,7 @@ class AutoApplyManager:
         user_id: str,
         expires_in_seconds: int = 900,  # 15 minutes
     ) -> Optional[Dict[str, str]]:
-        """
-        Get signed URL for user's resume.
-
-        Returns:
-            dict with 'url' and 'filename', or None if no resume
-        """
+        """Get signed URL for user's resume."""
         resume = await users_dao.get_resume(user_id)
         if not resume or not resume.get("gcs_key"):
             return None
@@ -487,13 +431,6 @@ class AutoApplyManager:
             command: Command dict to send (must include correlation_id)
             correlation_id: ID to correlate request/response
             timeout_seconds: Response timeout in seconds
-
-        Returns:
-            Response dict from extension
-
-        Raises:
-            ValueError: If user is not connected
-            TimeoutError: If extension doesn't respond in time
         """
         conn = extension_manager.get_connection(user_id)
         if not conn:
@@ -519,13 +456,6 @@ class AutoApplyManager:
         Handle a form_structure response from the extension.
 
         Called by the WebSocket handler when a form_structure message is received.
-
-        Args:
-            correlation_id: The correlation ID from the message
-            response: The full response dict
-
-        Returns:
-            True if the response was matched to a pending request
         """
         future = self._pending_responses.get(correlation_id)
         if not future:
@@ -539,5 +469,4 @@ class AutoApplyManager:
         return False
 
 
-# Singleton instance
 auto_apply_manager = AutoApplyManager()

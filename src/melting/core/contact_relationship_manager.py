@@ -77,20 +77,7 @@ class ContactRelationshipManager:
         contact_id: str,
         notes: Optional[str] = None,
     ) -> ContactTrackingResponse:
-        """
-        Track a contact for outreach.
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-            notes: Optional notes about the contact
-
-        Returns:
-            ContactTrackingResponse
-
-        Raises:
-            ResourceNotFoundException: Contact does not exist
-        """
+        """Track a contact for outreach."""
         # Verify contact exists
         contact = await companies_dao.get_contact(contact_id)
         if not contact:
@@ -111,12 +98,7 @@ class ContactRelationshipManager:
         user_id: str,
         contact_id: str,
     ) -> bool:
-        """
-        Stop tracking a contact.
-
-        Returns:
-            True if untracked, False if wasn't tracked
-        """
+        """Stop tracking a contact."""
         result = await contact_tracking_dao.untrack_contact(user_id, contact_id)
 
         if result:
@@ -134,12 +116,7 @@ class ContactRelationshipManager:
         how_we_met: Optional[str] = None,
         can_refer_me: Optional[bool] = None,
     ) -> ContactTrackingResponse:
-        """
-        Update contact tracking relationship fields.
-
-        Raises:
-            ResourceNotFoundException: Contact not tracked
-        """
+        """Update contact tracking relationship fields."""
         tracking = await contact_tracking_dao.update_tracking(
             user_id=user_id,
             contact_id=contact_id,
@@ -160,14 +137,7 @@ class ContactRelationshipManager:
         user_id: str,
         contact_id: str,
     ) -> TrackedContactWithDetails:
-        """
-        Get tracking record for a contact with full contact details.
-
-        Returns TrackedContactWithDetails with contact info and nested tracking data.
-
-        Raises:
-            ResourceNotFoundException: Contact not tracked
-        """
+        """Get tracking record for a contact with full contact details."""
         result = await contact_tracking_dao.get_tracked_contact_with_details(
             user_id, contact_id
         )
@@ -186,11 +156,7 @@ class ContactRelationshipManager:
         is_starred: Optional[bool] = None,
         limit: int = 100,
     ) -> List[TrackedContactListItem]:
-        """
-        Get tracked contacts with optional filters.
-
-        Returns list of TrackedContactListItem with contact details included.
-        """
+        """Get tracked contacts with optional filters."""
         rows = await contact_tracking_dao.get_tracked_contacts(
             user_id=user_id,
             company_id=company_id,
@@ -217,18 +183,6 @@ class ContactRelationshipManager:
 
         Creates initial draft from the sequence's step 1 template and sets
         status to draft_pending.
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-            sequence_id: Sequence UUID
-
-        Returns:
-            ContactTrackingResponse
-
-        Raises:
-            ResourceNotFoundException: Contact not tracked or sequence not found
-            ValidationException: Contact has no email or sequence has no steps
         """
         # Verify contact is tracked
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
@@ -294,9 +248,6 @@ class ContactRelationshipManager:
         3. Log activity
 
         Does NOT change temperature - that's relationship state.
-
-        Raises:
-            ValidationException: Contact not enrolled
         """
         # Check if enrolled
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
@@ -335,14 +286,6 @@ class ContactRelationshipManager:
 
         Sends the draft email and sets enrollment_status to awaiting_response.
         Also increments times_contacted (handled by mark_sent in DAO).
-
-        Args:
-            edited_subject: Optional edited subject to override draft
-            edited_body: Optional edited body to override draft
-            attach_resume: Whether to attach user's resume
-
-        Raises:
-            ValidationException: No pending draft
         """
         # Get tracking record
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
@@ -438,9 +381,6 @@ class ContactRelationshipManager:
 
         Sets enrollment_status to 'paused'. The contact remains enrolled but
         no further steps will be processed until resumed.
-
-        Raises:
-            ValidationException: Contact not enrolled in a sequence
         """
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking or not tracking.is_enrolled:
@@ -472,9 +412,6 @@ class ContactRelationshipManager:
         Resume contact's paused sequence enrollment.
 
         Restores enrollment_status to appropriate state (draft_pending or awaiting_response).
-
-        Raises:
-            ValidationException: Contact not paused
         """
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking or tracking.enrollment_status != "paused":
@@ -507,15 +444,7 @@ class ContactRelationshipManager:
         """
         Advance contact to next sequence step. Auto-generates draft from step template.
 
-        If next_step exceeds sequence length, marks as exhausted.
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-            next_step: Step number to advance to (1-indexed)
-
-        Returns:
-            ContactTrackingResponse
+        If next_step exceeds sequence length, marks as exhausted.        
         """
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking:
@@ -588,10 +517,6 @@ class ContactRelationshipManager:
 
         Temperature is relationship state - how well do we know this person?
         This is independent of enrollment state.
-
-        Raises:
-            ValidationException: Invalid temperature
-            ResourceNotFoundException: Contact not tracked
         """
         if temperature not in CONTACT_TEMPERATURES:
             raise ValidationException(
@@ -623,9 +548,6 @@ class ContactRelationshipManager:
         3. Clear enrollment (exit sequence)
 
         Used when a contact replies to any email (sequence or one-off).
-
-        Raises:
-            ResourceNotFoundException: Contact not tracked
         """
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking:
@@ -667,19 +589,6 @@ class ContactRelationshipManager:
 
         If the contact has a pending sequence draft (enrollment_status='draft_pending'),
         this updates that existing draft. Otherwise, creates a new one-off draft.
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-            subject: Email subject
-            body: Email body
-            template_id: Optional template used
-
-        Returns:
-            OutreachMessageResponse
-
-        Raises:
-            ResourceNotFoundException: Contact not tracked
         """
         # Verify contact is tracked
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
@@ -746,23 +655,6 @@ class ContactRelationshipManager:
 
         Creates and immediately sends an email, incrementing times_contacted.
         Does NOT create enrollment - just sends the message.
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-            subject: Email subject
-            body: Email body
-            template_id: Optional template used
-            attach_resume: Whether to attach user's resume
-            links: Optional list of links to append to body [{"url": "...", "label": "..."}]
-            gmail_thread_id: Optional thread ID to continue existing conversation
-                             (user explicitly selects from thread picker)
-
-        Returns:
-            OutreachMessageResponse
-
-        Raises:
-            ResourceNotFoundException: Contact not tracked
         """
         # Verify contact is tracked
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
@@ -818,13 +710,6 @@ class ContactRelationshipManager:
 
         Returns list of threads with subject and last activity, most recent first.
         Used by frontend to show "New conversation" or "Continue conversation: [Subject]".
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-
-        Returns:
-            List of ContactThread models
         """
         rows = await outreach_messages_dao.get_contact_threads(user_id, contact_id)
         return [ContactThread(**row) for row in rows]
@@ -843,21 +728,7 @@ class ContactRelationshipManager:
         message_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
     ) -> ContactActivityResponse:
-        """
-        Log an activity for a contact.
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-            activity_type: email_sent, email_opened, email_replied, meeting, note, etc.
-            title: Activity title
-            notes: Optional notes
-            message_id: Optional linked message ID
-            metadata: Optional additional data
-
-        Returns:
-            ContactActivityResponse
-        """
+        """Log an activity for a contact."""
         activity = await contact_tracking_dao.create_activity(
             user_id=user_id,
             contact_id=contact_id,
@@ -876,9 +747,7 @@ class ContactRelationshipManager:
         contact_id: str,
         limit: int = 50,
     ) -> List[ContactActivityResponse]:
-        """
-        Get activity timeline for a contact.
-        """
+        """Get activity timeline for a contact."""
         activities = await contact_tracking_dao.get_activities(
             user_id=user_id,
             contact_id=contact_id,
@@ -892,9 +761,7 @@ class ContactRelationshipManager:
         user_id: str,
         limit: int = 20,
     ) -> List[ContactActivityResponse]:
-        """
-        Get recent activities across all contacts.
-        """
+        """Get recent activities across all contacts."""
         activities = await contact_tracking_dao.get_recent_activities(
             user_id=user_id,
             limit=limit,
@@ -915,15 +782,6 @@ class ContactRelationshipManager:
         2. Finds sent messages with thread IDs
         3. Scans Gmail inbox for responses in those threads
         4. For each response: records message, updates status to engaged, logs activity
-
-        Args:
-            user_id: User UUID
-
-        Returns:
-            InboxProcessingResult
-
-        Raises:
-            ValidationException: Gmail not connected
         """
         # Get enrolled contacts (active in sequences)
         enrolled_contacts = await contact_tracking_dao.get_tracked_contacts(
@@ -1054,16 +912,6 @@ class ContactRelationshipManager:
         Automatically routes based on contact state:
         - If contact has pending sequence step: updates that draft
         - If contact not in sequence: creates/updates one-off draft
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-            subject: Email subject
-            body: Email body (fully written)
-            template_id: Optional template ID this was based on
-
-        Returns:
-            dict with draft_id, draft_type, contact_name, subject
         """
         # Use existing create_one_off_draft which already handles routing
         draft = await self.create_one_off_draft(
@@ -1107,18 +955,6 @@ class ContactRelationshipManager:
         - If contact has pending draft (sequence or one-off): sends that draft
           (subject/body override the draft if provided)
         - If no pending draft: sends new email with provided subject/body
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-            subject: Email subject (optional if pending draft exists)
-            body: Email body (optional if pending draft exists)
-            template_id: Optional template ID used
-            attach_resume: Whether to attach resume
-            gmail_thread_id: Thread ID to reply in existing conversation
-
-        Returns:
-            dict with message_id, gmail_message_id, sent_at, message_type
         """
         # Check contact state
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
@@ -1201,12 +1037,7 @@ class ContactRelationshipManager:
         }
 
     async def get_outreach_inbox(self, user_id: str) -> Dict[str, Any]:
-        """
-        Get outreach inbox - pending drafts and contacts who replied.
-
-        Returns:
-            dict with pending_drafts, new_replies, draft_count, reply_count
-        """
+        """Get outreach inbox - pending drafts and contacts who replied."""
         # Get sequence drafts (enrollment_status='draft_pending')
         sequence_drafts = await contact_tracking_dao.get_pending_drafts(user_id)
 
@@ -1282,13 +1113,6 @@ class ContactRelationshipManager:
         Get conversation history grouped by thread (unified API).
 
         Returns messages grouped by Gmail thread, with thread IDs for replying.
-
-        Args:
-            user_id: User UUID
-            contact_id: Contact UUID
-
-        Returns:
-            dict with threads (each containing messages) and total_messages
         """
         # Get all messages for this contact
         messages = await outreach_messages_dao.get_conversation_with_contact(user_id, contact_id)
@@ -1336,5 +1160,4 @@ class ContactRelationshipManager:
         }
 
 
-# Singleton instance
 contact_relationship_manager = ContactRelationshipManager()

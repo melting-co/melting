@@ -88,19 +88,6 @@ class SequenceManager:
         Create an outreach sequence.
 
         Auto-links templates to each step from user preferences (or creates from defaults).
-
-        Args:
-            user_id: User UUID
-            company_id: Company UUID (one sequence per user+company)
-            name: Sequence name
-            steps: List of step configs [{step_number, delay_days, description}]
-            status: draft/active/paused
-
-        Returns:
-            SequenceResponse
-
-        Raises:
-            ValidationException: Missing name or empty steps
         """
         if not name or not name.strip():
             raise ValidationException("Sequence name is required")
@@ -130,16 +117,7 @@ class SequenceManager:
         user_id: str,
         company_id: str,
     ) -> Optional[SequenceResponse]:
-        """
-        Get sequence for a user+company.
-
-        Args:
-            user_id: User UUID
-            company_id: Company UUID
-
-        Returns:
-            SequenceResponse or None if not found
-        """
+        """Get sequence for a user+company."""
         sequence = await contact_tracking_dao.get_sequence(user_id, company_id)
 
         if not sequence:
@@ -152,16 +130,7 @@ class SequenceManager:
         sequence_id: str,
         user_id: str,
     ) -> Optional[SequenceResponse]:
-        """
-        Get sequence by its ID, validating user ownership.
-
-        Args:
-            sequence_id: Sequence UUID
-            user_id: User UUID (for authorization)
-
-        Returns:
-            SequenceResponse or None if not found or not owned by user
-        """
+        """Get sequence by its ID, validating user ownership."""
         sequence = await contact_tracking_dao.get_sequence_by_id(sequence_id, user_id)
 
         if not sequence:
@@ -177,22 +146,7 @@ class SequenceManager:
         steps: Optional[List[Dict[str, Any]]] = None,
         status: Optional[str] = None,
     ) -> SequenceResponse:
-        """
-        Update sequence fields, validating user ownership.
-
-        Args:
-            sequence_id: Sequence UUID
-            user_id: User UUID (for authorization)
-            name: New sequence name
-            steps: New steps configuration
-            status: New status (draft/active/paused)
-
-        Returns:
-            SequenceResponse with updated sequence
-
-        Raises:
-            ResourceNotFoundException: Sequence not found or not owned by user
-        """
+        """Update sequence fields, validating user ownership."""
         sequence = await contact_tracking_dao.update_sequence(
             sequence_id=sequence_id,
             user_id=user_id,
@@ -213,16 +167,7 @@ class SequenceManager:
         sequence_id: str,
         user_id: str,
     ) -> bool:
-        """
-        Delete a sequence, validating user ownership.
-
-        Args:
-            sequence_id: Sequence UUID
-            user_id: User UUID (for authorization)
-
-        Returns:
-            True if deleted, False if not found or not owned by user
-        """
+        """Delete a sequence, validating user ownership."""
         result = await contact_tracking_dao.delete_sequence(sequence_id, user_id)
 
         if result:
@@ -235,16 +180,7 @@ class SequenceManager:
         sequence_id: str,
         user_id: str,
     ) -> List[Dict[str, Any]]:
-        """
-        Get all contacts enrolled in a sequence, validating user ownership.
-
-        Args:
-            sequence_id: Sequence UUID
-            user_id: User UUID (for authorization)
-
-        Returns:
-            List of enrolled contact dicts with tracking info
-        """
+        """Get all contacts enrolled in a sequence, validating user ownership."""
         return await contact_tracking_dao.get_enrolled_contacts(sequence_id, user_id)
 
     # =========================================================================
@@ -252,12 +188,7 @@ class SequenceManager:
     # =========================================================================
 
     async def get_sequence_template_preferences(self, user_id: str) -> Dict[str, str]:
-        """
-        Get user's sequence template preferences from profile.
-
-        Returns:
-            Dict mapping step number (as string) to template_id
-        """
+        """Get user's sequence template preferences from profile."""
         profile = await users_dao.get_profile(user_id)
         if not profile:
             return {}
@@ -266,14 +197,7 @@ class SequenceManager:
     async def set_sequence_template_preference(
         self, user_id: str, step_number: int, template_id: str
     ) -> None:
-        """
-        Set user's preferred template for a sequence step.
-
-        Args:
-            user_id: User UUID
-            step_number: 1-indexed step number
-            template_id: Template UUID to use for this step
-        """
+        """Set user's preferred template for a sequence step."""
         profile = await users_dao.get_profile(user_id) or {}
         if "sequence_templates" not in profile:
             profile["sequence_templates"] = {}
@@ -286,13 +210,6 @@ class SequenceManager:
 
         If user has a saved preference and the template still exists, returns it.
         Otherwise, creates a new template from the default and saves the preference.
-
-        Args:
-            user_id: User UUID
-            step_number: 1-indexed step number
-
-        Returns:
-            Template dict with id, name, subject, body, etc.
         """
         from melting.core.template_manager import template_manager
 
@@ -334,14 +251,6 @@ class SequenceManager:
         Reset a sequence step's template to user preference or default.
 
         This is sequence-scoped - does NOT affect user's global preferences.
-
-        Args:
-            user_id: User UUID
-            sequence_id: Sequence UUID
-            step_number: 1-indexed step number
-
-        Returns:
-            SequenceResponse with updated sequence
         """
         # Get template from user's preferences (or create from default)
         template = await self.get_step_template(user_id, step_number)
@@ -372,5 +281,4 @@ class SequenceManager:
         return SequenceResponse.from_sequence(updated)
 
 
-# Singleton instance
 sequence_manager = SequenceManager()

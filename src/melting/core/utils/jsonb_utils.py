@@ -32,12 +32,6 @@ def to_jsonb(value: Optional[Union[Dict[str, Any], List[Any]]]) -> Optional[str]
     Convert a Python dict or list to a JSON string for PostgreSQL JSONB field.
 
     Use this for JSONB fields that can accept either objects or arrays.
-
-    Args:
-        value: Python dict, list, or None
-
-    Returns:
-        JSON string representation, or None if input is None
     """
     if value is None:
         return None
@@ -45,15 +39,7 @@ def to_jsonb(value: Optional[Union[Dict[str, Any], List[Any]]]) -> Optional[str]
 
 
 def jsonb_to_dict(value: Any) -> Dict[str, Any]:
-    """
-    Convert a PostgreSQL JSONB field (returned as string) to a Python dict.
-
-    Args:
-        value: JSON string from database, dict, or None
-
-    Returns:
-        Python dict (empty dict {} if None or empty string)
-    """
+    """Convert a PostgreSQL JSONB field (returned as string) to a Python dict."""
     if value is None:
         return {}
     if isinstance(value, dict):
@@ -67,13 +53,6 @@ def row_to_dict(row: Any) -> Dict[str, Any]:
     """
     Convert asyncpg Row to dict with UUID objects converted to strings,
     datetime objects converted to ISO strings, and JSONB strings parsed to dicts.
-
-    Args:
-        row: asyncpg Row object
-
-    Returns:
-        Dict with all UUID objects converted to strings, datetimes to ISO format,
-        and JSONB parsed
     """
     if row is None:
         return None

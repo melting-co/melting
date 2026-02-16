@@ -42,19 +42,7 @@ class ApolloUsageTracker(BaseUsageTracker):
         units_needed: int,
         user_id: str
     ) -> bool:
-        """
-        Check if enough credits remain (BOTH global and per-user).
-
-        Args:
-            units_needed: Number of credits needed for operation
-            user_id: User making the request
-
-        Returns:
-            True if credits available
-
-        Raises:
-            ValidationException: If insufficient credits (global OR per-user)
-        """
+        """Check if enough credits remain (BOTH global and per-user)."""
         # Admin users have unlimited quota
         from melting.core.dao.users_dao import users_dao
         user = await users_dao.get_by_id(user_id)
@@ -102,23 +90,7 @@ class ApolloUsageTracker(BaseUsageTracker):
         self,
         user_id: str
     ) -> Dict[str, Any]:
-        """
-        Get remaining credits for user and global pool.
-
-        Args:
-            user_id: User ID
-
-        Returns:
-            {
-                "global_remaining": int,
-                "user_remaining": int,
-                "global_limit": int,
-                "user_limit": int,
-                "global_used": int,
-                "user_used": int,
-                "period": "month"
-            }
-        """
+        """Get remaining credits for user and global pool."""
         # Get global usage
         global_usage = await self.get_total_usage(period='month')
         global_used = global_usage['units_used']
@@ -149,5 +121,4 @@ class ApolloUsageTracker(BaseUsageTracker):
         return next_month.strftime("%Y-%m-%d")
 
 
-# Singleton instance
 apollo_usage_tracker = ApolloUsageTracker()

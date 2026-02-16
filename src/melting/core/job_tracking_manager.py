@@ -45,20 +45,7 @@ class JobTrackingManager:
         job_id: str,
         notes: Optional[str] = None,
     ) -> JobTrackingResponse:
-        """
-        Add job to user's pipeline.
-
-        Args:
-            user_id: User UUID
-            job_id: Job UUID
-            notes: Optional initial notes
-
-        Returns:
-            JobTrackingResponse with tracking record
-
-        Raises:
-            ResourceNotFoundException: Job not found
-        """
+        """Add job to user's pipeline."""
         # Verify job exists
         job = await companies_dao.get_job(job_id)
         if not job:
@@ -89,12 +76,7 @@ class JobTrackingManager:
         user_id: str,
         job_id: str,
     ) -> bool:
-        """
-        Remove job from user's pipeline.
-
-        Returns:
-            True if removed, False if not tracked
-        """
+        """Remove job from user's pipeline."""
         result = await job_tracking_dao.untrack_job(user_id, job_id)
 
         if result:
@@ -107,11 +89,7 @@ class JobTrackingManager:
         user_id: str,
         job_id: str,
     ) -> Optional[FullTrackedJob]:
-        """
-        Get full tracked job data for the Job Page.
-
-        Returns FullTrackedJob with job data + tracking info + company + activities.
-        """
+        """Get full tracked job data for the Job Page."""
         tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
 
         if not tracking:
@@ -145,20 +123,7 @@ class JobTrackingManager:
         job_id: str,
         status: str,
     ) -> JobTrackingResponse:
-        """
-        Update job status with validation.
-
-        Args:
-            user_id: User UUID
-            job_id: Job UUID
-            status: New status (saved/applied/interviewing/offer/rejected/withdrawn)
-
-        Returns:
-            JobTrackingResponse with updated tracking record
-
-        Raises:
-            ValidationException: Invalid status or job not tracked
-        """
+        """Update job status with validation."""
         # Validate status
         if status not in JOB_STATUSES:
             raise ValidationException(
@@ -229,19 +194,7 @@ class JobTrackingManager:
         interview_type: Optional[str] = None,
         interviewer: Optional[str] = None,
     ) -> JobTrackingResponse:
-        """
-        Schedule interview and set status to 'interviewing'.
-
-        Args:
-            user_id: User UUID
-            job_id: Job UUID
-            interview_date: Interview datetime
-            interview_type: Type (phone_screen/onsite/etc)
-            interviewer: Interviewer name
-
-        Returns:
-            JobTrackingResponse with updated tracking record
-        """
+        """Schedule interview and set status to 'interviewing'."""
         # Update tracking
         tracking = await job_tracking_dao.update_tracking(
             user_id=user_id,
@@ -278,15 +231,7 @@ class JobTrackingManager:
         outcome: str,
         notes: Optional[str] = None,
     ) -> None:
-        """
-        Record interview outcome.
-
-        Args:
-            user_id: User UUID
-            job_id: Job UUID
-            outcome: Interview outcome (positive/negative/neutral)
-            notes: Optional notes
-        """
+        """Record interview outcome."""
         await job_tracking_dao.create_activity(
             user_id=user_id,
             job_id=job_id,
@@ -320,12 +265,7 @@ class JobTrackingManager:
         bonus: Optional[int] = None,
         deadline: Optional[datetime] = None,
     ) -> JobTrackingResponse:
-        """
-        Record offer details and set status to 'offer'.
-
-        Returns:
-            JobTrackingResponse with updated tracking record including offer JSONB
-        """
+        """Record offer details and set status to 'offer'."""
         offer_data = {}
         if salary is not None:
             offer_data["salary"] = salary
@@ -507,5 +447,4 @@ class JobTrackingManager:
         ]
 
 
-# Singleton instance
 job_tracking_manager = JobTrackingManager()

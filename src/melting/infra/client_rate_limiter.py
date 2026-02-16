@@ -200,9 +200,6 @@ class PerUserRateLimiter(ClientRateLimiter):
         """
         Acquire permission for a specific user.
         Blocks (sleeps) if the user's rate limit is exceeded.
-
-        Args:
-            user_id: The user identifier to rate limit.
         """
         # Get or create user's rate limiter
         async with self._global_lock:

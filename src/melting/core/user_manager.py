@@ -73,20 +73,7 @@ class UserManager:
         file_content: bytes,
         filename: str,
     ) -> ResumeUploadResponse:
-        """
-        Upload user's resume to GCS and extract text.
-
-        Args:
-            user_id: User UUID
-            file_content: File bytes
-            filename: Original filename (used to determine type)
-
-        Returns:
-            ResumeUploadResponse with filename, size, extracted chars, and download URL
-
-        Raises:
-            ValidationException: Invalid file type
-        """
+        """Upload user's resume to GCS and extract text."""
         # Validate file type
         ext = self._get_file_extension(filename)
         if ext not in ALLOWED_RESUME_TYPES:
@@ -142,12 +129,7 @@ class UserManager:
         )
 
     async def get_resume_info(self, user_id: str) -> Optional[ResumeInfo]:
-        """
-        Get resume metadata.
-
-        Returns:
-            ResumeInfo or None if no resume uploaded
-        """
+        """Get resume metadata."""
         resume = await users_dao.get_resume(user_id)
         if not resume:
             return None
@@ -165,12 +147,7 @@ class UserManager:
         )
 
     async def get_resume_text(self, user_id: str) -> Optional[str]:
-        """
-        Get just the resume text content.
-
-        Returns:
-            Resume text or None if no resume uploaded
-        """
+        """Get just the resume text content."""
         resume = await users_dao.get_resume(user_id)
         if not resume:
             return None
@@ -198,29 +175,12 @@ class UserManager:
         user_id: str,
         updates: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """
-        Update user profile (merge with existing).
-
-        Args:
-            user_id: User UUID
-            updates: Profile fields to update (will be merged with existing)
-
-        Returns:
-            Updated profile dict
-
-        Raises:
-            ValidationException: Invalid field values
-        """
+        """Update user profile (merge with existing)."""
         self._validate_profile_updates(updates)
         return await users_dao.update_profile(user_id, updates)
 
     def _validate_profile_updates(self, updates: Dict[str, Any]) -> None:
-        """
-        Validate profile update fields.
-
-        Raises:
-            ValidationException: Invalid field values
-        """
+        """Validate profile update fields."""
         # Validate enum fields (single value)
         if "seniority" in updates and updates["seniority"] is not None:
             if updates["seniority"] not in VALID_SENIORITY_LEVELS:
@@ -297,12 +257,7 @@ class UserManager:
     # =========================================================================
 
     async def get_gmail_credentials(self, user_id: str) -> Optional[GmailInfo]:
-        """
-        Get Gmail credentials (raw, without validation/refresh).
-
-        Returns:
-            GmailInfo or None if not connected
-        """
+        """Get Gmail credentials (raw, without validation/refresh)."""
         creds = await users_dao.get_gmail_credentials(user_id)
         if not creds:
             return None
@@ -312,15 +267,7 @@ class UserManager:
     async def get_valid_gmail_credentials(
         self, user_id: str
     ) -> Tuple[str, str]:
-        """
-        Get valid Gmail access token, refreshing if needed.
-
-        Returns:
-            (access_token, gmail_email)
-
-        Raises:
-            ValidationException: Gmail not connected
-        """
+        """Get valid Gmail access token, refreshing if needed."""
         creds = await users_dao.get_gmail_credentials(user_id)
         if not creds:
             raise ValidationException("Gmail not connected")
@@ -418,18 +365,7 @@ class UserManager:
         )
 
     async def get_user_context(self, user_id: str) -> Dict[str, Any]:
-        """
-        Get full user context for AI features.
-
-        Returns:
-            {
-                "first_name": "...",
-                "last_name": "...",
-                "resume_text": "...",
-                "profile": {...},
-                "gmail_email": "..."
-            }
-        """
+        """Get full user context for AI features."""
         return await users_dao.get_user_context(user_id)
 
     # =========================================================================
@@ -437,12 +373,7 @@ class UserManager:
     # =========================================================================
 
     async def get_profile_status(self, user_id: str) -> ProfileStatus:
-        """
-        Compute profile completeness for onboarding wizard.
-
-        Returns:
-            ProfileStatus with completion status and missing fields
-        """
+        """Compute profile completeness for onboarding wizard."""
         # Gather all data needed for completeness check
         user_context = await users_dao.get_user_context(user_id)
         resume = await users_dao.get_resume(user_id)
@@ -504,16 +435,7 @@ class UserManager:
         user_id: str,
         preferences: Dict[str, Any],
     ) -> None:
-        """
-        Update user preferences (stored in profile JSONB).
-
-        Args:
-            user_id: User UUID
-            preferences: Preferences dict to merge
-
-        Raises:
-            ValidationException: preferences is not a dict
-        """
+        """Update user preferences (stored in profile JSONB)."""
         if not isinstance(preferences, dict):
             raise ValidationException("Preferences must be a dict")
 
@@ -530,5 +452,4 @@ class UserManager:
         return "." + filename.rsplit(".", 1)[-1].lower()
 
 
-# Singleton instance
 user_manager = UserManager()

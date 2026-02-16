@@ -58,22 +58,7 @@ class CompanyTrackingManager:
         interest_level: str = "interested",
         notes: Optional[str] = None,
     ) -> CompanyTrackingResponse:
-        """
-        Start tracking a company.
-
-        Args:
-            user_id: User UUID
-            company_id: Company UUID
-            interest_level: Interest level (interested/priority/paused/not_interested)
-            notes: Optional initial notes
-
-        Returns:
-            CompanyTrackingResponse with tracking record
-
-        Raises:
-            ResourceNotFoundException: Company not found
-            ValidationException: Invalid interest level
-        """
+        """Start tracking a company."""
         # Validate interest level
         if interest_level not in INTEREST_LEVELS:
             raise ValidationException(
@@ -86,7 +71,6 @@ class CompanyTrackingManager:
         if not company:
             raise ResourceNotFoundException("Company not found")
 
-        # Create or update tracking (idempotent via upsert)
         tracking = await company_tracking_dao.track_company(
             user_id=user_id,
             company_id=company_id,
@@ -123,7 +107,6 @@ class CompanyTrackingManager:
                 f"Valid: {', '.join(sorted(INTEREST_LEVELS))}"
             )
 
-        # Update tracking
         tracking = await company_tracking_dao.update_tracking(
             user_id=user_id,
             company_id=company_id,
@@ -246,9 +229,6 @@ class CompanyTrackingManager:
         - company_tracking (this manager)
         - job_tracking_dao (jobs at this company)
         - contact_tracking_dao (contacts at this company)
-
-        Raises:
-            ValidationException: Company not tracked
         """
         # Get company tracking record
         tracking = await company_tracking_dao.get_tracked_company(user_id, company_id)
@@ -335,5 +315,4 @@ class CompanyTrackingManager:
         return all_activities[:limit]
 
 
-# Singleton instance
 company_tracking_manager = CompanyTrackingManager()

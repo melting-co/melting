@@ -25,20 +25,7 @@ class ResumeParser:
         file_content: bytes,
         content_type: str,
     ) -> str:
-        """
-        Extract text from file bytes.
-
-        Args:
-            file_content: File bytes
-            content_type: MIME type
-
-        Returns:
-            Extracted text content
-
-        Raises:
-            ValidationException: Unsupported file type
-            SystemOperationException: Parsing error
-        """
+        """Extract text from file bytes."""
         if content_type == "application/pdf":
             return await self._extract_from_pdf_bytes(file_content)
         elif content_type in [
@@ -103,5 +90,4 @@ class ResumeParser:
         return text
 
 
-# Singleton instance
 resume_parser = ResumeParser()

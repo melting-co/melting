@@ -11,16 +11,7 @@ from cryptography.fernet import Fernet
 
 
 def get_fernet() -> Fernet:
-    """
-    Get Fernet cipher instance using the encryption key from environment.
-
-    Returns:
-        Fernet cipher instance
-
-    Raises:
-        KeyError: If TOKEN_ENCRYPTION_KEY is not set in environment
-        ValueError: If the key is invalid
-    """
+    """Get Fernet cipher instance using the encryption key from environment."""
     key = os.environ["TOKEN_ENCRYPTION_KEY"]
     return Fernet(key.encode())
 
@@ -28,9 +19,6 @@ def get_fernet() -> Fernet:
 def encrypt_token(plaintext: str) -> bytes:
     """
     Encrypt a plaintext string.
-
-    Args:
-        plaintext: The string to encrypt
 
     Returns:
         Encrypted bytes (suitable for BYTEA column)
@@ -41,9 +29,6 @@ def encrypt_token(plaintext: str) -> bytes:
 def decrypt_token(ciphertext: bytes) -> str:
     """
     Decrypt encrypted bytes back to plaintext string.
-
-    Args:
-        ciphertext: The encrypted bytes
 
     Returns:
         Decrypted plaintext string
