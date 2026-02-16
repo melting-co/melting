@@ -199,19 +199,6 @@ async def get_company(company_id: str) -> Dict[str, Any]:
     }
 
 
-@router.post("/{company_id}/enrich")
-@handle_exceptions
-async def enrich_company(company_id: str) -> Dict[str, Any]:
-    """Re-enrich company with latest Apollo data."""
-    company = await company_manager.enrich(company_id)
-
-    return {
-        "status": "success",
-        "message": "Company enriched",
-        "data": company,
-    }
-
-
 # =============================================================================
 # COMPANY NESTED RESOURCES (jobs, contacts under company)
 # =============================================================================
