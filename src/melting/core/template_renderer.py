@@ -179,13 +179,6 @@ class TemplateRenderer:
         Render a template string with variable substitution.
 
         Supports both {{variable.name}} and {{variable_name}} patterns.
-
-        Args:
-            template: Template string with {{variable}} placeholders
-            variables: Dict of variable name -> value
-
-        Returns:
-            Rendered string with variables substituted
         """
         if not template:
             return ""
@@ -217,21 +210,7 @@ class TemplateRenderer:
         job_id: Optional[str] = None,
         use_sample_data: bool = False,
     ) -> Dict[str, str]:
-        """
-        Preview template content with substituted placeholders.
-
-        Args:
-            user_id: User UUID
-            subject_template: Subject with placeholders
-            body_template: Body with placeholders
-            contact_id: Optional contact for real data
-            company_id: Optional company for real data
-            job_id: Optional job for real data
-            use_sample_data: Use sample placeholder values
-
-        Returns:
-            {"subject": "...", "body": "..."}
-        """
+        """Preview template content with substituted placeholders."""
         variables = {}
 
         if use_sample_data:
@@ -265,21 +244,7 @@ class TemplateRenderer:
         job: Optional["Job"] = None,
         include_underscore_notation: bool = False,
     ) -> Dict[str, Any]:
-        """
-        Build template variables from pre-fetched data. No I/O.
-
-        Args:
-            user: User model from users_dao
-            user_context: Dict with gmail_email (from users_dao.get_user_context)
-            contact: Contact model from companies_dao
-            company: Company model from companies_dao
-            job: Job model from companies_dao
-            include_underscore_notation: If True, also include underscore-style
-                keys (e.g., contact_first_name) for sequence templates
-
-        Returns:
-            Dict of variable name -> value
-        """
+        """Build template variables from pre-fetched data. No I/O."""
         variables: Dict[str, Any] = {}
 
         # User variables
@@ -373,18 +338,7 @@ class TemplateRenderer:
         company_id: Optional[str] = None,
         job_id: Optional[str] = None,
     ) -> Dict[str, str]:
-        """
-        Fetch data and build variables dict.
-
-        Args:
-            user_id: User UUID
-            contact_id: Optional contact UUID
-            company_id: Optional company UUID
-            job_id: Optional job UUID
-
-        Returns:
-            Dict of variable name -> value
-        """
+        """Fetch data and build variables dict."""
         from melting.core.dao.companies_dao import companies_dao
         from melting.core.dao.users_dao import users_dao
         from melting.core.exceptions import ResourceNotFoundException
@@ -426,12 +380,7 @@ class TemplateRenderer:
     # =========================================================================
 
     def get_available_placeholders(self) -> List[Dict[str, str]]:
-        """
-        Get list of available placeholders with descriptions and sample values.
-
-        Returns:
-            List of placeholder info dicts
-        """
+        """Get list of available placeholders with descriptions and sample values."""
         return [
             {
                 "key": key,
@@ -445,30 +394,13 @@ class TemplateRenderer:
     def validate_template_placeholders(
         self, subject_template: str, body_template: str
     ) -> Dict[str, Any]:
-        """
-        Validate placeholders in template content.
-
-        Args:
-            subject_template: Subject to validate
-            body_template: Body to validate
-
-        Returns:
-            {"valid": bool, "invalid_placeholders": [...]}
-        """
+        """Validate placeholders in template content."""
         content = subject_template + " " + body_template
         invalid = self.find_invalid_placeholders(content)
         return {"valid": len(invalid) == 0, "invalid_placeholders": invalid}
 
     def find_invalid_placeholders(self, text: str) -> List[str]:
-        """
-        Find invalid placeholders in text.
-
-        Args:
-            text: Template text to validate
-
-        Returns:
-            List of invalid placeholder strings
-        """
+        """Find invalid placeholders in text."""
         # Find all {{...}} patterns
         pattern = r"\{\{([^}]+)\}\}"
         matches = re.findall(pattern, text)
@@ -488,16 +420,7 @@ class TemplateRenderer:
     # =========================================================================
 
     def _substitute_variables(self, text: str, variables: Dict[str, str]) -> str:
-        """
-        Substitute {{variable.name}} placeholders in text.
-
-        Args:
-            text: Template text with {{variable}} placeholders
-            variables: Dict of variable name -> value
-
-        Returns:
-            Text with variables substituted
-        """
+        """Substitute {{variable.name}} placeholders in text."""
 
         def replace(match):
             var_name = match.group(1)
@@ -510,15 +433,7 @@ class TemplateRenderer:
         return re.sub(r"\{\{(\w+\.\w+)\}\}", replace, text)
 
     def _sanitize_placeholder_value(self, value: str) -> str:
-        """
-        Sanitize a placeholder value before inserting into template.
-
-        Args:
-            value: Raw value to sanitize
-
-        Returns:
-            Sanitized value safe for insertion
-        """
+        """Sanitize a placeholder value before inserting into template."""
         import html
 
         # HTML escape to prevent XSS (for future HTML support)
@@ -532,5 +447,4 @@ class TemplateRenderer:
         return sanitized
 
 
-# Singleton instance
 template_renderer = TemplateRenderer()

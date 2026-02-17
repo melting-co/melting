@@ -30,9 +30,6 @@ def _format_links_for_body(links: List[Dict[str, str]]) -> str:
     """
     Format links as text to append to email body.
 
-    Args:
-        links: List of link dicts with url and label (both required)
-
     Returns:
         Formatted string to append to email body
     """
@@ -52,15 +49,9 @@ async def _fetch_resume_for_attachment(user_id: str) -> Optional[Dict[str, Any]]
     """
     Fetch user's resume from GCS for email attachment.
 
-    Args:
-        user_id: User UUID
-
     Returns:
         Attachment dict ready for Gmail: {filename, data, content_type}
         or None if no resume uploaded
-
-    Raises:
-        ValidationException: If resume requested but not uploaded
     """
     resume_meta = await users_dao.get_resume(user_id)
     if not resume_meta or not resume_meta.get("gcs_key"):
@@ -114,26 +105,6 @@ async def send_email(
     Send email via Gmail.
 
     Can either send an existing draft or create a new message and send it.
-
-    Args:
-        user_id: User UUID
-        draft_id: Optional draft message ID to send
-        contact_id: Recipient contact UUID (required if no draft_id)
-        subject: Email subject (required if no draft_id)
-        body: Email body (required if no draft_id)
-        gmail_thread_id: Optional thread ID for replies
-        template_id: Optional template used
-        sequence_id: Optional sequence ID
-        sequence_step: Optional sequence step number
-        attach_resume: Whether to attach user's resume
-        links: Optional list of links to append to body [{"url": "...", "label": "..."}]
-
-    Returns:
-        OutreachMessageResponse with status='sent' and gmail_message_id
-
-    Raises:
-        ValidationException: Gmail not connected or contact has no email
-        ResourceNotFoundException: Draft not found
     """
     # Get valid Gmail credentials (handles token refresh)
     from melting.core.user_manager import user_manager
@@ -236,23 +207,7 @@ async def save_draft(
     template_id: Optional[str] = None,
     gmail_thread_id: Optional[str] = None,
 ) -> OutreachMessageResponse:
-    """
-    Create a new draft message.
-
-    Args:
-        user_id: User UUID
-        contact_id: Recipient contact UUID
-        subject: Email subject
-        body: Email body
-        template_id: Optional template used
-        gmail_thread_id: Optional thread ID to continue existing conversation
-
-    Returns:
-        OutreachMessageResponse with status='draft'
-
-    Raises:
-        ValidationException: Gmail not connected
-    """
+    """Create a new draft message."""
     # Verify Gmail is connected (required for drafts too)
     gmail_creds = await users_dao.get_gmail_credentials(user_id)
     if not gmail_creds:
@@ -282,22 +237,7 @@ async def update_draft(
     body: Optional[str] = None,
     attachments: Optional[List[Dict[str, Any]]] = None,
 ) -> OutreachMessageResponse:
-    """
-    Update an existing draft.
-
-    Args:
-        user_id: User UUID
-        message_id: Draft message UUID
-        subject: Updated subject
-        body: Updated body
-        attachments: Updated attachments
-
-    Returns:
-        OutreachMessageResponse with updated content
-
-    Raises:
-        ResourceNotFoundException: Draft not found
-    """
+    """Update an existing draft."""
     message = await outreach_messages_dao.update_content(
         message_id=message_id,
         user_id=user_id,
@@ -323,12 +263,7 @@ async def get_message(
     user_id: str,
     message_id: str,
 ) -> OutreachMessageResponse:
-    """
-    Get a single message by ID.
-
-    Raises:
-        ResourceNotFoundException: Message not found
-    """
+    """Get a single message by ID."""
     message = await outreach_messages_dao.get_by_id_and_user(message_id, user_id)
 
     if not message:
@@ -341,9 +276,7 @@ async def get_conversation(
     user_id: str,
     contact_id: str,
 ) -> List[OutreachMessageResponse]:
-    """
-    Get all messages with a contact, sorted by date ascending.
-    """
+    """Get all messages with a contact, sorted by date ascending."""
     messages = await outreach_messages_dao.get_conversation_with_contact(user_id, contact_id)
     return [OutreachMessageResponse.from_message(m) for m in messages]
 
@@ -357,9 +290,7 @@ async def list_messages(
     limit: int = 50,
     offset: int = 0,
 ) -> List[OutreachMessageResponse]:
-    """
-    List messages with optional filters.
-    """
+    """List messages with optional filters."""
     messages = await outreach_messages_dao.get_user_messages(
         user_id=user_id,
         status=status,
@@ -376,9 +307,7 @@ async def get_drafts_for_contact(
     user_id: str,
     contact_id: str,
 ) -> List[OutreachMessageResponse]:
-    """
-    Get draft messages for a specific contact.
-    """
+    """Get draft messages for a specific contact."""
     messages = await outreach_messages_dao.get_user_messages(
         user_id=user_id,
         contact_id=contact_id,
@@ -388,30 +317,13 @@ async def get_drafts_for_contact(
 
 
 async def get_all_drafts(user_id: str) -> List[OutreachMessageResponse]:
-    """
-    Get all draft messages for a user.
-
-    Args:
-        user_id: User UUID
-
-    Returns:
-        List of OutreachMessageResponse for draft messages
-    """
+    """Get all draft messages for a user."""
     drafts = await outreach_messages_dao.get_drafts_for_user(user_id)
     return [OutreachMessageResponse.from_message(d) for d in drafts]
 
 
 async def delete_draft(user_id: str, message_id: str) -> bool:
-    """
-    Delete a draft message.
-
-    Args:
-        user_id: User UUID
-        message_id: Draft message UUID
-
-    Returns:
-        True if deleted, False if not found
-    """
+    """Delete a draft message."""
     return await outreach_messages_dao.delete(message_id, user_id)
 
 
@@ -482,26 +394,6 @@ async def scan_inbox_for_responses(
 
     Pure email operation - reads from Gmail, returns detected responses.
     Does NOT update database state (caller handles that).
-
-    Args:
-        user_id: User UUID
-        thread_lookup: Dict mapping gmail_thread_id -> {contact_id, company_id, ...}
-                      Only threads in this dict will be checked for responses.
-
-    Returns:
-        List of detected responses, each with:
-        {
-            "gmail_message_id": "...",
-            "gmail_thread_id": "...",
-            "contact_id": "...",
-            "company_id": "...",
-            "from_email": "...",
-            "subject": "...",
-            "body": "...",
-        }
-
-    Raises:
-        ValidationException: Gmail not connected
     """
     from melting.core.user_manager import user_manager
 
@@ -574,27 +466,7 @@ async def record_inbound_message(
     subject: str,
     body: str,
 ) -> Optional[OutreachMessageResponse]:
-    """
-    Record an inbound message (contact response).
-
-    Args:
-        user_id: User UUID
-        contact_id: Contact UUID
-        gmail_message_id: Gmail message ID
-        gmail_thread_id: Gmail thread ID
-        from_email: Sender email
-        subject: Email subject
-        body: Email body text
-
-    Returns:
-        OutreachMessageResponse or None if already recorded
-
-    Note:
-        Caller is responsible for:
-        - Checking if message already exists (deduplication)
-        - Updating contact status
-        - Logging activity
-    """
+    """Record an inbound message (contact response)."""
     # Check for duplicate
     exists = await outreach_messages_dao.has_message_by_gmail_id(user_id, gmail_message_id)
     if exists:

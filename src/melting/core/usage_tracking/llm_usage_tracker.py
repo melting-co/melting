@@ -48,19 +48,7 @@ class LLMUsageTracker(BaseUsageTracker):
         units_needed: int,
         user_id: str
     ) -> bool:
-        """
-        Check if enough tokens remain (BOTH global and per-user) for today.
-
-        Args:
-            units_needed: Number of tokens needed for operation
-            user_id: User making the request
-
-        Returns:
-            True if tokens available
-
-        Raises:
-            ValidationException: If insufficient tokens (global OR per-user)
-        """
+        """Check if enough tokens remain (BOTH global and per-user) for today."""
         # Admin users have unlimited quota
         from melting.core.dao.users_dao import users_dao
         user = await users_dao.get_by_id(user_id)

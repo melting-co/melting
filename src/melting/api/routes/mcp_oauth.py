@@ -121,17 +121,6 @@ async def oauth_protected_resource_metadata() -> JSONResponse:
 # =============================================================================
 
 
-class TokenRequest(BaseModel):
-    """Token endpoint request."""
-
-    grant_type: str
-    code: Optional[str] = None
-    redirect_uri: Optional[str] = None
-    client_id: str
-    code_verifier: Optional[str] = None
-    refresh_token: Optional[str] = None
-
-
 class TokenResponse(BaseModel):
     """Token endpoint response."""
 
@@ -180,13 +169,6 @@ class ConsentApprovalRequest(BaseModel):
 
     consent_request_id: str
     approved: bool
-
-
-class OAuthErrorResponse(BaseModel):
-    """OAuth error response format (RFC 6749 §5.2)."""
-
-    error: str
-    error_description: Optional[str] = None
 
 
 # =============================================================================

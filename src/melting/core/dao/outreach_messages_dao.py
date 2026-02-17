@@ -597,5 +597,4 @@ class OutreachMessagesDAO(BaseDAO):
         return await self._execute_query(query, "Failed to count messages for contact")
 
 
-# Singleton instance
 outreach_messages_dao = OutreachMessagesDAO()

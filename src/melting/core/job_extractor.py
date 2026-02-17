@@ -82,17 +82,6 @@ async def extract_job_details(
     Extract structured job details from raw content using LLM.
 
     V2: Uses chat_untracked() - no user quota tracking.
-
-    Args:
-        raw_content: Raw job listing content (markdown, HTML, or text)
-        scraper_source: Source identifier (for logging only)
-
-    Returns:
-        JobDetailsExtraction with extracted job details
-
-    Raises:
-        ValidationException: If content fails sanitization
-        SystemOperationException: If LLM extraction fails
     """
     app_logger.info(
         f"Extracting job details via LLM for source={scraper_source}, "
@@ -102,18 +91,7 @@ async def extract_job_details(
 
 
 async def _extract_via_llm(raw_content: str) -> JobDetailsExtraction:
-    """
-    Extract job details using LLM.
-
-    Args:
-        raw_content: Raw job listing content
-
-    Returns:
-        JobDetailsExtraction with extracted job details
-
-    Raises:
-        SystemOperationException: If LLM extraction fails
-    """
+    """Extract job details using LLM."""
     from melting.core.llm.llm_manager import LLMMessage, get_llm_manager
 
     # Sanitize scraped content (checks size, hidden chars)
@@ -163,18 +141,7 @@ async def _extract_via_llm(raw_content: str) -> JobDetailsExtraction:
 
 
 def _parse_json_response(response: str) -> Dict[str, Any]:
-    """
-    Parse JSON from LLM response, handling common formatting issues.
-
-    Args:
-        response: Raw LLM response text
-
-    Returns:
-        Parsed JSON as dict
-
-    Raises:
-        SystemOperationException: If JSON parsing fails
-    """
+    """Parse JSON from LLM response, handling common formatting issues."""
     text = response.strip()
 
     # Remove markdown code blocks if present

@@ -47,19 +47,7 @@ class GmailUsageTracker(BaseUsageTracker):
         units_needed: int,
         user_id: str
     ) -> bool:
-        """
-        Check if user has remaining daily send quota.
-
-        Args:
-            units_needed: Number of emails to send
-            user_id: User making the request
-
-        Returns:
-            True if quota available
-
-        Raises:
-            ValidationException: If daily limit exceeded
-        """
+        """Check if user has remaining daily send quota."""
         # Admin users have unlimited quota
         from melting.core.dao.users_dao import users_dao
         user = await users_dao.get_by_id(user_id)
@@ -91,21 +79,7 @@ class GmailUsageTracker(BaseUsageTracker):
         self,
         user_id: str
     ) -> Dict[str, Any]:
-        """
-        Get remaining daily send quota for user.
-
-        Args:
-            user_id: User ID
-
-        Returns:
-            {
-                "user_remaining": int,
-                "user_limit": int,
-                "user_used": int,
-                "period": "day",
-                "resets_at": str
-            }
-        """
+        """Get remaining daily send quota for user."""
         user_usage = await self.get_user_usage(user_id, period='day')
         user_used = user_usage['units_used']
         user_remaining = self.per_user_daily - user_used
@@ -126,5 +100,4 @@ class GmailUsageTracker(BaseUsageTracker):
         return midnight.strftime("%Y-%m-%d %H:%M UTC")
 
 
-# Singleton instance
 gmail_usage_tracker = GmailUsageTracker()

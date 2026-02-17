@@ -606,5 +606,4 @@ class McpOAuthDAO(BaseDAO):
         }
 
 
-# Global singleton instance
 mcp_oauth_dao = McpOAuthDAO()

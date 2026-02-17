@@ -1107,5 +1107,4 @@ class ContactTrackingDAO(BaseDAO):
         return await self._execute_query(query, "Failed to fetch recent contact activities")
 
 
-# Singleton instance
 contact_tracking_dao = ContactTrackingDAO()

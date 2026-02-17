@@ -11,23 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 
 
 def strptime_with_fallback(date_string: str, primary_format: str) -> datetime:
-    """
-    Parse a datetime string with automatic fallback to common formats.
-
-    This is useful when dealing with datetime data from various sources
-    that might use different formats (e.g., APIs returning ISO format,
-    databases returning different formats).
-
-    Args:
-        date_string: The datetime string to parse
-        primary_format: The primary format to try first
-
-    Returns:
-        A datetime object
-
-    Raises:
-        ValueError: If none of the formats match
-    """
+    """Parse a datetime string with automatic fallback to common formats."""
     # Try the primary format first
     try:
         return datetime.strptime(date_string, primary_format)
@@ -98,26 +82,13 @@ class DateTimeModule:
         self.timedelta = timedelta
 
     def strptime(self, date_string: str, format: str) -> datetime:
-        """
-        Parse a datetime string with automatic fallback to common formats.
-
-        Wraps the standard datetime.strptime with fallback logic.
-        """
+        """Parse a datetime string with automatic fallback to common formats."""
         return strptime_with_fallback(date_string, format)
 
 
 def calculate_business_days_since(from_date: datetime) -> int:
     """
     Count business days between from_date and today (excludes weekends).
-
-    Business days are Monday-Friday. Counts how many business days have
-    passed since from_date (not including from_date itself).
-
-    Args:
-        from_date: The starting date (datetime or date object)
-
-    Returns:
-        Number of business days that have passed
 
     Examples (if today is Thursday):
     - Monday -> 3 business days
@@ -144,16 +115,7 @@ def calculate_business_days_since(from_date: datetime) -> int:
 
 
 def add_business_days(start_date: datetime, days: int) -> datetime:
-    """
-    Add business days to a date, skipping weekends.
-
-    Args:
-        start_date: Starting datetime
-        days: Number of business days to add
-
-    Returns:
-        Target datetime (same time of day)
-    """
+    """Add business days to a date, skipping weekends."""
     if days <= 0:
         return start_date
 
@@ -170,16 +132,10 @@ def add_business_days(start_date: datetime, days: int) -> datetime:
 
 
 def get_next_business_day(date_input: datetime) -> datetime:
-    """
-    Get the next business day from a date.
-
-    If the date is a business day, returns the same date.
-    If weekend, returns Monday.
-    """
+    """Get the next business day from a date."""
     while date_input.weekday() >= 5:  # Saturday or Sunday
         date_input += timedelta(days=1)
     return date_input
 
 
-# Singleton instance
 datetime_with_fallback = DateTimeModule()

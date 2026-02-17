@@ -23,12 +23,6 @@ async def run_sequence_processing() -> Dict[str, Any]:
     Order:
     1. Scan all user inboxes first (detect responses, mark as engaged)
     2. Advance contacts to next step when next_step_at has passed
-
-    Returns:
-        {
-            "inbox": {...},
-            "advancements": {...}
-        }
     """
     app_logger.info("Starting sequence processing run")
 
@@ -43,16 +37,7 @@ async def run_sequence_processing() -> Dict[str, Any]:
 
 
 async def _scan_all_inboxes() -> Dict[str, Any]:
-    """
-    Scan inboxes for all users with Gmail connected.
-
-    Returns:
-        {
-            "users_scanned": N,
-            "total_responses": N,
-            "users_failed": N,
-        }
-    """
+    """Scan inboxes for all users with Gmail connected."""
     # Get users with Gmail connected
     users = await users_dao.get_users_with_gmail_connected()
     app_logger.info(f"Scanning inboxes for {len(users)} users with Gmail")
@@ -87,14 +72,6 @@ async def _process_pending_advancements() -> Dict[str, Any]:
     - next_step_at <= NOW()
 
     For each, calls advance_step() to create draft for next step.
-
-    Returns:
-        {
-            "contacts_processed": N,
-            "contacts_advanced": N,
-            "contacts_exhausted": N,
-            "contacts_failed": N,
-        }
     """
     contacts = await contact_tracking_dao.get_contacts_ready_for_next_step()
     app_logger.info(f"Found {len(contacts)} contacts ready for step advancement")

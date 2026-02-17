@@ -46,13 +46,7 @@ class CompanyManager:
     # =========================================================================
 
     async def get(self, company_id: str) -> Company:
-        """
-        Get company by ID.
-
-        Raises:
-            ValidationException: Empty company_id
-            ResourceNotFoundException: Company not found
-        """
+        """Get company by ID."""
         if not company_id or not company_id.strip():
             raise ValidationException("Company ID is required")
 
@@ -63,33 +57,14 @@ class CompanyManager:
         return company
 
     async def get_by_domain(self, domain: str) -> Optional[Company]:
-        """
-        Get company by domain (case-insensitive).
-
-        Returns:
-            Company or None if not found
-
-        Raises:
-            ValidationException: Empty domain
-        """
+        """Get company by domain (case-insensitive)."""
         if not domain or not domain.strip():
             raise ValidationException("Domain is required")
 
         return await companies_dao.get_by_domain(domain.strip().lower())
 
     async def create(self, domain: str) -> Company:
-        """
-        Get existing company by domain, or create with Apollo enrichment.
-
-        Args:
-            domain: Company domain (e.g., 'stripe.com')
-
-        Returns:
-            Company (existing or newly created)
-
-        Raises:
-            ValidationException: Empty domain or Apollo enrichment failed
-        """
+        """Get existing company by domain, or create with Apollo enrichment."""
         if not domain or not domain.strip():
             raise ValidationException("Company domain is required")
 
@@ -124,17 +99,7 @@ class CompanyManager:
         limit: int = 20,
         include_apollo: bool = False,
     ) -> List[CompanySearchResult]:
-        """
-        Search companies by name.
-
-        Args:
-            query: Search query string
-            limit: Max results (default 20)
-            include_apollo: If True, also search Apollo when no/few local results
-
-        Returns:
-            List of CompanySearchResult with source field ('local' or 'apollo')
-        """
+        """Search companies by name."""
         if not query or not query.strip():
             return []
 
@@ -173,12 +138,7 @@ class CompanyManager:
         company_id: str,
         **updates: Any,
     ) -> Company:
-        """
-        Update company fields.
-
-        Raises:
-            ResourceNotFoundException: Company not found
-        """
+        """Update company fields."""
         company = await companies_dao.update(company_id, updates)
         if not company:
             raise ResourceNotFoundException("Company not found")
@@ -192,13 +152,7 @@ class CompanyManager:
     # =========================================================================
 
     async def get_job(self, job_id: str) -> Job:
-        """
-        Get job by ID.
-
-        Raises:
-            ValidationException: Empty job_id
-            ResourceNotFoundException: Job not found
-        """
+        """Get job by ID."""
         if not job_id or not job_id.strip():
             raise ValidationException("Job ID is required")
 
@@ -215,13 +169,7 @@ class CompanyManager:
         active_only: bool = True,
         limit: int = 100,
     ) -> List[Job]:
-        """
-        Get jobs for a company.
-
-        Raises:
-            ResourceNotFoundException: Company not found
-        """
-        # Verify company exists
+        """Get jobs for a company."""
         company = await companies_dao.get_by_id(company_id)
         if not company:
             raise ResourceNotFoundException("Company not found")
@@ -239,10 +187,6 @@ class CompanyManager:
 
         The scraper will find the career page if not already known.
         Results arrive via webhook and are persisted to the jobs table.
-
-        Raises:
-            ResourceNotFoundException: Company not found
-            ValidationException: Company has no domain configured
         """
         company = await companies_dao.get_by_id(company_id)
         if not company:
@@ -273,7 +217,6 @@ class CompanyManager:
             career_page_url=company.career_page_url,
         )
 
-        # Update status
         await companies_dao.set_jobs_scrape_status(company_id, "queued")
 
         app_logger.info(f"Queued job discovery for company: {company_id}")
@@ -289,13 +232,7 @@ class CompanyManager:
     # =========================================================================
 
     async def get_contact(self, contact_id: str) -> Contact:
-        """
-        Get contact by ID.
-
-        Raises:
-            ValidationException: Empty contact_id
-            ResourceNotFoundException: Contact not found
-        """
+        """Get contact by ID."""
         if not contact_id or not contact_id.strip():
             raise ValidationException("Contact ID is required")
 
@@ -311,12 +248,7 @@ class CompanyManager:
         title_filter: Optional[str] = None,
         limit: int = 100,
     ) -> List[Contact]:
-        """
-        Get contacts for a company.
-
-        Raises:
-            ResourceNotFoundException: Company not found
-        """
+        """Get contacts for a company."""
         # Verify company exists
         company = await companies_dao.get_by_id(company_id)
         if not company:
@@ -333,17 +265,7 @@ class CompanyManager:
         company_id: str,
         title_keywords: Optional[List[str]] = None,
     ) -> AsyncOperationStatus:
-        """
-        Search for contacts at company via Apollo.
-
-        Args:
-            company_id: Company UUID
-            title_keywords: Optional list of title keywords to filter by
-
-        Raises:
-            ResourceNotFoundException: Company not found
-            ValidationException: Company has no domain
-        """
+        """Search for contacts at company via Apollo."""
         company = await companies_dao.get_by_id(company_id)
         if not company:
             raise ResourceNotFoundException("Company not found")
@@ -354,11 +276,9 @@ class CompanyManager:
                 "Please set domain first."
             )
 
-        # Update status
         await companies_dao.set_contact_search_status(company_id, "processing")
 
         try:
-            # Get Apollo org ID - either from company or via enrichment
             apollo_org_id = company.apollo_id
             if not apollo_org_id:
                 org_data = await apollo_client.enrich_organization(company.domain)
@@ -420,7 +340,6 @@ class CompanyManager:
             if contacts_data:
                 await companies_dao.bulk_upsert_contacts(contacts_data)
 
-            # Update status
             await companies_dao.set_contact_search_status(company_id, "complete")
 
             app_logger.info(f"Contact search complete for company {company_id}: {len(all_people)} found")
@@ -442,13 +361,7 @@ class CompanyManager:
     # =========================================================================
 
     async def enrich(self, company_id: str) -> Company:
-        """
-        Enrich company with Apollo data.
-
-        Raises:
-            ResourceNotFoundException: Company not found
-            ValidationException: Company has no domain
-        """
+        """Enrich company with Apollo data."""
         company = await companies_dao.get_by_id(company_id)
         if not company:
             raise ResourceNotFoundException("Company not found")
@@ -476,7 +389,6 @@ class CompanyManager:
                 "linkedin_url": organization.get("linkedin_url"),
             }
 
-            # Update company with enrichment data
             updated = await companies_dao.update(company_id, {
                 "enrichment": enrichment,
                 "enriched_at": datetime.now(timezone.utc),
@@ -495,22 +407,6 @@ class CompanyManager:
 
         Uses Apollo person enrichment to get additional info like
         email, phone, employment history, etc.
-
-        Supports enrichment via:
-        - apollo_id (person_id) if available
-        - name + company domain lookup
-        - email lookup
-
-        Args:
-            contact_id: Contact UUID
-            user_id: User ID for quota tracking
-
-        Returns:
-            Enriched Contact
-
-        Raises:
-            ValidationException: Empty contact_id or insufficient identifiers
-            ResourceNotFoundException: Contact not found
         """
         if not contact_id or not contact_id.strip():
             raise ValidationException("Contact ID is required")
@@ -552,7 +448,6 @@ class CompanyManager:
                 "Contact must have apollo_id, email, or name with company domain for enrichment"
             )
 
-        # Enrich with Apollo
         person = await apollo_client.enrich_person(
             user_id=user_id,
             **identifiers,
@@ -571,7 +466,6 @@ class CompanyManager:
                 "country": person.get("country"),
             }
 
-            # Update contact with enrichment data
             updates = {
                 "enrichment": enrichment,
                 "enriched_at": datetime.now(timezone.utc),
@@ -607,19 +501,7 @@ class CompanyManager:
         company_id: str,
         limit: int = 10,
     ) -> List[NewsArticle]:
-        """
-        Get news articles for a company from company_news table.
-
-        Args:
-            company_id: Company UUID
-            limit: Maximum number of articles to return (default 10)
-
-        Returns:
-            List of NewsArticle objects
-
-        Raises:
-            ResourceNotFoundException: Company not found
-        """
+        """Get news articles for a company from company_news table."""
         company = await companies_dao.get_by_id(company_id)
         if not company:
             raise ResourceNotFoundException("Company not found")
@@ -649,10 +531,6 @@ class CompanyManager:
 
         Returns:
             Saved NewsArticle
-
-        Raises:
-            ResourceNotFoundException: Company not found
-            ValidationException: Missing article_url
         """
         if not article_url or not article_url.strip():
             raise ValidationException("Article URL is required")
@@ -689,12 +567,6 @@ class CompanyManager:
 
         Updates company with ats_type/career_page_url, upserts jobs,
         deactivates missing jobs.
-
-        Args:
-            company_id: Company UUID
-            jobs: List of job dicts from scraper
-            ats_type: Detected ATS type (greenhouse, lever, etc.)
-            career_page_url: Career page or job board URL
 
         Returns:
             WebhookProcessingResult for SSE
@@ -777,14 +649,6 @@ class CompanyManager:
         Process successful job detail scrape from scraper microservice.
 
         Extracts structured data via LLM and updates job.
-
-        Args:
-            job_id: Job UUID
-            raw_content: Raw job page content (HTML/markdown)
-            scraper_source: Source identifier for logging
-
-        Returns:
-            WebhookProcessingResult for SSE
         """
         from melting.core.job_extractor import extract_job_details
 
@@ -857,19 +721,7 @@ class CompanyManager:
         self,
         job_id: str,
     ) -> AsyncOperationStatus:
-        """
-        Trigger job detail enrichment via scraper microservice.
-
-        Args:
-            job_id: Job UUID
-
-        Returns:
-            AsyncOperationStatus
-
-        Raises:
-            ResourceNotFoundException: Job not found
-            ValidationException: Job has no application URL
-        """
+        """Trigger job detail enrichment via scraper microservice."""
         job = await companies_dao.get_job(job_id)
         if not job:
             raise ResourceNotFoundException("Job not found")
@@ -897,12 +749,7 @@ class CompanyManager:
     # =========================================================================
 
     async def get_research(self, company_id: str) -> Optional[ResearchReport]:
-        """
-        Get research report for company.
-
-        Raises:
-            ResourceNotFoundException: Company not found
-        """
+        """Get research report for company."""
         company = await companies_dao.get_by_id(company_id)
         if not company:
             raise ResourceNotFoundException("Company not found")
@@ -919,19 +766,7 @@ class CompanyManager:
         )
 
     async def save_research(self, company_id: str, report: Dict[str, Any]) -> bool:
-        """
-        Save research report for company.
-
-        Args:
-            company_id: UUID of the company
-            report: Research report data (should be validated before calling)
-
-        Returns:
-            True if saved successfully
-
-        Raises:
-            ResourceNotFoundException: Company not found
-        """
+        """Save research report for company."""
         company = await companies_dao.get_by_id(company_id)
         if not company:
             raise ResourceNotFoundException("Company not found")
@@ -954,18 +789,6 @@ class CompanyManager:
 
         Used when the automated scraper fails but Claude can find jobs.
         Does NOT update company scrape status or process removed listings.
-
-        Args:
-            company_id: Company UUID
-            jobs: List of job dicts with at least 'title' and 'application_url'
-            career_page_url: URL of the careers page where jobs were found
-
-        Returns:
-            Dict with 'jobs_saved', 'company_id', 'company_name'
-
-        Raises:
-            ResourceNotFoundException: Company not found
-            ValidationException: Job missing required fields
         """
         company = await companies_dao.get_by_id(company_id)
         if not company:
@@ -1051,5 +874,4 @@ class CompanyManager:
         return data
 
 
-# Singleton instance
 company_manager = CompanyManager()

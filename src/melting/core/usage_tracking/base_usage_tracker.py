@@ -41,17 +41,7 @@ class BaseUsageTracker(ABC):
         resource_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None
     ) -> None:
-        """
-        Record usage to the unified api_usage table.
-
-        Args:
-            operation_type: Type of operation (e.g., 'enrich_organization', 'send_email')
-            units_used: Number of units consumed (credits/calls/tokens)
-            user_id: User who performed the operation
-            resource_type: Type of resource (e.g., 'company', 'contact', 'email')
-            resource_id: ID of the resource
-            metadata: Additional context for debugging/analytics
-        """
+        """Record usage to the unified api_usage table."""
         from melting.core.dao.api_usage_dao import api_usage_dao
 
         await api_usage_dao.record_usage({
@@ -74,21 +64,7 @@ class BaseUsageTracker(ABC):
         user_id: str,
         period: str = 'month'
     ) -> Dict[str, Any]:
-        """
-        Get usage stats for a user in the current period.
-
-        Args:
-            user_id: User ID
-            period: 'month' or 'day'
-
-        Returns:
-            {
-                "units_used": int,
-                "request_count": int,
-                "period": str,
-                "period_value": str  # e.g., '2025-01' or '2025-01-15'
-            }
-        """
+        """Get usage stats for a user in the current period."""
         from melting.core.dao.api_usage_dao import api_usage_dao
 
         if period == 'day':
@@ -121,17 +97,6 @@ class BaseUsageTracker(ABC):
         """
         Get total usage across all users in the current period.
         Used for global quota checks and admin dashboards.
-
-        Args:
-            period: 'month' or 'day'
-
-        Returns:
-            {
-                "units_used": int,
-                "request_count": int,
-                "period": str,
-                "period_value": str
-            }
         """
         from melting.core.dao.api_usage_dao import api_usage_dao
 
@@ -159,20 +124,7 @@ class BaseUsageTracker(ABC):
         user_id: str,
         period: str = 'month'
     ) -> Dict[str, Any]:
-        """
-        Get breakdown by operation type for a user.
-
-        Args:
-            user_id: User ID
-            period: 'month' or 'day'
-
-        Returns:
-            {
-                "total_units": int,
-                "request_count": int,
-                "operations": {"operation_name": units_used, ...}
-            }
-        """
+        """Get breakdown by operation type for a user."""
         from melting.core.dao.api_usage_dao import api_usage_dao
 
         now = datetime.now()
@@ -201,21 +153,10 @@ class BaseUsageTracker(ABC):
         units_needed: int,
         user_id: str
     ) -> bool:
-        """
-        Check if quota allows the operation.
+        """Check if quota allows the operation.
 
         Default implementation: always returns True (no quota).
         Override in subclass to implement quota logic.
-
-        Args:
-            units_needed: Number of units needed for the operation
-            user_id: User making the request
-
-        Returns:
-            True if operation is allowed
-
-        Raises:
-            ValidationException: If quota exceeded (in subclass implementations)
         """
         return True
 
@@ -228,18 +169,5 @@ class BaseUsageTracker(ABC):
 
         Default implementation: returns None (unlimited/no quota).
         Override in subclass to return quota details.
-
-        Args:
-            user_id: User ID
-
-        Returns:
-            None for unlimited, or dict with quota details:
-            {
-                "global_remaining": int,
-                "user_remaining": int,
-                "global_limit": int,
-                "user_limit": int,
-                "period": str  # 'month' or 'day'
-            }
         """
         return None

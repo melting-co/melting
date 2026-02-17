@@ -63,11 +63,7 @@ class UsersDAO(BaseDAO):
         return await self._execute_query(query, "Failed to fetch admin users")
 
     async def create(self, email: str, password_hash: str) -> User:
-        """
-        Create new user with email as identifier.
-
-        Note: V2 drops username - email is the sole identifier.
-        """
+        """Create new user with email as identifier."""
         async def query(conn):
             row = await conn.fetchrow(
                 """INSERT INTO users (email, password_hash)
@@ -265,10 +261,7 @@ class UsersDAO(BaseDAO):
         password_hash: str,
         temp_password_expires_at: datetime
     ) -> User:
-        """
-        Create new user with temporary password (for invite flow).
-        V2: No username, email is the identifier.
-        """
+        """Create new user with temporary password (for invite flow)."""
         async def query(conn):
             row = await conn.fetchrow(
                 """INSERT INTO users (email, password_hash, temp_password_expires_at)
@@ -385,19 +378,7 @@ class UsersDAO(BaseDAO):
         size_bytes: int,
         text: str,
     ) -> None:
-        """
-        Update user's resume (V2: stores as JSONB).
-
-        JSONB structure:
-        {
-            "text": "Extracted text content...",
-            "gcs_key": "users/{user_id}/resume_{uuid}.pdf",
-            "gcs_bucket": "melting-io-user-data",
-            "file_name": "John_Doe_Resume.pdf",
-            "size_bytes": 125000,
-            "uploaded_at": "2025-01-08T12:00:00Z"
-        }
-        """
+        """Update user's resume (V2: stores as JSONB)."""
         resume_data = {
             "text": text,
             "gcs_key": gcs_key,
@@ -481,16 +462,7 @@ class UsersDAO(BaseDAO):
         user_id: str,
         profile_updates: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """
-        Update user profile (deep merge with existing).
-
-        Args:
-            user_id: User UUID
-            profile_updates: Profile dict (will be merged with existing)
-
-        Returns:
-            Updated profile dict
-        """
+        """Update user profile (deep merge with existing)."""
         async def query(conn):
             current_json = await conn.fetchval(
                 "SELECT profile FROM users WHERE id = $1",
@@ -548,18 +520,7 @@ class UsersDAO(BaseDAO):
         expires_at: datetime,
         gmail_email: str,
     ) -> None:
-        """
-        Store Gmail OAuth credentials (V2: stores as JSONB).
-
-        JSONB structure:
-        {
-            "email": "user@gmail.com",
-            "access_token_encrypted": "base64...",
-            "refresh_token_encrypted": "base64...",
-            "token_expires_at": "2025-01-08T13:00:00Z",
-            "connected_at": "2025-01-01T10:00:00Z"
-        }
-        """
+        """Store Gmail OAuth credentials (V2: stores as JSONB)."""
         import base64
 
         gmail_data = {
@@ -768,5 +729,4 @@ class UsersDAO(BaseDAO):
         return result
 
 
-# Global singleton instance
 users_dao = UsersDAO()

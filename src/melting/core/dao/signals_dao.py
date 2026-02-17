@@ -115,9 +115,6 @@ class SignalsDAO(BaseDAO):
         """
         Get unprocessed signals (where processed_at is NULL).
 
-        Args:
-            limit: Maximum number of signals to return
-
         Returns:
             List of signal dicts ordered by created_at
         """
@@ -141,13 +138,7 @@ class SignalsDAO(BaseDAO):
         signal_id: str,
         company_id: Optional[str] = None,
     ) -> None:
-        """
-        Mark a signal as processed and optionally link it to a company.
-
-        Args:
-            signal_id: Signal UUID
-            company_id: Optional company UUID to link
-        """
+        """Mark a signal as processed and optionally link it to a company."""
 
         async def query(conn):
             await conn.execute(
@@ -170,10 +161,6 @@ class SignalsDAO(BaseDAO):
     ) -> List[Dict[str, Any]]:
         """
         Get signals linked to a company.
-
-        Args:
-            company_id: Company UUID
-            limit: Maximum number of signals to return
 
         Returns:
             List of signal dicts ordered by signal_date DESC
@@ -216,11 +203,6 @@ class SignalsDAO(BaseDAO):
     ) -> List[Dict[str, Any]]:
         """
         Get recent signals for the frontend.
-
-        Args:
-            days: Only include signals from the last N days
-            limit: Maximum number of signals to return
-            user_id: If provided, marks isTracked for companies the user tracks
 
         Returns:
             List of signal dicts with isTracked field if user_id provided
@@ -272,13 +254,6 @@ class SignalsDAO(BaseDAO):
     ) -> List[Dict[str, Any]]:
         """
         Get recent signals with optional filtering.
-
-        Args:
-            days: Only include signals from the last N days
-            limit: Maximum number of signals to return
-            category: Filter by category (company_funding, company_hiring, market_trend)
-            signal_type: Filter by signal_type (funding, hiring, news)
-            user_id: If provided, marks isTracked for companies the user tracks
 
         Returns:
             List of signal dicts with isTracked field if user_id provided
@@ -343,10 +318,6 @@ class SignalsDAO(BaseDAO):
         """
         Get signals that are not linked to any company (general market intelligence).
 
-        Args:
-            days: Only include signals from the last N days
-            limit: Maximum number of signals to return
-
         Returns:
             List of signal dicts for unlinked signals
         """
@@ -375,10 +346,6 @@ class SignalsDAO(BaseDAO):
     ) -> List[Dict[str, Any]]:
         """
         Get companies ranked by recent signal activity.
-
-        Args:
-            days: Only include signals from the last N days
-            limit: Maximum number of companies to return
 
         Returns:
             List of dicts with company info and signal counts
@@ -518,15 +485,7 @@ class SignalsDAO(BaseDAO):
         signals_uploaded: int,
         duplicates_skipped: int,
     ) -> None:
-        """
-        Update run with upload results.
-
-        Args:
-            run_id: Run UUID
-            signals_scraped: Number of signals scraped by client
-            signals_uploaded: Number of signals actually inserted
-            duplicates_skipped: Number of duplicates skipped
-        """
+        """Update run with upload results."""
 
         async def query(conn):
             await conn.execute(
@@ -552,15 +511,7 @@ class SignalsDAO(BaseDAO):
         linked: int,
         unlinked: int,
     ) -> None:
-        """
-        Update run with processing results.
-
-        Args:
-            run_id: Run UUID
-            processed: Number of signals processed
-            linked: Number of signals linked to companies
-            unlinked: Number of signals not linked
-        """
+        """Update run with processing results."""
 
         async def query(conn):
             await conn.execute(
@@ -635,12 +586,6 @@ class SignalsDAO(BaseDAO):
         """
         Get scraper runs with optional filters.
 
-        Args:
-            source: Filter by source
-            status: Filter by status
-            days: Only include runs from the last N days
-            limit: Maximum number of runs to return
-
         Returns:
             List of run dicts ordered by started_at DESC
         """
@@ -678,9 +623,6 @@ class SignalsDAO(BaseDAO):
     async def get_scraper_run_stats(self, days: int = 30) -> Dict[str, Any]:
         """
         Get aggregate statistics for scraper runs.
-
-        Args:
-            days: Only include runs from the last N days
 
         Returns:
             Dict with aggregate stats
@@ -738,5 +680,4 @@ class SignalsDAO(BaseDAO):
         return await self._execute_query(query, "Failed to get scraper run stats")
 
 
-# Singleton instance
 signals_dao = SignalsDAO()

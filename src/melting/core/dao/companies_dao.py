@@ -1106,5 +1106,4 @@ class CompaniesDAO(BaseDAO):
         await self._execute_query(query, "Failed to update contact search status")
 
 
-# Singleton instance
 companies_dao = CompaniesDAO()
