@@ -64,7 +64,6 @@ export const API_ENDPOINTS = {
     SEARCH: '/api/companies', // GET with ?q=
     CREATE: '/api/companies', // POST with {domain}
     GET: (id: string) => `/api/companies/${id}`,
-    ENRICH: (id: string) => `/api/companies/${id}/enrich`,
 
     // Jobs (nested under company)
     JOBS: (companyId: string) => `/api/companies/${companyId}/jobs`,
