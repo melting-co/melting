@@ -2,7 +2,6 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Type, TypeVar, Unio
 
 from pydantic import BaseModel
 
-from melting.core.exceptions import SystemOperationException
 from melting.core.usage_tracking.llm_usage_tracker import llm_usage_tracker
 from melting.infra.client_rate_limiter import PerUserRateLimiter
 from melting.infra.logging import app_logger
