@@ -295,7 +295,7 @@ export function CommandPalette() {
           {query && (
             <button
               onClick={() => setQuery('')}
-              className="p-1 rounded hover:bg-elevated text-muted-foreground hover:text-muted-foreground transition-colors"
+              className="p-1 rounded hover:bg-elevated text-muted-foreground hover:text-muted-foreground transition-colors cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>

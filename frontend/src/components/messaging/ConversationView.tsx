@@ -13,7 +13,11 @@ import {
   CheckSquare,
   Square,
   AlertCircle,
+  Save,
+  Check,
+  Sparkles,
 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { Dialog, DialogContent, Button, Badge, Input, Textarea } from '@/components/ui';
 import { PlaceholderPicker } from './PlaceholderPicker';
 import { TemplateSelector } from './TemplateSelector';
@@ -38,9 +42,11 @@ interface ConversationViewProps {
   messages?: Message[];
   pendingDraft?: PendingDraft | null;
   onSendDraft?: (editedSubject?: string, editedBody?: string, attachResume?: boolean) => void | Promise<void>;
+  onSaveDraft?: (subject: string, body: string) => void | Promise<void>;
   onSkip?: () => void | Promise<void>;
   onPause?: () => void | Promise<void>;
   isSending?: boolean;
+  isSaving?: boolean;
   isSkipping?: boolean;
   isPausing?: boolean;
   error?: string | null;
@@ -92,9 +98,11 @@ export function ConversationView({
   messages = [],
   pendingDraft,
   onSendDraft,
+  onSaveDraft,
   onSkip,
   onPause,
   isSending = false,
+  isSaving = false,
   isSkipping = false,
   isPausing = false,
   error,
@@ -103,6 +111,7 @@ export function ConversationView({
   const [isEditing, setIsEditing] = useState(false);
   const [isComposing, setIsComposing] = useState(false);
   const [showTemplateSelector, setShowTemplateSelector] = useState(false);
+  const [showSentSuccess, setShowSentSuccess] = useState(false);
 
   // Form state
   const [editedSubject, setEditedSubject] = useState('');
@@ -112,6 +121,14 @@ export function ConversationView({
   // Compose state
   const [composeSubject, setComposeSubject] = useState('');
   const [composeBody, setComposeBody] = useState('');
+
+  // Track last saved values to know when Save button should show
+  const [lastSavedSubject, setLastSavedSubject] = useState('');
+  const [lastSavedBody, setLastSavedBody] = useState('');
+
+  // Track last saved values for draft editing mode
+  const [lastSavedDraftSubject, setLastSavedDraftSubject] = useState<string | null>(null);
+  const [lastSavedDraftBody, setLastSavedDraftBody] = useState<string | null>(null);
 
   const bodyTextareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -130,6 +147,11 @@ export function ConversationView({
       setIsComposing(false);
       setComposeSubject('');
       setComposeBody('');
+      setLastSavedSubject('');
+      setLastSavedBody('');
+      setLastSavedDraftSubject(null);
+      setLastSavedDraftBody(null);
+      setShowSentSuccess(false);
     }
   }, [open, pendingDraft]);
 
@@ -171,7 +193,7 @@ export function ConversationView({
     ...messages,
   ];
 
-  const isLoading = isSending || isSkipping || isPausing || isPreviewing;
+  const isLoading = isSending || isSaving || isSkipping || isPausing || isPreviewing;
 
   // Handlers
   const handleEdit = () => {
@@ -188,6 +210,11 @@ export function ConversationView({
     } else {
       await onSendDraft?.(undefined, undefined, includeResume);
     }
+    // Show success animation then close
+    setShowSentSuccess(true);
+    setTimeout(() => {
+      handleClose();
+    }, 1500);
   };
 
   const handleRevert = () => {
@@ -196,6 +223,20 @@ export function ConversationView({
       setEditedBody(pendingDraft.body);
     }
   };
+
+  const handleSave = async () => {
+    await onSaveDraft?.(editedSubject, editedBody);
+    // Track what we just saved so Save button hides until next edit
+    setLastSavedDraftSubject(editedSubject);
+    setLastSavedDraftBody(editedBody);
+  };
+
+  // Check if draft has been modified (compare against last saved OR original draft)
+  const baseSubject = lastSavedDraftSubject ?? pendingDraft?.subject;
+  const baseBody = lastSavedDraftBody ?? pendingDraft?.body;
+  const hasUnsavedChanges = isEditing && pendingDraft && (
+    editedSubject !== baseSubject || editedBody !== baseBody
+  );
 
   const handleCompose = () => {
     setIsComposing(true);
@@ -272,6 +313,48 @@ export function ConversationView({
   return (
     <>
       <Dialog open={open && !showTemplateSelector} onClose={handleClose}>
+        {showSentSuccess ? (
+          /* Success state */
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="flex flex-col items-center justify-center py-16 px-8"
+          >
+            <motion.div
+              initial={{ scale: 0, rotate: -180 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={{ type: "spring", stiffness: 200, damping: 15 }}
+              className="w-20 h-20 rounded-full bg-success/20 flex items-center justify-center mb-4"
+            >
+              <motion.div
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ delay: 0.2, type: "spring", stiffness: 300 }}
+              >
+                <Check className="w-10 h-10 text-success" strokeWidth={3} />
+              </motion.div>
+            </motion.div>
+            <motion.p
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.3 }}
+              className="text-xl font-semibold text-foreground"
+            >
+              Message Sent!
+            </motion.p>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.4 }}
+              className="flex items-center gap-1.5 mt-3 text-muted-foreground"
+            >
+              <Sparkles className="w-4 h-4 text-success" />
+              <span className="text-sm">On its way to {contact.first_name}</span>
+              <Sparkles className="w-4 h-4 text-success" />
+            </motion.div>
+          </motion.div>
+        ) : (
+        <>
         {/* Header */}
         <div className="flex items-start justify-between p-6 border-b border-border">
           <div className="flex items-center gap-4">
@@ -288,9 +371,9 @@ export function ConversationView({
           </div>
           <button
             onClick={handleClose}
-            className="p-2 hover:bg-elevated rounded-lg transition-colors"
+            className="p-2 hover:bg-elevated rounded-lg transition-colors cursor-pointer"
           >
-            <X className="h-5 w-5 text-muted-foreground" />
+            <X className="h-5 w-5 text-muted-foreground hover:text-foreground transition-colors" />
           </button>
         </div>
 
@@ -479,15 +562,32 @@ export function ConversationView({
                             className="min-h-[180px] text-sm leading-relaxed"
                           />
                         </div>
-                        <div className="flex justify-end">
+                        <div className="flex justify-end gap-2">
                           <Button
                             size="sm"
                             variant="ghost"
                             className="text-xs text-muted-foreground h-6 px-2"
                             onClick={handleRevert}
+                            disabled={isLoading}
                           >
                             <RotateCcw className="w-3 h-3 mr-1" /> Revert
                           </Button>
+                          {hasUnsavedChanges && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="text-xs h-6 px-2"
+                              onClick={handleSave}
+                              disabled={isLoading}
+                            >
+                              {isSaving ? (
+                                <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                              ) : (
+                                <Save className="w-3 h-3 mr-1" />
+                              )}
+                              Save Draft
+                            </Button>
+                          )}
                         </div>
                       </div>
                     ) : (
@@ -523,10 +623,33 @@ export function ConversationView({
                 Pause Sequence
               </Button>
             </div>
-            <Button onClick={() => onSendDraft?.(composeSubject, composeBody, includeResume)} disabled={!composeSubject || !composeBody || isLoading}>
-              {isSending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
-              Send Now
-            </Button>
+            <div className="flex items-center gap-2">
+              {(composeSubject || composeBody) && (composeSubject !== lastSavedSubject || composeBody !== lastSavedBody) && (
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    await onSaveDraft?.(composeSubject, composeBody);
+                    setLastSavedSubject(composeSubject);
+                    setLastSavedBody(composeBody);
+                  }}
+                  disabled={isLoading}
+                >
+                  {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+                  Save Draft
+                </Button>
+              )}
+              <Button
+                onClick={async () => {
+                  await onSendDraft?.(composeSubject, composeBody, includeResume);
+                  setShowSentSuccess(true);
+                  setTimeout(() => handleClose(), 1500);
+                }}
+                disabled={!composeSubject || !composeBody || isLoading || showSentSuccess}
+              >
+                {isSending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
+                Send Now
+              </Button>
+            </div>
           </div>
         ) : pendingDraft ? (
           <div className="p-6 border-t border-border">
@@ -567,6 +690,16 @@ export function ConversationView({
                     Edit
                   </Button>
                 )}
+                {isEditing && hasUnsavedChanges && (
+                  <Button variant="outline" onClick={handleSave} disabled={isLoading}>
+                    {isSaving ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4 mr-2" />
+                    )}
+                    Save Draft
+                  </Button>
+                )}
                 <Button onClick={handleSend} disabled={isLoading}>
                   {isSending ? (
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -584,6 +717,9 @@ export function ConversationView({
               <Send className="w-4 h-4 mr-2" /> Compose New
             </Button>
           </div>
+        )}
+
+        </>
         )}
       </Dialog>
 

@@ -83,9 +83,9 @@ export function DialogHeader({ children, onClose }: DialogHeaderProps) {
       {onClose && (
         <button
           onClick={onClose}
-          className="p-1 rounded-md hover:bg-elevated transition-colors ml-4"
+          className="p-1 rounded-md hover:bg-elevated transition-colors ml-4 cursor-pointer"
         >
-          <X className="h-5 w-5 text-muted-foreground" />
+          <X className="h-5 w-5 text-muted-foreground hover:text-foreground transition-colors" />
         </button>
       )}
     </div>

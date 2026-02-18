@@ -181,6 +181,14 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
             )}
           </div>
 
+          {/* Gmail early access notice */}
+          <div className="rounded-lg bg-primary/5 border border-primary/20 px-4 py-3 flex items-start gap-3">
+            <Sparkles className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+            <p className="text-xs text-muted-foreground">
+              <span className="text-foreground font-medium">Early access:</span> The first 100 users get full Gmail integration. You're in!
+            </p>
+          </div>
+
           {/* Chrome Extension */}
           <div className="glass-card p-4 flex items-center justify-between hover:border-primary/30 transition-all">
             <div className="flex items-center gap-3">

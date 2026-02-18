@@ -3,7 +3,7 @@ import { Search, Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { CompanyCard } from './CompanyCard';
 import type { TrackedCompany } from '@/types';
 
-const INITIAL_DISPLAY_COUNT = 15;
+const INITIAL_DISPLAY_COUNT = 5;
 
 interface CompaniesSectionProps {
   companies: TrackedCompany[];

@@ -229,7 +229,7 @@ export function DraftReviewPanel({
         <div className="flex items-center gap-2">
           <button
             onClick={onClose}
-            className="p-1 hover:bg-elevated rounded transition-colors"
+            className="p-1 hover:bg-elevated rounded transition-colors cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4 text-muted-foreground" />
           </button>

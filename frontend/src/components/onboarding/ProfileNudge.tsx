@@ -122,7 +122,7 @@ export function ProfileNudge({ onStartChat }: ProfileNudgeProps) {
         </Button>
         <button
           onClick={handleDismiss}
-          className="p-1.5 rounded-md hover:bg-surface text-muted-foreground hover:text-muted-foreground transition-colors"
+          className="p-1.5 rounded-md hover:bg-surface text-muted-foreground hover:text-muted-foreground transition-colors cursor-pointer"
           aria-label="Dismiss"
         >
           <X className="h-4 w-4" />

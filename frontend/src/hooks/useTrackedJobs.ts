@@ -22,9 +22,21 @@ interface ApiResponse<T> {
 
 export type ApplicationState = 'draft' | 'submitted' | 'failed' | null;
 
+export interface ApplicationDraftField {
+  selector: string;
+  value?: string;
+  label?: string;
+  file_key?: string;
+}
+
 export interface ApplicationDraft {
-  fill_values: Record<string, unknown>;
-  form_structure: Record<string, unknown>;
+  // Extension format
+  fields?: ApplicationDraftField[];
+  tab_id?: number;
+  results?: Array<{ selector: string; success: boolean }>;
+  // Legacy format
+  fill_values?: Record<string, unknown>;
+  form_structure?: Record<string, unknown>;
   created_at?: string;
   updated_at?: string;
 }

@@ -440,19 +440,28 @@ async def get_contact_threads(
     contact_id: str,
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Get Gmail threads for thread picker UI.
+    """Get conversation threads and pending draft for a contact.
 
-    Returns list of existing conversation threads with this contact,
-    for "New conversation" or "Continue conversation: [Subject]" picker.
+    Returns:
+        - messages: list of sent/received messages (empty for now - Gmail integration)
+        - draft: pending draft if one exists for this contact
     """
-    threads = await contact_relationship_manager.get_contact_threads(
+    # Get any pending draft for this contact
+    all_drafts = await contact_relationship_manager.get_pending_drafts(
         user_id=current_user.user_id,
-        contact_id=contact_id,
+    )
+    # Find draft for this specific contact
+    draft = next(
+        (d for d in all_drafts if d.contact_id == contact_id),
+        None
     )
 
     return {
         "status": "success",
-        "data": threads,
+        "data": {
+            "messages": [],  # TODO: Gmail thread messages when integrated
+            "draft": draft.model_dump() if draft else None,
+        },
     }
 
 

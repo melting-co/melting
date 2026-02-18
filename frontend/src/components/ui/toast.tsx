@@ -34,7 +34,7 @@ export function Toast({ title, description, variant, onDismiss }: ToastProps) {
         </div>
         <button
           onClick={onDismiss}
-          className="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-elevated transition-colors"
+          className="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-elevated transition-colors cursor-pointer"
           aria-label="Dismiss"
         >
           <X className="h-4 w-4" />
