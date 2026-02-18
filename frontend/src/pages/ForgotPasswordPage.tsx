@@ -51,7 +51,7 @@ export function ForgotPasswordPage() {
         <div className="flex flex-col items-center gap-2 mb-12">
           <div className="flex items-center">
             <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
-            <h1 className="text-2xl font-semibold text-primary -ml-0.5">elting</h1>
+            <h1 className="text-2xl font-semibold text-foreground -ml-0.5">elting</h1>
           </div>
         </div>
 
@@ -61,8 +61,8 @@ export function ForgotPasswordPage() {
             <div className="w-12 h-12 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-4">
               <CheckCircle className="h-6 w-6 text-success" />
             </div>
-            <h2 className="text-lg font-medium text-primary mb-2">Check your email</h2>
-            <p className="text-sm text-secondary mb-6">
+            <h2 className="text-lg font-medium text-foreground mb-2">Check your email</h2>
+            <p className="text-sm text-muted-foreground mb-6">
               If an account exists for {email}, you'll receive a password reset link shortly.
             </p>
             <Link
@@ -77,8 +77,8 @@ export function ForgotPasswordPage() {
           /* Form State */
           <>
             <div className="text-center mb-8">
-              <h2 className="text-lg font-medium text-primary mb-2">Forgot password?</h2>
-              <p className="text-sm text-secondary">
+              <h2 className="text-lg font-medium text-foreground mb-2">Forgot password?</h2>
+              <p className="text-sm text-muted-foreground">
                 Enter your email and we'll send you a reset link.
               </p>
             </div>
@@ -107,7 +107,7 @@ export function ForgotPasswordPage() {
             <div className="mt-6 text-center">
               <Link
                 to="/login"
-                className="inline-flex items-center gap-2 text-sm text-muted hover:text-secondary transition-colors"
+                className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-muted-foreground transition-colors"
               >
                 <ArrowLeft className="h-4 w-4" />
                 Back to login

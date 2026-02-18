@@ -27,14 +27,14 @@ export function Toast({ title, description, variant, onDismiss }: ToastProps) {
     >
       <div className="flex items-start gap-3">
         <div className="flex-1">
-          <p className="text-sm font-semibold text-primary">{title}</p>
+          <p className="text-sm font-semibold text-foreground">{title}</p>
           {description && (
-            <p className="mt-1 text-sm text-secondary">{description}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
           )}
         </div>
         <button
           onClick={onDismiss}
-          className="rounded-md p-1 text-secondary hover:text-primary hover:bg-elevated transition-colors"
+          className="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-elevated transition-colors"
           aria-label="Dismiss"
         >
           <X className="h-4 w-4" />

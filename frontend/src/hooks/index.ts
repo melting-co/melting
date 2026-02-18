@@ -8,9 +8,9 @@
 export { useAuthenticatedFetch } from './useAuthenticatedFetch';
 export { useTrackedCompanies } from './useTrackedCompanies';
 export { useSignals, type SignalTypeFilter } from './useSignals';
-export { useTrackedContacts } from './useTrackedContacts';
+export { useTrackedContacts, type TrackedContactRecord } from './useTrackedContacts';
 export { useTrackedContactDetails } from './useTrackedContactDetails';
-export { useTrackedJobIds, type TrackedJobRecord } from './useTrackedJobs';
+export { useTrackedJobIds, type TrackedJobRecord, type ApplicationState, type ApplicationDraft } from './useTrackedJobs';
 export { useCompany, useCompanyJobs, useCompanyContacts, useCompanyNews } from './useCompany';
 
 // Mutation hooks (write operations)
@@ -21,25 +21,19 @@ export { useEnrichContact } from './useEnrichContact';
 export { useEnrichJob } from './useEnrichJob';
 export { useUpdateContactTracking } from './useUpdateContactTracking';
 
-// Job tracking hooks (for Job Page)
+// Job tracking hooks (used by company/JobsTab)
 export {
-  useJobTrackingData,
   useJobTimeline,
   useJobInterviews,
-  useJobOffer,
   useJobActivity,
-  useJobStatus,
   useJobNotes,
 } from './useJobTracking';
 
-// Contact tracking hooks (for Contact Page)
+// Contact tracking hooks (used by company/ContactsTab)
 export {
-  useContactTrackingData,
-  useContactWarmth,
   useContactNotes,
   useContactTimeline,
   useContactActivity,
-  useContactMessages,
   useContactEnrollment,
 } from './useContactTracking';
 
@@ -89,3 +83,6 @@ export { useAdminUsers, useAdminApplications, useAdminStats } from './useAdmin';
 
 // MCP OAuth hooks
 export { useMcpOAuthConsents, type McpOAuthConsent } from './useMcpOAuth';
+
+// UI utility hooks
+export { useHorizontalScroll } from './useHorizontalScroll';

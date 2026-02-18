@@ -23,7 +23,7 @@ export function CollapsibleCard({
   return (
     <div
       className={cn(
-        'rounded-lg border border-border bg-surface text-primary shadow-sm',
+        'rounded-lg border border-border bg-surface text-foreground shadow-sm',
         className
       )}
     >
@@ -35,7 +35,7 @@ export function CollapsibleCard({
           <h3 className="text-xl font-semibold leading-none tracking-tight">
             {title}
           </h3>
-          <div className="text-secondary">
+          <div className="text-muted-foreground">
             {isExpanded ? (
               <ChevronUp className="w-5 h-5" />
             ) : (

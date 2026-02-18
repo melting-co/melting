@@ -1,40 +1,30 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Command, ChevronDown, Menu, Search, X, HelpCircle, ExternalLink, Sparkles } from 'lucide-react';
+import { Plus, User, LogOut, HelpCircle, BookOpen, Menu, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchChangelog, hasUnreadChangelog } from '@/lib/content';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 const baseNavItems = [
-  { label: 'Companies', path: '/' },
-  { label: 'Pipeline', path: '/pipeline' },
+  { label: 'Dashboard', path: '/' },
+  { label: 'Applications', path: '/applications' },
+  { label: 'Profile', path: '/profile' },
+  { label: 'Settings', path: '/settings' },
 ];
-
-const LAST_VIEWED_KEY = 'melting_changelog_last_viewed';
 
 export function Header() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout, isAdmin } = useAuth();
-  const [showUserMenu, setShowUserMenu] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const { open: openCommandPalette } = useCommandPalette();
-  const [hasUnread, setHasUnread] = useState(false);
-
-  // Check for unread changelog entries
-  useEffect(() => {
-    async function checkUnread() {
-      try {
-        const changelog = await fetchChangelog();
-        const lastViewed = localStorage.getItem(LAST_VIEWED_KEY);
-        setHasUnread(hasUnreadChangelog(changelog, lastViewed));
-      } catch {
-        // Silently fail - badge just won't show
-      }
-    }
-    checkUnread();
-  }, []);
 
   // Build nav items - include Admin link for admin users
   const navItems = useMemo(() => {
@@ -49,18 +39,25 @@ export function Header() {
   const displayInitial = displayName[0]?.toUpperCase() || 'U';
 
   const handleLogout = async () => {
-    setShowUserMenu(false);
     await logout();
     navigate('/login');
   };
 
+  // Check if a path is active (exact match for root, startsWith for others)
+  const isPathActive = (path: string) => {
+    if (path === '/') {
+      return location.pathname === '/';
+    }
+    return location.pathname.startsWith(path);
+  };
+
   return (
-    <header className="h-14 border-b border-border bg-background flex items-center justify-between px-4">
+    <header className="sticky top-0 z-50 border-b border-border bg-background px-6 py-3 flex items-center justify-between">
       {/* Left: Logo + Nav */}
-      <div className="flex items-center gap-4 md:gap-8">
+      <div className="flex items-center gap-6">
         {/* Mobile menu button */}
         <button
-          className="p-2 -ml-2 rounded-md text-secondary hover:text-primary hover:bg-elevated transition-colors md:hidden"
+          className="p-2 -ml-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors md:hidden"
           onClick={() => setShowMobileMenu(!showMobileMenu)}
           title={showMobileMenu ? "Close menu" : "Open menu"}
           aria-label={showMobileMenu ? "Close menu" : "Open menu"}
@@ -69,24 +66,24 @@ export function Header() {
         </button>
 
         {/* Logo */}
-        <Link to="/" className="flex items-center">
-          <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
-          <span className="text-primary font-semibold text-lg hidden sm:inline -ml-0.5">elting</span>
+        <Link to="/" className="flex items-center gap-1 text-lg font-bold">
+          <span className="text-primary">M</span>
+          <span className="text-foreground">elting</span>
         </Link>
 
         {/* Desktop Navigation */}
         <nav className="hidden md:flex items-center gap-1">
           {navItems.map((item) => {
-            const isActive = location.pathname === item.path;
+            const isActive = isPathActive(item.path);
             return (
               <Link
-                key={item.path}
+                key={`${item.path}-${item.label}`}
                 to={item.path}
                 className={cn(
                   'px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
                   isActive
-                    ? 'bg-elevated text-primary'
-                    : 'text-secondary hover:text-primary hover:bg-elevated/50'
+                    ? 'bg-secondary text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
                 )}
               >
                 {item.label}
@@ -96,123 +93,74 @@ export function Header() {
         </nav>
       </div>
 
-      {/* Right: Search + Notifications + User */}
-      <div className="flex items-center gap-2 md:gap-3">
+      {/* Right: Search + User */}
+      <div className="flex items-center gap-4">
+        {/* Find New Companies Button */}
+        <button
+          onClick={() => openCommandPalette()}
+          className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-md bg-primary/10 border border-primary/20 text-primary text-sm font-medium hover:bg-primary/15 transition-colors cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Find New Companies
+          <kbd className="ml-2 text-[10px] bg-primary/10 px-1.5 py-0.5 rounded text-primary">⌘K</kbd>
+        </button>
+
         {/* Mobile Search Button */}
         <button
-          className="p-2 rounded-md text-secondary hover:text-primary hover:bg-elevated transition-colors md:hidden"
+          className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors md:hidden"
           onClick={() => openCommandPalette()}
-          title="Search"
-          aria-label="Search"
+          title="Find companies"
+          aria-label="Find companies"
         >
-          <Search className="h-5 w-5" />
+          <Plus className="h-5 w-5" />
         </button>
 
-        {/* Desktop Command Palette Trigger */}
-        <button
-          className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-md border border-border bg-surface text-secondary text-sm hover:bg-elevated transition-colors"
-          onClick={() => openCommandPalette()}
-        >
-          <span>Search...</span>
-          <kbd className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-elevated text-xs">
-            <Command className="h-3 w-3" />
-            <span>K</span>
-          </kbd>
-        </button>
-
-        {/* What's New Badge */}
-        <Link
-          to="/changelog"
-          className="relative flex items-center gap-1.5 px-2 py-1.5 rounded-md text-sm text-secondary hover:text-primary hover:bg-elevated transition-colors"
-          title="What's New"
-        >
-          <Sparkles className="h-4 w-4" />
-          <span className="hidden md:inline">What's New</span>
-          {hasUnread && (
-            <span className="absolute -top-0.5 -right-0.5 md:static md:ml-1 flex h-2 w-2 md:h-1.5 md:w-1.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 md:h-1.5 md:w-1.5 bg-accent" />
-            </span>
-          )}
-        </Link>
-
-        {/* User Menu */}
-        <div className="relative">
-          <button
-            className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-primary hover:bg-elevated transition-colors"
-            onClick={() => setShowUserMenu(!showUserMenu)}
-          >
-            {/* Avatar circle on mobile, name on desktop */}
-            <span className="hidden md:inline">{displayName}</span>
-            <span className="md:hidden flex items-center justify-center h-7 w-7 rounded-full bg-accent text-white text-xs font-medium">
+        {/* User Dropdown Menu */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button className="w-8 h-8 rounded-full bg-primary/20 text-primary flex items-center justify-center text-sm font-medium hover:bg-primary/30 transition-colors cursor-pointer">
               {displayInitial}
-            </span>
-            <ChevronDown className="hidden md:block h-4 w-4 text-secondary" />
-          </button>
-
-          {/* User Menu Dropdown */}
-          <>
-            {/* Backdrop */}
-            <div
-              className={cn(
-                "fixed inset-0 z-40 transition-opacity duration-200",
-                showUserMenu ? "opacity-100" : "opacity-0 pointer-events-none"
-              )}
-              onClick={() => setShowUserMenu(false)}
-            />
-            {/* Dropdown */}
-            <div
-              className={cn(
-                "absolute right-0 top-full mt-1 w-48 rounded-md border border-border bg-surface shadow-lg z-50",
-                "transition-all duration-200 origin-top-right",
-                showUserMenu
-                  ? "opacity-100 scale-100 translate-y-0"
-                  : "opacity-0 scale-95 -translate-y-2 pointer-events-none"
-              )}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <div className="px-2 py-1.5 text-sm">
+              <p className="font-medium text-foreground">{displayName}</p>
+              <p className="text-xs text-muted-foreground">{user?.email}</p>
+            </div>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link to="/profile" className="flex items-center gap-2 cursor-pointer">
+                <User className="w-4 h-4" />
+                Profile
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link to="/help" className="flex items-center gap-2 cursor-pointer">
+                <HelpCircle className="w-4 h-4" />
+                Help & Setup
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <a
+                href="/docs/mcp"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4" />
+                MCP Documentation
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={handleLogout}
+              className="flex items-center gap-2 text-destructive focus:text-destructive cursor-pointer"
             >
-                <div className="p-3 border-b border-border">
-                  <p className="text-sm font-medium text-primary">
-                    {displayName}
-                  </p>
-                  <p className="text-xs text-secondary">{user?.email}</p>
-                </div>
-                <div className="p-1">
-                  <Link
-                    to="/settings"
-                    className="block px-3 py-2 text-sm text-secondary hover:text-primary hover:bg-elevated rounded-md transition-colors"
-                    onClick={() => setShowUserMenu(false)}
-                  >
-                    Settings
-                  </Link>
-                  <Link
-                    to="/help"
-                    className="flex items-center gap-2 px-3 py-2 text-sm text-secondary hover:text-primary hover:bg-elevated rounded-md transition-colors"
-                    onClick={() => setShowUserMenu(false)}
-                  >
-                    <HelpCircle className="h-4 w-4" />
-                    Help & Setup
-                  </Link>
-                  <a
-                    href="/docs/mcp"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 px-3 py-2 text-sm text-secondary hover:text-primary hover:bg-elevated rounded-md transition-colors"
-                    onClick={() => setShowUserMenu(false)}
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                    MCP Documentation
-                  </a>
-                  <div className="my-1 border-t border-border" />
-                  <button
-                    className="w-full text-left px-3 py-2 text-sm text-secondary hover:text-primary hover:bg-elevated rounded-md transition-colors"
-                    onClick={handleLogout}
-                  >
-                    Sign out
-                  </button>
-                </div>
-              </div>
-            </>
-        </div>
+              <LogOut className="w-4 h-4" />
+              Sign Out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {/* Mobile Navigation Menu */}
@@ -224,19 +172,19 @@ export function Header() {
             onClick={() => setShowMobileMenu(false)}
           />
           {/* Menu */}
-          <div className="fixed top-14 left-0 right-0 z-50 bg-surface border-b border-border p-4 md:hidden">
+          <div className="fixed top-14 left-0 right-0 z-50 bg-card border-b border-border p-4 md:hidden">
             <nav className="flex flex-col gap-1">
               {navItems.map((item) => {
-                const isActive = location.pathname === item.path;
+                const isActive = isPathActive(item.path);
                 return (
                   <Link
-                    key={item.path}
+                    key={`mobile-${item.path}-${item.label}`}
                     to={item.path}
                     className={cn(
                       'px-4 py-3 rounded-md text-sm font-medium transition-colors',
                       isActive
-                        ? 'bg-elevated text-primary'
-                        : 'text-secondary hover:text-primary hover:bg-elevated/50'
+                        ? 'bg-secondary text-foreground'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
                     )}
                     onClick={() => setShowMobileMenu(false)}
                   >
@@ -244,38 +192,6 @@ export function Header() {
                   </Link>
                 );
               })}
-              <div className="my-2 border-t border-border" />
-              <Link
-                to="/changelog"
-                className="flex items-center gap-2 px-4 py-3 rounded-md text-sm font-medium text-secondary hover:text-primary hover:bg-elevated/50 transition-colors"
-                onClick={() => setShowMobileMenu(false)}
-              >
-                <Sparkles className="h-4 w-4" />
-                What's New
-                {hasUnread && (
-                  <span className="ml-auto flex h-2 w-2">
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-accent" />
-                  </span>
-                )}
-              </Link>
-              <Link
-                to="/help"
-                className="flex items-center gap-2 px-4 py-3 rounded-md text-sm font-medium text-secondary hover:text-primary hover:bg-elevated/50 transition-colors"
-                onClick={() => setShowMobileMenu(false)}
-              >
-                <HelpCircle className="h-4 w-4" />
-                Help & Setup
-              </Link>
-              <a
-                href="/docs/mcp"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 px-4 py-3 rounded-md text-sm font-medium text-secondary hover:text-primary hover:bg-elevated/50 transition-colors"
-                onClick={() => setShowMobileMenu(false)}
-              >
-                <ExternalLink className="h-4 w-4" />
-                MCP Docs
-              </a>
             </nav>
           </div>
         </>

@@ -1,396 +1,311 @@
 import { useState } from 'react';
+import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { Check, ArrowRight, ExternalLink, CheckCircle } from 'lucide-react';
+import { CheckCircle2, ArrowRight, ExternalLink } from 'lucide-react';
 import { MCP_SERVER_URL, MCP_PLATFORMS, type McpPlatform } from '@/lib/mcp-content';
 import { cn } from '@/lib/utils';
+
+const fade = {
+  hidden: { opacity: 0, y: 12 },
+  show: (i: number) => ({ opacity: 1, y: 0, transition: { delay: i * 0.08, duration: 0.4 } }),
+};
 
 export function MCPGettingStartedPage() {
   const [selectedPlatform, setSelectedPlatform] = useState<McpPlatform>('claude');
 
   return (
-    <div className="max-w-3xl">
-      <h1 className="text-3xl font-bold text-primary mb-4">Getting Started</h1>
-      <p className="text-lg text-secondary mb-8">
-        Connect your favorite AI assistant to Melting. Choose a platform below and follow the quick setup guide.
-      </p>
+    <div className="space-y-12">
+      <motion.div variants={fade} initial="hidden" animate="show" custom={0} className="space-y-4">
+        <h1 className="text-4xl font-bold tracking-tight text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>
+          Getting Started
+        </h1>
+        <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl">
+          Connect Melting to your AI assistant in under 5 minutes. Pick your platform and follow the setup guide.
+        </p>
+      </motion.div>
 
       {/* Platform Selector */}
-      <section className="mb-10">
-        <h2 className="text-xl font-semibold text-primary mb-4">Choose Your Platform</h2>
-        <div className="grid grid-cols-3 gap-3">
+      <motion.div variants={fade} initial="hidden" animate="show" custom={1} className="space-y-4">
+        <h2 className="text-xl font-bold text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>
+          Choose Your Platform
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {(Object.entries(MCP_PLATFORMS) as [McpPlatform, typeof MCP_PLATFORMS[McpPlatform]][]).map(([key, platform]) => (
             <button
               key={key}
               onClick={() => setSelectedPlatform(key)}
               className={cn(
-                'p-4 rounded-lg border text-left transition-all',
+                'rounded-xl border p-4 text-left transition-all',
                 selectedPlatform === key
-                  ? 'border-accent bg-accent/5'
-                  : 'border-border bg-surface hover:border-accent/50'
+                  ? 'border-primary bg-primary/5'
+                  : 'border-border bg-card/40 hover:border-muted-foreground/30'
               )}
             >
-              <div className="font-medium text-primary">{platform.name}</div>
-              <div className="text-sm text-muted mt-1">{platform.cost}</div>
+              <p className="font-semibold text-foreground">{platform.name}</p>
+              <p className="text-xs text-muted-foreground mt-1">{platform.cost}</p>
             </button>
           ))}
         </div>
-      </section>
+        <p className="text-sm text-muted-foreground">Desktop app, Web, and Claude Code</p>
+      </motion.div>
 
       {/* Prerequisites */}
-      <section className="mb-10">
-        <h2 className="text-xl font-semibold text-primary mb-4">Prerequisites</h2>
+      <motion.div variants={fade} initial="hidden" animate="show" custom={2} className="space-y-4">
+        <h2 className="text-xl font-bold text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>
+          Prerequisites
+        </h2>
         <div className="space-y-3">
-          <PrerequisiteItem checked>
-            A Melting account (<Link to="/apply" className="text-accent hover:underline">request access</Link> if you don't have one)
-          </PrerequisiteItem>
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-success mt-0.5 flex-shrink-0" />
+            <span className="text-muted-foreground">
+              A Melting account (<Link to="/apply" className="text-primary hover:underline">request access</Link> if you don't have one)
+            </span>
+          </div>
 
           {selectedPlatform === 'claude' && (
             <>
-              <PrerequisiteItem checked>
-                Claude Desktop,{' '}
-                <a
-                  href="https://claude.ai"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-accent hover:underline inline-flex items-center gap-1"
-                >
-                  Claude Web
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-                , or Claude Code
-              </PrerequisiteItem>
-              <PrerequisiteItem checked>
-                Claude Pro subscription (~$20/month) - required for MCP
-              </PrerequisiteItem>
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-success mt-0.5 flex-shrink-0" />
+                <span className="text-muted-foreground">
+                  Claude Desktop,{' '}
+                  <a
+                    href="https://claude.ai"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline inline-flex items-center gap-1"
+                  >
+                    Claude Web <ExternalLink className="w-3 h-3" />
+                  </a>
+                  , or Claude Code
+                </span>
+              </div>
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-success mt-0.5 flex-shrink-0" />
+                <span className="text-muted-foreground">
+                  Claude Pro subscription (~$20/month) - required for MCP
+                </span>
+              </div>
             </>
           )}
 
           {selectedPlatform === 'chatgpt' && (
             <>
-              <PrerequisiteItem checked>
-                <a
-                  href="https://chat.openai.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-accent hover:underline inline-flex items-center gap-1"
-                >
-                  ChatGPT
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-                {' '}account with Pro or Plus subscription (~$20/month)
-              </PrerequisiteItem>
-              <PrerequisiteItem checked>
-                Developer Mode enabled in ChatGPT settings
-              </PrerequisiteItem>
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-success mt-0.5 flex-shrink-0" />
+                <span className="text-muted-foreground">
+                  <a
+                    href="https://chat.openai.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline inline-flex items-center gap-1"
+                  >
+                    ChatGPT <ExternalLink className="w-3 h-3" />
+                  </a>
+                  {' '}account with Pro or Plus subscription (~$20/month)
+                </span>
+              </div>
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-success mt-0.5 flex-shrink-0" />
+                <span className="text-muted-foreground">
+                  Developer Mode enabled in ChatGPT settings
+                </span>
+              </div>
             </>
           )}
 
           {selectedPlatform === 'gemini' && (
             <>
-              <PrerequisiteItem checked>
-                <a
-                  href="https://gemini.google.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-accent hover:underline inline-flex items-center gap-1"
-                >
-                  Gemini
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-                {' '}account
-              </PrerequisiteItem>
-              <PrerequisiteItem checked>
-                Google AI Pro subscription (~$20/month) - required for MCP
-              </PrerequisiteItem>
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-success mt-0.5 flex-shrink-0" />
+                <span className="text-muted-foreground">
+                  <a
+                    href="https://gemini.google.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline inline-flex items-center gap-1"
+                  >
+                    Gemini <ExternalLink className="w-3 h-3" />
+                  </a>
+                  {' '}account
+                </span>
+              </div>
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-success mt-0.5 flex-shrink-0" />
+                <span className="text-muted-foreground">
+                  Google AI Pro subscription (~$20/month) - required for MCP
+                </span>
+              </div>
             </>
           )}
         </div>
-      </section>
+      </motion.div>
 
       {/* Steps */}
-      <section className="mb-10">
-        <h2 className="text-xl font-semibold text-primary mb-6">Quick Setup</h2>
-
-        {/* Claude Steps */}
-        {selectedPlatform === 'claude' && (
-          <>
-            <div className="mb-8">
-              <StepHeader number={1} title="Add custom connector" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base">
-                  Go to <strong>Settings → Connectors</strong> and click <strong>"Add custom connector"</strong>.
+      <motion.div variants={fade} initial="hidden" animate="show" custom={3} className="space-y-6">
+        <h2 className="text-xl font-bold text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>
+          Quick Setup
+        </h2>
+        <div className="space-y-6">
+          {selectedPlatform === 'claude' && (
+            <>
+              <Step number={1} title="Add custom connector">
+                <p className="text-muted-foreground leading-relaxed">
+                  Go to <span className="text-foreground font-medium">Settings → Connectors</span> and click <span className="text-foreground font-medium">"Add custom connector"</span>.
                 </p>
-              </div>
-            </div>
-
-            <div className="mb-8">
-              <StepHeader number={2} title="Enter connector details" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base mb-3">
-                  Fill in the following and click "Add":
-                </p>
-                <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm text-muted w-14">Name:</span>
-                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary">Melting</code>
+              </Step>
+              <Step number={2} title="Enter connector details">
+                <p className="text-muted-foreground leading-relaxed mb-3">Fill in the following and click "Add":</p>
+                <div className="rounded-lg border border-border bg-card/60 overflow-hidden">
+                  <div className="flex items-center border-b border-border last:border-0 px-4 py-2.5">
+                    <span className="text-sm text-muted-foreground w-16">Name:</span>
+                    <code className="text-sm text-foreground font-mono bg-secondary/50 px-2 py-0.5 rounded">Melting</code>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm text-muted w-14">URL:</span>
-                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary text-sm">{MCP_SERVER_URL}</code>
+                  <div className="flex items-center px-4 py-2.5">
+                    <span className="text-sm text-muted-foreground w-16">URL:</span>
+                    <code className="text-sm text-foreground font-mono bg-secondary/50 px-2 py-0.5 rounded">{MCP_SERVER_URL}</code>
                   </div>
                 </div>
-              </div>
-            </div>
-
-            <div className="mb-8">
-              <StepHeader number={3} title="Authorize access" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base">
+              </Step>
+              <Step number={3} title="Authenticate">
+                <p className="text-muted-foreground leading-relaxed">
+                  A browser window will open. Sign in with your Melting account and authorize the connection.
+                </p>
+              </Step>
+              <Step number={4} title="Verify connection">
+                <p className="text-muted-foreground leading-relaxed mb-3">Ask Claude something like:</p>
+                <div className="rounded-lg border border-border bg-card/60 px-4 py-3">
+                  <code className="text-sm text-foreground font-mono">"Show me my tracked companies"</code>
+                </div>
+              </Step>
+            </>
+          )}
+          {selectedPlatform === 'chatgpt' && (
+            <>
+              <Step number={1} title="Enable Developer Mode">
+                <p className="text-muted-foreground leading-relaxed">
+                  Go to <span className="text-foreground font-medium">Settings → Apps</span>, then turn on the <span className="text-foreground font-medium">Developer mode</span> toggle.
+                </p>
+              </Step>
+              <Step number={2} title="Create Melting app">
+                <p className="text-muted-foreground leading-relaxed mb-3">In <span className="text-foreground font-medium">Settings → Apps</span>, click <span className="text-foreground font-medium">"Create app"</span>:</p>
+                <div className="rounded-lg border border-border bg-card/60 overflow-hidden">
+                  <div className="flex items-center border-b border-border px-4 py-2.5">
+                    <span className="text-sm text-muted-foreground w-16">Name:</span>
+                    <code className="text-sm text-foreground font-mono bg-secondary/50 px-2 py-0.5 rounded">Melting</code>
+                  </div>
+                  <div className="flex items-center px-4 py-2.5">
+                    <span className="text-sm text-muted-foreground w-16">URL:</span>
+                    <code className="text-sm text-foreground font-mono bg-secondary/50 px-2 py-0.5 rounded">{MCP_SERVER_URL}</code>
+                  </div>
+                </div>
+              </Step>
+              <Step number={3} title="Authorize access">
+                <p className="text-muted-foreground leading-relaxed">
                   When prompted, log in to Melting and grant permission.
                 </p>
-              </div>
-            </div>
-
-            <div className="mb-8">
-              <StepHeader number={4} title="Enable and test" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base mb-3">
-                  In a conversation, click <strong>"+"</strong> → <strong>"Connectors"</strong> → toggle Melting on. Then try:
-                </p>
-                <div className="rounded-lg bg-elevated p-4 font-mono text-sm text-primary">
-                  "Show me my tracked companies"
+              </Step>
+              <Step number={4} title="Test the connection">
+                <p className="text-muted-foreground leading-relaxed mb-3">Start a new conversation and try:</p>
+                <div className="rounded-lg border border-border bg-card/60 px-4 py-3">
+                  <code className="text-sm text-foreground font-mono">"Show me my tracked companies"</code>
                 </div>
-                <p className="text-sm text-muted mt-3">
-                  If Claude responds with your Melting data, the connection is working!
-                </p>
-              </div>
-            </div>
-          </>
-        )}
-
-        {/* ChatGPT Steps */}
-        {selectedPlatform === 'chatgpt' && (
-          <>
-            <div className="mb-8">
-              <StepHeader number={1} title="Enable Developer Mode" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base mb-3">
-                  Go to <strong>Settings → Apps → Advanced settings</strong> and toggle on <strong>Developer mode</strong>.
-                </p>
-                <p className="text-sm text-muted">
-                  Requires ChatGPT Pro or Plus subscription (~$20/month).
-                </p>
-              </div>
-            </div>
-
-            <div className="mb-8">
-              <StepHeader number={2} title="Add Melting MCP connector" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base mb-3">
-                  In ChatGPT's connector settings, add a new MCP server:
-                </p>
-                <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm text-muted w-14">Name:</span>
-                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary">Melting</code>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm text-muted w-14">URL:</span>
-                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary text-sm">{MCP_SERVER_URL}</code>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="mb-8">
-              <StepHeader number={3} title="Authorize access" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base">
-                  When prompted, log in to Melting and grant permission.
-                  You can revoke access anytime from Settings → Connectors.
-                </p>
-              </div>
-            </div>
-
-            <div className="mb-8">
-              <StepHeader number={4} title="Test the connection" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base mb-3">
-                  Start a new conversation and try:
-                </p>
-                <div className="rounded-lg bg-elevated p-4 font-mono text-sm text-primary">
-                  "Show me my tracked companies"
-                </div>
-                <p className="text-sm text-muted mt-3">
-                  If ChatGPT responds with your Melting data, the connection is working!
-                </p>
-              </div>
-            </div>
-          </>
-        )}
-
-        {/* Gemini Steps */}
-        {selectedPlatform === 'gemini' && (
-          <>
-            <div className="mb-8">
-              <StepHeader number={1} title="Subscribe to Google AI Pro" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base">
+              </Step>
+            </>
+          )}
+          {selectedPlatform === 'gemini' && (
+            <>
+              <Step number={1} title="Subscribe to Google AI Pro">
+                <p className="text-muted-foreground leading-relaxed">
                   MCP requires Google AI Pro (~$20/month).{' '}
-                  <a
-                    href="https://gemini.google/subscriptions/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-accent hover:underline"
-                  >
+                  <a href="https://gemini.google/subscriptions/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                     View plans
                   </a>
                 </p>
-              </div>
-            </div>
-
-            <div className="mb-8">
-              <StepHeader number={2} title="Add Melting MCP connector" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base mb-3">
-                  In Gemini settings, add a new MCP connector:
-                </p>
-                <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm text-muted w-14">Name:</span>
-                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary">Melting</code>
+              </Step>
+              <Step number={2} title="Add Melting MCP connector">
+                <p className="text-muted-foreground leading-relaxed mb-3">In Gemini settings, add a new MCP connector:</p>
+                <div className="rounded-lg border border-border bg-card/60 overflow-hidden">
+                  <div className="flex items-center border-b border-border px-4 py-2.5">
+                    <span className="text-sm text-muted-foreground w-16">Name:</span>
+                    <code className="text-sm text-foreground font-mono bg-secondary/50 px-2 py-0.5 rounded">Melting</code>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm text-muted w-14">URL:</span>
-                    <code className="px-2 py-1 bg-elevated rounded font-mono text-primary text-sm">{MCP_SERVER_URL}</code>
+                  <div className="flex items-center px-4 py-2.5">
+                    <span className="text-sm text-muted-foreground w-16">URL:</span>
+                    <code className="text-sm text-foreground font-mono bg-secondary/50 px-2 py-0.5 rounded">{MCP_SERVER_URL}</code>
                   </div>
                 </div>
-              </div>
-            </div>
-
-            <div className="mb-8">
-              <StepHeader number={3} title="Authorize access" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base">
+              </Step>
+              <Step number={3} title="Authorize access">
+                <p className="text-muted-foreground leading-relaxed">
                   When prompted, log in to Melting and grant permission.
-                  You can revoke access anytime from Settings → Connectors.
                 </p>
-              </div>
-            </div>
-
-            <div className="mb-8">
-              <StepHeader number={4} title="Test the connection" />
-              <div className="ml-10 mt-3">
-                <p className="text-secondary text-base mb-3">
-                  Start a new conversation and try:
-                </p>
-                <div className="rounded-lg bg-elevated p-4 font-mono text-sm text-primary">
-                  "Show me my tracked companies"
+              </Step>
+              <Step number={4} title="Test the connection">
+                <p className="text-muted-foreground leading-relaxed mb-3">Start a new conversation and try:</p>
+                <div className="rounded-lg border border-border bg-card/60 px-4 py-3">
+                  <code className="text-sm text-foreground font-mono">"Show me my tracked companies"</code>
                 </div>
-                <p className="text-sm text-muted mt-3">
-                  If Gemini responds with your Melting data, the connection is working!
-                </p>
-              </div>
-            </div>
-          </>
-        )}
-      </section>
+              </Step>
+            </>
+          )}
+        </div>
+      </motion.div>
 
       {/* Success */}
-      <section className="mb-10">
-        <div className="rounded-lg border border-success/30 bg-success/5 p-6">
+      <motion.div variants={fade} initial="hidden" animate="show" custom={4}>
+        <div className="rounded-xl border border-success/30 bg-success/5 p-6">
           <div className="flex items-start gap-3">
-            <CheckCircle className="h-5 w-5 text-success mt-0.5" />
+            <CheckCircle2 className="h-5 w-5 text-success mt-0.5 flex-shrink-0" />
             <div>
-              <h3 className="font-semibold text-primary mb-2">You're all set!</h3>
-              <p className="text-secondary text-sm">
+              <h3 className="font-semibold text-foreground mb-2">You're all set!</h3>
+              <p className="text-muted-foreground text-sm leading-relaxed">
                 Your AI assistant can now access your Melting data. Try asking it to research a
                 company, find jobs at your tracked companies, or draft outreach emails.
               </p>
             </div>
           </div>
         </div>
-      </section>
+      </motion.div>
 
       {/* Next Steps */}
-      <section>
-        <h2 className="text-xl font-semibold text-primary mb-4">Next Steps</h2>
+      <motion.div variants={fade} initial="hidden" animate="show" custom={5}>
+        <h2 className="text-xl font-bold text-foreground mb-4" style={{ fontFamily: "'Syne', sans-serif" }}>Next Steps</h2>
         <div className="grid sm:grid-cols-2 gap-4">
-          <NextStepCard
-            to="/docs/mcp/workflows"
-            title="Learn Workflows"
-            description="Use slash commands for common tasks"
-          />
-          <NextStepCard
-            to="/docs/mcp/tools"
-            title="Explore Tools"
-            description="See all available MCP tools"
-          />
-          <NextStepCard
-            to="/docs/mcp/examples"
-            title="See Examples"
-            description="Example conversations to try"
-          />
-          <NextStepCard
-            to="/docs/mcp/setup"
-            title="Detailed Setup"
-            description="Troubleshooting and advanced config"
-          />
+          <NextStepCard to="/docs/mcp/workflows" title="Learn Workflows" description="Use slash commands for common tasks" />
+          <NextStepCard to="/docs/mcp/tools" title="Explore Tools" description="See all available MCP tools" />
+          <NextStepCard to="/docs/mcp/examples" title="See Examples" description="Example conversations to try" />
+          <NextStepCard to="/docs/mcp/setup" title="Detailed Setup" description="Troubleshooting and advanced config" />
         </div>
-      </section>
+      </motion.div>
     </div>
   );
 }
 
-function PrerequisiteItem({
-  checked,
-  children,
-}: {
-  checked?: boolean;
-  children: React.ReactNode;
-}) {
+function Step({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3">
-      <div className={`mt-0.5 rounded-full p-0.5 ${checked ? 'bg-success/10' : 'bg-border'}`}>
-        <Check className={`h-4 w-4 ${checked ? 'text-success' : 'text-muted'}`} />
-      </div>
-      <span className="text-secondary">{children}</span>
-    </div>
-  );
-}
-
-function StepHeader({ number, title }: { number: number; title: string }) {
-  return (
-    <div className="flex items-center gap-3">
-      <div className="flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white font-semibold text-sm">
+    <div className="flex gap-4">
+      <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-sm font-bold flex-shrink-0 mt-0.5">
         {number}
       </div>
-      <h3 className="text-lg font-medium text-primary">{title}</h3>
+      <div className="space-y-3 flex-1">
+        <h3 className="font-semibold text-foreground text-lg">{title}</h3>
+        {children}
+      </div>
     </div>
   );
 }
 
-function NextStepCard({
-  to,
-  title,
-  description,
-}: {
-  to: string;
-  title: string;
-  description: string;
-}) {
+function NextStepCard({ to, title, description }: { to: string; title: string; description: string }) {
   return (
     <Link
       to={to}
-      className="rounded-lg border border-border bg-surface p-4 hover:border-accent/50 transition-colors group flex items-center justify-between"
+      className="rounded-xl border border-border bg-card/40 p-4 hover:border-primary/30 transition-colors group flex items-center justify-between"
     >
       <div>
-        <h3 className="font-medium text-primary group-hover:text-accent transition-colors">
-          {title}
-        </h3>
-        <p className="text-base text-secondary mt-0.5">{description}</p>
+        <h3 className="font-medium text-foreground group-hover:text-primary transition-colors">{title}</h3>
+        <p className="text-sm text-muted-foreground mt-0.5">{description}</p>
       </div>
-      <ArrowRight className="h-4 w-4 text-muted group-hover:text-accent transition-colors" />
+      <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
     </Link>
   );
 }

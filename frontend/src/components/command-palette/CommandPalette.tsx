@@ -119,12 +119,12 @@ export function CommandPalette() {
     {
       id: 'action-pipeline',
       type: 'action',
-      title: 'Go to Pipeline',
+      title: 'Go to Applications',
       shortcut: 'P',
       icon: <Briefcase className="h-4 w-4" />,
       action: () => {
         close();
-        navigate('/pipeline');
+        navigate('/applications');
       },
     },
     {
@@ -283,19 +283,19 @@ export function CommandPalette() {
       >
         {/* Search input */}
         <div className="flex items-center gap-4 px-5 py-4 border-b border-border">
-          <Search className="h-5 w-5 text-muted shrink-0" />
+          <Search className="h-5 w-5 text-muted-foreground shrink-0" />
           <input
             ref={inputRef}
             type="text"
             placeholder="Search companies, jobs, or type > for commands..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="flex-1 bg-transparent text-primary text-base placeholder:text-muted outline-none border-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 focus-visible:!outline-none"
+            className="flex-1 bg-transparent text-foreground text-base placeholder:text-muted-foreground outline-none border-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 focus-visible:!outline-none"
           />
           {query && (
             <button
               onClick={() => setQuery('')}
-              className="p-1 rounded hover:bg-elevated text-muted hover:text-secondary transition-colors"
+              className="p-1 rounded hover:bg-elevated text-muted-foreground hover:text-muted-foreground transition-colors"
             >
               <X className="h-4 w-4" />
             </button>
@@ -309,7 +309,7 @@ export function CommandPalette() {
             <div className="py-2">
               {/* Quick actions */}
               <div>
-                <div className="px-4 py-2 text-xs font-medium text-muted uppercase tracking-wider">
+                <div className="px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
                   Quick Actions
                 </div>
                 {quickActions.map((item, index) => (
@@ -329,11 +329,11 @@ export function CommandPalette() {
             <div className="py-2">
               {isSearching ? (
                 <div className="px-4 py-12 flex items-center justify-center">
-                  <Loader2 className="h-5 w-5 animate-spin text-muted" />
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                 </div>
               ) : results.length === 0 ? (
                 <div className="px-4 py-8 text-center">
-                  <p className="text-secondary text-sm mb-3">
+                  <p className="text-muted-foreground text-sm mb-3">
                     {hasSearchedApollo
                       ? `No companies found for "${searchQuery}"`
                       : `No local matches for "${searchQuery}"`}
@@ -365,12 +365,12 @@ export function CommandPalette() {
                     </button>
                   )}
                   {hasSearchedApollo && !searchQuery.includes('.') && (
-                    <p className="text-muted text-xs">Try entering a company domain (e.g., stripe.com)</p>
+                    <p className="text-muted-foreground text-xs">Try entering a company domain (e.g., stripe.com)</p>
                   )}
                 </div>
               ) : (
                 <>
-                  <div className="px-4 py-2 text-xs font-medium text-muted uppercase tracking-wider">
+                  <div className="px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
                     Companies
                   </div>
                   {results.map((item, index) => (
@@ -390,7 +390,7 @@ export function CommandPalette() {
                         className="text-sm text-accent hover:underline flex items-center gap-2"
                       >
                         Search more companies online...
-                        <kbd className="px-1.5 py-0.5 rounded bg-elevated text-muted text-[10px] font-mono">↵</kbd>
+                        <kbd className="px-1.5 py-0.5 rounded bg-elevated text-muted-foreground text-[10px] font-mono">↵</kbd>
                       </button>
                     </div>
                   )}
@@ -402,12 +402,12 @@ export function CommandPalette() {
           {/* Command mode */}
           {isCommandMode && (
             <div className="py-2">
-              <div className="px-4 py-2 text-xs font-medium text-muted uppercase tracking-wider">
+              <div className="px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 Commands
               </div>
               {filteredCommands.length === 0 ? (
                 <div className="px-4 py-12 text-center">
-                  <p className="text-secondary text-sm">No commands found</p>
+                  <p className="text-muted-foreground text-sm">No commands found</p>
                 </div>
               ) : (
                 filteredCommands.map((cmd, index) => (
@@ -423,8 +423,8 @@ export function CommandPalette() {
                   >
                     <ChevronRight className="h-4 w-4 text-accent" />
                     <div>
-                      <div className="text-sm text-primary">{cmd.command}</div>
-                      <div className="text-xs text-muted">{cmd.description}</div>
+                      <div className="text-sm text-foreground">{cmd.command}</div>
+                      <div className="text-xs text-muted-foreground">{cmd.description}</div>
                     </div>
                   </div>
                 ))
@@ -433,11 +433,11 @@ export function CommandPalette() {
               {/* Claude command hint */}
               {searchQuery && !filteredCommands.some((c) => c.command === searchQuery) && (
                 <div className="mx-4 mt-2 mb-2 p-4 bg-elevated/50 rounded-lg border border-border">
-                  <div className="text-sm text-primary mb-1">Ask your AI Assistant</div>
-                  <div className="text-xs text-muted mb-3">
+                  <div className="text-sm text-foreground mb-1">Ask your AI Assistant</div>
+                  <div className="text-xs text-muted-foreground mb-3">
                     Copy this query to your AI assistant:
                   </div>
-                  <div className="text-sm text-secondary italic mb-3">"{searchQuery}"</div>
+                  <div className="text-sm text-muted-foreground italic mb-3">"{searchQuery}"</div>
                   <button className="flex items-center gap-2 text-sm text-accent hover:underline">
                     Copy to clipboard
                     <ExternalLink className="h-3 w-3" />
@@ -449,23 +449,23 @@ export function CommandPalette() {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-t border-border bg-background/50 text-xs text-muted">
+        <div className="flex items-center justify-between px-4 py-2.5 border-t border-border bg-background/50 text-xs text-muted-foreground">
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-1.5">
-              <kbd className="px-1.5 py-0.5 rounded bg-elevated text-secondary font-mono text-[10px]">↑↓</kbd>
+              <kbd className="px-1.5 py-0.5 rounded bg-elevated text-muted-foreground font-mono text-[10px]">↑↓</kbd>
               <span>Navigate</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <kbd className="px-1.5 py-0.5 rounded bg-elevated text-secondary font-mono text-[10px]">↵</kbd>
+              <kbd className="px-1.5 py-0.5 rounded bg-elevated text-muted-foreground font-mono text-[10px]">↵</kbd>
               <span>Select</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <kbd className="px-1.5 py-0.5 rounded bg-elevated text-secondary font-mono text-[10px]">esc</kbd>
+              <kbd className="px-1.5 py-0.5 rounded bg-elevated text-muted-foreground font-mono text-[10px]">esc</kbd>
               <span>Close</span>
             </span>
           </div>
           <span className="flex items-center gap-1.5">
-            <kbd className="px-1.5 py-0.5 rounded bg-elevated text-secondary font-mono text-[10px]">&gt;</kbd>
+            <kbd className="px-1.5 py-0.5 rounded bg-elevated text-muted-foreground font-mono text-[10px]">&gt;</kbd>
             <span>Commands</span>
           </span>
         </div>
@@ -506,7 +506,7 @@ function ResultRow({
           />
         ) : (
           <span className={cn(
-            'text-muted',
+            'text-muted-foreground',
             (item.type === 'company' || item.type === 'job') && item.tracked && 'text-accent'
           )}>
             {item.icon}
@@ -514,9 +514,9 @@ function ResultRow({
         )}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-sm text-primary truncate">{item.title}</div>
+        <div className="text-sm text-foreground truncate">{item.title}</div>
         {item.subtitle && (
-          <div className="text-xs text-muted truncate">{item.subtitle}</div>
+          <div className="text-xs text-muted-foreground truncate">{item.subtitle}</div>
         )}
       </div>
       {item.type === 'company' && item.tracked && (
@@ -526,7 +526,7 @@ function ResultRow({
         <span className="text-xs text-accent shrink-0">Saved</span>
       )}
       {item.shortcut && (
-        <kbd className="px-1.5 py-0.5 rounded bg-elevated text-muted text-xs font-mono shrink-0">
+        <kbd className="px-1.5 py-0.5 rounded bg-elevated text-muted-foreground text-xs font-mono shrink-0">
           {item.shortcut}
         </kbd>
       )}

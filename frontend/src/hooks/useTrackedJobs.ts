@@ -20,6 +20,15 @@ interface ApiResponse<T> {
   message?: string;
 }
 
+export type ApplicationState = 'draft' | 'submitted' | 'failed' | null;
+
+export interface ApplicationDraft {
+  fill_values: Record<string, unknown>;
+  form_structure: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface TrackedJobRecord {
   job_id: string;
   status: JobTrackingStatus;
@@ -31,6 +40,12 @@ export interface TrackedJobRecord {
   company_name?: string;
   created_at?: string;
   updated_at?: string;
+  // Application automation fields
+  form_url?: string | null;
+  application_state?: ApplicationState;
+  application_draft?: ApplicationDraft | null;
+  application_submitted_at?: string | null;
+  application_error?: string | null;
 }
 
 interface UseTrackedJobIdsResult {

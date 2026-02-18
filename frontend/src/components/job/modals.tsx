@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Bot, Puzzle, FileCheck, Send, ExternalLink, CheckCircle2 } from 'lucide-react';
 import {
   Dialog,
   DialogHeader,
@@ -10,7 +10,7 @@ import {
   Input,
   Textarea,
 } from '@/components/ui';
-import type { Interview, InterviewType, InterviewOutcome } from '@/types';
+import type { Interview, InterviewType, InterviewOutcome, ApplicationState } from '@/types';
 
 // =============================================================================
 // Schedule Interview Modal
@@ -80,7 +80,7 @@ export function ScheduleInterviewModal({
         <DialogContent>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 Interview Type
               </label>
               <div className="grid grid-cols-3 gap-2">
@@ -92,7 +92,7 @@ export function ScheduleInterviewModal({
                     className={`px-3 py-2 text-sm rounded-lg border transition-colors ${
                       interviewType === type.value
                         ? 'bg-accent text-white border-accent'
-                        : 'bg-surface border-border text-secondary hover:border-accent/50'
+                        : 'bg-surface border-border text-muted-foreground hover:border-accent/50'
                     }`}
                   >
                     {type.label}
@@ -103,7 +103,7 @@ export function ScheduleInterviewModal({
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-primary mb-1.5">
+                <label className="block text-sm font-medium text-foreground mb-1.5">
                   Date <span className="text-error">*</span>
                 </label>
                 <Input
@@ -114,7 +114,7 @@ export function ScheduleInterviewModal({
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-primary mb-1.5">
+                <label className="block text-sm font-medium text-foreground mb-1.5">
                   Time <span className="text-error">*</span>
                 </label>
                 <Input
@@ -127,7 +127,7 @@ export function ScheduleInterviewModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 Interviewer Name
               </label>
               <Input
@@ -139,7 +139,7 @@ export function ScheduleInterviewModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 Notes
               </label>
               <Textarea
@@ -224,10 +224,10 @@ export function CompleteInterviewModal({
         <DialogContent>
           <div className="space-y-4">
             <div className="p-3 bg-surface rounded-lg border border-border">
-              <p className="text-sm font-medium text-primary">
+              <p className="text-sm font-medium text-foreground">
                 {interview.interview_type.replace('_', ' ')}
               </p>
-              <p className="text-sm text-muted">
+              <p className="text-sm text-muted-foreground">
                 {new Date(interview.scheduled_at).toLocaleDateString('en-US', {
                   weekday: 'long',
                   month: 'long',
@@ -238,7 +238,7 @@ export function CompleteInterviewModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 How did it go?
               </label>
               <div className="space-y-2">
@@ -265,8 +265,8 @@ export function CompleteInterviewModal({
                       )}
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-primary">{o.label}</p>
-                      <p className="text-xs text-muted">{o.description}</p>
+                      <p className="text-sm font-medium text-foreground">{o.label}</p>
+                      <p className="text-xs text-muted-foreground">{o.description}</p>
                     </div>
                   </button>
                 ))}
@@ -274,7 +274,7 @@ export function CompleteInterviewModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 Notes
               </label>
               <Textarea
@@ -360,11 +360,11 @@ export function RecordOfferModal({
         <DialogContent>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 Base Salary
               </label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
                   $
                 </span>
                 <Input
@@ -378,7 +378,7 @@ export function RecordOfferModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 Equity
               </label>
               <Input
@@ -390,11 +390,11 @@ export function RecordOfferModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 Signing Bonus
               </label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
                   $
                 </span>
                 <Input
@@ -408,7 +408,7 @@ export function RecordOfferModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 Decision Deadline
               </label>
               <Input
@@ -478,12 +478,12 @@ export function AcceptOfferModal({
         </DialogHeader>
         <DialogContent>
           <div className="space-y-4">
-            <p className="text-sm text-secondary">
+            <p className="text-sm text-muted-foreground">
               Congratulations! You're about to accept this offer.
             </p>
 
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 Start Date (optional)
               </label>
               <Input
@@ -553,12 +553,12 @@ export function DeclineOfferModal({
         </DialogHeader>
         <DialogContent>
           <div className="space-y-4">
-            <p className="text-sm text-secondary">
+            <p className="text-sm text-muted-foreground">
               Are you sure you want to decline this offer?
             </p>
 
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 Reason (optional)
               </label>
               <Textarea
@@ -567,7 +567,7 @@ export function DeclineOfferModal({
                 placeholder="e.g., Accepted another offer, compensation, location..."
                 rows={3}
               />
-              <p className="text-xs text-muted mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 This is for your records only.
               </p>
             </div>
@@ -643,7 +643,7 @@ export function AddActivityModal({
         <DialogContent>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 What happened? <span className="text-error">*</span>
               </label>
               <Input
@@ -656,7 +656,7 @@ export function AddActivityModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-primary mb-1.5">
+              <label className="block text-sm font-medium text-foreground mb-1.5">
                 Notes
               </label>
               <Textarea
@@ -684,6 +684,179 @@ export function AddActivityModal({
           </Button>
         </DialogFooter>
       </form>
+    </Dialog>
+  );
+}
+
+// =============================================================================
+// Apply Workflow Modal - explains AI-assisted application process
+// =============================================================================
+
+interface ApplyWorkflowModalProps {
+  open: boolean;
+  onClose: () => void;
+  jobTitle: string;
+  companyName: string;
+  applicationUrl?: string;
+  applicationState?: ApplicationState;
+  hasError?: boolean;
+  errorMessage?: string;
+}
+
+const WORKFLOW_STEPS = [
+  {
+    icon: Puzzle,
+    title: 'Install Extension',
+    description: 'Install the Melting Chrome extension to enable auto-fill.',
+    link: '/docs/extension',
+    linkText: 'Get Extension',
+  },
+  {
+    icon: Bot,
+    title: 'Use AI Assistant to Fill Form',
+    description: 'Ask your AI assistant: "Help me apply to [job title] at [company]"',
+    code: '> Help me apply to this job',
+  },
+  {
+    icon: FileCheck,
+    title: 'Review & Edit',
+    description: 'The AI assistant will fill the form. Review your answers and make any edits.',
+  },
+  {
+    icon: Send,
+    title: 'Submit Application',
+    description: 'Once the form is filled, click "Submit Application" to apply.',
+  },
+];
+
+export function ApplyWorkflowModal({
+  open,
+  onClose,
+  jobTitle,
+  companyName,
+  applicationUrl,
+  applicationState,
+  hasError,
+  errorMessage,
+}: ApplyWorkflowModalProps) {
+  const hasDraft = applicationState === 'draft';
+  const wasSubmitted = applicationState === 'submitted';
+  const hasFailed = applicationState === 'failed' || hasError;
+
+  return (
+    <Dialog open={open} onClose={onClose} className="sm:max-w-lg">
+      <DialogHeader onClose={onClose}>
+        <DialogTitle>
+          {wasSubmitted ? 'Application Submitted' : hasDraft ? 'Ready to Submit' : 'Apply with AI Assistant'}
+        </DialogTitle>
+      </DialogHeader>
+      <DialogContent>
+        <div className="space-y-4">
+          {/* Job info */}
+          <div className="p-3 bg-surface rounded-lg border border-border">
+            <p className="text-sm font-medium text-foreground">{jobTitle}</p>
+            <p className="text-sm text-muted-foreground">{companyName}</p>
+          </div>
+
+          {/* Already submitted */}
+          {wasSubmitted && (
+            <div className="flex items-start gap-3 p-4 bg-success/10 border border-success/20 rounded-lg">
+              <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-foreground">Application submitted</p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Your application has been submitted. Good luck!
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Draft ready - can submit */}
+          {hasDraft && !wasSubmitted && (
+            <div className="flex items-start gap-3 p-4 bg-accent/10 border border-accent/20 rounded-lg">
+              <FileCheck className="w-5 h-5 text-accent shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-foreground">Form filled - ready to submit</p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Your application form has been filled by the AI assistant.
+                  Click below to open the form and submit.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Error state */}
+          {hasFailed && (
+            <div className="flex items-start gap-3 p-4 bg-error/10 border border-error/20 rounded-lg">
+              <div className="w-5 h-5 rounded-full bg-error/20 flex items-center justify-center shrink-0 mt-0.5">
+                <span className="text-error text-xs">!</span>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-foreground">Previous attempt failed</p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {errorMessage || 'The previous submission encountered an error. Please try again.'}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Workflow steps - show when no draft */}
+          {!hasDraft && !wasSubmitted && (
+            <>
+              <p className="text-sm text-muted-foreground">
+                Use the AI assistant to automatically fill out your application form. Here's how:
+              </p>
+
+              <div className="space-y-3">
+                {WORKFLOW_STEPS.map((step, index) => (
+                  <div
+                    key={index}
+                    className="flex items-start gap-3 p-3 bg-secondary/30 rounded-lg"
+                  >
+                    <div className="w-8 h-8 rounded-full bg-accent/10 flex items-center justify-center shrink-0">
+                      <step.icon className="w-4 h-4 text-accent" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">Step {index + 1}</span>
+                      </div>
+                      <p className="text-sm font-medium text-foreground mt-0.5">{step.title}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{step.description}</p>
+                      {step.code && (
+                        <code className="mt-2 block text-xs bg-background px-2 py-1.5 rounded border border-border text-muted-foreground font-mono">
+                          {step.code}
+                        </code>
+                      )}
+                      {step.link && (
+                        <a
+                          href={step.link}
+                          className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline"
+                        >
+                          {step.linkText}
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </DialogContent>
+      <DialogFooter>
+        <Button variant="ghost" onClick={onClose}>
+          {wasSubmitted ? 'Close' : 'Cancel'}
+        </Button>
+        {applicationUrl && !wasSubmitted && (
+          <a href={applicationUrl} target="_blank" rel="noopener noreferrer">
+            <Button>
+              <ExternalLink className="w-4 h-4 mr-1.5" />
+              {hasDraft ? 'Open Form & Submit' : 'View Posting'}
+            </Button>
+          </a>
+        )}
+      </DialogFooter>
     </Dialog>
   );
 }

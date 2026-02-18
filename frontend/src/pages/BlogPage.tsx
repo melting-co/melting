@@ -30,13 +30,13 @@ export function BlogPage() {
         <div className="mb-8">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-sm text-secondary hover:text-primary transition-colors mb-6"
+            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-6"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Home
           </Link>
-          <h1 className="text-3xl font-bold text-primary mb-2">Blog</h1>
-          <p className="text-secondary">
+          <h1 className="text-3xl font-bold text-foreground mb-2">Blog</h1>
+          <p className="text-muted-foreground">
             Thoughts on job searching, AI, and building Melting.
           </p>
         </div>
@@ -44,7 +44,7 @@ export function BlogPage() {
         {/* Loading state */}
         {isLoading && (
           <div className="flex items-center justify-center py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-secondary" />
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
         )}
 
@@ -65,7 +65,7 @@ export function BlogPage() {
         {!isLoading && !error && (
           <>
             {posts.length === 0 ? (
-              <div className="text-center py-12 text-secondary">
+              <div className="text-center py-12 text-muted-foreground">
                 No posts yet. Check back soon!
               </div>
             ) : (
@@ -76,11 +76,11 @@ export function BlogPage() {
                     className="p-6 rounded-lg border border-border bg-surface hover:border-accent/50 transition-colors"
                   >
                     <Link to={`/blog/${post.slug}`}>
-                      <h2 className="text-xl font-semibold text-primary mb-2 hover:text-accent transition-colors">
+                      <h2 className="text-xl font-semibold text-foreground mb-2 hover:text-accent transition-colors">
                         {post.title}
                       </h2>
-                      <p className="text-primary/80 mb-4">{post.description}</p>
-                      <div className="flex items-center gap-4 text-sm text-muted">
+                      <p className="text-foreground/80 mb-4">{post.description}</p>
+                      <div className="flex items-center gap-4 text-sm text-muted-foreground">
                         <span className="flex items-center gap-1.5">
                           <User className="h-4 w-4" />
                           {post.author}

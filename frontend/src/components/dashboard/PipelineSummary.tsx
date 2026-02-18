@@ -38,12 +38,12 @@ export function PipelineSummary({ summary }: PipelineSummaryProps) {
   return (
     <section>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-sm font-medium text-secondary uppercase tracking-wide">
-          Pipeline
+        <h2 className="text-sm font-medium text-muted-foreground-foreground uppercase tracking-wide">
+          Applications
         </h2>
         <Link
-          to="/pipeline"
-          className="text-sm text-secondary hover:text-primary flex items-center gap-1 transition-colors"
+          to="/applications"
+          className="text-sm text-muted-foreground-foreground hover:text-foreground flex items-center gap-1 transition-colors"
         >
           View all
           <ArrowRight className="h-4 w-4" />
@@ -56,13 +56,13 @@ export function PipelineSummary({ summary }: PipelineSummaryProps) {
           {stages.map((stage, i) => (
             <div key={stage.label} className="flex items-center">
               <div className="text-center">
-                <span className="text-lg font-semibold text-primary">
+                <span className="text-lg font-semibold text-foreground">
                   {stage.count}
                 </span>
-                <span className="ml-1 text-secondary">{stage.label}</span>
+                <span className="ml-1 text-muted-foreground-foreground">{stage.label}</span>
               </div>
               {i < stages.length - 1 && (
-                <ArrowRight className="h-4 w-4 text-muted mx-3" />
+                <ArrowRight className="h-4 w-4 text-muted-foreground mx-3" />
               )}
             </div>
           ))}
@@ -75,10 +75,10 @@ export function PipelineSummary({ summary }: PipelineSummaryProps) {
               <Calendar className="h-4 w-4" />
             </div>
             <div>
-              <p className="text-sm text-primary">
+              <p className="text-sm text-foreground">
                 Next: {summary.next_event.description}
               </p>
-              <p className="text-xs text-secondary">
+              <p className="text-xs text-muted-foreground-foreground">
                 {summary.next_event.company_name} - {formatEventDate(summary.next_event.date)}
               </p>
             </div>

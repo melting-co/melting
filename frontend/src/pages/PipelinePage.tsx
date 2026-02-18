@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import {
   DndContext,
   DragOverlay,
@@ -9,20 +10,26 @@ import {
   DragStartEvent,
   DragEndEvent,
 } from '@dnd-kit/core';
-import { Calendar, Loader2, AlertCircle, ChevronDown, ChevronUp, ClipboardList, ExternalLink } from 'lucide-react';
+import { Loader2, AlertCircle, ChevronDown, ChevronUp, ClipboardList, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import { useColumnJobs, usePipelineStats, useEnrichJob } from '@/hooks';
+import { useColumnJobs, usePipelineStats } from '@/hooks';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
-import { JobDetailPanel } from '@/components/company/JobDetailPanel';
 import {
   COLUMN_ORDER,
   COLUMN_LABELS,
+  COLUMN_COLORS,
+  COLUMN_BORDER_COLORS,
   DroppableColumn,
   DraggableCard,
   PipelineCard,
+  PipelineStats,
+  PipelineFilters,
+  JobDetailModal,
+  getPriorityFromStatus,
 } from '@/components/pipeline';
+import type { PriorityFilter } from '@/components/pipeline';
 import type { TrackedJob, JobTrackingStatus, PipelineSummary } from '@/types';
 
 // Type for pending application
@@ -35,9 +42,13 @@ interface PendingApplication {
 
 export function PipelinePage() {
   const [mobileTab, setMobileTab] = useState<JobTrackingStatus>('saved');
-  const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
   const [activeJob, setActiveJob] = useState<TrackedJob | null>(null);
+  const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+
+  // Filter state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
 
   // Pending applications banner state
   const [pendingApplications, setPendingApplications] = useState<PendingApplication[]>([]);
@@ -79,25 +90,6 @@ export function PipelinePage() {
     error: statsError,
     refetch: refetchStats,
   } = usePipelineStats();
-
-  // Job enrichment - updates selected job and refreshes data on completion
-  const { enrichJob, isEnriching: isEnrichingJob } = useEnrichJob((enrichedJob) => {
-    // Update selected job with enriched data, preserving tracking info
-    setSelectedJob((prev) => {
-      if (prev && 'tracking' in prev) {
-        return { ...enrichedJob, tracking: prev.tracking } as TrackedJob;
-      }
-      return enrichedJob as TrackedJob;
-    });
-    // Refresh stats and the column containing this job
-    refetchStats();
-    if (selectedJob?.tracking?.status) {
-      setRefetchKeys((prev) => ({
-        ...prev,
-        [selectedJob.tracking.status]: prev[selectedJob.tracking.status] + 1,
-      }));
-    }
-  });
 
   // Configure drag sensors
   const sensors = useSensors(
@@ -160,25 +152,13 @@ export function PipelinePage() {
     [authenticatedFetch, refetchStats]
   );
 
-  // Next event from stats
-  const nextEvent = stats?.next_event;
-  const nextEventDate = nextEvent
-    ? new Date(nextEvent.date).toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      })
-    : null;
-
   // Show initial loading state (only for stats, columns load independently)
   if (isLoadingStats) {
     return (
       <div className="h-[calc(100vh-3.5rem)] flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-accent" />
-          <p className="text-sm text-muted">Loading pipeline...</p>
+          <p className="text-sm text-muted-foreground">Loading applications...</p>
         </div>
       </div>
     );
@@ -190,7 +170,7 @@ export function PipelinePage() {
       <div className="h-[calc(100vh-3.5rem)] flex items-center justify-center">
         <div className="flex flex-col items-center gap-3 text-center px-4">
           <AlertCircle className="h-8 w-8 text-red-500" />
-          <p className="text-sm text-primary">{statsError}</p>
+          <p className="text-sm text-foreground">{statsError}</p>
           <Button variant="outline" size="sm" onClick={() => refetchStats()}>
             Try Again
           </Button>
@@ -201,16 +181,33 @@ export function PipelinePage() {
 
   return (
     <div className="h-[calc(100vh-3.5rem)] flex flex-col">
-      {/* Header */}
-      <div className="px-4 md:px-6 py-4 border-b border-border bg-background">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <h1 className="text-xl md:text-2xl font-semibold text-primary">Pipeline</h1>
-          {isUpdatingStatus && (
-            <div className="flex items-center gap-2 text-sm text-muted">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Updating...</span>
+      {/* Header + Stats + Filters - clean flow like Lovable */}
+      <div className="px-4 md:px-6 py-6 bg-background">
+        <div className="max-w-7xl mx-auto">
+          {/* Title row */}
+          <div className="flex items-start justify-between mb-6">
+            <div>
+              <h1 className="text-xl font-bold text-foreground">Applications</h1>
+              <p className="text-sm text-muted-foreground mt-0.5">Track your job applications across stages</p>
             </div>
-          )}
+            {isUpdatingStatus && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Updating...</span>
+              </div>
+            )}
+          </div>
+
+          {/* Stats */}
+          <PipelineStats stats={stats} isLoading={isLoadingStats} />
+
+          {/* Filters */}
+          <PipelineFilters
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            priorityFilter={priorityFilter}
+            onPriorityChange={setPriorityFilter}
+          />
         </div>
       </div>
 
@@ -220,17 +217,17 @@ export function PipelinePage() {
           <div className="max-w-7xl mx-auto">
             <button
               onClick={() => setIsPendingExpanded(!isPendingExpanded)}
-              className="w-full flex items-center justify-between text-left group"
+              className="w-full flex items-center justify-between text-left group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="p-1.5 rounded-md bg-amber-500/20">
                   <ClipboardList className="h-4 w-4 text-amber-500" />
                 </div>
-                <span className="text-sm font-medium text-primary">
+                <span className="text-sm font-medium text-foreground">
                   {pendingApplications.length} application{pendingApplications.length !== 1 ? 's' : ''} ready to submit
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-xs font-medium text-muted group-hover:text-primary transition-colors">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">
                 <span>{isPendingExpanded ? 'Hide' : 'Show'}</span>
                 {isPendingExpanded ? (
                   <ChevronUp className="h-3.5 w-3.5" />
@@ -244,13 +241,13 @@ export function PipelinePage() {
                 {pendingApplications.map((app) => (
                   <div
                     key={app.job_id}
-                    className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-surface border border-border hover:border-amber-500/30 transition-colors"
+                    className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-elevated border border-border hover:border-amber-500/30 transition-colors"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-primary truncate">
+                      <p className="text-sm font-medium text-foreground truncate">
                         {app.title}
                       </p>
-                      <p className="text-xs text-muted truncate">
+                      <p className="text-xs text-muted-foreground truncate">
                         {app.company_name}
                       </p>
                     </div>
@@ -286,13 +283,13 @@ export function PipelinePage() {
                 className={cn(
                   'flex-1 min-w-0 px-4 py-3 text-sm font-medium transition-colors whitespace-nowrap',
                   isActive
-                    ? 'text-primary border-b-2 border-accent'
-                    : 'text-secondary'
+                    ? 'text-foreground border-b-2 border-accent'
+                    : 'text-muted-foreground-foreground'
                 )}
               >
                 {COLUMN_LABELS[status]}
                 {count > 0 && (
-                  <span className="ml-1.5 text-xs text-muted">({count})</span>
+                  <span className="ml-1.5 text-xs text-muted-foreground">({count})</span>
                 )}
               </button>
             );
@@ -308,6 +305,8 @@ export function PipelinePage() {
           onSelectJob={setSelectedJob}
           variant="mobile"
           refetchKey={refetchKeys[mobileTab]}
+          searchQuery={searchQuery}
+          priorityFilter={priorityFilter}
         />
       </div>
 
@@ -318,9 +317,9 @@ export function PipelinePage() {
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="hidden md:block flex-1 overflow-x-auto px-6 py-4">
+        <div className="hidden md:block flex-1 px-6 py-4">
           <div className="max-w-7xl mx-auto h-full">
-            <div className="flex gap-4 h-full min-w-max">
+            <div className="grid grid-cols-5 gap-3 h-full">
               {COLUMN_ORDER.map((status) => (
                 <DroppableColumn key={status} status={status}>
                   <PipelineColumn
@@ -330,6 +329,8 @@ export function PipelinePage() {
                     variant="desktop"
                     refetchKey={refetchKeys[status]}
                     isDragging={activeJob !== null}
+                    searchQuery={searchQuery}
+                    priorityFilter={priorityFilter}
                   />
                 </DroppableColumn>
               ))}
@@ -341,91 +342,17 @@ export function PipelinePage() {
         <DragOverlay>
           {activeJob ? (
             <div className="opacity-90">
-              <PipelineCard job={activeJob} onClick={() => {}} isDragging />
+              <PipelineCard job={activeJob} isDragging />
             </div>
           ) : null}
         </DragOverlay>
       </DndContext>
 
-      {/* Footer summary */}
-      <div className="border-t border-border bg-surface px-4 md:px-6 py-3 md:py-4">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            {/* Next up */}
-            <div>
-              <h3 className="text-xs font-medium text-secondary uppercase tracking-wide mb-1 md:mb-2">
-                Next Up
-              </h3>
-              {nextEvent ? (
-                <div className="flex items-center gap-2 md:gap-3">
-                  <Calendar className="h-4 w-4 text-accent flex-shrink-0" />
-                  <div className="min-w-0">
-                    <span className="text-sm font-medium text-primary">
-                      {nextEventDate}
-                    </span>
-                    <span className="text-sm text-secondary ml-2 hidden sm:inline">
-                      {nextEvent.type === 'interview' ? 'Interview at' : 'Follow-up with'}{' '}
-                      {nextEvent.company_name}
-                    </span>
-                    <span className="text-sm text-secondary ml-2 sm:hidden">
-                      {nextEvent.company_name}
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-sm text-muted">No upcoming events</p>
-              )}
-            </div>
-
-            {/* Stats - compact on mobile */}
-            <div className="flex items-center gap-3 md:gap-6 text-sm">
-              <span className="text-secondary">
-                <span className="font-medium text-primary">
-                  {stats?.saved ?? 0}
-                </span>{' '}
-                <span className="hidden sm:inline">saved</span>
-                <span className="sm:hidden">S</span>
-              </span>
-              <span className="text-muted hidden md:inline">•</span>
-              <span className="text-secondary">
-                <span className="font-medium text-primary">
-                  {stats?.applied ?? 0}
-                </span>{' '}
-                <span className="hidden sm:inline">applied</span>
-                <span className="sm:hidden">A</span>
-              </span>
-              <span className="text-muted hidden md:inline">•</span>
-              <span className="text-secondary">
-                <span className="font-medium text-primary">
-                  {stats?.interviewing ?? 0}
-                </span>{' '}
-                <span className="hidden sm:inline">interviewing</span>
-                <span className="sm:hidden">I</span>
-              </span>
-              <span className="text-muted hidden md:inline">•</span>
-              <span className="text-secondary">
-                <span className="font-medium text-primary">
-                  {stats?.offer ?? 0}
-                </span>{' '}
-                <span className="hidden sm:inline">offers</span>
-                <span className="sm:hidden">O</span>
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Job Detail Panel */}
-      <JobDetailPanel
+      {/* Job Detail Modal */}
+      <JobDetailModal
         job={selectedJob}
         open={selectedJob !== null}
         onClose={() => setSelectedJob(null)}
-        companyName={selectedJob?.company?.name}
-        isEnriching={isEnrichingJob}
-        onEnrich={async () => {
-          if (!selectedJob) return;
-          await enrichJob(selectedJob.id);
-        }}
       />
     </div>
   );
@@ -443,6 +370,8 @@ interface PipelineColumnProps {
   variant: 'desktop' | 'mobile';
   refetchKey?: number;
   isDragging?: boolean;
+  searchQuery?: string;
+  priorityFilter?: PriorityFilter;
 }
 
 function PipelineColumn({
@@ -452,6 +381,8 @@ function PipelineColumn({
   variant,
   refetchKey = 0,
   isDragging = false,
+  searchQuery = '',
+  priorityFilter = 'all',
 }: PipelineColumnProps) {
   const {
     jobs,
@@ -463,51 +394,87 @@ function PipelineColumn({
     loadMore,
   } = useColumnJobs({ status, totalCount, refetchKey });
 
+  // Apply client-side filters
+  const filteredJobs = jobs.filter((job) => {
+    // Search filter
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      const matchesTitle = job.title.toLowerCase().includes(q);
+      const matchesCompany = job.company?.name?.toLowerCase().includes(q) ?? false;
+      const skills = job.enrichment?.additional_data?.skills ?? [];
+      const matchesSkills = skills.some((s: string) => s.toLowerCase().includes(q));
+      if (!matchesTitle && !matchesCompany && !matchesSkills) return false;
+    }
+
+    // Priority filter
+    if (priorityFilter !== 'all') {
+      const jobPriority = getPriorityFromStatus(job.tracking?.status ?? status);
+      if (jobPriority !== priorityFilter) return false;
+    }
+
+    return true;
+  });
+
   if (variant === 'desktop') {
     return (
       <>
         {/* Column header */}
         <div className="flex items-center justify-between mb-3 px-1">
-          <h2 className="text-sm font-medium text-secondary uppercase tracking-wide">
-            {COLUMN_LABELS[status]}
-          </h2>
-          <span className="text-sm text-muted">({totalCount})</span>
+          <div className="flex items-center gap-2">
+            <span className={cn(
+              'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest',
+              COLUMN_COLORS[status]
+            )}>
+              {COLUMN_LABELS[status]}
+            </span>
+            <span className="text-xs font-semibold text-foreground">{totalCount}</span>
+          </div>
         </div>
 
         {/* Column content */}
-        <div className="flex-1 space-y-3 overflow-y-auto px-1 pb-1">
+        <div className={cn(
+          'flex-1 space-y-3 overflow-y-auto p-2 rounded-lg border border-dashed border-border',
+          COLUMN_BORDER_COLORS[status],
+          'border-t-2'
+        )}>
           {isLoading ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-5 w-5 animate-spin text-muted" />
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
           ) : error ? (
             <div className="rounded-lg border border-dashed border-red-300 p-4 text-center">
               <p className="text-sm text-red-500">{error}</p>
             </div>
-          ) : jobs.length === 0 ? (
+          ) : filteredJobs.length === 0 ? (
             <div className={cn(
               'rounded-lg border border-dashed border-border p-6 text-center transition-colors',
               isDragging && 'border-accent/50 bg-accent/5'
             )}>
-              <p className="text-sm text-muted">
-                {isDragging ? 'Drop here' : 'No jobs'}
+              <p className="text-sm text-muted-foreground">
+                {isDragging ? 'Drop here' : (searchQuery || priorityFilter !== 'all') ? 'No matches' : 'No jobs'}
               </p>
             </div>
           ) : (
             <>
-              {jobs.map((job) => (
-                <DraggableCard
+              {filteredJobs.map((job, index) => (
+                <motion.div
                   key={job.id}
-                  job={job}
-                  status={status}
-                  onClick={() => onSelectJob(job)}
-                />
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.03, duration: 0.2 }}
+                >
+                  <DraggableCard
+                    job={job}
+                    status={status}
+                    onClick={() => onSelectJob(job)}
+                  />
+                </motion.div>
               ))}
               {hasMore && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="w-full text-muted hover:text-primary"
+                  className="w-full text-muted-foreground hover:text-foreground"
                   onClick={loadMore}
                   disabled={isLoadingMore}
                 >
@@ -531,26 +498,35 @@ function PipelineColumn({
     <div className="space-y-3">
       {isLoading ? (
         <div className="flex items-center justify-center py-8">
-          <Loader2 className="h-5 w-5 animate-spin text-muted" />
+          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
       ) : error ? (
         <div className="rounded-lg border border-dashed border-red-300 p-4 text-center">
           <p className="text-sm text-red-500">{error}</p>
         </div>
-      ) : jobs.length === 0 ? (
+      ) : filteredJobs.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-8 text-center">
-          <p className="text-sm text-muted">No jobs in {COLUMN_LABELS[status].toLowerCase()}</p>
+          <p className="text-sm text-muted-foreground">
+            {(searchQuery || priorityFilter !== 'all') ? 'No matches' : `No jobs in ${COLUMN_LABELS[status].toLowerCase()}`}
+          </p>
         </div>
       ) : (
         <>
-          {jobs.map((job) => (
-            <PipelineCard key={job.id} job={job} onClick={() => onSelectJob(job)} />
+          {filteredJobs.map((job, index) => (
+            <motion.div
+              key={job.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: index * 0.03, duration: 0.2 }}
+            >
+              <PipelineCard job={job} onClick={() => onSelectJob(job)} />
+            </motion.div>
           ))}
           {hasMore && (
             <Button
               variant="ghost"
               size="sm"
-              className="w-full text-muted hover:text-primary"
+              className="w-full text-muted-foreground hover:text-foreground"
               onClick={loadMore}
               disabled={isLoadingMore}
             >

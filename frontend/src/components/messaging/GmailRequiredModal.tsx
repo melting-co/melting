@@ -31,10 +31,10 @@ export function GmailRequiredModal({ open, onClose }: GmailRequiredModalProps) {
             <AlertTriangle className="h-6 w-6 text-warning" />
           </div>
 
-          <p className="text-primary font-medium mb-2">
+          <p className="text-foreground font-medium mb-2">
             Connect Gmail to send emails
           </p>
-          <p className="text-secondary text-sm mb-6">
+          <p className="text-muted-foreground text-sm mb-6">
             To send emails through Melting, you need to connect your Gmail account.
             This allows us to send emails on your behalf.
           </p>

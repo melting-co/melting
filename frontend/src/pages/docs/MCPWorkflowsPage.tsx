@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion';
 import { MCP_WORKFLOWS } from '@/lib/mcp-content';
 import {
   User,
@@ -9,6 +10,12 @@ import {
   Target,
   Sparkles,
 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+
+const fade = {
+  hidden: { opacity: 0, y: 12 },
+  show: (i: number) => ({ opacity: 1, y: 0, transition: { delay: i * 0.08, duration: 0.4 } }),
+};
 
 const WORKFLOW_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   'Profile Builder': User,
@@ -25,18 +32,24 @@ export function MCPWorkflowsPage() {
   const comingSoonWorkflows = MCP_WORKFLOWS.filter(w => w.status === 'coming_soon');
 
   return (
-    <div className="max-w-4xl">
-      <h1 className="text-3xl font-bold text-primary mb-4">AI Workflows</h1>
-      <p className="text-lg text-secondary mb-8">
-        Ask your AI assistant these prompts to trigger guided workflows.
-        Just type naturally — no special commands needed.
-      </p>
+    <div className="space-y-12">
+      <motion.div variants={fade} initial="hidden" animate="show" custom={0} className="space-y-4">
+        <h1 className="text-4xl font-bold tracking-tight text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>
+          AI Workflows
+        </h1>
+        <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl">
+          Ask your AI assistant these prompts to trigger guided workflows.
+          Just type naturally — no special commands needed.
+        </p>
+      </motion.div>
 
       {/* Available Workflows */}
-      <section className="mb-10">
-        <div className="flex items-center gap-2 mb-6">
-          <Sparkles className="h-5 w-5 text-accent" />
-          <h2 className="text-xl font-semibold text-primary">Available Now</h2>
+      <motion.div variants={fade} initial="hidden" animate="show" custom={1}>
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2 rounded-lg bg-primary/10 text-primary">
+            <Sparkles className="h-5 w-5" />
+          </div>
+          <h2 className="text-xl font-semibold text-foreground">Available Now</h2>
         </div>
         <div className="space-y-4">
           {availableWorkflows.map((workflow) => {
@@ -53,97 +66,95 @@ export function MCPWorkflowsPage() {
             );
           })}
         </div>
-      </section>
+      </motion.div>
 
       {/* Coming Soon */}
       {comingSoonWorkflows.length > 0 && (
-        <section className="mb-10">
-          <h2 className="text-xl font-semibold text-primary mb-6">Coming Soon</h2>
+        <motion.div variants={fade} initial="hidden" animate="show" custom={2}>
+          <h2 className="text-xl font-semibold text-foreground mb-6">Coming Soon</h2>
           <div className="space-y-4 opacity-60">
             {comingSoonWorkflows.map((workflow) => {
               const Icon = WORKFLOW_ICONS[workflow.name] || Sparkles;
               return (
                 <div
                   key={workflow.prompt}
-                  className="rounded-lg border border-border bg-surface p-4"
+                  className="rounded-xl border border-border bg-card/60 p-5"
                 >
                   <div className="flex items-start gap-4">
-                    <div className="p-2 rounded-md bg-elevated text-muted shrink-0">
+                    <div className="w-9 h-9 rounded-lg bg-secondary/50 flex items-center justify-center text-muted-foreground shrink-0">
                       <Icon className="h-5 w-5" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="font-medium text-primary">{workflow.name}</span>
-                        <span className="px-1.5 py-0.5 text-xs bg-elevated rounded text-muted">
-                          Soon
-                        </span>
+                        <span className="font-medium text-foreground">{workflow.name}</span>
+                        <Badge variant="secondary" className="text-[10px]">Soon</Badge>
                       </div>
-                      <p className="text-secondary text-sm">{workflow.description}</p>
+                      <p className="text-muted-foreground text-sm">{workflow.description}</p>
                     </div>
                   </div>
                 </div>
               );
             })}
           </div>
-        </section>
+        </motion.div>
       )}
 
       {/* Tips */}
-      <section className="mt-12">
-        <div className="rounded-lg border border-border bg-surface p-6">
-          <h3 className="font-medium text-primary mb-3">Tips for Using Workflows</h3>
-          <ul className="space-y-2 text-base text-secondary">
+      <motion.div variants={fade} initial="hidden" animate="show" custom={3}>
+        <div className="rounded-xl border border-border bg-card/60 p-6">
+          <h3 className="font-medium text-foreground mb-4">Tips for Using Workflows</h3>
+          <ul className="space-y-3 text-base text-muted-foreground">
             <li className="flex items-start gap-2">
-              <span className="text-accent">•</span>
+              <span className="text-primary">•</span>
               <span>
                 Be specific with context:{' '}
-                <code className="px-1.5 py-0.5 bg-elevated rounded font-mono text-sm">
+                <code className="px-1.5 py-0.5 bg-secondary/50 rounded font-mono text-sm">
                   "Research Stripe for me — I'm interested in their payments team"
                 </code>
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <span className="text-accent">•</span>
+              <span className="text-primary">•</span>
               <span>
                 Combine requests naturally:{' '}
-                <code className="px-1.5 py-0.5 bg-elevated rounded font-mono text-sm">
+                <code className="px-1.5 py-0.5 bg-secondary/50 rounded font-mono text-sm">
                   "Research Notion and then draft an outreach email to their eng manager"
                 </code>
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <span className="text-accent">•</span>
+              <span className="text-primary">•</span>
               <span>
                 If your AI needs more info, it will ask clarifying questions
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <span className="text-accent">•</span>
+              <span className="text-primary">•</span>
               <span>
                 You can phrase requests however feels natural — the AI understands intent
               </span>
             </li>
           </ul>
         </div>
-      </section>
+      </motion.div>
 
       {/* Feedback */}
-      <section className="mt-8">
-        <div className="rounded-lg border border-accent/30 bg-accent/5 p-6 text-center">
-          <h3 className="font-medium text-primary mb-2">Help us build more workflows</h3>
-          <p className="text-sm text-secondary mb-4">
+      <motion.div variants={fade} initial="hidden" animate="show" custom={4}>
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 text-center">
+          <h3 className="font-semibold text-foreground mb-2">Help us build more workflows</h3>
+          <p className="text-sm text-muted-foreground mb-4">
             We're actively developing new guided workflows. Have an idea for one that would help your job search?
           </p>
           <a
             href="https://discord.gg/yDw9PcnGV3"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent/90 transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors"
           >
             Share feedback on Discord
           </a>
         </div>
-      </section>
+      </motion.div>
     </div>
   );
 }
@@ -162,17 +173,17 @@ function WorkflowCard({
   details: string;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-surface overflow-hidden">
-      <div className="p-4">
+    <div className="rounded-xl border border-border bg-card/60 overflow-hidden">
+      <div className="p-5">
         <div className="flex items-start gap-4">
-          <div className="p-2 rounded-md bg-accent/10 text-accent shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
             <Icon className="h-5 w-5" />
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="font-medium text-primary mb-1">{name}</h3>
-            <p className="text-secondary text-sm mb-3">{description}</p>
-            <p className="text-xs text-muted mb-3">{details}</p>
-            <code className="inline-block px-3 py-2 bg-elevated rounded text-sm text-primary">
+            <h3 className="font-medium text-foreground mb-1">{name}</h3>
+            <p className="text-muted-foreground text-sm mb-3">{description}</p>
+            <p className="text-xs text-muted-foreground mb-3">{details}</p>
+            <code className="inline-block px-3 py-2 bg-card/80 border border-border rounded-lg text-sm text-foreground">
               "{prompt}"
             </code>
           </div>

@@ -153,7 +153,7 @@ export function DashboardSkeleton() {
 // Inline loading indicator
 export function InlineLoading({ text }: { text: string }) {
   return (
-    <div className="flex items-center gap-2 text-secondary">
+    <div className="flex items-center gap-2 text-muted-foreground">
       <div className="h-4 w-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
       <span className="text-sm">{text}</span>
     </div>
@@ -165,8 +165,8 @@ export function GeneratingDraftSkeleton() {
   return (
     <div className="p-6 text-center">
       <div className="h-8 w-8 border-2 border-accent border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-      <p className="text-sm font-medium text-primary mb-1">Generating Draft...</p>
-      <p className="text-xs text-secondary">Creating personalized email...</p>
+      <p className="text-sm font-medium text-foreground mb-1">Generating Draft...</p>
+      <p className="text-xs text-muted-foreground">Creating personalized email...</p>
     </div>
   );
 }

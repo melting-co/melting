@@ -1,0 +1,253 @@
+/**
+ * Job detail modal - shows full job details in a centered dialog
+ * Used in Pipeline page when clicking on a job card
+ */
+
+import { useState } from 'react';
+import { Building2, MapPin, DollarSign, Clock, Briefcase, ChevronRight, ExternalLink, Send, Flame, Thermometer, Snowflake, X, Bot } from 'lucide-react';
+import { Button, Badge, Dialog } from '@/components/ui';
+import { ApplyWorkflowModal } from '@/components/job/modals';
+import { COLUMN_COLORS, COLUMN_LABELS } from './KanbanComponents';
+import type { TrackedJob, JobTrackingStatus } from '@/types';
+
+// =============================================================================
+// Types
+// =============================================================================
+
+interface JobDetailModalProps {
+  job: TrackedJob | null;
+  open: boolean;
+  onClose: () => void;
+}
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+type Priority = 'hot' | 'warm' | 'cold';
+
+function getPriorityFromStatus(status: JobTrackingStatus): Priority {
+  switch (status) {
+    case 'offer':
+    case 'interviewing':
+      return 'hot';
+    case 'applied':
+      return 'warm';
+    default:
+      return 'cold';
+  }
+}
+
+function PriorityIcon({ priority }: { priority: Priority }) {
+  if (priority === 'hot') return <Flame className="w-3.5 h-3.5 text-hot" />;
+  if (priority === 'warm') return <Thermometer className="w-3.5 h-3.5 text-warning" />;
+  return <Snowflake className="w-3.5 h-3.5 text-primary" />;
+}
+
+function formatSalary(min?: number | null, max?: number | null): string {
+  if (!min && !max) return '—';
+  const format = (n: number) => `$${(n / 1000).toFixed(0)}K`;
+  if (min && max) return `${format(min)}–${format(max)}`;
+  if (min) return `${format(min)}+`;
+  return `Up to ${format(max!)}`;
+}
+
+function getDaysInStage(job: TrackedJob): number {
+  const statusDate = job.tracking?.applied_at ?? job.tracking?.created_at;
+  if (!statusDate) return 0;
+  const ms = Date.now() - new Date(statusDate).getTime();
+  return Math.floor(ms / (1000 * 60 * 60 * 24));
+}
+
+function getNextAction(job: TrackedJob): { action: string; date: string } | null {
+  const status = job.tracking?.status;
+
+  if (status === 'saved') {
+    return { action: 'Submit application', date: 'ASAP' };
+  }
+  if (status === 'applied') {
+    return { action: 'Follow up if no response', date: 'In 1 week' };
+  }
+  if (status === 'interviewing' && job.next_interview) {
+    return {
+      action: `${job.next_interview.type} scheduled`,
+      date: new Date(job.next_interview.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    };
+  }
+  if (status === 'offer') {
+    return { action: 'Review and respond to offer', date: 'ASAP' };
+  }
+
+  return null;
+}
+
+// =============================================================================
+// Component
+// =============================================================================
+
+export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
+  const [showApplyModal, setShowApplyModal] = useState(false);
+
+  if (!job) return null;
+
+  const status = job.tracking?.status ?? 'saved';
+  const priority = getPriorityFromStatus(status);
+  const salary = formatSalary(job.salary_min, job.salary_max);
+  const daysInStage = getDaysInStage(job);
+  const nextAction = getNextAction(job);
+  const dateAdded = job.tracking?.created_at
+    ? new Date(job.tracking.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    : null;
+
+  // Get enrichment data
+  const description = job.enrichment?.description;
+  const requirements = job.enrichment?.requirements?.slice(0, 5) ?? [];
+  const skills = job.enrichment?.additional_data?.skills ?? [];
+
+  // Location formatting
+  const location = job.location ?? '—';
+  const locationType = job.remote_policy
+    ? job.remote_policy.charAt(0).toUpperCase() + job.remote_policy.slice(1)
+    : null;
+  const locationDisplay = locationType ? `${location} · ${locationType}` : location;
+
+  // Application state
+  const applicationState = job.tracking?.application_state;
+  const hasDraft = applicationState === 'draft';
+  const applicationError = job.tracking?.application_error;
+
+  return (
+    <Dialog open={open} onClose={onClose} className="sm:max-w-2xl">
+      <div className="p-6 space-y-5">
+        {/* Close button */}
+        <button
+          onClick={onClose}
+          className="absolute top-4 right-4 p-1 rounded-md hover:bg-secondary transition-colors cursor-pointer"
+        >
+          <X className="h-5 w-5 text-muted-foreground hover:text-foreground transition-colors" />
+        </button>
+          {/* Header */}
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <Badge className={COLUMN_COLORS[status]}>{COLUMN_LABELS[status]}</Badge>
+              <PriorityIcon priority={priority} />
+            </div>
+            <h2 className="text-xl font-bold text-foreground">{job.title}</h2>
+            <p className="text-sm text-muted-foreground mt-0.5 flex items-center gap-1">
+              <Building2 className="w-3.5 h-3.5" /> {job.company?.name ?? 'Unknown Company'}
+            </p>
+          </div>
+
+          {/* Quick stats */}
+          <div className="grid grid-cols-3 gap-3">
+            {[
+              { icon: DollarSign, label: 'Salary', value: salary, color: 'text-emerald-400' },
+              { icon: MapPin, label: 'Location', value: locationDisplay, color: 'text-amber-400' },
+              { icon: Briefcase, label: 'Type', value: job.employment_type?.replace('_', ' ') ?? 'Full-time', color: 'text-primary' },
+            ].map((s, i) => (
+              <div key={i} className="flex items-center gap-2.5 p-2.5 rounded-lg bg-secondary/50">
+                <s.icon className={`w-4 h-4 ${s.color}`} />
+                <div>
+                  <p className="text-sm font-medium text-foreground capitalize">{s.value}</p>
+                  <p className="text-[10px] text-muted-foreground">{s.label}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Description */}
+          {description && (
+            <div>
+              <h4 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-3">About this Role</h4>
+              <div className="text-sm text-secondary-foreground leading-relaxed space-y-3 max-h-48 overflow-y-auto pr-2">
+                {description.split(/\n\n|\n/).filter(Boolean).map((paragraph, i) => (
+                  <p key={i}>{paragraph.trim()}</p>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Requirements */}
+          {requirements.length > 0 && (
+            <div>
+              <h4 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">Requirements</h4>
+              <ul className="space-y-1.5">
+                {requirements.map((r, i) => (
+                  <li key={i} className="text-sm text-secondary-foreground flex items-start gap-2">
+                    <ChevronRight className="w-3.5 h-3.5 text-primary mt-0.5 shrink-0" />
+                    {r}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Next action */}
+          {nextAction && (
+            <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Next Action</p>
+              <p className="text-sm text-primary font-medium">{nextAction.action}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Due {nextAction.date}</p>
+            </div>
+          )}
+
+          {/* Tags */}
+          {skills.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {skills.slice(0, 8).map((tag) => (
+                <Badge key={tag} variant="secondary" className="text-[10px]">{tag}</Badge>
+              ))}
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="flex items-center gap-2 pt-1">
+            {status === 'saved' && (
+              <Button
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => setShowApplyModal(true)}
+              >
+                {hasDraft ? (
+                  <>
+                    <Send className="w-3.5 h-3.5 mr-1.5" /> Submit Application
+                  </>
+                ) : (
+                  <>
+                    <Bot className="w-3.5 h-3.5 mr-1.5" /> Apply with AI
+                  </>
+                )}
+              </Button>
+            )}
+            {job.application_url && (
+              <a href={job.application_url} target="_blank" rel="noopener noreferrer">
+                <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground">
+                  <ExternalLink className="w-3.5 h-3.5 mr-1.5" /> View Posting
+                </Button>
+              </a>
+            )}
+          </div>
+
+          {/* Apply Workflow Modal */}
+          <ApplyWorkflowModal
+            open={showApplyModal}
+            onClose={() => setShowApplyModal(false)}
+            jobTitle={job.title}
+            companyName={job.company?.name ?? 'Unknown Company'}
+            applicationUrl={job.application_url}
+            applicationState={applicationState}
+            hasError={!!applicationError}
+            errorMessage={applicationError ?? undefined}
+          />
+
+          {/* Meta */}
+          <div className="flex items-center gap-4 text-[11px] text-muted-foreground pt-2 border-t border-border">
+            <span className="flex items-center gap-1">
+              <Clock className="w-3 h-3" /> {daysInStage}d in {COLUMN_LABELS[status]}
+            </span>
+            {dateAdded && <span>Added {dateAdded}</span>}
+          </div>
+      </div>
+    </Dialog>
+  );
+}

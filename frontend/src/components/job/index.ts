@@ -1,11 +1,4 @@
-// Tab components
-export { TimelineTab } from './TimelineTab';
-export { DetailsTab } from './DetailsTab';
-export { InterviewsTab } from './InterviewsTab';
-export { OfferTab } from './OfferTab';
-export { NotesTab } from './NotesTab';
-
-// Modals
+// Modals (used by company/JobsTab)
 export {
   ScheduleInterviewModal,
   CompleteInterviewModal,
@@ -13,4 +6,5 @@ export {
   AcceptOfferModal,
   DeclineOfferModal,
   AddActivityModal,
+  ApplyWorkflowModal,
 } from './modals';

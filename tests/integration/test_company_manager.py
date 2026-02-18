@@ -317,6 +317,49 @@ class TestJobDiscovery:
 
         assert "domain" in str(exc_info.value).lower()
 
+    @pytest.mark.asyncio
+    async def test_trigger_job_discovery_within_24_hours_raises_validation_error(
+        self, test_company
+    ):
+        """Job discovery within 24 hours of last run raises ValidationException."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+        from datetime import timedelta
+
+        last_scrape = datetime.now(timezone.utc) - timedelta(hours=12)
+        await companies_dao.update(test_company.id, {
+            "last_jobs_scrape_at": last_scrape,
+        })
+
+        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
+            mock_scraper.queue_career_scrape = AsyncMock(return_value={"queued": True})
+
+            with pytest.raises(ValidationException) as exc_info:
+                await company_manager.trigger_job_discovery(test_company.id)
+
+        assert "24 hours" in str(exc_info.value)
+        assert "hour" in str(exc_info.value).lower()
+
+    @pytest.mark.asyncio
+    async def test_trigger_job_discovery_after_24_hours_succeeds(self, test_company):
+        """Job discovery after 24 hours of last run succeeds."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+        from datetime import timedelta
+
+        last_scrape = datetime.now(timezone.utc) - timedelta(hours=25)
+        await companies_dao.update(test_company.id, {
+            "last_jobs_scrape_at": last_scrape,
+        })
+
+        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
+            mock_scraper.queue_career_scrape = AsyncMock(return_value={"queued": True})
+
+            result = await company_manager.trigger_job_discovery(test_company.id)
+
+        assert result.status == "queued"
+        mock_scraper.queue_career_scrape.assert_called_once()
+
 
 # =============================================================================
 # CONTACT OPERATIONS TESTS
@@ -449,10 +492,49 @@ class TestContactSearch:
 
         assert "domain" in str(exc_info.value).lower()
 
+    @pytest.mark.asyncio
+    async def test_trigger_contact_search_within_24_hours_raises_validation_error(
+        self, test_company
+    ):
+        """Contact search within 24 hours of last run raises ValidationException."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+        from datetime import timedelta
 
-# =============================================================================
-# ENRICHMENT TESTS
-# =============================================================================
+        last_search = datetime.now(timezone.utc) - timedelta(hours=12)
+        await companies_dao.update(test_company.id, {
+            "last_contact_search_at": last_search,
+        })
+
+        with patch("melting.core.company_manager.apollo_client") as mock_apollo:
+            mock_apollo.enrich_organization = AsyncMock(return_value={"organization": {"id": "123"}})
+            mock_apollo.search_people = AsyncMock(return_value={"people": [], "pagination": {}})
+
+            with pytest.raises(ValidationException) as exc_info:
+                await company_manager.trigger_contact_search(test_company.id)
+
+        assert "24 hours" in str(exc_info.value)
+        assert "hour" in str(exc_info.value).lower()
+
+    @pytest.mark.asyncio
+    async def test_trigger_contact_search_after_24_hours_succeeds(self, test_company):
+        """Contact search after 24 hours of last run succeeds."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+        from datetime import timedelta
+
+        last_search = datetime.now(timezone.utc) - timedelta(hours=25)
+        await companies_dao.update(test_company.id, {
+            "last_contact_search_at": last_search,
+        })
+
+        with patch("melting.core.company_manager.apollo_client") as mock_apollo:
+            mock_apollo.enrich_organization = AsyncMock(return_value={"organization": {"id": "123"}})
+            mock_apollo.search_people = AsyncMock(return_value={"people": [], "pagination": {}})
+
+            result = await company_manager.trigger_contact_search(test_company.id)
+
+        assert result.status == "complete"
 
 
 class TestCompanyEnrich:

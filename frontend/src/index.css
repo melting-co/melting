@@ -1,58 +1,86 @@
 @import "tailwindcss";
 
 @theme {
-  /* Notion-style dark theme colors */
-  --color-background: #191919;
-  --color-surface: #202020;
-  --color-elevated: #2f2f2f;
-  --color-border: #2f2f2f;
+  /* Lovable-style blue-tinted dark theme - using HSL for opacity support */
+  --color-background: hsl(228 12% 8%);
+  --color-surface: hsl(228 10% 12%);
+  --color-elevated: hsl(228 10% 16%);
+  --color-border: hsl(228 8% 20%);
+  --color-card: hsl(228 10% 12%);
 
-  /* Text colors */
-  --color-primary: #ebebeb;
-  --color-secondary: #9b9b9b;
-  --color-muted: #6b6b6b;
+  /* Secondary as a background color (dark, like Lovable) */
+  --color-secondary: hsl(228 10% 16%);
 
-  /* Accent colors */
-  --color-accent: #2383e2;
-  --color-accent-hover: #1a6bb8;
+  /* Primary = blue accent (like Lovable) */
+  --color-primary: hsl(213 94% 55%);
+  --color-primary-foreground: hsl(0 0% 100%);
+
+  /* Foreground = main text color */
+  --color-foreground: hsl(210 20% 92%);
+
+  /* Muted colors */
+  --color-muted: hsl(228 8% 18%);
+  --color-muted-foreground: hsl(215 14% 63%);
+
+  /* Secondary foreground for secondary text */
+  --color-secondary-foreground: hsl(210 20% 85%);
+
+  /* Accent (same as primary for consistency) */
+  --color-accent: hsl(213 94% 55%);
+  --color-accent-foreground: hsl(0 0% 100%);
 
   /* Status colors */
-  --color-success: #4ade80;
-  --color-error: #f87171;
-  --color-warning: #fbbf24;
+  --color-success: hsl(142 71% 45%);
+  --color-error: hsl(0 72% 51%);
+  --color-warning: hsl(38 92% 50%);
+  --color-hot: hsl(0 72% 51%);
+  --color-destructive: hsl(0 72% 51%);
+  --color-destructive-foreground: hsl(0 0% 100%);
+
+  /* Ring color for focus states */
+  --color-ring: hsl(213 94% 55%);
+
+  /* Input background */
+  --color-input: hsl(228 8% 20%);
+
+  /* Popover */
+  --color-popover: hsl(228 10% 12%);
+  --color-popover-foreground: hsl(210 20% 92%);
 
   /* Spacing */
   --radius-sm: 4px;
   --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-lg: 0.625rem;
+  --radius: 0.625rem;
 }
 
 /* Base styles */
 html {
   color-scheme: dark;
+  font-size: 17px; /* Bump from default 16px for better readability */
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
   background-color: var(--color-background);
-  color: var(--color-primary);
+  color: var(--color-foreground);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Focus styles */
-*:focus-visible {
-  outline: 2px solid var(--color-accent);
+/* Focus styles - exclude inputs which handle their own focus */
+*:focus-visible:not(input):not(textarea):not(select) {
+  outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
 /* Hide all scrollbars globally but allow scrolling */
 * {
-  -ms-overflow-style: none;  /* IE and Edge */
-  scrollbar-width: none;  /* Firefox */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 *::-webkit-scrollbar {
-  display: none;  /* Chrome, Safari, Opera */
+  display: none;
 }
 
 /* Utility class for explicit use */
@@ -62,4 +90,71 @@ body {
 }
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
+}
+
+/* Horizontal scroll container - shows thin scrollbar and enables mouse wheel scrolling */
+.horizontal-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+  -ms-overflow-style: auto;
+}
+.horizontal-scroll::-webkit-scrollbar {
+  display: block;
+  height: 6px;
+}
+.horizontal-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.horizontal-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--color-border);
+  border-radius: 3px;
+}
+.horizontal-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-muted-foreground);
+}
+
+/* Glass card styling (Lovable parity) */
+.glass-card {
+  @apply bg-card/80 backdrop-blur-sm border border-border/60 rounded-lg;
+}
+
+/* Primary glow effect */
+.glow-primary {
+  box-shadow: 0 0 24px -6px hsl(213 94% 55% / 0.3);
+}
+
+/* Gradient text effect */
+.gradient-text {
+  @apply bg-clip-text text-transparent bg-gradient-to-r from-primary to-[hsl(190,90%,55%)];
+}
+
+/* Fade in animation */
+.animate-fade-in {
+  animation: fadeIn 0.5s ease-out forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Accordion animations */
+@keyframes accordion-down {
+  from { height: 0; }
+  to { height: var(--radix-accordion-content-height); }
+}
+
+@keyframes accordion-up {
+  from { height: var(--radix-accordion-content-height); }
+  to { height: 0; }
+}
+
+.animate-accordion-down {
+  animation: accordion-down 0.2s ease-out;
+}
+
+.animate-accordion-up {
+  animation: accordion-up 0.2s ease-out;
 }

@@ -35,8 +35,8 @@ export function ProfileWizard() {
     return null;
   }
 
-  // Don't show wizard on settings page - let user fill in their profile
-  if (location.pathname === '/settings') {
+  // Don't show wizard on profile page - let user fill in their profile
+  if (location.pathname === '/profile') {
     return null;
   }
 
@@ -45,8 +45,8 @@ export function ProfileWizard() {
     ? Date.now() - new Date(user.createdAt).getTime() < 5 * 60 * 1000
     : false;
 
-  const handleGoToSettings = () => {
-    navigate('/settings');
+  const handleGoToProfile = () => {
+    navigate('/profile');
   };
 
   return (
@@ -68,20 +68,20 @@ export function ProfileWizard() {
               <>
                 <div className="flex items-center gap-2 mb-3">
                   <Sparkles className="h-5 w-5 text-accent" />
-                  <h2 id="wizard-title" className="text-xl font-semibold text-primary">
+                  <h2 id="wizard-title" className="text-xl font-semibold text-foreground">
                     Welcome to Melting!
                   </h2>
                 </div>
-                <p className="text-secondary">
+                <p className="text-muted-foreground">
                   We're excited to help you land your dream job. Let's get your profile set up so we can find the best opportunities for you.
                 </p>
               </>
             ) : (
               <>
-                <h2 id="wizard-title" className="text-xl font-semibold text-primary mb-2">
+                <h2 id="wizard-title" className="text-xl font-semibold text-foreground mb-2">
                   Complete your profile
                 </h2>
-                <p className="text-secondary">
+                <p className="text-muted-foreground">
                   Your profile is missing some information. Please complete the following to unlock all features.
                 </p>
               </>
@@ -91,14 +91,14 @@ export function ProfileWizard() {
           {/* Missing fields checklist */}
           <div className="px-6 pb-4">
             <div className="rounded-lg border border-border bg-surface p-4">
-              <p className="text-xs font-medium text-muted mb-3 uppercase tracking-wide">
+              <p className="text-xs font-medium text-muted-foreground mb-3 uppercase tracking-wide">
                 {isFirstLogin ? 'To get started' : 'To do'}
               </p>
               <ul className="space-y-2">
                 {missingFields.map((field) => (
                   <li key={field} className="flex items-center gap-2 text-sm">
-                    <Circle className="h-4 w-4 text-muted flex-shrink-0" />
-                    <span className="text-secondary">
+                    <Circle className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                    <span className="text-muted-foreground">
                       {FIELD_LABELS[field] || field}
                     </span>
                   </li>
@@ -110,13 +110,13 @@ export function ProfileWizard() {
           {/* Footer */}
           <div className="p-6 pt-2 border-t border-border bg-elevated/50">
             <Button
-              onClick={handleGoToSettings}
+              onClick={handleGoToProfile}
               className="w-full"
             >
-              Go to Settings
+              Complete Your Profile
               <ArrowRight className="h-4 w-4 ml-2" />
             </Button>
-            <p className="text-xs text-muted text-center mt-3">
+            <p className="text-xs text-muted-foreground text-center mt-3">
               This modal will close automatically once your profile is complete.
             </p>
           </div>

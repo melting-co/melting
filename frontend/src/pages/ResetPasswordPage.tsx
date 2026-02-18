@@ -92,7 +92,7 @@ export function ResetPasswordPage() {
         <div className="flex flex-col items-center gap-2 mb-12">
           <div className="flex items-center">
             <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
-            <h1 className="text-2xl font-semibold text-primary -ml-0.5">elting</h1>
+            <h1 className="text-2xl font-semibold text-foreground -ml-0.5">elting</h1>
           </div>
         </div>
 
@@ -102,8 +102,8 @@ export function ResetPasswordPage() {
             <div className="w-12 h-12 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-4">
               <CheckCircle className="h-6 w-6 text-success" />
             </div>
-            <h2 className="text-lg font-medium text-primary mb-2">Password reset!</h2>
-            <p className="text-sm text-secondary mb-6">
+            <h2 className="text-lg font-medium text-foreground mb-2">Password reset!</h2>
+            <p className="text-sm text-muted-foreground mb-6">
               Your password has been successfully reset. You can now log in with your new password.
             </p>
             <Button onClick={() => navigate('/login')} className="w-full">
@@ -114,8 +114,8 @@ export function ResetPasswordPage() {
           /* Form State */
           <>
             <div className="text-center mb-8">
-              <h2 className="text-lg font-medium text-primary mb-2">Reset your password</h2>
-              <p className="text-sm text-secondary">
+              <h2 className="text-lg font-medium text-foreground mb-2">Reset your password</h2>
+              <p className="text-sm text-muted-foreground">
                 Enter a new password for your account.
               </p>
             </div>
@@ -142,7 +142,7 @@ export function ResetPasswordPage() {
               />
 
               {/* Password requirements */}
-              <div className="text-xs text-muted space-y-1">
+              <div className="text-xs text-muted-foreground space-y-1">
                 <p>Password must contain:</p>
                 <ul className="list-disc list-inside space-y-0.5 ml-1">
                   <li className={password.length >= 12 ? 'text-success' : ''}>
@@ -175,7 +175,7 @@ export function ResetPasswordPage() {
             <div className="mt-6 text-center">
               <Link
                 to="/login"
-                className="inline-flex items-center gap-2 text-sm text-muted hover:text-secondary transition-colors"
+                className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-muted-foreground transition-colors"
               >
                 <ArrowLeft className="h-4 w-4" />
                 Back to login

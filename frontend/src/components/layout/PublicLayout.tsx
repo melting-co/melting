@@ -18,30 +18,30 @@ function PublicHeader() {
       <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
         <Link to="/" className="flex items-center">
           <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
-          <span className="text-xl font-semibold text-primary -ml-0.5">elting</span>
+          <span className="text-xl font-semibold text-foreground -ml-0.5">elting</span>
         </Link>
         <div className="flex items-center gap-3 md:gap-6">
           <Link
             to="/about"
-            className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
+            className="hidden md:block text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             About
           </Link>
           <Link
             to="/blog"
-            className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
+            className="hidden md:block text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             Blog
           </Link>
           <Link
             to="/changelog"
-            className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
+            className="hidden md:block text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             Changelog
           </Link>
           <Link
             to="/docs/mcp"
-            className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
+            className="hidden md:block text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             Docs
           </Link>
@@ -49,7 +49,7 @@ function PublicHeader() {
             href="https://discord.gg/yDw9PcnGV3"
             target="_blank"
             rel="noopener noreferrer"
-            className="hidden md:block text-secondary hover:text-primary transition-colors"
+            className="hidden md:block text-muted-foreground hover:text-foreground transition-colors"
             title="Join our Discord"
           >
             <DiscordIcon className="h-5 w-5" />
@@ -69,7 +69,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="animate-pulse text-secondary">Loading...</div>
+        <div className="animate-pulse text-muted-foreground">Loading...</div>
       </div>
     );
   }

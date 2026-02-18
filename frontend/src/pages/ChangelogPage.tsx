@@ -58,13 +58,13 @@ export function ChangelogPage() {
         <div className="mb-8">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-sm text-secondary hover:text-primary transition-colors mb-6"
+            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-6"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Home
           </Link>
-          <h1 className="text-3xl font-bold text-primary mb-2">Changelog</h1>
-          <p className="text-secondary">
+          <h1 className="text-3xl font-bold text-foreground mb-2">Changelog</h1>
+          <p className="text-muted-foreground">
             Stay up to date with the latest features, improvements, and bug fixes.
           </p>
         </div>
@@ -72,7 +72,7 @@ export function ChangelogPage() {
         {/* Loading state */}
         {isLoading && (
           <div className="flex items-center justify-center py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-secondary" />
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
         )}
 
@@ -94,7 +94,7 @@ export function ChangelogPage() {
           <>
             {/* Filters */}
             <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-2">
-              <Filter className="h-4 w-4 text-secondary flex-shrink-0" />
+              <Filter className="h-4 w-4 text-muted-foreground flex-shrink-0" />
               {typeFilters.map((filter) => (
                 <button
                   key={filter.value}
@@ -102,7 +102,7 @@ export function ChangelogPage() {
                   className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
                     typeFilter === filter.value
                       ? 'bg-accent text-white'
-                      : 'bg-elevated text-secondary hover:text-primary'
+                      : 'bg-elevated text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {filter.label}
@@ -112,7 +112,7 @@ export function ChangelogPage() {
 
             {/* Entries */}
             {filteredEntries.length === 0 ? (
-              <div className="text-center py-12 text-secondary">
+              <div className="text-center py-12 text-muted-foreground">
                 {typeFilter === 'all'
                   ? 'No changelog entries yet. Check back soon!'
                   : `No ${typeFilter} entries found.`}

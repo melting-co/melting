@@ -9,8 +9,7 @@ import {
   DashboardPage,
   PipelinePage,
   CompanyPage,
-  JobPage,
-  ContactPage,
+  ProfilePage,
   SettingsPage,
   LoginPage,
   OnboardingPage,
@@ -60,7 +59,7 @@ function SmartLayout() {
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted" />
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
       </div>
     );
   }
@@ -127,10 +126,9 @@ export function App() {
       <Route element={<SmartLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/signals" element={<SignalsPage />} />
-        <Route path="/pipeline" element={<PipelinePage />} />
+        <Route path="/applications" element={<PipelinePage />} />
         <Route path="/companies/:companyId" element={<CompanyPage />} />
-        <Route path="/jobs/:jobId" element={<JobPage />} />
-        <Route path="/contacts/:contactId" element={<ContactPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/help" element={<HelpPage />} />
         <Route path="/admin" element={<AdminPage />} />

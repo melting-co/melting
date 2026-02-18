@@ -1,17 +1,31 @@
 /**
  * Hook to fetch tracked contacts for a company.
  *
- * Returns a Set of contact IDs that the current user is tracking.
+ * Returns a Set of contact IDs that the current user is tracking,
+ * plus a Map of tracking data for accessing notes, warmth, etc.
  */
 
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
+import type { ContactWarmth } from '@/types';
 
-interface TrackedContactRecord {
+export interface TrackedContactRecord {
   id: string;
   contact_id: string;
-  // ... other fields not needed for this use case
+  warmth?: ContactWarmth;
+  notes?: string | null;
+  tags?: string[];
+  is_starred?: boolean;
+  how_we_met?: string | null;
+  can_refer_me?: boolean;
+  sequence_id?: string | null;
+  sequence_step?: number | null;
+  is_enrolled?: boolean;
+  last_contact_at?: string | null;
+  last_response_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 interface ApiResponse {
@@ -22,6 +36,8 @@ interface ApiResponse {
 
 interface UseTrackedContactsResult {
   trackedContactIds: Set<string>;
+  /** Map of contact_id -> tracking record for accessing notes, warmth, etc. */
+  trackingData: Map<string, TrackedContactRecord>;
   isLoading: boolean;
   error: string | null;
   addTrackedContact: (contactId: string) => void;
@@ -31,6 +47,7 @@ interface UseTrackedContactsResult {
 
 export function useTrackedContacts(companyId: string | undefined): UseTrackedContactsResult {
   const [trackedContactIds, setTrackedContactIds] = useState<Set<string>>(new Set());
+  const [trackingData, setTrackingData] = useState<Map<string, TrackedContactRecord>>(new Map());
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const authenticatedFetch = useAuthenticatedFetch();
@@ -48,7 +65,9 @@ export function useTrackedContacts(companyId: string | undefined): UseTrackedCon
 
       if (response.status === 'success' && response.data) {
         const ids = new Set(response.data.map((record) => record.contact_id));
+        const dataMap = new Map(response.data.map((record) => [record.contact_id, record]));
         setTrackedContactIds(ids);
+        setTrackingData(dataMap);
       } else {
         setError(response.message ?? 'Failed to fetch tracked contacts');
       }
@@ -81,6 +100,7 @@ export function useTrackedContacts(companyId: string | undefined): UseTrackedCon
 
   return {
     trackedContactIds,
+    trackingData,
     isLoading,
     error,
     addTrackedContact,

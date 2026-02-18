@@ -105,7 +105,7 @@ export function CreateSequenceModal({
         <div className="space-y-6">
           {/* Sequence Name */}
           <div>
-            <label className="text-sm font-medium text-primary">Sequence Name</label>
+            <label className="text-sm font-medium text-foreground">Sequence Name</label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -117,8 +117,8 @@ export function CreateSequenceModal({
           {/* Steps */}
           <div>
             <div className="flex items-center justify-between mb-3">
-              <label className="text-sm font-medium text-primary">Steps</label>
-              <span className="text-xs text-muted">
+              <label className="text-sm font-medium text-foreground">Steps</label>
+              <span className="text-xs text-muted-foreground">
                 {steps.length} step{steps.length !== 1 ? 's' : ''} &middot; {totalDays} days total
               </span>
             </div>
@@ -130,7 +130,7 @@ export function CreateSequenceModal({
                   className="flex items-start gap-3 p-3 rounded-lg border border-border bg-surface"
                 >
                   <div className="flex items-center gap-2 pt-2">
-                    <GripVertical className="h-4 w-4 text-muted" />
+                    <GripVertical className="h-4 w-4 text-muted-foreground" />
                     <span className="w-6 h-6 rounded-full bg-accent/10 flex items-center justify-center text-xs font-medium text-accent">
                       {index + 1}
                     </span>
@@ -144,7 +144,7 @@ export function CreateSequenceModal({
                       className="text-sm"
                     />
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-muted">Wait</span>
+                      <span className="text-xs text-muted-foreground">Wait</span>
                       <Input
                         type="number"
                         min={0}
@@ -154,14 +154,14 @@ export function CreateSequenceModal({
                         }
                         className="w-16 text-sm text-center"
                       />
-                      <span className="text-xs text-muted">days{index === 0 ? ' (from enrollment)' : ' (after previous step)'}</span>
+                      <span className="text-xs text-muted-foreground">days{index === 0 ? ' (from enrollment)' : ' (after previous step)'}</span>
                     </div>
                   </div>
 
                   <button
                     onClick={() => handleRemoveStep(index)}
                     disabled={steps.length <= 1}
-                    className="p-1.5 rounded hover:bg-elevated text-muted hover:text-error transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                    className="p-1.5 rounded hover:bg-elevated text-muted-foreground hover:text-error transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

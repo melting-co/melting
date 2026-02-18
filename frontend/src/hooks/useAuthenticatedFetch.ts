@@ -85,29 +85,35 @@ export function useAuthenticatedFetch() {
       const data = await response.json();
 
       if (!response.ok) {
+        // FastAPI wraps HTTPException details in a "detail" key
+        const detail = data.detail || data;
+        const message = detail.message || detail;
+
         // Handle external service auth errors (e.g., Gmail disconnected)
-        if (data.error_code?.endsWith('_reauth_required')) {
-          const service = data.service || 'external service';
+        if (detail.error_code?.endsWith('_reauth_required')) {
+          const service = detail.service || 'external service';
           toast({
             title: `${service.charAt(0).toUpperCase() + service.slice(1)} disconnected`,
             description: `Please reconnect ${service} in your settings to continue.`,
             variant: 'error',
           });
-          throw new Error(data.message || `${service} authentication required`);
+          throw new Error(typeof message === 'string' ? message : `${service} authentication required`);
         }
 
         // Handle quota exceeded errors (show toast for visibility)
-        if (data.message?.toLowerCase().includes('quota') ||
-            data.message?.toLowerCase().includes('limit reached')) {
+        const messageStr = typeof message === 'string' ? message : '';
+        if (messageStr.toLowerCase().includes('quota') ||
+            messageStr.toLowerCase().includes('limit reached')) {
           toast({
             title: 'Limit reached',
-            description: data.message,
+            description: messageStr,
             variant: 'error',
           });
-          throw new Error(data.message);
+          throw new Error(messageStr);
         }
 
-        throw new Error(data.message || data.error || `Request failed with status ${response.status}`);
+        const errorMessage = typeof message === 'string' ? message : detail.error || `Request failed with status ${response.status}`;
+        throw new Error(errorMessage);
       }
 
       return data as T;

@@ -66,7 +66,7 @@ export function LoginPage() {
         <div className="flex flex-col items-center gap-2 mb-12">
           <Link to="/" className="flex items-center">
             <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
-            <h1 className="text-2xl font-semibold text-primary -ml-0.5">elting</h1>
+            <h1 className="text-2xl font-semibold text-foreground -ml-0.5">elting</h1>
           </Link>
         </div>
 
@@ -105,7 +105,7 @@ export function LoginPage() {
         <div className="mt-6 text-center">
           <Link
             to="/forgot-password"
-            className="text-sm text-muted hover:text-secondary transition-colors"
+            className="text-sm text-muted-foreground hover:text-muted-foreground transition-colors"
           >
             Forgot password?
           </Link>
@@ -115,7 +115,7 @@ export function LoginPage() {
         <div className="mt-4 text-center">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-sm text-muted hover:text-secondary transition-colors"
+            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-muted-foreground transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Home

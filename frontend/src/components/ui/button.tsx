@@ -9,10 +9,10 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-accent text-white hover:bg-accent-hover',
-        secondary: 'bg-elevated text-primary hover:bg-elevated/80',
-        ghost: 'hover:bg-elevated hover:text-primary',
+        secondary: 'bg-elevated text-foreground hover:bg-elevated/80',
+        ghost: 'hover:bg-elevated hover:text-foreground',
         destructive: 'bg-error text-white hover:bg-error/90',
-        outline: 'border border-border bg-transparent hover:bg-elevated hover:text-primary',
+        outline: 'border border-border bg-transparent hover:bg-elevated hover:text-foreground',
       },
       size: {
         default: 'h-10 px-4 py-2',

@@ -67,7 +67,7 @@ function SequenceProgressIndicator({
                 'w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-medium',
                 isComplete && 'bg-accent text-white',
                 isCurrent && 'border-2 border-accent text-accent bg-accent/10',
-                isPending && 'border border-border text-muted'
+                isPending && 'border border-border text-muted-foreground'
               )}
             >
               {isComplete ? '✓' : stepNum}
@@ -231,7 +231,7 @@ export function DraftReviewPanel({
             onClick={onClose}
             className="p-1 hover:bg-elevated rounded transition-colors"
           >
-            <ArrowLeft className="h-4 w-4 text-secondary" />
+            <ArrowLeft className="h-4 w-4 text-muted-foreground" />
           </button>
           <DialogTitle>Review Draft</DialogTitle>
         </div>
@@ -246,7 +246,7 @@ export function DraftReviewPanel({
                 <Badge variant="default">
                   {getStepLabel(draft.sequence.step)}
                 </Badge>
-                <span className="text-sm text-secondary">
+                <span className="text-sm text-muted-foreground">
                   {draft.sequence.name}
                 </span>
               </div>
@@ -256,7 +256,7 @@ export function DraftReviewPanel({
               />
             </div>
             {draft.sequence.step > 1 && (
-              <p className="text-xs text-muted">
+              <p className="text-xs text-muted-foreground">
                 Previous step sent · No response received
               </p>
             )}
@@ -266,14 +266,14 @@ export function DraftReviewPanel({
           <div className="flex items-start justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-sm font-medium text-primary">To:</span>
-                <span className="text-sm text-primary">{fullName}</span>
+                <span className="text-sm font-medium text-foreground">To:</span>
+                <span className="text-sm text-foreground">{fullName}</span>
               </div>
-              <p className="text-xs text-secondary mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 {title}
                 {company && ` · ${company}`}
               </p>
-              <p className="text-xs text-muted mt-0.5">{email}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">{email}</p>
             </div>
             {linkedinUrl && (
               <a
@@ -290,7 +290,7 @@ export function DraftReviewPanel({
 
           {/* Subject */}
           <div>
-            <label className="text-sm font-medium text-secondary mb-1.5 block">
+            <label className="text-sm font-medium text-muted-foreground mb-1.5 block">
               Subject
             </label>
             {isEditing ? (
@@ -300,7 +300,7 @@ export function DraftReviewPanel({
               />
             ) : (
               <div className="p-3 rounded-lg border border-border bg-surface">
-                <p className="text-sm text-primary">{subject}</p>
+                <p className="text-sm text-foreground">{subject}</p>
               </div>
             )}
           </div>
@@ -308,7 +308,7 @@ export function DraftReviewPanel({
           {/* Body */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-sm font-medium text-secondary">
+              <label className="text-sm font-medium text-muted-foreground">
                 Message
               </label>
               <div className="flex items-center gap-2">
@@ -353,7 +353,7 @@ export function DraftReviewPanel({
               />
             ) : (
               <div className="p-4 rounded-lg border border-border bg-surface">
-                <pre className="text-sm text-primary whitespace-pre-wrap font-sans leading-relaxed">
+                <pre className="text-sm text-foreground whitespace-pre-wrap font-sans leading-relaxed">
                   {body}
                 </pre>
               </div>
@@ -399,10 +399,10 @@ export function DraftReviewPanel({
               onChange={(e) => setAttachResume(e.target.checked)}
               className="rounded border-border"
             />
-            <FileText className="h-4 w-4 text-muted" />
+            <FileText className="h-4 w-4 text-muted-foreground" />
             <div className="flex-1">
-              <p className="text-sm text-primary">Include Resume</p>
-              <p className="text-xs text-muted">resume_2024.pdf</p>
+              <p className="text-sm text-foreground">Include Resume</p>
+              <p className="text-xs text-muted-foreground">resume_2024.pdf</p>
             </div>
           </label>
 

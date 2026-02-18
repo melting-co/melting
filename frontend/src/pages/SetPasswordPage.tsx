@@ -94,13 +94,13 @@ export function SetPasswordPage() {
         <div className="flex flex-col items-center gap-2 mb-12">
           <div className="flex items-center">
             <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
-            <h1 className="text-2xl font-semibold text-primary -ml-0.5">elting</h1>
+            <h1 className="text-2xl font-semibold text-foreground -ml-0.5">elting</h1>
           </div>
         </div>
 
         <div className="text-center mb-8">
-          <h2 className="text-lg font-medium text-primary mb-2">Set your password</h2>
-          <p className="text-sm text-secondary">
+          <h2 className="text-lg font-medium text-foreground mb-2">Set your password</h2>
+          <p className="text-sm text-muted-foreground">
             Please create a secure password for your account. You'll use this to sign in from now on.
           </p>
         </div>
@@ -127,16 +127,16 @@ export function SetPasswordPage() {
 
           {/* Password requirements checklist */}
           <div className="rounded-lg border border-border bg-surface p-4">
-            <p className="text-xs font-medium text-secondary mb-3">Password requirements:</p>
+            <p className="text-xs font-medium text-muted-foreground mb-3">Password requirements:</p>
             <ul className="space-y-2">
               {requirementsMet.map((req) => (
                 <li key={req.id} className="flex items-center gap-2 text-sm">
                   {req.met ? (
                     <CheckCircle2 className="h-4 w-4 text-success flex-shrink-0" />
                   ) : (
-                    <Circle className="h-4 w-4 text-muted flex-shrink-0" />
+                    <Circle className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                   )}
-                  <span className={req.met ? 'text-success' : 'text-muted'}>
+                  <span className={req.met ? 'text-success' : 'text-muted-foreground'}>
                     {req.label}
                   </span>
                 </li>

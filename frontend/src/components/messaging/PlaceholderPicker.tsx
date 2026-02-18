@@ -78,7 +78,7 @@ export function PlaceholderPicker({ onSelect, disabled }: PlaceholderPickerProps
         variant="ghost"
         onClick={() => setIsOpen(!isOpen)}
         disabled={disabled}
-        className="text-muted hover:text-primary"
+        className="text-muted-foreground hover:text-foreground"
       >
         <Braces className="h-3.5 w-3.5 mr-1.5" />
         Insert
@@ -92,7 +92,7 @@ export function PlaceholderPicker({ onSelect, disabled }: PlaceholderPickerProps
         <div className="absolute right-0 top-full mt-1 w-56 bg-elevated border border-border rounded-lg shadow-lg z-50 py-1 max-h-72 overflow-y-auto">
           {/* Contact placeholders */}
           <div className="px-2 py-1">
-            <span className="text-[10px] font-medium text-muted uppercase tracking-wider">
+            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
               Contact
             </span>
           </div>
@@ -102,8 +102,8 @@ export function PlaceholderPicker({ onSelect, disabled }: PlaceholderPickerProps
               onClick={() => handleSelect(p.key)}
               className="w-full px-3 py-1.5 text-left text-sm hover:bg-surface transition-colors flex items-center justify-between group"
             >
-              <span className="text-primary">{p.label}</span>
-              <code className="text-[10px] text-muted group-hover:text-secondary font-mono">
+              <span className="text-foreground">{p.label}</span>
+              <code className="text-[10px] text-muted-foreground group-hover:text-muted-foreground font-mono">
                 {`{{${p.key}}}`}
               </code>
             </button>
@@ -113,7 +113,7 @@ export function PlaceholderPicker({ onSelect, disabled }: PlaceholderPickerProps
 
           {/* Company placeholders */}
           <div className="px-2 py-1">
-            <span className="text-[10px] font-medium text-muted uppercase tracking-wider">
+            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
               Company
             </span>
           </div>
@@ -123,8 +123,8 @@ export function PlaceholderPicker({ onSelect, disabled }: PlaceholderPickerProps
               onClick={() => handleSelect(p.key)}
               className="w-full px-3 py-1.5 text-left text-sm hover:bg-surface transition-colors flex items-center justify-between group"
             >
-              <span className="text-primary">{p.label}</span>
-              <code className="text-[10px] text-muted group-hover:text-secondary font-mono">
+              <span className="text-foreground">{p.label}</span>
+              <code className="text-[10px] text-muted-foreground group-hover:text-muted-foreground font-mono">
                 {`{{${p.key}}}`}
               </code>
             </button>
@@ -134,7 +134,7 @@ export function PlaceholderPicker({ onSelect, disabled }: PlaceholderPickerProps
 
           {/* User placeholders */}
           <div className="px-2 py-1">
-            <span className="text-[10px] font-medium text-muted uppercase tracking-wider">
+            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
               You
             </span>
           </div>
@@ -144,8 +144,8 @@ export function PlaceholderPicker({ onSelect, disabled }: PlaceholderPickerProps
               onClick={() => handleSelect(p.key)}
               className="w-full px-3 py-1.5 text-left text-sm hover:bg-surface transition-colors flex items-center justify-between group"
             >
-              <span className="text-primary">{p.label}</span>
-              <code className="text-[10px] text-muted group-hover:text-secondary font-mono">
+              <span className="text-foreground">{p.label}</span>
+              <code className="text-[10px] text-muted-foreground group-hover:text-muted-foreground font-mono">
                 {`{{${p.key}}}`}
               </code>
             </button>
