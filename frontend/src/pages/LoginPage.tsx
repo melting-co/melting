@@ -19,11 +19,11 @@ export function LoginPage() {
   // Redirect if already authenticated
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      // Redirect to next URL if present and safe, otherwise to home
+      // Redirect to next URL if present and safe, otherwise to checklist
       if (nextUrl && (nextUrl.startsWith('/') || nextUrl.startsWith(window.location.origin))) {
         window.location.href = nextUrl;
       } else {
-        navigate('/');
+        navigate('/checklist');
       }
     }
   }, [isAuthenticated, authLoading, navigate, nextUrl]);
@@ -41,11 +41,11 @@ export function LoginPage() {
 
     try {
       await login(email, password);
-      // Redirect to next URL if present and safe, otherwise to home
+      // Redirect to next URL if present and safe, otherwise to checklist
       if (nextUrl && (nextUrl.startsWith('/') || nextUrl.startsWith(window.location.origin))) {
         window.location.href = nextUrl;
       } else {
-        navigate('/');
+        navigate('/checklist');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');

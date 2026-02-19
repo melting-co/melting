@@ -261,7 +261,7 @@ export function DashboardPage() {
       <TodaysChecklist onItemClick={handleChecklistItemClick} />
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
-        {/* Left column: Signals feed */}
+        {/* Left column: Hiring & Funding News */}
         <div className="lg:col-span-2 space-y-4">
           {signalsLoading ? (
             <div className="h-64 flex items-center justify-center">

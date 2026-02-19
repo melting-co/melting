@@ -248,7 +248,7 @@ export function SignalsSection({ signals, onTrackCompany, onFindCompany, onSigna
       <div className="h-full flex flex-col">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase">
-            Signals
+            Hiring & Funding News
           </h2>
           {hasOlderSignals && (
             <button
@@ -262,10 +262,10 @@ export function SignalsSection({ signals, onTrackCompany, onFindCompany, onSigna
         </div>
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center p-6">
-            <p className="text-muted-foreground text-sm">No signals in the last 7 days</p>
+            <p className="text-muted-foreground text-sm">No news in the last 7 days</p>
             <p className="text-muted-foreground text-xs mt-1">
               {hasOlderSignals
-                ? 'View all signals to see older activity.'
+                ? 'View all to see older activity.'
                 : 'Track more companies to see funding and hiring news.'}
             </p>
           </div>
@@ -278,7 +278,7 @@ export function SignalsSection({ signals, onTrackCompany, onFindCompany, onSigna
     <div className="h-full flex flex-col">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase">
-          Signals
+          Hiring & Funding News
         </h2>
         <button
           onClick={() => navigate('/signals')}

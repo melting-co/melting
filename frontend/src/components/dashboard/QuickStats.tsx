@@ -20,7 +20,7 @@ const statConfigs: StatConfig[] = [
   { key: 'activeJobs', icon: Briefcase, label: 'Active Jobs', color: 'text-accent', bgColor: 'bg-elevated' },
   { key: 'contacts', icon: Users, label: 'Contacts', color: 'text-emerald-400', bgColor: 'bg-elevated' },
   { key: 'draftsReady', icon: FileEdit, label: 'Drafts Ready', color: 'text-amber-400', bgColor: 'bg-elevated' },
-  { key: 'signalsToday', icon: TrendingUp, label: 'Signals Today', color: 'text-violet-400', bgColor: 'bg-elevated' },
+  { key: 'signalsToday', icon: TrendingUp, label: 'News Today', color: 'text-violet-400', bgColor: 'bg-elevated' },
 ];
 
 export function QuickStats(props: QuickStatsProps) {

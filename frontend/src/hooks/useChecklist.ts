@@ -90,8 +90,8 @@ export function useChecklist(): UseChecklistResult {
   useEffect(() => {
     fetchChecklist();
 
-    // Refresh every minute
-    const interval = setInterval(fetchChecklist, 60000);
+    // Refresh every 5 minutes
+    const interval = setInterval(fetchChecklist, 300000);
     return () => clearInterval(interval);
   }, [fetchChecklist]);
 

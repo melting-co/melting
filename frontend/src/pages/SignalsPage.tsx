@@ -1,7 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft,
   Rocket,
   Briefcase,
   Newspaper,
@@ -201,7 +199,6 @@ const FILTER_TABS: { key: SignalTypeFilter; label: string }[] = [
 ];
 
 export function SignalsPage() {
-  const navigate = useNavigate();
   const { open: openCommandPalette } = useCommandPalette();
   const { trackCompany } = useTrackCompany();
 
@@ -284,13 +281,7 @@ export function SignalsPage() {
     <div className="min-h-[calc(100vh-64px)] max-w-4xl mx-auto px-6 py-6">
       {/* Header */}
       <div className="flex items-center gap-4 mb-6">
-        <button
-          onClick={() => navigate(-1)}
-          className="p-2 -ml-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-        <h1 className="text-xl font-semibold text-foreground">Signals</h1>
+        <h1 className="text-xl font-semibold text-foreground">Hiring & Funding News</h1>
       </div>
 
       {/* Filter tabs and search */}

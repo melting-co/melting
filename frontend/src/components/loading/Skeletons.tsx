@@ -110,7 +110,7 @@ export function SectionSkeleton({ title, count = 3 }: { title?: string; count?: 
 export function DashboardSkeleton() {
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
-      {/* Signals section */}
+      {/* News section */}
       <section className="mb-8">
         <div className="flex items-center justify-between mb-4">
           <Skeleton className="h-4 w-16" />

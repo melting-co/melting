@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Plus, User, LogOut, HelpCircle, BookOpen, Menu, X } from 'lucide-react';
+import { Plus, User, LogOut, HelpCircle, BookOpen, Menu, X, Settings, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useState, useMemo } from 'react';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
@@ -13,10 +13,16 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 const baseNavItems = [
-  { label: 'Dashboard', path: '/' },
+  { label: 'Checklist', path: '/checklist' },
+  { label: 'Dashboard', path: '/dashboard' },
+  { label: 'My Companies', path: '/companies' },
   { label: 'Applications', path: '/applications' },
-  { label: 'Profile', path: '/profile' },
-  { label: 'Settings', path: '/settings' },
+  { label: 'Hiring & Funding News', path: '/signals' },
+];
+
+const accountNavItems = [
+  { label: 'Profile', path: '/profile', icon: User },
+  { label: 'Settings', path: '/settings', icon: Settings },
 ];
 
 export function Header() {
@@ -43,8 +49,12 @@ export function Header() {
     navigate('/login');
   };
 
-  // Check if a path is active (exact match for root, startsWith for others)
+  // Check if a path is active
+  // /companies needs exact match to avoid highlighting when on /companies/:companyId
   const isPathActive = (path: string) => {
+    if (path === '/companies') {
+      return location.pathname === '/companies';
+    }
     if (path === '/') {
       return location.pathname === '/';
     }
@@ -90,6 +100,33 @@ export function Header() {
               </Link>
             );
           })}
+
+          {/* Account & Settings Dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                className={cn(
+                  'px-3 py-1.5 rounded-md text-sm font-medium transition-colors inline-flex items-center gap-1 cursor-pointer',
+                  (isPathActive('/profile') || isPathActive('/settings'))
+                    ? 'bg-secondary text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                Account & Settings
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-40">
+              {accountNavItems.map((item) => (
+                <DropdownMenuItem key={item.path} asChild>
+                  <Link to={item.path} className="flex items-center gap-2 cursor-pointer">
+                    <item.icon className="w-4 h-4" />
+                    {item.label}
+                  </Link>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </nav>
       </div>
 
@@ -188,6 +225,26 @@ export function Header() {
                     )}
                     onClick={() => setShowMobileMenu(false)}
                   >
+                    {item.label}
+                  </Link>
+                );
+              })}
+              <div className="border-t border-border my-2" />
+              {accountNavItems.map((item) => {
+                const isActive = isPathActive(item.path);
+                return (
+                  <Link
+                    key={`mobile-${item.path}-${item.label}`}
+                    to={item.path}
+                    className={cn(
+                      'px-4 py-3 rounded-md text-sm font-medium transition-colors flex items-center gap-2',
+                      isActive
+                        ? 'bg-secondary text-foreground'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+                    )}
+                    onClick={() => setShowMobileMenu(false)}
+                  >
+                    <item.icon className="w-4 h-4" />
                     {item.label}
                   </Link>
                 );
