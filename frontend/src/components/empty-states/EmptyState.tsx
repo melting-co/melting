@@ -38,10 +38,10 @@ export function EmptyState({
         className
       )}
     >
-      {icon && <div className="text-muted mb-4">{icon}</div>}
+      {icon && <div className="text-muted-foreground mb-4">{icon}</div>}
       <h3
         className={cn(
-          'font-medium text-primary',
+          'font-medium text-foreground',
           compact ? 'text-sm' : 'text-base'
         )}
       >
@@ -50,7 +50,7 @@ export function EmptyState({
       {description && (
         <p
           className={cn(
-            'text-secondary mt-1 max-w-sm',
+            'text-muted-foreground mt-1 max-w-sm',
             compact ? 'text-xs' : 'text-sm'
           )}
         >
@@ -79,7 +79,7 @@ export function EmptyState({
         </div>
       )}
       {hint && (
-        <p className="text-xs text-muted mt-4 max-w-sm">{hint}</p>
+        <p className="text-xs text-muted-foreground mt-4 max-w-sm">{hint}</p>
       )}
     </div>
   );

@@ -1,25 +1,29 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
-  ArrowLeft,
+  X,
   Mail,
-  Linkedin,
-  Paperclip,
   Send,
-  ChevronDown,
-  Check,
+  Pencil,
   Loader2,
+  Clock,
+  SkipForward,
+  Pause,
+  FileText,
+  RotateCcw,
+  CheckSquare,
+  Square,
+  AlertCircle,
+  Save,
+  Check,
+  Sparkles,
 } from 'lucide-react';
-import {
-  Dialog,
-  DialogHeader,
-  DialogTitle,
-  DialogContent,
-  Button,
-  Textarea,
-  Badge,
-} from '@/components/ui';
+import { motion } from 'framer-motion';
+import { Dialog, DialogContent, Button, Badge, Input, Textarea } from '@/components/ui';
+import { PlaceholderPicker } from './PlaceholderPicker';
+import { TemplateSelector } from './TemplateSelector';
 import { cn } from '@/lib/utils';
-import type { TrackedContact } from '@/types';
+import { usePreviewContent } from '@/hooks';
+import type { TrackedContact, PendingDraft, Template } from '@/types';
 
 interface Message {
   id: string;
@@ -27,350 +31,705 @@ interface Message {
   subject: string;
   body: string;
   timestamp: string;
-  attachments?: {
-    type: 'resume' | 'link';
-    name: string;
-    url?: string;
-  }[];
   sequenceStep?: number;
-  handled?: boolean;
+  isDraft?: boolean;
 }
 
 interface ConversationViewProps {
   open: boolean;
   onClose: () => void;
   contact: TrackedContact | null;
-  companyName?: string;
   messages?: Message[];
-  onSendReply?: (body: string) => void | Promise<void>;
+  pendingDraft?: PendingDraft | null;
+  onSendDraft?: (editedSubject?: string, editedBody?: string, attachResume?: boolean) => void | Promise<void>;
+  onSaveDraft?: (subject: string, body: string) => void | Promise<void>;
+  onSkip?: () => void | Promise<void>;
+  onPause?: () => void | Promise<void>;
   isSending?: boolean;
+  isSaving?: boolean;
+  isSkipping?: boolean;
+  isPausing?: boolean;
+  error?: string | null;
 }
 
-// Mock messages for demo
-const mockMessages: Message[] = [
-  {
-    id: 'msg-1',
-    direction: 'sent',
-    subject: 'Interested in Engineering roles at Stripe',
-    body: `Hi Sarah,
+// Step progress indicator
+function StepProgress({
+  currentStep,
+  totalSteps,
+}: {
+  currentStep: number;
+  totalSteps: number;
+}) {
+  return (
+    <div className="flex items-center gap-1">
+      {Array.from({ length: totalSteps }).map((_, i) => {
+        const stepNum = i + 1;
+        const isComplete = stepNum < currentStep;
+        const isCurrent = stepNum === currentStep;
 
-I came across your profile while researching Stripe's payments infrastructure team. With 8 years building distributed systems at scale, I'd love to learn more about opportunities on your team.
-
-Would you have 15 minutes for a quick chat?
-
-Best,
-Alex`,
-    timestamp: '2025-01-03T11:00:00Z',
-    attachments: [{ type: 'resume', name: 'resume_alex_2024.pdf' }],
-    sequenceStep: 1,
-  },
-  {
-    id: 'msg-2',
-    direction: 'received',
-    subject: 'Re: Interested in Engineering roles at Stripe',
-    body: `Hi Alex,
-
-Thanks for reaching out! I'd be happy to chat. Your background in distributed systems sounds very relevant to what we're building.
-
-How does next Tuesday at 2pm work?
-
-Best,
-Sarah`,
-    timestamp: '2025-01-05T14:30:00Z',
-    handled: true,
-  },
-  {
-    id: 'msg-3',
-    direction: 'sent',
-    subject: 'Re: Interested in Engineering roles at Stripe',
-    body: `Hi Sarah,
-
-Tuesday at 2pm works perfectly! I'll send a calendar invite shortly.
-
-Looking forward to speaking with you.
-
-Best,
-Alex`,
-    timestamp: '2025-01-05T15:45:00Z',
-  },
-];
+        return (
+          <div key={i} className="flex items-center">
+            <div
+              className={cn(
+                'w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-medium',
+                isComplete && 'bg-primary text-primary-foreground',
+                isCurrent && 'border-2 border-primary text-primary bg-primary/10',
+                !isComplete && !isCurrent && 'border border-border text-muted-foreground'
+              )}
+            >
+              {stepNum}
+            </div>
+            {i < totalSteps - 1 && (
+              <div
+                className={cn('w-4 h-px mx-0.5', isComplete ? 'bg-primary' : 'bg-border')}
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function ConversationView({
   open,
   onClose,
   contact,
-  companyName: _companyName,
-  messages = mockMessages,
-  onSendReply,
+  messages = [],
+  pendingDraft,
+  onSendDraft,
+  onSaveDraft,
+  onSkip,
+  onPause,
   isSending = false,
+  isSaving = false,
+  isSkipping = false,
+  isPausing = false,
+  error,
 }: ConversationViewProps) {
-  const [replyBody, setReplyBody] = useState('');
-  const [showReplyBox, setShowReplyBox] = useState(false);
-  const lastMessageId = messages[messages.length - 1]?.id;
-  const [expandedMessages, setExpandedMessages] = useState<Set<string>>(
-    new Set(lastMessageId ? [lastMessageId] : [])
-  );
+  // Modal state
+  const [isEditing, setIsEditing] = useState(false);
+  const [isComposing, setIsComposing] = useState(false);
+  const [showTemplateSelector, setShowTemplateSelector] = useState(false);
+  const [showSentSuccess, setShowSentSuccess] = useState(false);
+
+  // Form state
+  const [editedSubject, setEditedSubject] = useState('');
+  const [editedBody, setEditedBody] = useState('');
+  const [includeResume, setIncludeResume] = useState(true);
+
+  // Compose state
+  const [composeSubject, setComposeSubject] = useState('');
+  const [composeBody, setComposeBody] = useState('');
+
+  // Track last saved values to know when Save button should show
+  const [lastSavedSubject, setLastSavedSubject] = useState('');
+  const [lastSavedBody, setLastSavedBody] = useState('');
+
+  // Track last saved values for draft editing mode
+  const [lastSavedDraftSubject, setLastSavedDraftSubject] = useState<string | null>(null);
+  const [lastSavedDraftBody, setLastSavedDraftBody] = useState<string | null>(null);
+
+  const bodyTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Template preview hook
+  const { previewContent, isPreviewing } = usePreviewContent();
+
+  // Reset state when modal opens/closes or draft changes
+  useEffect(() => {
+    if (open && pendingDraft) {
+      setEditedSubject(pendingDraft.subject);
+      setEditedBody(pendingDraft.body);
+      setIncludeResume(pendingDraft.sequence?.step === 1);
+    }
+    if (!open) {
+      setIsEditing(false);
+      setIsComposing(false);
+      setComposeSubject('');
+      setComposeBody('');
+      setLastSavedSubject('');
+      setLastSavedBody('');
+      setLastSavedDraftSubject(null);
+      setLastSavedDraftBody(null);
+      setShowSentSuccess(false);
+    }
+  }, [open, pendingDraft]);
 
   if (!contact) return null;
 
   const fullName = `${contact.first_name} ${contact.last_name}`;
-  // Use fullName in the title
-  void fullName;
+  const initials = `${contact.first_name?.[0] || ''}${contact.last_name?.[0] || ''}`;
+
+  // Get sequence progress
+  const currentStep = pendingDraft?.sequence?.step || contact.sequence_progress?.current_step || 1;
+  const totalSteps = pendingDraft?.sequence?.total_steps || contact.sequence_progress?.total_steps || 3;
+  const stepLabel = pendingDraft
+    ? (currentStep === 1 ? 'Draft ready' : `Step ${currentStep} · Draft ready`)
+    : (contact.tracking?.status === 'awaiting_response' ? 'Awaiting reply' : `Step ${currentStep}`);
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
-    const now = new Date();
-    const isToday = date.toDateString() === now.toDateString();
-    const isThisYear = date.getFullYear() === now.getFullYear();
-
-    if (isToday) {
-      return date.toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-      });
-    }
-
     return date.toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
-      year: isThisYear ? undefined : 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
     });
   };
 
-  const toggleExpanded = (messageId: string) => {
-    const newExpanded = new Set(expandedMessages);
-    if (newExpanded.has(messageId)) {
-      newExpanded.delete(messageId);
+  // Combine messages with pending draft
+  const allMessages: Message[] = [
+    ...(pendingDraft
+      ? [
+          {
+            id: 'draft',
+            direction: 'sent' as const,
+            subject: isEditing ? editedSubject : pendingDraft.subject,
+            body: isEditing ? editedBody : pendingDraft.body,
+            timestamp: pendingDraft.created_at,
+            sequenceStep: pendingDraft.sequence?.step,
+            isDraft: true,
+          },
+        ]
+      : []),
+    ...messages,
+  ];
+
+  const isLoading = isSending || isSaving || isSkipping || isPausing || isPreviewing;
+
+  // Handlers
+  const handleEdit = () => {
+    if (pendingDraft) {
+      setEditedSubject(pendingDraft.subject);
+      setEditedBody(pendingDraft.body);
+      setIsEditing(true);
+    }
+  };
+
+  const handleSend = async () => {
+    if (isEditing) {
+      await onSendDraft?.(editedSubject, editedBody, includeResume);
     } else {
-      newExpanded.add(messageId);
+      await onSendDraft?.(undefined, undefined, includeResume);
     }
-    setExpandedMessages(newExpanded);
+    // Show success animation then close
+    setShowSentSuccess(true);
+    setTimeout(() => {
+      handleClose();
+    }, 1500);
   };
 
-  const handleSendReply = async () => {
-    if (replyBody.trim() && !isSending) {
-      await onSendReply?.(replyBody);
-      setReplyBody('');
-      setShowReplyBox(false);
+  const handleRevert = () => {
+    if (pendingDraft) {
+      setEditedSubject(pendingDraft.subject);
+      setEditedBody(pendingDraft.body);
     }
   };
 
-  // Group messages by date
-  const groupedMessages = messages.reduce(
-    (groups, message) => {
-      const date = new Date(message.timestamp).toDateString();
-      if (!groups[date]) {
-        groups[date] = [];
-      }
-      groups[date].push(message);
-      return groups;
-    },
-    {} as Record<string, Message[]>
+  const handleSave = async () => {
+    await onSaveDraft?.(editedSubject, editedBody);
+    // Track what we just saved so Save button hides until next edit
+    setLastSavedDraftSubject(editedSubject);
+    setLastSavedDraftBody(editedBody);
+  };
+
+  // Check if draft has been modified (compare against last saved OR original draft)
+  const baseSubject = lastSavedDraftSubject ?? pendingDraft?.subject;
+  const baseBody = lastSavedDraftBody ?? pendingDraft?.body;
+  const hasUnsavedChanges = isEditing && pendingDraft && (
+    editedSubject !== baseSubject || editedBody !== baseBody
   );
 
-  return (
-    <Dialog open={open} onClose={onClose} position="right">
-      <DialogHeader onClose={onClose}>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onClose}
-            className="p-1 hover:bg-elevated rounded transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4 text-secondary" />
-          </button>
-          <div>
-            <DialogTitle>Conversation with {contact.first_name}</DialogTitle>
-            <p className="text-sm text-secondary">
-              {contact.email}
-              {contact.title && ` · ${contact.title}`}
-            </p>
-          </div>
-        </div>
-      </DialogHeader>
+  const handleCompose = () => {
+    setIsComposing(true);
+    setComposeSubject('');
+    setComposeBody('');
+  };
 
-      <DialogContent>
-        <div className="space-y-4">
-          {/* Quick links */}
-          <div className="flex items-center gap-3 pb-4 border-b border-border">
-            {contact.email && (
-              <a
-                href={`mailto:${contact.email}`}
-                className="flex items-center gap-1.5 text-sm text-accent hover:text-accent-hover"
+  const handleClose = () => {
+    setIsEditing(false);
+    setIsComposing(false);
+    setShowTemplateSelector(false);
+    onClose();
+  };
+
+  const handleTemplateSelect = async (template: Template) => {
+    setShowTemplateSelector(false);
+
+    // Render template with real contact/company data
+    const rendered = await previewContent({
+      subject_template: template.subject || '',
+      body_template: template.body,
+      contact_id: contact.id,
+    });
+
+    if (isComposing) {
+      setComposeSubject(rendered?.subject || template.subject || '');
+      setComposeBody(rendered?.body || template.body);
+    } else {
+      setEditedSubject(rendered?.subject || template.subject || '');
+      setEditedBody(rendered?.body || template.body);
+      setIsEditing(true);
+    }
+  };
+
+  const handleInsertPlaceholder = async (placeholder: string) => {
+    const rendered = await previewContent({
+      subject_template: '',
+      body_template: placeholder,
+      contact_id: contact.id,
+    });
+
+    const valueToInsert = rendered?.body || placeholder;
+    const textarea = bodyTextareaRef.current;
+
+    if (isComposing) {
+      if (!textarea) {
+        setComposeBody(composeBody + valueToInsert);
+        return;
+      }
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const newBody = composeBody.slice(0, start) + valueToInsert + composeBody.slice(end);
+      setComposeBody(newBody);
+    } else {
+      if (!textarea) {
+        setEditedBody(editedBody + valueToInsert);
+        return;
+      }
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const newBody = editedBody.slice(0, start) + valueToInsert + editedBody.slice(end);
+      setEditedBody(newBody);
+    }
+
+    setTimeout(() => {
+      if (textarea) {
+        textarea.focus();
+        const cursorPos = textarea.selectionStart + valueToInsert.length;
+        textarea.selectionStart = textarea.selectionEnd = cursorPos;
+      }
+    }, 0);
+  };
+
+  return (
+    <>
+      <Dialog open={open && !showTemplateSelector} onClose={handleClose}>
+        {showSentSuccess ? (
+          /* Success state */
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="flex flex-col items-center justify-center py-16 px-8"
+          >
+            <motion.div
+              initial={{ scale: 0, rotate: -180 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={{ type: "spring", stiffness: 200, damping: 15 }}
+              className="w-20 h-20 rounded-full bg-success/20 flex items-center justify-center mb-4"
+            >
+              <motion.div
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ delay: 0.2, type: "spring", stiffness: 300 }}
               >
-                <Mail className="h-4 w-4" />
-                Email
-              </a>
-            )}
+                <Check className="w-10 h-10 text-success" strokeWidth={3} />
+              </motion.div>
+            </motion.div>
+            <motion.p
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.3 }}
+              className="text-xl font-semibold text-foreground"
+            >
+              Message Sent!
+            </motion.p>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.4 }}
+              className="flex items-center gap-1.5 mt-3 text-muted-foreground"
+            >
+              <Sparkles className="w-4 h-4 text-success" />
+              <span className="text-sm">On its way to {contact.first_name}</span>
+              <Sparkles className="w-4 h-4 text-success" />
+            </motion.div>
+          </motion.div>
+        ) : (
+        <>
+        {/* Header */}
+        <div className="flex items-start justify-between p-6 border-b border-border">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-full bg-primary/15 flex items-center justify-center text-sm font-medium text-primary">
+              {initials}
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-foreground">{fullName}</h2>
+              <p className="text-sm text-muted-foreground">
+                {contact.title}
+                {contact.email && ` · ${contact.email}`}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={handleClose}
+            className="p-2 hover:bg-elevated rounded-lg transition-colors cursor-pointer"
+          >
+            <X className="h-5 w-5 text-muted-foreground hover:text-foreground transition-colors" />
+          </button>
+        </div>
+
+        {/* Step progress bar */}
+        <div className="px-6 py-3 border-b border-border flex items-center justify-between">
+          <div className="flex items-center gap-3">
             {contact.linkedin_url && (
               <a
                 href={contact.linkedin_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-1.5 text-sm text-accent hover:text-accent-hover"
+                className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center hover:bg-elevated transition-colors"
               >
-                <Linkedin className="h-4 w-4" />
-                LinkedIn
+                <svg className="h-4 w-4 text-muted-foreground" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+                </svg>
+              </a>
+            )}
+            {contact.email && (
+              <a
+                href={`mailto:${contact.email}`}
+                className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center hover:bg-elevated transition-colors"
+              >
+                <Mail className="h-4 w-4 text-muted-foreground" />
               </a>
             )}
           </div>
-
-          {/* Messages */}
-          <div className="space-y-4">
-            {Object.entries(groupedMessages).map(([date, dayMessages]) => (
-              <div key={date}>
-                <div className="flex items-center justify-center mb-4">
-                  <span className="text-xs text-muted bg-background px-2">
-                    {new Date(date).toLocaleDateString('en-US', {
-                      weekday: 'long',
-                      month: 'short',
-                      day: 'numeric',
-                    })}
-                  </span>
-                </div>
-
-                <div className="space-y-3">
-                  {dayMessages.map((message) => {
-                    const isExpanded = expandedMessages.has(message.id);
-                    const isSent = message.direction === 'sent';
-
-                    return (
-                      <div
-                        key={message.id}
-                        className={cn(
-                          'rounded-lg border border-border p-4',
-                          isSent ? 'bg-surface' : 'bg-accent/5 border-accent/20'
-                        )}
-                      >
-                        {/* Header */}
-                        <div
-                          onClick={() => toggleExpanded(message.id)}
-                          className="flex items-start justify-between cursor-pointer"
-                        >
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium text-primary">
-                                {isSent ? 'You' : contact.first_name}
-                              </span>
-                              <span className="text-xs text-muted">
-                                {formatDate(message.timestamp)}
-                              </span>
-                              {message.sequenceStep && (
-                                <Badge variant="secondary" className="text-[10px]">
-                                  Step {message.sequenceStep}
-                                </Badge>
-                              )}
-                              {message.direction === 'received' &&
-                                message.handled && (
-                                  <span className="flex items-center gap-1 text-xs text-success">
-                                    <Check className="h-3 w-3" />
-                                    Replied
-                                  </span>
-                                )}
-                            </div>
-                            {!isExpanded && (
-                              <p className="text-sm text-secondary mt-1 truncate">
-                                {message.body.split('\n')[0]}
-                              </p>
-                            )}
-                          </div>
-                          <ChevronDown
-                            className={cn(
-                              'h-4 w-4 text-muted transition-transform flex-shrink-0 ml-2',
-                              isExpanded && 'rotate-180'
-                            )}
-                          />
-                        </div>
-
-                        {/* Expanded content */}
-                        {isExpanded && (
-                          <div className="mt-3 pt-3 border-t border-border">
-                            <p className="text-xs text-muted mb-2">
-                              Subject: {message.subject}
-                            </p>
-                            <pre className="text-sm text-primary whitespace-pre-wrap font-sans">
-                              {message.body}
-                            </pre>
-
-                            {message.attachments &&
-                              message.attachments.length > 0 && (
-                                <div className="mt-3 pt-3 border-t border-border">
-                                  <p className="text-xs text-muted mb-2">
-                                    Attachments
-                                  </p>
-                                  <div className="flex flex-wrap gap-2">
-                                    {message.attachments.map((att, i) => (
-                                      <div
-                                        key={i}
-                                        className="flex items-center gap-1.5 px-2 py-1 rounded bg-elevated text-xs"
-                                      >
-                                        <Paperclip className="h-3 w-3 text-muted" />
-                                        <span className="text-secondary">
-                                          {att.name}
-                                        </span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+          <div className="flex items-center gap-3">
+            <StepProgress currentStep={currentStep} totalSteps={totalSteps} />
+            <span className="text-xs text-muted-foreground">{stepLabel}</span>
           </div>
         </div>
-      </DialogContent>
 
-      {/* Reply section */}
-      <div className="p-6 border-t border-border">
-        {showReplyBox ? (
-          <div className="space-y-3">
-            <Textarea
-              value={replyBody}
-              onChange={(e) => setReplyBody(e.target.value)}
-              placeholder="Write your reply..."
-              rows={4}
-              autoFocus
-            />
-            <div className="flex items-center justify-between">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setShowReplyBox(false);
-                  setReplyBody('');
-                }}
+        {/* Compose View */}
+        {isComposing ? (
+          <DialogContent className="max-h-[60vh] overflow-y-auto">
+            <div className="space-y-4">
+              {/* To line */}
+              <div>
+                <p className="text-sm font-medium text-foreground mb-1">
+                  To: <span className="font-semibold">{fullName}</span>
+                </p>
+                <p className="text-xs text-muted-foreground">{contact.title} · {contact.email}</p>
+              </div>
+
+              {/* Subject */}
+              <div>
+                <label className="text-sm font-medium text-foreground block mb-1.5">Subject</label>
+                <Input
+                  value={composeSubject}
+                  onChange={(e) => setComposeSubject(e.target.value)}
+                  placeholder="Enter subject..."
+                />
+              </div>
+
+              {/* Message */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-sm font-medium text-foreground">Message</label>
+                  <div className="flex items-center gap-1">
+                    <PlaceholderPicker onSelect={handleInsertPlaceholder} disabled={isLoading} />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => setShowTemplateSelector(true)}
+                    >
+                      <FileText className="w-3 h-3 mr-1" /> Use Template
+                    </Button>
+                  </div>
+                </div>
+                <Textarea
+                  ref={bodyTextareaRef}
+                  value={composeBody}
+                  onChange={(e) => setComposeBody(e.target.value)}
+                  className="min-h-[200px] text-sm leading-relaxed font-mono"
+                  placeholder="Write your message..."
+                />
+                <div className="flex justify-end mt-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs text-muted-foreground h-6 px-2"
+                    onClick={() => setComposeBody('')}
+                  >
+                    <RotateCcw className="w-3 h-3 mr-1" /> Clear
+                  </Button>
+                </div>
+              </div>
+
+              {/* Resume attachment */}
+              <div
+                className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50 border border-border/50 cursor-pointer hover:border-primary/20 transition-colors"
+                onClick={() => setIncludeResume(!includeResume)}
               >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleSendReply}
-                disabled={!replyBody.trim() || isSending}
-              >
-                {isSending ? (
-                  <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                {includeResume ? (
+                  <CheckSquare className="w-4 h-4 text-primary shrink-0" />
                 ) : (
-                  <Send className="h-4 w-4 mr-1" />
+                  <Square className="w-4 h-4 text-muted-foreground shrink-0" />
                 )}
-                {isSending ? 'Sending...' : 'Send Reply'}
+                <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-foreground">Include Resume</p>
+                  <p className="text-xs text-muted-foreground">resume_2024.pdf</p>
+                </div>
+              </div>
+            </div>
+          </DialogContent>
+        ) : (
+          /* Thread View */
+          <DialogContent className="max-h-[50vh] overflow-y-auto">
+            <div className="space-y-3">
+              {allMessages.length === 0 ? (
+                <div className="text-center py-8">
+                  <Mail className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
+                  <p className="text-sm text-muted-foreground">No messages yet</p>
+                  <p className="text-xs text-muted-foreground mt-1">Start a conversation by composing an email below.</p>
+                </div>
+              ) : (
+                allMessages.map((message) => (
+                  <div
+                    key={message.id}
+                    className={cn(
+                      'rounded-lg border p-4',
+                      message.isDraft
+                        ? 'border-primary/30 bg-primary/5'
+                        : message.direction === 'received'
+                          ? 'border-success/30 bg-success/5'
+                          : 'border-border bg-muted/20'
+                    )}
+                  >
+                    {/* Message header */}
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-medium text-foreground">
+                          {message.direction === 'sent' ? 'You' : contact.first_name}
+                          {message.isDraft && ' (draft)'}
+                        </span>
+                        {message.isDraft && (
+                          <Badge variant="default" className="text-[10px]">
+                            Draft
+                          </Badge>
+                        )}
+                        {message.direction === 'received' && (
+                          <Badge className="bg-success/15 text-success border-success/20 text-[10px]">
+                            Received
+                          </Badge>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        {message.isDraft ? 'Ready to send' : formatDate(message.timestamp)}
+                      </span>
+                    </div>
+
+                    {/* Message body - inline editing for drafts */}
+                    {message.isDraft && isEditing ? (
+                      <div className="space-y-3">
+                        <div>
+                          <label className="text-xs text-muted-foreground mb-1 block">Subject</label>
+                          <Input
+                            value={editedSubject}
+                            onChange={(e) => setEditedSubject(e.target.value)}
+                            className="text-sm"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-xs text-muted-foreground">Message</label>
+                            <div className="flex items-center gap-1">
+                              <PlaceholderPicker onSelect={handleInsertPlaceholder} disabled={isLoading} />
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-6 text-xs"
+                                onClick={() => setShowTemplateSelector(true)}
+                              >
+                                <FileText className="w-3 h-3 mr-1" /> Template
+                              </Button>
+                            </div>
+                          </div>
+                          <Textarea
+                            ref={bodyTextareaRef}
+                            value={editedBody}
+                            onChange={(e) => setEditedBody(e.target.value)}
+                            className="min-h-[180px] text-sm leading-relaxed"
+                          />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-xs text-muted-foreground h-6 px-2"
+                            onClick={handleRevert}
+                            disabled={isLoading}
+                          >
+                            <RotateCcw className="w-3 h-3 mr-1" /> Revert
+                          </Button>
+                          {hasUnsavedChanges && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="text-xs h-6 px-2"
+                              onClick={handleSave}
+                              disabled={isLoading}
+                            >
+                              {isSaving ? (
+                                <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                              ) : (
+                                <Save className="w-3 h-3 mr-1" />
+                              )}
+                              Save Draft
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <pre className="text-sm text-secondary-foreground whitespace-pre-wrap font-sans leading-relaxed">
+                        {message.body}
+                      </pre>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </DialogContent>
+        )}
+
+        {/* Error message */}
+        {error && (
+          <div className="mx-6 mb-4 p-3 rounded-lg bg-error/10 border border-error/20 flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 text-error flex-shrink-0" />
+            <p className="text-sm text-error">{error}</p>
+          </div>
+        )}
+
+        {/* Footer with actions */}
+        {isComposing ? (
+          <div className="p-6 border-t border-border flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onSkip} disabled={isLoading}>
+                {isSkipping ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <SkipForward className="w-3.5 h-3.5 mr-1.5" />}
+                Skip Contact
+              </Button>
+              <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onPause} disabled={isLoading}>
+                {isPausing ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Pause className="w-3.5 h-3.5 mr-1.5" />}
+                Pause Sequence
+              </Button>
+            </div>
+            <div className="flex items-center gap-2">
+              {(composeSubject || composeBody) && (composeSubject !== lastSavedSubject || composeBody !== lastSavedBody) && (
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    await onSaveDraft?.(composeSubject, composeBody);
+                    setLastSavedSubject(composeSubject);
+                    setLastSavedBody(composeBody);
+                  }}
+                  disabled={isLoading}
+                >
+                  {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+                  Save Draft
+                </Button>
+              )}
+              <Button
+                onClick={async () => {
+                  await onSendDraft?.(composeSubject, composeBody, includeResume);
+                  setShowSentSuccess(true);
+                  setTimeout(() => handleClose(), 1500);
+                }}
+                disabled={!composeSubject || !composeBody || isLoading || showSentSuccess}
+              >
+                {isSending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
+                Send Now
               </Button>
             </div>
           </div>
+        ) : pendingDraft ? (
+          <div className="p-6 border-t border-border">
+            {/* Resume attachment toggle when editing */}
+            {isEditing && (
+              <div
+                className="flex items-center gap-3 p-3 mb-4 rounded-lg bg-secondary/50 border border-border/50 cursor-pointer hover:border-primary/20 transition-colors"
+                onClick={() => setIncludeResume(!includeResume)}
+              >
+                {includeResume ? (
+                  <CheckSquare className="w-4 h-4 text-primary shrink-0" />
+                ) : (
+                  <Square className="w-4 h-4 text-muted-foreground shrink-0" />
+                )}
+                <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-foreground">Include Resume</p>
+                  <p className="text-xs text-muted-foreground">resume_2024.pdf</p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onSkip} disabled={isLoading}>
+                  {isSkipping ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <SkipForward className="w-3.5 h-3.5 mr-1.5" />}
+                  Skip
+                </Button>
+                <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onPause} disabled={isLoading}>
+                  {isPausing ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Pause className="w-3.5 h-3.5 mr-1.5" />}
+                  Pause
+                </Button>
+              </div>
+              <div className="flex items-center gap-2">
+                {!isEditing && (
+                  <Button variant="outline" onClick={handleEdit}>
+                    <Pencil className="h-4 w-4 mr-2" />
+                    Edit
+                  </Button>
+                )}
+                {isEditing && hasUnsavedChanges && (
+                  <Button variant="outline" onClick={handleSave} disabled={isLoading}>
+                    {isSaving ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4 mr-2" />
+                    )}
+                    Save Draft
+                  </Button>
+                )}
+                <Button onClick={handleSend} disabled={isLoading}>
+                  {isSending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4 mr-2" />
+                  )}
+                  {isSending ? 'Sending...' : 'Send Draft'}
+                </Button>
+              </div>
+            </div>
+          </div>
         ) : (
-          <button
-            onClick={() => setShowReplyBox(true)}
-            className="w-full p-3 rounded-lg border border-border bg-surface hover:bg-elevated transition-colors text-left text-sm text-muted"
-          >
-            Write a reply...
-          </button>
+          <div className="p-6 border-t border-border flex gap-2">
+            <Button variant="outline" className="flex-1" onClick={handleCompose}>
+              <Send className="w-4 h-4 mr-2" /> Compose New
+            </Button>
+          </div>
         )}
-      </div>
-    </Dialog>
+
+        </>
+        )}
+      </Dialog>
+
+      {/* Template Selector Modal */}
+      <TemplateSelector
+        open={showTemplateSelector}
+        onClose={() => setShowTemplateSelector(false)}
+        onSelect={handleTemplateSelect}
+        channel="email"
+      />
+    </>
   );
 }

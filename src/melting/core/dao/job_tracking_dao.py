@@ -330,6 +330,39 @@ class JobTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get upcoming interviews")
 
+    async def get_saved_jobs_to_apply(
+        self,
+        user_id: str,
+        limit: int = 10,
+    ) -> List[Dict[str, Any]]:
+        """Get saved jobs that haven't been applied to yet."""
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    jt.job_id,
+                    jt.created_at,
+                    j.title,
+                    j.application_url,
+                    j.company_id,
+                    c.name as company_name
+                FROM job_tracking jt
+                JOIN jobs j ON j.id = jt.job_id
+                JOIN companies c ON c.id = j.company_id
+                WHERE jt.user_id = $1
+                  AND jt.status = 'saved'
+                  AND jt.application_state IS NULL
+                ORDER BY jt.created_at DESC
+                LIMIT $2
+                """,
+                user_id,
+                limit,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get saved jobs to apply")
+
     # =========================================================================
     # APPLICATION AUTOMATION
     # =========================================================================

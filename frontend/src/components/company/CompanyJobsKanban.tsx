@@ -20,6 +20,8 @@ import { cn } from '@/lib/utils';
 import {
   COLUMN_ORDER,
   COLUMN_LABELS,
+  COLUMN_COLORS,
+  COLUMN_BORDER_COLORS,
   DroppableColumn,
   DraggableCard,
   PipelineCard,
@@ -38,12 +40,12 @@ interface CompanyJobsKanbanProps {
   trackedJobIds: Set<string>;
   /** Map of job_id -> tracking record */
   trackingData: Map<string, TrackedJobRecord>;
-  /** Callback when a job is selected */
-  onSelectJob: (job: TrackedJob) => void;
   /** Callback when job status is updated */
   onUpdateStatus: (jobId: string, status: JobTrackingStatus) => Promise<void>;
   /** Whether status update is in progress */
   isUpdatingStatus?: boolean;
+  /** Callback when a job card is clicked */
+  onSelectJob?: (job: TrackedJob) => void;
 }
 
 // =============================================================================
@@ -54,9 +56,9 @@ export function CompanyJobsKanban({
   jobs,
   trackedJobIds,
   trackingData,
-  onSelectJob,
   onUpdateStatus,
   isUpdatingStatus = false,
+  onSelectJob,
 }: CompanyJobsKanbanProps) {
   const [activeJob, setActiveJob] = useState<TrackedJob | null>(null);
   const [mobileTab, setMobileTab] = useState<JobTrackingStatus>('saved');
@@ -186,8 +188,8 @@ export function CompanyJobsKanban({
   if (trackedJobs.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border p-8 text-center">
-        <p className="text-muted">No saved jobs yet</p>
-        <p className="text-sm text-secondary mt-1">
+        <p className="text-muted-foreground">No saved jobs yet</p>
+        <p className="text-sm text-muted-foreground-foreground mt-1">
           Save jobs from the "All Jobs" tab to track your applications
         </p>
       </div>
@@ -209,13 +211,13 @@ export function CompanyJobsKanban({
                 className={cn(
                   'flex-1 min-w-0 px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap',
                   isActive
-                    ? 'text-primary border-b-2 border-accent'
-                    : 'text-secondary'
+                    ? 'text-foreground border-b-2 border-accent'
+                    : 'text-muted-foreground-foreground'
                 )}
               >
                 {COLUMN_LABELS[status]}
                 {count > 0 && (
-                  <span className="ml-1 text-xs text-muted">({count})</span>
+                  <span className="ml-1 text-xs text-muted-foreground">({count})</span>
                 )}
               </button>
             );
@@ -228,8 +230,8 @@ export function CompanyJobsKanban({
         <KanbanColumn
           status={mobileTab}
           jobs={jobsByStatus[mobileTab]}
-          onSelectJob={onSelectJob}
           variant="mobile"
+          onSelectJob={onSelectJob}
         />
       </div>
 
@@ -240,16 +242,16 @@ export function CompanyJobsKanban({
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="hidden md:block overflow-x-auto -mx-4 px-4">
-          <div className="flex gap-4 min-w-max pb-2 min-h-[400px]">
+        <div className="hidden md:block">
+          <div className="grid grid-cols-5 gap-3 min-h-[400px]">
             {COLUMN_ORDER.map((status) => (
               <DroppableColumn key={status} status={status}>
                 <KanbanColumn
                   status={status}
                   jobs={jobsByStatus[status]}
-                  onSelectJob={onSelectJob}
                   variant="desktop"
                   isDragging={activeJob !== null}
+                  onSelectJob={onSelectJob}
                 />
               </DroppableColumn>
             ))}
@@ -268,7 +270,7 @@ export function CompanyJobsKanban({
 
       {/* Updating indicator */}
       {isUpdatingStatus && (
-        <div className="flex items-center justify-center gap-2 text-sm text-muted py-2">
+        <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground py-2">
           <Loader2 className="h-4 w-4 animate-spin" />
           <span>Updating...</span>
         </div>
@@ -284,17 +286,17 @@ export function CompanyJobsKanban({
 interface KanbanColumnProps {
   status: JobTrackingStatus;
   jobs: TrackedJob[];
-  onSelectJob: (job: TrackedJob) => void;
   variant: 'desktop' | 'mobile';
   isDragging?: boolean;
+  onSelectJob?: (job: TrackedJob) => void;
 }
 
 function KanbanColumn({
   status,
   jobs,
-  onSelectJob,
   variant,
   isDragging = false,
+  onSelectJob,
 }: KanbanColumnProps) {
   const [showAll, setShowAll] = useState(false);
   const INITIAL_LIMIT = 10;
@@ -306,24 +308,33 @@ function KanbanColumn({
   if (variant === 'desktop') {
     return (
       <>
-        {/* Column header */}
+        {/* Column header - matches Pipeline page */}
         <div className="flex items-center justify-between mb-3 px-1">
-          <h2 className="text-sm font-medium text-secondary uppercase tracking-wide">
-            {COLUMN_LABELS[status]}
-          </h2>
-          <span className="text-sm text-muted">({jobs.length})</span>
+          <div className="flex items-center gap-2">
+            <span className={cn(
+              'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest',
+              COLUMN_COLORS[status]
+            )}>
+              {COLUMN_LABELS[status]}
+            </span>
+            <span className="text-xs font-semibold text-foreground">{jobs.length}</span>
+          </div>
         </div>
 
-        {/* Column content */}
-        <div className="flex-1 space-y-3 overflow-y-auto px-1 pb-1">
+        {/* Column content - matches Pipeline page */}
+        <div className={cn(
+          'flex-1 space-y-3 overflow-y-auto p-2 rounded-lg border border-dashed border-border',
+          COLUMN_BORDER_COLORS[status],
+          'border-t-2'
+        )}>
           {jobs.length === 0 ? (
             <div
               className={cn(
-                'rounded-lg border border-dashed border-border p-6 text-center transition-colors h-full min-h-[200px] flex items-center justify-center',
+                'rounded-lg border border-dashed border-border p-6 text-center transition-colors',
                 isDragging && 'border-accent/50 bg-accent/5'
               )}
             >
-              <p className="text-sm text-muted">
+              <p className="text-sm text-muted-foreground">
                 {isDragging ? 'Drop here' : 'No jobs'}
               </p>
             </div>
@@ -334,14 +345,14 @@ function KanbanColumn({
                   key={job.id}
                   job={job}
                   status={status}
-                  onClick={() => onSelectJob(job)}
+                  onClick={onSelectJob ? () => onSelectJob(job) : undefined}
                 />
               ))}
               {hasMore && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="w-full text-muted hover:text-primary"
+                  className="w-full text-muted-foreground hover:text-foreground"
                   onClick={() => setShowAll(true)}
                 >
                   <ChevronDown className="h-4 w-4 mr-2" />
@@ -360,7 +371,7 @@ function KanbanColumn({
     <div className="space-y-3">
       {jobs.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-8 text-center">
-          <p className="text-sm text-muted">
+          <p className="text-sm text-muted-foreground">
             No jobs in {COLUMN_LABELS[status].toLowerCase()}
           </p>
         </div>
@@ -370,15 +381,15 @@ function KanbanColumn({
             <PipelineCard
               key={job.id}
               job={job}
-              onClick={() => onSelectJob(job)}
               showCompany={false}
+              onClick={onSelectJob ? () => onSelectJob(job) : undefined}
             />
           ))}
           {hasMore && (
             <Button
               variant="ghost"
               size="sm"
-              className="w-full text-muted hover:text-primary"
+              className="w-full text-muted-foreground hover:text-foreground"
               onClick={() => setShowAll(true)}
             >
               <ChevronDown className="h-4 w-4 mr-2" />

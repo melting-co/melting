@@ -48,23 +48,23 @@ export function DocsLayout() {
             {/* Logo */}
             <Link to="/" className="flex items-center gap-2">
               <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
-              <span className="text-xl font-semibold text-primary -ml-0.5">elting</span>
+              <span className="text-xl font-semibold text-foreground -ml-0.5">elting</span>
             </Link>
 
             {/* Desktop nav breadcrumb */}
             <div className="hidden md:flex items-center gap-2 text-sm">
-              <Link to="/" className="text-secondary hover:text-primary">
+              <Link to="/" className="text-muted-foreground hover:text-foreground">
                 Home
               </Link>
-              <span className="text-muted">/</span>
-              <span className="text-primary font-medium">MCP Documentation</span>
+              <span className="text-muted-foreground">/</span>
+              <span className="text-foreground font-medium">MCP Documentation</span>
             </div>
 
             {/* Actions */}
             <div className="flex items-center gap-3">
               {/* Mobile menu button */}
               <button
-                className="md:hidden p-2 text-secondary hover:text-primary"
+                className="md:hidden p-2 text-muted-foreground hover:text-foreground"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               >
                 {mobileMenuOpen ? (
@@ -91,14 +91,14 @@ export function DocsLayout() {
               <div className="mb-4">
                 <Link
                   to="/"
-                  className="flex items-center gap-2 text-sm text-secondary hover:text-primary transition-colors"
+                  className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <ChevronLeft className="h-4 w-4" />
                   Back to Melting
                 </Link>
               </div>
 
-              <div className="text-xs font-medium text-muted uppercase tracking-wide mb-3">
+              <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
                 MCP
               </div>
 
@@ -111,8 +111,8 @@ export function DocsLayout() {
                     className={cn(
                       'flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors',
                       isActive
-                        ? 'bg-accent/10 text-accent font-medium'
-                        : 'text-secondary hover:text-primary hover:bg-surface'
+                        ? 'bg-primary/10 text-primary font-medium'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
                     )}
                   >
                     <item.icon className="h-4 w-4" />
@@ -135,7 +135,7 @@ export function DocsLayout() {
               {/* Sidebar */}
               <aside className="absolute left-0 top-16 bottom-0 w-64 bg-background border-r border-border overflow-y-auto">
                 <nav className="p-4 space-y-1">
-                  <div className="text-xs font-medium text-muted uppercase tracking-wide mb-3">
+                  <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
                     MCP
                   </div>
 
@@ -149,8 +149,8 @@ export function DocsLayout() {
                         className={cn(
                           'flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors',
                           isActive
-                            ? 'bg-accent/10 text-accent font-medium'
-                            : 'text-secondary hover:text-primary hover:bg-surface'
+                            ? 'bg-primary/10 text-primary font-medium'
+                            : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
                         )}
                       >
                         <item.icon className="h-4 w-4" />
@@ -174,20 +174,20 @@ export function DocsLayout() {
       <footer className="border-t border-border mt-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="text-sm text-muted">
+            <p className="text-sm text-muted-foreground">
               &copy; {new Date().getFullYear()} Melting. All rights reserved.
             </p>
             <div className="flex items-center gap-6">
-              <Link to="/" className="text-sm text-secondary hover:text-primary">
+              <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">
                 Home
               </Link>
-              <Link to="/login" className="text-sm text-secondary hover:text-primary">
+              <Link to="/login" className="text-sm text-muted-foreground hover:text-foreground">
                 Log In
               </Link>
-              <Link to="/privacy" className="text-sm text-secondary hover:text-primary">
+              <Link to="/privacy" className="text-sm text-muted-foreground hover:text-foreground">
                 Privacy
               </Link>
-              <Link to="/terms" className="text-sm text-secondary hover:text-primary">
+              <Link to="/terms" className="text-sm text-muted-foreground hover:text-foreground">
                 Terms
               </Link>
             </div>

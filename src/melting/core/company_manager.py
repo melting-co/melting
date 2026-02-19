@@ -9,7 +9,7 @@ V2 Design:
 - Simplified: no tracking methods (those are in company_tracking_manager)
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from melting.connectors.apollo_client import apollo_client
@@ -26,6 +26,23 @@ from melting.core.models.companies import (
 from melting.core.models.contacts import Contact
 from melting.core.models.jobs import Job
 from melting.infra.logging import app_logger
+
+DISCOVERY_COOLDOWN_HOURS = 24
+
+
+def _check_cooldown(last_run_at: Optional[datetime], operation_name: str) -> None:
+    """Raise ValidationException if operation was run within the cooldown period."""
+    if not last_run_at:
+        return
+
+    cooldown_end = last_run_at + timedelta(hours=DISCOVERY_COOLDOWN_HOURS)
+    now = datetime.now(timezone.utc)
+    if now < cooldown_end:
+        hours_remaining = int((cooldown_end - now).total_seconds() / 3600) + 1
+        raise ValidationException(
+            f"{operation_name} can only be run once every 24 hours. "
+            f"Try again in {hours_remaining} hour{'s' if hours_remaining != 1 else ''}."
+        )
 
 
 class CompanyManager:
@@ -209,6 +226,8 @@ class CompanyManager:
                 message="Job discovery already in progress. Results will appear shortly.",
             )
 
+        _check_cooldown(company.last_jobs_scrape_at, "Job discovery")
+
         # Queue scrape job (career_page_url is optional - scraper will find it)
         queue_result = await scraper_client.queue_career_scrape(
             company_id=company_id,
@@ -275,6 +294,8 @@ class CompanyManager:
                 "Company does not have a domain configured. "
                 "Please set domain first."
             )
+
+        _check_cooldown(company.last_contact_search_at, "Contact search")
 
         await companies_dao.set_contact_search_status(company_id, "processing")
 

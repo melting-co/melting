@@ -61,7 +61,7 @@ function RadioGroup<T extends string>({
 }: RadioGroupProps<T>) {
   return (
     <div className="space-y-3">
-      <label className="block text-sm font-medium text-primary">{label}</label>
+      <label className="block text-sm font-medium text-foreground">{label}</label>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {options.map((option) => {
           const isSelected = value === option.value;
@@ -86,7 +86,7 @@ function RadioGroup<T extends string>({
                 disabled={disabled}
                 className="sr-only"
               />
-              <span className={`text-sm ${isSelected ? 'text-primary font-medium' : 'text-secondary'}`}>
+              <span className={`text-sm ${isSelected ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>
                 {option.label}
               </span>
               {isSelected && (
@@ -194,7 +194,7 @@ export function ApplyPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-sm text-secondary text-center">
+            <p className="text-sm text-muted-foreground text-center">
               We'll review your application and reach out to {formData.email} soon.
             </p>
             <Button variant="outline" className="w-full" asChild>
@@ -213,7 +213,7 @@ export function ApplyPage() {
         <div className="flex items-center justify-center mb-8">
           <Link to="/" className="flex items-center">
             <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
-            <span className="text-xl font-semibold text-primary -ml-0.5">elting</span>
+            <span className="text-xl font-semibold text-foreground -ml-0.5">elting</span>
           </Link>
         </div>
 
@@ -297,7 +297,7 @@ export function ApplyPage() {
                   disabled={isLoading}
                 />
                 <div>
-                  <label className="block text-sm font-medium text-primary mb-1.5">
+                  <label className="block text-sm font-medium text-foreground mb-1.5">
                     Anything else you'd like to share? (optional)
                   </label>
                   <Textarea

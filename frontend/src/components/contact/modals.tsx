@@ -60,11 +60,11 @@ export function LogActivityModal({
       <DialogContent>
         <div className="space-y-4">
           <div>
-            <label className="text-sm font-medium text-primary">Interaction Type</label>
+            <label className="text-sm font-medium text-foreground">Interaction Type</label>
             <select
               value={type}
               onChange={(e) => setType(e.target.value)}
-              className="w-full mt-1 px-3 py-2 bg-surface border border-border rounded-lg text-primary focus:outline-none focus:ring-2 focus:ring-accent/50"
+              className="w-full mt-1 px-3 py-2 bg-surface border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-accent/50"
             >
               {ACTIVITY_TYPES.map((t) => (
                 <option key={t.value} value={t.value}>
@@ -75,7 +75,7 @@ export function LogActivityModal({
           </div>
 
           <div>
-            <label className="text-sm font-medium text-primary">Title</label>
+            <label className="text-sm font-medium text-foreground">Title</label>
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -85,7 +85,7 @@ export function LogActivityModal({
           </div>
 
           <div>
-            <label className="text-sm font-medium text-primary">Notes (optional)</label>
+            <label className="text-sm font-medium text-foreground">Notes (optional)</label>
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -174,15 +174,15 @@ export function UpdateWarmthModal({
                   className="mt-1"
                 />
                 <div>
-                  <p className="font-medium text-primary">{option.label}</p>
-                  <p className="text-sm text-secondary">{option.description}</p>
+                  <p className="font-medium text-foreground">{option.label}</p>
+                  <p className="text-sm text-muted-foreground">{option.description}</p>
                 </div>
               </label>
             ))}
           </div>
 
           <div>
-            <label className="text-sm font-medium text-primary">Reason for change (optional)</label>
+            <label className="text-sm font-medium text-foreground">Reason for change (optional)</label>
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -287,6 +287,8 @@ interface EnrollSequenceModalProps {
   /** Now only requires sequence_id - draft is auto-generated from template */
   onSubmit: (sequenceId: string) => Promise<boolean>;
   isLoading: boolean;
+  /** Error from enrollment attempt (e.g., "Could not find email for this contact") */
+  enrollError?: string | null;
 }
 
 interface StepFormData {
@@ -304,12 +306,12 @@ export function EnrollSequenceModal({
   open,
   onClose,
   companyId,
-  contactEmail,
+  contactEmail: _contactEmail, // Kept for backwards compatibility; backend auto-enriches
   isAlreadyEnrolled = false,
   onSubmit,
   isLoading,
+  enrollError,
 }: EnrollSequenceModalProps) {
-  const hasEmail = !!contactEmail;
   const [isCreatingSequence, setIsCreatingSequence] = useState(false);
   const [sequenceName, setSequenceName] = useState('Outreach Sequence');
   const [steps, setSteps] = useState<StepFormData[]>(DEFAULT_STEPS);
@@ -398,7 +400,7 @@ export function EnrollSequenceModal({
           {/* Loading state */}
           {isSequenceLoading && (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted" />
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
           )}
 
@@ -413,31 +415,18 @@ export function EnrollSequenceModal({
           {/* Already enrolled state */}
           {isAlreadyEnrolled && (
             <div className="text-center py-8">
-              <p className="text-primary font-medium mb-2">Already enrolled</p>
-              <p className="text-sm text-secondary">
+              <p className="text-foreground font-medium mb-2">Already enrolled</p>
+              <p className="text-sm text-muted-foreground">
                 This contact is already enrolled in a sequence.
               </p>
             </div>
           )}
 
-          {/* No email state */}
-          {!isAlreadyEnrolled && !hasEmail && !isSequenceLoading && (
-            <div className="text-center py-8">
-              <div className="w-12 h-12 rounded-full bg-warning/10 flex items-center justify-center mx-auto mb-3">
-                <AlertCircle className="h-6 w-6 text-warning" />
-              </div>
-              <p className="text-primary font-medium mb-2">No email address</p>
-              <p className="text-sm text-secondary">
-                This contact doesn't have an email address yet. Enrich the contact to get their email before enrolling in a sequence.
-              </p>
-            </div>
-          )}
-
           {/* No sequence state - show option to create */}
-          {!isAlreadyEnrolled && hasEmail && !isSequenceLoading && !sequence && !sequenceError && !isCreatingSequence && (
+          {!isAlreadyEnrolled && !isSequenceLoading && !sequence && !sequenceError && !isCreatingSequence && (
             <div className="text-center py-8">
-              <p className="text-primary font-medium mb-2">No sequence created</p>
-              <p className="text-sm text-secondary mb-4">
+              <p className="text-foreground font-medium mb-2">No sequence created</p>
+              <p className="text-sm text-muted-foreground mb-4">
                 Create a sequence to start enrolling contacts.
               </p>
               <Button onClick={() => setIsCreatingSequence(true)}>
@@ -448,10 +437,10 @@ export function EnrollSequenceModal({
           )}
 
           {/* Inline sequence creation form */}
-          {!isAlreadyEnrolled && hasEmail && isCreatingSequence && (
+          {!isAlreadyEnrolled && isCreatingSequence && (
             <div className="space-y-4">
               <div>
-                <label className="text-sm font-medium text-primary">Sequence Name</label>
+                <label className="text-sm font-medium text-foreground">Sequence Name</label>
                 <Input
                   value={sequenceName}
                   onChange={(e) => setSequenceName(e.target.value)}
@@ -462,8 +451,8 @@ export function EnrollSequenceModal({
 
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <label className="text-sm font-medium text-primary">Steps</label>
-                  <span className="text-xs text-muted">
+                  <label className="text-sm font-medium text-foreground">Steps</label>
+                  <span className="text-xs text-muted-foreground">
                     {steps.length} step{steps.length !== 1 ? 's' : ''} · {totalDays} days total
                   </span>
                 </div>
@@ -493,12 +482,12 @@ export function EnrollSequenceModal({
                           }
                           className="w-14 text-sm text-center"
                         />
-                        <span className="text-xs text-muted">days</span>
+                        <span className="text-xs text-muted-foreground">days</span>
                       </div>
                       <button
                         onClick={() => handleRemoveStep(index)}
                         disabled={steps.length <= 1}
-                        className="p-1 rounded hover:bg-elevated text-muted hover:text-error transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="p-1 rounded hover:bg-elevated text-muted-foreground hover:text-error transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -538,26 +527,34 @@ export function EnrollSequenceModal({
           )}
 
           {/* Sequence found - show simple enrollment confirmation */}
-          {!isAlreadyEnrolled && hasEmail && sequence && !isCreatingSequence && (
+          {!isAlreadyEnrolled && sequence && !isCreatingSequence && (
             <>
-              <p className="text-sm text-secondary">
+              <p className="text-sm text-muted-foreground">
                 Enroll this contact in the sequence. A personalized draft will be created automatically from your templates.
               </p>
 
               {/* Sequence info */}
               <div className="p-3 rounded-lg border border-accent/30 bg-accent/5">
                 <div className="flex items-center justify-between">
-                  <span className="font-medium text-primary">{sequence.name}</span>
-                  <span className="text-sm text-muted">{sequence.steps.length} steps</span>
+                  <span className="font-medium text-foreground">{sequence.name}</span>
+                  <span className="text-sm text-muted-foreground">{sequence.steps.length} steps</span>
                 </div>
-                <p className="text-xs text-secondary mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   {sequence.steps.reduce((sum, s) => sum + s.delay_days, 0)} days total duration
                 </p>
               </div>
 
-              <p className="text-xs text-muted">
+              <p className="text-xs text-muted-foreground">
                 Customize your default templates in Settings &gt; Templates.
               </p>
+
+              {/* Enrollment error */}
+              {enrollError && (
+                <div className="flex items-center gap-2 p-3 rounded-lg bg-error/10 text-error">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span className="text-sm">{enrollError}</span>
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-4">
                 <Button variant="ghost" onClick={onClose} disabled={isLoading}>
@@ -577,7 +574,7 @@ export function EnrollSequenceModal({
           )}
 
           {/* Footer for non-actionable states */}
-          {(isAlreadyEnrolled || !hasEmail || sequenceError || (hasEmail && !sequence && !isCreatingSequence && !isSequenceLoading)) && (
+          {(isAlreadyEnrolled || sequenceError || (!sequence && !isCreatingSequence && !isSequenceLoading)) && (
             <div className="flex justify-end pt-4">
               <Button variant="ghost" onClick={onClose}>
                 Close

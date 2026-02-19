@@ -1,7 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Briefcase, MessageSquare, Search, Loader2, Newspaper } from 'lucide-react';
-import { Button } from '@/components/ui';
-import { useDiscoverJobs, useSearchContacts } from '@/hooks';
+import { Briefcase, Users, FileEdit, Sparkles } from 'lucide-react';
 import type { Company, Job, Contact, PendingDraft } from '@/types';
 
 interface OverviewTabProps {
@@ -14,109 +12,117 @@ interface OverviewTabProps {
   onRefreshContacts?: () => void;
 }
 
-export function OverviewTab({ company, companyId, jobs = [], contacts = [], pendingDrafts = [], onRefreshJobs, onRefreshContacts }: OverviewTabProps) {
-  // Pass onRefreshJobs to hook - SSE will call it when job discovery completes
-  const { discoverJobs, isDiscovering } = useDiscoverJobs(onRefreshJobs);
-  const { searchContacts, isSearching } = useSearchContacts();
-
-  const handleDiscoverJobs = async () => {
-    await discoverJobs(companyId);
-    // SSE subscription will trigger onRefreshJobs when jobs are ready
-  };
-
-  const handleSearchContacts = async () => {
-    const result = await searchContacts(companyId);
-    if (result && onRefreshContacts) {
-      onRefreshContacts();
-    }
-  };
-
-  // Use passed jobs/contacts data
+export function OverviewTab({ company, companyId, jobs = [], contacts = [], pendingDrafts = [] }: OverviewTabProps) {
   const jobCount = jobs.length;
   const contactCount = contacts.length;
+  const draftCount = pendingDrafts.length;
+
+  // Count saved/tracked jobs
+  const savedJobCount = jobs.filter(j => j.is_active).length;
 
   return (
     <div className="space-y-6">
-      {/* Company Description */}
-      {company.description && (
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <p className="text-sm text-secondary leading-relaxed">
-            {company.description}
-          </p>
-        </div>
-      )}
-
-      {/* Activity Summary with details */}
-      <div className="rounded-lg border border-border bg-surface p-6">
-        <h3 className="text-sm font-medium text-secondary uppercase tracking-wide mb-4">
+      {/* Activity Summary */}
+      <div className="glass-card p-5">
+        <h3 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-4">
           Your Activity
         </h3>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-3 gap-3">
           {/* Jobs */}
           <Link
             to={`/companies/${companyId}?tab=jobs`}
-            className="group text-center p-4 rounded-lg bg-elevated hover:bg-elevated-hover transition-colors"
+            className="group p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors"
           >
-            <p className="text-2xl font-semibold text-primary">
-              {jobCount}
-            </p>
-            <p className="text-sm text-secondary">jobs found</p>
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center">
+                <Briefcase className="w-4 h-4 text-foreground" />
+              </div>
+              <div>
+                <p className="text-lg font-bold text-foreground">{jobCount}</p>
+                <p className="text-[11px] text-muted-foreground">jobs found</p>
+              </div>
+            </div>
           </Link>
 
           {/* Contacts */}
           <Link
             to={`/companies/${companyId}?tab=contacts`}
-            className="group text-center p-4 rounded-lg bg-elevated hover:bg-elevated-hover transition-colors"
+            className="group p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors"
           >
-            <p className="text-2xl font-semibold text-primary">
-              {contactCount}
-            </p>
-            <p className="text-sm text-secondary">contacts</p>
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+                <Users className="w-4 h-4 text-emerald-500" />
+              </div>
+              <div>
+                <p className="text-lg font-bold text-foreground">{contactCount}</p>
+                <p className="text-[11px] text-muted-foreground">contacts</p>
+              </div>
+            </div>
           </Link>
 
-          {/* Outreach */}
+          {/* Drafts */}
           <Link
             to={`/companies/${companyId}?tab=outreach`}
-            className="group text-center p-4 rounded-lg bg-elevated hover:bg-elevated-hover transition-colors"
+            className="group p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors"
           >
-            <p className="text-2xl font-semibold text-primary">
-              {pendingDrafts.length}
-            </p>
-            <p className="text-sm text-secondary">drafts ready</p>
+            <div className="flex items-center gap-3">
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                draftCount > 0 ? 'bg-amber-500/10' : 'bg-secondary/50'
+              }`}>
+                <FileEdit className={`w-4 h-4 ${draftCount > 0 ? 'text-amber-500' : 'text-muted-foreground'}`} />
+              </div>
+              <div>
+                <p className={`text-lg font-bold ${draftCount > 0 ? 'text-amber-500' : 'text-foreground'}`}>
+                  {draftCount}
+                </p>
+                <p className="text-[11px] text-muted-foreground">drafts ready</p>
+              </div>
+            </div>
           </Link>
         </div>
       </div>
 
-      {/* Quick Actions */}
-      <div className="grid grid-cols-2 gap-3">
-        <Button variant="secondary" onClick={handleDiscoverJobs} disabled={isDiscovering}>
-          {isDiscovering ? (
-            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-          ) : (
-            <Briefcase className="h-4 w-4 mr-2" />
-          )}
-          {isDiscovering ? 'Discovering...' : (jobCount > 0 ? 'Scan for New Jobs' : 'Find Jobs')}
-        </Button>
-        <Button variant="secondary" onClick={handleSearchContacts} disabled={isSearching}>
-          {isSearching ? (
-            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-          ) : (
-            <MessageSquare className="h-4 w-4 mr-2" />
-          )}
-          {isSearching ? 'Searching...' : (contactCount > 0 ? 'Scan for New Contacts' : 'Find Contacts')}
-        </Button>
-        <Link to={`/companies/${companyId}?tab=news`}>
-          <Button variant="secondary" className="w-full">
-            <Newspaper className="h-4 w-4 mr-2" />
-            Discover News with AI Assistant
-          </Button>
-        </Link>
-        <Link to={`/companies/${companyId}?tab=research`}>
-          <Button variant="secondary" className="w-full">
-            <Search className="h-4 w-4 mr-2" />
-            Research Company with AI Assistant
-          </Button>
-        </Link>
+      {/* Quick Stats */}
+      {(jobCount > 0 || contactCount > 0) && (
+        <div className="glass-card p-5">
+          <h3 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-4">
+            Quick Stats
+          </h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="p-3 rounded-lg bg-secondary/50">
+              <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Open Positions</p>
+              <p className="text-sm font-bold text-foreground mt-1">{savedJobCount}</p>
+            </div>
+            <div className="p-3 rounded-lg bg-secondary/50">
+              <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Contacts Found</p>
+              <p className="text-sm font-bold text-foreground mt-1">{contactCount}</p>
+            </div>
+            {company.employee_count && (
+              <div className="p-3 rounded-lg bg-secondary/50">
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Company Size</p>
+                <p className="text-sm font-bold text-foreground mt-1">{company.employee_count.toLocaleString()}</p>
+              </div>
+            )}
+            {company.funding_stage && (
+              <div className="p-3 rounded-lg bg-secondary/50">
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Stage</p>
+                <p className="text-sm font-bold text-foreground mt-1">{company.funding_stage}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* AI Tip */}
+      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+        <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+        <div>
+          <p className="text-base text-foreground font-medium">Get the full picture</p>
+          <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
+            Tell your AI assistant: <span className="text-primary">"Research {company.name} and find people I should reach out to"</span>
+            — Melting will generate a research report and identify relevant contacts.
+          </p>
+        </div>
       </div>
     </div>
   );

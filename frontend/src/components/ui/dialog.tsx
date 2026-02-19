@@ -83,9 +83,9 @@ export function DialogHeader({ children, onClose }: DialogHeaderProps) {
       {onClose && (
         <button
           onClick={onClose}
-          className="p-1 rounded-md hover:bg-elevated transition-colors ml-4"
+          className="p-1 rounded-md hover:bg-elevated transition-colors ml-4 cursor-pointer"
         >
-          <X className="h-5 w-5 text-secondary" />
+          <X className="h-5 w-5 text-muted-foreground hover:text-foreground transition-colors" />
         </button>
       )}
     </div>
@@ -93,15 +93,15 @@ export function DialogHeader({ children, onClose }: DialogHeaderProps) {
 }
 
 export function DialogTitle({ children }: { children: React.ReactNode }) {
-  return <h2 className="text-xl font-semibold text-primary">{children}</h2>;
+  return <h2 className="text-xl font-semibold text-foreground">{children}</h2>;
 }
 
 export function DialogDescription({ children }: { children: React.ReactNode }) {
-  return <p className="text-sm text-secondary mt-1">{children}</p>;
+  return <p className="text-sm text-muted-foreground mt-1">{children}</p>;
 }
 
-export function DialogContent({ children }: { children: React.ReactNode }) {
-  return <div className="p-6">{children}</div>;
+export function DialogContent({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn('p-6', className)}>{children}</div>;
 }
 
 export function DialogFooter({ children }: { children: React.ReactNode }) {

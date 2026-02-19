@@ -107,7 +107,7 @@ export function OAuthConsentPage() {
   if (authLoading || isLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted" />
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
       </div>
     );
   }
@@ -119,7 +119,7 @@ export function OAuthConsentPage() {
         <div className="max-w-md w-full text-center">
           <AlertCircle className="h-12 w-12 text-destructive mx-auto mb-4" />
           <h1 className="text-xl font-semibold mb-2">Invalid Request</h1>
-          <p className="text-muted">Missing consent request ID.</p>
+          <p className="text-muted-foreground">Missing consent request ID.</p>
         </div>
       </div>
     );
@@ -132,7 +132,7 @@ export function OAuthConsentPage() {
         <div className="max-w-md w-full text-center">
           <AlertCircle className="h-12 w-12 text-destructive mx-auto mb-4" />
           <h1 className="text-xl font-semibold mb-2">Request Failed</h1>
-          <p className="text-muted">{error}</p>
+          <p className="text-muted-foreground">{error}</p>
           <Button onClick={() => navigate('/')} className="mt-6">
             Go Home
           </Button>
@@ -151,7 +151,7 @@ export function OAuthConsentPage() {
         {/* Header */}
         <div className="flex flex-col items-center gap-4 mb-8">
           <div className="p-3 bg-primary/10 rounded-full">
-            <Shield className="h-8 w-8 text-primary" />
+            <Shield className="h-8 w-8 text-foreground" />
           </div>
           <h1 className="text-2xl font-semibold text-center">Authorization Request</h1>
         </div>
@@ -159,15 +159,15 @@ export function OAuthConsentPage() {
         {/* Client info card */}
         <div className="bg-surface border border-border rounded-lg p-6 mb-6">
           <div className="text-center mb-6">
-            <p className="text-muted mb-1">
-              <span className="font-medium text-primary">{consentRequest.client_name}</span>
+            <p className="text-muted-foreground mb-1">
+              <span className="font-medium text-foreground">{consentRequest.client_name}</span>
             </p>
-            <p className="text-sm text-muted">wants to access your Melting account</p>
+            <p className="text-sm text-muted-foreground">wants to access your Melting account</p>
           </div>
 
           {/* Scopes */}
           <div className="space-y-3">
-            <p className="text-sm font-medium text-muted uppercase tracking-wide">
+            <p className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
               This will allow the application to:
             </p>
             <ul className="space-y-2">
@@ -182,7 +182,7 @@ export function OAuthConsentPage() {
 
           {/* Client ID (for transparency) */}
           <div className="mt-6 pt-4 border-t border-border">
-            <p className="text-xs text-muted">
+            <p className="text-xs text-muted-foreground">
               Client ID: <code className="bg-muted/20 px-1 rounded">{consentRequest.client_id}</code>
             </p>
           </div>
@@ -221,7 +221,7 @@ export function OAuthConsentPage() {
         </div>
 
         {/* Security notice */}
-        <p className="text-xs text-muted text-center mt-6">
+        <p className="text-xs text-muted-foreground text-center mt-6">
           Only authorize applications you trust. You can revoke access anytime in Settings.
         </p>
       </div>

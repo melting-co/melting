@@ -125,14 +125,14 @@ export function TemplateSelector({
           <div className="flex items-center gap-2">
             <button
               onClick={() => setPreviewTemplate(null)}
-              className="text-muted hover:text-secondary"
+              className="text-muted-foreground hover:text-muted-foreground"
             >
               <ChevronRight className="h-4 w-4 rotate-180" />
             </button>
             <DialogTitle>{previewTemplate.name}</DialogTitle>
           </div>
           {previewTemplate.category && (
-            <span className="inline-block mt-1 px-2 py-0.5 text-xs bg-surface rounded text-secondary">
+            <span className="inline-block mt-1 px-2 py-0.5 text-xs bg-surface rounded text-muted-foreground">
               {CATEGORY_LABELS[previewTemplate.category]}
             </span>
           )}
@@ -142,11 +142,11 @@ export function TemplateSelector({
           <div className="space-y-4">
             {previewTemplate.subject && (
               <div>
-                <label className="text-xs font-medium text-muted uppercase tracking-wide">
+                <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                   Subject
                 </label>
                 <div className="mt-1 p-3 rounded-lg bg-surface border border-border">
-                  <p className="text-sm text-primary font-mono">
+                  <p className="text-sm text-foreground font-mono">
                     {previewTemplate.subject}
                   </p>
                 </div>
@@ -154,25 +154,25 @@ export function TemplateSelector({
             )}
 
             <div>
-              <label className="text-xs font-medium text-muted uppercase tracking-wide">
+              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 Body
               </label>
               <div className="mt-1 p-3 rounded-lg bg-surface border border-border">
-                <pre className="text-sm text-primary whitespace-pre-wrap font-sans">
+                <pre className="text-sm text-foreground whitespace-pre-wrap font-sans">
                   {previewTemplate.body}
                 </pre>
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-medium text-muted uppercase tracking-wide">
+              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 Available Variables
               </label>
               <div className="mt-1 flex flex-wrap gap-2">
                 {placeholders.map((p) => (
                   <code
                     key={p.key}
-                    className="px-2 py-1 text-xs bg-elevated rounded text-secondary"
+                    className="px-2 py-1 text-xs bg-elevated rounded text-muted-foreground"
                     title={p.description}
                   >
                     {`{{${p.key}}}`}
@@ -205,7 +205,7 @@ export function TemplateSelector({
         <div className="space-y-4">
           {/* Search */}
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -226,7 +226,7 @@ export function TemplateSelector({
                   'px-3 py-1.5 rounded-full text-sm transition-colors',
                   selectedCategory === key
                     ? 'bg-accent text-white'
-                    : 'bg-surface border border-border text-secondary hover:bg-elevated'
+                    : 'bg-surface border border-border text-muted-foreground hover:bg-elevated'
                 )}
               >
                 {label}
@@ -237,7 +237,7 @@ export function TemplateSelector({
           {/* Loading State */}
           {isLoading && (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted" />
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
           )}
 
@@ -271,8 +271,8 @@ export function TemplateSelector({
           {/* Empty State */}
           {!isLoading && !error && templates.length === 0 && (
             <div className="text-center py-8">
-              <p className="text-secondary">No templates found</p>
-              <p className="text-sm text-muted mt-1">
+              <p className="text-muted-foreground">No templates found</p>
+              <p className="text-sm text-muted-foreground mt-1">
                 {search || selectedCategory
                   ? 'Try adjusting your search or filters'
                   : 'Create your first template to get started'}
@@ -322,15 +322,15 @@ function TemplateCard({
       <div className="flex items-start justify-between">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <h4 className="text-sm font-medium text-primary truncate">{template.name}</h4>
+            <h4 className="text-sm font-medium text-foreground truncate">{template.name}</h4>
             {template.category && (
-              <span className="px-1.5 py-0.5 text-xs bg-elevated rounded text-muted shrink-0">
+              <span className="px-1.5 py-0.5 text-xs bg-elevated rounded text-muted-foreground shrink-0">
                 {CATEGORY_LABELS[template.category]}
               </span>
             )}
           </div>
           {template.subject && (
-            <p className="text-xs text-secondary mt-1 truncate">{template.subject}</p>
+            <p className="text-xs text-muted-foreground mt-1 truncate">{template.subject}</p>
           )}
         </div>
         <button
@@ -351,7 +351,7 @@ function TemplateCard({
             e.stopPropagation();
             onEdit();
           }}
-          className="flex items-center gap-1 text-xs text-muted hover:text-secondary"
+          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-muted-foreground"
         >
           <Pencil className="h-3 w-3" />
           Edit
@@ -361,7 +361,7 @@ function TemplateCard({
             e.stopPropagation();
             onDuplicate();
           }}
-          className="flex items-center gap-1 text-xs text-muted hover:text-secondary"
+          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-muted-foreground"
         >
           <Copy className="h-3 w-3" />
           Duplicate
@@ -441,7 +441,7 @@ function TemplateEditorModal({
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Name */}
           <div>
-            <label className="text-xs font-medium text-muted uppercase tracking-wide">
+            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
               Name *
             </label>
             <Input
@@ -455,7 +455,7 @@ function TemplateEditorModal({
 
           {/* Channel */}
           <div>
-            <label className="text-xs font-medium text-muted uppercase tracking-wide">
+            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
               Channel
             </label>
             <div className="flex gap-2 mt-1">
@@ -468,7 +468,7 @@ function TemplateEditorModal({
                     'px-3 py-1.5 rounded text-sm transition-colors capitalize',
                     channel === ch
                       ? 'bg-accent text-white'
-                      : 'bg-surface border border-border text-secondary hover:bg-elevated'
+                      : 'bg-surface border border-border text-muted-foreground hover:bg-elevated'
                   )}
                 >
                   {ch}
@@ -479,7 +479,7 @@ function TemplateEditorModal({
 
           {/* Category */}
           <div>
-            <label className="text-xs font-medium text-muted uppercase tracking-wide">
+            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
               Category
             </label>
             <div className="flex gap-2 mt-1 flex-wrap">
@@ -492,7 +492,7 @@ function TemplateEditorModal({
                     'px-3 py-1.5 rounded text-sm transition-colors',
                     category === key
                       ? 'bg-accent text-white'
-                      : 'bg-surface border border-border text-secondary hover:bg-elevated'
+                      : 'bg-surface border border-border text-muted-foreground hover:bg-elevated'
                   )}
                 >
                   {label}
@@ -504,7 +504,7 @@ function TemplateEditorModal({
           {/* Subject (for email) */}
           {channel === 'email' && (
             <div>
-              <label className="text-xs font-medium text-muted uppercase tracking-wide">
+              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 Subject
               </label>
               <Input
@@ -518,14 +518,14 @@ function TemplateEditorModal({
 
           {/* Body */}
           <div>
-            <label className="text-xs font-medium text-muted uppercase tracking-wide">
+            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
               Body *
             </label>
             <textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}
               placeholder="Write your message here..."
-              className="mt-1 w-full p-3 rounded-lg bg-surface border border-border text-primary text-sm font-mono resize-none focus:outline-none focus:ring-2 focus:ring-accent"
+              className="mt-1 w-full p-3 rounded-lg bg-surface border border-border text-foreground text-sm font-mono resize-none focus:outline-none focus:ring-2 focus:ring-accent"
               rows={8}
               required
             />
@@ -533,7 +533,7 @@ function TemplateEditorModal({
 
           {/* Placeholders */}
           <div>
-            <label className="text-xs font-medium text-muted uppercase tracking-wide">
+            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
               Insert Placeholder
             </label>
             <div className="mt-1 flex flex-wrap gap-1">
@@ -542,7 +542,7 @@ function TemplateEditorModal({
                   key={p.key}
                   type="button"
                   onClick={() => insertPlaceholder(p.key)}
-                  className="px-2 py-1 text-xs bg-elevated rounded text-secondary hover:bg-surface transition-colors"
+                  className="px-2 py-1 text-xs bg-elevated rounded text-muted-foreground hover:bg-surface transition-colors"
                   title={p.description}
                 >
                   {`{{${p.key}}}`}

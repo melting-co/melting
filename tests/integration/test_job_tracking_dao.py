@@ -1206,3 +1206,141 @@ class TestApplicationAutomation:
         )
         assert tracking.application_state == "submitted"
         assert tracking.application_submitted_at is not None
+
+
+class TestGetSavedJobsToApply:
+    """Tests for get_saved_jobs_to_apply method."""
+
+    @pytest.mark.asyncio
+    async def test_returns_empty_list_when_no_saved_jobs(self, test_user):
+        """Returns empty list when user has no saved jobs."""
+        result = await job_tracking_dao.get_saved_jobs_to_apply(
+            user_id=test_user.id,
+        )
+
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_returns_saved_jobs_without_application_state(self, test_user, test_company):
+        """Returns saved jobs that have no application_state set."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        job = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Software Engineer",
+            "application_url": "https://example.com/apply",
+        })
+
+        await job_tracking_dao.track_job(
+            user_id=test_user.id,
+            job_id=job.id,
+            status="saved",
+        )
+
+        result = await job_tracking_dao.get_saved_jobs_to_apply(
+            user_id=test_user.id,
+        )
+
+        assert len(result) == 1
+        assert result[0]["job_id"] == job.id
+        assert result[0]["title"] == "Software Engineer"
+        assert result[0]["application_url"] == "https://example.com/apply"
+        assert result[0]["company_id"] == test_company.id
+        assert result[0]["company_name"] == test_company.name
+
+    @pytest.mark.asyncio
+    async def test_excludes_jobs_with_application_state_set(self, test_user, test_company):
+        """Excludes jobs with application_state set (draft, submitted, failed)."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        job_no_state = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "No State Job",
+            "application_url": "https://example.com/apply1",
+        })
+        job_draft = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Draft Job",
+            "application_url": "https://example.com/apply2",
+        })
+        job_submitted = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Submitted Job",
+            "application_url": "https://example.com/apply3",
+        })
+
+        await job_tracking_dao.track_job(
+            user_id=test_user.id, job_id=job_no_state.id, status="saved"
+        )
+        await job_tracking_dao.track_job(
+            user_id=test_user.id, job_id=job_draft.id, status="saved"
+        )
+        await job_tracking_dao.track_job(
+            user_id=test_user.id, job_id=job_submitted.id, status="saved"
+        )
+
+        await job_tracking_dao.update_application_state(
+            job_id=job_draft.id, user_id=test_user.id, state="draft"
+        )
+        await job_tracking_dao.update_application_state(
+            job_id=job_submitted.id, user_id=test_user.id, state="submitted"
+        )
+
+        result = await job_tracking_dao.get_saved_jobs_to_apply(
+            user_id=test_user.id,
+        )
+
+        assert len(result) == 1
+        assert result[0]["title"] == "No State Job"
+
+    @pytest.mark.asyncio
+    async def test_excludes_jobs_with_status_other_than_saved(self, test_user, test_company):
+        """Excludes jobs with status other than 'saved'."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        job_saved = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Saved Job",
+            "application_url": "https://example.com/apply1",
+        })
+        job_applied = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Applied Job",
+            "application_url": "https://example.com/apply2",
+        })
+
+        await job_tracking_dao.track_job(
+            user_id=test_user.id, job_id=job_saved.id, status="saved"
+        )
+        await job_tracking_dao.track_job(
+            user_id=test_user.id, job_id=job_applied.id, status="applied"
+        )
+
+        result = await job_tracking_dao.get_saved_jobs_to_apply(
+            user_id=test_user.id,
+        )
+
+        assert len(result) == 1
+        assert result[0]["title"] == "Saved Job"
+
+    @pytest.mark.asyncio
+    async def test_respects_limit_parameter(self, test_user, test_company):
+        """Respects limit parameter."""
+        from melting.core.dao.companies_dao import companies_dao
+
+        for i in range(5):
+            job = await companies_dao.create_job({
+                "company_id": test_company.id,
+                "title": f"Job {i}",
+                "application_url": f"https://example.com/apply{i}",
+            })
+            await job_tracking_dao.track_job(
+                user_id=test_user.id, job_id=job.id, status="saved"
+            )
+
+        result = await job_tracking_dao.get_saved_jobs_to_apply(
+            user_id=test_user.id,
+            limit=2,
+        )
+
+        assert len(result) == 2

@@ -1,7 +1,9 @@
 import { useState, useMemo } from 'react';
-import { Search, Plus } from 'lucide-react';
+import { Search, Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { CompanyCard } from './CompanyCard';
 import type { TrackedCompany } from '@/types';
+
+const INITIAL_DISPLAY_COUNT = 5;
 
 interface CompaniesSectionProps {
   companies: TrackedCompany[];
@@ -11,6 +13,7 @@ interface CompaniesSectionProps {
 
 export function CompaniesSection({ companies, onAddCompany, onUntrackCompany }: CompaniesSectionProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [showAll, setShowAll] = useState(false);
 
   // Sort by activity score (descending) and filter by search
   const filteredCompanies = useMemo(() => {
@@ -31,33 +34,24 @@ export function CompaniesSection({ companies, onAddCompany, onUntrackCompany }: 
 
   if (companies.length === 0) {
     return (
-      <div className="h-full flex flex-col">
+      <div>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-medium text-secondary uppercase tracking-wide">
+          <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase">
             Your Companies
           </h2>
+        </div>
+        <div className="text-center p-8 rounded-lg border border-dashed border-border">
+          <p className="text-foreground font-medium">Start tracking companies</p>
+          <p className="text-muted-foreground text-sm mt-2 max-w-xs mx-auto">
+            Add companies you're interested in to see their hiring activity, funding news, and more.
+          </p>
           <button
             onClick={() => onAddCompany?.()}
-            className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
+            className="mt-4 px-4 py-2 bg-accent text-white rounded-md text-sm font-medium hover:bg-accent-hover transition-colors inline-flex items-center gap-2 cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            Add
+            Add your first company
           </button>
-        </div>
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center p-8 rounded-lg border border-border bg-surface">
-            <p className="text-primary font-medium">Start tracking companies</p>
-            <p className="text-secondary text-sm mt-2 max-w-xs">
-              Add companies you're interested in to see their hiring activity, funding news, and more.
-            </p>
-            <button
-              onClick={() => onAddCompany?.()}
-              className="mt-4 px-4 py-2 bg-accent text-white rounded-md text-sm font-medium hover:bg-accent-hover transition-colors inline-flex items-center gap-2"
-            >
-              <Plus className="h-4 w-4" />
-              Add your first company
-            </button>
-          </div>
         </div>
       </div>
     );
@@ -67,28 +61,21 @@ export function CompaniesSection({ companies, onAddCompany, onUntrackCompany }: 
     <div className="h-full flex flex-col">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-sm font-medium text-secondary uppercase tracking-wide">
+        <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase">
           Your Companies
-          <span className="ml-2 text-muted">{companies.length}</span>
+          <span className="ml-2 text-foreground">{companies.length}</span>
         </h2>
-        <button
-          onClick={() => onAddCompany?.()}
-          className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
-        >
-          <Plus className="h-4 w-4" />
-          Add
-        </button>
       </div>
 
       {/* Search input */}
       <div className="relative mb-4">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <input
           type="text"
           placeholder="Filter your companies..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-9 pr-4 py-2 rounded-md border border-border bg-surface text-sm text-primary placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent focus-visible:outline-none transition-colors"
+          className="w-full pl-9 pr-4 py-2 rounded-md border border-border bg-surface text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent focus-visible:outline-none transition-colors"
         />
       </div>
 
@@ -96,12 +83,32 @@ export function CompaniesSection({ companies, onAddCompany, onUntrackCompany }: 
       <div className="flex-1 overflow-y-auto space-y-3">
         {filteredCompanies.length === 0 ? (
           <div className="text-center py-8">
-            <p className="text-secondary text-sm">No companies match "{searchQuery}"</p>
+            <p className="text-muted-foreground text-sm">No companies match "{searchQuery}"</p>
           </div>
         ) : (
-          filteredCompanies.map((company) => (
-            <CompanyCard key={company.id} company={company} onUntrack={onUntrackCompany} />
-          ))
+          <>
+            {(showAll || searchQuery ? filteredCompanies : filteredCompanies.slice(0, INITIAL_DISPLAY_COUNT)).map((company) => (
+              <CompanyCard key={company.id} company={company} onUntrack={onUntrackCompany} />
+            ))}
+            {!searchQuery && filteredCompanies.length > INITIAL_DISPLAY_COUNT && (
+              <button
+                onClick={() => setShowAll(!showAll)}
+                className="w-full py-3 text-sm text-accent hover:text-accent-hover flex items-center justify-center gap-2 transition-colors cursor-pointer rounded-lg border border-border hover:bg-elevated/30"
+              >
+                {showAll ? (
+                  <>
+                    <ChevronUp className="h-4 w-4" />
+                    Show less
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="h-4 w-4" />
+                    Show all {filteredCompanies.length} companies
+                  </>
+                )}
+              </button>
+            )}
+          </>
         )}
       </div>
 

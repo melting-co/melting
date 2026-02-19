@@ -20,6 +20,27 @@ interface ApiResponse<T> {
   message?: string;
 }
 
+export type ApplicationState = 'draft' | 'submitted' | 'failed' | null;
+
+export interface ApplicationDraftField {
+  selector: string;
+  value?: string;
+  label?: string;
+  file_key?: string;
+}
+
+export interface ApplicationDraft {
+  // Extension format
+  fields?: ApplicationDraftField[];
+  tab_id?: number;
+  results?: Array<{ selector: string; success: boolean }>;
+  // Legacy format
+  fill_values?: Record<string, unknown>;
+  form_structure?: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface TrackedJobRecord {
   job_id: string;
   status: JobTrackingStatus;
@@ -31,6 +52,12 @@ export interface TrackedJobRecord {
   company_name?: string;
   created_at?: string;
   updated_at?: string;
+  // Application automation fields
+  form_url?: string | null;
+  application_state?: ApplicationState;
+  application_draft?: ApplicationDraft | null;
+  application_submitted_at?: string | null;
+  application_error?: string | null;
 }
 
 interface UseTrackedJobIdsResult {

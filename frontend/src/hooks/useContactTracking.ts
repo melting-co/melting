@@ -1,157 +1,22 @@
 /**
- * Hooks for Contact Page - fetching and mutating contact tracking data
+ * Hooks for contact tracking operations.
+ *
+ * Used by company/ContactsTab for inline contact management.
  */
 
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
-import type { Contact, ContactWarmth, ContactActivity, ContactMessage } from '@/types';
+import type { ContactActivity } from '@/types';
 
 // =============================================================================
 // Types
 // =============================================================================
 
-interface ContactWithTracking extends Contact {
-  tracking: {
-    id: string;
-    status: string;
-    warmth: ContactWarmth;
-    sequence_id?: string;
-    sequence_step?: number;
-    notes?: string;
-    is_enrolled: boolean;
-    last_contact_at?: string;
-    last_response_at?: string;
-    created_at?: string;
-    updated_at?: string;
-  };
-}
-
 interface ApiResponse<T> {
   status: 'success' | 'failed';
   data?: T;
   message?: string;
-}
-
-// =============================================================================
-// useContactTrackingData - fetch contact with tracking info
-// =============================================================================
-
-interface UseContactTrackingDataResult {
-  contact: Contact | null;
-  tracking: ContactWithTracking['tracking'] | null;
-  isLoading: boolean;
-  error: string | null;
-  refetch: () => Promise<void>;
-}
-
-export function useContactTrackingData(
-  contactId: string | undefined
-): UseContactTrackingDataResult {
-  const [contact, setContact] = useState<Contact | null>(null);
-  const [tracking, setTracking] = useState<ContactWithTracking['tracking'] | null>(null);
-  const [isLoading, setIsLoading] = useState(!!contactId);
-  const [error, setError] = useState<string | null>(null);
-  const authenticatedFetch = useAuthenticatedFetch();
-
-  const fetchContactData = useCallback(async () => {
-    if (!contactId) {
-      setContact(null);
-      setTracking(null);
-      setIsLoading(false);
-      setError('No contact ID provided');
-      return;
-    }
-
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      // Fetch contact tracking data
-      const response = await authenticatedFetch<ApiResponse<ContactWithTracking>>(
-        API_ENDPOINTS.TRACKING_CONTACTS.GET(contactId)
-      );
-
-      if (response.status === 'success' && response.data) {
-        const { tracking: trackingData, ...contactData } = response.data;
-        setContact(contactData);
-        setTracking(trackingData || {
-          id: '',
-          status: 'identified',
-          warmth: 'cold',
-          is_enrolled: false,
-        });
-      } else {
-        setError(response.message ?? 'Failed to fetch contact data');
-        setContact(null);
-        setTracking(null);
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to fetch contact data';
-      setError(message);
-      setContact(null);
-      setTracking(null);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [contactId, authenticatedFetch]);
-
-  useEffect(() => {
-    fetchContactData();
-  }, [fetchContactData]);
-
-  return {
-    contact,
-    tracking,
-    isLoading,
-    error,
-    refetch: fetchContactData,
-  };
-}
-
-// =============================================================================
-// useContactWarmth - update contact warmth
-// =============================================================================
-
-interface UseContactWarmthResult {
-  updateWarmth: (warmth: ContactWarmth, notes?: string) => Promise<boolean>;
-  isUpdating: boolean;
-}
-
-export function useContactWarmth(
-  contactId: string,
-  onSuccess?: () => void
-): UseContactWarmthResult {
-  const [isUpdating, setIsUpdating] = useState(false);
-  const authenticatedFetch = useAuthenticatedFetch();
-
-  const updateWarmth = useCallback(
-    async (warmth: ContactWarmth, _notes?: string): Promise<boolean> => {
-      setIsUpdating(true);
-      try {
-        const response = await authenticatedFetch<ApiResponse<unknown>>(
-          API_ENDPOINTS.TRACKING_CONTACTS.SET_TEMPERATURE(contactId),
-          {
-            method: 'POST',
-            body: { temperature: warmth },
-          }
-        );
-
-        if (response.status === 'success') {
-          onSuccess?.();
-          return true;
-        }
-        return false;
-      } catch {
-        return false;
-      } finally {
-        setIsUpdating(false);
-      }
-    },
-    [contactId, authenticatedFetch, onSuccess]
-  );
-
-  return { updateWarmth, isUpdating };
 }
 
 // =============================================================================
@@ -314,127 +179,6 @@ export function useContactActivity(
 }
 
 // =============================================================================
-// useContactMessages - fetch messages for a contact
-// =============================================================================
-
-interface UseContactMessagesResult {
-  messages: ContactMessage[];
-  isLoading: boolean;
-  error: string | null;
-  refetch: () => Promise<void>;
-}
-
-export function useContactMessages(
-  contactId: string | undefined
-): UseContactMessagesResult {
-  const [messages, setMessages] = useState<ContactMessage[]>([]);
-  const [isLoading, setIsLoading] = useState(!!contactId);
-  const [error, setError] = useState<string | null>(null);
-  const authenticatedFetch = useAuthenticatedFetch();
-
-  const fetchMessages = useCallback(async () => {
-    if (!contactId) {
-      setMessages([]);
-      setIsLoading(false);
-      return;
-    }
-
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      const response = await authenticatedFetch<ApiResponse<ApiMessage[]>>(
-        `${API_ENDPOINTS.OUTREACH.CONVERSATIONS}?contact_id=${contactId}`
-      );
-
-      if (response.status === 'success' && response.data) {
-        // Transform API messages to ContactMessage format
-        const transformed: ContactMessage[] = response.data.map((msg) => {
-          // Map backend direction (outbound/inbound) to frontend (sent/received)
-          const direction: 'sent' | 'received' = msg.direction === 'inbound' ? 'received' : 'sent';
-
-          // Map backend status to frontend status
-          let status: ContactMessage['status'];
-          if (direction === 'received') {
-            // Inbound messages from contact - always show as "Received"
-            status = 'received';
-          } else if (msg.status === 'draft') {
-            status = 'draft';
-          } else if (msg.status === 'replied' || msg.replied_at) {
-            status = 'replied';
-          } else if (msg.status === 'bounced' || msg.bounce_type) {
-            status = 'bounced';
-          } else {
-            status = 'sent';
-          }
-
-          return {
-            id: msg.id,
-            contact_id: msg.contact_id,
-            direction,
-            subject: msg.subject || '',
-            body: msg.body || '',
-            body_preview: msg.body?.substring(0, 150) || '',
-            source: msg.sequence_id ? 'sequence' : msg.gmail_message_id ? 'gmail' : 'manual',
-            status,
-            sent_at: msg.sent_at || msg.created_at,
-            opened_at: msg.opened_at,
-            replied_at: msg.replied_at,
-            sequence_step: msg.sequence_step,
-          };
-        });
-        setMessages(transformed);
-      } else {
-        setError(response.message ?? 'Failed to fetch messages');
-        setMessages([]);
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to fetch messages';
-      setError(message);
-      setMessages([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [contactId, authenticatedFetch]);
-
-  useEffect(() => {
-    fetchMessages();
-  }, [fetchMessages]);
-
-  return {
-    messages,
-    isLoading,
-    error,
-    refetch: fetchMessages,
-  };
-}
-
-// API message shape from backend
-interface ApiMessage {
-  id: string;
-  user_id: string;
-  contact_id: string;
-  sequence_id?: string;
-  template_id?: string;
-  channel: string;
-  direction: string;
-  subject?: string;
-  body?: string;
-  gmail_message_id?: string;
-  gmail_thread_id?: string;
-  sequence_step?: number;
-  status: string;
-  sent_at?: string;
-  delivered_at?: string;
-  opened_at?: string;
-  replied_at?: string;
-  bounce_type?: string;
-  error_message?: string;
-  created_at: string;
-  updated_at: string;
-}
-
-// =============================================================================
 // useContactEnrollment - enroll contact in sequence
 // =============================================================================
 
@@ -450,6 +194,8 @@ interface UseContactEnrollmentResult {
   enrollContact: (data: EnrollmentData) => Promise<boolean>;
   unenrollContact: () => Promise<boolean>;
   isEnrolling: boolean;
+  error: string | null;
+  clearError: () => void;
 }
 
 export function useContactEnrollment(
@@ -457,11 +203,15 @@ export function useContactEnrollment(
   onSuccess?: () => void
 ): UseContactEnrollmentResult {
   const [isEnrolling, setIsEnrolling] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const authenticatedFetch = useAuthenticatedFetch();
+
+  const clearError = useCallback(() => setError(null), []);
 
   const enrollContact = useCallback(
     async (data: EnrollmentData): Promise<boolean> => {
       setIsEnrolling(true);
+      setError(null);
       try {
         const response = await authenticatedFetch<ApiResponse<unknown>>(
           API_ENDPOINTS.TRACKING_CONTACTS.ENROLL(contactId),
@@ -476,7 +226,9 @@ export function useContactEnrollment(
           return true;
         }
         return false;
-      } catch {
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to enroll contact';
+        setError(message);
         return false;
       } finally {
         setIsEnrolling(false);
@@ -487,6 +239,7 @@ export function useContactEnrollment(
 
   const unenrollContact = useCallback(async (): Promise<boolean> => {
     setIsEnrolling(true);
+    setError(null);
     try {
       const response = await authenticatedFetch<ApiResponse<unknown>>(
         API_ENDPOINTS.TRACKING_CONTACTS.UNENROLL(contactId),
@@ -500,12 +253,14 @@ export function useContactEnrollment(
         return true;
       }
       return false;
-    } catch {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to unenroll contact';
+      setError(message);
       return false;
     } finally {
       setIsEnrolling(false);
     }
   }, [contactId, authenticatedFetch, onSuccess]);
 
-  return { enrollContact, unenrollContact, isEnrolling };
+  return { enrollContact, unenrollContact, isEnrolling, error, clearError };
 }

@@ -139,6 +139,20 @@ class OutreachTemplatesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to check template name")
 
+    async def get_by_name(self, user_id: str, name: str) -> Optional[OutreachTemplate]:
+        """Get template by name for a user."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT * FROM outreach_templates
+                WHERE user_id = $1 AND name = $2
+                """,
+                user_id, name
+            )
+            return OutreachTemplate(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to fetch template by name")
+
     # =========================================================================
     # CREATE
     # =========================================================================

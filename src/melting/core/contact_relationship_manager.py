@@ -20,6 +20,7 @@ Key flows:
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
+from melting.core.company_manager import company_manager
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.contact_tracking_dao import (
     CONTACT_TEMPERATURES,
@@ -189,10 +190,19 @@ class ContactRelationshipManager:
         if not tracking:
             raise ResourceNotFoundException("Contact not tracked")
 
-        # Verify contact has an email address (required for email sequences)
+        # Get contact and auto-enrich if no email
         contact = await companies_dao.get_contact(contact_id)
-        if not contact or not contact.email:
-            raise ValidationException("Contact does not have an email address")
+        if not contact:
+            raise ResourceNotFoundException("Contact not found")
+
+        # Auto-enrich if no email (contact may have been enriched by another user)
+        if not contact.email:
+            contact = await company_manager.enrich_contact(contact_id, user_id)
+            if not contact.email:
+                raise ValidationException(
+                    "Could not find email for this contact. "
+                    "Try connecting with them on LinkedIn first."
+                )
 
         # Verify sequence exists and has steps (via SequenceManager)
         seq = await sequence_manager.get_sequence_by_id(sequence_id, user_id)

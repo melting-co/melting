@@ -26,6 +26,7 @@ export interface UseCompanyOutreachResult {
   // Contacts
   activeContacts: TrackedContact[];
   completedContacts: TrackedContact[];
+  notEnrolledContacts: TrackedContact[];
 
   // Drafts
   pendingDrafts: PendingDraft[];
@@ -96,9 +97,10 @@ interface ApiDraft {
   };
 }
 
-// Active status values
+// Status categories
 const ACTIVE_STATUSES = ['enrolled', 'draft_pending', 'awaiting_response', 'paused'];
 const COMPLETED_STATUSES = ['responded', 'exhausted'];
+const NOT_ENROLLED_STATUSES = ['identified', 'not_enrolled'];
 
 // =============================================================================
 // Hook
@@ -107,6 +109,7 @@ const COMPLETED_STATUSES = ['responded', 'exhausted'];
 export function useCompanyOutreach(companyId: string | undefined): UseCompanyOutreachResult {
   const [activeContacts, setActiveContacts] = useState<TrackedContact[]>([]);
   const [completedContacts, setCompletedContacts] = useState<TrackedContact[]>([]);
+  const [notEnrolledContacts, setNotEnrolledContacts] = useState<TrackedContact[]>([]);
   const [pendingDrafts, setPendingDrafts] = useState<PendingDraft[]>([]);
   const [messageHistory, setMessageHistory] = useState<ContactMessage[]>([]);
   const [isLoading, setIsLoading] = useState(!!companyId);
@@ -117,6 +120,7 @@ export function useCompanyOutreach(companyId: string | undefined): UseCompanyOut
     if (!companyId) {
       setActiveContacts([]);
       setCompletedContacts([]);
+      setNotEnrolledContacts([]);
       setPendingDrafts([]);
       setMessageHistory([]);
       setIsLoading(false);
@@ -145,9 +149,10 @@ export function useCompanyOutreach(companyId: string | undefined): UseCompanyOut
           return 'identified';
         };
 
-        // Split into active and completed based on derived status
+        // Split into active, completed, and not enrolled based on derived status
         const active = contacts.filter((c) => ACTIVE_STATUSES.includes(getStatus(c)));
         const completed = contacts.filter((c) => COMPLETED_STATUSES.includes(getStatus(c)));
+        const notEnrolled = contacts.filter((c) => NOT_ENROLLED_STATUSES.includes(getStatus(c)));
 
         // Transform flat API response to nested TrackedContact type
         const transformContact = (c: ApiTrackedContact): TrackedContact => ({
@@ -185,6 +190,7 @@ export function useCompanyOutreach(companyId: string | undefined): UseCompanyOut
 
         setActiveContacts(active.map(transformContact));
         setCompletedContacts(completed.map(transformContact));
+        setNotEnrolledContacts(notEnrolled.map(transformContact));
 
         // Fetch pending drafts for this company
         const draftsResponse = await authenticatedFetch<ApiResponse<ApiDraft[]>>(
@@ -237,6 +243,7 @@ export function useCompanyOutreach(companyId: string | undefined): UseCompanyOut
   return {
     activeContacts,
     completedContacts,
+    notEnrolledContacts,
     pendingDrafts,
     messageHistory,
     isLoading,

@@ -52,7 +52,7 @@ export function ChangelogEntryCard({ entry, defaultExpanded = false }: Changelog
       <div className="flex flex-col gap-3">
         {/* Meta row: date, type badge, version */}
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="flex items-center gap-1.5 text-secondary">
+          <span className="flex items-center gap-1.5 text-muted-foreground">
             <Calendar className="h-4 w-4" />
             {new Date(entry.date).toLocaleDateString('en-US', {
               year: 'numeric',
@@ -73,8 +73,8 @@ export function ChangelogEntryCard({ entry, defaultExpanded = false }: Changelog
 
         {/* Title and subtitle */}
         <div>
-          <h2 className="text-xl font-semibold text-primary">{entry.title}</h2>
-          {entry.subtitle && <p className="text-secondary mt-1">{entry.subtitle}</p>}
+          <h2 className="text-xl font-semibold text-foreground">{entry.title}</h2>
+          {entry.subtitle && <p className="text-muted-foreground mt-1">{entry.subtitle}</p>}
         </div>
 
         {/* Tags */}
@@ -83,7 +83,7 @@ export function ChangelogEntryCard({ entry, defaultExpanded = false }: Changelog
             {entry.tags.map((tag) => (
               <span
                 key={tag}
-                className="px-2 py-0.5 text-xs rounded-full bg-elevated text-secondary"
+                className="px-2 py-0.5 text-xs rounded-full bg-elevated text-muted-foreground"
               >
                 {tag}
               </span>
@@ -93,13 +93,13 @@ export function ChangelogEntryCard({ entry, defaultExpanded = false }: Changelog
       </div>
 
       {/* Summary */}
-      <p className="text-primary/80 mt-4">{entry.summary}</p>
+      <p className="text-foreground/80 mt-4">{entry.summary}</p>
 
       {/* Highlights */}
       {entry.highlights && entry.highlights.length > 0 && (
         <ul className="mt-4 space-y-2">
           {entry.highlights.map((highlight, index) => (
-            <li key={index} className="flex items-start gap-2 text-sm text-primary/80">
+            <li key={index} className="flex items-start gap-2 text-sm text-foreground/80">
               <span className="text-accent mt-1">•</span>
               {highlight}
             </li>

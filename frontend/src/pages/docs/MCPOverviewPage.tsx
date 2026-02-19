@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import {
   Building2,
@@ -8,13 +9,19 @@ import {
   ListOrdered,
   TrendingUp,
   ArrowRight,
-  MessageSquare,
   Zap,
   Shield,
-  Search,
+  Monitor,
+  Brain,
 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui';
 import { TOOL_CATEGORIES, MCP_WORKFLOWS } from '@/lib/mcp-content';
+
+const fade = {
+  hidden: { opacity: 0, y: 12 },
+  show: (i: number) => ({ opacity: 1, y: 0, transition: { delay: i * 0.08, duration: 0.4 } }),
+};
 
 const CATEGORY_ICONS = {
   companies: Building2,
@@ -29,90 +36,92 @@ const CATEGORY_ICONS = {
 
 export function MCPOverviewPage() {
   return (
-    <div className="max-w-4xl">
+    <div className="space-y-12">
       {/* Hero */}
-      <div className="mb-12">
-        <div className="flex items-center gap-2 mb-4">
-          <span className="px-2 py-0.5 text-xs font-medium bg-accent/10 text-accent rounded">
-            Beta
-          </span>
-        </div>
-        <h1 className="text-3xl sm:text-4xl font-bold text-primary mb-4">
+      <motion.div variants={fade} initial="hidden" animate="show" custom={0} className="space-y-4">
+        <Badge variant="secondary" className="text-primary border-primary/20 bg-primary/10">Beta</Badge>
+        <h1 className="text-4xl font-bold tracking-tight text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>
           LLMs + Melting
         </h1>
-        <p className="text-lg text-secondary mb-6">
+        <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl">
           Connect your LLM of choice (ChatGPT, Claude, Gemini) to your Melting account and supercharge your job search
           with conversational AI. Research companies, track applications, draft outreach,
           and get personalized recommendations—all through natural conversation. Now with{' '}
-          <Link to="/docs/mcp/auto-apply" className="text-accent hover:underline">
+          <Link to="/docs/mcp/auto-apply" className="text-primary hover:underline">
             Auto-Apply
           </Link>!
         </p>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex gap-3 pt-2">
           <Button asChild>
             <Link to="/docs/mcp/getting-started">
-              Get Started
-              <ArrowRight className="h-4 w-4 ml-2" />
+              Get Started <ArrowRight className="w-4 h-4 ml-1" />
             </Link>
           </Button>
-          <Button variant="secondary" asChild>
+          <Button variant="outline" asChild>
             <Link to="/docs/mcp/setup">View Setup Guide</Link>
           </Button>
         </div>
-      </div>
+      </motion.div>
 
       {/* What is MCP */}
-      <section className="mb-12">
-        <h2 className="text-xl font-semibold text-primary mb-4">What is MCP?</h2>
-        <div className="rounded-lg border border-border bg-surface p-6">
-          <p className="text-secondary text-base mb-4">
-            <strong className="text-primary">Model Context Protocol (MCP)</strong> is an open
+      <motion.div variants={fade} initial="hidden" animate="show" custom={1}>
+        <h2 className="text-2xl font-bold text-foreground mb-4" style={{ fontFamily: "'Syne', sans-serif" }}>
+          What is MCP?
+        </h2>
+        <div className="rounded-xl border border-border bg-card/60 p-6 space-y-4">
+          <p className="text-muted-foreground leading-relaxed">
+            <span className="text-foreground font-semibold">Model Context Protocol (MCP)</span> is an open
             standard that allows AI assistants to securely connect to external tools and data
             sources. Think of it as giving your LLM superpowers—instead of just chatting, now it
             can actually do things for you!
           </p>
-          <p className="text-secondary text-base">
+          <p className="text-muted-foreground leading-relaxed">
             When you connect Melting via MCP, your LLM can access your job search data, research
             companies, track applications, draft + send personalized emails, and more. It's like having
             a job search assistant that knows your entire pipeline.
           </p>
         </div>
-      </section>
+      </motion.div>
 
       {/* Key Benefits */}
-      <section className="mb-12">
-        <h2 className="text-xl font-semibold text-primary mb-6">Why Connect to an LLM?</h2>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <BenefitCard
-            icon={MessageSquare}
-            title="Natural Conversation"
-            description="Just talk to an LLM. No need to navigate menus or remember commands."
-          />
-          <BenefitCard
-            icon={Zap}
-            title="Instant Actions"
-            description="Your AI assistant can track companies, update your pipeline, and draft emails directly."
-          />
-          <BenefitCard
-            icon={Search}
-            title="Full Context"
-            description="Your AI assistant sees your entire pipeline, preferences, and history for smarter suggestions."
-          />
-          <BenefitCard
-            icon={Shield}
-            title="Your Subscription"
-            description="Uses your existing Melting account. No additional fees beyond a pro account with existing LLMs."
-          />
+      <motion.div variants={fade} initial="hidden" animate="show" custom={2}>
+        <h2 className="text-2xl font-bold text-foreground mb-6" style={{ fontFamily: "'Syne', sans-serif" }}>
+          Why Connect to an LLM?
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {[
+            { icon: Monitor, title: "Natural Conversation", desc: "Just talk to an LLM. No need to navigate menus or remember commands." },
+            { icon: Zap, title: "Instant Actions", desc: "Your AI assistant can track companies, update your pipeline, and draft emails directly." },
+            { icon: Brain, title: "Full Context", desc: "Your LLM sees your entire pipeline—companies, jobs, contacts, emails—and gives contextual advice." },
+            { icon: Shield, title: "Your Subscription", desc: "Uses your existing Claude, ChatGPT, or Gemini subscription. No extra AI cost from Melting." },
+          ].map((card, i) => (
+            <motion.div
+              key={card.title}
+              variants={fade}
+              initial="hidden"
+              animate="show"
+              custom={3 + i}
+              className="rounded-xl border border-border bg-card/40 p-5 space-y-2 hover:border-primary/30 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <card.icon className="w-4.5 h-4.5 text-primary" />
+                </div>
+                <h3 className="font-semibold text-foreground">{card.title}</h3>
+              </div>
+              <p className="text-sm text-muted-foreground leading-relaxed">{card.desc}</p>
+            </motion.div>
+          ))}
         </div>
-      </section>
+      </motion.div>
 
       {/* Tool Categories */}
-      <section className="mb-12">
+      <motion.div variants={fade} initial="hidden" animate="show" custom={7}>
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-semibold text-primary">Available Tools</h2>
+          <h2 className="text-2xl font-bold text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>Available Tools</h2>
           <Link
             to="/docs/mcp/tools"
-            className="text-sm text-accent hover:underline flex items-center gap-1"
+            className="text-sm text-primary hover:underline flex items-center gap-1"
           >
             View all tools
             <ArrowRight className="h-3 w-3" />
@@ -125,38 +134,38 @@ export function MCPOverviewPage() {
               <Link
                 key={key}
                 to="/docs/mcp/tools"
-                className="rounded-lg border border-border bg-surface p-4 hover:border-accent/50 transition-colors group"
+                className="rounded-xl border border-border bg-card/40 p-4 hover:border-primary/30 transition-colors group"
               >
                 <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-md bg-accent/10 text-accent">
-                    <Icon className="h-4 w-4" />
+                  <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                    <Icon className="h-4 w-4 text-primary" />
                   </div>
                   <div>
-                    <h3 className="font-medium text-primary group-hover:text-accent transition-colors">
+                    <h3 className="font-medium text-foreground group-hover:text-primary transition-colors">
                       {category.name}
                     </h3>
-                    <p className="text-base text-secondary mt-1">{category.description}</p>
+                    <p className="text-sm text-muted-foreground mt-1">{category.description}</p>
                   </div>
                 </div>
               </Link>
             );
           })}
         </div>
-      </section>
+      </motion.div>
 
       {/* Workflows */}
-      <section className="mb-12">
+      <motion.div variants={fade} initial="hidden" animate="show" custom={8}>
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-semibold text-primary">Workflow Commands</h2>
+          <h2 className="text-2xl font-bold text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>Workflow Commands</h2>
           <Link
             to="/docs/mcp/workflows"
-            className="text-sm text-accent hover:underline flex items-center gap-1"
+            className="text-sm text-primary hover:underline flex items-center gap-1"
           >
             View all workflows
             <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
-        <p className="text-secondary text-base mb-4">
+        <p className="text-muted-foreground leading-relaxed mb-4">
           Ask your AI assistant naturally to trigger guided workflows.
         </p>
         <div className="flex flex-wrap gap-2">
@@ -164,20 +173,20 @@ export function MCPOverviewPage() {
             <Link
               key={workflow.name}
               to="/docs/mcp/workflows"
-              className="px-3 py-1.5 rounded-full text-sm bg-surface border border-border hover:border-accent/50 text-secondary hover:text-accent transition-colors"
+              className="px-3 py-1.5 rounded-full text-sm bg-card/40 border border-border hover:border-primary/30 text-muted-foreground hover:text-primary transition-colors"
             >
               {workflow.name}
             </Link>
           ))}
         </div>
-      </section>
+      </motion.div>
 
       {/* Example Conversation */}
-      <section className="mb-12">
-        <h2 className="text-xl font-semibold text-primary mb-6">Example Conversation</h2>
-        <div className="rounded-lg border border-border bg-surface overflow-hidden">
-          <div className="px-4 py-3 bg-elevated border-b border-border">
-            <span className="text-sm font-medium text-secondary">Claude</span>
+      <motion.div variants={fade} initial="hidden" animate="show" custom={9}>
+        <h2 className="text-2xl font-bold text-foreground mb-6" style={{ fontFamily: "'Syne', sans-serif" }}>Example Conversation</h2>
+        <div className="rounded-xl border border-border bg-card/40 overflow-hidden">
+          <div className="px-4 py-3 bg-secondary/50 border-b border-border">
+            <span className="text-sm font-medium text-muted-foreground">AI Assistant</span>
           </div>
           <div className="p-4 space-y-4">
             <ChatBubble type="user">
@@ -202,19 +211,19 @@ export function MCPOverviewPage() {
         <div className="mt-4 text-center">
           <Link
             to="/docs/mcp/examples"
-            className="text-sm text-accent hover:underline inline-flex items-center gap-1"
+            className="text-sm text-primary hover:underline inline-flex items-center gap-1"
           >
             See more examples
             <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
-      </section>
+      </motion.div>
 
       {/* Quick Start */}
-      <section>
-        <div className="rounded-lg border border-accent/30 bg-accent/5 p-6">
-          <h2 className="text-lg font-semibold text-primary mb-2">Ready to get started?</h2>
-          <p className="text-secondary text-base mb-4">
+      <motion.div variants={fade} initial="hidden" animate="show" custom={10}>
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-6">
+          <h2 className="text-lg font-semibold text-foreground mb-2">Ready to get started?</h2>
+          <p className="text-muted-foreground leading-relaxed mb-4">
             Set up the LLM + Melting integration in about 5 minutes. You'll need Claude Pro, ChatGPT Plus, or Google AI Pro account
             and a Melting account.
           </p>
@@ -225,31 +234,7 @@ export function MCPOverviewPage() {
             </Link>
           </Button>
         </div>
-      </section>
-    </div>
-  );
-}
-
-function BenefitCard({
-  icon: Icon,
-  title,
-  description,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="rounded-lg border border-border bg-surface p-4">
-      <div className="flex items-start gap-3">
-        <div className="p-2 rounded-md bg-accent/10 text-accent">
-          <Icon className="h-4 w-4" />
-        </div>
-        <div>
-          <h3 className="font-medium text-primary">{title}</h3>
-          <p className="text-base text-secondary mt-1">{description}</p>
-        </div>
-      </div>
+      </motion.div>
     </div>
   );
 }
@@ -262,14 +247,12 @@ function ChatBubble({
   children: React.ReactNode;
 }) {
   return (
-    <div
-      className={`flex ${type === 'user' ? 'justify-end' : 'justify-start'}`}
-    >
+    <div className={`flex ${type === 'user' ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`max-w-[85%] rounded-lg px-4 py-2 text-sm whitespace-pre-wrap ${
+        className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap ${
           type === 'user'
-            ? 'bg-accent text-white'
-            : 'bg-elevated text-primary'
+            ? 'bg-primary text-primary-foreground rounded-br-md'
+            : 'bg-card/80 border border-border text-foreground rounded-bl-md'
         }`}
       >
         {children}

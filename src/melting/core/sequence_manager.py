@@ -99,7 +99,6 @@ class SequenceManager:
         for i, step in enumerate(steps):
             template = await self.get_step_template(user_id, i + 1)
             step["template_id"] = template.id
-
         sequence = await contact_tracking_dao.create_sequence(
             user_id=user_id,
             company_id=company_id,
@@ -218,26 +217,32 @@ class SequenceManager:
 
         if template_id:
             try:
-                template = await template_manager.get_template(user_id, template_id)
-                return template
+                return await template_manager.get_template(user_id, template_id)
             except ResourceNotFoundException:
-                app_logger.info(
-                    f"Template {template_id} deleted for user {user_id}, creating from default"
-                )
+                app_logger.info(f"Saved template {template_id} was deleted, creating new template for step {step_number}")
 
-        # Create template from default
+        # Create template from default (or find existing one by name)
         default_idx = min(step_number - 1, len(DEFAULT_SEQUENCE_TEMPLATES) - 1)
         default = DEFAULT_SEQUENCE_TEMPLATES[default_idx]
+        template_name = f"Sequence Step {step_number} - {default['name']}"
 
-        template = await template_manager.create_template(
-            user_id=user_id,
-            name=f"Sequence Step {step_number} - {default['name']}",
-            subject=default["subject"],
-            body=default["body"],
-            channel="email",
-            category=default["category"],
-            attach_resume=default["attach_resume"],
-        )
+        # Check if template with this name already exists
+        from melting.core.dao.outreach_templates_dao import outreach_templates_dao
+        from melting.core.models.outreach import OutreachTemplateResponse
+
+        existing = await outreach_templates_dao.get_by_name(user_id, template_name)
+        if existing:
+            template = OutreachTemplateResponse.from_template(existing)
+        else:
+            template = await template_manager.create_template(
+                user_id=user_id,
+                name=template_name,
+                subject=default["subject"],
+                body=default["body"],
+                channel="email",
+                category=default["category"],
+                attach_resume=default["attach_resume"],
+            )
 
         # Save as preference
         await self.set_sequence_template_preference(user_id, step_number, template.id)

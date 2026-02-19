@@ -52,10 +52,10 @@ function TextBlockRenderer({ body }: { body: string }) {
       <ReactMarkdown
         components={{
           p: ({ children }: { children?: ReactNode }) => (
-            <p className="text-primary/80 text-base mb-4 leading-relaxed">{children}</p>
+            <p className="text-foreground/80 text-base mb-4 leading-relaxed">{children}</p>
           ),
           strong: ({ children }: { children?: ReactNode }) => (
-            <strong className="font-semibold text-primary">{children}</strong>
+            <strong className="font-semibold text-foreground">{children}</strong>
           ),
           em: ({ children }: { children?: ReactNode }) => <em className="italic">{children}</em>,
           a: ({ href, children }: { href?: string; children?: ReactNode }) => (
@@ -69,12 +69,12 @@ function TextBlockRenderer({ body }: { body: string }) {
             </a>
           ),
           ul: ({ children }: { children?: ReactNode }) => (
-            <ul className="list-disc list-inside space-y-1 mb-4 text-primary/80">{children}</ul>
+            <ul className="list-disc list-inside space-y-1 mb-4 text-foreground/80">{children}</ul>
           ),
           ol: ({ children }: { children?: ReactNode }) => (
-            <ol className="list-decimal list-inside space-y-1 mb-4 text-primary/80">{children}</ol>
+            <ol className="list-decimal list-inside space-y-1 mb-4 text-foreground/80">{children}</ol>
           ),
-          li: ({ children }: { children?: ReactNode }) => <li className="text-primary/80">{children}</li>,
+          li: ({ children }: { children?: ReactNode }) => <li className="text-foreground/80">{children}</li>,
           code: ({ children }: { children?: ReactNode }) => (
             <code className="px-1.5 py-0.5 rounded bg-elevated text-accent text-sm font-mono">
               {children}
@@ -109,7 +109,7 @@ function ImageBlockRenderer({
         className="rounded-lg border border-border w-full"
       />
       {caption && (
-        <figcaption className="mt-2 text-sm text-secondary text-center">{caption}</figcaption>
+        <figcaption className="mt-2 text-sm text-muted-foreground text-center">{caption}</figcaption>
       )}
     </figure>
   );
@@ -129,7 +129,7 @@ function BeforeAfterBlockRenderer({
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 my-4">
       <div>
-        <p className="text-sm font-medium text-secondary mb-2">{before.label}</p>
+        <p className="text-sm font-medium text-muted-foreground mb-2">{before.label}</p>
         <img
           src={getContentAssetUrl(before.src)}
           alt={before.label}
@@ -137,7 +137,7 @@ function BeforeAfterBlockRenderer({
         />
       </div>
       <div>
-        <p className="text-sm font-medium text-secondary mb-2">{after.label}</p>
+        <p className="text-sm font-medium text-muted-foreground mb-2">{after.label}</p>
         <img
           src={getContentAssetUrl(after.src)}
           alt={after.label}
@@ -172,7 +172,7 @@ function VideoBlockRenderer({
         >
           Your browser does not support the video tag.
         </video>
-        <div className="absolute bottom-2 right-2 bg-background/80 px-2 py-1 rounded text-xs text-secondary flex items-center gap-1">
+        <div className="absolute bottom-2 right-2 bg-background/80 px-2 py-1 rounded text-xs text-muted-foreground flex items-center gap-1">
           <Play className="h-3 w-3" />
           {duration}
         </div>
@@ -189,7 +189,7 @@ function TipBlockRenderer({ body }: { body: string }) {
   return (
     <div className="my-4 flex gap-3 p-4 rounded-lg bg-accent/10 border border-accent/20">
       <Lightbulb className="h-5 w-5 text-accent flex-shrink-0 mt-0.5" />
-      <div className="text-sm text-primary/90">
+      <div className="text-sm text-foreground/90">
         <ReactMarkdown
           components={{
             p: ({ children }: { children?: ReactNode }) => <p className="mb-0">{children}</p>,
@@ -214,14 +214,14 @@ function TipBlockRenderer({ body }: { body: string }) {
 function StepsBlockRenderer({ title, items }: { title: string; items: string[] }) {
   return (
     <div className="my-4 p-4 rounded-lg bg-elevated border border-border">
-      <h4 className="text-sm font-semibold text-primary mb-3">{title}</h4>
+      <h4 className="text-sm font-semibold text-foreground mb-3">{title}</h4>
       <ol className="space-y-2">
         {items.map((item, index) => (
           <li key={index} className="flex gap-3">
             <span className="flex-shrink-0 w-6 h-6 rounded-full bg-accent/20 text-accent text-xs font-medium flex items-center justify-center">
               {index + 1}
             </span>
-            <span className="text-sm text-primary/80 pt-0.5">{item}</span>
+            <span className="text-sm text-foreground/80 pt-0.5">{item}</span>
           </li>
         ))}
       </ol>
@@ -237,10 +237,10 @@ function CodeBlockRenderer({ language, body }: { language: string; body: string 
   return (
     <div className="my-4">
       <div className="flex items-center justify-between px-4 py-2 bg-elevated rounded-t-lg border border-border border-b-0">
-        <span className="text-xs text-secondary font-mono">{language}</span>
+        <span className="text-xs text-muted-foreground font-mono">{language}</span>
       </div>
       <pre className="p-4 bg-background rounded-b-lg border border-border overflow-x-auto">
-        <code className="text-sm font-mono text-primary/90">{body}</code>
+        <code className="text-sm font-mono text-foreground/90">{body}</code>
       </pre>
     </div>
   );
@@ -280,7 +280,7 @@ function CalloutBlockRenderer({
   return (
     <div className={cn('my-4 flex gap-3 p-4 rounded-lg border', styles.bg, styles.border)}>
       <div className="flex-shrink-0 mt-0.5">{styles.icon}</div>
-      <div className="text-sm text-primary/90">
+      <div className="text-sm text-foreground/90">
         <ReactMarkdown
           components={{
             p: ({ children }: { children?: ReactNode }) => <p className="mb-0">{children}</p>,

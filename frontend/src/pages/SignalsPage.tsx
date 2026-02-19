@@ -1,7 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft,
   Rocket,
   Briefcase,
   Newspaper,
@@ -13,6 +11,7 @@ import {
   Search,
   Loader2,
   AlertCircle,
+  ExternalLink,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSignals, useTrackCompany, type SignalTypeFilter } from '@/hooks';
@@ -112,18 +111,18 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
             <span className={cn('text-xs font-medium px-1.5 py-0.5 rounded', config.badgeColor)}>
               {config.label}
             </span>
-            <p className="text-sm text-primary font-medium">{signal.company_name}</p>
+            <p className="text-sm text-foreground font-medium">{signal.company_name}</p>
             {signal.isTracked && (
-              <span className="text-xs text-muted">Tracked</span>
+              <span className="text-xs text-muted-foreground">Tracked</span>
             )}
-            <span className="text-xs text-muted ml-auto">{formatSignalDate(signal.date)}</span>
+            <span className="text-xs text-muted-foreground ml-auto">{formatSignalDate(signal.date)}</span>
           </div>
-          <p className="text-sm text-secondary mt-0.5">{signal.title}</p>
+          <p className="text-sm text-muted-foreground mt-0.5">{signal.title}</p>
           {signal.description && (
-            <p className="text-xs text-muted mt-1 line-clamp-2">{signal.description}</p>
+            <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{signal.description}</p>
           )}
         </div>
-        <div className="shrink-0 text-muted">
+        <div className="shrink-0 text-muted-foreground">
           {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
         </div>
       </button>
@@ -141,7 +140,7 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
               {signal.insight && (
                 <div className="flex items-start gap-2 text-sm">
                   <Lightbulb className="h-3.5 w-3.5 text-warning mt-0.5" />
-                  <span className="text-secondary">{signal.insight}</span>
+                  <span className="text-muted-foreground">{signal.insight}</span>
                 </div>
               )}
             </div>
@@ -178,10 +177,11 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
                 href={signal.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-sm text-secondary hover:text-primary transition-colors"
+                className="text-xs px-3 py-1.5 rounded-md bg-secondary border border-border text-muted-foreground hover:text-foreground hover:bg-elevated transition-colors inline-flex items-center gap-1.5"
                 onClick={(e) => e.stopPropagation()}
               >
                 Read more
+                <ExternalLink className="h-3 w-3" />
               </a>
             )}
           </div>
@@ -199,7 +199,6 @@ const FILTER_TABS: { key: SignalTypeFilter; label: string }[] = [
 ];
 
 export function SignalsPage() {
-  const navigate = useNavigate();
   const { open: openCommandPalette } = useCommandPalette();
   const { trackCompany } = useTrackCompany();
 
@@ -282,27 +281,21 @@ export function SignalsPage() {
     <div className="min-h-[calc(100vh-64px)] max-w-4xl mx-auto px-6 py-6">
       {/* Header */}
       <div className="flex items-center gap-4 mb-6">
-        <button
-          onClick={() => navigate(-1)}
-          className="p-2 -ml-2 text-secondary hover:text-primary transition-colors"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-        <h1 className="text-xl font-semibold text-primary">Signals</h1>
+        <h1 className="text-xl font-semibold text-foreground">Hiring & Funding News</h1>
       </div>
 
       {/* Filter tabs and search */}
       <div className="flex items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-1 p-1 bg-surface rounded-lg border border-border">
+        <div className="flex items-center gap-1 p-1 bg-secondary rounded-lg">
           {FILTER_TABS.map((tab) => (
             <button
               key={tab.key}
               onClick={() => setActiveFilter(tab.key)}
               className={cn(
-                'px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
+                'px-4 py-2 text-sm font-medium rounded-md transition-all cursor-pointer',
                 activeFilter === tab.key
-                  ? 'bg-background text-primary shadow-sm'
-                  : 'text-secondary hover:text-primary'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-background/50'
               )}
             >
               {tab.label} ({counts[tab.key]})
@@ -311,13 +304,13 @@ export function SignalsPage() {
         </div>
 
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <input
             type="text"
             placeholder="Search signals..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 pr-4 py-2 text-sm bg-surface border border-border rounded-lg text-primary placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/50 w-64"
+            className="pl-9 pr-4 py-2 text-sm bg-surface border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent/50 w-64"
           />
         </div>
       </div>
@@ -325,18 +318,18 @@ export function SignalsPage() {
       {/* Content */}
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-muted" />
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
         </div>
       ) : error ? (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <AlertCircle className="h-8 w-8 text-error mb-2" />
-          <p className="text-sm text-secondary">{error}</p>
+          <p className="text-sm text-muted-foreground">{error}</p>
         </div>
       ) : displayedSignals.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-center">
-          <p className="text-secondary text-sm">No signals found</p>
+          <p className="text-muted-foreground text-sm">No signals found</p>
           {(searchQuery || activeFilter !== 'all') && (
-            <p className="text-muted text-xs mt-1">
+            <p className="text-muted-foreground text-xs mt-1">
               Try a different search term or filter
             </p>
           )}
@@ -345,7 +338,7 @@ export function SignalsPage() {
         <div className="space-y-8">
           {Object.entries(groupedSignals).map(([date, dateSignals]) => (
             <div key={date}>
-              <p className="text-sm font-medium text-secondary mb-3 sticky top-0 bg-background py-1 z-10">
+              <p className="text-sm font-medium text-muted-foreground mb-3 sticky top-0 bg-background py-1 z-10">
                 {date}
               </p>
               <div className="space-y-3">
@@ -368,7 +361,7 @@ export function SignalsPage() {
             <div className="flex justify-center pt-4">
               <button
                 onClick={handleLoadMore}
-                className="px-4 py-2 text-sm font-medium text-secondary hover:text-primary border border-border rounded-lg hover:bg-surface transition-colors"
+                className="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground border border-border rounded-lg hover:bg-surface transition-colors"
               >
                 Load more ({filteredSignals.length - displayedSignals.length} remaining)
               </button>

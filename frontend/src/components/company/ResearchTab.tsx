@@ -17,8 +17,19 @@ import {
   Check,
   Bot,
   FileText,
+  Sparkles,
+  Building2,
+  MapPin,
+  Calendar,
+  Layers,
 } from 'lucide-react';
 import { Button, Badge } from '@/components/ui';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import { useCompanyResearch } from '@/hooks/useCompanyResearch';
 
 interface ResearchTabProps {
@@ -35,11 +46,9 @@ function MarkdownContent({ content }: { content: string }) {
   let inTable = false;
 
   const formatInlineMarkdown = (text: string): string => {
-    // First sanitize the input to prevent XSS
     const sanitized = DOMPurify.sanitize(text, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
-    // Then apply markdown formatting to the sanitized text
     return sanitized
-      .replace(/\*\*(.+?)\*\*/g, '<strong class="text-primary font-medium">$1</strong>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong class="text-foreground font-medium">$1</strong>')
       .replace(/\*(.+?)\*/g, '<em>$1</em>')
       .replace(/`(.+?)`/g, '<code class="bg-elevated px-1 py-0.5 rounded text-xs">$1</code>');
   };
@@ -49,8 +58,8 @@ function MarkdownContent({ content }: { content: string }) {
       elements.push(
         <ul key={`list-${elements.length}`} className="space-y-1 my-2">
           {currentList.map((item, i) => (
-            <li key={i} className="flex items-start gap-2 text-sm text-secondary">
-              <span className="text-muted mt-1">•</span>
+            <li key={i} className="flex items-start gap-2 text-sm text-secondary-foreground">
+              <span className="text-muted-foreground mt-1">•</span>
               <span dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(item) }} />
             </li>
           ))}
@@ -70,7 +79,7 @@ function MarkdownContent({ content }: { content: string }) {
             <thead>
               <tr className="border-b border-border">
                 {header.map((cell, i) => (
-                  <th key={i} className="text-left py-2 px-3 text-secondary font-medium">
+                  <th key={i} className="text-left py-2 px-3 text-foreground font-medium">
                     {cell}
                   </th>
                 ))}
@@ -80,7 +89,7 @@ function MarkdownContent({ content }: { content: string }) {
               {rows.map((row, ri) => (
                 <tr key={ri} className="border-b border-border/50">
                   {row.map((cell, ci) => (
-                    <td key={ci} className="py-2 px-3 text-secondary">
+                    <td key={ci} className="py-2 px-3 text-secondary-foreground">
                       {cell}
                     </td>
                   ))}
@@ -104,7 +113,6 @@ function MarkdownContent({ content }: { content: string }) {
       continue;
     }
 
-    // Table row
     if (line.startsWith('|') && line.endsWith('|')) {
       flushList();
       const cells = line.split('|').slice(1, -1).map((c) => c.trim());
@@ -116,48 +124,43 @@ function MarkdownContent({ content }: { content: string }) {
       flushTable();
     }
 
-    // H3 heading
     if (line.startsWith('### ')) {
       flushList();
       elements.push(
-        <h5 key={`h3-${i}`} className="text-sm font-medium text-primary mt-4 mb-2 first:mt-0">
+        <h5 key={`h3-${i}`} className="text-sm font-medium text-foreground mt-4 mb-2 first:mt-0">
           {line.slice(4)}
         </h5>
       );
       continue;
     }
 
-    // Numbered list
     if (/^\d+\.\s/.test(line)) {
       currentList.push(line.replace(/^\d+\.\s/, ''));
       continue;
     }
 
-    // Bullet list
     if (line.startsWith('- ')) {
       currentList.push(line.slice(2));
       continue;
     }
 
-    // Bold line (leader/person)
     if (line.startsWith('**') && line.includes('**')) {
       flushList();
       elements.push(
         <p
           key={`bold-${i}`}
-          className="text-sm text-secondary mt-3 first:mt-0"
+          className="text-sm text-secondary-foreground mt-3 first:mt-0"
           dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(line) }}
         />
       );
       continue;
     }
 
-    // Regular paragraph
     flushList();
     elements.push(
       <p
         key={`p-${i}`}
-        className="text-sm text-secondary my-1"
+        className="text-sm text-secondary-foreground my-1"
         dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(line) }}
       />
     );
@@ -169,33 +172,39 @@ function MarkdownContent({ content }: { content: string }) {
   return <div className="space-y-1">{elements}</div>;
 }
 
-// Collapsible section component
-function ResearchSection({
-  title,
+// Key fact card component
+function KeyFactCard({
   icon: Icon,
-  content,
-  defaultExpanded = true,
+  label,
+  value,
 }: {
-  title: string;
   icon: React.ElementType;
-  content: string;
-  defaultExpanded?: boolean;
+  label: string;
+  value: string;
 }) {
   return (
-    <details open={defaultExpanded} className="group rounded-lg border border-border bg-surface">
-      <summary className="flex items-center gap-3 p-4 cursor-pointer list-none hover:bg-elevated/50 transition-colors">
-        <Icon className="h-4 w-4 text-muted shrink-0" />
-        <span className="text-sm font-medium text-primary">{title}</span>
-        <span className="ml-auto text-muted text-xs group-open:rotate-90 transition-transform">
-          ▶
+    <div className="glass-card p-3">
+      <div className="flex items-center gap-2 mb-1">
+        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+        <span className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
+          {label}
         </span>
-      </summary>
-      <div className="px-4 pb-4 pt-0">
-        <MarkdownContent content={content} />
       </div>
-    </details>
+      <p className="text-sm font-medium text-foreground">{value}</p>
+    </div>
   );
 }
+
+// Section icon mapping
+const sectionIcons: Record<string, React.ElementType> = {
+  leadership: Users,
+  products_technology: Package,
+  funding_investors: DollarSign,
+  customers_use_cases: Target,
+  market_competition: Swords,
+  culture: Heart,
+  strategic_outlook: TrendingUp,
+};
 
 export function ResearchTab({ companyId, companyName }: ResearchTabProps) {
   const { research, isLoading, error, refetch } = useCompanyResearch(companyId);
@@ -213,19 +222,19 @@ export function ResearchTab({ companyId, companyName }: ResearchTabProps) {
 
   if (isLoading) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-12 text-center">
-        <Loader2 className="h-6 w-6 animate-spin text-muted mx-auto mb-3" />
-        <p className="text-secondary text-sm">Loading research report...</p>
+      <div className="glass-card p-12 text-center">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground mx-auto mb-3" />
+        <p className="text-secondary-foreground text-sm">Loading research report...</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-12 text-center">
+      <div className="glass-card p-12 text-center">
         <AlertCircle className="h-6 w-6 text-red-500 mx-auto mb-3" />
-        <p className="text-primary font-medium mb-2">Failed to load research</p>
-        <p className="text-secondary text-sm mb-4">{error}</p>
+        <p className="text-foreground font-medium mb-2">Failed to load research</p>
+        <p className="text-secondary-foreground text-sm mb-4">{error}</p>
         <Button variant="secondary" onClick={refetch}>
           <RefreshCw className="h-4 w-4 mr-2" />
           Try Again
@@ -236,22 +245,22 @@ export function ResearchTab({ companyId, companyName }: ResearchTabProps) {
 
   if (!research) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-12 text-center">
-        <FileText className="h-8 w-8 text-muted mx-auto mb-3" />
-        <p className="text-primary font-medium mb-2">No research report yet</p>
-        <p className="text-secondary text-sm mb-4">
+      <div className="glass-card p-12 text-center">
+        <FileText className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
+        <p className="text-foreground font-medium mb-2">No research report yet</p>
+        <p className="text-secondary-foreground text-sm mb-4">
           Ask your AI assistant to generate a research report. Results will be saved here.
         </p>
         <button
           onClick={handleCopyPrompt}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-md bg-surface-elevated hover:bg-surface-hover border border-border transition-colors text-sm text-secondary cursor-pointer"
+          className="inline-flex items-center gap-2 px-3 py-2 rounded-md bg-elevated hover:bg-muted border border-border transition-colors text-sm text-secondary-foreground cursor-pointer"
         >
-          <Bot className="h-4 w-4 text-muted" />
+          <Bot className="h-4 w-4 text-muted-foreground" />
           <span>"{suggestedPrompt}"</span>
           {copied ? (
             <Check className="h-4 w-4 text-green-500" />
           ) : (
-            <Copy className="h-4 w-4 text-muted" />
+            <Copy className="h-4 w-4 text-muted-foreground" />
           )}
         </button>
       </div>
@@ -264,73 +273,73 @@ export function ResearchTab({ companyId, companyName }: ResearchTabProps) {
     day: 'numeric',
   });
 
+  // Build sections array for accordion
+  const sections = [
+    { key: 'leadership', title: 'Leadership', content: research.leadership },
+    { key: 'products_technology', title: 'Products & Technology', content: research.products_technology },
+    { key: 'funding_investors', title: 'Funding & Investors', content: research.funding_investors },
+    { key: 'customers_use_cases', title: 'Customers & Use Cases', content: research.customers_use_cases },
+    { key: 'market_competition', title: 'Market & Competition', content: research.market_competition },
+    { key: 'culture', title: 'Culture', content: research.culture },
+    { key: 'strategic_outlook', title: 'Strategic Outlook', content: research.strategic_outlook },
+  ].filter((s) => s.content);
+
   return (
     <div className="space-y-4">
       {/* Header */}
       <div>
-        <h3 className="text-sm font-medium text-secondary uppercase tracking-wide">
+        <h3 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
           Research Report
         </h3>
-        <p className="text-xs text-muted mt-1">Generated {formattedDate}</p>
+        <p className="text-xs text-muted-foreground mt-1">Generated {formattedDate}</p>
       </div>
 
       {/* Executive Summary */}
-      <section className="rounded-lg border border-border bg-surface p-5">
-        <h4 className="text-sm font-medium text-secondary uppercase tracking-wide mb-3">
-          Executive Summary
-        </h4>
-        <p className="text-sm text-secondary leading-relaxed">{research.executive_summary}</p>
+      <section className="glass-card p-5">
+        <div className="flex items-center gap-2 mb-3">
+          <Sparkles className="h-4 w-4 text-primary" />
+          <h4 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
+            Executive Summary
+          </h4>
+        </div>
+        <p className="text-sm text-secondary-foreground leading-relaxed">{research.executive_summary}</p>
       </section>
 
-      {/* Key Facts */}
+      {/* Key Facts Grid */}
       {research.key_facts && (
-        <section className="rounded-lg border border-border bg-surface p-5">
-          <h4 className="text-sm font-medium text-secondary uppercase tracking-wide mb-4">
+        <section className="glass-card p-5">
+          <h4 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-4">
             Key Facts
           </h4>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
             {research.key_facts.founded && (
-              <div>
-                <p className="text-xs text-muted uppercase tracking-wide">Founded</p>
-                <p className="text-sm text-primary font-medium">{research.key_facts.founded}</p>
-              </div>
+              <KeyFactCard icon={Calendar} label="Founded" value={research.key_facts.founded} />
             )}
             {research.key_facts.headquarters && (
-              <div>
-                <p className="text-xs text-muted uppercase tracking-wide">Headquarters</p>
-                <p className="text-sm text-primary font-medium">{research.key_facts.headquarters}</p>
-              </div>
+              <KeyFactCard icon={MapPin} label="Headquarters" value={research.key_facts.headquarters} />
             )}
             {(research.key_facts.team_size || research.key_facts.employees) && (
-              <div>
-                <p className="text-xs text-muted uppercase tracking-wide">Team Size</p>
-                <p className="text-sm text-primary font-medium">
-                  {research.key_facts.team_size || research.key_facts.employees}
-                </p>
-              </div>
+              <KeyFactCard
+                icon={Users}
+                label="Team Size"
+                value={research.key_facts.team_size || research.key_facts.employees || ''}
+              />
             )}
             {research.key_facts.industry && (
-              <div>
-                <p className="text-xs text-muted uppercase tracking-wide">Industry</p>
-                <p className="text-sm text-primary font-medium">{research.key_facts.industry}</p>
-              </div>
+              <KeyFactCard icon={Building2} label="Industry" value={research.key_facts.industry} />
             )}
             {research.key_facts.funding_stage && (
-              <div>
-                <p className="text-xs text-muted uppercase tracking-wide">Stage</p>
-                <p className="text-sm text-primary font-medium">{research.key_facts.funding_stage}</p>
-              </div>
+              <KeyFactCard icon={Layers} label="Stage" value={research.key_facts.funding_stage} />
             )}
             {research.key_facts.funding_total && (
-              <div>
-                <p className="text-xs text-muted uppercase tracking-wide">Total Funding</p>
-                <p className="text-sm text-primary font-medium">{research.key_facts.funding_total}</p>
-              </div>
+              <KeyFactCard icon={DollarSign} label="Total Funding" value={research.key_facts.funding_total} />
             )}
           </div>
           {research.key_facts.key_customers && research.key_facts.key_customers.length > 0 && (
-            <div className="mt-4 pt-4 border-t border-border">
-              <p className="text-xs text-muted uppercase tracking-wide mb-2">Key Customers</p>
+            <div className="mt-4 pt-4 border-t border-border/50">
+              <p className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">
+                Key Customers
+              </p>
               <div className="flex flex-wrap gap-2">
                 {research.key_facts.key_customers.map((customer, i) => (
                   <Badge key={i} variant="secondary">
@@ -343,75 +352,65 @@ export function ResearchTab({ companyId, companyName }: ResearchTabProps) {
         </section>
       )}
 
-      {/* Collapsible Sections */}
-      <div className="space-y-3">
-        {research.leadership && (
-          <ResearchSection title="Leadership" icon={Users} content={research.leadership} />
-        )}
-        {research.products_technology && (
-          <ResearchSection
-            title="Products & Technology"
-            icon={Package}
-            content={research.products_technology}
-          />
-        )}
-        {research.funding_investors && (
-          <ResearchSection
-            title="Funding & Investors"
-            icon={DollarSign}
-            content={research.funding_investors}
-          />
-        )}
-        {research.customers_use_cases && (
-          <ResearchSection
-            title="Customers & Use Cases"
-            icon={Target}
-            content={research.customers_use_cases}
-          />
-        )}
-        {research.market_competition && (
-          <ResearchSection
-            title="Market & Competition"
-            icon={Swords}
-            content={research.market_competition}
-          />
-        )}
-        {research.culture && (
-          <ResearchSection title="Culture" icon={Heart} content={research.culture} />
-        )}
-        {research.strategic_outlook && (
-          <ResearchSection
-            title="Strategic Outlook"
-            icon={TrendingUp}
-            content={research.strategic_outlook}
-          />
-        )}
-      </div>
+      {/* Accordion Sections */}
+      {sections.length > 0 && (
+        <Accordion type="multiple" defaultValue={sections.map((s) => s.key)} className="space-y-3">
+          {sections.map((section) => {
+            const Icon = sectionIcons[section.key] || FileText;
+            return (
+              <AccordionItem key={section.key} value={section.key} className="glass-card overflow-hidden">
+                <AccordionTrigger className="px-5 hover:bg-elevated/50 transition-colors">
+                  <div className="flex items-center gap-3">
+                    <Icon className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-sm font-medium text-foreground">{section.title}</span>
+                  </div>
+                </AccordionTrigger>
+                <AccordionContent className="px-5">
+                  <MarkdownContent content={section.content!} />
+                </AccordionContent>
+              </AccordionItem>
+            );
+          })}
+        </Accordion>
+      )}
 
       {/* Sources */}
       {research.sources && research.sources.length > 0 && (
-        <section className="rounded-lg border border-border bg-surface p-5">
+        <section className="glass-card p-5">
           <div className="flex items-center gap-2 mb-3">
-            <Link2 className="h-4 w-4 text-muted" />
-            <h4 className="text-sm font-medium text-secondary uppercase tracking-wide">Sources</h4>
+            <Link2 className="h-4 w-4 text-muted-foreground" />
+            <h4 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
+              Sources
+            </h4>
           </div>
-          <ul className="space-y-1">
+          <ul className="space-y-2">
             {research.sources.map((source, i) => (
               <li key={i}>
                 <a
                   href={source}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs text-accent hover:text-accent-hover inline-flex items-center gap-1 truncate max-w-full"
+                  className="text-xs text-accent hover:text-accent/80 inline-flex items-center gap-2 group"
                 >
-                  <span className="truncate">{source}</span>
-                  <ExternalLink className="h-3 w-3 shrink-0" />
+                  <ExternalLink className="h-3 w-3 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity" />
+                  <span className="truncate max-w-[400px]">{source}</span>
                 </a>
               </li>
             ))}
           </ul>
         </section>
       )}
+
+      {/* AI Tip Card */}
+      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+        <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+        <div>
+          <p className="text-base font-medium text-foreground">Keep your research fresh</p>
+          <p className="text-sm text-muted-foreground mt-1">
+            Tell your AI assistant: "Regenerate the research report for {companyName || 'this company'}" to get the latest information.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

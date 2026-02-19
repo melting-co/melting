@@ -105,10 +105,10 @@ export function ProfileNudge({ onStartChat }: ProfileNudgeProps) {
       <div className="flex items-center gap-3">
         <Sparkles className="h-5 w-5 text-accent flex-shrink-0" />
         <div>
-          <p className="text-sm text-primary font-medium">
+          <p className="text-sm text-foreground font-medium">
             Complete your profile to get better job matches
           </p>
-          <p className="text-xs text-secondary mt-0.5">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Chat with the AI assistant or visit Settings to fill in your details.
           </p>
         </div>
@@ -122,7 +122,7 @@ export function ProfileNudge({ onStartChat }: ProfileNudgeProps) {
         </Button>
         <button
           onClick={handleDismiss}
-          className="p-1.5 rounded-md hover:bg-surface text-muted hover:text-secondary transition-colors"
+          className="p-1.5 rounded-md hover:bg-surface text-muted-foreground hover:text-muted-foreground transition-colors cursor-pointer"
           aria-label="Dismiss"
         >
           <X className="h-4 w-4" />

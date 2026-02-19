@@ -63,7 +63,7 @@ export function ErrorState({
       </div>
       <h3
         className={cn(
-          'font-medium text-primary',
+          'font-medium text-foreground',
           compact ? 'text-sm' : 'text-base'
         )}
       >
@@ -71,7 +71,7 @@ export function ErrorState({
       </h3>
       <p
         className={cn(
-          'text-secondary mt-1 max-w-sm',
+          'text-muted-foreground mt-1 max-w-sm',
           compact ? 'text-xs' : 'text-sm'
         )}
       >
@@ -133,8 +133,8 @@ export function GmailDisconnectedBanner({ onReconnect, className }: GmailDisconn
       <div className="flex items-center gap-3">
         <Mail className="h-5 w-5 text-warning" />
         <div>
-          <p className="text-sm font-medium text-primary">Gmail disconnected</p>
-          <p className="text-xs text-secondary">Reconnect to send emails</p>
+          <p className="text-sm font-medium text-foreground">Gmail disconnected</p>
+          <p className="text-xs text-muted-foreground">Reconnect to send emails</p>
         </div>
       </div>
       <Button onClick={onReconnect} size="sm">
@@ -176,7 +176,7 @@ export function ErrorBanner({ message, onDismiss, onRetry, className }: ErrorBan
         {onDismiss && (
           <button
             onClick={onDismiss}
-            className="text-sm text-muted hover:text-secondary"
+            className="text-sm text-muted-foreground hover:text-muted-foreground"
           >
             Dismiss
           </button>

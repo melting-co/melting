@@ -30,7 +30,7 @@ export function AdminPage() {
   if (authLoading) {
     return (
       <div className="flex items-center justify-center py-16">
-        <Loader2 className="h-6 w-6 animate-spin text-muted" />
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
   }
@@ -42,7 +42,7 @@ export function AdminPage() {
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-8">
-      <h1 className="text-2xl font-semibold text-primary mb-6">Admin</h1>
+      <h1 className="text-2xl font-semibold text-foreground mb-6">Admin</h1>
 
       <Tabs defaultValue="applications">
         <TabsList>
@@ -115,7 +115,7 @@ function ApplicationsTab() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-16">
-        <Loader2 className="h-6 w-6 animate-spin text-muted" />
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
   }
@@ -136,7 +136,7 @@ function ApplicationsTab() {
     <div className="space-y-4">
       {/* Filter */}
       <div className="flex items-center gap-2">
-        <span className="text-sm text-secondary">Filter:</span>
+        <span className="text-sm text-muted-foreground">Filter:</span>
         {(['pending', 'approved', 'rejected', null] as const).map((status) => (
           <button
             key={status ?? 'all'}
@@ -145,7 +145,7 @@ function ApplicationsTab() {
               'px-3 py-1.5 rounded-md text-sm transition-colors',
               filter === status
                 ? 'bg-accent text-white'
-                : 'bg-surface border border-border text-secondary hover:bg-elevated'
+                : 'bg-surface border border-border text-muted-foreground hover:bg-elevated'
             )}
           >
             {status === null ? 'All' : status.charAt(0).toUpperCase() + status.slice(1)}
@@ -159,7 +159,7 @@ function ApplicationsTab() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-success">User account created!</p>
-              <p className="text-sm text-secondary mt-1">
+              <p className="text-sm text-muted-foreground mt-1">
                 Temporary password: <code className="bg-elevated px-2 py-0.5 rounded">{tempPassword.password}</code>
               </p>
             </div>
@@ -186,8 +186,8 @@ function ApplicationsTab() {
       {/* Applications list */}
       {applications.length === 0 ? (
         <div className="text-center py-12 rounded-lg border border-dashed border-border">
-          <ClipboardList className="h-8 w-8 text-muted mx-auto mb-2" />
-          <p className="text-secondary">No {filter ? filter : ''} applications</p>
+          <ClipboardList className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+          <p className="text-muted-foreground">No {filter ? filter : ''} applications</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -244,12 +244,12 @@ function ApplicationCard({
       <div className="flex items-start justify-between">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h3 className="font-medium text-primary">{application.name}</h3>
+            <h3 className="font-medium text-foreground">{application.name}</h3>
             <Badge className={statusColors[application.status]}>
               {application.status}
             </Badge>
           </div>
-          <p className="text-sm text-secondary">{application.email}</p>
+          <p className="text-sm text-muted-foreground">{application.email}</p>
           {application.linkedin_url && (
             <a
               href={application.linkedin_url}
@@ -290,27 +290,27 @@ function ApplicationCard({
 
       <div className="mt-3 grid grid-cols-3 gap-4 text-sm">
         <div>
-          <span className="text-muted">Stage:</span>{' '}
-          <span className="text-secondary">{application.job_search_stage}</span>
+          <span className="text-muted-foreground">Stage:</span>{' '}
+          <span className="text-muted-foreground">{application.job_search_stage}</span>
         </div>
         <div>
-          <span className="text-muted">Urgency:</span>{' '}
-          <span className="text-secondary">{application.urgency}</span>
+          <span className="text-muted-foreground">Urgency:</span>{' '}
+          <span className="text-muted-foreground">{application.urgency}</span>
         </div>
         <div>
-          <span className="text-muted">Status:</span>{' '}
-          <span className="text-secondary">{application.current_status}</span>
+          <span className="text-muted-foreground">Status:</span>{' '}
+          <span className="text-muted-foreground">{application.current_status}</span>
         </div>
       </div>
 
       {application.additional_info && (
-        <p className="mt-2 text-sm text-secondary bg-elevated p-2 rounded">
+        <p className="mt-2 text-sm text-muted-foreground bg-elevated p-2 rounded">
           {application.additional_info}
         </p>
       )}
 
       <div className="mt-3 pt-3 border-t border-border flex items-center justify-between">
-        <span className="text-xs text-muted">
+        <span className="text-xs text-muted-foreground">
           Applied: {formatDate(application.created_at)}
           {application.referral_source && ` • Via: ${application.referral_source}`}
         </span>
@@ -329,7 +329,7 @@ function ApplicationCard({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Admin notes..."
-            className="w-full p-2 rounded-lg bg-elevated border border-border text-sm text-primary resize-none focus:outline-none focus:ring-2 focus:ring-accent"
+            className="w-full p-2 rounded-lg bg-elevated border border-border text-sm text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-accent"
             rows={2}
           />
           <Button
@@ -395,7 +395,7 @@ function UsersTab() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-16">
-        <Loader2 className="h-6 w-6 animate-spin text-muted" />
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
   }
@@ -420,7 +420,7 @@ function UsersTab() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-accent">Password reset!</p>
-              <p className="text-sm text-secondary mt-1">
+              <p className="text-sm text-muted-foreground mt-1">
                 Temporary password: <code className="bg-elevated px-2 py-0.5 rounded">{tempPassword.password}</code>
               </p>
             </div>
@@ -449,16 +449,16 @@ function UsersTab() {
         <table className="w-full">
           <thead className="bg-elevated">
             <tr>
-              <th className="text-left px-4 py-3 text-xs font-medium text-secondary uppercase tracking-wide">
+              <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 User
               </th>
-              <th className="text-left px-4 py-3 text-xs font-medium text-secondary uppercase tracking-wide">
+              <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 Status
               </th>
-              <th className="text-left px-4 py-3 text-xs font-medium text-secondary uppercase tracking-wide">
+              <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 Last Login
               </th>
-              <th className="text-right px-4 py-3 text-xs font-medium text-secondary uppercase tracking-wide">
+              <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 Actions
               </th>
             </tr>
@@ -468,12 +468,12 @@ function UsersTab() {
               <tr key={user.id} className="bg-surface hover:bg-elevated/50">
                 <td className="px-4 py-3">
                   <div>
-                    <p className="text-sm font-medium text-primary">
+                    <p className="text-sm font-medium text-foreground">
                       {user.first_name && user.last_name
                         ? `${user.first_name} ${user.last_name}`
                         : user.email.split('@')[0]}
                     </p>
-                    <p className="text-xs text-muted">{user.email}</p>
+                    <p className="text-xs text-muted-foreground">{user.email}</p>
                   </div>
                 </td>
                 <td className="px-4 py-3">
@@ -487,11 +487,11 @@ function UsersTab() {
                       <Badge className="bg-error/10 text-error border-error/20">Inactive</Badge>
                     )}
                     {user.id === currentUser?.id && (
-                      <Badge className="bg-muted/10 text-muted border-muted/20">You</Badge>
+                      <Badge className="bg-muted/10 text-muted-foreground border-muted/20">You</Badge>
                     )}
                   </div>
                 </td>
-                <td className="px-4 py-3 text-sm text-secondary">
+                <td className="px-4 py-3 text-sm text-muted-foreground">
                   {user.last_login
                     ? new Date(user.last_login).toLocaleDateString('en-US', {
                         month: 'short',
@@ -555,7 +555,7 @@ function UsersTab() {
         </table>
       </div>
 
-      <p className="text-xs text-muted">
+      <p className="text-xs text-muted-foreground">
         {users.length} total user{users.length !== 1 ? 's' : ''}
       </p>
     </div>
@@ -572,7 +572,7 @@ function StatsTab() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-16">
-        <Loader2 className="h-6 w-6 animate-spin text-muted" />
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
   }
@@ -594,7 +594,7 @@ function StatsTab() {
       {/* Platform Stats */}
       {stats && (
         <section>
-          <h3 className="text-sm font-medium text-secondary uppercase tracking-wide mb-4">
+          <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-4">
             Platform Overview
           </h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -614,11 +614,11 @@ function StatsTab() {
       {usage && (
         <section>
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-medium text-secondary uppercase tracking-wide">
+            <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
               Sourcing Activity
             </h3>
             <div className="flex items-center gap-2">
-              <span className="text-sm text-muted">Period:</span>
+              <span className="text-sm text-muted-foreground">Period:</span>
               {[7, 30, 90].map((days) => (
                 <button
                   key={days}
@@ -627,7 +627,7 @@ function StatsTab() {
                     'px-2 py-1 rounded text-xs transition-colors',
                     usageDays === days
                       ? 'bg-accent text-white'
-                      : 'bg-surface border border-border text-secondary hover:bg-elevated'
+                      : 'bg-surface border border-border text-muted-foreground hover:bg-elevated'
                   )}
                 >
                   {days}d
@@ -671,11 +671,11 @@ function StatCard({
           : 'border-border bg-surface'
       )}
     >
-      <p className="text-xs text-muted uppercase tracking-wide">{label}</p>
+      <p className="text-xs text-muted-foreground uppercase tracking-wide">{label}</p>
       <p
         className={cn(
           'text-2xl font-semibold mt-1',
-          highlight && isNegative ? 'text-error' : highlight ? 'text-warning' : 'text-primary'
+          highlight && isNegative ? 'text-error' : highlight ? 'text-warning' : 'text-foreground'
         )}
       >
         {value.toLocaleString()}

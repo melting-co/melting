@@ -1,413 +1,301 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button } from '@/components/ui';
+import { motion } from 'framer-motion';
 import {
-  Building2,
-  Search,
-  Kanban,
-  Users,
-  Bell,
-  Mail,
-  Newspaper,
   Zap,
-  MessageSquare,
   ArrowRight,
   Send,
-  Clock,
+  FileText,
+  MousePointerClick,
+  BriefcaseBusiness,
+  Users,
+  Bot,
+  GraduationCap,
+  Database,
+  Sunrise,
+  Crosshair,
+  Brain,
 } from 'lucide-react';
+import { Button } from '@/components/ui';
 import { DiscordIcon } from '@/components/icons';
+import { SignUpModal } from '@/components/SignUpModal';
+
+const HOW_IT_WORKS = [
+  {
+    icon: BriefcaseBusiness,
+    step: '1',
+    title: 'Pick a company',
+    desc: 'Melting surfaces hiring & funding signals daily, or you add any company you\'re targeting.',
+  },
+  {
+    icon: Users,
+    step: '2',
+    title: 'It finds everything',
+    desc: 'Jobs, contacts, hiring managers—scraped and organized automatically so you don\'t have to.',
+  },
+  {
+    icon: Send,
+    step: '3',
+    title: 'It reaches out for you',
+    desc: 'AI-drafted email sequences sent to decision-makers. Follow-ups handled automatically.',
+  },
+  {
+    icon: MousePointerClick,
+    step: '4',
+    title: 'It applies for you',
+    desc: 'The Chrome extension opens applications and fills them out on your behalf, right from your AI chat.',
+  },
+];
+
+const PILLARS = [
+  {
+    icon: Sunrise,
+    title: 'Daily Discovery',
+    description:
+      'Every morning, Melting scrapes funding rounds, job boards, and hiring signals across the web — and delivers a briefing so you know exactly who to target today.',
+    features: [
+      { icon: Zap, text: 'Funding & hiring signals scraped daily from dozens of sources' },
+      { icon: BriefcaseBusiness, text: 'Surfaces companies that match your goals before anyone else finds them' },
+      { icon: Bot, text: 'Delivered through your AI assistant — just ask "what\'s new today?"' },
+    ],
+  },
+  {
+    icon: Crosshair,
+    title: 'End-to-End Pursuit',
+    description:
+      'Pick a company and Melting takes over. It finds matching jobs, identifies contacts, fills out applications, drafts outreach, and handles follow-ups — all from one conversation.',
+    features: [
+      { icon: Users, text: 'Finds hiring managers, recruiters, and mutual connections automatically' },
+      { icon: FileText, text: 'Chrome extension fills out applications on your behalf' },
+      { icon: Send, text: 'AI-drafted email sequences with automated follow-ups' },
+      { icon: MousePointerClick, text: 'Works via MCP inside Claude, ChatGPT & Gemini' },
+    ],
+  },
+  {
+    icon: Brain,
+    title: 'Intelligence & Prep',
+    description:
+      'Melting researches companies deeply — leadership changes, product launches, culture signals — to personalize every application and message you send.',
+    comingSoon: true,
+    features: [
+      { icon: Zap, text: 'Company intel feeds into outreach for hyper-personalized messaging' },
+      { icon: GraduationCap, text: 'AI-generated interview prep with company-specific talking points' },
+      { icon: Database, text: 'Everything lives in your Job Search CRM — one source of truth' },
+    ],
+  },
+];
 
 export function LandingPage() {
+  const [signUpOpen, setSignUpOpen] = useState(false);
+
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b border-border">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center">
-            <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
-            <span className="text-xl font-semibold text-primary -ml-0.5">elting</span>
+      {/* Nav */}
+      <nav className="flex items-center justify-between px-6 py-4 max-w-7xl mx-auto">
+        <Link to="/" className="flex items-center">
+          <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
+          <span className="text-xl font-semibold text-foreground -ml-0.5">elting</span>
+        </Link>
+        <div className="hidden md:flex items-center gap-8 text-base text-muted-foreground">
+          <a href="#how-it-works" className="hover:text-foreground transition-colors">
+            How it Works
+          </a>
+          <Link to="/blog" className="hover:text-foreground transition-colors">
+            Blog
+          </Link>
+          <Link to="/changelog" className="hover:text-foreground transition-colors">
+            Changelog
+          </Link>
+          <Link to="/docs/mcp" className="hover:text-foreground transition-colors">
+            Docs
+          </Link>
+        </div>
+        <div className="flex items-center gap-3">
+          <a
+            href="https://discord.gg/yDw9PcnGV3"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-muted-foreground hover:text-foreground transition-colors"
+            title="Join our Discord"
+          >
+            <DiscordIcon className="h-5 w-5" />
+          </a>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/login">Log In</Link>
+          </Button>
+        </div>
+      </nav>
+
+      {/* Hero */}
+      <main className="flex flex-col items-center justify-center text-center px-6 pt-24 pb-20">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="flex flex-col items-center gap-8 max-w-3xl"
+        >
+          <Link
+            to="/docs/mcp"
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-full border border-accent/30 bg-accent/5 text-accent text-base hover:bg-accent/10 transition-colors"
+          >
+            <Zap className="w-4 h-4" />
+            Works inside Claude, ChatGPT & Gemini
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+
+          <h1 className="text-5xl md:text-7xl font-bold tracking-tight text-foreground leading-tight">
+            Your AI Job Search Agent
+          </h1>
+
+          <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl leading-relaxed">
+            Melting doesn't just find jobs—it{' '}
+            <span className="text-foreground font-medium">applies for you</span>, drafts outreach to
+            hiring managers, and{' '}
+            <span className="text-foreground font-medium">sends messages on your behalf</span>. All
+            through conversation with your favorite AI assistant.
+          </p>
+
+          <div className="flex items-center gap-4 mt-4">
+            <Button size="lg" className="glow-primary px-8" onClick={() => setSignUpOpen(true)}>
+              Sign Up
+            </Button>
+            <Button variant="outline" size="lg" asChild>
+              <Link to="/login">Log In</Link>
+            </Button>
           </div>
-          <div className="flex items-center gap-3 md:gap-6">
+        </motion.div>
+
+        {/* How it works */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.25 }}
+          className="max-w-4xl mt-28 w-full"
+          id="how-it-works"
+        >
+          <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase mb-8">
+            How Melting works for you
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-px bg-border rounded-xl overflow-hidden">
+            {HOW_IT_WORKS.map((f, i) => (
+              <div key={i} className="bg-card p-6 text-left flex flex-col gap-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center">
+                    <f.icon className="w-4 h-4 text-accent" />
+                  </div>
+                  <span className="text-xs text-muted-foreground font-mono">Step {f.step}</span>
+                </div>
+                <h3 className="text-lg font-semibold text-foreground">{f.title}</h3>
+                <p className="text-base text-muted-foreground leading-relaxed">{f.desc}</p>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+
+        {/* Pillars */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.4 }}
+          className="max-w-5xl mt-24 w-full"
+        >
+          <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase mb-2">
+            What's under the hood
+          </h2>
+          <p className="text-2xl md:text-3xl font-bold text-foreground mb-14">
+            Three engines powering your job search.
+          </p>
+
+          <div className="flex flex-col gap-16">
+            {PILLARS.map((pillar, i) => (
+              <div key={i} className="flex flex-col md:flex-row gap-8 items-start">
+                <div className="flex-shrink-0 w-14 h-14 rounded-2xl bg-accent/10 flex items-center justify-center">
+                  <pillar.icon className="w-7 h-7 text-accent" />
+                </div>
+                <div className="text-left">
+                  <h3 className="text-2xl font-bold text-foreground mb-3">
+                    {pillar.title}
+                    {pillar.comingSoon && (
+                      <span className="ml-3 text-[10px] font-semibold tracking-wide uppercase px-2 py-0.5 rounded-full bg-accent/10 text-accent border border-accent/20 align-middle">
+                        Coming Soon
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-lg text-muted-foreground leading-relaxed mb-4">
+                    {pillar.description}
+                  </p>
+                  <ul className="space-y-2 text-base text-muted-foreground">
+                    {pillar.features.map((feature, j) => (
+                      <li key={j} className="flex items-start gap-2">
+                        <feature.icon className="w-4 h-4 text-accent mt-1 flex-shrink-0" />
+                        {feature.text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+
+        {/* Bottom CTA */}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.6 }}
+          className="mt-24 mb-12 text-center"
+        >
+          <p className="text-muted-foreground text-lg mb-4">
+            Stop searching. Start telling your AI to do it for you.
+          </p>
+          <Button size="lg" className="glow-primary px-8" onClick={() => setSignUpOpen(true)}>
+            Sign Up
+          </Button>
+        </motion.div>
+      </main>
+
+      {/* Footer */}
+      <footer className="py-8 px-6 border-t border-border">
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="text-muted-foreground text-sm">
+            &copy; {new Date().getFullYear()} Melting
+          </div>
+          <nav className="flex flex-wrap justify-center items-center gap-x-4 gap-y-2 md:gap-6 text-sm">
             <Link
               to="/about"
-              className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
+              className="text-muted-foreground hover:text-foreground transition-colors"
             >
               About
             </Link>
             <Link
               to="/blog"
-              className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
+              className="text-muted-foreground hover:text-foreground transition-colors"
             >
               Blog
-            </Link>
-            <Link
-              to="/changelog"
-              className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
-            >
-              Changelog
             </Link>
             <Link
               to="/docs/mcp"
-              className="hidden md:block text-sm font-medium text-secondary hover:text-primary transition-colors"
+              className="text-muted-foreground hover:text-foreground transition-colors"
             >
               Docs
             </Link>
-            <a
-              href="https://discord.gg/yDw9PcnGV3"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-secondary hover:text-primary transition-colors"
-              title="Join our Discord"
+            <Link
+              to="/privacy"
+              className="text-muted-foreground hover:text-foreground transition-colors"
             >
-              <DiscordIcon className="h-5 w-5" />
-            </a>
-            <Button asChild>
-              <Link to="/login">Log In</Link>
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      {/* Hero Section */}
-      <section className="py-20 px-6">
-        <div className="max-w-4xl mx-auto text-center">
-          {/* New feature badge */}
-          <Link
-            to="/docs/mcp"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-accent/10 border border-accent/20 text-accent text-sm font-medium mb-6 hover:bg-accent/20 transition-colors"
-          >
-            <Zap className="h-4 w-4" />
-            Works inside Claude, ChatGPT & Gemini
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-
-          <h1 className="text-4xl md:text-5xl font-bold text-primary mb-6">
-            Your AI Job Search Agent
-          </h1>
-          <p className="text-xl text-secondary mb-10 max-w-2xl mx-auto">
-            Melting organizes your job search, finds opportunities for you, and takes action on your behalf—all through conversation with your favorite AI assistant.
-          </p>
-          <div className="flex gap-4 justify-center">
-            <Button size="lg" asChild>
-              <Link to="/apply">Request Access</Link>
-            </Button>
-            <Button variant="outline" size="lg" asChild>
-              <Link to="/login">Log In</Link>
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      {/* Core Features Section */}
-      <section className="py-16 px-6 bg-surface">
-        <div className="max-w-5xl mx-auto">
-          <h3 className="text-2xl font-semibold text-primary mb-4 text-center">
-            Everything You Need in One Place
-          </h3>
-          <p className="text-secondary text-base text-center mb-12 max-w-2xl mx-auto">
-            No more scattered spreadsheets. Track every company, job, and contact—organized and always up to date.
-          </p>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <FeatureCard
-              icon={Building2}
-              title="Track Companies"
-              description="Build a curated list of target companies. Know your status at any moment."
-            />
-            <FeatureCard
-              icon={Search}
-              title="Discover Jobs"
-              description="Melting scans job boards and career pages so opportunities come to you."
-            />
-            <FeatureCard
-              icon={Kanban}
-              title="Pipeline View"
-              description="Kanban board to track applications from saved to offer."
-            />
-            <FeatureCard
-              icon={Users}
-              title="Find Contacts"
-              description="Identify the right people to reach out to—turn cold applications into warm introductions."
-            />
-            <FeatureCard
-              icon={Mail}
-              title="Personalized Outreach"
-              description="Send multi-step email sequences that feel personal, with drafts you review before sending."
-            />
-            <FeatureCardComingSoon
-              icon={Send}
-              title="Auto-Apply"
-              description="Let Melting apply to jobs on your behalf. Review applications before they're submitted."
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Signals & Intelligence Section */}
-      <section className="py-16 px-6">
-        <div className="max-w-5xl mx-auto">
-          <div className="grid md:grid-cols-2 gap-12 items-center">
-            <div>
-              <h3 className="text-2xl font-semibold text-primary mb-4">
-                Fresh Opportunities, Every Morning
-              </h3>
-              <p className="text-secondary text-base mb-6">
-                Melting scans the web daily—tech news, job boards, funding announcements—so you don't have to. Know when your target companies are hiring, raising funding, or making news.
-              </p>
-              <ul className="space-y-4">
-                <SignalItem
-                  icon={Zap}
-                  label="Hiring Signals"
-                  description="Get alerted when companies post new roles"
-                />
-                <SignalItem
-                  icon={Bell}
-                  label="Funding News"
-                  description="Track funding rounds and growth signals"
-                />
-                <SignalItem
-                  icon={Newspaper}
-                  label="Company News"
-                  description="Auto-discover blog posts and press mentions"
-                />
-              </ul>
-            </div>
-            <div className="bg-surface rounded-lg border border-border p-6">
-              <div className="text-xs font-medium text-secondary uppercase tracking-wide mb-4">
-                Example Signals
-              </div>
-              <div className="space-y-3">
-                <SignalExample type="hiring" company="Stripe" text="15 new engineering roles posted" />
-                <SignalExample type="funding" company="Notion" text="Series C - $250M raised" />
-                <SignalExample type="news" company="Linear" text="New blog: Building the future of project management" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Outreach Section */}
-      <section className="py-16 px-6 bg-surface">
-        <div className="max-w-5xl mx-auto">
-          <div className="grid md:grid-cols-2 gap-12 items-center">
-            <div className="order-2 md:order-1 bg-background rounded-lg border border-border p-6">
-              <div className="text-xs font-medium text-secondary uppercase tracking-wide mb-4">
-                Sequence Progress
-              </div>
-              <div className="space-y-4">
-                <SequenceExample
-                  name="Sarah Chen"
-                  title="Engineering Manager"
-                  step={2}
-                  total={3}
-                  status="Awaiting reply"
-                />
-                <SequenceExample
-                  name="Mike Johnson"
-                  title="VP Engineering"
-                  step={1}
-                  total={3}
-                  status="Draft ready"
-                />
-              </div>
-            </div>
-            <div className="order-1 md:order-2">
-              <h3 className="text-2xl font-semibold text-primary mb-4">
-                Automated Outreach Sequences
-              </h3>
-              <p className="text-secondary text-base mb-6">
-                Create multi-step email sequences that feel personal. Review drafts before they send, track responses, and manage conversations—all integrated with Gmail.
-              </p>
-              <ul className="space-y-3 text-secondary text-base">
-                <li className="flex items-start gap-3">
-                  <Mail className="h-5 w-5 text-accent mt-0.5" />
-                  <span>Multi-step sequences with customizable timing</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <Mail className="h-5 w-5 text-accent mt-0.5" />
-                  <span>Review and edit drafts before sending</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <Mail className="h-5 w-5 text-accent mt-0.5" />
-                  <span>Auto-pause when contacts reply</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* AI Integration Section */}
-      <section className="py-16 px-6">
-        <div className="max-w-5xl mx-auto">
-          <div className="grid md:grid-cols-2 gap-12 items-center">
-            {/* Left - Mock Conversation */}
-            <div className="bg-surface rounded-lg border border-border overflow-hidden">
-              <div className="px-4 py-3 bg-elevated border-b border-border flex items-center gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-secondary">Your AI Assistant</span>
-                </div>
-              </div>
-              <div className="p-4 space-y-3">
-                <ChatBubble type="user">What should I focus on today?</ChatBubble>
-                <ChatBubble type="assistant">
-                  Looking at your pipeline...{'\n\n'}
-                  <strong>Priority Actions:</strong>{'\n'}
-                  1. Follow up with Stripe (5 days){'\n'}
-                  2. Linear deadline tomorrow{'\n'}
-                  3. New: Notion posted 3 roles{'\n\n'}
-                  Want me to help draft that follow-up?
-                </ChatBubble>
-              </div>
-            </div>
-
-            {/* Right - Benefits */}
-            <div>
-              <h3 className="text-2xl font-semibold text-primary mb-4">
-                Works Inside Your Favorite AI
-              </h3>
-              <p className="text-secondary text-base mb-6">
-                Melting connects to Claude, ChatGPT, and Gemini via MCP. Research companies,
-                track applications, draft outreach—all through natural conversation without leaving your AI chat.
-              </p>
-
-              <div className="space-y-4 mb-6">
-                <ClaudeFeatureItem
-                  icon={MessageSquare}
-                  title="Natural Conversation"
-                  description="Just describe what you need"
-                />
-                <ClaudeFeatureItem
-                  icon={Zap}
-                  title="Takes Action"
-                  description="Apply to jobs, send outreach, track progress"
-                />
-                <ClaudeFeatureItem
-                  icon={Search}
-                  title="Full Context"
-                  description="Your AI sees your entire pipeline"
-                />
-                <ClaudeFeatureItem
-                  icon={Clock}
-                  title="Career Coaching"
-                  description="Resume feedback, interview prep, strategy"
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-2 mb-6">
-                <WorkflowBadge command="/review" />
-                <WorkflowBadge command="/prep" />
-                <WorkflowBadge command="/plan" />
-                <WorkflowBadge command="/apply" />
-              </div>
-
-              <div className="flex gap-3">
-                <Button asChild>
-                  <Link to="/docs/mcp">
-                    View Documentation
-                    <ArrowRight className="h-4 w-4 ml-2" />
-                  </Link>
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link to="/docs/mcp/getting-started">
-                    Quick Start Guide
-                  </Link>
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Career Coaching Section */}
-      <section className="py-16 px-6 bg-surface">
-        <div className="max-w-4xl mx-auto text-center">
-          <h3 className="text-2xl font-semibold text-primary mb-4">
-            Career Coaching, Without the Price Tag
-          </h3>
-          <p className="text-secondary text-base mb-8 max-w-2xl mx-auto">
-            Traditional career coaches charge hundreds to thousands of dollars. Melting delivers the same services—resume feedback, outreach strategy, interview prep—powered by AI.
-          </p>
-          <div className="grid md:grid-cols-3 gap-6 text-left">
-            <div className="p-5 rounded-lg border border-border bg-background">
-              <p className="text-3xl font-bold text-accent mb-2">Minutes</p>
-              <p className="text-secondary text-base">
-                AI can research a company, find contacts, and draft + send personalized outreach in minutes. What takes hours happens almost instantly.
-              </p>
-            </div>
-            <div className="p-5 rounded-lg border border-border bg-background">
-              <p className="text-3xl font-bold text-accent mb-2">24/7</p>
-              <p className="text-secondary text-base">
-                Your AI career coach is always available. Get help whenever you need it—late night or early morning.
-              </p>
-            </div>
-            <div className="p-5 rounded-lg border border-border bg-background">
-              <p className="text-3xl font-bold text-accent mb-2">Free</p>
-              <p className="text-secondary text-base">
-                If companies use AI to automate work, job seekers should have access to the same leverage.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Why Melting Section */}
-      <section className="py-16 px-6">
-        <div className="max-w-4xl mx-auto">
-          <h3 className="text-2xl font-semibold text-primary mb-8 text-center">
-            Why "Melting"?
-          </h3>
-          <p className="text-secondary text-base text-center mb-6 max-w-2xl mx-auto">
-            Most applications get filtered out by automated systems before a human ever sees them.
-          </p>
-          <p className="text-secondary text-base text-center max-w-2xl mx-auto">
-            Melting helps you find and reach the right people at companies—turning cold applications into warm introductions.
-          </p>
-        </div>
-      </section>
-
-      {/* CTA Section */}
-      <section className="py-16 px-6 bg-surface">
-        <div className="max-w-4xl mx-auto text-center">
-          <h3 className="text-2xl font-semibold text-primary mb-6">
-            Ready to warm up your job search?
-          </h3>
-          <div className="flex gap-4 justify-center">
-            <Button size="lg" asChild>
-              <Link to="/login">Log In</Link>
-            </Button>
-            <Button variant="outline" size="lg" asChild>
-              <Link to="/apply">Request Access</Link>
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="py-8 px-6 border-t border-border">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="text-secondary text-sm">
-            &copy; {new Date().getFullYear()} Melting
-          </div>
-          <nav className="flex flex-wrap justify-center items-center gap-x-4 gap-y-2 md:gap-6 text-sm">
-            <Link to="/about" className="text-secondary hover:text-primary transition-colors">
-              About
-            </Link>
-            <Link to="/blog" className="text-secondary hover:text-primary transition-colors">
-              Blog
-            </Link>
-            <Link to="/docs/mcp" className="text-secondary hover:text-primary transition-colors">
-              Docs
-            </Link>
-            <Link to="/privacy" className="text-secondary hover:text-primary transition-colors">
               Privacy
             </Link>
-            <Link to="/terms" className="text-secondary hover:text-primary transition-colors">
+            <Link
+              to="/terms"
+              className="text-muted-foreground hover:text-foreground transition-colors"
+            >
               Terms
             </Link>
             <a
               href="https://discord.gg/yDw9PcnGV3"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-secondary hover:text-primary transition-colors flex items-center gap-1.5"
+              className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
             >
               <DiscordIcon className="h-4 w-4" />
               Discord
@@ -415,189 +303,8 @@ export function LandingPage() {
           </nav>
         </div>
       </footer>
+
+      <SignUpModal open={signUpOpen} onClose={() => setSignUpOpen(false)} />
     </div>
-  );
-}
-
-function FeatureCard({
-  icon: Icon,
-  title,
-  description,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="p-6 rounded-lg border border-border bg-background">
-      <Icon className="h-8 w-8 text-accent mb-3" />
-      <h4 className="font-medium text-primary mb-2">{title}</h4>
-      <p className="text-secondary text-base">{description}</p>
-    </div>
-  );
-}
-
-function FeatureCardComingSoon({
-  icon: Icon,
-  title,
-  description,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="p-6 rounded-lg border border-accent/30 bg-accent/5 relative">
-      <span className="absolute top-3 right-3 px-2 py-0.5 text-xs font-medium bg-accent/10 text-accent rounded">
-        Coming Soon
-      </span>
-      <Icon className="h-8 w-8 text-accent mb-3" />
-      <h4 className="font-medium text-primary mb-2">{title}</h4>
-      <p className="text-secondary text-base">{description}</p>
-    </div>
-  );
-}
-
-function SignalItem({
-  icon: Icon,
-  label,
-  description,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  description: string;
-}) {
-  return (
-    <li className="flex items-start gap-3">
-      <div className="p-2 rounded-md bg-accent/10">
-        <Icon className="h-4 w-4 text-accent" />
-      </div>
-      <div>
-        <p className="font-medium text-primary">{label}</p>
-        <p className="text-base text-secondary">{description}</p>
-      </div>
-    </li>
-  );
-}
-
-function SignalExample({
-  type,
-  company,
-  text,
-}: {
-  type: 'hiring' | 'funding' | 'news';
-  company: string;
-  text: string;
-}) {
-  const colors = {
-    hiring: 'bg-success/10 text-success',
-    funding: 'bg-warning/10 text-warning',
-    news: 'bg-accent/10 text-accent',
-  };
-  const labels = {
-    hiring: 'HIRING',
-    funding: 'FUNDING',
-    news: 'NEWS',
-  };
-
-  return (
-    <div className="flex items-start gap-3 p-3 rounded-lg border border-border bg-background">
-      <span className={`text-xs font-medium px-2 py-0.5 rounded ${colors[type]}`}>
-        {labels[type]}
-      </span>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-primary">{company}</p>
-        <p className="text-xs text-secondary">{text}</p>
-      </div>
-    </div>
-  );
-}
-
-function SequenceExample({
-  name,
-  title,
-  step,
-  total,
-  status,
-}: {
-  name: string;
-  title: string;
-  step: number;
-  total: number;
-  status: string;
-}) {
-  return (
-    <div className="p-3 rounded-lg border border-border">
-      <div className="flex items-center justify-between mb-2">
-        <div>
-          <p className="text-sm font-medium text-primary">{name}</p>
-          <p className="text-xs text-secondary">{title}</p>
-        </div>
-        <span className="text-xs text-muted">Step {step}/{total}</span>
-      </div>
-      <div className="flex items-center gap-1 mb-2">
-        {Array.from({ length: total }).map((_, i) => (
-          <div
-            key={i}
-            className={`h-1.5 flex-1 rounded-full ${
-              i < step ? 'bg-accent' : 'bg-border'
-            }`}
-          />
-        ))}
-      </div>
-      <p className="text-xs text-secondary">{status}</p>
-    </div>
-  );
-}
-
-function ChatBubble({
-  type,
-  children,
-}: {
-  type: 'user' | 'assistant';
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={`flex ${type === 'user' ? 'justify-end' : 'justify-start'}`}>
-      <div
-        className={`max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
-          type === 'user'
-            ? 'bg-accent text-white'
-            : 'bg-elevated text-primary'
-        }`}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function ClaudeFeatureItem({
-  icon: Icon,
-  title,
-  description,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="flex items-center gap-3">
-      <div className="p-1.5 rounded-md bg-accent/10">
-        <Icon className="h-4 w-4 text-accent" />
-      </div>
-      <div>
-        <span className="text-base font-medium text-primary">{title}</span>
-        <span className="text-base text-muted ml-2">— {description}</span>
-      </div>
-    </div>
-  );
-}
-
-function WorkflowBadge({ command }: { command: string }) {
-  return (
-    <span className="px-2.5 py-1 rounded-full text-xs font-mono bg-surface border border-border text-secondary">
-      {command}
-    </span>
   );
 }
