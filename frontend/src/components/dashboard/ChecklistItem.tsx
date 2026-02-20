@@ -17,7 +17,10 @@ import {
   Eye,
   Send,
   PenLine,
+<<<<<<< HEAD
+=======
   X,
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
   LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -62,6 +65,8 @@ const typeConfigs: Record<ItemType, TypeConfig> = {
 };
 
 // =============================================================================
+<<<<<<< HEAD
+=======
 // Tooltip text per item type
 // =============================================================================
 
@@ -74,6 +79,7 @@ const removeTooltips: Record<ItemType, string> = {
 };
 
 // =============================================================================
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
 // Props
 // =============================================================================
 
@@ -82,7 +88,10 @@ interface ChecklistItemProps {
   isChecked: boolean;
   onToggle: () => void;
   onClick: () => void;
+<<<<<<< HEAD
+=======
   onRemove?: () => void;
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
   index?: number;
 }
 
@@ -95,7 +104,10 @@ export function ChecklistItem({
   isChecked,
   onToggle,
   onClick,
+<<<<<<< HEAD
+=======
   onRemove,
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
   index = 0,
 }: ChecklistItemProps) {
   const config = typeConfigs[item.type];
@@ -107,7 +119,11 @@ export function ChecklistItem({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.03 }}
       className={cn(
+<<<<<<< HEAD
+        'glass-card p-3 flex items-center gap-3 cursor-pointer hover:border-accent/20 transition-all',
+=======
         'glass-card p-3 flex items-center gap-3 cursor-pointer hover:border-accent/20 transition-all group',
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
         isChecked && 'opacity-50'
       )}
       onClick={onClick}
@@ -155,6 +171,8 @@ export function ChecklistItem({
         </p>
       </div>
 
+<<<<<<< HEAD
+=======
       {/* Remove button */}
       {onRemove && (
         <button
@@ -172,6 +190,7 @@ export function ChecklistItem({
         </button>
       )}
 
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
       {/* Type icon */}
       <div className={cn('shrink-0 w-8 h-8 rounded-lg bg-elevated flex items-center justify-center')}>
         <Icon className={cn('w-4 h-4', config.tagColor)} />

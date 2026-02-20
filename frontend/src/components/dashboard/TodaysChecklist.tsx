@@ -10,6 +10,16 @@
  * - Empty state
  */
 
+<<<<<<< HEAD
+import { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Clock, CheckCircle2, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
+import { useChecklist } from '@/hooks/useChecklist';
+import { useTrackJob, useTrackContact } from '@/hooks';
+import { useToast } from '@/contexts/ToastContext';
+import { ChecklistItem } from './ChecklistItem';
+import type { ChecklistItem as ChecklistItemType } from '@/hooks/useChecklist';
+=======
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, CheckCircle2, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
@@ -18,6 +28,7 @@ import { useTrackJob, useTrackContact } from '@/hooks';
 import { useToast } from '@/contexts/ToastContext';
 import { ChecklistItem } from './ChecklistItem';
 import type { ChecklistItem as ChecklistItemType, ChecklistItemType as ItemType } from '@/hooks/useChecklist';
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
 
 // =============================================================================
 // Constants
@@ -77,6 +88,8 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
   const [isExpanded, setIsExpanded] = useState(getStoredExpanded);
   const [showAll, setShowAll] = useState(false);
 
+<<<<<<< HEAD
+=======
   const { untrackJob } = useTrackJob();
   const { untrackContact } = useTrackContact();
   const { toast } = useToast();
@@ -97,6 +110,7 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
     }
   }, [untrackJob, untrackContact, refetch, toast]);
 
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
   // Sync checked state to localStorage
   useEffect(() => {
     setStoredChecked(checked);
@@ -232,7 +246,10 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
                   isChecked={checked.includes(item.id)}
                   onToggle={() => handleToggle(item.id)}
                   onClick={() => onItemClick(item)}
+<<<<<<< HEAD
+=======
                   onRemove={() => handleRemove(item)}
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
                   index={index}
                 />
               ))}

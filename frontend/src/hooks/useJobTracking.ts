@@ -162,6 +162,9 @@ export function useJobInterviews(jobId: string, onSuccess?: () => void) {
     [jobId, authenticatedFetch, onSuccess]
   );
 
+<<<<<<< HEAD
+  return { scheduleInterview, completeInterview, isLoading, error };
+=======
   const clearInterview = useCallback(
     async (): Promise<boolean> => {
       setIsLoading(true);
@@ -191,6 +194,7 @@ export function useJobInterviews(jobId: string, onSuccess?: () => void) {
   );
 
   return { scheduleInterview, completeInterview, clearInterview, isLoading, error };
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
 }
 
 // =============================================================================

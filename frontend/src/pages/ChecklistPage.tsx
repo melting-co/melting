@@ -10,12 +10,20 @@
 import { useState, useCallback, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Clock, CheckCircle2, Loader2 } from 'lucide-react';
+<<<<<<< HEAD
+import { useChecklist, useAuthenticatedFetch, useContactOutreach } from '@/hooks';
+import type { ChecklistItem as ChecklistItemType } from '@/hooks';
+import { ChecklistItem, ApplicationReviewModal } from '@/components/dashboard';
+import { JobDetailModal } from '@/components/pipeline';
+import { ConversationView } from '@/components/messaging';
+=======
 import { useChecklist, useAuthenticatedFetch, useContactOutreach, useTrackJob, useTrackContact } from '@/hooks';
 import type { ChecklistItem as ChecklistItemType, ChecklistItemType as ItemType } from '@/hooks';
 import { ChecklistItem, ApplicationReviewModal } from '@/components/dashboard';
 import { JobDetailModal } from '@/components/pipeline';
 import { ConversationView } from '@/components/messaging';
 import { useToast } from '@/contexts/ToastContext';
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { TrackedJob, TrackedContact, PendingDraft } from '@/types';
 
@@ -58,9 +66,12 @@ export function ChecklistPage() {
   const { items, isLoading, refetch } = useChecklist();
   const [checked, setChecked] = useState<string[]>(getStoredChecked);
   const authenticatedFetch = useAuthenticatedFetch();
+<<<<<<< HEAD
+=======
   const { untrackJob } = useTrackJob();
   const { untrackContact } = useTrackContact();
   const { toast } = useToast();
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
 
   // Modal state
   const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
@@ -96,6 +107,8 @@ export function ChecklistPage() {
     );
   };
 
+<<<<<<< HEAD
+=======
   const handleRemove = useCallback(async (item: ChecklistItemType) => {
     const type = item.type as ItemType;
 
@@ -112,6 +125,7 @@ export function ChecklistPage() {
     }
   }, [untrackJob, untrackContact, refetch, toast]);
 
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
   // Fetch job data and open modal
   const openJobModal = useCallback(
     async (jobId: string) => {
@@ -302,7 +316,10 @@ export function ChecklistPage() {
             isChecked={checked.includes(item.id)}
             onToggle={() => handleToggle(item.id)}
             onClick={() => handleItemClick(item)}
+<<<<<<< HEAD
+=======
             onRemove={() => handleRemove(item)}
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
             index={index}
           />
         ))}

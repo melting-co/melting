@@ -1,8 +1,13 @@
 import { useMemo, useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+<<<<<<< HEAD
+import { Loader2, Linkedin, Mail, Search, ChevronDown, UserPlus, Sparkles, MapPin, Phone, ExternalLink, Clock, FileText, History, Circle, MailOpen, Calendar, CheckCircle2, Zap, TrendingUp, MessageSquare, Plus } from 'lucide-react';
+import { Button, Input, Textarea } from '@/components/ui';
+=======
 import { Loader2, Linkedin, Mail, Search, ChevronDown, UserPlus, Sparkles, MapPin, Phone, ExternalLink, Clock, FileText, History, Circle, MailOpen, Calendar, CheckCircle2, Zap, TrendingUp, MessageSquare, Plus, MoreHorizontal, UserMinus } from 'lucide-react';
 import { Button, Input, Textarea } from '@/components/ui';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
 import { EnrollSequenceModal, LogActivityModal } from '@/components/contact/modals';
 import { useTrackContact, useSearchContacts, useTrackedContacts, useContactEnrollment, useContactTimeline, useContactNotes, useContactActivity, type TrackedContactRecord } from '@/hooks';
 import { useToast } from '@/contexts/ToastContext';
@@ -48,7 +53,11 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
   const [expandedContactId, setExpandedContactId] = useState<string | null>(null);
 
   const { trackedContactIds, trackingData, addTrackedContact, refetch: refetchTrackedContacts } = useTrackedContacts(companyId);
+<<<<<<< HEAD
+  const { trackContact, isLoading: isTracking } = useTrackContact();
+=======
   const { trackContact, untrackContact, isLoading: isTracking } = useTrackContact();
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
   const { searchContacts, isSearching, error: searchError } = useSearchContacts();
   const { toast } = useToast();
 
@@ -87,6 +96,13 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
       addTrackedContact(contactId);
     }
   }, [trackContact, addTrackedContact]);
+
+  const handleUntrackContact = useCallback(async (contactId: string) => {
+    const success = await untrackContact(contactId);
+    if (success) {
+      refetchTrackedContacts();
+    }
+  }, [untrackContact, refetchTrackedContacts]);
 
   const handleUntrackContact = useCallback(async (contactId: string) => {
     const success = await untrackContact(contactId);
@@ -276,7 +292,10 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
                 isTracked={trackedContactIds.has(contact.id)}
                 isTracking={isTracking}
                 onTrack={() => handleTrackContact(contact.id)}
+<<<<<<< HEAD
+=======
                 onUntrack={() => handleUntrackContact(contact.id)}
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
                 onEnroll={() => setEnrollingContactId(contact.id)}
                 trackingRecord={trackingData.get(contact.id)}
                 onRefreshTracking={refetchTrackedContacts}
@@ -350,6 +369,7 @@ interface ExpandableContactCardProps {
   isTracking: boolean;
   onTrack: () => void;
   onUntrack?: () => void;
+  onUntrack?: () => void;
   onEnroll: () => void;
   trackingRecord?: TrackedContactRecord;
   onRefreshTracking?: () => void;
@@ -363,6 +383,7 @@ function ExpandableContactCard({
   isTracked,
   isTracking,
   onTrack,
+  onUntrack,
   onUntrack,
   onEnroll,
   trackingRecord,
@@ -483,6 +504,232 @@ function ExpandableContactCard({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+          )}
+          <div className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}>
+            <ChevronDown className="w-4 h-4 text-muted-foreground" />
+          </div>
+        </div>
+      </div>
+
+      {/* Expanded content */}
+      <AnimatePresence>
+        {isExpanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <div className="border-t border-border/50">
+              {/* Tabs - only show for tracked contacts */}
+              {isTracked && (
+                <div className="flex items-center gap-1 px-4 pt-3 border-b border-border/30">
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setActiveTab('overview'); }}
+                    className={cn(
+                      'px-3 py-1.5 text-xs font-medium rounded-t-md transition-all cursor-pointer',
+                      activeTab === 'overview'
+                        ? 'bg-secondary text-foreground'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+                    )}
+                  >
+                    <UserPlus className="w-3 h-3 inline mr-1.5" />
+                    Overview
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setActiveTab('timeline'); }}
+                    className={cn(
+                      'px-3 py-1.5 text-xs font-medium rounded-t-md transition-all cursor-pointer',
+                      activeTab === 'timeline'
+                        ? 'bg-secondary text-foreground'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+                    )}
+                  >
+                    <History className="w-3 h-3 inline mr-1.5" />
+                    Timeline
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setActiveTab('notes'); }}
+                    className={cn(
+                      'px-3 py-1.5 text-xs font-medium rounded-t-md transition-all cursor-pointer',
+                      activeTab === 'notes'
+                        ? 'bg-secondary text-foreground'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+                    )}
+                  >
+                    <FileText className="w-3 h-3 inline mr-1.5" />
+                    Notes
+                  </button>
+                </div>
+              )}
+
+              {/* Tab content */}
+              <div className="p-4 space-y-4">
+                {/* Overview tab (or default for untracked) */}
+                {(activeTab === 'overview' || !isTracked) && (
+                  <ContactOverviewContent
+                    contact={contact}
+                    isTracked={isTracked}
+                    isEnrolled={!!trackingRecord?.sequence_id}
+                    isTracking={isTracking}
+                    onTrack={onTrack}
+                    onEnroll={onEnroll}
+                  />
+                )}
+
+                {/* Timeline tab */}
+                {activeTab === 'timeline' && isTracked && (
+                  <ContactTimelineContent contactId={contact.id} onAddActivity={() => setShowActivityModal(true)} />
+                )}
+
+                {/* Notes tab */}
+                {activeTab === 'notes' && isTracked && (
+                  <ContactNotesContent
+                    contactId={contact.id}
+                    initialNotes={trackingRecord?.notes || ''}
+                    onSaved={onRefreshTracking}
+                  />
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Log Activity Modal (only for tracked contacts) */}
+      {isTracked && (
+        <LogActivityModal
+          open={showActivityModal}
+          onClose={() => setShowActivityModal(false)}
+          onSubmit={async (data) => {
+            return await logActivity({
+              activity_type: data.type,
+              title: data.title,
+              notes: data.notes,
+            });
+          }}
+          isLoading={isLogging}
+        />
+      )}
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// Contact Overview Content (extracted from original expanded content)
+// =============================================================================
+
+interface ContactOverviewContentProps {
+  contact: Contact;
+  isTracked: boolean;
+  isEnrolled: boolean;
+  isTracking: boolean;
+  onTrack: () => void;
+  onEnroll: () => void;
+  trackingRecord?: TrackedContactRecord;
+  onRefreshTracking?: () => void;
+}
+
+function ExpandableContactCard({
+  contact,
+  index,
+  isExpanded,
+  onToggle,
+  isTracked,
+  isTracking,
+  onTrack,
+  onEnroll,
+  trackingRecord,
+  onRefreshTracking,
+}: ExpandableContactCardProps) {
+  const [activeTab, setActiveTab] = useState<ContactCardTab>('overview');
+  const [showActivityModal, setShowActivityModal] = useState(false);
+  const initials = `${contact.first_name.charAt(0)}${contact.last_name.charAt(0)}`.toUpperCase();
+
+  // Hook for logging activities (only active when contact is tracked)
+  const { logActivity, isLogging } = useContactActivity(contact.id, () => {
+    setShowActivityModal(false);
+    onRefreshTracking?.();
+  });
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.03 }}
+      className={`glass-card transition-all ${isExpanded ? 'border-primary/30' : 'hover:border-primary/30'}`}
+    >
+      {/* Header row - clickable */}
+      <div
+        className="p-4 flex items-center justify-between cursor-pointer group"
+        onClick={onToggle}
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-primary/15 flex items-center justify-center text-sm font-medium text-primary">
+            {initials}
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">
+                {contact.first_name} {contact.last_name}
+              </p>
+              {contact.seniority && (
+                <span className="text-[10px] h-5 px-2 py-0.5 rounded-full border border-border bg-secondary/50 text-muted-foreground">
+                  {contact.seniority}
+                </span>
+              )}
+              {isTracked && (
+                <span className="text-[10px] h-5 px-2 py-0.5 rounded-full border border-success/20 bg-success/15 text-success">
+                  Tracked
+                </span>
+              )}
+              {trackingRecord?.sequence_id && (
+                <span className="text-[10px] h-5 px-2 py-0.5 rounded-full border border-primary/20 bg-primary/15 text-primary">
+                  In Sequence
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {contact.title}
+              {contact.department && ` · ${contact.department}`}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {isTracked ? (
+            trackingRecord?.sequence_id ? (
+              <span className="text-xs h-7 px-2 py-1 text-primary flex items-center">
+                <UserPlus className="h-3 w-3 mr-1" />
+                In Sequence
+              </span>
+            ) : (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEnroll();
+                }}
+                className="text-xs h-7 text-muted-foreground"
+              >
+                <UserPlus className="h-3 w-3 mr-1" />
+                Add to Sequence
+              </Button>
+            )
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTrack();
+              }}
+              disabled={isTracking}
+              className="text-xs h-7"
+            >
+              {isTracking ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Track'}
+            </Button>
           )}
           <div className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}>
             <ChevronDown className="w-4 h-4 text-muted-foreground" />

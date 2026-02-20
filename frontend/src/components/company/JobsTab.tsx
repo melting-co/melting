@@ -1,8 +1,13 @@
 import { useState, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+<<<<<<< HEAD
+import { Briefcase, ExternalLink, Loader2, Check, Search, ChevronRight, MapPin, DollarSign, Clock, BarChart3, Send, Calendar, FileText, History, Circle, PlusCircle, ArrowRight, CheckCircle2, Award, XCircle, MessageSquare, Plus, Bot } from 'lucide-react';
+import { Button, Input, Badge, Textarea } from '@/components/ui';
+=======
 import { Briefcase, ExternalLink, Loader2, Check, Search, ChevronRight, MapPin, DollarSign, Clock, BarChart3, Send, Calendar, FileText, History, Circle, PlusCircle, ArrowRight, CheckCircle2, Award, XCircle, MessageSquare, Plus, Bot, MoreHorizontal, UserMinus } from 'lucide-react';
 import { Button, Input, Badge, Textarea } from '@/components/ui';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
 import { CompanyJobsKanban } from './CompanyJobsKanban';
 import { JobDetailModal } from '@/components/pipeline';
 import { ScheduleInterviewModal, AddActivityModal, ApplyWorkflowModal } from '@/components/job/modals';
@@ -58,6 +63,7 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
   const [optimisticSavedIds, setOptimisticSavedIds] = useState<Set<string>>(new Set());
 
   const { trackJob, untrackJob, updateStatus, isLoading: isSaving } = useTrackJob();
+  const { trackJob, untrackJob, updateStatus, isLoading: isSaving } = useTrackJob();
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   // Pass onRefresh to hook - it will be called when SSE receives job_scrape completion
   const { discoverJobs, isDiscovering, error: discoveryError } = useDiscoverJobs(onRefresh);
@@ -86,6 +92,19 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
       refetchTrackedJobs();
     }
   }, [trackJob, refetchTrackedJobs]);
+
+  const handleUntrackJob = useCallback(async (jobId: string) => {
+    const success = await untrackJob(jobId);
+    if (success) {
+      // Remove from optimistic set and refetch
+      setOptimisticSavedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(jobId);
+        return next;
+      });
+      refetchTrackedJobs();
+    }
+  }, [untrackJob, refetchTrackedJobs]);
 
   const handleUntrackJob = useCallback(async (jobId: string) => {
     const success = await untrackJob(jobId);
@@ -282,7 +301,10 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
               isSaved={savedJobIds.has(job.id)}
               isSaving={isSaving}
               onSave={() => handleSaveJob(job.id)}
+<<<<<<< HEAD
+=======
               onUntrack={handleUntrackJob}
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
               trackingRecord={trackingData.get(job.id)}
               onRefreshTracking={refetchTrackedJobs}
               companyName={companyName}
@@ -312,16 +334,27 @@ interface ExpandableJobCardProps {
   isSaved: boolean;
   isSaving: boolean;
   onSave: () => void;
+<<<<<<< HEAD
+=======
   onUntrack?: (jobId: string) => void;
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
   trackingRecord?: TrackedJobRecord;
   onRefreshTracking?: () => void;
   companyName?: string;
 }
 
+<<<<<<< HEAD
+function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSave, trackingRecord, onRefreshTracking, companyName }: ExpandableJobCardProps) {
+  const [activeTab, setActiveTab] = useState<JobCardTab>('overview');
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [showActivityModal, setShowActivityModal] = useState(false);
+
+=======
 function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSave, onUntrack, trackingRecord, onRefreshTracking, companyName }: ExpandableJobCardProps) {
   const [activeTab, setActiveTab] = useState<JobCardTab>('overview');
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [showActivityModal, setShowActivityModal] = useState(false);
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
   // Hooks for tracked jobs (only active when job is tracked)
   const { scheduleInterview, isLoading: isScheduling } = useJobInterviews(job.id, () => {
     setShowScheduleModal(false);
@@ -375,7 +408,11 @@ function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSav
   const skills = job.enrichment?.additional_data?.skills || [];
 
   return (
+<<<<<<< HEAD
+    <div className={`glass-card overflow-hidden transition-all ${isExpanded ? 'border-primary/30' : 'hover:border-primary/30'}`}>
+=======
     <div className={`glass-card transition-all ${isExpanded ? 'border-primary/30' : 'hover:border-primary/30'}`}>
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
       {/* Collapsed header - always visible */}
       <div
         onClick={onToggle}
@@ -414,6 +451,8 @@ function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSav
               {isSaving ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Save'}
             </Button>
           )}
+<<<<<<< HEAD
+=======
           {isSaved && onUntrack && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -442,6 +481,7 @@ function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSav
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
           <ChevronRight
             className={`w-4 h-4 text-muted-foreground transition-transform ${
               isExpanded ? 'rotate-90' : ''

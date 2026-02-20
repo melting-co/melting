@@ -1,6 +1,11 @@
+<<<<<<< HEAD
+import { motion } from 'framer-motion';
+import { ExternalLink, Loader2, AlertCircle, Newspaper, Sparkles, RefreshCw } from 'lucide-react';
+=======
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ExternalLink, Loader2, AlertCircle, Newspaper, Sparkles, RefreshCw, Bot, Copy, Check } from 'lucide-react';
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
 import { Button } from '@/components/ui';
 import { useCompanyNews } from '@/hooks';
 import type { NewsArticle } from '@/types';
@@ -75,6 +80,8 @@ function NewsArticleCard({ article, index }: {
 
 export function NewsTab({ companyId, companyName, blogUrl }: NewsTabProps) {
   const { news, isLoading, error, refetch } = useCompanyNews(companyId);
+<<<<<<< HEAD
+=======
   const [copied, setCopied] = useState(false);
 
   const suggestedPrompt = `What's the latest news on ${companyName}?`;
@@ -84,6 +91,7 @@ export function NewsTab({ companyId, companyName, blogUrl }: NewsTabProps) {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
 
   if (isLoading) {
     return (
@@ -111,6 +119,28 @@ export function NewsTab({ companyId, companyName, blogUrl }: NewsTabProps) {
   // Empty state - direct users to use AI assistant
   if (news.length === 0) {
     return (
+<<<<<<< HEAD
+      <div className="space-y-5">
+        <div className="glass-card p-12 text-center">
+          <Newspaper className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
+          <p className="text-foreground font-medium mb-2">No news yet</p>
+          <p className="text-muted-foreground text-sm mb-4">
+            Ask your AI assistant to find and summarize recent news for {companyName}.
+          </p>
+        </div>
+
+        {/* AI tip */}
+        <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+          <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+          <div>
+            <p className="text-base text-foreground font-medium">Stay informed effortlessly</p>
+            <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
+              Tell your AI assistant: <span className="text-primary">"What's the latest news on {companyName}?"</span>
+              — Melting will find and summarize the most recent articles for you.
+            </p>
+          </div>
+        </div>
+=======
       <div className="glass-card p-12 text-center">
         <Newspaper className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
         <p className="text-foreground font-medium mb-2">No news yet</p>
@@ -129,6 +159,7 @@ export function NewsTab({ companyId, companyName, blogUrl }: NewsTabProps) {
             <Copy className="h-4 w-4 text-muted-foreground" />
           )}
         </button>
+>>>>>>> f2a7f1cbf94a1313096bb4ed369d4d6130cfee3f
       </div>
     );
   }
