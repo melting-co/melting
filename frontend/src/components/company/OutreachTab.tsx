@@ -1,5 +1,4 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Loader2,
@@ -382,13 +381,9 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
                   {contact.last_name?.[0]}
                 </div>
                 <div className="min-w-0">
-                  <Link
-                    to={`/contacts/${contact.id}`}
-                    className="text-sm font-medium text-foreground hover:text-primary truncate block"
-                    onClick={(e) => e.stopPropagation()}
-                  >
+                  <p className="text-sm font-medium text-foreground truncate">
                     {contact.first_name} {contact.last_name}
-                  </Link>
+                  </p>
                   <p className="text-[11px] text-muted-foreground truncate">{contact.title}</p>
                 </div>
               </div>
@@ -500,12 +495,9 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
                     {contact.first_name?.[0]}{contact.last_name?.[0]}
                   </div>
                   <div>
-                    <Link
-                      to={`/contacts/${contact.id}`}
-                      className="text-sm text-foreground hover:text-primary transition-colors"
-                    >
+                    <p className="text-sm text-foreground">
                       {contact.first_name} {contact.last_name}
-                    </Link>
+                    </p>
                     <p className="text-[10px] text-muted-foreground">{contact.title}</p>
                   </div>
                 </div>

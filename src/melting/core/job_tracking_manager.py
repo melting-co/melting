@@ -224,6 +224,34 @@ class JobTrackingManager:
 
         return JobTrackingResponse.from_tracking(tracking)
 
+    async def clear_interview(
+        self,
+        user_id: str,
+        job_id: str,
+    ) -> JobTrackingResponse:
+        """Clear scheduled interview and revert status to 'applied'."""
+        tracking = await job_tracking_dao.update_tracking(
+            user_id=user_id,
+            job_id=job_id,
+            status="applied",
+            clear_interview_date=True,
+        )
+
+        if not tracking:
+            raise ValidationException("Job not tracked")
+
+        # Create activity
+        await job_tracking_dao.create_activity(
+            user_id=user_id,
+            job_id=job_id,
+            activity_type="interview_cleared",
+            title="Interview cleared",
+        )
+
+        app_logger.info(f"Interview cleared: {job_id}")
+
+        return JobTrackingResponse.from_tracking(tracking)
+
     async def complete_interview(
         self,
         user_id: str,

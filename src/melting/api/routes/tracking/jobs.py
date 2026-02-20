@@ -314,6 +314,25 @@ async def schedule_interview(
     }
 
 
+@router.delete("/{job_id}/interview")
+@handle_exceptions
+async def clear_interview(
+    job_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Clear scheduled interview without untracking the job."""
+    tracking = await job_tracking_manager.clear_interview(
+        user_id=current_user.user_id,
+        job_id=job_id,
+    )
+
+    return {
+        "status": "success",
+        "message": "Interview cleared",
+        "data": tracking,
+    }
+
+
 @router.post("/{job_id}/interview/complete")
 @handle_exceptions
 async def complete_interview(

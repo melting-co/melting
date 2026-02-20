@@ -68,6 +68,11 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* All interactive elements should show pointer cursor */
+button, [role="button"], a, summary, [tabindex]:not([tabindex="-1"]) {
+  cursor: pointer;
+}
+
 /* Focus styles - exclude inputs which handle their own focus */
 *:focus-visible:not(input):not(textarea):not(select) {
   outline: 2px solid var(--color-primary);

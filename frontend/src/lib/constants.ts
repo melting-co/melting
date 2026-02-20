@@ -118,6 +118,7 @@ export const API_ENDPOINTS = {
     UPDATE_NOTES: (jobId: string) => `/api/tracking/jobs/${jobId}/notes`,
     // Interviews
     SCHEDULE_INTERVIEW: (jobId: string) => `/api/tracking/jobs/${jobId}/interview`,
+    CLEAR_INTERVIEW: (jobId: string) => `/api/tracking/jobs/${jobId}/interview`,
     COMPLETE_INTERVIEW: (jobId: string) => `/api/tracking/jobs/${jobId}/interview/complete`,
     // Offers
     RECORD_OFFER: (jobId: string) => `/api/tracking/jobs/${jobId}/offer`,

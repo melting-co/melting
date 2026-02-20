@@ -17,6 +17,7 @@ import {
   Eye,
   Send,
   PenLine,
+  X,
   LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -61,6 +62,18 @@ const typeConfigs: Record<ItemType, TypeConfig> = {
 };
 
 // =============================================================================
+// Tooltip text per item type
+// =============================================================================
+
+const removeTooltips: Record<ItemType, string> = {
+  apply: 'Untrack job',
+  review: 'Untrack job',
+  interview: 'Remove from schedule',
+  respond: 'Untrack contact',
+  email: 'Untrack contact',
+};
+
+// =============================================================================
 // Props
 // =============================================================================
 
@@ -69,6 +82,7 @@ interface ChecklistItemProps {
   isChecked: boolean;
   onToggle: () => void;
   onClick: () => void;
+  onRemove?: () => void;
   index?: number;
 }
 
@@ -81,6 +95,7 @@ export function ChecklistItem({
   isChecked,
   onToggle,
   onClick,
+  onRemove,
   index = 0,
 }: ChecklistItemProps) {
   const config = typeConfigs[item.type];
@@ -92,7 +107,7 @@ export function ChecklistItem({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.03 }}
       className={cn(
-        'glass-card p-3 flex items-center gap-3 cursor-pointer hover:border-accent/20 transition-all',
+        'glass-card p-3 flex items-center gap-3 cursor-pointer hover:border-accent/20 transition-all group',
         isChecked && 'opacity-50'
       )}
       onClick={onClick}
@@ -139,6 +154,23 @@ export function ChecklistItem({
           {item.detail && ` — ${item.detail}`}
         </p>
       </div>
+
+      {/* Remove button */}
+      {onRemove && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          aria-label={removeTooltips[item.type]}
+          className="group/remove shrink-0 flex items-center gap-1 p-1.5 rounded-md text-muted-foreground/50 group-hover:text-muted-foreground hover:!text-hot hover:bg-elevated transition-all"
+        >
+          <span className="text-[11px] max-w-0 overflow-hidden group-hover/remove:max-w-[120px] transition-all duration-200 whitespace-nowrap">
+            {removeTooltips[item.type]}
+          </span>
+          <X className="w-4 h-4 shrink-0" />
+        </button>
+      )}
 
       {/* Type icon */}
       <div className={cn('shrink-0 w-8 h-8 rounded-lg bg-elevated flex items-center justify-center')}>

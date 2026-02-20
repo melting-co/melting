@@ -1,7 +1,8 @@
 import { useMemo, useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, Linkedin, Mail, Search, ChevronDown, UserPlus, Sparkles, MapPin, Phone, ExternalLink, Clock, FileText, History, Circle, MailOpen, Calendar, CheckCircle2, Zap, TrendingUp, MessageSquare, Plus } from 'lucide-react';
+import { Loader2, Linkedin, Mail, Search, ChevronDown, UserPlus, Sparkles, MapPin, Phone, ExternalLink, Clock, FileText, History, Circle, MailOpen, Calendar, CheckCircle2, Zap, TrendingUp, MessageSquare, Plus, MoreHorizontal, UserMinus } from 'lucide-react';
 import { Button, Input, Textarea } from '@/components/ui';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { EnrollSequenceModal, LogActivityModal } from '@/components/contact/modals';
 import { useTrackContact, useSearchContacts, useTrackedContacts, useContactEnrollment, useContactTimeline, useContactNotes, useContactActivity, type TrackedContactRecord } from '@/hooks';
 import { useToast } from '@/contexts/ToastContext';
@@ -47,7 +48,7 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
   const [expandedContactId, setExpandedContactId] = useState<string | null>(null);
 
   const { trackedContactIds, trackingData, addTrackedContact, refetch: refetchTrackedContacts } = useTrackedContacts(companyId);
-  const { trackContact, isLoading: isTracking } = useTrackContact();
+  const { trackContact, untrackContact, isLoading: isTracking } = useTrackContact();
   const { searchContacts, isSearching, error: searchError } = useSearchContacts();
   const { toast } = useToast();
 
@@ -86,6 +87,13 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
       addTrackedContact(contactId);
     }
   }, [trackContact, addTrackedContact]);
+
+  const handleUntrackContact = useCallback(async (contactId: string) => {
+    const success = await untrackContact(contactId);
+    if (success) {
+      refetchTrackedContacts();
+    }
+  }, [untrackContact, refetchTrackedContacts]);
 
   const handleSearchContacts = useCallback(async () => {
     const result = await searchContacts(companyId);
@@ -268,6 +276,7 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
                 isTracked={trackedContactIds.has(contact.id)}
                 isTracking={isTracking}
                 onTrack={() => handleTrackContact(contact.id)}
+                onUntrack={() => handleUntrackContact(contact.id)}
                 onEnroll={() => setEnrollingContactId(contact.id)}
                 trackingRecord={trackingData.get(contact.id)}
                 onRefreshTracking={refetchTrackedContacts}
@@ -340,6 +349,7 @@ interface ExpandableContactCardProps {
   isTracked: boolean;
   isTracking: boolean;
   onTrack: () => void;
+  onUntrack?: () => void;
   onEnroll: () => void;
   trackingRecord?: TrackedContactRecord;
   onRefreshTracking?: () => void;
@@ -353,6 +363,7 @@ function ExpandableContactCard({
   isTracked,
   isTracking,
   onTrack,
+  onUntrack,
   onEnroll,
   trackingRecord,
   onRefreshTracking,
@@ -444,6 +455,34 @@ function ExpandableContactCard({
             >
               {isTracking ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Track'}
             </Button>
+          )}
+          {isTracked && onUntrack && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className={cn(
+                    'p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-elevated transition-all cursor-pointer'
+                  )}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                  }}
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-36">
+                <DropdownMenuItem
+                  className="text-hot focus:text-hot cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onUntrack();
+                  }}
+                >
+                  <UserMinus className="h-4 w-4 mr-2" />
+                  Untrack
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           <div className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}>
             <ChevronDown className="w-4 h-4 text-muted-foreground" />

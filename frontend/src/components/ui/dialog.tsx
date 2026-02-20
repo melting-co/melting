@@ -45,10 +45,13 @@ export function Dialog({ open, onClose, children, className, position = 'center'
       }}
     >
       {/* Backdrop */}
-      <div className={cn(
-        'absolute inset-0 backdrop-blur-sm',
-        (isLeft || isRight) ? 'bg-black/30' : 'bg-black/50'
-      )} />
+      <div
+        className={cn(
+          'absolute inset-0 backdrop-blur-sm',
+          (isLeft || isRight) ? 'bg-black/30' : 'bg-black/50'
+        )}
+        onClick={onClose}
+      />
 
       {/* Content */}
       <div

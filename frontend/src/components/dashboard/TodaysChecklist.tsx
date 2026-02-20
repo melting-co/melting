@@ -10,12 +10,14 @@
  * - Empty state
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, CheckCircle2, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
 import { useChecklist } from '@/hooks/useChecklist';
+import { useTrackJob, useTrackContact } from '@/hooks';
+import { useToast } from '@/contexts/ToastContext';
 import { ChecklistItem } from './ChecklistItem';
-import type { ChecklistItem as ChecklistItemType } from '@/hooks/useChecklist';
+import type { ChecklistItem as ChecklistItemType, ChecklistItemType as ItemType } from '@/hooks/useChecklist';
 
 // =============================================================================
 // Constants
@@ -74,6 +76,26 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
   const [checked, setChecked] = useState<string[]>(getStoredChecked);
   const [isExpanded, setIsExpanded] = useState(getStoredExpanded);
   const [showAll, setShowAll] = useState(false);
+
+  const { untrackJob } = useTrackJob();
+  const { untrackContact } = useTrackContact();
+  const { toast } = useToast();
+
+  const handleRemove = useCallback(async (item: ChecklistItemType) => {
+    const type = item.type as ItemType;
+
+    if (type === 'apply' || type === 'review' || type === 'interview') {
+      const jobId = item.metadata.job_id as string;
+      const success = await untrackJob(jobId);
+      if (success) await refetch();
+      else toast({ title: 'Failed to untrack job', variant: 'error' });
+    } else if (type === 'respond' || type === 'email') {
+      const contactId = item.metadata.contact_id as string;
+      const success = await untrackContact(contactId);
+      if (success) await refetch();
+      else toast({ title: 'Failed to untrack contact', variant: 'error' });
+    }
+  }, [untrackJob, untrackContact, refetch, toast]);
 
   // Sync checked state to localStorage
   useEffect(() => {
@@ -210,6 +232,7 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
                   isChecked={checked.includes(item.id)}
                   onToggle={() => handleToggle(item.id)}
                   onClick={() => onItemClick(item)}
+                  onRemove={() => handleRemove(item)}
                   index={index}
                 />
               ))}

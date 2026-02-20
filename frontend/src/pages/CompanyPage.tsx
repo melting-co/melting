@@ -1,7 +1,7 @@
-import { useParams, Link, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Globe, Linkedin, Loader2, AlertCircle, Briefcase, Users, FileText, Microscope } from 'lucide-react';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
+import { ArrowLeft, Globe, Linkedin, Loader2, AlertCircle, Briefcase, Users, FileText, Microscope, Send } from 'lucide-react';
+import { Tabs, TabsContent } from '@/components/ui';
 import { Button } from '@/components/ui';
 import { useCompany, useCompanyJobs, useCompanyContacts, useCompanyOutreach } from '@/hooks';
 import { JobsTab, ContactsTab, OutreachTab, ResearchTab, NewsTab } from '@/components/company';
@@ -24,6 +24,7 @@ function getAvatarColor(name: string): string {
 
 export function CompanyPage() {
   const { companyId } = useParams();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'jobs';
 
@@ -36,10 +37,6 @@ export function CompanyPage() {
   const { jobs, isLoading: jobsLoading, refetch: refetchJobs } = useCompanyJobs(companyId);
   const { contacts, isLoading: contactsLoading, refetch: refetchContacts } = useCompanyContacts(companyId);
   const companyOutreach = useCompanyOutreach(companyId!);
-
-  // Get counts for tab badges (use fetched data counts)
-  const jobCount = jobsLoading ? '...' : jobs.length;
-  const contactCount = contactsLoading ? '...' : contacts.length;
 
   // Loading state
   if (companyLoading) {
@@ -58,9 +55,9 @@ export function CompanyPage() {
           <AlertCircle className="h-5 w-5" />
           <p className="text-muted-foreground-foreground">{companyError || 'Company not found'}</p>
         </div>
-        <Link to="/" className="text-foreground hover:underline text-sm mt-2 inline-block">
-          Back to Dashboard
-        </Link>
+        <button onClick={() => navigate(-1)} className="text-foreground hover:underline text-sm mt-2 inline-block">
+          Go back
+        </button>
       </div>
     );
   }
@@ -71,13 +68,13 @@ export function CompanyPage() {
   return (
     <div className="max-w-5xl mx-auto px-6 py-8">
       {/* Breadcrumb */}
-      <Link
-        to="/"
+      <button
+        onClick={() => navigate(-1)}
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors mb-6"
       >
         <ArrowLeft className="h-4 w-4" />
-        Dashboard
-      </Link>
+        Back
+      </button>
 
       {/* Company Header */}
       <motion.div
@@ -153,25 +150,31 @@ export function CompanyPage() {
           )}
           <div className="flex items-center gap-2 flex-wrap">
             <Link to={`/companies/${companyId}?tab=jobs`}>
-              <Button size="sm" variant="outline" className="text-xs h-8">
+              <Button size="sm" variant={activeTab === 'jobs' ? 'default' : 'outline'} className="text-xs h-8">
                 <Briefcase className="w-3.5 h-3.5 mr-1.5" />
-                Scan for Jobs
+                Jobs
               </Button>
             </Link>
             <Link to={`/companies/${companyId}?tab=contacts`}>
-              <Button size="sm" variant="outline" className="text-xs h-8">
+              <Button size="sm" variant={activeTab === 'contacts' ? 'default' : 'outline'} className="text-xs h-8">
                 <Users className="w-3.5 h-3.5 mr-1.5" />
-                Find Contacts
+                Contacts
+              </Button>
+            </Link>
+            <Link to={`/companies/${companyId}?tab=outreach`}>
+              <Button size="sm" variant={activeTab === 'outreach' ? 'default' : 'outline'} className="text-xs h-8">
+                <Send className="w-3.5 h-3.5 mr-1.5" />
+                Outreach
               </Button>
             </Link>
             <Link to={`/companies/${companyId}?tab=news`}>
-              <Button size="sm" variant="outline" className="text-xs h-8">
+              <Button size="sm" variant={activeTab === 'news' ? 'default' : 'outline'} className="text-xs h-8">
                 <FileText className="w-3.5 h-3.5 mr-1.5" />
-                Discover News
+                News
               </Button>
             </Link>
             <Link to={`/companies/${companyId}?tab=research`}>
-              <Button size="sm" variant="outline" className="text-xs h-8">
+              <Button size="sm" variant={activeTab === 'research' ? 'default' : 'outline'} className="text-xs h-8">
                 <Microscope className="w-3.5 h-3.5 mr-1.5" />
                 Research
               </Button>
@@ -182,17 +185,6 @@ export function CompanyPage() {
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={handleTabChange}>
-        <TabsList className="mb-6">
-          <TabsTrigger value="jobs">
-            Jobs <span className="ml-1 text-muted-foreground">{jobCount}</span>
-          </TabsTrigger>
-          <TabsTrigger value="contacts">
-            Contacts <span className="ml-1 text-muted-foreground">{contactCount}</span>
-          </TabsTrigger>
-          <TabsTrigger value="outreach">Outreach</TabsTrigger>
-          <TabsTrigger value="news">News</TabsTrigger>
-          <TabsTrigger value="research">Research</TabsTrigger>
-        </TabsList>
 
         <TabsContent value="jobs">
           <motion.div

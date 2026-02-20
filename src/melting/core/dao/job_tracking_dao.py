@@ -90,6 +90,7 @@ class JobTrackingDAO(BaseDAO):
         notes: Optional[str] = None,
         applied_at: Optional[datetime] = None,
         interview_date: Optional[datetime] = None,
+        clear_interview_date: bool = False,
         offer: Optional[Dict[str, Any]] = None,
     ) -> Optional[JobTracking]:
         """Update job tracking fields."""
@@ -118,6 +119,8 @@ class JobTrackingDAO(BaseDAO):
                 update_fields.append(f"interview_date = ${param_num}")
                 values.append(interview_date)
                 param_num += 1
+            elif clear_interview_date:
+                update_fields.append("interview_date = NULL")
 
             if offer is not None:
                 update_fields.append(f"offer = ${param_num}")
