@@ -13,16 +13,15 @@ Routes to appropriate method based on job board type:
 import re
 from typing import Dict, List, Optional, Tuple
 
-from connectors.ashby_client import ashby_client
-from connectors.dover_client import dover_client
-from connectors.greenhouse_client import greenhouse_client
-from connectors.lever_client import lever_client
-from connectors.yc_client import yc_client
+from ats.ashby import client as ashby_client
+from ats.dover import client as dover_client
+from ats.greenhouse import client as greenhouse_client
+from ats.lever import client as lever_client
+from ats.registry import detect as _detect_ats_url
+from ats.yc import client as yc_client
 from core.infrastructure.exceptions import ScraperException
 from core.infrastructure.logging import logger
 from scrapers.playwright import browser_pool
-
-from .job_board_router import detect_job_board
 
 
 # =============================================================================
@@ -49,7 +48,7 @@ ATS_URL_BUILDERS = {
 ATS_FETCH_METHODS = {
     "ashby": lambda client: client.fetch_jobs,
     "lever": lambda client: client.fetch_jobs,
-    "greenhouse": lambda client: client.fetch_all_jobs,
+    "greenhouse": lambda client: client.fetch_jobs,
     "yc": lambda client: client.fetch_jobs,
     "dover": lambda client: client.fetch_jobs,
 }
@@ -556,7 +555,9 @@ async def fetch_company_jobs(payload: dict) -> dict:
 
     # Step 1: If we have a career page URL, check if it's a known job board
     if career_page_url:
-        job_board, slug = detect_job_board(career_page_url)
+        ats_match = _detect_ats_url(career_page_url)
+        job_board = ats_match.ats_type if ats_match else None
+        slug = ats_match.slug if ats_match else None
 
         if job_board:
             # Fast path - use API, no browser needed

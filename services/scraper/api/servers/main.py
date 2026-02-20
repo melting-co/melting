@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from connectors import close_all_clients
+from ats.registry import close_all as close_all_clients
 from core.infrastructure.config import config
 from core.infrastructure.exceptions import ScraperException
 from core.infrastructure.logging import logger
