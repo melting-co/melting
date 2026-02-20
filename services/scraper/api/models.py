@@ -4,34 +4,12 @@ API Request/Response Models
 Pydantic models for API request validation and response serialization.
 """
 
-from datetime import datetime
 from typing import List, Literal, Optional
 
 from pydantic import BaseModel
 
 
-# =============================================================================
-# Webhook API Version
-# =============================================================================
-
-# Increment minor version for backward-compatible changes (new optional fields)
-# Increment major version for breaking changes (removed fields, type changes)
 WEBHOOK_API_VERSION = "1.0"
-
-
-# =============================================================================
-# Scraping Request Models
-# =============================================================================
-
-
-class GalleryScrapeRequest(BaseModel):
-    """Request for startups.gallery scrape."""
-    cutoff_time: datetime
-
-
-# =============================================================================
-# Career Queue Models
-# =============================================================================
 
 
 class QueueCareerRequest(BaseModel):
@@ -62,23 +40,18 @@ class ScrapeJobWebhookPayload(BaseModel):
     error: Optional[str] = None
 
 
-# =============================================================================
-# Job Detail Scraping Models
-# =============================================================================
-
-
 class QueueJobDetailRequest(BaseModel):
     """Request to queue a job detail scrape."""
-    job_id: str  # Melting job UUID (passed through to webhook)
-    application_url: str  # URL to scrape for job details
-    scraper_source: Optional[str] = None  # 'greenhouse', 'lever', 'ashby', 'yc', 'dover', 'company_site'
+    job_id: str
+    application_url: str
+    scraper_source: Optional[str] = None
     webhook_url: str
 
 
 class QueueJobDetailResponse(BaseModel):
     """Response after queueing a job detail scrape."""
-    queue_job_id: str  # Internal queue job ID
-    job_id: str  # Melting job UUID (passthrough)
+    queue_job_id: str
+    job_id: str
     status: str
     is_duplicate: bool
 
@@ -86,48 +59,10 @@ class QueueJobDetailResponse(BaseModel):
 class JobDetailWebhookPayload(BaseModel):
     """Payload sent to main app when job detail scrape completes."""
     webhook_api_version: str = WEBHOOK_API_VERSION
-    queue_job_id: str  # Internal queue job ID
-    job_id: str  # Melting job UUID
-    status: Literal["completed", "failed"]
-    raw_content: Optional[str] = None  # Raw job description content
-    content_type: Optional[Literal["markdown", "html", "text"]] = None
-    scraper_source: Optional[str] = None  # Which source was used
-    error: Optional[str] = None
-
-
-# =============================================================================
-# Site Crawl Models (News/Blog Discovery)
-# =============================================================================
-
-
-class QueueSiteCrawlRequest(BaseModel):
-    """Request to queue a news/blog discovery crawl."""
-    company_id: str
-    domain: str  # Company domain (e.g., "stripe.com")
-    webhook_url: str  # Main app webhook to receive results
-
-
-class QueueSiteCrawlResponse(BaseModel):
-    """Response after queueing a site crawl."""
+    queue_job_id: str
     job_id: str
-    status: str
-    is_duplicate: bool = False
-
-
-class NewsArticlePayload(BaseModel):
-    """A discovered news/blog article in webhook payload."""
-    url: str
-    title: str
-    content_preview: str  # First 500 chars of article content
-    published_date: Optional[str] = None
-
-
-class SiteCrawlWebhookPayload(BaseModel):
-    """Payload sent to main app when news discovery completes."""
-    webhook_api_version: str = WEBHOOK_API_VERSION
-    job_id: str  # Queue job ID
-    company_id: str
     status: Literal["completed", "failed"]
-    blog_url: Optional[str] = None  # Discovered blog URL
-    articles: List[NewsArticlePayload] = []  # Discovered articles
+    raw_content: Optional[str] = None
+    content_type: Optional[Literal["markdown", "html", "text"]] = None
+    scraper_source: Optional[str] = None
     error: Optional[str] = None

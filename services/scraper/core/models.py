@@ -22,8 +22,6 @@ class JobType(str, Enum):
     """Types of scraping jobs."""
     CAREER = "career"           # Career page scraping (fast, ~30s)
     JOB_DETAIL = "job_detail"   # Individual job detail fetch (fast, ~60s)
-    GALLERY = "gallery"         # Startups.gallery scrape (slow, ~10min)
-    SITE_CRAWL = "site_crawl"   # News/blog discovery (slow, ~1-3min)
 
 
 class ScrapeJob(BaseModel):

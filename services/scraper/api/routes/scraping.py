@@ -13,7 +13,6 @@ from core.infrastructure.exceptions import ScraperException
 from core.infrastructure.logging import logger
 from core.job_fetching import fetch_job_content
 from scrapers.playwright import browser_pool
-from api.models import GalleryScrapeRequest
 
 
 class FetchJobRequest(BaseModel):
@@ -24,48 +23,6 @@ class FetchJobRequest(BaseModel):
 
 
 router = APIRouter(prefix="/scrape", tags=["Scraping"])
-
-
-@router.post("/gallery")
-async def scrape_gallery(request: GalleryScrapeRequest):
-    """
-    Scrape startups.gallery for new companies.
-
-    Request:
-        {
-            "cutoff_time": "2025-12-20T00:00:00Z"
-        }
-
-    Response:
-        {
-            "status": "success",
-            "data": {
-                "items": [...],
-                "count": 15
-            }
-        }
-    """
-    from scrapers.startups_gallery.scraper import startups_gallery_scraper
-
-    logger.info(f"Scraping startups.gallery with cutoff: {request.cutoff_time}")
-
-    async with browser_pool.acquire() as browser:
-        try:
-            items = await startups_gallery_scraper.scrape(request.cutoff_time)
-
-            logger.info(f"Successfully scraped {len(items)} items from startups.gallery")
-
-            return {
-                "status": "success",
-                "data": {
-                    "items": items,
-                    "count": len(items)
-                }
-            }
-
-        except Exception as e:
-            logger.error(f"Gallery scrape error: {e}", exc_info=True)
-            raise ScraperException("Failed to scrape startups.gallery", e)
 
 
 @router.post("/job")

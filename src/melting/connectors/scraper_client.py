@@ -226,55 +226,6 @@ class ScraperClient:
             "is_duplicate": result["is_duplicate"],
         }
 
-    # =========================================================================
-    # Site Crawl (News/Blog Discovery)
-    # =========================================================================
-
-    async def queue_site_crawl(
-        self,
-        company_id: str,
-        domain: str,
-    ) -> Dict[str, Any]:
-        """
-        Queue a news/blog discovery crawl for a company.
-
-        Discovers the company blog and extracts recent articles.
-        Results delivered via webhook.
-
-        Returns:
-            {
-                "job_id": "uuid",
-                "status": "queued",
-                "is_duplicate": false
-            }
-        """
-        from melting.core.config import Config
-
-        main_app_url = Config.get_main_app_url()
-        webhook_url = f"{main_app_url}/api/internal/scraper/news"
-
-        app_logger.info(f"Queueing news discovery for company {company_id}: {domain}")
-
-        result = await self._request(
-            "POST",
-            "/queue/site-crawl",
-            json={
-                "company_id": company_id,
-                "domain": domain,
-                "webhook_url": webhook_url,
-            }
-        )
-
-        return {
-            "job_id": result["job_id"],
-            "status": result["status"],
-            "is_duplicate": result["is_duplicate"],
-        }
-
-    # =========================================================================
-    # Job Content Fetching (Synchronous)
-    # =========================================================================
-
     async def fetch_job_content(
         self,
         url: str,

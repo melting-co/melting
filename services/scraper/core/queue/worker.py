@@ -4,12 +4,6 @@ Background Worker for Job Queue
 Polls the job queue and processes scrape jobs.
 Delegates job fetching to job_fetcher (smart routing).
 Sends results to main app via webhook with retry logic.
-
-Worker Architecture:
-- Fast worker: Processes career and job_detail scrapes (~30-60s each)
-- Slow worker: Processes site_crawl and gallery jobs (~2-10min each)
-
-This separation ensures slow intel crawls don't block time-sensitive career scrapes.
 """
 
 import asyncio
@@ -25,7 +19,6 @@ from core.infrastructure.logging import logger
 from core.job_fetching import fetch_company_jobs, fetch_job_content
 from core.queue.job_queue import job_queue
 from api.models import WEBHOOK_API_VERSION
-from core.models import JobType
 
 
 def _sign_payload(payload: dict, secret: str) -> str:
@@ -50,43 +43,25 @@ def _sign_payload(payload: dict, secret: str) -> str:
 
 
 class BackgroundWorker:
-    """
-    Processes jobs from the queue with webhook delivery.
+    """Processes jobs from the queue with webhook delivery."""
 
-    Uses parallel worker loops to fully utilize resources:
-    - Fast workers (4x): career and job_detail - matches browser pool size
-    - Slow workers (2x): site_crawl and gallery - matches site_crawl semaphore
-
-    Race conditions are prevented by atomic job claiming in job_queue.get_next_pending().
-    """
-
-    FAST_POLL_INTERVAL = 2.0  # seconds
-    SLOW_POLL_INTERVAL = 5.0  # seconds
+    POLL_INTERVAL = 2.0
     WEBHOOK_TIMEOUT = 30.0
     WEBHOOK_RETRIES = 3
     WEBHOOK_RETRY_BASE_DELAY = 5.0  # Exponential backoff base
 
-    # Job-type specific timeouts
     JOB_TIMEOUTS = {
-        "career": 180.0,      # 3 minutes for single company career scrape
-        "gallery": 600.0,     # 10 minutes for gallery scrape (many companies)
-        "job_detail": 60.0,   # 60 seconds for individual job detail fetch
-        "site_crawl": 420.0,  # 7 minutes for site crawl (typically 2-5 min)
+        "career": 180.0,
+        "job_detail": 60.0,
     }
-    DEFAULT_TIMEOUT = 180.0  # Default to 3 minutes
+    DEFAULT_TIMEOUT = 180.0
 
-    # Job type groups for worker routing
-    FAST_JOB_TYPES = [JobType.CAREER.value, JobType.JOB_DETAIL.value]
-    SLOW_JOB_TYPES = [JobType.SITE_CRAWL.value, JobType.GALLERY.value]
-
-    # Worker counts - match resource limits
-    FAST_WORKER_COUNT = 4  # Matches MAX_CONCURRENT_BROWSERS
-    SLOW_WORKER_COUNT = 2  # Matches MAX_CONCURRENT_SITE_CRAWLS
+    FAST_JOB_TYPES = ["career", "job_detail"]
+    FAST_WORKER_COUNT = 4
 
     def __init__(self):
         self._running = False
         self._fast_tasks: list[asyncio.Task] = []
-        self._slow_tasks: list[asyncio.Task] = []
 
     async def start(self) -> None:
         """Start all worker loops."""
@@ -95,22 +70,12 @@ class BackgroundWorker:
 
         self._running = True
 
-        # Start fast workers (for career + job_detail)
         self._fast_tasks = [
             asyncio.create_task(self._fast_worker_loop(worker_id=i))
             for i in range(self.FAST_WORKER_COUNT)
         ]
 
-        # Start slow workers (for site_crawl + gallery)
-        self._slow_tasks = [
-            asyncio.create_task(self._slow_worker_loop(worker_id=i))
-            for i in range(self.SLOW_WORKER_COUNT)
-        ]
-
-        logger.info(
-            f"Background workers started: {self.FAST_WORKER_COUNT} fast, "
-            f"{self.SLOW_WORKER_COUNT} slow"
-        )
+        logger.info(f"Background workers started: {self.FAST_WORKER_COUNT} workers")
 
     async def stop(self) -> None:
         """Stop all worker loops gracefully."""
@@ -118,14 +83,12 @@ class BackgroundWorker:
 
         self._running = False
 
-        all_tasks = self._fast_tasks + self._slow_tasks
-        for task in all_tasks:
+        for task in self._fast_tasks:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
 
         self._fast_tasks = []
-        self._slow_tasks = []
         logger.info("Background workers stopped")
 
     async def _fast_worker_loop(self, worker_id: int) -> None:
@@ -138,31 +101,13 @@ class BackgroundWorker:
                 if job:
                     await self._process_job(job, worker_id=f"fast-{worker_id}")
                 else:
-                    await asyncio.sleep(self.FAST_POLL_INTERVAL)
+                    await asyncio.sleep(self.POLL_INTERVAL)
 
             except asyncio.CancelledError:
                 break
             except Exception as e:
                 logger.error(f"Fast worker {worker_id} error: {e}", exc_info=True)
-                await asyncio.sleep(self.FAST_POLL_INTERVAL)
-
-    async def _slow_worker_loop(self, worker_id: int) -> None:
-        """Poll queue for slow jobs (site_crawl, gallery)."""
-        while self._running:
-            try:
-                # get_next_pending atomically claims the job (sets status=processing)
-                job = await job_queue.get_next_pending(job_types=self.SLOW_JOB_TYPES)
-
-                if job:
-                    await self._process_job(job, worker_id=f"slow-{worker_id}")
-                else:
-                    await asyncio.sleep(self.SLOW_POLL_INTERVAL)
-
-            except asyncio.CancelledError:
-                break
-            except Exception as e:
-                logger.error(f"Slow worker {worker_id} error: {e}", exc_info=True)
-                await asyncio.sleep(self.SLOW_POLL_INTERVAL)
+                await asyncio.sleep(self.POLL_INTERVAL)
 
     def _get_timeout(self, job_type: str) -> float:
         """Get timeout for a job type."""
@@ -185,12 +130,9 @@ class BackgroundWorker:
 
         try:
             async with asyncio.timeout(timeout):
-                if job_type == JobType.JOB_DETAIL.value:
+                if job_type == "job_detail":
                     result = await self._process_job_detail(job)
-                elif job_type == JobType.SITE_CRAWL.value:
-                    result = await self._process_site_crawl(job)
                 else:
-                    # career and gallery jobs use fetch_company_jobs
                     result = await fetch_company_jobs(job["payload"])
 
                 await job_queue.mark_completed(job_id, result)
@@ -221,41 +163,14 @@ class BackgroundWorker:
 
         return result
 
-    async def _process_site_crawl(self, job: dict) -> dict:
-        """
-        Process a site_crawl job type (news/blog discovery).
-
-        Discovers the company blog and extracts recent articles.
-        """
-        from scrapers.company_news import crawl_news
-
-        payload = job["payload"]
-        company_id = job["company_id"]
-        domain = payload["domain"]
-
-        # Run the news crawl
-        result = await crawl_news(domain, company_id)
-
-        # Convert to dict for storage and webhook
-        return {
-            "company_id": result.company_id,
-            "status": result.status,
-            "blog_url": result.blog_url,
-            "articles": [article.model_dump() for article in result.articles],
-            "error": result.error,
-        }
-
     async def _send_webhook(self, job: dict, result: dict, success: bool) -> bool:
         """POST result to main app with exponential backoff retry."""
         queue_job_id = job["id"]
         webhook_url = job["webhook_url"]
         job_type = job["job_type"]
 
-        # Build payload based on job type
-        if job_type == JobType.JOB_DETAIL.value:
+        if job_type == "job_detail":
             payload = self._build_job_detail_payload(queue_job_id, job, result, success)
-        elif job_type == JobType.SITE_CRAWL.value:
-            payload = self._build_site_crawl_payload(queue_job_id, job, result, success)
         else:
             payload = self._build_career_payload(queue_job_id, job["company_id"], result, success)
 
@@ -324,22 +239,6 @@ class BackgroundWorker:
             "content_type": result["content_type"] if success else None,
             "scraper_source": result["source"] if success else None,
             "error": result["error"] if not success else None,
-        }
-
-    def _build_site_crawl_payload(
-        self, queue_job_id: str, job: dict, result: dict, success: bool
-    ) -> dict:
-        """Build webhook payload for site_crawl jobs (news discovery)."""
-        company_id = job["company_id"]
-
-        return {
-            "webhook_api_version": WEBHOOK_API_VERSION,
-            "job_id": queue_job_id,
-            "company_id": company_id,
-            "status": "completed" if success else "failed",
-            "blog_url": result.get("blog_url") if success else None,
-            "articles": result.get("articles", []) if success else [],
-            "error": result.get("error") if not success else None,
         }
 
 
