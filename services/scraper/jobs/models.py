@@ -1,4 +1,4 @@
-"""Pydantic models for career page scraping."""
+"""Pydantic models for job scraping results."""
 
 from typing import List, Optional
 
@@ -20,7 +20,7 @@ class ExtractedJob(BaseModel):
     remote_status: Optional[str] = None  # Remote, Hybrid, On-site
 
 
-class CareerScrapeResult(BaseModel):
+class DiscoveryResult(BaseModel):
     """Result from scraping a company's career page."""
 
     career_page_url: str

@@ -4,15 +4,15 @@ LLM-based job extraction from career page content.
 Takes pre-scraped page content (text + links) and uses OpenAI structured output
 to extract job listings.
 """
-import os
 from typing import Dict, List, Optional
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 
+from core.infrastructure.config import config
 from core.infrastructure.exceptions import ScraperException
 from core.infrastructure.logging import logger
-from scrapers.career_page.models import ExtractedJob
+from jobs.models import ExtractedJob
 
 
 class JobExtractionJob(BaseModel):
@@ -56,8 +56,7 @@ async def extract_jobs_from_page_content(
     Raises:
         ScraperException: If extraction fails
     """
-    api_key = os.getenv("OPENAI_API_KEY")
-    client = AsyncOpenAI(api_key=api_key)
+    client = AsyncOpenAI(api_key=config.OPENAI_API_KEY)
 
     # Truncate content if too long (50KB limit)
     text = page_content["text"][:50000]

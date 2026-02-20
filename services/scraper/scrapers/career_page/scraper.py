@@ -5,7 +5,7 @@ from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple, Union
 from playwright.async_api import Page
 
 from core.infrastructure.logging import logger
-from scrapers.career_page.models import CareerScrapeResult, ExtractedJob
+from jobs.models import DiscoveryResult, ExtractedJob
 from browser.pagination import paginate_and_collect_pages
 from browser.browser import PlaywrightBrowser
 
@@ -15,7 +15,7 @@ class CareerPageScraper:
     Scrapes a company's career page for job listings.
 
     ONLY handles scraping - no business logic, no persistence.
-    Returns CareerScrapeResult for the caller to process.
+    Returns DiscoveryResult for the caller to process.
 
     Two entry points:
     - scrape_company(): Single company, creates its own browser
@@ -50,7 +50,7 @@ class CareerPageScraper:
         domain: str,
         company_name: str,
         career_page_url: Optional[str] = None,
-    ) -> CareerScrapeResult:
+    ) -> DiscoveryResult:
         """
         Scrape a single company's career page.
 
@@ -62,7 +62,7 @@ class CareerPageScraper:
             career_page_url: Known career page URL (optional)
 
         Returns:
-            CareerScrapeResult with jobs and metadata
+            DiscoveryResult with jobs and metadata
         """
         async with PlaywrightBrowser(headless=True) as browser:
             return await self.scrape_with_browser(domain, company_name, browser, career_page_url)
@@ -70,7 +70,7 @@ class CareerPageScraper:
     async def scrape_batch(
         self,
         companies: List[Dict],
-    ) -> AsyncGenerator[Tuple[Dict, Union[CareerScrapeResult, Exception]], None]:
+    ) -> AsyncGenerator[Tuple[Dict, Union[DiscoveryResult, Exception]], None]:
         """
         Scrape multiple companies, sharing one browser for efficiency.
 
@@ -82,7 +82,7 @@ class CareerPageScraper:
 
         Yields:
             Tuple of (company_dict, result_or_exception)
-            - On success: (company, CareerScrapeResult)
+            - On success: (company, DiscoveryResult)
             - On failure: (company, Exception)
         """
         async with PlaywrightBrowser(headless=True) as browser:
@@ -104,7 +104,7 @@ class CareerPageScraper:
         company_name: str,
         browser: PlaywrightBrowser,
         career_page_url: Optional[str] = None,
-    ) -> CareerScrapeResult:
+    ) -> DiscoveryResult:
         """
         Scrape a company's career page using an externally managed browser.
 
@@ -118,7 +118,7 @@ class CareerPageScraper:
             career_page_url: Known career page URL (optional)
 
         Returns:
-            CareerScrapeResult with jobs and metadata
+            DiscoveryResult with jobs and metadata
         """
         page = await browser.new_page()
 
@@ -171,7 +171,7 @@ class CareerPageScraper:
             # Calculate total content length from all pages
             total_content_length = sum(len(page_data["text"]) for page_data in pages)
 
-            return CareerScrapeResult(
+            return DiscoveryResult(
                 career_page_url=career_page_url,
                 jobs=jobs,
                 raw_content_length=total_content_length,
@@ -234,7 +234,7 @@ class CareerPageScraper:
             )
 
             # Call LLM for extraction
-            from scrapers.career_page.llm_extractor import (
+            from llm.job_parser import (
                 extract_jobs_from_page_content,
             )
 
