@@ -9,6 +9,7 @@ from typing import Dict, Optional
 
 from ats import registry
 from browser import browser_pool
+from browser.extractor import extract_page_content
 from core.infrastructure.exceptions import ScraperException
 from core.infrastructure.logging import logger
 
@@ -57,8 +58,6 @@ async def fetch_job_content(application_url: str, scraper_source: Optional[str] 
 
 async def _fetch_content_with_playwright(application_url: str) -> Dict:
     """Fetch single job content using Playwright browser."""
-    from browser.extractor import extract_page_content
-
     async with browser_pool.acquire() as browser:
         page = await browser.new_page()
         try:

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from core.infrastructure.exceptions import ScraperException
 from core.infrastructure.logging import logger
-from core.job_fetching import fetch_job_content
+from jobs.detail import fetch_job_content
 from browser import browser_pool
 
 

@@ -16,7 +16,7 @@ import httpx
 
 from core.infrastructure.config import config
 from core.infrastructure.logging import logger
-from core.job_fetching import fetch_job_content
+from jobs.detail import fetch_job_content
 from core.queue.job_queue import job_queue
 from jobs.discover import discover_jobs
 from api.models import WEBHOOK_API_VERSION
