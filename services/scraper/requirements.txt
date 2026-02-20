@@ -9,7 +9,7 @@ playwright==1.49.1
 playwright-stealth==1.0.6
 setuptools>=70.0.0  # Required by playwright-stealth for pkg_resources
 
-# HTTP client (for future use)
+# HTTP client
 httpx==0.28.1
 
 # LLM extraction
@@ -18,20 +18,8 @@ openai==1.58.1
 # Data validation
 pydantic==2.10.4
 
-# Settings management
-pydantic-settings==2.7.0
-
-# Async SQLite for job queue
-aiosqlite==0.20.0
-
 # System monitoring
 psutil==6.1.1
 
 # GCP Secret Manager (for production secrets)
 google-cloud-secret-manager==2.21.1
-
-# HTML parsing
-beautifulsoup4>=4.12.0
-
-# RSS/Atom feed parsing
-feedparser>=6.0.11

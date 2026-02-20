@@ -10,8 +10,8 @@ from typing import Dict, Optional
 from ats import registry
 from browser import browser_pool
 from browser.extractor import extract_page_content
-from core.infrastructure.exceptions import ScraperException
-from core.infrastructure.logging import logger
+from exceptions import ScraperException
+from logging_config import logger
 
 MAX_CONTENT_SIZE = 100_000
 

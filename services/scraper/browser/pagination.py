@@ -6,8 +6,8 @@ from typing import Any, Dict, List
 
 from playwright.async_api import Page, TimeoutError
 
-from core.infrastructure.exceptions import ScraperException
-from core.infrastructure.logging import logger
+from exceptions import ScraperException
+from logging_config import logger
 from .extractor import extract_page_content
 
 

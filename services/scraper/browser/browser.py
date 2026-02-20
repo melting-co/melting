@@ -18,9 +18,9 @@ from playwright.async_api import (
 )
 from playwright_stealth import stealth_async
 
-from core.infrastructure.config import config
-from core.infrastructure.exceptions import ScraperException
-from core.infrastructure.logging import logger
+from config import config
+from exceptions import ScraperException
+from logging_config import logger
 
 
 class PlaywrightBrowser:

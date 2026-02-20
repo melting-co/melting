@@ -9,9 +9,9 @@ from typing import Dict, List, Optional
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 
-from core.infrastructure.config import config
-from core.infrastructure.exceptions import ScraperException
-from core.infrastructure.logging import logger
+from config import config
+from exceptions import ScraperException
+from logging_config import logger
 from jobs.models import ExtractedJob
 
 

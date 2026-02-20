@@ -67,9 +67,6 @@ class Config:
         # Server
         self.PORT = int(os.getenv("PORT", "8080"))
 
-        # Job queue database path
-        self.JOB_QUEUE_DB_PATH = os.getenv("JOB_QUEUE_DB_PATH", "/app/data/jobs.db")
-
         # Residential proxy for bot-protected sites (optional)
         # Format: http://username:password@host:port
         self.RESIDENTIAL_PROXY_URL = _get_secret("RESIDENTIAL_PROXY_URL", required=False)

@@ -19,7 +19,7 @@ from ats.base import AtsMatch
 from browser import browser_pool
 from browser.browser import PlaywrightBrowser
 from browser.pagination import paginate_and_collect_pages
-from core.infrastructure.logging import logger
+from logging_config import logger
 from jobs.models import DiscoveryResult, ExtractedJob
 
 

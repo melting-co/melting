@@ -18,7 +18,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from core.infrastructure.logging import logger
+from logging_config import logger
 
 from .browser import PlaywrightBrowser
 

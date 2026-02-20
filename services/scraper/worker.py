@@ -9,11 +9,12 @@ from uuid import uuid4
 
 import httpx
 
-from api.models import WEBHOOK_API_VERSION
-from core.infrastructure.config import config
-from core.infrastructure.logging import logger
+from config import config
+from logging_config import logger
 from jobs.detail import fetch_job_content
 from jobs.discover import discover_jobs
+
+WEBHOOK_API_VERSION = "1.0"
 
 
 def sanitize_error(error: Exception) -> str:

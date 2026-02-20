@@ -7,7 +7,7 @@ Iterates all ATS modules to find the right handler for a given URL.
 
 from typing import Optional
 
-from core.infrastructure.logging import logger
+from logging_config import logger
 
 from . import ashby, dover, greenhouse, lever, yc
 from .base import AtsMatch

@@ -7,7 +7,7 @@ Logs go to stdout - Docker/GCE captures them.
 import logging
 import sys
 
-from core.infrastructure.config import config
+from config import config
 
 
 def setup_logger() -> logging.Logger:
