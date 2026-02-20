@@ -1,0 +1,815 @@
+[APP] req:-------- uid:-------- INFO: [MCP Rate Limit] Initialized: 50.0 req/sec, burst capacity 50
+/Users/saikamara/code/startup/melting/src/melting/core/models/admin.py:27: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class Application(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:56: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class Company(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:132: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class CompanyTracking(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:239: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class CompanyTrackingResponse(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:274: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class TrackedCompanyWithDetails(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:313: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class TrackedCompanyWithStats(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:434: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class TimelineActivity(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/contacts.py:44: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class Contact(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/contacts.py:101: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class ContactTracking(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/contacts.py:183: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class ContactActivity(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/contacts.py:393: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class TrackedContactListItem(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/jobs.py:85: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class Job(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/jobs.py:150: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class JobTracking(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/jobs.py:194: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class JobActivity(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/sequences.py:50: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class Sequence(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/outreach.py:62: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class OutreachMessage(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/outreach.py:122: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class OutreachTemplate(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/users.py:38: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class User(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+[APP] req:-------- uid:-------- INFO: Starting server initialization...
+[APP] req:-------- uid:-------- INFO: Server configuration:
+[APP] req:-------- uid:-------- INFO:   Host: 0.0.0.0
+[APP] req:-------- uid:-------- INFO:   Port: 8000
+[APP] req:-------- uid:-------- INFO:   Reload: True
+[APP] req:-------- uid:-------- INFO:   Log Level: info
+[APP] req:-------- uid:-------- INFO:   PID: 47002
+INFO:     Will watch for changes in these directories: ['/Users/saikamara/code/startup/melting/src']
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     Started reloader process [47002] using WatchFiles
+[APP] req:-------- uid:-------- INFO: [MCP Rate Limit] Initialized: 50.0 req/sec, burst capacity 50
+/Users/saikamara/code/startup/melting/src/melting/core/models/admin.py:27: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class Application(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:56: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class Company(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:132: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class CompanyTracking(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:239: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class CompanyTrackingResponse(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:274: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class TrackedCompanyWithDetails(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:313: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class TrackedCompanyWithStats(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/companies.py:434: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class TimelineActivity(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/contacts.py:44: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class Contact(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/contacts.py:101: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class ContactTracking(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/contacts.py:183: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class ContactActivity(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/contacts.py:393: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class TrackedContactListItem(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/jobs.py:85: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class Job(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/jobs.py:150: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class JobTracking(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/jobs.py:194: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class JobActivity(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/sequences.py:50: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class Sequence(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/outreach.py:62: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class OutreachMessage(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/outreach.py:122: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class OutreachTemplate(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/core/models/users.py:38: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+  class User(BaseModel):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/src/melting/api/response_handler.py:137: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+  if asyncio.iscoroutinefunction(func):
+/Users/saikamara/code/startup/melting/venv/lib/python3.14/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+  warnings.warn(  # deprecated in 14.0 - 2024-11-09
+/Users/saikamara/code/startup/melting/venv/lib/python3.14/site-packages/uvicorn/protocols/websockets/websockets_impl.py:17: DeprecationWarning: websockets.server.WebSocketServerProtocol is deprecated
+  from websockets.server import WebSocketServerProtocol
+INFO:     Started server process [47006]
+INFO:     Waiting for application startup.
+[APP] req:-------- uid:-------- INFO: ================================================================================
+[APP] req:-------- uid:-------- INFO: Starting Melting V2 server...
+[APP] req:-------- uid:-------- INFO: ================================================================================
+[APP] req:-------- uid:-------- INFO: Validating environment configuration...
+[APP] req:-------- uid:-------- INFO: Environment configuration validated successfully
+[APP] req:-------- uid:-------- INFO: Initializing database connection pool...
+Database connection pool initialized
+[APP] req:-------- uid:-------- INFO: Database connection pool initialized
+[APP] req:-------- uid:-------- INFO: Initializing MCP server...
+[APP] req:-------- uid:-------- INFO: MCP server initialized
+[APP] req:-------- uid:-------- INFO: ================================================================================
+[APP] req:-------- uid:-------- INFO: Server ready at http://localhost:8000
+[APP] req:-------- uid:-------- INFO: API docs available at http://localhost:8000/docs
+[APP] req:-------- uid:-------- INFO: Send SIGUSR1 to dump thread traces: kill -SIGUSR1 47006
+[APP] req:-------- uid:-------- INFO: ================================================================================
+INFO:     Application startup complete.
+INFO:     127.0.0.1:60408 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:60410 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:60425 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:60427 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+[APP] req:54fd5695 uid:-------- INFO: [AUTH] Login attempt - email: test@example.com
+[APP] req:54fd5695 uid:-------- WARNING: User 'test@example.com' not found
+[APP] req:54fd5695 uid:-------- INFO: [AUTH] Login failed for email: test@example.com
+[APP] req:54fd5695 uid:-------- INFO: [HTTP] POST /api/auth/login - 200 - 27.8ms
+INFO:     127.0.0.1:60541 - "POST /api/auth/login HTTP/1.1" 200 OK
+[APP] req:53e220f5 uid:-------- INFO: [AUTH] Login attempt - email: test@example.com
+[APP] req:53e220f5 uid:-------- WARNING: User 'test@example.com' not found
+[APP] req:53e220f5 uid:-------- INFO: [AUTH] Login failed for email: test@example.com
+[APP] req:53e220f5 uid:-------- INFO: [HTTP] POST /api/auth/login - 200 - 2.4ms
+INFO:     127.0.0.1:60548 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60557 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:60559 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+[APP] req:0f6ee74d uid:-------- INFO: [AUTH] Login attempt - email: test@example.com
+[APP] req:0f6ee74d uid:-------- WARNING: User 'test@example.com' not found
+[APP] req:0f6ee74d uid:-------- INFO: [AUTH] Login failed for email: test@example.com
+[APP] req:0f6ee74d uid:-------- INFO: [HTTP] POST /api/auth/login - 200 - 3.0ms
+INFO:     127.0.0.1:60562 - "POST /api/auth/login HTTP/1.1" 200 OK
+[APP] req:73f46932 uid:-------- INFO: [AUTH] Login attempt - email: test@example.com
+[APP] req:73f46932 uid:-------- INFO: User 'test@example.com' logged in (user_id: 15e6520a-d394-44bc-9248-cb064218176f)
+[APP] req:73f46932 uid:-------- INFO: [HTTP] POST /api/auth/login - 200 - 209.0ms
+INFO:     127.0.0.1:60593 - "POST /api/auth/login HTTP/1.1" 200 OK
+[APP] req:c4df0bcc uid:-------- INFO: ✓ Database validation successful for user 'test@example.com'
+[APP] req:c4df0bcc uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:f1548638 uid:4218176f INFO: 📍 GET /api/tracking/companies/with-stats - User: 'test@example.com'
+[APP] req:c5552b45 uid:4218176f INFO: 📍 GET /api/signals - User: 'test@example.com'
+[APP] req:c4df0bcc uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 7.1ms
+INFO:     127.0.0.1:60596 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:492b6773 uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:492b6773 uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 1.7ms
+INFO:     127.0.0.1:60607 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:1e719961 uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:c5552b45 uid:4218176f INFO: [HTTP] GET /api/signals - 200 - 8.5ms
+INFO:     127.0.0.1:60602 - "GET /api/signals?days=14&limit=50 HTTP/1.1" 200 OK
+[APP] req:1e719961 uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 2.9ms
+[APP] req:48f18ac8 uid:4218176f INFO: 📍 GET /api/signals - User: 'test@example.com'
+INFO:     127.0.0.1:60610 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:48f18ac8 uid:4218176f INFO: [HTTP] GET /api/signals - 200 - 3.3ms
+INFO:     127.0.0.1:60613 - "GET /api/signals?days=14&limit=50 HTTP/1.1" 200 OK
+[APP] req:f1548638 uid:4218176f INFO: [HTTP] GET /api/tracking/companies/with-stats - 200 - 16.9ms
+INFO:     127.0.0.1:60600 - "GET /api/tracking/companies/with-stats HTTP/1.1" 200 OK
+[APP] req:628c82c6 uid:4218176f INFO: 📍 GET /api/tracking/companies/with-stats - User: 'test@example.com'
+[APP] req:628c82c6 uid:4218176f INFO: [HTTP] GET /api/tracking/companies/with-stats - 200 - 1.9ms
+INFO:     127.0.0.1:60616 - "GET /api/tracking/companies/with-stats HTTP/1.1" 200 OK
+[APP] req:123c4d1d uid:4218176f INFO: 📍 GET /api/tracking/companies/with-stats - User: 'test@example.com'
+[APP] req:123c4d1d uid:4218176f INFO: [HTTP] GET /api/tracking/companies/with-stats - 200 - 1.7ms
+INFO:     127.0.0.1:60620 - "GET /api/tracking/companies/with-stats HTTP/1.1" 200 OK
+[APP] req:c6f82545 uid:4218176f INFO: 📍 GET /api/tracking/companies/with-stats - User: 'test@example.com'
+[APP] req:c6f82545 uid:4218176f INFO: [HTTP] GET /api/tracking/companies/with-stats - 200 - 2.2ms
+INFO:     127.0.0.1:60623 - "GET /api/tracking/companies/with-stats HTTP/1.1" 200 OK
+[APP] req:729cb494 uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:a2b64a7b uid:4218176f INFO: 📍 GET /api/users/me/resume - User: 'test@example.com'
+[APP] req:a2b64a7b uid:4218176f INFO: [HTTP] GET /api/users/me/resume - 200 - 1.9ms
+INFO:     127.0.0.1:60629 - "GET /api/users/me/resume HTTP/1.1" 200 OK
+[APP] req:692d0075 uid:4218176f INFO: 📍 GET /api/users/me/resume - User: 'test@example.com'
+[APP] req:729cb494 uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 5.9ms
+INFO:     127.0.0.1:60628 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:692d0075 uid:4218176f INFO: [HTTP] GET /api/users/me/resume - 200 - 1.1ms
+INFO:     127.0.0.1:60632 - "GET /api/users/me/resume HTTP/1.1" 200 OK
+[APP] req:9714b1c9 uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:9714b1c9 uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 1.6ms
+INFO:     127.0.0.1:60635 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:aee0cd7d uid:4218176f INFO: 📍 GET /api/mcp/consents - User: 'test@example.com'
+[APP] req:c02a78f5 uid:4218176f INFO: 📍 GET /api/gmail/status - User: 'test@example.com'
+[APP] req:c02a78f5 uid:4218176f INFO: [HTTP] GET /api/gmail/status - 200 - 2.6ms
+INFO:     127.0.0.1:60642 - "GET /api/gmail/status HTTP/1.1" 200 OK
+[APP] req:aee0cd7d uid:4218176f INFO: [HTTP] GET /api/mcp/consents - 200 - 7.5ms
+INFO:     127.0.0.1:60641 - "GET /api/mcp/consents HTTP/1.1" 200 OK
+[APP] req:fd1ff8a6 uid:4218176f INFO: 📍 GET /api/gmail/status - User: 'test@example.com'
+[APP] req:e59a45b1 uid:4218176f INFO: 📍 GET /api/mcp/consents - User: 'test@example.com'
+[APP] req:fd1ff8a6 uid:4218176f INFO: [HTTP] GET /api/gmail/status - 200 - 2.8ms
+INFO:     127.0.0.1:60646 - "GET /api/gmail/status HTTP/1.1" 200 OK
+[APP] req:e59a45b1 uid:4218176f INFO: [HTTP] GET /api/mcp/consents - 200 - 2.7ms
+INFO:     127.0.0.1:60648 - "GET /api/mcp/consents HTTP/1.1" 200 OK
+[APP] req:45ea7ff5 uid:4218176f INFO: 📍 GET /api/mcp/consents - User: 'test@example.com'
+[APP] req:9fb946eb uid:4218176f INFO: 📍 GET /api/gmail/status - User: 'test@example.com'
+[APP] req:45ea7ff5 uid:4218176f INFO: [HTTP] GET /api/mcp/consents - 200 - 2.9ms
+[APP] req:9fb946eb uid:4218176f INFO: [HTTP] GET /api/gmail/status - 200 - 2.0ms
+INFO:     127.0.0.1:60653 - "GET /api/mcp/consents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60654 - "GET /api/gmail/status HTTP/1.1" 200 OK
+[APP] req:e4b435af uid:4218176f INFO: 📍 GET /api/mcp/consents - User: 'test@example.com'
+[APP] req:222ce57b uid:4218176f INFO: 📍 GET /api/gmail/status - User: 'test@example.com'
+[APP] req:222ce57b uid:4218176f INFO: [HTTP] GET /api/gmail/status - 200 - 1.8ms
+[APP] req:e4b435af uid:4218176f INFO: [HTTP] GET /api/mcp/consents - 200 - 2.8ms
+INFO:     127.0.0.1:60660 - "GET /api/gmail/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60659 - "GET /api/mcp/consents HTTP/1.1" 200 OK
+[APP] req:c9d1b567 uid:4218176f INFO: 📍 GET /api/outreach/templates - User: 'test@example.com'
+[APP] req:e548347e uid:4218176f INFO: 📍 GET /api/outreach/sequence-templates - User: 'test@example.com'
+[APP] req:e9bd895f uid:4218176f INFO: 📍 GET /api/outreach/templates/placeholders - User: 'test@example.com'
+[APP] req:e9bd895f uid:4218176f INFO: [HTTP] GET /api/outreach/templates/placeholders - 200 - 1.8ms
+INFO:     127.0.0.1:60669 - "GET /api/outreach/templates/placeholders HTTP/1.1" 200 OK
+[APP] req:e548347e uid:4218176f INFO: [HTTP] GET /api/outreach/sequence-templates - 200 - 4.5ms
+[APP] req:c9d1b567 uid:4218176f INFO: [HTTP] GET /api/outreach/templates - 200 - 6.5ms
+INFO:     127.0.0.1:60668 - "GET /api/outreach/sequence-templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60666 - "GET /api/outreach/templates HTTP/1.1" 200 OK
+[APP] req:dca1ce17 uid:4218176f INFO: 📍 GET /api/outreach/templates/placeholders - User: 'test@example.com'
+[APP] req:39e6d32f uid:4218176f INFO: 📍 GET /api/outreach/sequence-templates - User: 'test@example.com'
+[APP] req:8656e267 uid:4218176f INFO: 📍 GET /api/outreach/templates - User: 'test@example.com'
+[APP] req:dca1ce17 uid:4218176f INFO: [HTTP] GET /api/outreach/templates/placeholders - 200 - 2.0ms
+INFO:     127.0.0.1:60674 - "GET /api/outreach/templates/placeholders HTTP/1.1" 200 OK
+[APP] req:39e6d32f uid:4218176f INFO: [HTTP] GET /api/outreach/sequence-templates - 200 - 3.1ms
+INFO:     127.0.0.1:60676 - "GET /api/outreach/sequence-templates HTTP/1.1" 200 OK
+[APP] req:8656e267 uid:4218176f INFO: [HTTP] GET /api/outreach/templates - 200 - 3.7ms
+INFO:     127.0.0.1:60678 - "GET /api/outreach/templates HTTP/1.1" 200 OK
+[APP] req:d40c1309 uid:4218176f INFO: 📍 GET /api/mcp/consents - User: 'test@example.com'
+[APP] req:2ace8938 uid:4218176f INFO: 📍 GET /api/gmail/status - User: 'test@example.com'
+[APP] req:d40c1309 uid:4218176f INFO: [HTTP] GET /api/mcp/consents - 200 - 3.1ms
+[APP] req:2ace8938 uid:4218176f INFO: [HTTP] GET /api/gmail/status - 200 - 2.4ms
+INFO:     127.0.0.1:60683 - "GET /api/mcp/consents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60684 - "GET /api/gmail/status HTTP/1.1" 200 OK
+[APP] req:8ed5089c uid:4218176f INFO: 📍 GET /api/gmail/status - User: 'test@example.com'
+[APP] req:7f7755ba uid:4218176f INFO: 📍 GET /api/mcp/consents - User: 'test@example.com'
+[APP] req:8ed5089c uid:4218176f INFO: [HTTP] GET /api/gmail/status - 200 - 3.0ms
+[APP] req:7f7755ba uid:4218176f INFO: [HTTP] GET /api/mcp/consents - 200 - 2.7ms
+INFO:     127.0.0.1:60689 - "GET /api/gmail/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60690 - "GET /api/mcp/consents HTTP/1.1" 200 OK
+[APP] req:dc571ab9 uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:8617c917 uid:4218176f INFO: 📍 GET /api/tracking/companies/with-stats - User: 'test@example.com'
+[APP] req:e04db677 uid:4218176f INFO: 📍 GET /api/signals - User: 'test@example.com'
+[APP] req:dc571ab9 uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 13.1ms
+INFO:     127.0.0.1:60729 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:e04db677 uid:4218176f INFO: [HTTP] GET /api/signals - 200 - 12.7ms
+INFO:     127.0.0.1:60733 - "GET /api/signals?days=14&limit=50 HTTP/1.1" 200 OK
+[APP] req:6e90c08f uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:0036d993 uid:4218176f INFO: 📍 GET /api/signals - User: 'test@example.com'
+[APP] req:8617c917 uid:4218176f INFO: [HTTP] GET /api/tracking/companies/with-stats - 200 - 18.3ms
+INFO:     127.0.0.1:60732 - "GET /api/tracking/companies/with-stats HTTP/1.1" 200 OK
+[APP] req:2a5a9edb uid:4218176f INFO: 📍 GET /api/tracking/companies/with-stats - User: 'test@example.com'
+[APP] req:0036d993 uid:4218176f INFO: [HTTP] GET /api/signals - 200 - 3.3ms
+INFO:     127.0.0.1:60742 - "GET /api/signals?days=14&limit=50 HTTP/1.1" 200 OK
+[APP] req:6e90c08f uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 4.6ms
+INFO:     127.0.0.1:60740 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:2a5a9edb uid:4218176f INFO: [HTTP] GET /api/tracking/companies/with-stats - 200 - 6.4ms
+INFO:     127.0.0.1:60745 - "GET /api/tracking/companies/with-stats HTTP/1.1" 200 OK
+[APP] req:09d15aeb uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:6069a1f0 uid:4218176f INFO: 📍 GET /api/users/me/resume - User: 'test@example.com'
+[APP] req:6069a1f0 uid:4218176f INFO: [HTTP] GET /api/users/me/resume - 200 - 2.1ms
+INFO:     127.0.0.1:60751 - "GET /api/users/me/resume HTTP/1.1" 200 OK
+[APP] req:09d15aeb uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 5.5ms
+INFO:     127.0.0.1:60750 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:e247a976 uid:4218176f INFO: 📍 GET /api/users/me/resume - User: 'test@example.com'
+[APP] req:236b0d03 uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:e247a976 uid:4218176f INFO: [HTTP] GET /api/users/me/resume - 200 - 2.1ms
+INFO:     127.0.0.1:60755 - "GET /api/users/me/resume HTTP/1.1" 200 OK
+[APP] req:236b0d03 uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 3.7ms
+INFO:     127.0.0.1:60757 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:6970a06a uid:-------- INFO: ✓ Database validation successful for user 'test@example.com'
+[APP] req:6970a06a uid:4218176f INFO: 📍 GET /api/auth/me - User: 'test@example.com'
+[APP] req:6970a06a uid:4218176f INFO: [HTTP] GET /api/auth/me - 200 - 1.3ms
+INFO:     127.0.0.1:60887 - "GET /api/auth/me HTTP/1.1" 200 OK
+[APP] req:63fa555e uid:4218176f INFO: 📍 GET /api/auth/me - User: 'test@example.com'
+[APP] req:63fa555e uid:4218176f INFO: [HTTP] GET /api/auth/me - 200 - 0.3ms
+INFO:     127.0.0.1:60890 - "GET /api/auth/me HTTP/1.1" 200 OK
+[APP] req:4a83f2d3 uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:6dd1266c uid:4218176f INFO: 📍 GET /api/users/me/resume - User: 'test@example.com'
+[APP] req:3482ed30 uid:4218176f INFO: 📍 GET /api/tracking/companies/with-stats - User: 'test@example.com'
+[APP] req:4a83f2d3 uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 18.3ms
+INFO:     127.0.0.1:60895 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:a6efd31f uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:a6efd31f uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 1.7ms
+INFO:     127.0.0.1:60903 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:6dd1266c uid:4218176f INFO: [HTTP] GET /api/users/me/resume - 200 - 25.4ms
+INFO:     127.0.0.1:60897 - "GET /api/users/me/resume HTTP/1.1" 200 OK
+[APP] req:665abbc6 uid:4218176f INFO: 📍 GET /api/users/me - User: 'test@example.com'
+[APP] req:241f1583 uid:4218176f INFO: 📍 GET /api/users/me/resume - User: 'test@example.com'
+[APP] req:241f1583 uid:4218176f INFO: [HTTP] GET /api/users/me/resume - 200 - 0.7ms
+INFO:     127.0.0.1:60910 - "GET /api/users/me/resume HTTP/1.1" 200 OK
+[APP] req:665abbc6 uid:4218176f INFO: [HTTP] GET /api/users/me - 200 - 2.1ms
+INFO:     127.0.0.1:60909 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:3482ed30 uid:4218176f INFO: [HTTP] GET /api/tracking/companies/with-stats - 200 - 33.1ms
+INFO:     127.0.0.1:60898 - "GET /api/tracking/companies/with-stats HTTP/1.1" 200 OK
+[APP] req:68c5d76e uid:4218176f INFO: 📍 GET /api/tracking/companies/with-stats - User: 'test@example.com'
+[APP] req:68c5d76e uid:4218176f INFO: [HTTP] GET /api/tracking/companies/with-stats - 200 - 2.9ms
+INFO:     127.0.0.1:60912 - "GET /api/tracking/companies/with-stats HTTP/1.1" 200 OK

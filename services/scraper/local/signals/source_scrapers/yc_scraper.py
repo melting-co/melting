@@ -101,9 +101,9 @@ class YCombinatorSignalScraper:
     Supports authentication to access more job listings.
     """
 
-    # Default credentials for Work at a Startup
-    DEFAULT_EMAIL = "daviscohen090@gmail.com"
-    DEFAULT_PASSWORD = "Shifty33!3"
+    # Fallback credentials for Work at a Startup (prefer env vars YC_EMAIL / YC_PASSWORD)
+    _FALLBACK_EMAIL = "daviscohen090@gmail.com"
+    _FALLBACK_PASSWORD = "Shifty33!3"
 
     def __init__(
         self,
@@ -118,13 +118,13 @@ class YCombinatorSignalScraper:
         Args:
             headless: Run browser in headless mode
             request_delay: Seconds to wait between requests (rate limiting)
-            email: Email for Work at a Startup login (uses default if not provided)
-            password: Password for Work at a Startup login (uses default if not provided)
+            email: Email for Work at a Startup login (uses env var YC_EMAIL or fallback)
+            password: Password for Work at a Startup login (uses env var YC_PASSWORD or fallback)
         """
         self.headless = headless
         self.request_delay = request_delay
-        self.email = email or self.DEFAULT_EMAIL
-        self.password = password or self.DEFAULT_PASSWORD
+        self.email = email or os.environ.get("YC_EMAIL") or self._FALLBACK_EMAIL
+        self.password = password or os.environ.get("YC_PASSWORD") or self._FALLBACK_PASSWORD
         self.source = "yc_workatastartup"
 
     def _load_state(self) -> dict[str, list[str]]:
@@ -241,7 +241,7 @@ class YCombinatorSignalScraper:
 
             if current_count == previous_count:
                 no_change_count += 1
-                if no_change_count >= 5:
+                if no_change_count >= 10:
                     logger.info(f"No new companies after {i+1} scrolls, stopping at {current_count} companies")
                     break
             else:
@@ -253,7 +253,7 @@ class YCombinatorSignalScraper:
 
             # Scroll down
             await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-            await asyncio.sleep(1.0)
+            await asyncio.sleep(0.7)
 
         return previous_count
 
@@ -390,7 +390,7 @@ class YCombinatorSignalScraper:
 
                     // Check if this link has company name with batch
                     const linkText = link.innerText?.trim() || '';
-                    const batchMatch = linkText.match(/(.+?)\\(([SWF]\\d{2})\\)/);
+                    const batchMatch = linkText.match(/(.+?)\\(([SWFXswfx]\\d{2})\\)/);
 
                     if (!batchMatch) continue;
 
@@ -428,7 +428,7 @@ class YCombinatorSignalScraper:
                         const text = elem.innerText?.trim() || '';
                         if (text.match(/^\\d+ (people|person)$/)) {
                             headcount = text;
-                        } else if (text.match(/^(San Francisco|New York|Boston|Los Angeles|Seattle|Austin|London|Remote)/i)) {
+                        } else if (text.match(/^(Remote|[A-Z][a-zA-Z\s]+,\s*[A-Z])/)) {
                             location = text;
                         } else if (text.match(/^(B2B|Consumer|Healthcare|Fintech|Real Estate|Industrials)/i)) {
                             industry = text;

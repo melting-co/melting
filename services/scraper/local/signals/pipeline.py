@@ -42,6 +42,8 @@ from .source_scrapers import (
     StartupsGallerySignalScraper,
     TechCrunchSignalScraper,
     VentureFizzSignalScraper,
+    WelcomeToTheJungleSignalScraper,
+    WellfoundSignalScraper,
     YCombinatorSignalScraper,
 )
 from .upload import ProcessResult, SignalUploader, UploadError, UploadResult
@@ -84,8 +86,44 @@ SCRAPERS: dict[str, ScraperConfig] = {
     ),
     "builtin_sf": ScraperConfig(
         scraper_class=BuiltInSignalScraper,
-        enabled=False,  # Disabled by default
+        enabled=True,
         default_kwargs={"region": "sf"},
+        uses_browser=True,
+    ),
+    "builtin_chicago": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "chicago"},
+        uses_browser=True,
+    ),
+    "builtin_boston": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "boston"},
+        uses_browser=True,
+    ),
+    "builtin_la": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "la"},
+        uses_browser=True,
+    ),
+    "builtin_austin": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "austin"},
+        uses_browser=True,
+    ),
+    "builtin_seattle": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "seattle"},
+        uses_browser=True,
+    ),
+    "builtin_colorado": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "colorado"},
         uses_browser=True,
     ),
     "venturefizz": ScraperConfig(
@@ -99,6 +137,18 @@ SCRAPERS: dict[str, ScraperConfig] = {
         enabled=False,  # Disabled - slow and often blocked
         uses_browser=True,
         default_kwargs={},
+    ),
+    "welcometothejungle": ScraperConfig(
+        scraper_class=WelcomeToTheJungleSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=True,
+    ),
+    "wellfound": ScraperConfig(
+        scraper_class=WellfoundSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=True,
     ),
 }
 
@@ -166,6 +216,10 @@ async def run_scraper(
         signals = await scraper.scrape()
     elif name == "yc":
         # YC scraper tracks state internally
+        signals = await scraper.scrape()
+    elif name == "welcometothejungle":
+        signals = await scraper.scrape()
+    elif name == "wellfound":
         signals = await scraper.scrape()
     else:
         # Generic fallback
