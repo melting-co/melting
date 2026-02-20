@@ -6,10 +6,8 @@ from playwright.async_api import Page
 
 from core.infrastructure.logging import logger
 from scrapers.career_page.models import CareerScrapeResult, ExtractedJob
-from scrapers.playwright.pagination_helpers import (
-    paginate_and_collect_pages,
-)
-from scrapers.playwright.playwright_browser import PlaywrightBrowser
+from browser.pagination import paginate_and_collect_pages
+from browser.browser import PlaywrightBrowser
 
 
 class CareerPageScraper:

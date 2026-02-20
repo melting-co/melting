@@ -6,7 +6,7 @@ Acquiring from the pool gives you a browser instance that's automatically
 cleaned up when released.
 
 Usage:
-    from scrapers.playwright.browser_pool import browser_pool
+    from browser.pool import browser_pool
 
     async with browser_pool.acquire() as browser:
         page = await browser.new_page()
@@ -20,7 +20,7 @@ from typing import Optional
 
 from core.infrastructure.logging import logger
 
-from .playwright_browser import PlaywrightBrowser
+from .browser import PlaywrightBrowser
 
 
 # Maximum concurrent browser instances (e2-standard-4 has 16GB RAM, each browser ~500MB)

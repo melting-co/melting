@@ -19,7 +19,7 @@ from core.infrastructure.exceptions import ScraperException
 from core.infrastructure.logging import logger
 from core.queue.job_queue import job_queue
 from core.queue.worker import background_worker
-from scrapers.playwright.browser_pool import MAX_CONCURRENT_BROWSERS
+from browser.pool import MAX_CONCURRENT_BROWSERS
 
 
 # =============================================================================

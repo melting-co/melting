@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from core.infrastructure.exceptions import ScraperException
 from core.infrastructure.logging import logger
 from core.job_fetching import fetch_job_content
-from scrapers.playwright import browser_pool
+from browser import browser_pool
 
 
 class FetchJobRequest(BaseModel):

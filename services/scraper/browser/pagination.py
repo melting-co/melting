@@ -8,7 +8,7 @@ from playwright.async_api import Page, TimeoutError
 
 from core.infrastructure.exceptions import ScraperException
 from core.infrastructure.logging import logger
-from scrapers.playwright.page_extractor import extract_page_content
+from .extractor import extract_page_content
 
 
 async def paginate_with_button(

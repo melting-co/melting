@@ -10,7 +10,7 @@ from playwright.async_api import async_playwright
 from core.infrastructure.health import get_system_health, is_healthy
 from core.infrastructure.logging import logger
 from core.queue.job_queue import job_queue
-from scrapers.playwright import browser_pool
+from browser import browser_pool
 
 router = APIRouter(prefix="/health", tags=["Health"])
 

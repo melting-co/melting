@@ -21,7 +21,7 @@ from ats.registry import detect as _detect_ats_url
 from ats.yc import client as yc_client
 from core.infrastructure.exceptions import ScraperException
 from core.infrastructure.logging import logger
-from scrapers.playwright import browser_pool
+from browser import browser_pool
 
 
 # =============================================================================
@@ -479,7 +479,7 @@ async def _fetch_content_with_playwright(application_url: str) -> Dict:
 
     Used for custom career pages that don't use a known ATS.
     """
-    from scrapers.playwright.page_extractor import extract_page_content
+    from browser.extractor import extract_page_content
 
     async with browser_pool.acquire() as browser:
         page = await browser.new_page()

@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException
 
 from core.infrastructure.logging import logger
 from core.queue.job_queue import job_queue
-from scrapers.playwright import browser_pool
+from browser import browser_pool
 from api.models import (
     QueueCareerRequest,
     QueueCareerResponse,

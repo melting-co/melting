@@ -7,8 +7,6 @@ Used by /health/detailed endpoint for monitoring dashboards.
 
 import psutil
 
-from scrapers.playwright import browser_pool
-
 
 def get_system_health() -> dict:
     """
@@ -22,6 +20,8 @@ def get_system_health() -> dict:
             "browser_slots": {"active": 1, "max": 4, "queued": 0, "available": 3}
         }
     """
+    from browser import browser_pool
+
     memory = psutil.virtual_memory()
     return {
         "memory_percent": round(memory.percent, 1),
