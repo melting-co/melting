@@ -15,6 +15,7 @@ import type { ChecklistItem as ChecklistItemType, ChecklistItemType as ItemType 
 import { ChecklistItem, ApplicationReviewModal } from '@/components/dashboard';
 import { JobDetailModal } from '@/components/pipeline';
 import { ConversationView } from '@/components/messaging';
+import { useToast } from '@/contexts/ToastContext';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { TrackedJob, TrackedContact, PendingDraft } from '@/types';
 
@@ -59,6 +60,7 @@ export function ChecklistPage() {
   const authenticatedFetch = useAuthenticatedFetch();
   const { untrackJob } = useTrackJob();
   const { untrackContact } = useTrackContact();
+  const { toast } = useToast();
 
   // Modal state
   const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
@@ -101,12 +103,14 @@ export function ChecklistPage() {
       const jobId = item.metadata.job_id as string;
       const success = await untrackJob(jobId);
       if (success) await refetch();
+      else toast({ title: 'Failed to untrack job', variant: 'error' });
     } else if (type === 'respond' || type === 'email') {
       const contactId = item.metadata.contact_id as string;
       const success = await untrackContact(contactId);
       if (success) await refetch();
+      else toast({ title: 'Failed to untrack contact', variant: 'error' });
     }
-  }, [untrackJob, untrackContact, authenticatedFetch, refetch]);
+  }, [untrackJob, untrackContact, refetch, toast]);
 
   // Fetch job data and open modal
   const openJobModal = useCallback(

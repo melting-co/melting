@@ -162,11 +162,13 @@ export function ChecklistItem({
             e.stopPropagation();
             onRemove();
           }}
-          title={removeTooltips[item.type]}
-          className="shrink-0 p-1.5 rounded-md text-muted-foreground/50 group-hover:text-muted-foreground hover:!text-hot hover:bg-elevated transition-all"
           aria-label={removeTooltips[item.type]}
+          className="group/remove shrink-0 flex items-center gap-1 p-1.5 rounded-md text-muted-foreground/50 group-hover:text-muted-foreground hover:!text-hot hover:bg-elevated transition-all"
         >
-          <X className="w-4 h-4" />
+          <span className="text-[11px] max-w-0 overflow-hidden group-hover/remove:max-w-[120px] transition-all duration-200 whitespace-nowrap">
+            {removeTooltips[item.type]}
+          </span>
+          <X className="w-4 h-4 shrink-0" />
         </button>
       )}
 

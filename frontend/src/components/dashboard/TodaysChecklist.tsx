@@ -15,8 +15,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, CheckCircle2, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
 import { useChecklist } from '@/hooks/useChecklist';
 import { useTrackJob, useTrackContact } from '@/hooks';
-import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
-import { API_ENDPOINTS } from '@/lib/constants';
+import { useToast } from '@/contexts/ToastContext';
 import { ChecklistItem } from './ChecklistItem';
 import type { ChecklistItem as ChecklistItemType, ChecklistItemType as ItemType } from '@/hooks/useChecklist';
 
@@ -80,7 +79,7 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
 
   const { untrackJob } = useTrackJob();
   const { untrackContact } = useTrackContact();
-  const authenticatedFetch = useAuthenticatedFetch();
+  const { toast } = useToast();
 
   const handleRemove = useCallback(async (item: ChecklistItemType) => {
     const type = item.type as ItemType;
@@ -89,12 +88,14 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
       const jobId = item.metadata.job_id as string;
       const success = await untrackJob(jobId);
       if (success) await refetch();
+      else toast({ title: 'Failed to untrack job', variant: 'error' });
     } else if (type === 'respond' || type === 'email') {
       const contactId = item.metadata.contact_id as string;
       const success = await untrackContact(contactId);
       if (success) await refetch();
+      else toast({ title: 'Failed to untrack contact', variant: 'error' });
     }
-  }, [untrackJob, untrackContact, authenticatedFetch, refetch]);
+  }, [untrackJob, untrackContact, refetch, toast]);
 
   // Sync checked state to localStorage
   useEffect(() => {
