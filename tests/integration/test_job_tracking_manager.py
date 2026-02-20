@@ -304,6 +304,64 @@ class TestInterviews:
         assert len(completed) >= 1
 
     @pytest.mark.asyncio
+    async def test_clear_interview(self, job_tracking_manager, test_user, test_job, tracked_job):
+        """Clear interview removes interview_date and reverts status to 'applied'."""
+        # Schedule interview first
+        interview_date = datetime.now(timezone.utc) + timedelta(days=3)
+        await job_tracking_manager.schedule_interview(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            interview_date=interview_date,
+            interview_type="phone_screen",
+        )
+
+        # Clear interview
+        result = await job_tracking_manager.clear_interview(
+            user_id=test_user.id,
+            job_id=test_job.id,
+        )
+
+        assert result.interview_date is None
+        assert result.status == "applied"
+
+    @pytest.mark.asyncio
+    async def test_clear_interview_creates_activity(self, job_tracking_manager, test_user, test_job, tracked_job):
+        """Clearing interview creates 'interview_cleared' activity."""
+        # Schedule interview first
+        interview_date = datetime.now(timezone.utc) + timedelta(days=3)
+        await job_tracking_manager.schedule_interview(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            interview_date=interview_date,
+            interview_type="phone_screen",
+        )
+
+        # Clear interview
+        await job_tracking_manager.clear_interview(
+            user_id=test_user.id,
+            job_id=test_job.id,
+        )
+
+        activities = await job_tracking_dao.get_activities(
+            user_id=test_user.id,
+            job_id=test_job.id,
+        )
+
+        cleared_activities = [a for a in activities if a.activity_type == "interview_cleared"]
+        assert len(cleared_activities) >= 1
+
+    @pytest.mark.asyncio
+    async def test_clear_interview_not_tracked(self, job_tracking_manager, test_user, test_job):
+        """Clear interview on untracked job raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await job_tracking_manager.clear_interview(
+                user_id=test_user.id,
+                job_id=test_job.id,
+            )
+
+        assert "not tracked" in str(exc_info.value).lower()
+
+    @pytest.mark.asyncio
     async def test_get_upcoming_interviews(self, job_tracking_manager, test_user, test_job, second_job):
         """Get interviews in next N days."""
         # Track both jobs

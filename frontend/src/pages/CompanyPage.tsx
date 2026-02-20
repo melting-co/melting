@@ -1,4 +1,4 @@
-import { useParams, Link, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Globe, Linkedin, Loader2, AlertCircle, Briefcase, Users, FileText, Microscope, Send } from 'lucide-react';
 import { Tabs, TabsContent } from '@/components/ui';
@@ -24,6 +24,7 @@ function getAvatarColor(name: string): string {
 
 export function CompanyPage() {
   const { companyId } = useParams();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'jobs';
 
@@ -54,9 +55,9 @@ export function CompanyPage() {
           <AlertCircle className="h-5 w-5" />
           <p className="text-muted-foreground-foreground">{companyError || 'Company not found'}</p>
         </div>
-        <Link to="/" className="text-foreground hover:underline text-sm mt-2 inline-block">
-          Back to Dashboard
-        </Link>
+        <button onClick={() => navigate(-1)} className="text-foreground hover:underline text-sm mt-2 inline-block">
+          Go back
+        </button>
       </div>
     );
   }
@@ -67,13 +68,13 @@ export function CompanyPage() {
   return (
     <div className="max-w-5xl mx-auto px-6 py-8">
       {/* Breadcrumb */}
-      <Link
-        to="/"
+      <button
+        onClick={() => navigate(-1)}
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors mb-6"
       >
         <ArrowLeft className="h-4 w-4" />
-        Dashboard
-      </Link>
+        Back
+      </button>
 
       {/* Company Header */}
       <motion.div

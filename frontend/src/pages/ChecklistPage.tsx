@@ -10,8 +10,8 @@
 import { useState, useCallback, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Clock, CheckCircle2, Loader2 } from 'lucide-react';
-import { useChecklist, useAuthenticatedFetch, useContactOutreach } from '@/hooks';
-import type { ChecklistItem as ChecklistItemType } from '@/hooks';
+import { useChecklist, useAuthenticatedFetch, useContactOutreach, useTrackJob, useTrackContact } from '@/hooks';
+import type { ChecklistItem as ChecklistItemType, ChecklistItemType as ItemType } from '@/hooks';
 import { ChecklistItem, ApplicationReviewModal } from '@/components/dashboard';
 import { JobDetailModal } from '@/components/pipeline';
 import { ConversationView } from '@/components/messaging';
@@ -57,6 +57,8 @@ export function ChecklistPage() {
   const { items, isLoading, refetch } = useChecklist();
   const [checked, setChecked] = useState<string[]>(getStoredChecked);
   const authenticatedFetch = useAuthenticatedFetch();
+  const { untrackJob } = useTrackJob();
+  const { untrackContact } = useTrackContact();
 
   // Modal state
   const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
@@ -91,6 +93,20 @@ export function ChecklistPage() {
         : [...prev, itemId]
     );
   };
+
+  const handleRemove = useCallback(async (item: ChecklistItemType) => {
+    const type = item.type as ItemType;
+
+    if (type === 'apply' || type === 'review' || type === 'interview') {
+      const jobId = item.metadata.job_id as string;
+      const success = await untrackJob(jobId);
+      if (success) await refetch();
+    } else if (type === 'respond' || type === 'email') {
+      const contactId = item.metadata.contact_id as string;
+      const success = await untrackContact(contactId);
+      if (success) await refetch();
+    }
+  }, [untrackJob, untrackContact, authenticatedFetch, refetch]);
 
   // Fetch job data and open modal
   const openJobModal = useCallback(
@@ -282,6 +298,7 @@ export function ChecklistPage() {
             isChecked={checked.includes(item.id)}
             onToggle={() => handleToggle(item.id)}
             onClick={() => handleItemClick(item)}
+            onRemove={() => handleRemove(item)}
             index={index}
           />
         ))}
