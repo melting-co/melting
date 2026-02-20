@@ -9,7 +9,7 @@ from playwright.async_api import async_playwright
 
 from core.infrastructure.health import get_system_health, is_healthy
 from core.infrastructure.logging import logger
-from core.queue.job_queue import job_queue
+from worker import worker_pool
 from browser import browser_pool
 
 router = APIRouter(prefix="/health", tags=["Health"])
@@ -88,7 +88,7 @@ async def health_detailed():
         }
     """
     health = get_system_health()
-    queue_stats = await job_queue.get_queue_stats()
+    queue_stats = worker_pool.get_stats()
 
     return {
         "status": "ok" if is_healthy() else "degraded",
