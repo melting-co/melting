@@ -357,3 +357,76 @@ export function useAdminStats(): UseAdminStatsResult {
     setUsageDays,
   };
 }
+
+// =============================================================================
+// useAdminCredits Hook
+// =============================================================================
+
+interface ApolloOperationUsage {
+  operation_type: string;
+  units_used: number;
+  request_count: number;
+}
+
+interface ApolloUserUsage {
+  user_id: string;
+  username: string;
+  units_used: number;
+  request_count: number;
+}
+
+export interface ApolloCreditStats {
+  credits_used: number;
+  credits_limit: number;
+  credits_remaining: number;
+  percent_used: number;
+  period: string;
+  by_operation: ApolloOperationUsage[];
+  by_user: ApolloUserUsage[];
+}
+
+interface UseAdminCreditsResult {
+  apolloCredits: ApolloCreditStats | null;
+  isLoading: boolean;
+  error: string | null;
+  refetch: () => Promise<void>;
+}
+
+export function useAdminCredits(): UseAdminCreditsResult {
+  const [apolloCredits, setApolloCredits] = useState<ApolloCreditStats | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const fetchCredits = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await authenticatedFetch<ApiResponse<ApolloCreditStats>>(
+        API_ENDPOINTS.ADMIN.CREDITS_APOLLO
+      );
+
+      if (response.status === 'success' && response.data) {
+        setApolloCredits(response.data);
+      } else {
+        setError(response.message ?? 'Failed to fetch credit stats');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch credit stats');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authenticatedFetch]);
+
+  useEffect(() => {
+    fetchCredits();
+  }, [fetchCredits]);
+
+  return {
+    apolloCredits,
+    isLoading,
+    error,
+    refetch: fetchCredits,
+  };
+}

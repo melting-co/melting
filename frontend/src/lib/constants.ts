@@ -229,5 +229,6 @@ export const API_ENDPOINTS = {
     // Stats
     STATS: '/api/admin/stats',
     USAGE: '/api/admin/usage',
+    CREDITS_APOLLO: '/api/admin/credits/apollo',
   },
 } as const;

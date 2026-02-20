@@ -332,7 +332,7 @@ class ApiUsageDAO(BaseDAO):
             rows = await conn.fetch("""
                 SELECT
                     u.id as user_id,
-                    u.username,
+                    u.email as username,
                     COALESCE(SUM(au.units_used), 0) as units_used,
                     COUNT(au.id) as request_count
                 FROM users u
@@ -340,7 +340,7 @@ class ApiUsageDAO(BaseDAO):
                   AND au.service_type = $1
                   AND au.created_at >= $2
                   AND au.created_at < $3
-                GROUP BY u.id, u.username
+                GROUP BY u.id, u.email
                 HAVING COUNT(au.id) > 0
                 ORDER BY units_used DESC
             """, service_type, period_start, period_end)

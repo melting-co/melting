@@ -12,6 +12,7 @@ V2 Design:
 """
 
 import os
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from melting.core.auth.auth_utils import (
@@ -19,6 +20,7 @@ from melting.core.auth.auth_utils import (
     generate_temporary_password,
 )
 from melting.core.dao.admin_dao import admin_dao
+from melting.core.dao.api_usage_dao import api_usage_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import (
     ResourceNotFoundException,
@@ -345,6 +347,40 @@ class AdminManager:
     async def get_sourcing_stats(self, days: int = 30) -> Dict[str, Any]:
         """Get sourcing pipeline metrics over a period."""
         return await admin_dao.get_sourcing_stats(days=days)
+
+    async def get_apollo_credit_stats(self) -> Dict[str, Any]:
+        """Get Apollo credit usage stats for the current month."""
+        now = datetime.now(timezone.utc)
+        current_month = now.strftime("%Y-%m")
+        period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+        if now.month == 12:
+            period_end = period_start.replace(year=now.year + 1, month=1)
+        else:
+            period_end = period_start.replace(month=now.month + 1)
+
+        monthly_usage = await api_usage_dao.get_monthly_usage("apollo", current_month)
+        by_operation = await api_usage_dao.get_usage_breakdown_by_operation(
+            "apollo", period_start, period_end
+        )
+        by_user = await api_usage_dao.get_usage_breakdown_by_user(
+            "apollo", period_start, period_end
+        )
+
+        credits_limit = int(os.environ["APOLLO_MONTHLY_CREDITS"])
+        credits_used = monthly_usage["units_used"]
+        credits_remaining = credits_limit - credits_used
+        percent_used = round(credits_used / credits_limit * 100, 1) if credits_limit > 0 else 0.0
+
+        return {
+            "credits_used": credits_used,
+            "credits_limit": credits_limit,
+            "credits_remaining": credits_remaining,
+            "percent_used": percent_used,
+            "period": current_month,
+            "by_operation": by_operation,
+            "by_user": by_user,
+        }
 
     # =========================================================================
     # EMAIL SENDING

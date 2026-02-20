@@ -347,3 +347,17 @@ async def get_platform_usage(
     }
 
 
+@router.get("/credits/apollo")
+@handle_exceptions
+async def get_apollo_credits(
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Get Apollo credit usage stats for current month (admin only)."""
+    stats = await admin_manager.get_apollo_credit_stats()
+
+    return {
+        "status": "success",
+        "data": stats,
+    }
+
+
