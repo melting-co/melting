@@ -16,8 +16,9 @@ import httpx
 
 from core.infrastructure.config import config
 from core.infrastructure.logging import logger
-from core.job_fetching import fetch_company_jobs, fetch_job_content
+from core.job_fetching import fetch_job_content
 from core.queue.job_queue import job_queue
+from jobs.discover import discover_jobs
 from api.models import WEBHOOK_API_VERSION
 
 
@@ -133,7 +134,17 @@ class BackgroundWorker:
                 if job_type == "job_detail":
                     result = await self._process_job_detail(job)
                 else:
-                    result = await fetch_company_jobs(job["payload"])
+                    payload = job["payload"]
+                    discovery = await discover_jobs(
+                        domain=payload["domain"],
+                        company_name=payload["company_name"],
+                        career_page_url=payload.get("career_page_url"),
+                    )
+                    result = {
+                        "jobs": [j.model_dump() for j in discovery.jobs],
+                        "career_page_url": discovery.career_page_url,
+                        "source": discovery.source,
+                    }
 
                 await job_queue.mark_completed(job_id, result)
                 await self._send_webhook(job, result, success=True)

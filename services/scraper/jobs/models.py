@@ -23,8 +23,8 @@ class ExtractedJob(BaseModel):
 class DiscoveryResult(BaseModel):
     """Result from scraping a company's career page."""
 
-    career_page_url: str
-    jobs: List[ExtractedJob]
-    raw_content_length: int
+    career_page_url: Optional[str] = None
+    jobs: List[ExtractedJob] = []
+    raw_content_length: int = 0
     source: Optional[str] = None  # ashby, lever, greenhouse, yc, dover, company_site
     error: Optional[str] = None
