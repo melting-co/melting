@@ -194,7 +194,7 @@ export function OnboardingPage() {
       // Refresh profile status so wizard closes if complete
       await refetchProfileStatus();
 
-      navigate('/');
+      navigate('/connect-mcp');
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Failed to save profile');
     } finally {

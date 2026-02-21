@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Circle } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { API_ENDPOINTS } from '@/lib/constants';
@@ -22,6 +23,7 @@ const PASSWORD_REQUIREMENTS = [
 
 export function SetPasswordPage() {
   const { refetchUser } = useAuth();
+  const navigate = useNavigate();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -77,6 +79,7 @@ export function SetPasswordPage() {
       if (response.ok && data.status === 'success') {
         // Refetch user to update mustChangePassword flag
         await refetchUser();
+        navigate('/onboarding');
       } else {
         setError(data.message || 'Failed to set password');
       }
