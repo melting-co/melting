@@ -19,6 +19,7 @@ from ats.base import AtsMatch
 from browser import browser_pool
 from browser.browser import PlaywrightBrowser
 from browser.pagination import paginate_and_collect_pages
+from exceptions import ScraperException
 from logging_config import logger
 from jobs.models import DiscoveryResult, ExtractedJob
 
@@ -90,14 +91,25 @@ async def discover_jobs(
             )
 
     # Paths 2/3/4: Need a browser
-    async with browser_pool.acquire() as browser:
-        page = await browser.new_page()
-        try:
-            return await _discover_with_browser(
-                page, browser, domain, company_name, career_page_url
-            )
-        finally:
-            await page.close()
+    try:
+        async with browser_pool.acquire() as browser:
+            page = await browser.new_page()
+            try:
+                return await _discover_with_browser(
+                    page, browser, domain, company_name, career_page_url
+                )
+            finally:
+                await page.close()
+    except ScraperException:
+        # Browser failed (likely bot protection) — try ATS URL brute-force
+        logger.warning(
+            f"[discover] {company_name}: Bot protection blocked browser, "
+            f"trying ATS URL fallback"
+        )
+        fallback_result = await _try_ats_fallback(domain, company_name)
+        if fallback_result is not None:
+            return fallback_result
+        raise
 
 
 async def _fetch_from_ats(
@@ -143,6 +155,53 @@ async def _fetch_from_ats(
     )
 
 
+# ATS URL patterns for brute-force fallback (slug-based only)
+_ATS_FALLBACK_PATTERNS = [
+    ("greenhouse", "https://job-boards.greenhouse.io/{slug}"),
+    ("ashby", "https://jobs.ashbyhq.com/{slug}"),
+    ("lever", "https://jobs.lever.co/{slug}"),
+    ("dover", "https://app.dover.com/jobs/{slug}"),
+    ("yc", "https://www.ycombinator.com/companies/{slug}/jobs"),
+]
+
+
+async def _try_ats_fallback(
+    domain: str,
+    company_name: str,
+) -> Optional[DiscoveryResult]:
+    """
+    Brute-force ATS URL detection when bot protection blocks the browser.
+
+    Extracts a slug from the domain and tries known ATS URL patterns.
+    Returns DiscoveryResult if any ATS has jobs, None otherwise.
+    """
+    slug = domain.split(".")[0]
+
+    for ats_type, url_template in _ATS_FALLBACK_PATTERNS:
+        url = url_template.format(slug=slug)
+        logger.info(f"[discover] {company_name}: Trying {ats_type} fallback: {url}")
+
+        try:
+            ats_match = registry.detect(url)
+            if not ats_match:
+                continue
+
+            result = await _fetch_from_ats(ats_match, url)
+            if result is not None and len(result.jobs) > 0:
+                logger.info(
+                    f"[discover] {company_name}: ATS fallback succeeded via "
+                    f"{ats_type} ({len(result.jobs)} jobs)"
+                )
+                return result
+        except Exception as e:
+            logger.warning(
+                f"[discover] {company_name}: {ats_type} fallback failed: {e}"
+            )
+            continue
+
+    return None
+
+
 async def _discover_with_browser(
     page: Page,
     browser: PlaywrightBrowser,
@@ -161,7 +220,11 @@ async def _discover_with_browser(
         try:
             career_page_url = await _find_career_page(page, domain, browser)
         except ValueError:
-            logger.info(f"[discover] {company_name}: No careers page found")
+            logger.info(f"[discover] {company_name}: No careers page found, trying ATS fallback")
+            fallback_result = await _try_ats_fallback(domain, company_name)
+            if fallback_result is not None:
+                return fallback_result
+            logger.info(f"[discover] {company_name}: ATS fallback also failed")
             return DiscoveryResult(source="company_site")
 
         # Check if the discovered URL is itself an ATS URL (Path 3)
@@ -254,6 +317,14 @@ async def _find_career_page(
     logger.info(f"[discover] Searching for career page from: {homepage_url}")
 
     await browser.navigate_with_rate_limit(page, homepage_url)
+
+    # Wait for JS SPAs to render navigation links
+    await page.wait_for_timeout(3000)
+    try:
+        await page.wait_for_selector("a[href]", timeout=5000)
+    except Exception:
+        logger.info("[discover] No links appeared after waiting for JS render")
+
     links = await page.eval_on_selector_all("a[href]", "els => els.map(e => e.href)")
 
     logger.info(f"[discover] Found {len(links)} links on homepage")
@@ -294,25 +365,22 @@ async def _find_career_page(
     for fallback_url in fallback_patterns:
         try:
             logger.info(f"[discover] Trying fallback URL: {fallback_url}")
-            response = await page.goto(fallback_url, wait_until="load", timeout=15000)
+            await browser.navigate_with_rate_limit(page, fallback_url)
 
-            if response and 200 <= response.status < 400:
-                await page.wait_for_timeout(2000)
-
-                page_text = await page.evaluate(
-                    "() => document.body.innerText.toLowerCase()"
+            page_text = await page.evaluate(
+                "() => document.body.innerText.toLowerCase()"
+            )
+            if any(
+                kw in page_text
+                for kw in ["career", "job", "opening", "position", "hiring"]
+            ):
+                final_url = page.url
+                logger.info(f"[discover] Found careers page at: {final_url}")
+                return final_url
+            else:
+                logger.info(
+                    f"[discover] {fallback_url} loaded but doesn't appear to be a careers page"
                 )
-                if any(
-                    kw in page_text
-                    for kw in ["career", "job", "opening", "position", "hiring"]
-                ):
-                    final_url = page.url
-                    logger.info(f"[discover] Found careers page at: {final_url}")
-                    return final_url
-                else:
-                    logger.info(
-                        f"[discover] {fallback_url} loaded but doesn't appear to be a careers page"
-                    )
         except Exception as e:
             logger.info(f"[discover] Fallback URL {fallback_url} failed: {e}")
             continue

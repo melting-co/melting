@@ -127,7 +127,7 @@ if [ -d "$SCRAPER_DIR" ]; then
         fi
 
         export PORT=8001
-        uvicorn api.servers.main:app --host 0.0.0.0 --port $PORT --reload
+        uvicorn app:app --host 0.0.0.0 --port $PORT --reload
     ) > logs/scraper.log 2>&1 &
     SCRAPER_PID=$!
 

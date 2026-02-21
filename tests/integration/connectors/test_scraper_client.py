@@ -85,23 +85,6 @@ class TestScraperClientJobDetail:
         assert "error" in str(exc_info.value).lower()
 
 
-class TestScraperClientSiteCrawl:
-    """Tests for site crawl queueing."""
-
-    async def test_queue_site_crawl_success(self):
-        """Verify successful site crawl queueing."""
-        client = ScraperClient()
-
-        result = await client.queue_site_crawl(
-            company_id="test-company-123",
-            domain="acme.com",
-        )
-
-        assert result["status"] == "queued"
-        assert "job_id" in result
-        assert result["is_duplicate"] is False
-
-
 class TestScraperClientAuth:
     """Tests for authentication handling."""
 

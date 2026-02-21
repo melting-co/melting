@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -181,6 +182,60 @@ class TestWorkerPoolEnqueue:
 
         assert a["is_duplicate"] is False
         assert b["is_duplicate"] is False
+
+
+class TestWorkerPoolDedupTTL:
+    """Dedup entries expire after DEDUP_TTL, preventing permanent blocks."""
+
+    @pytest.mark.asyncio
+    async def test_expired_dedup_allows_reenqueue(self):
+        from worker import WorkerPool
+        pool = WorkerPool()
+
+        first = await pool.enqueue("career", "comp-1", {}, "https://example.com/webhook")
+        assert first["is_duplicate"] is False
+
+        # Simulate expiry by backdating the timestamp
+        dedup_key = "comp-1:career"
+        job_id, _ = pool._active[dedup_key]
+        pool._active[dedup_key] = (job_id, time.monotonic() - pool.DEDUP_TTL - 1)
+
+        second = await pool.enqueue("career", "comp-1", {}, "https://example.com/webhook")
+        assert second["is_duplicate"] is False
+        assert second["job_id"] != first["job_id"]
+
+    @pytest.mark.asyncio
+    async def test_non_expired_dedup_still_blocks(self):
+        from worker import WorkerPool
+        pool = WorkerPool()
+
+        first = await pool.enqueue("career", "comp-1", {}, "https://example.com/webhook")
+        second = await pool.enqueue("career", "comp-1", {}, "https://example.com/webhook")
+
+        assert second["is_duplicate"] is True
+        assert second["job_id"] == first["job_id"]
+
+    @pytest.mark.asyncio
+    async def test_worker_cleanup_removes_dedup_entry(self):
+        from worker import WorkerPool
+        pool = WorkerPool()
+
+        await pool.enqueue("career", "comp-1", {"domain": "x.com", "company_name": "X"}, "https://example.com/webhook")
+        assert "comp-1:career" in pool._active
+
+        mock_result = MagicMock()
+        mock_result.jobs = []
+        mock_result.career_page_url = None
+        mock_result.source = "company_site"
+
+        with patch("worker.discover_jobs", new_callable=AsyncMock, return_value=mock_result), \
+             patch.object(pool, "_send_webhook", new_callable=AsyncMock):
+            await pool.start()
+            # Wait for the worker to process the job
+            await asyncio.wait_for(pool._queue.join(), timeout=5.0)
+            await pool.stop()
+
+        assert "comp-1:career" not in pool._active
 
 
 class TestWorkerPoolGetStats:

@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from ats.base import AtsMatch
+from exceptions import ScraperException
 from jobs.models import DiscoveryResult, ExtractedJob
 
 
@@ -328,3 +329,183 @@ class TestDiscoverWithBrowserUrlProvided:
         mock_find.assert_not_called()
         assert result.career_page_url == "https://co.com/careers"
         assert len(result.jobs) == 1
+
+
+class TestAtsFallbackOnBotProtection:
+    """ATS brute-force fallback when bot protection blocks the browser."""
+
+    @pytest.mark.asyncio
+    async def test_fallback_finds_jobs_via_greenhouse(self):
+        """Bot protection → greenhouse fallback returns jobs."""
+        ats_match = AtsMatch(
+            ats_type="greenhouse", slug="anthropic",
+            url="https://job-boards.greenhouse.io/anthropic",
+        )
+        module = _make_ats_module(
+            jobs_response={"total_jobs": 1, "jobs": [{"title": "SWE", "absolute_url": "https://greenhouse.io/anthropic/1", "location": None}]},
+            normalize_result=[{"title": "SWE", "application_url": "https://greenhouse.io/anthropic/1"}],
+        )
+
+        pool_cm, browser, page = _mock_browser_pool()
+
+        with patch("jobs.discover.registry") as mock_registry, \
+             patch("jobs.discover.browser_pool") as mock_pool, \
+             patch("jobs.discover._discover_with_browser", new_callable=AsyncMock) as mock_browser:
+            mock_registry.detect.side_effect = [
+                None,  # career_page_url check in discover_jobs
+                ats_match,  # greenhouse fallback URL
+            ]
+            mock_registry.get_by_type.return_value = module
+            mock_pool.acquire.return_value = pool_cm
+            mock_browser.side_effect = ScraperException("Bot protection did not resolve")
+
+            from jobs.discover import discover_jobs
+            result = await discover_jobs("anthropic.com", "Anthropic", "https://anthropic.com/careers")
+
+        assert result.source == "greenhouse"
+        assert len(result.jobs) == 1
+        assert result.jobs[0].title == "SWE"
+
+    @pytest.mark.asyncio
+    async def test_fallback_tries_multiple_ats(self):
+        """Greenhouse empty → ashby returns jobs."""
+        greenhouse_match = AtsMatch(
+            ats_type="greenhouse", slug="acme",
+            url="https://job-boards.greenhouse.io/acme",
+        )
+        ashby_match = AtsMatch(
+            ats_type="ashby", slug="acme",
+            url="https://jobs.ashbyhq.com/acme",
+        )
+        greenhouse_module = _make_ats_module(
+            jobs_response={"total_jobs": 0, "jobs": []},
+            normalize_result=[],
+        )
+        ashby_module = _make_ats_module(
+            jobs_response={"total_jobs": 1, "jobs": [{"title": "PM", "hostedUrl": "https://jobs.ashbyhq.com/acme/1"}]},
+            normalize_result=[{"title": "PM", "application_url": "https://jobs.ashbyhq.com/acme/1"}],
+        )
+
+        pool_cm, browser, page = _mock_browser_pool()
+
+        with patch("jobs.discover.registry") as mock_registry, \
+             patch("jobs.discover.browser_pool") as mock_pool, \
+             patch("jobs.discover._discover_with_browser", new_callable=AsyncMock) as mock_browser:
+            mock_registry.detect.side_effect = [
+                None,  # career_page_url check
+                greenhouse_match,  # greenhouse fallback
+                ashby_match,  # ashby fallback
+            ]
+            mock_registry.get_by_type.side_effect = [greenhouse_module, ashby_module]
+            mock_pool.acquire.return_value = pool_cm
+            mock_browser.side_effect = ScraperException("Bot protection did not resolve")
+
+            from jobs.discover import discover_jobs
+            result = await discover_jobs("acme.com", "Acme", "https://acme.com/careers")
+
+        assert result.source == "ashby"
+        assert len(result.jobs) == 1
+
+    @pytest.mark.asyncio
+    async def test_fallback_all_fail_reraises(self):
+        """All ATS attempts fail → original ScraperException re-raised."""
+        pool_cm, browser, page = _mock_browser_pool()
+
+        with patch("jobs.discover.registry") as mock_registry, \
+             patch("jobs.discover.browser_pool") as mock_pool, \
+             patch("jobs.discover._discover_with_browser", new_callable=AsyncMock) as mock_browser:
+            # All detect calls return matches but with 0 jobs
+            empty_module = _make_ats_module(
+                jobs_response={"total_jobs": 0, "jobs": []},
+                normalize_result=[],
+            )
+            mock_registry.detect.side_effect = [
+                None,  # career_page_url check
+                AtsMatch(ats_type="greenhouse", slug="nojobs", url="https://job-boards.greenhouse.io/nojobs"),
+                AtsMatch(ats_type="ashby", slug="nojobs", url="https://jobs.ashbyhq.com/nojobs"),
+                AtsMatch(ats_type="lever", slug="nojobs", url="https://jobs.lever.co/nojobs"),
+            ]
+            mock_registry.get_by_type.return_value = empty_module
+            mock_pool.acquire.return_value = pool_cm
+            mock_browser.side_effect = ScraperException("Bot protection did not resolve")
+
+            from jobs.discover import discover_jobs
+            with pytest.raises(ScraperException, match="Bot protection"):
+                await discover_jobs("nojobs.com", "NoJobs", "https://nojobs.com/careers")
+
+    @pytest.mark.asyncio
+    async def test_fallback_not_triggered_on_success(self):
+        """Normal browser flow succeeds → no ATS fallback attempted."""
+        pool_cm, browser, page = _mock_browser_pool()
+
+        with patch("jobs.discover.registry") as mock_registry, \
+             patch("jobs.discover.browser_pool") as mock_pool, \
+             patch("jobs.discover._discover_with_browser", new_callable=AsyncMock) as mock_browser, \
+             patch("jobs.discover._try_ats_fallback", new_callable=AsyncMock) as mock_fallback:
+            mock_registry.detect.return_value = None
+            mock_pool.acquire.return_value = pool_cm
+            mock_browser.return_value = DiscoveryResult(
+                career_page_url="https://co.com/careers",
+                jobs=[ExtractedJob(title="SWE", application_url="https://co.com/1")],
+                source="company_site",
+            )
+
+            from jobs.discover import discover_jobs
+            result = await discover_jobs("co.com", "Co", "https://co.com/careers")
+
+        assert result.source == "company_site"
+        mock_fallback.assert_not_called()
+
+
+class TestSlugExtraction:
+    """Test domain → slug extraction for ATS fallback."""
+
+    @pytest.mark.asyncio
+    async def test_simple_domain(self):
+        from jobs.discover import _try_ats_fallback
+
+        with patch("jobs.discover.registry") as mock_registry, \
+             patch("jobs.discover._fetch_from_ats", new_callable=AsyncMock) as mock_fetch:
+            mock_registry.detect.return_value = AtsMatch(
+                ats_type="greenhouse", slug="anthropic",
+                url="https://job-boards.greenhouse.io/anthropic",
+            )
+            mock_fetch.return_value = DiscoveryResult(
+                career_page_url="https://job-boards.greenhouse.io/anthropic",
+                jobs=[ExtractedJob(title="SWE", application_url="https://greenhouse.io/anthropic/1")],
+                source="greenhouse",
+            )
+
+            result = await _try_ats_fallback("anthropic.com", "Anthropic")
+
+        # Verify the URL used the correct slug
+        mock_registry.detect.assert_called_with("https://job-boards.greenhouse.io/anthropic")
+
+    @pytest.mark.asyncio
+    async def test_hyphenated_domain(self):
+        from jobs.discover import _try_ats_fallback
+
+        with patch("jobs.discover.registry") as mock_registry, \
+             patch("jobs.discover._fetch_from_ats", new_callable=AsyncMock) as mock_fetch:
+            mock_registry.detect.return_value = None
+            mock_fetch.return_value = None
+
+            await _try_ats_fallback("my-company.io", "My Company")
+
+        # First call should use "my-company" as slug
+        first_call = mock_registry.detect.call_args_list[0]
+        assert first_call[0][0] == "https://job-boards.greenhouse.io/my-company"
+
+    @pytest.mark.asyncio
+    async def test_subdomain_uses_first_part(self):
+        from jobs.discover import _try_ats_fallback
+
+        with patch("jobs.discover.registry") as mock_registry, \
+             patch("jobs.discover._fetch_from_ats", new_callable=AsyncMock) as mock_fetch:
+            mock_registry.detect.return_value = None
+            mock_fetch.return_value = None
+
+            await _try_ats_fallback("sub.domain.com", "Sub Domain")
+
+        first_call = mock_registry.detect.call_args_list[0]
+        assert first_call[0][0] == "https://job-boards.greenhouse.io/sub"

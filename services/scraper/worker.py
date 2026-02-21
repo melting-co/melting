@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import time
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -49,10 +50,11 @@ class WorkerPool:
     WEBHOOK_RETRIES = 3
     WEBHOOK_RETRY_BASE_DELAY = 5.0
     JOB_TIMEOUTS = {"career": 180.0, "job_detail": 60.0}
+    DEDUP_TTL = 600.0  # 10 min — if a job hasn't completed, allow re-enqueue
 
     def __init__(self):
         self._queue: asyncio.Queue[QueuedJob] = asyncio.Queue()
-        self._active: dict[str, str] = {}
+        self._active: dict[str, tuple[str, float]] = {}  # key -> (job_id, enqueued_at)
         self._workers: list[asyncio.Task] = []
 
     async def start(self) -> None:
@@ -76,7 +78,10 @@ class WorkerPool:
     async def enqueue(self, job_type: str, company_id: str, payload: dict, webhook_url: str) -> dict:
         dedup_key = f"{company_id}:{job_type}"
         if dedup_key in self._active:
-            return {"job_id": self._active[dedup_key], "status": "queued", "is_duplicate": True}
+            job_id, enqueued_at = self._active[dedup_key]
+            if time.monotonic() - enqueued_at < self.DEDUP_TTL:
+                return {"job_id": job_id, "status": "queued", "is_duplicate": True}
+            logger.warning(f"Dedup key {dedup_key} expired (job {job_id}) — allowing re-enqueue")
 
         job = QueuedJob(
             id=str(uuid4()),
@@ -85,7 +90,7 @@ class WorkerPool:
             payload=payload,
             webhook_url=webhook_url,
         )
-        self._active[dedup_key] = job.id
+        self._active[dedup_key] = (job.id, time.monotonic())
         await self._queue.put(job)
         logger.info(f"Job {job.id} enqueued for company {company_id} (type={job_type})")
         return {"job_id": job.id, "status": "queued", "is_duplicate": False}

@@ -61,9 +61,9 @@ async def _fetch_content_with_playwright(application_url: str) -> Dict:
     async with browser_pool.acquire() as browser:
         page = await browser.new_page()
         try:
-            await page.goto(application_url, wait_until="domcontentloaded", timeout=30000)
+            await browser.navigate_with_rate_limit(page, application_url)
 
-            await page.wait_for_timeout(5000)
+            await page.wait_for_timeout(3000)
 
             try:
                 await page.wait_for_selector("h1, h2, [role='main'], article", timeout=10000)

@@ -271,7 +271,7 @@ export function useCompanyJobs(companyId: string | undefined): UseCompanyJobsRes
 
     try {
       const response = await authenticatedFetch<ApiResponse<BackendJob[]>>(
-        API_ENDPOINTS.COMPANIES.JOBS(companyId)
+        `${API_ENDPOINTS.COMPANIES.JOBS(companyId)}?limit=500`
       );
 
       if (response.status === 'success' && response.data) {
