@@ -378,8 +378,10 @@ async def _find_career_page(
                 logger.info(f"[discover] Found careers page at: {final_url}")
                 return final_url
             else:
+                preview = page_text[:500] if page_text else "(empty)"
                 logger.info(
-                    f"[discover] {fallback_url} loaded but doesn't appear to be a careers page"
+                    f"[discover] {fallback_url} loaded but no career keywords. "
+                    f"Page text ({len(page_text)} chars): {preview}"
                 )
         except Exception as e:
             logger.info(f"[discover] Fallback URL {fallback_url} failed: {e}")

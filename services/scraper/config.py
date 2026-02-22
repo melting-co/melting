@@ -5,6 +5,14 @@ Loads settings from environment variables, with GCP Secret Manager fallback in p
 """
 
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load scraper's own .env (overrides inherited env vars from parent process)
+_env_path = Path(__file__).parent / ".env"
+if _env_path.exists():
+    load_dotenv(_env_path, override=True)
 
 
 def _get_secret(secret_name: str, required: bool = True) -> str:
