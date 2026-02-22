@@ -1,37 +1,55 @@
 """
-Playwright browser lifecycle management.
+Stealth browser lifecycle management.
 
-Simplified for GCE deployment - runs Chromium locally (no Browserless).
+Uses Patchright (patched Playwright) + browserforge for anti-bot hardening:
+- CDP leak patching (Runtime.enable, Console.enable)
+- Realistic browser fingerprints (UA, WebGL, canvas, screen)
+- Headed mode via Xvfb eliminates headless detection
 """
 
 import asyncio
+import os
 import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from playwright.async_api import (
+from patchright.async_api import (
     Browser,
     BrowserContext,
     Page,
     Playwright,
     async_playwright,
 )
-from playwright_stealth import stealth_async
 
+from browser.fingerprint import (
+    fingerprint_generator,
+    inject_fingerprint_scripts,
+    new_context_with_fingerprint,
+)
 from config import config
 from exceptions import ScraperException
 from logging_config import logger
 
+# Stealth launch args — signals removed by Patchright:
+#   --enable-automation, --disable-component-update, --disable-extensions
+# We add only args necessary for Docker/VM operation + anti-detection.
+_STEALTH_LAUNCH_ARGS = [
+    "--disable-blink-features=AutomationControlled",
+    "--no-sandbox",
+    "--disable-dev-shm-usage",
+    "--disable-infobars",
+]
+
 
 class PlaywrightBrowser:
     """
-    Async context manager for Playwright browser lifecycle.
+    Async context manager for stealth Playwright browser lifecycle.
 
     Manages:
-    - Browser launch/close
-    - Context creation with isolation
+    - Browser launch/close with Patchright (CDP leak patches)
+    - Context creation with browserforge fingerprint injection
     - Rate limiting between navigations
-    - Timeout configuration
+    - Bot protection detection and wait
 
     Usage:
         async with PlaywrightBrowser() as browser:
@@ -42,41 +60,16 @@ class PlaywrightBrowser:
 
     def __init__(
         self,
-        headless: bool = True,
-        browser_type: str = "chromium",
         browser_timeout_ms: int = 120000,
         page_timeout_ms: int = 30000,
         navigation_timeout_ms: int = 60000,
         rate_limit_seconds: float = 1.0,
-        user_agent: Optional[str] = None,
-        viewport: Optional[Dict[str, int]] = None,
-        extra_http_headers: Optional[Dict[str, str]] = None,
-        proxy_url: Optional[str] = None
+        proxy_url: Optional[str] = None,
     ):
-        """
-        Initialize browser configuration.
-
-        Args:
-            headless: Run browser in headless mode
-            browser_type: Browser engine ('chromium', 'firefox', 'webkit')
-            browser_timeout_ms: Browser launch timeout
-            page_timeout_ms: Default timeout for page actions
-            navigation_timeout_ms: Timeout for page navigation
-            rate_limit_seconds: Minimum delay between page navigations
-            user_agent: Custom user agent string (None = browser default)
-            viewport: Viewport size {'width': 1920, 'height': 1080}
-            extra_http_headers: Default headers for all requests
-            proxy_url: Residential proxy URL (http://user:pass@host:port)
-        """
-        self.headless = headless
-        self.browser_type = browser_type
         self.browser_timeout_ms = browser_timeout_ms
         self.page_timeout_ms = page_timeout_ms
         self.navigation_timeout_ms = navigation_timeout_ms
         self.rate_limit_seconds = rate_limit_seconds
-        self.user_agent = user_agent
-        self.viewport = viewport or {"width": 1920, "height": 1080}
-        self.extra_http_headers = extra_http_headers or {}
 
         # Use proxy from config if available (set to "disabled" to skip)
         effective_proxy_url = proxy_url or config.RESIDENTIAL_PROXY_URL
@@ -95,15 +88,7 @@ class PlaywrightBrowser:
             logger.info(f"Proxy configured: {self.proxy_config['server']}")
 
     def _parse_proxy_url(self, proxy_url: str) -> Dict[str, Any]:
-        """
-        Parse proxy URL into Playwright proxy config.
-
-        Args:
-            proxy_url: URL in format http://user:pass@host:port
-
-        Returns:
-            Playwright proxy config dict
-        """
+        """Parse proxy URL (http://user:pass@host:port) into Patchright proxy config."""
         parsed = urlparse(proxy_url)
         return {
             "server": f"{parsed.scheme}://{parsed.hostname}:{parsed.port}",
@@ -112,32 +97,28 @@ class PlaywrightBrowser:
         }
 
     async def __aenter__(self) -> "PlaywrightBrowser":
-        """Start Playwright and launch browser."""
-        logger.info(f"Launching {self.browser_type} browser (headless={self.headless})")
+        """Start Patchright and launch Chrome with stealth configuration."""
+        # Use headed mode when a display is available (Xvfb in Docker)
+        has_display = os.environ.get("DISPLAY") is not None
+        headless = not has_display
+
+        mode = "headed (Xvfb)" if has_display else "headless"
+        logger.info(f"Launching Chrome browser ({mode})")
 
         self._playwright = await async_playwright().start()
 
-        # Select browser type
-        browser_type = getattr(self._playwright, self.browser_type)
-
-        # Launch browser locally (GCE VM has Chromium installed)
-        self._browser = await browser_type.launch(
-            headless=self.headless,
+        self._browser = await self._playwright.chromium.launch(
+            channel="chrome",
+            headless=headless,
             timeout=self.browser_timeout_ms,
-            args=[
-                "--no-sandbox",
-                "--disable-dev-shm-usage",
-                "--disable-gpu",
-                "--single-process",
-            ]
+            args=_STEALTH_LAUNCH_ARGS,
         )
 
         logger.info(f"Browser launched: {self._browser.version}")
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
-        """Close browser and stop Playwright."""
-        # Close all contexts first to prevent memory leaks
+        """Close browser and stop Patchright."""
         contexts_count = len(self._contexts)
         for context in self._contexts:
             try:
@@ -154,24 +135,17 @@ class PlaywrightBrowser:
 
         if self._playwright:
             await self._playwright.stop()
-            logger.info("Playwright stopped")
+            logger.info("Patchright stopped")
 
-    async def new_page(
-        self,
-        user_agent: Optional[str] = None,
-        extra_http_headers: Optional[Dict[str, str]] = None,
-        viewport: Optional[Dict[str, int]] = None
-    ) -> Page:
+    async def new_page(self) -> Page:
         """
-        Create new page with isolated context.
+        Create new page with isolated context and injected fingerprint.
 
-        Args:
-            user_agent: Override default user agent
-            extra_http_headers: Override/add default headers
-            viewport: Override default viewport
+        Each page gets a unique, statistically realistic browser fingerprint
+        (UA, viewport, WebGL, canvas, screen, plugins) via browserforge.
 
         Returns:
-            Page: New page with configured context
+            Page with stealth context
 
         Raises:
             RuntimeError: If browser not initialized
@@ -179,37 +153,42 @@ class PlaywrightBrowser:
         if not self._browser:
             raise RuntimeError("Browser not initialized. Use 'async with' context manager.")
 
-        # Create isolated context
-        context = await self._browser.new_context(
-            user_agent=user_agent or self.user_agent,
-            extra_http_headers=extra_http_headers or self.extra_http_headers,
-            viewport=viewport or self.viewport,
-            ignore_https_errors=True,
-            proxy=self.proxy_config,
+        # Generate a realistic fingerprint matching Chrome on Linux
+        fingerprint = fingerprint_generator.generate(
+            browser="chrome",
+            os="linux",
         )
 
-        # Track context for cleanup
+        # Create context with fingerprint injection.
+        # Overrides UA, viewport, WebGL, canvas, screen, HTTP headers, etc.
+        # via init script — no stealth_async() needed.
+        context_kwargs = {
+            "fingerprint": fingerprint,
+            "ignore_https_errors": True,
+            "timezone_id": "America/New_York",
+            "locale": "en-US",
+        }
+        if self.proxy_config:
+            context_kwargs["proxy"] = self.proxy_config
+
+        context = await new_context_with_fingerprint(self._browser, **context_kwargs)
         self._contexts.append(context)
 
-        # Create page from context
         page = await context.new_page()
 
-        # Apply stealth to avoid bot detection (hides webdriver, etc.)
-        await stealth_async(page)
+        # Inject fingerprint JS overrides via CDP (must happen before navigation).
+        # Uses CDP instead of add_init_script which breaks Chrome DNS on macOS.
+        await inject_fingerprint_scripts(page)
 
         # Set default timeouts
         page.set_default_timeout(self.page_timeout_ms)
         page.set_default_navigation_timeout(self.navigation_timeout_ms)
 
-        logger.info(f"Created new page with context (viewport={self.viewport})")
+        logger.info("Created new page with fingerprint-injected context")
         return page
 
     async def rate_limit(self) -> None:
-        """
-        Enforce minimum delay between navigations.
-
-        Call this before navigating to a new page to respect rate limits.
-        """
+        """Enforce minimum delay between navigations."""
         if self._last_navigation_time is None:
             self._last_navigation_time = time.monotonic()
             return
@@ -222,7 +201,7 @@ class PlaywrightBrowser:
 
         self._last_navigation_time = time.monotonic()
 
-    # Bot protection patterns - if page title/content matches, we're on a challenge page
+    # Bot protection patterns — if page title/content matches, we're on a challenge page
     BOT_PROTECTION_PATTERNS = [
         # Vercel
         "vercel security checkpoint",
@@ -241,13 +220,11 @@ class PlaywrightBrowser:
         try:
             title = (await page.title()).lower()
 
-            # Check title first (fast)
             for pattern in self.BOT_PROTECTION_PATTERNS:
                 if pattern in title:
                     logger.info(f"Bot protection detected in title: '{pattern}'")
                     return True
 
-            # Check visible text (more thorough)
             body_text = (await page.inner_text("body")).lower()
 
             for pattern in self.BOT_PROTECTION_PATTERNS:
@@ -264,18 +241,12 @@ class PlaywrightBrowser:
         self,
         page: Page,
         timeout_seconds: float = 15.0,
-        check_interval_seconds: float = 1.0
+        check_interval_seconds: float = 1.0,
     ) -> bool:
         """
         Wait for bot protection challenge to auto-resolve.
 
-        Args:
-            page: Page that may be on a bot check
-            timeout_seconds: Max time to wait for challenge to pass
-            check_interval_seconds: How often to check if challenge passed
-
-        Returns:
-            True if challenge passed, False if still blocked after timeout
+        Returns True if challenge passed, False if still blocked after timeout.
         """
         start_time = time.monotonic()
 
@@ -297,19 +268,10 @@ class PlaywrightBrowser:
         bot_check_timeout: float = 15.0,
         wait_for_js: bool = True,
         js_wait_seconds: float = 2.0,
-        **kwargs
+        **kwargs,
     ) -> None:
         """
-        Navigate to URL with automatic rate limiting and bot protection handling.
-
-        Args:
-            page: Page to navigate
-            url: Target URL
-            wait_for_bot_check: If True, wait for bot protection to auto-resolve
-            bot_check_timeout: Max seconds to wait for bot check to pass
-            wait_for_js: If True, wait for JavaScript to render content
-            js_wait_seconds: Seconds to wait for JS rendering
-            **kwargs: Additional arguments for page.goto()
+        Navigate to URL with rate limiting and bot protection handling.
 
         Raises:
             ScraperException: If navigation fails or bot protection doesn't resolve
@@ -318,7 +280,6 @@ class PlaywrightBrowser:
         try:
             await page.goto(url, **kwargs)
 
-            # Check for and handle bot protection
             if wait_for_bot_check and await self._is_bot_protection_page(page):
                 logger.info(f"Bot protection detected on {url}, waiting for challenge to pass...")
 
@@ -328,7 +289,6 @@ class PlaywrightBrowser:
                         f"Site may require manual intervention or different approach."
                     )
 
-            # Wait for JavaScript to render dynamic content
             if wait_for_js:
                 await page.wait_for_timeout(int(js_wait_seconds * 1000))
 

@@ -1,8 +1,8 @@
 # =============================================================================
 # Scraper Service Dockerfile
 # =============================================================================
-# Runs Playwright/Chromium natively on GCE VM.
-# This image is NOT for Cloud Run (gVisor doesn't support Chromium).
+# Runs Patchright/Chrome natively on GCE VM with Xvfb for headed stealth mode.
+# This image is NOT for Cloud Run (gVisor doesn't support Chrome).
 # =============================================================================
 
 FROM python:3.12-slim
@@ -11,16 +11,16 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
-    PORT=8080 \
-    PLAYWRIGHT_BROWSERS_PATH=/app/.playwright
+    PLAYWRIGHT_BROWSERS_PATH=/app/.browsers \
+    PORT=8080
 
 WORKDIR /app
 
 # =============================================================================
-# System Dependencies for Playwright/Chromium
+# System Dependencies for Chrome + Xvfb (headed stealth mode)
 # =============================================================================
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    # Playwright Chromium dependencies
+    # Chrome dependencies
     libnss3 \
     libnspr4 \
     libatk1.0-0 \
@@ -37,6 +37,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libasound2 \
     libpango-1.0-0 \
     libcairo2 \
+    # Additional deps for headed mode
+    libgtk-3-0 \
+    libx11-xcb1 \
+    # Virtual display for headed mode in Docker
+    xvfb \
     # Fonts (for proper rendering)
     fonts-liberation \
     # Cleanup
@@ -48,8 +53,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Install Playwright browsers (Chromium only)
-RUN playwright install chromium
+# Install Chrome (not Chromium — real Chrome avoids automation detection)
+RUN patchright install chrome
 
 # =============================================================================
 # Application Code
@@ -60,12 +65,13 @@ COPY . .
 # Run as non-root user
 # =============================================================================
 RUN useradd --create-home --shell /bin/bash appuser && \
-    chown -R appuser:appuser /app /app/.playwright
+    chown -R appuser:appuser /app
 USER appuser
 
 # =============================================================================
-# Expose port and run
+# Expose port and run with Xvfb (virtual display for headed Chrome)
 # =============================================================================
 EXPOSE 8080
 
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["xvfb-run", "--auto-servernum", "--server-args=-screen 0 1536x864x24", \
+     "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080"]

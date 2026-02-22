@@ -12,7 +12,7 @@ Single entry point: discover_jobs()
 
 from typing import Any, Dict, List, Optional
 
-from playwright.async_api import Page
+from patchright.async_api import Page
 
 from ats import registry
 from ats.base import AtsMatch

@@ -4,7 +4,7 @@ Page content extraction utilities.
 
 from typing import Any, Dict, List, Optional
 
-from playwright.async_api import Page
+from patchright.async_api import Page
 
 from logging_config import logger
 

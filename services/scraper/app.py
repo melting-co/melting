@@ -12,7 +12,6 @@ import psutil
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from playwright.async_api import async_playwright
 from pydantic import BaseModel
 
 from ats.registry import close_all as close_all_clients
@@ -264,29 +263,21 @@ async def health_status():
 
 @app.get("/health/browser", tags=["Health"])
 async def health_browser():
-    async with browser_pool.acquire():
-        try:
-            async with async_playwright() as p:
-                browser = await p.chromium.launch(
-                    headless=True,
-                    args=[
-                        "--no-sandbox",
-                        "--disable-dev-shm-usage",
-                        "--disable-gpu",
-                        "--single-process",
-                    ]
-                )
-                version = browser.version
-                await browser.close()
+    try:
+        async with browser_pool.acquire() as browser:
+            page = await browser.new_page()
+            await page.goto("about:blank")
+            version = browser._browser.version
+            await page.close()
 
-            return {
-                "status": "ok",
-                "browser": "healthy",
-                "chromium_version": version
-            }
-        except Exception as e:
-            logger.error(f"Browser health check failed: {e}")
-            raise HTTPException(status_code=503, detail=f"Browser unhealthy: {str(e)}")
+        return {
+            "status": "ok",
+            "browser": "healthy",
+            "chrome_version": version,
+        }
+    except Exception as e:
+        logger.error(f"Browser health check failed: {e}")
+        raise HTTPException(status_code=503, detail=f"Browser unhealthy: {str(e)}")
 
 
 @app.get("/health/detailed", tags=["Health"])
@@ -393,34 +384,20 @@ async def scrape_job(request: FetchJobRequest):
 async def test_browser():
     logger.info("Testing browser launch and navigation...")
 
-    async with browser_pool.acquire():
-        try:
-            async with async_playwright() as p:
-                browser = await p.chromium.launch(
-                    headless=True,
-                    args=[
-                        "--no-sandbox",
-                        "--disable-dev-shm-usage",
-                        "--disable-gpu",
-                        "--single-process",
-                    ]
-                )
+    try:
+        async with browser_pool.acquire() as browser:
+            page = await browser.new_page()
+            await page.goto("https://example.com", wait_until="domcontentloaded")
+            title = await page.title()
+            await page.close()
 
-                context = await browser.new_context()
-                page = await context.new_page()
+        logger.info(f"Browser test successful: {title}")
+        return {
+            "status": "success",
+            "title": title,
+            "message": "Patchright + browserforge working correctly!",
+        }
 
-                await page.goto("https://example.com", wait_until="domcontentloaded")
-                title = await page.title()
-
-                await browser.close()
-
-            logger.info(f"Browser test successful: {title}")
-            return {
-                "status": "success",
-                "title": title,
-                "message": "Playwright is working correctly!"
-            }
-
-        except Exception as e:
-            logger.error(f"Browser test failed: {e}")
-            raise HTTPException(status_code=500, detail=f"Browser test failed: {str(e)}")
+    except Exception as e:
+        logger.error(f"Browser test failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Browser test failed: {str(e)}")

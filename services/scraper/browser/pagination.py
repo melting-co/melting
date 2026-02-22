@@ -4,7 +4,7 @@ Pagination helpers for web scraping.
 
 from typing import Any, Dict, List
 
-from playwright.async_api import Page, TimeoutError
+from patchright.async_api import Page, TimeoutError
 
 from exceptions import ScraperException
 from logging_config import logger
