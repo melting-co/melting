@@ -48,6 +48,7 @@ gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --com
 
     echo 'Starting new container...'
     docker run -d \
+        --init \
         --name scraper \
         --restart=always \
         -p 8080:8080 \
