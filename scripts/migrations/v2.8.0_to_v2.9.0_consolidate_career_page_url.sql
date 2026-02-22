@@ -15,6 +15,3 @@ WHERE job_board_url IS NOT NULL;
 
 -- Drop the redundant column
 ALTER TABLE companies DROP COLUMN job_board_url;
-
--- Update schema version
-UPDATE schema_version SET version = '2.9.0', updated_at = NOW();
