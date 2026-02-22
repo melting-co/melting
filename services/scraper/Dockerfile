@@ -42,6 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libx11-xcb1 \
     # Virtual display for headed mode in Docker
     xvfb \
+    xauth \
     # Fonts (for proper rendering)
     fonts-liberation \
     # Cleanup
