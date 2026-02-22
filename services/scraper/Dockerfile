@@ -42,7 +42,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libx11-xcb1 \
     # Virtual display for headed mode in Docker
     xvfb \
-    xauth \
     # Fonts (for proper rendering)
     fonts-liberation \
     # Cleanup
@@ -74,5 +73,4 @@ USER appuser
 # =============================================================================
 EXPOSE 8080
 
-CMD ["xvfb-run", "--auto-servernum", "--server-args=-screen 0 1536x864x24", \
-     "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["bash", "entrypoint.sh"]
