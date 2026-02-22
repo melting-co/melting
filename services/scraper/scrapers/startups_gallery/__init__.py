@@ -1,1 +1,0 @@
-# Startups gallery scraper package

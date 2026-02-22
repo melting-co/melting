@@ -78,14 +78,14 @@ Provides tools for Claude to:
 | Aspect | Detail |
 |--------|--------|
 | Location | `services/scraper/` |
-| Stack | FastAPI, Playwright, SQLite |
-| Deployment | GCE VM (Docker) |
+| Stack | FastAPI, Patchright, browserforge |
+| Deployment | GCE VM (Docker + Xvfb) |
 | Purpose | Job discovery |
 
 Communication flow:
-1. Backend queues scrape job
-2. Scraper processes (ATS API or Playwright)
-3. Scraper webhooks results back to backend
+1. Backend calls `POST /queue/career` with company details + webhook URL
+2. Scraper processes (ATS HTTP API or Patchright browser + LLM extraction)
+3. Scraper POSTs HMAC-signed results to `/api/internal/scraper/jobs`
 
 ### 5. Chrome Extension
 
@@ -195,8 +195,8 @@ Push to main → Vercel auto-deploys
 
 ### Backend ↔ Scraper
 
-- Backend calls scraper to queue jobs
-- Scraper POSTs results to `/api/internal/webhook/jobs`
+- Backend calls scraper `POST /queue/career` to queue jobs
+- Scraper POSTs HMAC-signed results to `/api/internal/scraper/jobs`
 
 ### Backend ↔ Extension
 

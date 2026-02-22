@@ -1,6 +1,6 @@
 # Melting GCP Architecture
 
-**Last Updated:** 2025-12-21
+**Last Updated:** 2026-02-22
 
 This document covers the complete GCP deployment architecture for Melting, including the main application (Cloud Run) and the scraper microservice (GCE).
 
@@ -34,13 +34,13 @@ This document covers the complete GCP deployment architecture for Melting, inclu
 │                                          │    │                                          │
 │  ┌────────────────────────────────────┐  │    │  ┌────────────────────────────────────┐  │
 │  │  FastAPI Backend                    │  │    │  │  FastAPI Scraper Service           │  │
-│  │  - API Routes                       │  │    │  │  - /health                         │  │
-│  │  - Business Logic (Managers)        │  │    │  │  - /scrape/career                  │  │
-│  │  - Data Access (DAOs)               │  │    │  │  - /scrape/gallery                 │  │
-│  │  - APScheduler (Background Jobs)    │  │    │  │  - /scrape/website                 │  │
+│  │  - API Routes                       │  │    │  │  - /health, /health/detailed       │  │
+│  │  - Business Logic (Managers)        │  │    │  │  - /queue/career                   │  │
+│  │  - Data Access (DAOs)               │  │    │  │  - /queue/job-detail               │  │
+│  │  - APScheduler (Background Jobs)    │  │    │  │  - /scrape/job                     │  │
 │  │  - LLM Integration                  │  │    │  │                                    │  │
-│  └────────────────────────────────────┘  │    │  │  Playwright + Chromium             │  │
-│                                          │    │  │  (runs natively - no gVisor)       │  │
+│  └────────────────────────────────────┘  │    │  │  Patchright + browserforge + Xvfb  │  │
+│                                          │    │  │  (stealth Chrome - no gVisor)      │  │
 │  ┌────────────────────────────────────┐  │    │  └────────────────────────────────────┘  │
 │  │  React Frontend (Static)            │  │    │                                          │
 │  └────────────────────────────────────┘  │    │  Internal IP: 10.128.0.2                 │
@@ -219,46 +219,37 @@ Cloud Run calls the scraper service via HTTP over the internal VPC:
 
 ```python
 # src/melting/connectors/scraper_client.py
-import httpx
-
-SCRAPER_SERVICE_URL = "http://10.128.0.2:8080"
-SCRAPER_AUTH_TOKEN = config.SCRAPER_AUTH_TOKEN
-
-async def scrape_career(domain: str, company_name: str) -> dict:
-    async with httpx.AsyncClient() as client:
-        response = await client.post(
-            f"{SCRAPER_SERVICE_URL}/scrape/career",
-            headers={"Authorization": f"Bearer {SCRAPER_AUTH_TOKEN}"},
-            json={"domain": domain, "company_name": company_name}
-        )
-        return response.json()
+result = await scraper_client.queue_career_scrape(
+    company_id="uuid",
+    domain="stripe.com",
+    company_name="Stripe",
+    career_page_url="https://stripe.com/jobs"  # optional
+)
+# Returns immediately: {"job_id": "...", "status": "queued"}
+# Results delivered async via HMAC-signed webhook
 ```
 
-### Request Flow
+### Request Flow (Async via Webhooks)
 
 ```
-User Request → Cloud Run (melting)
-                   │
-                   ▼
-           APScheduler triggers job
-                   │
-                   ▼
-           ScraperClient.scrape_career()
-                   │
-                   ▼ HTTP POST (internal VPC)
-           GCE VM (scraper-service)
-                   │
-                   ▼
-           Playwright scrapes page
-                   │
-                   ▼
-           Returns JSON response
-                   │
-                   ▼
-           Cloud Run processes result
-                   │
-                   ▼
-           Saves to Cloud SQL
+Cloud Run (melting)
+  │
+  ├── POST /queue/career (internal VPC)
+  ▼
+GCE VM (scraper-service)
+  │
+  ├── Worker processes job
+  ├── Path 1-3: ATS API (fast, no browser)
+  ├── Path 4: Patchright browser + LLM extraction
+  │
+  ├── POST /api/internal/scraper/jobs (HMAC-signed webhook)
+  ▼
+Cloud Run (melting)
+  │
+  ├── Receives webhook, updates database
+  ├── Publishes SSE event
+  ▼
+Frontend refreshes with new jobs
 ```
 
 ---

@@ -108,8 +108,12 @@ extension/                         # Chrome Extension
 └── popup/
 
 services/scraper/                  # Scraper microservice
-├── main.py
-└── connectors/                    # ATS API clients
+├── app.py                         # FastAPI entry point
+├── worker.py                      # In-memory async job queue
+├── ats/                           # ATS HTTP clients (ashby, greenhouse, lever, dover, yc)
+├── browser/                       # Patchright + browserforge stealth browser
+├── jobs/                          # Discovery routing + detail fetching
+└── llm/                           # OpenAI-based job extraction
 ```
 
 ## Domain Concepts
