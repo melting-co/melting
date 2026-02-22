@@ -193,7 +193,8 @@ class BuiltInSignalScraper:
             logger.info(f"Scraping articles page {page_num}: {url}")
 
             try:
-                await page.goto(url, wait_until="networkidle", timeout=30000)
+                await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                await asyncio.sleep(1)
             except Exception as e:
                 logger.error(f"Error loading page {page_num}: {e}")
                 break
@@ -260,7 +261,8 @@ class BuiltInSignalScraper:
         logger.debug(f"Scraping article: {url}")
 
         try:
-            await page.goto(url, wait_until="networkidle", timeout=30000)
+            await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            await asyncio.sleep(1)
         except Exception as e:
             logger.error(f"Error loading article: {e}")
             return None
@@ -629,7 +631,8 @@ class BuiltInSignalScraper:
             logger.info(f"Scraping jobs page {page_num}: {url}")
 
             try:
-                await page.goto(url, wait_until="networkidle", timeout=30000)
+                await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                await asyncio.sleep(1)
             except Exception as e:
                 logger.error(f"Error loading jobs page {page_num}: {e}")
                 break

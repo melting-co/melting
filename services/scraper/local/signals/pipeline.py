@@ -38,8 +38,16 @@ from pathlib import Path
 from typing import Optional
 
 from .source_scrapers import (
+    A16ZSignalScraper,
+    AuthenticJobsSignalScraper,
     BuiltInSignalScraper,
+    GoRailsSignalScraper,
+    HiringCafeSignalScraper,
+    ITJobProSignalScraper,
+    JobrightSignalScraper,
+    JoinRiseSignalScraper,
     StartupsGallerySignalScraper,
+    TechCareersSignalScraper,
     TechCrunchSignalScraper,
     VentureFizzSignalScraper,
     WelcomeToTheJungleSignalScraper,
@@ -66,6 +74,12 @@ class ScraperConfig:
 
 # Scraper registry
 SCRAPERS: dict[str, ScraperConfig] = {
+    "a16z": ScraperConfig(
+        scraper_class=A16ZSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=True,
+    ),
     "startups_gallery": ScraperConfig(
         scraper_class=StartupsGallerySignalScraper,
         enabled=True,
@@ -150,6 +164,48 @@ SCRAPERS: dict[str, ScraperConfig] = {
         default_kwargs={},
         uses_browser=True,
     ),
+    "hiring_cafe": ScraperConfig(
+        scraper_class=HiringCafeSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=False,  # Uses httpx, not Playwright
+    ),
+    "jobright": ScraperConfig(
+        scraper_class=JobrightSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=False,  # Uses httpx SSR scraping, not Playwright
+    ),
+    "joinrise": ScraperConfig(
+        scraper_class=JoinRiseSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=False,  # Uses httpx REST API, not Playwright
+    ),
+    "techcareers": ScraperConfig(
+        scraper_class=TechCareersSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=False,  # Uses httpx SSR scraping, not Playwright
+    ),
+    "gorails": ScraperConfig(
+        scraper_class=GoRailsSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=False,  # Uses httpx RSS feed, not Playwright
+    ),
+    "authenticjobs": ScraperConfig(
+        scraper_class=AuthenticJobsSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=False,  # Uses httpx WP Job Manager RSS feed, not Playwright
+    ),
+    "itjobpro": ScraperConfig(
+        scraper_class=ITJobProSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=False,  # Uses httpx WP Job Manager RSS feed, not Playwright
+    ),
 }
 
 
@@ -200,7 +256,9 @@ async def run_scraper(
         scraper = config.scraper_class(**config.default_kwargs)
 
     # Different scrapers have different scrape method signatures
-    if name == "techcrunch":
+    if name == "a16z":
+        signals = await scraper.scrape()
+    elif name == "techcrunch":
         # TechCrunch only supports days parameter
         signals = await scraper.scrape(days=days)
     elif name == "startups_gallery":
@@ -220,6 +278,20 @@ async def run_scraper(
     elif name == "welcometothejungle":
         signals = await scraper.scrape()
     elif name == "wellfound":
+        signals = await scraper.scrape()
+    elif name == "hiring_cafe":
+        signals = await scraper.scrape()
+    elif name == "jobright":
+        signals = await scraper.scrape()
+    elif name == "joinrise":
+        signals = await scraper.scrape()
+    elif name == "techcareers":
+        signals = await scraper.scrape()
+    elif name == "gorails":
+        signals = await scraper.scrape()
+    elif name == "authenticjobs":
+        signals = await scraper.scrape()
+    elif name == "itjobpro":
         signals = await scraper.scrape()
     else:
         # Generic fallback
