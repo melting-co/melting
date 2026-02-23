@@ -213,13 +213,17 @@ class LLMManager:
         tool_choice: Optional[Union[str, Dict[str, Any]]] = None,
         max_tokens: Optional[int] = None,
         context_label: str = "UNTRACKED",
+        record_as_user_id: Optional[str] = None,
     ) -> LLMResponse:
         """
-        Chat completion WITHOUT quota checking or usage tracking.
+        Chat completion WITHOUT quota checking.
 
-        Use for system operations (job extraction, news summarization) where
-        we don't have a user to bill. Still applies rate limiting to protect
+        Use for system operations (job extraction) where we don't have a user
+        to bill against quotas. Still applies rate limiting to protect
         against hitting provider limits.
+
+        When record_as_user_id is provided, records usage to api_usage for
+        cost monitoring (but still skips quota enforcement).
 
         Args:
             messages: Conversation messages
@@ -228,7 +232,8 @@ class LLMManager:
             tools: OpenAI-format tool definitions for function calling
             tool_choice: Tool selection strategy
             max_tokens: Max completion tokens
-            context_label: Label for logging only
+            context_label: Label for tracking/logging
+            record_as_user_id: If set, records usage under this user ID
 
         Returns:
             LLMResponse with message, usage, cost
@@ -238,7 +243,7 @@ class LLMManager:
 
         app_logger.debug(f"LLM untracked call: {context_label}, model={model}")
 
-        # CALL PROVIDER (no quota check, no usage tracking)
+        # CALL PROVIDER (no quota check)
         response = await self.provider.chat_completion(
             messages=messages,
             model=model,
@@ -247,6 +252,22 @@ class LLMManager:
             tool_choice=tool_choice,
             max_tokens=max_tokens,
         )
+
+        if record_as_user_id:
+            await llm_usage_tracker.track_usage(
+                operation_type=context_label.lower(),
+                units_used=response.usage["total_tokens"],
+                user_id=record_as_user_id,
+                resource_type="llm_call",
+                metadata={
+                    "model": model,
+                    "prompt_tokens": response.usage["input_tokens"],
+                    "completion_tokens": response.usage["output_tokens"],
+                    "cost_cents": response.cost_cents,
+                    "context_label": context_label,
+                    "system_operation": True,
+                },
+            )
 
         return response
 

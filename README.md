@@ -277,7 +277,7 @@ MAIN_APP_URL=https://melting.live           # Webhook callback URL
 
 Optional usage limits:
 ```bash
-APOLLO_MONTHLY_CREDITS=1000       # Apollo credits per month
+APOLLO_MONTHLY_CREDITS=5040       # Apollo credits per month (Basic plan)
 APOLLO_PER_USER_CREDITS=200       # Apollo credits per user per month
 LLM_DAILY_TOKENS=50000000         # LLM tokens per day
 LLM_PER_USER_DAILY_TOKENS=500000  # LLM tokens per user per day

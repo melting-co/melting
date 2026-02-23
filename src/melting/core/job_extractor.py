@@ -4,8 +4,8 @@ Job Detail Extractor - V2
 Extracts structured data from raw job listing content using LLM.
 
 V2 Notes:
-- Uses chat_untracked() for system operations (no user quota tracking)
-- Will likely be replaced by MCP+Claude in future
+- Uses chat_untracked() with record_as_user_id for usage tracking without quota enforcement
+- Usage recorded under first admin user for cost monitoring
 """
 
 import json
@@ -81,13 +81,24 @@ async def extract_job_details(
     """
     Extract structured job details from raw content using LLM.
 
-    V2: Uses chat_untracked() - no user quota tracking.
+    V2: Uses chat_untracked() with usage recording but no quota enforcement.
     """
     app_logger.info(
         f"Extracting job details via LLM for source={scraper_source}, "
         f"content length: {len(raw_content)}"
     )
     return await _extract_via_llm(raw_content)
+
+
+async def _get_system_user_id() -> str:
+    """Get an admin user ID for recording system-initiated LLM usage."""
+    from melting.core.dao.users_dao import users_dao
+
+    admins = await users_dao.get_admin_users()
+    if admins:
+        return admins[0].id
+    app_logger.warning("No admin user found for LLM usage tracking, usage will not be recorded")
+    return ""
 
 
 async def _extract_via_llm(raw_content: str) -> JobDetailsExtraction:
@@ -104,8 +115,8 @@ async def _extract_via_llm(raw_content: str) -> JobDetailsExtraction:
     # Build extraction prompt
     prompt = EXTRACTION_PROMPT_TEMPLATE + sanitized_content
 
-    # Use chat_untracked for system operations (no user quota tracking)
     llm_manager = get_llm_manager()
+    system_user_id = await _get_system_user_id()
 
     app_logger.info(f"Starting LLM extraction for job, content length: {len(sanitized_content)}")
 
@@ -115,6 +126,7 @@ async def _extract_via_llm(raw_content: str) -> JobDetailsExtraction:
             model="gpt-4o",
             temperature=0.0,
             context_label="JOB_EXTRACTION",
+            record_as_user_id=system_user_id or None,
         )
 
         # Parse JSON from response message content
