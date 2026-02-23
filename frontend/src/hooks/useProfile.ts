@@ -45,6 +45,16 @@ export interface UserProfile {
   goals?: string[];
   values?: string[];
 
+  // APPLICATION DEFAULTS (demographic/compliance)
+  current_location?: string;
+  gender?: string;
+  race_ethnicity?: string;
+  veteran_status?: string;
+  disability_status?: string;
+  work_authorization?: string;
+  requires_sponsorship?: boolean;
+  over_18?: boolean;
+
   // Metadata
   last_edited_at?: string;
 
@@ -110,6 +120,16 @@ export interface UpdateProfileRequest {
   // WHY (motivation)
   goals?: string[];
   values?: string[];
+
+  // APPLICATION DEFAULTS (demographic/compliance)
+  current_location?: string;
+  gender?: string;
+  race_ethnicity?: string;
+  veteran_status?: string;
+  disability_status?: string;
+  work_authorization?: string;
+  requires_sponsorship?: boolean;
+  over_18?: boolean;
 
   // Legacy field names (for backwards compatibility)
   skills?: string[];

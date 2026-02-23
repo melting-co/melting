@@ -463,6 +463,26 @@ class TestUserInfo:
         assert context["profile"]["summary"] == "Backend engineer"
         assert context["gmail_email"] == "john@gmail.com"
 
+    @pytest.mark.asyncio
+    async def test_get_user_context_includes_phone_number(self, user_manager, test_user):
+        """get_user_context returns phone_number."""
+        await users_dao.update_user_info(
+            user_id=test_user.id,
+            first_name="John",
+            last_name="Doe",
+            phone_number="+1-555-123-4567",
+        )
+
+        context = await user_manager.get_user_context(test_user.id)
+
+        assert context["phone_number"] == "+1-555-123-4567"
+
+    @pytest.mark.asyncio
+    async def test_get_user_context_phone_number_none(self, user_manager, test_user):
+        """get_user_context returns None phone_number when not set."""
+        context = await user_manager.get_user_context(test_user.id)
+        assert context["phone_number"] is None
+
 
 # =============================================================================
 # PREFERENCES
@@ -1135,3 +1155,237 @@ class TestGmailTokenRevocation:
         result = await user_manager.get_profile_status(test_user.id)
         assert result.profile_complete is True
         assert "gmail_connected" not in result.missing_fields
+
+
+class TestDemographicFieldValidation:
+    """Tests for demographic/compliance field validation in profile."""
+
+    @pytest.mark.asyncio
+    async def test_valid_gender(self, user_manager, test_user):
+        """Valid gender values are accepted."""
+        for gender in ["male", "female", "non_binary", "prefer_not_to_say", "other"]:
+            result = await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"gender": gender},
+            )
+            assert result["gender"] == gender
+
+    @pytest.mark.asyncio
+    async def test_invalid_gender(self, user_manager, test_user):
+        """Invalid gender raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"gender": "unknown"},
+            )
+        assert "Invalid gender" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_gender_none_skips_validation(self, user_manager, test_user):
+        """None gender skips validation."""
+        result = await user_manager.update_profile(
+            user_id=test_user.id,
+            updates={"gender": None},
+        )
+        assert result.get("gender") is None
+
+    @pytest.mark.asyncio
+    async def test_valid_race_ethnicity(self, user_manager, test_user):
+        """Valid race_ethnicity values are accepted."""
+        for value in [
+            "hispanic_latino", "white", "black_african_american", "asian",
+            "native_american", "pacific_islander", "two_or_more", "prefer_not_to_say",
+        ]:
+            result = await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"race_ethnicity": value},
+            )
+            assert result["race_ethnicity"] == value
+
+    @pytest.mark.asyncio
+    async def test_invalid_race_ethnicity(self, user_manager, test_user):
+        """Invalid race_ethnicity raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"race_ethnicity": "martian"},
+            )
+        assert "Invalid race_ethnicity" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_veteran_status(self, user_manager, test_user):
+        """Valid veteran_status values are accepted."""
+        for value in ["veteran", "not_veteran", "prefer_not_to_say"]:
+            result = await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"veteran_status": value},
+            )
+            assert result["veteran_status"] == value
+
+    @pytest.mark.asyncio
+    async def test_invalid_veteran_status(self, user_manager, test_user):
+        """Invalid veteran_status raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"veteran_status": "maybe"},
+            )
+        assert "Invalid veteran_status" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_disability_status(self, user_manager, test_user):
+        """Valid disability_status values are accepted."""
+        for value in ["yes", "no", "prefer_not_to_say"]:
+            result = await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"disability_status": value},
+            )
+            assert result["disability_status"] == value
+
+    @pytest.mark.asyncio
+    async def test_invalid_disability_status(self, user_manager, test_user):
+        """Invalid disability_status raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"disability_status": "sometimes"},
+            )
+        assert "Invalid disability_status" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_work_authorization(self, user_manager, test_user):
+        """Valid work_authorization values are accepted."""
+        for value in ["us_citizen", "permanent_resident", "require_sponsorship", "have_visa", "other"]:
+            result = await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"work_authorization": value},
+            )
+            assert result["work_authorization"] == value
+
+    @pytest.mark.asyncio
+    async def test_invalid_work_authorization(self, user_manager, test_user):
+        """Invalid work_authorization raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"work_authorization": "tourist"},
+            )
+        assert "Invalid work_authorization" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_requires_sponsorship(self, user_manager, test_user):
+        """Bool requires_sponsorship is accepted."""
+        for value in [True, False]:
+            result = await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"requires_sponsorship": value},
+            )
+            assert result["requires_sponsorship"] is value
+
+    @pytest.mark.asyncio
+    async def test_invalid_requires_sponsorship(self, user_manager, test_user):
+        """Non-bool requires_sponsorship raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"requires_sponsorship": "yes"},
+            )
+        assert "requires_sponsorship must be a boolean" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_valid_over_18(self, user_manager, test_user):
+        """Bool over_18 is accepted."""
+        for value in [True, False]:
+            result = await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"over_18": value},
+            )
+            assert result["over_18"] is value
+
+    @pytest.mark.asyncio
+    async def test_invalid_over_18(self, user_manager, test_user):
+        """Non-bool over_18 raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await user_manager.update_profile(
+                user_id=test_user.id,
+                updates={"over_18": "yes"},
+            )
+        assert "over_18 must be a boolean" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_demographic_fields_round_trip(self, user_manager, test_user):
+        """Set all demographic fields and retrieve them."""
+        updates = {
+            "gender": "non_binary",
+            "race_ethnicity": "asian",
+            "veteran_status": "not_veteran",
+            "disability_status": "no",
+            "work_authorization": "us_citizen",
+            "requires_sponsorship": False,
+            "over_18": True,
+        }
+        result = await user_manager.update_profile(
+            user_id=test_user.id,
+            updates=updates,
+        )
+        for key, value in updates.items():
+            assert result[key] == value
+
+        profile = await user_manager.get_profile(test_user.id)
+        for key, value in updates.items():
+            assert profile[key] == value
+
+
+class TestUserProfileResponse:
+    """Tests for UserProfile MCP response model."""
+
+    def test_from_context_includes_phone_number(self):
+        """UserProfile.from_context includes phone_number."""
+        from melting.mcp_server.models.user_responses import UserProfile
+
+        profile = UserProfile.from_context(
+            first_name="John",
+            last_name="Doe",
+            gmail_email="john@gmail.com",
+            phone_number="+1-555-123-4567",
+            profile={"seniority": "senior"},
+        )
+        assert profile.phone_number == "+1-555-123-4567"
+
+    def test_from_context_phone_number_none(self):
+        """UserProfile.from_context handles None phone_number."""
+        from melting.mcp_server.models.user_responses import UserProfile
+
+        profile = UserProfile.from_context(
+            first_name="John",
+            last_name="Doe",
+            gmail_email=None,
+            phone_number=None,
+            profile=None,
+        )
+        assert profile.phone_number is None
+
+    def test_from_context_demographic_fields_in_profile(self):
+        """Demographic fields in profile dict are passed through."""
+        from melting.mcp_server.models.user_responses import UserProfile
+
+        profile_data = {
+            "seniority": "senior",
+            "gender": "male",
+            "race_ethnicity": "asian",
+            "veteran_status": "not_veteran",
+            "disability_status": "no",
+            "work_authorization": "us_citizen",
+            "requires_sponsorship": False,
+            "over_18": True,
+        }
+        result = UserProfile.from_context(
+            first_name="John",
+            last_name="Doe",
+            gmail_email=None,
+            phone_number=None,
+            profile=profile_data,
+        )
+        assert result.profile["gender"] == "male"
+        assert result.profile["work_authorization"] == "us_citizen"
+        assert result.profile["over_18"] is True

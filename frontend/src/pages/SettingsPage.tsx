@@ -16,6 +16,7 @@ import {
   Globe,
   Copy,
   Sparkles,
+  ClipboardList,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { Button, Input, Badge } from '@/components/ui';
@@ -29,6 +30,7 @@ import {
   useSequenceTemplates,
   useSequenceTemplateMutations,
   useMcpOAuthConsents,
+  useProfile,
 } from '@/hooks';
 import { useProfileStatus } from '@/contexts/ProfileStatusContext';
 import type { SequenceStepTemplate } from '@/hooks';
@@ -104,6 +106,7 @@ export function SettingsPage() {
         <TabsList className="bg-secondary mb-8">
           <TabsTrigger value="connectors"><Zap className="w-4 h-4 mr-1.5" /> Connectors</TabsTrigger>
           <TabsTrigger value="templates"><FileText className="w-4 h-4 mr-1.5" /> Templates</TabsTrigger>
+          <TabsTrigger value="application-defaults"><ClipboardList className="w-4 h-4 mr-1.5" /> Application Defaults</TabsTrigger>
         </TabsList>
 
         <TabsContent value="connectors">
@@ -112,6 +115,10 @@ export function SettingsPage() {
 
         <TabsContent value="templates">
           <TemplatesTab />
+        </TabsContent>
+
+        <TabsContent value="application-defaults">
+          <ApplicationDefaultsTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -211,6 +218,245 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
 
       {/* MCP Setup Instructions */}
       <AiAssistantsMcpSection />
+    </motion.div>
+  );
+}
+
+const SELECT_OPTIONS = {
+  gender: [
+    { value: '', label: 'Not set' },
+    { value: 'male', label: 'Male' },
+    { value: 'female', label: 'Female' },
+    { value: 'non_binary', label: 'Non-binary' },
+    { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+    { value: 'other', label: 'Other' },
+  ],
+  race_ethnicity: [
+    { value: '', label: 'Not set' },
+    { value: 'hispanic_latino', label: 'Hispanic or Latino' },
+    { value: 'white', label: 'White' },
+    { value: 'black_african_american', label: 'Black or African American' },
+    { value: 'asian', label: 'Asian' },
+    { value: 'native_american', label: 'American Indian or Alaska Native' },
+    { value: 'pacific_islander', label: 'Native Hawaiian or Pacific Islander' },
+    { value: 'two_or_more', label: 'Two or more races' },
+    { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+  ],
+  veteran_status: [
+    { value: '', label: 'Not set' },
+    { value: 'veteran', label: 'I am a veteran' },
+    { value: 'not_veteran', label: 'I am not a veteran' },
+    { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+  ],
+  disability_status: [
+    { value: '', label: 'Not set' },
+    { value: 'yes', label: 'Yes' },
+    { value: 'no', label: 'No' },
+    { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+  ],
+  work_authorization: [
+    { value: '', label: 'Not set' },
+    { value: 'us_citizen', label: 'U.S. Citizen' },
+    { value: 'permanent_resident', label: 'Permanent Resident (Green Card)' },
+    { value: 'have_visa', label: 'Have work visa' },
+    { value: 'require_sponsorship', label: 'Require sponsorship' },
+    { value: 'other', label: 'Other' },
+  ],
+} as const;
+
+function ApplicationDefaultsTab() {
+  const { userContext, updateProfile, isUpdating } = useProfile();
+  const profile = userContext?.profile;
+  const [saved, setSaved] = useState(false);
+
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [currentLocation, setCurrentLocation] = useState('');
+  const [gender, setGender] = useState('');
+  const [raceEthnicity, setRaceEthnicity] = useState('');
+  const [veteranStatus, setVeteranStatus] = useState('');
+  const [disabilityStatus, setDisabilityStatus] = useState('');
+  const [workAuthorization, setWorkAuthorization] = useState('');
+  const [requiresSponsorship, setRequiresSponsorship] = useState<boolean | null>(null);
+  const [over18, setOver18] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (userContext) {
+      setPhoneNumber(userContext.phone_number ?? '');
+    }
+  }, [userContext]);
+
+  useEffect(() => {
+    if (profile) {
+      setCurrentLocation(profile.current_location ?? '');
+      setGender(profile.gender ?? '');
+      setRaceEthnicity(profile.race_ethnicity ?? '');
+      setVeteranStatus(profile.veteran_status ?? '');
+      setDisabilityStatus(profile.disability_status ?? '');
+      setWorkAuthorization(profile.work_authorization ?? '');
+      setRequiresSponsorship(profile.requires_sponsorship ?? null);
+      setOver18(profile.over_18 ?? null);
+    }
+  }, [profile]);
+
+  const handleSave = async () => {
+    const updates: Record<string, string | boolean | undefined> = {};
+    if (phoneNumber) updates.phone_number = phoneNumber;
+    if (currentLocation) updates.current_location = currentLocation;
+    if (gender) updates.gender = gender;
+    if (raceEthnicity) updates.race_ethnicity = raceEthnicity;
+    if (veteranStatus) updates.veteran_status = veteranStatus;
+    if (disabilityStatus) updates.disability_status = disabilityStatus;
+    if (workAuthorization) updates.work_authorization = workAuthorization;
+    if (requiresSponsorship !== null) updates.requires_sponsorship = requiresSponsorship;
+    if (over18 !== null) updates.over_18 = over18;
+
+    const success = await updateProfile(updates);
+    if (success) {
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    }
+  };
+
+  const selectClass = 'w-full px-3 py-2 rounded-lg bg-surface border border-border text-foreground text-sm focus:outline-none focus:border-accent';
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+        <ClipboardList className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+        <div>
+          <p className="text-base text-foreground font-medium">Auto-fill job applications</p>
+          <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
+            These fields are used to automatically fill EEO/compliance sections on job applications.
+            All fields are optional. Your data is only sent to employers when you apply.
+          </p>
+        </div>
+      </div>
+
+      <div className="glass-card p-6 space-y-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div>
+            <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Phone Number</label>
+            <Input
+              value={phoneNumber}
+              onChange={e => setPhoneNumber(e.target.value)}
+              placeholder="(555) 123-4567"
+              type="tel"
+            />
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Current Location</label>
+            <Input
+              value={currentLocation}
+              onChange={e => setCurrentLocation(e.target.value)}
+              placeholder="New York, NY"
+            />
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Gender</label>
+            <select value={gender} onChange={e => setGender(e.target.value)} className={selectClass}>
+              {SELECT_OPTIONS.gender.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Race / Ethnicity</label>
+            <select value={raceEthnicity} onChange={e => setRaceEthnicity(e.target.value)} className={selectClass}>
+              {SELECT_OPTIONS.race_ethnicity.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Veteran Status</label>
+            <select value={veteranStatus} onChange={e => setVeteranStatus(e.target.value)} className={selectClass}>
+              {SELECT_OPTIONS.veteran_status.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Disability Status</label>
+            <select value={disabilityStatus} onChange={e => setDisabilityStatus(e.target.value)} className={selectClass}>
+              {SELECT_OPTIONS.disability_status.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Work Authorization</label>
+            <select value={workAuthorization} onChange={e => setWorkAuthorization(e.target.value)} className={selectClass}>
+              {SELECT_OPTIONS.work_authorization.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
+        </div>
+
+        <div className="border-t border-border pt-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-foreground">Requires visa sponsorship</p>
+              <p className="text-xs text-muted-foreground">Do you need employer visa sponsorship?</p>
+            </div>
+            <div className="flex gap-2">
+              {[{ label: 'Yes', val: true }, { label: 'No', val: false }].map(opt => (
+                <button
+                  key={String(opt.val)}
+                  type="button"
+                  onClick={() => setRequiresSponsorship(opt.val)}
+                  className={cn(
+                    'px-3 py-1.5 rounded text-sm transition-colors',
+                    requiresSponsorship === opt.val
+                      ? 'bg-accent text-white'
+                      : 'bg-surface border border-border text-muted-foreground hover:bg-elevated'
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-foreground">Over 18 years old</p>
+              <p className="text-xs text-muted-foreground">Are you 18 years of age or older?</p>
+            </div>
+            <div className="flex gap-2">
+              {[{ label: 'Yes', val: true }, { label: 'No', val: false }].map(opt => (
+                <button
+                  key={String(opt.val)}
+                  type="button"
+                  onClick={() => setOver18(opt.val)}
+                  className={cn(
+                    'px-3 py-1.5 rounded text-sm transition-colors',
+                    over18 === opt.val
+                      ? 'bg-accent text-white'
+                      : 'bg-surface border border-border text-muted-foreground hover:bg-elevated'
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-3 pt-2">
+          {saved && (
+            <span className="text-sm text-success flex items-center gap-1">
+              <CheckCircle className="w-4 h-4" /> Saved
+            </span>
+          )}
+          <Button onClick={handleSave} disabled={isUpdating}>
+            {isUpdating ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              'Save Changes'
+            )}
+          </Button>
+        </div>
+      </div>
     </motion.div>
   );
 }

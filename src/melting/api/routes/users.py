@@ -60,6 +60,16 @@ class UpdateProfileRequest(BaseModel):
     goals: Optional[List[str]] = None
     values: Optional[List[str]] = None
 
+    # APPLICATION DEFAULTS (demographic/compliance)
+    current_location: Optional[str] = None
+    gender: Optional[str] = None
+    race_ethnicity: Optional[str] = None
+    veteran_status: Optional[str] = None
+    disability_status: Optional[str] = None
+    work_authorization: Optional[str] = None
+    requires_sponsorship: Optional[bool] = None
+    over_18: Optional[bool] = None
+
     # Legacy field names (for backwards compatibility)
     skills: Optional[List[str]] = None
     salary_min: Optional[int] = None
@@ -154,6 +164,14 @@ async def update_current_user_profile(
         "tone",
         "goals",
         "values",
+        "current_location",
+        "gender",
+        "race_ethnicity",
+        "veteran_status",
+        "disability_status",
+        "work_authorization",
+        "requires_sponsorship",
+        "over_18",
     ]
     for field in new_profile_fields:
         value = getattr(request, field, None)

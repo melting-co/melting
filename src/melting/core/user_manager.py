@@ -20,9 +20,14 @@ from melting.core.exceptions import ExternalServiceAuthException, ValidationExce
 from melting.core.models.users import (
     VALID_COMPANY_SIZES,
     VALID_COMPANY_STAGES,
+    VALID_DISABILITY_STATUSES,
+    VALID_GENDERS,
+    VALID_RACE_ETHNICITIES,
     VALID_REMOTE_PREFERENCES,
     VALID_SENIORITY_LEVELS,
     VALID_TONES,
+    VALID_VETERAN_STATUSES,
+    VALID_WORK_AUTHORIZATIONS,
     GmailInfo,
     ProfileStatus,
     ResumeInfo,
@@ -243,6 +248,25 @@ class UserManager:
                     raise ValidationException(
                         f"work_history[{i}] missing required fields: {', '.join(missing)}"
                     )
+
+        enum_validations = {
+            "gender": VALID_GENDERS,
+            "race_ethnicity": VALID_RACE_ETHNICITIES,
+            "veteran_status": VALID_VETERAN_STATUSES,
+            "disability_status": VALID_DISABILITY_STATUSES,
+            "work_authorization": VALID_WORK_AUTHORIZATIONS,
+        }
+        for field, valid_values in enum_validations.items():
+            if field in updates and updates[field] is not None:
+                if updates[field] not in valid_values:
+                    raise ValidationException(
+                        f"Invalid {field}. Must be one of: {', '.join(sorted(valid_values))}"
+                    )
+
+        for bool_field in ("requires_sponsorship", "over_18"):
+            if bool_field in updates and updates[bool_field] is not None:
+                if not isinstance(updates[bool_field], bool):
+                    raise ValidationException(f"{bool_field} must be a boolean")
 
     async def replace_profile(
         self,

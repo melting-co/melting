@@ -674,7 +674,7 @@ class UsersDAO(BaseDAO):
             row = await conn.fetchrow(
                 """
                 SELECT first_name, last_name, linkedin_url, github_username,
-                       resume, profile, gmail
+                       phone_number, resume, profile, gmail
                 FROM users
                 WHERE id = $1
                 """,
@@ -701,6 +701,7 @@ class UsersDAO(BaseDAO):
                 "last_name": row["last_name"],
                 "linkedin_url": row["linkedin_url"],
                 "github_username": row["github_username"],
+                "phone_number": row["phone_number"],
                 "gmail_email": gmail["email"] if gmail else None,
                 "resume_text": resume["text"] if resume else None,
                 "profile": profile,

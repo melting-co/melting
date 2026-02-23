@@ -40,6 +40,7 @@ async def get_user_profile(
         first_name=context.get("first_name"),
         last_name=context.get("last_name"),
         gmail_email=gmail_info.gmail_email if gmail_info else None,
+        phone_number=context.get("phone_number"),
         profile=context.get("profile"),
     )
 
@@ -94,6 +95,16 @@ async def update_user_profile(
     WHY (motivation):
     - goals: list[str] - What you want from next role
     - values: list[str] - What matters in a workplace
+
+    APPLICATION DEFAULTS (demographic/compliance - for auto-filling job applications):
+    - current_location: str - City/state where user lives (e.g., "New York, NY")
+    - gender: str - male, female, non_binary, prefer_not_to_say, other
+    - race_ethnicity: str - hispanic_latino, white, black_african_american, asian, native_american, pacific_islander, two_or_more, prefer_not_to_say
+    - veteran_status: str - veteran, not_veteran, prefer_not_to_say
+    - disability_status: str - yes, no, prefer_not_to_say
+    - work_authorization: str - us_citizen, permanent_resident, require_sponsorship, have_visa, other
+    - requires_sponsorship: bool - Whether you require visa sponsorship
+    - over_18: bool - Whether you are over 18 years old
     """
     updated_profile = await user_manager.update_profile(user_id, updates)
     return ProfileUpdateResult(profile=updated_profile)

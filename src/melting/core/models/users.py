@@ -25,7 +25,14 @@ VALID_TONES = {"professional", "casual", "friendly"}
 VALID_COMPANY_STAGES = {"pre-seed", "seed", "series_a", "series_b", "series_c", "growth", "public"}
 VALID_COMPANY_SIZES = {"1-10", "11-50", "51-200", "201-1000", "1000+"}
 
-# Note: `function` is free-form (not validated) - job functions are too diverse to enumerate
+VALID_GENDERS = {"male", "female", "non_binary", "prefer_not_to_say", "other"}
+VALID_RACE_ETHNICITIES = {
+    "hispanic_latino", "white", "black_african_american", "asian",
+    "native_american", "pacific_islander", "two_or_more", "prefer_not_to_say",
+}
+VALID_VETERAN_STATUSES = {"veteran", "not_veteran", "prefer_not_to_say"}
+VALID_DISABILITY_STATUSES = {"yes", "no", "prefer_not_to_say"}
+VALID_WORK_AUTHORIZATIONS = {"us_citizen", "permanent_resident", "require_sponsorship", "have_visa", "other"}
 
 
 def convert_uuid(v: Any) -> str:
