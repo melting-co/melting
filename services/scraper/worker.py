@@ -123,11 +123,14 @@ class WorkerPool:
                 company_name=job.payload["company_name"],
                 career_page_url=job.payload.get("career_page_url"),
             )
-            return {
+            result = {
                 "jobs": [j if isinstance(j, dict) else j.model_dump() for j in discovery.jobs],
                 "career_page_url": discovery.career_page_url,
                 "source": discovery.source,
             }
+            if discovery.llm_usage:
+                result["llm_usage"] = discovery.llm_usage.model_dump()
+            return result
         elif job.job_type == "job_detail":
             result = await fetch_job_content(
                 application_url=job.payload["application_url"],
@@ -140,7 +143,7 @@ class WorkerPool:
 
     def _build_payload(self, job: QueuedJob, result: dict, success: bool) -> dict:
         if job.job_type == "career":
-            return {
+            payload = {
                 "webhook_api_version": WEBHOOK_API_VERSION,
                 "job_id": job.id,
                 "company_id": job.company_id,
@@ -150,6 +153,9 @@ class WorkerPool:
                 "ats_type": result.get("source") if success else None,
                 "error": result.get("error") if not success else None,
             }
+            if success and result.get("llm_usage"):
+                payload["llm_usage"] = result["llm_usage"]
+            return payload
         elif job.job_type == "job_detail":
             if success:
                 job_id = result["job_id"]

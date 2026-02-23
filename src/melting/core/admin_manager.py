@@ -382,6 +382,70 @@ class AdminManager:
             "by_user": by_user,
         }
 
+    async def get_openai_usage_stats(self) -> Dict[str, Any]:
+        """Get OpenAI token usage and cost stats for the current month."""
+        now = datetime.now(timezone.utc)
+        current_month = now.strftime("%Y-%m")
+        period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+        if now.month == 12:
+            period_end = period_start.replace(year=now.year + 1, month=1)
+        else:
+            period_end = period_start.replace(month=now.month + 1)
+
+        monthly_usage = await api_usage_dao.get_monthly_usage("openai", current_month)
+        monthly_cost = await api_usage_dao.get_monthly_cost("openai", current_month)
+        by_operation = await api_usage_dao.get_cost_breakdown_by_operation(
+            "openai", period_start, period_end
+        )
+        by_user = await api_usage_dao.get_cost_breakdown_by_user(
+            "openai", period_start, period_end
+        )
+
+        budget_cents = int(os.environ["OPENAI_MONTHLY_BUDGET_CENTS"])
+        cost_cents = monthly_cost["total_cost_cents"]
+        budget_remaining_cents = budget_cents - cost_cents
+        percent_used = round(cost_cents / budget_cents * 100, 1) if budget_cents > 0 else 0.0
+
+        return {
+            "tokens_used": monthly_usage["units_used"],
+            "cost_cents": cost_cents,
+            "budget_cents": budget_cents,
+            "budget_remaining_cents": budget_remaining_cents,
+            "percent_used": percent_used,
+            "period": current_month,
+            "by_operation": by_operation,
+            "by_user": by_user,
+        }
+
+    async def record_scraper_llm_usage(self, llm_usage: Dict[str, Any]) -> None:
+        """Record LLM usage reported by the scraper service via webhook."""
+        admins = await users_dao.get_admin_users()
+        if not admins:
+            app_logger.warning("No admin user found for scraper LLM usage tracking")
+            return
+
+        await api_usage_dao.record_usage({
+            "user_id": admins[0].id,
+            "service_type": "openai",
+            "operation_type": "career_scrape",
+            "units_used": llm_usage["total_tokens"],
+            "resource_type": "llm_call",
+            "request_metadata": {
+                "model": llm_usage["model"],
+                "prompt_tokens": llm_usage["prompt_tokens"],
+                "completion_tokens": llm_usage["completion_tokens"],
+                "cost_cents": llm_usage["cost_cents"],
+                "context_label": "CAREER_SCRAPE",
+                "system_operation": True,
+            },
+        })
+
+        app_logger.info(
+            f"Recorded scraper LLM usage: {llm_usage['total_tokens']} tokens, "
+            f"${llm_usage['cost_cents'] / 100:.4f}"
+        )
+
     # =========================================================================
     # EMAIL SENDING
     # =========================================================================

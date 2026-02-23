@@ -79,7 +79,7 @@ export {
 } from './useProfile';
 
 // Admin hooks
-export { useAdminUsers, useAdminApplications, useAdminStats, useAdminCredits } from './useAdmin';
+export { useAdminUsers, useAdminApplications, useAdminStats, useAdminCredits, type OpenAIUsageStats } from './useAdmin';
 
 // MCP OAuth hooks
 export { useMcpOAuthConsents, type McpOAuthConsent } from './useMcpOAuth';

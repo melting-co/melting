@@ -2,7 +2,7 @@
 LLM-based job extraction from career page content.
 
 Takes pre-scraped page content (text + links) and uses OpenAI structured output
-to extract job listings.
+to extract job listings. Returns token usage for cost tracking.
 """
 from typing import Dict, List, Optional
 
@@ -12,7 +12,21 @@ from pydantic import BaseModel
 from config import config
 from exceptions import ScraperException
 from logging_config import logger
-from jobs.models import ExtractedJob
+from jobs.models import ExtractedJob, LLMExtractionResult, LLMUsage
+
+LLM_PRICING_PER_1M = {
+    "gpt-4o-mini": (0.15, 0.60),
+    "gpt-4o": (2.50, 10.00),
+}
+
+
+def _calculate_cost_cents(model: str, prompt_tokens: int, completion_tokens: int) -> float:
+    for prefix, (input_price, output_price) in LLM_PRICING_PER_1M.items():
+        if model.startswith(prefix):
+            input_cost = (prompt_tokens / 1_000_000) * input_price * 100
+            output_cost = (completion_tokens / 1_000_000) * output_price * 100
+            return round(input_cost + output_cost, 4)
+    return 0.0
 
 
 class JobExtractionJob(BaseModel):
@@ -37,12 +51,9 @@ async def extract_jobs_from_page_content(
     base_url: str,
     company_name: str,
     model: str = "gpt-4o-mini"
-) -> List[ExtractedJob]:
+) -> LLMExtractionResult:
     """
     Extract job listings from pre-scraped page content using LLM.
-
-    Takes already-scraped content from Playwright and uses OpenAI structured output
-    to extract job listings.
 
     Args:
         page_content: Output from extract_page_content() - has 'text', 'links', 'url'
@@ -51,7 +62,7 @@ async def extract_jobs_from_page_content(
         model: OpenAI model to use (default: gpt-4o-mini for cost efficiency)
 
     Returns:
-        List of ExtractedJob with title + application_url (required) + optional fields
+        LLMExtractionResult with jobs list and token usage data
 
     Raises:
         ScraperException: If extraction fails
@@ -108,16 +119,28 @@ Links on page:
             response_format=JobExtractionResult
         )
 
+        # Capture token usage
+        usage = response.usage
+        llm_usage = None
+        if usage:
+            llm_usage = LLMUsage(
+                model=model,
+                prompt_tokens=usage.prompt_tokens,
+                completion_tokens=usage.completion_tokens,
+                total_tokens=usage.total_tokens,
+                cost_cents=_calculate_cost_cents(model, usage.prompt_tokens, usage.completion_tokens),
+            )
+
         # Response is already parsed and validated as a Pydantic object
         result = response.choices[0].message.parsed
 
         # Handle refusal (if model refuses to extract)
         if response.choices[0].message.refusal:
             logger.warning(f"OpenAI refused to extract jobs: {response.choices[0].message.refusal}")
-            return []
+            return LLMExtractionResult(llm_usage=llm_usage)
 
         if not result:
-            return []
+            return LLMExtractionResult(llm_usage=llm_usage)
 
         # Convert to ExtractedJob models
         extracted_jobs = [
@@ -133,7 +156,7 @@ Links on page:
         ]
 
         logger.info(f"Extracted {len(extracted_jobs)} jobs from {company_name} career page")
-        return extracted_jobs
+        return LLMExtractionResult(jobs=extracted_jobs, llm_usage=llm_usage)
 
     except Exception as e:
         raise ScraperException("Failed to extract jobs from page content", e)

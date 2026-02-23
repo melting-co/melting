@@ -22,7 +22,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useAdminUsers, useAdminApplications, useAdminStats, useAdminCredits } from '@/hooks';
 import type { AdminUser } from '@/types/admin';
 import type { Application } from '@/types/application';
-import type { ApolloCreditStats } from '@/hooks/useAdmin';
+import type { ApolloCreditStats, OpenAIUsageStats } from '@/hooks/useAdmin';
 import { cn } from '@/lib/utils';
 
 export function AdminPage() {
@@ -724,7 +724,7 @@ function formatPeriodLabel(period: string): string {
 }
 
 function CreditsTab() {
-  const { apolloCredits, isLoading, error, refetch } = useAdminCredits();
+  const { apolloCredits, openaiUsage, isLoading, error, refetch } = useAdminCredits();
 
   if (isLoading) {
     return (
@@ -746,91 +746,230 @@ function CreditsTab() {
     );
   }
 
-  if (!apolloCredits) return null;
+  return (
+    <div className="space-y-8">
+      {apolloCredits && (
+        <div className="space-y-6">
+          <ApolloCreditsCard credits={apolloCredits} />
+
+          {apolloCredits.by_operation.length > 0 && (
+            <section>
+              <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-3">
+                Apollo Usage by Operation
+              </h3>
+              <div className="rounded-lg border border-border overflow-hidden">
+                <table className="w-full">
+                  <thead className="bg-elevated">
+                    <tr>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Operation
+                      </th>
+                      <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Credits
+                      </th>
+                      <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Requests
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {apolloCredits.by_operation.map((op) => (
+                      <tr key={op.operation_type} className="bg-surface">
+                        <td className="px-4 py-3 text-sm text-foreground">
+                          {formatOperationName(op.operation_type)}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-foreground text-right">
+                          {op.units_used.toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-muted-foreground text-right">
+                          {op.request_count.toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {apolloCredits.by_user.length > 0 && (
+            <section>
+              <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-3">
+                Apollo Usage by User
+              </h3>
+              <div className="rounded-lg border border-border overflow-hidden">
+                <table className="w-full">
+                  <thead className="bg-elevated">
+                    <tr>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        User
+                      </th>
+                      <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Credits
+                      </th>
+                      <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Requests
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {apolloCredits.by_user.map((user) => (
+                      <tr key={user.user_id} className="bg-surface">
+                        <td className="px-4 py-3 text-sm text-foreground">
+                          {user.username}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-foreground text-right">
+                          {user.units_used.toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-muted-foreground text-right">
+                          {user.request_count.toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {openaiUsage && (
+        <div className="space-y-6">
+          <OpenAIUsageCard usage={openaiUsage} />
+
+          {openaiUsage.by_operation.length > 0 && (
+            <section>
+              <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-3">
+                OpenAI Usage by Operation
+              </h3>
+              <div className="rounded-lg border border-border overflow-hidden">
+                <table className="w-full">
+                  <thead className="bg-elevated">
+                    <tr>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Operation
+                      </th>
+                      <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Tokens
+                      </th>
+                      <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Cost
+                      </th>
+                      <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Requests
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {openaiUsage.by_operation.map((op) => (
+                      <tr key={op.operation_type} className="bg-surface">
+                        <td className="px-4 py-3 text-sm text-foreground">
+                          {formatOperationName(op.operation_type)}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-foreground text-right">
+                          {op.units_used.toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-foreground text-right">
+                          {formatCentsToDollars(op.total_cost_cents)}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-muted-foreground text-right">
+                          {op.request_count.toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {openaiUsage.by_user.length > 0 && (
+            <section>
+              <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-3">
+                OpenAI Usage by User
+              </h3>
+              <div className="rounded-lg border border-border overflow-hidden">
+                <table className="w-full">
+                  <thead className="bg-elevated">
+                    <tr>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        User
+                      </th>
+                      <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Tokens
+                      </th>
+                      <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Cost
+                      </th>
+                      <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Requests
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {openaiUsage.by_user.map((user) => (
+                      <tr key={user.user_id} className="bg-surface">
+                        <td className="px-4 py-3 text-sm text-foreground">
+                          {user.username}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-foreground text-right">
+                          {user.units_used.toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-foreground text-right">
+                          {formatCentsToDollars(user.total_cost_cents)}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-muted-foreground text-right">
+                          {user.request_count.toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function formatCentsToDollars(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+function OpenAIUsageCard({ usage }: { usage: OpenAIUsageStats }) {
+  const progressColor = getProgressColor(usage.percent_used);
 
   return (
-    <div className="space-y-6">
-      <ApolloCreditsCard credits={apolloCredits} />
+    <div className="rounded-lg border border-border bg-surface p-6">
+      <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-4">
+        OpenAI Usage — {formatPeriodLabel(usage.period)}
+      </h3>
 
-      {apolloCredits.by_operation.length > 0 && (
-        <section>
-          <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-3">
-            Usage by Operation
-          </h3>
-          <div className="rounded-lg border border-border overflow-hidden">
-            <table className="w-full">
-              <thead className="bg-elevated">
-                <tr>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                    Operation
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                    Credits
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                    Requests
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {apolloCredits.by_operation.map((op) => (
-                  <tr key={op.operation_type} className="bg-surface">
-                    <td className="px-4 py-3 text-sm text-foreground">
-                      {formatOperationName(op.operation_type)}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-foreground text-right">
-                      {op.units_used.toLocaleString()}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-muted-foreground text-right">
-                      {op.request_count.toLocaleString()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      <div className="space-y-3">
+        <div className="flex items-baseline justify-between">
+          <p className="text-2xl font-semibold text-foreground">
+            {formatCentsToDollars(usage.cost_cents)} / {formatCentsToDollars(usage.budget_cents)}
+            <span className="text-sm font-normal text-muted-foreground ml-2">
+              spent ({usage.percent_used}%)
+            </span>
+          </p>
+        </div>
 
-      {apolloCredits.by_user.length > 0 && (
-        <section>
-          <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-3">
-            Usage by User
-          </h3>
-          <div className="rounded-lg border border-border overflow-hidden">
-            <table className="w-full">
-              <thead className="bg-elevated">
-                <tr>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                    User
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                    Credits
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                    Requests
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {apolloCredits.by_user.map((user) => (
-                  <tr key={user.user_id} className="bg-surface">
-                    <td className="px-4 py-3 text-sm text-foreground">
-                      {user.username}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-foreground text-right">
-                      {user.units_used.toLocaleString()}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-muted-foreground text-right">
-                      {user.request_count.toLocaleString()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+        <div className="w-full h-3 bg-elevated rounded-full overflow-hidden">
+          <div
+            className={cn('h-full rounded-full transition-all', progressColor)}
+            style={{ width: `${Math.min(usage.percent_used, 100)}%` }}
+          />
+        </div>
+
+        <div className="flex items-center justify-between text-sm text-muted-foreground">
+          <span>{formatCentsToDollars(usage.budget_remaining_cents)} remaining</span>
+          <span>{usage.tokens_used.toLocaleString()} tokens</span>
+        </div>
+      </div>
     </div>
   );
 }

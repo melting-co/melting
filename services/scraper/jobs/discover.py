@@ -21,7 +21,7 @@ from browser.browser import PlaywrightBrowser
 from browser.pagination import paginate_and_collect_pages
 from exceptions import ScraperException
 from logging_config import logger
-from jobs.models import DiscoveryResult, ExtractedJob
+from jobs.models import DiscoveryResult, ExtractedJob, LLMUsage
 
 
 _CAREER_KEYWORDS_WEIGHTED = {
@@ -288,7 +288,7 @@ async def _discover_with_browser(
     pages = await paginate_and_collect_pages(page, max_pages=20)
     logger.info(f"[discover] {company_name}: Collected {len(pages)} pages")
 
-    jobs = await _extract_jobs_in_batches(pages, career_page_url, company_name)
+    jobs, llm_usage = await _extract_jobs_in_batches(pages, career_page_url, company_name)
     total_content_length = sum(len(p["text"]) for p in pages)
 
     return DiscoveryResult(
@@ -296,6 +296,7 @@ async def _discover_with_browser(
         jobs=jobs,
         raw_content_length=total_content_length,
         source="company_site",
+        llm_usage=llm_usage,
     )
 
 
@@ -477,16 +478,23 @@ async def _extract_jobs_in_batches(
     career_page_url: str,
     company_name: str,
     chunk_size: int = 3,
-) -> List[ExtractedJob]:
+) -> tuple[List[ExtractedJob], Optional[LLMUsage]]:
     """
     Extract jobs from multiple pages by processing them in batches.
 
     Chunks pages into groups, combines each group into a single payload,
-    and sends to LLM for extraction.
+    and sends to LLM for extraction. Accumulates token usage across batches.
+
+    Returns:
+        Tuple of (jobs, aggregated_llm_usage)
     """
     from llm.job_parser import extract_jobs_from_page_content
 
     all_jobs: List[ExtractedJob] = []
+    total_prompt_tokens = 0
+    total_completion_tokens = 0
+    total_cost_cents = 0.0
+    model_used = ""
 
     chunks = [pages[i : i + chunk_size] for i in range(0, len(pages), chunk_size)]
     total_chunks = len(chunks)
@@ -515,16 +523,34 @@ async def _extract_jobs_in_batches(
             f"(pages {start_page}-{end_page})"
         )
 
-        jobs = await extract_jobs_from_page_content(
+        extraction = await extract_jobs_from_page_content(
             page_content=combined_content,
             base_url=career_page_url,
             company_name=company_name,
         )
 
         logger.info(
-            f"[discover] {company_name}: Batch {chunk_idx}/{total_chunks} extracted {len(jobs)} jobs"
+            f"[discover] {company_name}: Batch {chunk_idx}/{total_chunks} "
+            f"extracted {len(extraction.jobs)} jobs"
         )
-        all_jobs.extend(jobs)
+        all_jobs.extend(extraction.jobs)
+
+        if extraction.llm_usage:
+            total_prompt_tokens += extraction.llm_usage.prompt_tokens
+            total_completion_tokens += extraction.llm_usage.completion_tokens
+            total_cost_cents += extraction.llm_usage.cost_cents
+            model_used = extraction.llm_usage.model
 
     logger.info(f"[discover] {company_name}: Total jobs extracted: {len(all_jobs)}")
-    return all_jobs
+
+    aggregated_usage = None
+    if total_prompt_tokens > 0 or total_completion_tokens > 0:
+        aggregated_usage = LLMUsage(
+            model=model_used,
+            prompt_tokens=total_prompt_tokens,
+            completion_tokens=total_completion_tokens,
+            total_tokens=total_prompt_tokens + total_completion_tokens,
+            cost_cents=round(total_cost_cents, 4),
+        )
+
+    return all_jobs, aggregated_usage

@@ -361,3 +361,17 @@ async def get_apollo_credits(
     }
 
 
+@router.get("/credits/openai")
+@handle_exceptions
+async def get_openai_credits(
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Get OpenAI token usage and cost stats for current month (admin only)."""
+    stats = await admin_manager.get_openai_usage_stats()
+
+    return {
+        "status": "success",
+        "data": stats,
+    }
+
+

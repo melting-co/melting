@@ -385,8 +385,35 @@ export interface ApolloCreditStats {
   by_user: ApolloUserUsage[];
 }
 
+interface OpenAIOperationUsage {
+  operation_type: string;
+  units_used: number;
+  request_count: number;
+  total_cost_cents: number;
+}
+
+interface OpenAIUserUsage {
+  user_id: string;
+  username: string;
+  units_used: number;
+  request_count: number;
+  total_cost_cents: number;
+}
+
+export interface OpenAIUsageStats {
+  tokens_used: number;
+  cost_cents: number;
+  budget_cents: number;
+  budget_remaining_cents: number;
+  percent_used: number;
+  period: string;
+  by_operation: OpenAIOperationUsage[];
+  by_user: OpenAIUserUsage[];
+}
+
 interface UseAdminCreditsResult {
   apolloCredits: ApolloCreditStats | null;
+  openaiUsage: OpenAIUsageStats | null;
   isLoading: boolean;
   error: string | null;
   refetch: () => Promise<void>;
@@ -394,6 +421,7 @@ interface UseAdminCreditsResult {
 
 export function useAdminCredits(): UseAdminCreditsResult {
   const [apolloCredits, setApolloCredits] = useState<ApolloCreditStats | null>(null);
+  const [openaiUsage, setOpenaiUsage] = useState<OpenAIUsageStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const authenticatedFetch = useAuthenticatedFetch();
@@ -403,14 +431,25 @@ export function useAdminCredits(): UseAdminCreditsResult {
     setError(null);
 
     try {
-      const response = await authenticatedFetch<ApiResponse<ApolloCreditStats>>(
-        API_ENDPOINTS.ADMIN.CREDITS_APOLLO
-      );
+      const [apolloResponse, openaiResponse] = await Promise.all([
+        authenticatedFetch<ApiResponse<ApolloCreditStats>>(
+          API_ENDPOINTS.ADMIN.CREDITS_APOLLO
+        ),
+        authenticatedFetch<ApiResponse<OpenAIUsageStats>>(
+          API_ENDPOINTS.ADMIN.CREDITS_OPENAI
+        ),
+      ]);
 
-      if (response.status === 'success' && response.data) {
-        setApolloCredits(response.data);
+      if (apolloResponse.status === 'success' && apolloResponse.data) {
+        setApolloCredits(apolloResponse.data);
       } else {
-        setError(response.message ?? 'Failed to fetch credit stats');
+        setError(apolloResponse.message ?? 'Failed to fetch Apollo credit stats');
+      }
+
+      if (openaiResponse.status === 'success' && openaiResponse.data) {
+        setOpenaiUsage(openaiResponse.data);
+      } else {
+        setError(openaiResponse.message ?? 'Failed to fetch OpenAI usage stats');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch credit stats');
@@ -425,6 +464,7 @@ export function useAdminCredits(): UseAdminCreditsResult {
 
   return {
     apolloCredits,
+    openaiUsage,
     isLoading,
     error,
     refetch: fetchCredits,

@@ -20,6 +20,23 @@ class ExtractedJob(BaseModel):
     remote_status: Optional[str] = None  # Remote, Hybrid, On-site
 
 
+class LLMUsage(BaseModel):
+    """Token usage from an OpenAI API call."""
+
+    model: str
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    cost_cents: float
+
+
+class LLMExtractionResult(BaseModel):
+    """Result from LLM job extraction including usage data."""
+
+    jobs: List[ExtractedJob] = []
+    llm_usage: Optional[LLMUsage] = None
+
+
 class DiscoveryResult(BaseModel):
     """Result from scraping a company's career page."""
 
@@ -28,3 +45,4 @@ class DiscoveryResult(BaseModel):
     raw_content_length: int = 0
     source: Optional[str] = None  # ashby, lever, greenhouse, yc, dover, company_site
     error: Optional[str] = None
+    llm_usage: Optional[LLMUsage] = None

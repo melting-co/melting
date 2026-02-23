@@ -592,4 +592,130 @@ class ApiUsageDAO(BaseDAO):
         )
 
 
+    async def get_monthly_cost(
+        self,
+        service_type: str,
+        month: str
+    ) -> Dict[str, Any]:
+        """
+        Get total cost from request_metadata JSONB for a service in a given month.
+
+        Args:
+            service_type: 'openai', 'apollo', etc.
+            month: Month in format 'YYYY-MM'
+
+        Returns:
+            {"total_cost_cents": float, "request_count": int}
+        """
+        async def query(conn):
+            month_date = strptime_with_fallback(f"{month}-01", "%Y-%m-%d")
+
+            row = await conn.fetchrow("""
+                SELECT
+                    COALESCE(SUM((request_metadata->>'cost_cents')::numeric), 0) as total_cost_cents,
+                    COUNT(*) as request_count
+                FROM api_usage
+                WHERE service_type = $1
+                  AND DATE_TRUNC('month', created_at) = DATE_TRUNC('month', $2::timestamp)
+            """, service_type, month_date)
+
+            return {
+                "total_cost_cents": float(row['total_cost_cents']),
+                "request_count": int(row['request_count']),
+            }
+
+        return await self._execute_query(
+            query,
+            f"Failed to get monthly cost for {service_type}"
+        )
+
+    async def get_cost_breakdown_by_operation(
+        self,
+        service_type: str,
+        period_start: datetime,
+        period_end: datetime
+    ) -> List[Dict[str, Any]]:
+        """
+        Get cost and token usage grouped by operation_type.
+
+        Returns:
+            List of {operation_type, units_used, cost_cents, request_count}
+        """
+        async def query(conn):
+            rows = await conn.fetch("""
+                SELECT
+                    operation_type,
+                    SUM(units_used) as units_used,
+                    COALESCE(SUM((request_metadata->>'cost_cents')::numeric), 0) as cost_cents,
+                    COUNT(*) as request_count
+                FROM api_usage
+                WHERE service_type = $1
+                  AND created_at >= $2
+                  AND created_at < $3
+                GROUP BY operation_type
+                ORDER BY cost_cents DESC
+            """, service_type, period_start, period_end)
+
+            return [
+                {
+                    "operation_type": row['operation_type'],
+                    "units_used": int(row['units_used']),
+                    "cost_cents": float(row['cost_cents']),
+                    "request_count": int(row['request_count']),
+                }
+                for row in rows
+            ]
+
+        return await self._execute_query(
+            query,
+            f"Failed to get cost breakdown by operation for {service_type}"
+        )
+
+    async def get_cost_breakdown_by_user(
+        self,
+        service_type: str,
+        period_start: datetime,
+        period_end: datetime
+    ) -> List[Dict[str, Any]]:
+        """
+        Get cost and token usage grouped by user.
+
+        Returns:
+            List of {user_id, username, units_used, cost_cents, request_count}
+        """
+        async def query(conn):
+            rows = await conn.fetch("""
+                SELECT
+                    u.id as user_id,
+                    u.email as username,
+                    COALESCE(SUM(au.units_used), 0) as units_used,
+                    COALESCE(SUM((au.request_metadata->>'cost_cents')::numeric), 0) as cost_cents,
+                    COUNT(au.id) as request_count
+                FROM users u
+                LEFT JOIN api_usage au ON au.user_id = u.id
+                  AND au.service_type = $1
+                  AND au.created_at >= $2
+                  AND au.created_at < $3
+                GROUP BY u.id, u.email
+                HAVING COUNT(au.id) > 0
+                ORDER BY cost_cents DESC
+            """, service_type, period_start, period_end)
+
+            return [
+                {
+                    "user_id": str(row['user_id']),
+                    "username": row['username'],
+                    "units_used": int(row['units_used']),
+                    "cost_cents": float(row['cost_cents']),
+                    "request_count": int(row['request_count']),
+                }
+                for row in rows
+            ]
+
+        return await self._execute_query(
+            query,
+            f"Failed to get cost breakdown by user for {service_type}"
+        )
+
+
 api_usage_dao = ApiUsageDAO()
