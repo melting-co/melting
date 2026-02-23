@@ -21,6 +21,7 @@ function debugLog(...args) {
 // Configuration
 const WS_URL_PROD = "wss://melting.live/api/extension/ws";
 const DEFAULT_DEV_PORT = 8000;
+const DEV_FRONTEND_PORT = 5174; // Vite dev server - cookie may be set here via proxy
 const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 16000, 30000]; // Exponential backoff, max 30s
 
 // State
@@ -91,7 +92,25 @@ async function loadDevPort() {
  */
 async function getSessionCookie() {
   try {
-    // Try production domain first (prioritize production over stale dev cookies)
+    // If dev port is set (non-default), prioritize localhost over production
+    // This allows developers to force local connection even with a production cookie
+    if (currentDevPort !== DEFAULT_DEV_PORT) {
+      debugLog(`Dev port override active (${currentDevPort}), checking localhost first`);
+      const devPorts = [currentDevPort, DEV_FRONTEND_PORT];
+      for (const port of devPorts) {
+        const localCookie = await chrome.cookies.get({
+          url: `http://localhost:${port}`,
+          name: "session_id",
+        });
+        if (localCookie) {
+          debugLog(`Found session cookie on localhost:${port}`);
+          currentEnvironment = "localhost";
+          return localCookie.value;
+        }
+      }
+    }
+
+    // Try production domain
     const prodCookie = await chrome.cookies.get({
       url: "https://melting.live",
       name: "session_id",
@@ -102,15 +121,18 @@ async function getSessionCookie() {
       return prodCookie.value;
     }
 
-    // Fall back to localhost (development)
-    const localCookie = await chrome.cookies.get({
-      url: `http://localhost:${currentDevPort}`,
-      name: "session_id",
-    });
-    if (localCookie) {
-      debugLog("Found session cookie for localhost");
-      currentEnvironment = "localhost";
-      return localCookie.value;
+    // Fall back to localhost (development) - check backend port and frontend port
+    const devPorts = [currentDevPort, DEV_FRONTEND_PORT];
+    for (const port of devPorts) {
+      const localCookie = await chrome.cookies.get({
+        url: `http://localhost:${port}`,
+        name: "session_id",
+      });
+      if (localCookie) {
+        debugLog(`Found session cookie on localhost:${port}`);
+        currentEnvironment = "localhost";
+        return localCookie.value;
+      }
     }
 
     debugLog("No session cookie found");
@@ -563,26 +585,29 @@ async function handleExtractForm(message) {
 
     debugLog("Form extraction response:", response);
 
-    // If content script found an Apply button with external URL, navigate there
-    if (response.apply_button_url) {
-      debugLog(`Navigating to external ATS: ${response.apply_button_url}`);
+    // Follow apply_button_url redirects (may chain: listing → /apply → ATS iframe)
+    const MAX_REDIRECTS = 3;
+    let redirectCount = 0;
+    while (response.apply_button_url && redirectCount < MAX_REDIRECTS) {
+      redirectCount++;
+      debugLog(`Following apply URL (hop ${redirectCount}): ${response.apply_button_url}`);
       await chrome.tabs.update(tab.id, { url: response.apply_button_url });
       await waitForTabLoad(tab.id);
 
-      // Extract form from the external ATS page
+      // Extract form from the new page
       response = await sendMessageWithRetry(tab.id, {
         type: "extract_form",
         correlation_id,
       });
 
-      debugLog("External ATS extraction response:", response);
+      debugLog(`Hop ${redirectCount} extraction response:`, response);
       response.initial_url = url;
       response.navigated = true;
     }
 
     // If content script clicked Apply and form still not found, it might have
     // triggered a full page navigation. Check if URL changed and retry.
-    else if (!response.found && response.navigated !== false) {
+    if (!response.found && !response.apply_button_url && response.navigated !== false) {
       const currentUrl = (await chrome.tabs.get(tab.id)).url;
 
       if (currentUrl !== initialUrl) {

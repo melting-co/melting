@@ -776,6 +776,67 @@ function getSelector(el) {
 /**
  * Find an Apply button on the page.
  */
+/**
+ * Detect cross-origin ATS iframes that contain the application form.
+ * Returns the iframe src URL if found, or null.
+ *
+ * Many companies embed ATS forms in iframes on their own domain.
+ * Content scripts can't access cross-origin iframes, so we detect them
+ * and redirect to the iframe src directly where we CAN extract form fields.
+ */
+function detectAtsIframe() {
+  // ATS domains to look for in iframe src. We parse the iframe src as a URL
+  // and check the hostname, to avoid false positives from query params
+  // (e.g., a Google API iframe with "greenhouse.io" in its parent= param).
+  const atsDomains = [
+    "greenhouse.io",
+    "lever.co",
+    "ashbyhq.com",
+    "dover.com",
+    "ycombinator.com",
+    "workatastartup.com",
+    "myworkdayjobs.com",
+    "workday.com",
+    "icims.com",
+    "smartrecruiters.com",
+    "jobvite.com",
+    "bamboohr.com",
+    "applytojob.com",
+  ];
+
+  // Also check by well-known iframe IDs (more specific, no false positives)
+  const grnhse = document.querySelector('iframe#grnhse_iframe');
+  if (grnhse && grnhse.src) {
+    return grnhse.src;
+  }
+
+  // Check all iframes on the page
+  const currentHost = window.location.hostname;
+  const iframes = document.querySelectorAll('iframe[src]');
+
+  for (const iframe of iframes) {
+    try {
+      const iframeUrl = new URL(iframe.src);
+      const iframeHost = iframeUrl.hostname;
+
+      // Skip if iframe is same-origin (not a cross-origin ATS embed)
+      if (iframeHost === currentHost) continue;
+
+      // Skip if we're already on this ATS domain (avoid redirect loops)
+      for (const domain of atsDomains) {
+        if (currentHost.endsWith(domain)) continue;
+        if (iframeHost.endsWith(domain)) {
+          return iframe.src;
+        }
+      }
+    } catch (e) {
+      // Invalid URL, skip
+    }
+  }
+
+  return null;
+}
+
 function findApplyButton() {
   // Priority 1: Selector-based detection
   const selectors = [
@@ -895,20 +956,43 @@ function isInputFunctional(input) {
 async function findApplicationForm() {
   const initialUrl = window.location.href;
 
-  // Step 1: Always check for Apply button first
+  // Step 1: Check for cross-origin ATS iframes FIRST
+  // Many companies embed Greenhouse/Lever/etc forms in iframes on their own domain.
+  // Content scripts can't access cross-origin iframes, so navigate directly to
+  // the iframe src where we CAN extract form fields. This must run before any
+  // other checks because the iframe IS the application form.
+  const atsIframeUrl = detectAtsIframe();
+  if (atsIframeUrl) {
+    debugLog(`Found ATS iframe, redirecting to: ${atsIframeUrl}`);
+    return {
+      found: false,
+      navigated: false,
+      initial_url: initialUrl,
+      final_url: initialUrl,
+      apply_button_url: atsIframeUrl,
+    };
+  }
+
+  // Step 2: Check for Apply button that would navigate to another page
   // Many job pages have other forms (newsletter, beta signup) but the real
   // application is behind an Apply button that may link to an external ATS
   const applyButton = findApplyButton();
 
   if (applyButton) {
-    // Check if it's an external link (different origin)
+    // Check if the Apply button would navigate the page (has an href that
+    // changes the URL). If so, return the URL for background.js to handle
+    // navigation — never click an <a> that would destroy the content script.
+    // Hash-only links (#apply) and javascript: URIs are safe to click.
     const href = applyButton.getAttribute("href");
     if (href) {
       try {
         const targetUrl = new URL(href, window.location.href);
-        if (targetUrl.origin !== window.location.origin) {
-          // External ATS link - return URL for background.js to navigate
-          debugLog(`Found Apply button with external URL: ${targetUrl.href}`);
+        const wouldNavigate =
+          targetUrl.protocol !== "javascript:" &&
+          (targetUrl.origin !== window.location.origin ||
+            targetUrl.pathname !== window.location.pathname);
+        if (wouldNavigate) {
+          debugLog(`Found Apply button with navigating URL: ${targetUrl.href}`);
           return {
             found: false,
             navigated: false,
@@ -923,7 +1007,7 @@ async function findApplicationForm() {
     }
   }
 
-  // Step 2: Check if form exists on current page
+  // Step 3: Check if form exists on current page
   let inputs = extractFormFields();
   if (inputs.length > 0) {
     debugLog(`Found form with ${inputs.length} inputs`);
@@ -937,8 +1021,23 @@ async function findApplicationForm() {
     };
   }
 
-  // Step 3: No form - try clicking Apply button if we found one
+  // Step 4: No form on page - try clicking Apply button if we found one
   if (!applyButton) {
+    // Last resort: try /apply URL convention (e.g., Stripe uses /jobs/.../apply
+    // with no link to it from the listing page)
+    const currentPath = window.location.pathname.replace(/\/$/, "");
+    if (!currentPath.endsWith("/apply")) {
+      const applyUrl = window.location.origin + currentPath + "/apply" + window.location.search;
+      debugLog(`No form or Apply button found, trying /apply convention: ${applyUrl}`);
+      return {
+        found: false,
+        navigated: false,
+        initial_url: initialUrl,
+        final_url: initialUrl,
+        apply_button_url: applyUrl,
+      };
+    }
+
     debugLog("No form or Apply button found");
     return {
       found: false,
@@ -952,10 +1051,10 @@ async function findApplicationForm() {
   debugLog("Clicking Apply button:", applyButton.textContent.trim());
   applyButton.click();
 
-  // Step 4: Wait for result (navigation or DOM change)
+  // Step 5: Wait for result (navigation or DOM change)
   await waitForFormOrNavigation();
 
-  // Step 5: Extract form from new state
+  // Step 6: Extract form from new state
   inputs = extractFormFields();
   const finalUrl = window.location.href;
   const navigated = finalUrl !== initialUrl;
