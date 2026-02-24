@@ -198,6 +198,21 @@ After extraction, Claude decides what values to fill. The fill pipeline:
 
 The native property setter trick (`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set`) is critical for React-controlled components where setting `.value` directly doesn't trigger React's synthetic event system.
 
+### Conditional Field Detection
+
+After filling all fields, `fillFormFields()` detects new fields that appeared as a result of the fill (e.g., selecting "Other" reveals a text input, selecting "Yes" for sponsorship reveals a visa type dropdown).
+
+**How it works:**
+1. **Before filling** — snapshots all current field selectors via `extractFormFields()`
+2. **Fills all fields** — normal fill pipeline
+3. **Waits 800ms** — gives JS event handlers time to show/hide conditional fields
+4. **Re-extracts** — runs `extractFormFields()` again
+5. **Diffs** — any field with a selector not in the original snapshot is a `new_field`
+
+If `new_fields` is present in the response, Claude calls `fill_form_fields` again with values for those fields. This can repeat for multiple levels of conditional fields (e.g., selecting a country reveals a state dropdown, selecting a state reveals a city field).
+
+The MCP `FormFillResult` response model includes `new_fields: List[FormInput]` with the same structure as `get_form_structure` fields.
+
 ## Submit Detection (`submitForm` / `detectSubmitOutcome`)
 
 After filling, submission is detected by:
