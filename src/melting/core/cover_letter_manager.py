@@ -8,6 +8,7 @@ Text is cached in application_draft JSONB under documents.cover_letter.
 from datetime import datetime
 from typing import Any, Dict, List
 
+from melting.connectors.gcs_client import gcs_client
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
@@ -109,6 +110,55 @@ class CoverLetterManager:
             "generated_at": generated_at,
             "cached": False,
         }
+
+    async def get_cover_letter_pdf_url(
+        self,
+        user_id: str,
+        job_id: str,
+    ) -> Dict[str, str]:
+        """
+        Get signed URL for cover letter PDF, generating text and PDF if needed.
+
+        Returns: {"url": str, "filename": str}
+        """
+        result = await self.generate(user_id, job_id)
+        text = result["text"]
+
+        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
+        cached_cl = _get_cached_cover_letter(draft)
+        gcs_key = cached_cl.get("gcs_key") if cached_cl else None
+
+        job = await companies_dao.get_job(job_id)
+        company = await companies_dao.get_by_id(job.company_id)
+        company_name = company.name if company else "Company"
+
+        profile = await user_manager.get_profile(user_id)
+        first_name = profile.get("first_name") or "" if profile else ""
+        last_name = profile.get("last_name") or "" if profile else ""
+        user_name = f"{first_name} {last_name}".strip() or "Applicant"
+
+        if not gcs_key:
+            pdf_bytes = self._generate_pdf(text, user_name)
+            gcs_key = f"users/{user_id}/applications/{job_id}/cover_letter.pdf"
+
+            await gcs_client.upload_blob(
+                key=gcs_key,
+                content=pdf_bytes,
+                content_type="application/pdf",
+            )
+
+            if draft and cached_cl:
+                cached_cl["gcs_key"] = gcs_key
+                await job_tracking_dao.save_application_draft(job_id, user_id, draft)
+
+            app_logger.info(f"Uploaded cover letter PDF for job {job_id}: {gcs_key}")
+
+        signed_url = await gcs_client.get_signed_url(gcs_key, 900)
+
+        safe_company = company_name.replace(" ", "_")
+        filename = f"Cover_Letter_{safe_company}.pdf"
+
+        return {"url": signed_url, "filename": filename}
 
     def _generate_pdf(self, text: str, user_name: str) -> bytes:
         """Render cover letter text as a clean, single-page PDF."""

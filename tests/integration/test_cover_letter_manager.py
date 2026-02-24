@@ -411,3 +411,121 @@ class TestGeneratePdf:
         # /Type /Pages is also present, so we check /Type /Page\n or similar
         # A simpler check: the PDF object count is small for single page
         assert len(pdf_bytes) < 50000
+
+
+class TestGetCoverLetterPdfUrl:
+    """Tests for GCS upload and signed URL generation."""
+
+    @pytest.mark.asyncio
+    async def test_uploads_pdf_to_gcs_and_returns_signed_url(
+        self, manager, mock_user_profile, mock_job, mock_company, mock_tracking,
+    ):
+        """Generates PDF, uploads to GCS, returns signed URL."""
+        cached_draft = {
+            "documents": {
+                "cover_letter": {
+                    "text": "Cached cover letter text.",
+                    "generated_at": "2026-02-24T10:00:00",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
+            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
+            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
+            patch("melting.core.cover_letter_manager.gcs_client") as mock_gcs,
+        ):
+            mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+            mock_jt_dao.save_application_draft = AsyncMock()
+            mock_gcs.upload_blob = AsyncMock()
+            mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed")
+
+            result = await manager.get_cover_letter_pdf_url("user-123", "job-123")
+
+            assert result["url"] == "https://storage.googleapis.com/signed"
+            assert result["filename"] == "Cover_Letter_TechCo.pdf"
+
+            mock_gcs.upload_blob.assert_called_once()
+            call_kwargs = mock_gcs.upload_blob.call_args.kwargs
+            assert call_kwargs["key"] == "users/user-123/applications/job-123/cover_letter.pdf"
+            assert call_kwargs["content_type"] == "application/pdf"
+
+            mock_gcs.get_signed_url.assert_called_once_with(
+                "users/user-123/applications/job-123/cover_letter.pdf", 900,
+            )
+
+    @pytest.mark.asyncio
+    async def test_cached_gcs_key_skips_reupload(
+        self, manager, mock_user_profile, mock_job, mock_company, mock_tracking,
+    ):
+        """When gcs_key is cached, skips PDF generation and upload."""
+        cached_draft = {
+            "documents": {
+                "cover_letter": {
+                    "text": "Cached cover letter.",
+                    "generated_at": "2026-02-24T10:00:00",
+                    "gcs_key": "users/user-123/applications/job-123/cover_letter.pdf",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
+            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
+            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
+            patch("melting.core.cover_letter_manager.gcs_client") as mock_gcs,
+        ):
+            mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+            mock_gcs.upload_blob = AsyncMock()
+            mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed")
+
+            result = await manager.get_cover_letter_pdf_url("user-123", "job-123")
+
+            assert result["url"] == "https://storage.googleapis.com/signed"
+            mock_gcs.upload_blob.assert_not_called()
+            mock_gcs.get_signed_url.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_filename_uses_company_name(
+        self, manager, mock_user_profile, mock_job, mock_tracking,
+    ):
+        """Filename is Cover_Letter_{CompanyName}.pdf."""
+        company_with_spaces = MagicMock()
+        company_with_spaces.id = "company-456"
+        company_with_spaces.name = "Acme Corp"
+
+        cached_draft = {
+            "documents": {
+                "cover_letter": {
+                    "text": "Cached text.",
+                    "generated_at": "2026-02-24T10:00:00",
+                    "gcs_key": "users/user-123/applications/job-123/cover_letter.pdf",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
+            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
+            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
+            patch("melting.core.cover_letter_manager.gcs_client") as mock_gcs,
+        ):
+            mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=company_with_spaces)
+            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+            mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed")
+
+            result = await manager.get_cover_letter_pdf_url("user-123", "job-123")
+
+            assert result["filename"] == "Cover_Letter_Acme_Corp.pdf"
