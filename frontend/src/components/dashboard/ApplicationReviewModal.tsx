@@ -5,8 +5,8 @@
  * Actual submission happens through the Chrome extension, not this modal.
  */
 
-import { useState, useEffect } from 'react';
-import { ExternalLink, Loader2, AlertCircle, FileText, CheckCircle2 } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { ExternalLink, Loader2, AlertCircle, FileText, CheckCircle2, Play, Check } from 'lucide-react';
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -42,6 +42,15 @@ interface JobTrackingRecord {
   tracking: JobTrackingDetails;
 }
 
+interface OpenAndFillResult {
+  success: boolean;
+  tab_id?: number;
+  job_id?: string;
+  fields_matched?: number;
+  fields_total?: number;
+  error?: string;
+}
+
 // =============================================================================
 // Props
 // =============================================================================
@@ -66,6 +75,10 @@ export function ApplicationReviewModal({
   const [formUrl, setFormUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isFilling, setIsFilling] = useState(false);
+  const [fillResult, setFillResult] = useState<OpenAndFillResult | null>(null);
+  const [isMarking, setIsMarking] = useState(false);
+  const [marked, setMarked] = useState(false);
 
   const jobId = item?.metadata?.job_id as string | undefined;
   const metadataFormUrl = item?.metadata?.form_url as string | undefined;
@@ -76,6 +89,8 @@ export function ApplicationReviewModal({
       setSummary(null);
       setFormUrl(null);
       setError(null);
+      setFillResult(null);
+      setMarked(false);
       return;
     }
 
@@ -122,11 +137,60 @@ export function ApplicationReviewModal({
 
   const effectiveFormUrl = formUrl || metadataFormUrl;
 
+  const handleOpenAndFill = useCallback(async () => {
+    if (!jobId) return;
+
+    setIsFilling(true);
+    setFillResult(null);
+
+    try {
+      const response = await authenticatedFetch<ApiResponse<OpenAndFillResult>>(
+        API_ENDPOINTS.TRACKING_JOBS.OPEN_AND_FILL(jobId),
+        { method: 'POST' }
+      );
+
+      if (response.status === 'success' && response.data) {
+        setFillResult(response.data);
+      } else {
+        setFillResult({ success: false, error: response.message ?? 'Failed to open and fill form' });
+      }
+    } catch (err) {
+      setFillResult({
+        success: false,
+        error: err instanceof Error ? err.message : 'Failed to open and fill form',
+      });
+    } finally {
+      setIsFilling(false);
+    }
+  }, [jobId, authenticatedFetch]);
+
   const handleOpenInBrowser = () => {
     if (effectiveFormUrl) {
       window.open(effectiveFormUrl, '_blank', 'noopener,noreferrer');
     }
   };
+
+  const handleMarkAsApplied = useCallback(async () => {
+    if (!jobId) return;
+
+    setIsMarking(true);
+    try {
+      const response = await authenticatedFetch<ApiResponse<unknown>>(
+        API_ENDPOINTS.TRACKING_JOBS.UPDATE_STATUS(jobId),
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'applied' }),
+        }
+      );
+      if (response.status === 'success') {
+        setMarked(true);
+      }
+    } catch {
+      // Silently fail — user can retry
+    } finally {
+      setIsMarking(false);
+    }
+  }, [jobId, authenticatedFetch]);
 
   if (!item) return null;
 
@@ -181,8 +245,24 @@ export function ApplicationReviewModal({
               )}
             </div>
 
-            {/* Link to form */}
-            {effectiveFormUrl && (
+            {fillResult && (
+              <div className={`rounded-lg border p-3 text-sm ${
+                fillResult.success
+                  ? 'border-success/30 bg-success/5 text-success'
+                  : 'border-error/30 bg-error/5 text-error'
+              }`}>
+                {fillResult.success ? (
+                  <p>
+                    Form filled! {fillResult.fields_matched} of {fillResult.fields_total} fields matched.
+                    Review in your browser tab.
+                  </p>
+                ) : (
+                  <p>{fillResult.error}</p>
+                )}
+              </div>
+            )}
+
+            {!fillResult && effectiveFormUrl && (
               <a
                 href={effectiveFormUrl}
                 target="_blank"
@@ -201,11 +281,54 @@ export function ApplicationReviewModal({
         <Button variant="ghost" onClick={onClose}>
           Close
         </Button>
-        {effectiveFormUrl && (
-          <Button onClick={handleOpenInBrowser}>
-            <ExternalLink className="w-4 h-4 mr-2" />
-            Open in Browser
-          </Button>
+        {fillResult?.success ? (
+          <>
+            <Button variant="ghost" onClick={handleOpenInBrowser} disabled={!effectiveFormUrl}>
+              <ExternalLink className="w-4 h-4 mr-2" />
+              Open in Browser
+            </Button>
+            {marked ? (
+              <Button disabled>
+                <Check className="w-4 h-4 mr-2" />
+                Marked as Applied
+              </Button>
+            ) : (
+              <Button onClick={handleMarkAsApplied} disabled={isMarking}>
+                {isMarking ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Marking...
+                  </>
+                ) : (
+                  'Mark as Applied'
+                )}
+              </Button>
+            )}
+          </>
+        ) : (
+          <>
+            {effectiveFormUrl && !summary?.fieldCount && (
+              <Button variant="ghost" onClick={handleOpenInBrowser}>
+                <ExternalLink className="w-4 h-4 mr-2" />
+                Open in Browser
+              </Button>
+            )}
+            {summary && summary.fieldCount > 0 && (
+              <Button onClick={handleOpenAndFill} disabled={isFilling}>
+                {isFilling ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Opening and filling...
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4 mr-2" />
+                    Open & Auto-Fill
+                  </>
+                )}
+              </Button>
+            )}
+          </>
         )}
       </DialogFooter>
     </Dialog>

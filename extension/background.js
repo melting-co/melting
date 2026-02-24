@@ -314,6 +314,35 @@ function waitForResponse(correlationId, timeoutMs = 10000) {
 }
 
 /**
+ * Check if there's a saved draft for the current page URL.
+ * Called from content script on page load.
+ */
+async function handleCheckDraftForPage(url) {
+  if (!websocket || websocket.readyState !== WebSocket.OPEN) {
+    return { has_draft: false };
+  }
+
+  const correlationId = generateCorrelationId();
+  websocket.send(JSON.stringify({
+    type: "check_draft",
+    correlation_id: correlationId,
+    url: url,
+  }));
+
+  try {
+    const response = await waitForResponse(correlationId, 5000);
+    return {
+      has_draft: response.has_draft,
+      job_id: response.draft?.job_id,
+      job_title: response.draft?.job_title,
+      company_name: response.draft?.company_name,
+    };
+  } catch {
+    return { has_draft: false };
+  }
+}
+
+/**
  * Check for a saved draft and fill the form if found.
  * Called from popup when user clicks "Check & Auto-Fill".
  *
@@ -408,6 +437,7 @@ async function handleCheckAndFillDraft(url, tabId) {
     if (fillResult.success) {
       return {
         success: true,
+        job_id: response.draft.job_id,
         job_title: response.draft.job_title,
         company_name: response.draft.company_name,
       };
@@ -684,11 +714,10 @@ async function handleExtractForm(message) {
  * and passes base64 data to the content script.
  */
 async function handleFillForm(message) {
-  const { tab_id, correlation_id, fields } = message;
+  const { tab_id, correlation_id, fields, job_id } = message;
   debugLog(`Filling form in tab ${tab_id} with ${fields.length} fields`);
 
   try {
-    // Verify tab exists
     const tab = await chrome.tabs.get(tab_id);
     if (!tab) {
       sendToBackend({
@@ -700,11 +729,8 @@ async function handleFillForm(message) {
       return;
     }
 
-    // Process fields: fetch file URLs and convert to base64
-    // (content scripts can't fetch from GCS due to CORS)
     const processedFields = await processFieldsForContentScript(fields);
 
-    // Send message to content script to fill form
     const response = await sendMessageWithRetry(tab_id, {
       type: "fill_form",
       fields: processedFields,
@@ -712,12 +738,28 @@ async function handleFillForm(message) {
 
     debugLog("Form fill response:", response);
 
-    // Send response back to backend
     sendToBackend({
       type: "fill_result",
       correlation_id,
       ...response,
     });
+
+    if (response.success && job_id) {
+      chrome.storage.local.set({
+        filledJobId: job_id,
+        filledJobTitle: message.job_title || null,
+        filledCompanyName: message.company_name || null,
+      });
+
+      // Show in-page panel so user can mark as applied
+      chrome.tabs.sendMessage(tab_id, {
+        type: "show_melting_panel",
+        mode: "filled",
+        job_id: job_id,
+        job_title: message.job_title,
+        company_name: message.company_name,
+      }).catch(() => {}); // Ignore if content script not ready
+    }
   } catch (error) {
     console.error(`[Melting] Form fill error:`, error);
 
@@ -965,15 +1007,54 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // Handle type-based messages (new style for auto-fill)
-  if (message.type === "check_and_fill_draft") {
-    handleCheckAndFillDraft(message.url, message.tabId)
+  if (message.type === "check_draft_for_page") {
+    handleCheckDraftForPage(message.url)
       .then(sendResponse)
-      .catch(error => sendResponse({ success: false, error: error.message }));
-    return true; // Async response
+      .catch(() => sendResponse({ has_draft: false }));
+    return true;
   }
 
-  return true; // Keep message channel open for async response
+  if (message.type === "check_and_fill_draft") {
+    // tabId from popup, or sender.tab.id from content script
+    const tabId = message.tabId || sender.tab?.id;
+    const url = message.url || sender.tab?.url;
+    if (!tabId || !url) {
+      sendResponse({ success: false, error: "No valid tab" });
+      return true;
+    }
+    handleCheckAndFillDraft(url, tabId)
+      .then(result => {
+        // Show in-page panel after successful fill
+        if (result.success) {
+          chrome.tabs.sendMessage(tabId, {
+            type: "show_melting_panel",
+            mode: "filled",
+            job_id: result.job_id,
+            job_title: result.job_title,
+            company_name: result.company_name,
+          }).catch(() => {}); // Ignore if content script not ready
+        }
+        sendResponse(result);
+      })
+      .catch(error => sendResponse({ success: false, error: error.message }));
+    return true;
+  }
+
+  if (message.type === "mark_as_applied") {
+    const { job_id } = message;
+    if (!job_id || !websocket || websocket.readyState !== WebSocket.OPEN) {
+      sendResponse({ success: false, error: "Not connected or missing job ID" });
+      return true;
+    }
+    websocket.send(JSON.stringify({
+      type: "form_submitted",
+      job_id,
+    }));
+    sendResponse({ success: true });
+    return true;
+  }
+
+  return true;
 });
 
 // Listen for cookie changes to detect logout/session expiry

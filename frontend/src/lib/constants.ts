@@ -127,6 +127,7 @@ export const API_ENDPOINTS = {
     // Timeline
     TIMELINE: (jobId: string) => `/api/tracking/jobs/${jobId}/timeline`,
     ADD_ACTIVITY: (jobId: string) => `/api/tracking/jobs/${jobId}/activity`,
+    OPEN_AND_FILL: (jobId: string) => `/api/tracking/jobs/${jobId}/open-and-fill`,
   },
 
   // ==========================================================================

@@ -16,10 +16,30 @@ const devPortInput = document.getElementById("dev-port");
 const savePortButton = document.getElementById("save-port");
 const autoFillSection = document.getElementById("auto-fill-section");
 const checkAutofillBtn = document.getElementById("check-autofill-btn");
+const markAppliedBtn = document.getElementById("mark-applied-btn");
 const autofillStatus = document.getElementById("autofill-status");
 
-// Track current tab for auto-fill
 let currentTab = null;
+let filledJobId = null;
+
+/**
+ * Restore filledJobId from chrome.storage on popup open.
+ */
+function restoreFilledJobState() {
+  chrome.storage.local.get(
+    ["filledJobId", "filledJobTitle", "filledCompanyName"],
+    (result) => {
+      if (result.filledJobId) {
+        filledJobId = result.filledJobId;
+        markAppliedBtn.classList.remove("hidden");
+        if (result.filledJobTitle && result.filledCompanyName) {
+          autofillStatus.textContent = `Filled application for ${result.filledJobTitle} at ${result.filledCompanyName}`;
+          autofillStatus.className = "success";
+        }
+      }
+    }
+  );
+}
 
 /**
  * Update the UI based on connection state.
@@ -91,7 +111,6 @@ async function updateAutoFillSection() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     currentTab = tab;
 
-    // Only show on valid pages (not chrome://, about:, etc.)
     if (tab?.url && !tab.url.startsWith("chrome://") && !tab.url.startsWith("about:")) {
       autoFillSection.classList.remove("hidden");
     }
@@ -125,6 +144,15 @@ async function handleCheckAndFill() {
     if (result.success) {
       autofillStatus.textContent = `Filled application for ${result.job_title} at ${result.company_name}`;
       autofillStatus.className = "success";
+      if (result.job_id) {
+        filledJobId = result.job_id;
+        markAppliedBtn.classList.remove("hidden");
+        chrome.storage.local.set({
+          filledJobId: result.job_id,
+          filledJobTitle: result.job_title,
+          filledCompanyName: result.company_name,
+        });
+      }
     } else if (result.no_draft) {
       autofillStatus.textContent = "No saved application found. Use AI assistant to fill this form.";
       autofillStatus.className = "info";
@@ -141,8 +169,39 @@ async function handleCheckAndFill() {
   }
 }
 
-// Set up auto-fill button
 checkAutofillBtn.addEventListener("click", handleCheckAndFill);
+
+markAppliedBtn.addEventListener("click", async () => {
+  if (!filledJobId) return;
+
+  markAppliedBtn.disabled = true;
+  markAppliedBtn.textContent = "Marking...";
+
+  try {
+    const result = await chrome.runtime.sendMessage({
+      type: "mark_as_applied",
+      job_id: filledJobId,
+    });
+
+    if (result?.success) {
+      markAppliedBtn.textContent = "Marked!";
+      markAppliedBtn.classList.add("saved");
+      autofillStatus.textContent = "Job marked as applied";
+      autofillStatus.className = "success";
+      chrome.storage.local.remove(["filledJobId", "filledJobTitle", "filledCompanyName"]);
+    } else {
+      markAppliedBtn.textContent = "Mark as Applied";
+      markAppliedBtn.disabled = false;
+      autofillStatus.textContent = result?.error || "Failed to mark as applied";
+      autofillStatus.className = "error";
+    }
+  } catch (error) {
+    markAppliedBtn.textContent = "Mark as Applied";
+    markAppliedBtn.disabled = false;
+    autofillStatus.textContent = "Error: " + error.message;
+    autofillStatus.className = "error";
+  }
+});
 
 /**
  * Get current state from background script.
@@ -221,6 +280,7 @@ devPortInput.addEventListener("keypress", (e) => {
 // Initial state load
 loadPort();
 refreshState();
+restoreFilledJobState();
 
 // Listen for state changes from storage
 chrome.storage.onChanged.addListener((changes, namespace) => {

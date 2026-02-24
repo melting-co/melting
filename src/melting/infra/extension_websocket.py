@@ -175,6 +175,49 @@ class ExtensionConnectionManager:
             if correlation_id in conn.pending_requests:
                 del conn.pending_requests[correlation_id]
 
+    async def send_message_and_wait(
+        self,
+        user_id: str,
+        message: Dict[str, Any],
+        timeout_seconds: float = COMMAND_TIMEOUT_SECONDS,
+    ) -> Dict[str, Any]:
+        """
+        Send a raw message to the extension and wait for response.
+
+        Unlike send_command(), this sends the message dict as-is (no envelope wrapping).
+        Reads correlation_id from the message dict and returns the raw response
+        without raising on success: False.
+
+        Args:
+            user_id: Target user's ID
+            message: Message dict (must include correlation_id)
+            timeout_seconds: Response timeout in seconds
+
+        Returns:
+            Raw response dict from extension
+
+        Raises:
+            ValueError: If user is not connected
+            asyncio.TimeoutError: If extension doesn't respond in time
+        """
+        conn = self.get_connection(user_id)
+        if not conn:
+            raise ValueError(f"No extension connected for user {user_id}")
+
+        correlation_id = message["correlation_id"]
+        pending = PendingRequest(correlation_id=correlation_id)
+
+        try:
+            conn.pending_requests[correlation_id] = pending
+
+            await conn.websocket.send_json(message)
+            app_logger.debug(f"Sent {message.get('type')} to extension for user {user_id}")
+
+            return await asyncio.wait_for(pending.future, timeout=timeout_seconds)
+
+        finally:
+            conn.pending_requests.pop(correlation_id, None)
+
     def handle_response(self, user_id: str, correlation_id: str, response: Dict[str, Any]) -> bool:
         """
         Handle a response from the extension.
@@ -363,29 +406,21 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
                 if "correlation_id" in data:
                     extension_manager.handle_response(user_id, data["correlation_id"], data)
 
-            elif msg_type == "form_structure":
-                # Form extraction response from auto-apply flow
-                # Import here to avoid circular imports
+            elif msg_type in ("form_structure", "fill_result", "submit_result"):
+                # Auto-apply response — route via correlation ID
+                if correlation_id := data.get("correlation_id"):
+                    extension_manager.handle_response(user_id, correlation_id, data)
+
+            elif msg_type == "form_submitted":
                 from melting.core.auto_apply_manager import auto_apply_manager
 
-                correlation_id = data["correlation_id"]
-                auto_apply_manager.handle_response(correlation_id, data)
-
-            elif msg_type == "fill_result":
-                # Form fill response from auto-apply flow
-                # Import here to avoid circular imports
-                from melting.core.auto_apply_manager import auto_apply_manager
-
-                correlation_id = data["correlation_id"]
-                auto_apply_manager.handle_response(correlation_id, data)
-
-            elif msg_type == "submit_result":
-                # Form submission response from auto-apply flow
-                # Import here to avoid circular imports
-                from melting.core.auto_apply_manager import auto_apply_manager
-
-                correlation_id = data["correlation_id"]
-                auto_apply_manager.handle_response(correlation_id, data)
+                job_id = data.get("job_id")
+                if job_id:
+                    await auto_apply_manager.mark_submitted_from_extension(
+                        user_id=user_id,
+                        job_id=job_id,
+                    )
+                    app_logger.info(f"Manual mark-as-applied for job {job_id} by user {user_email}")
 
             elif msg_type == "check_draft":
                 # Extension checking for saved draft at a URL

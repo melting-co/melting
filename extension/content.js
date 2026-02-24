@@ -1757,6 +1757,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // Keep channel open for async response
   }
 
+  if (message.type === "show_melting_panel") {
+    showMeltingPanel(message);
+    sendResponse({ ok: true });
+    return;
+  }
+
   if (message.type === "ping") {
     // Health check
     sendResponse({ ok: true });
@@ -1795,5 +1801,314 @@ window.addEventListener("message", async (event) => {
     window.postMessage({ type: "__melting_fill_fields_result", id, result }, "*");
   }
 });
+
+// ============================================================================
+// Melting In-Page Panel
+// ============================================================================
+
+let meltingPanelRoot = null;
+let meltingPanelState = null;
+
+function getPanelStyles() {
+  return `
+    .melting-panel {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 280px;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      border-radius: 12px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 14px;
+      z-index: 2147483647;
+      overflow: hidden;
+      animation: melting-slide-in 0.3s ease-out;
+      line-height: 1.4;
+    }
+    @keyframes melting-slide-in {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .melting-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: rgba(255,255,255,0.05);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .melting-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 13px;
+      color: #e0e0e0;
+    }
+    .melting-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4ade80;
+    }
+    .melting-close {
+      background: none;
+      border: none;
+      color: #666;
+      cursor: pointer;
+      font-size: 18px;
+      padding: 2px 4px;
+      line-height: 1;
+      border-radius: 4px;
+    }
+    .melting-close:hover { color: #fff; background: rgba(255,255,255,0.1); }
+    .melting-body { padding: 14px; }
+    .melting-job {
+      font-weight: 500;
+      font-size: 13px;
+      margin-bottom: 2px;
+      color: #f0f0f0;
+    }
+    .melting-company {
+      font-size: 12px;
+      color: #888;
+      margin-bottom: 10px;
+    }
+    .melting-status {
+      font-size: 12px;
+      color: #4ade80;
+      margin-bottom: 10px;
+    }
+    .melting-status.error { color: #f87171; }
+    .melting-actions { display: flex; gap: 8px; }
+    .melting-btn {
+      flex: 1;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: opacity 0.15s;
+      font-family: inherit;
+    }
+    .melting-btn:hover { opacity: 0.85; }
+    .melting-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .melting-btn-primary { background: #6366f1; color: white; }
+    .melting-btn-success { background: #4ade80; color: #1a1a2e; }
+    .melting-btn-ghost { background: rgba(255,255,255,0.1); color: #e0e0e0; }
+    .melting-spinner {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: melting-spin 0.6s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    @keyframes melting-spin { to { transform: rotate(360deg); } }
+  `;
+}
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function showMeltingPanel(data) {
+  if (!meltingPanelRoot) {
+    const host = document.createElement("div");
+    host.id = "melting-ext-panel";
+    const shadow = host.attachShadow({ mode: "closed" });
+
+    const style = document.createElement("style");
+    style.textContent = getPanelStyles();
+
+    const panel = document.createElement("div");
+    panel.className = "melting-panel";
+
+    shadow.appendChild(style);
+    shadow.appendChild(panel);
+    document.body.appendChild(host);
+
+    meltingPanelRoot = { host, shadow, panel };
+  }
+
+  meltingPanelState = { ...meltingPanelState, ...data };
+  renderMeltingPanel();
+}
+
+function renderMeltingPanel() {
+  if (!meltingPanelRoot || !meltingPanelState) return;
+
+  const { panel } = meltingPanelRoot;
+  const state = meltingPanelState;
+
+  let statusHtml = "";
+  let actionsHtml = "";
+
+  switch (state.mode) {
+    case "draft_found":
+      statusHtml = '<div class="melting-status">Draft ready to auto-fill</div>';
+      actionsHtml =
+        '<button class="melting-btn melting-btn-primary" data-action="auto-fill">Auto-Fill</button>';
+      break;
+
+    case "filling":
+      statusHtml =
+        '<div class="melting-status"><span class="melting-spinner"></span>Filling form...</div>';
+      break;
+
+    case "filled":
+      statusHtml = '<div class="melting-status">Form filled successfully</div>';
+      break;
+
+    case "marking":
+      statusHtml = '<div class="melting-status">Form filled successfully</div>';
+      actionsHtml =
+        '<button class="melting-btn melting-btn-success" disabled>Marking...</button>';
+      break;
+
+    case "applied":
+      statusHtml = '<div class="melting-status">Marked as applied!</div>';
+      break;
+
+    case "error":
+      statusHtml =
+        '<div class="melting-status error">' +
+        escapeHtml(state.error || "Something went wrong") +
+        "</div>";
+      actionsHtml =
+        '<button class="melting-btn melting-btn-ghost" data-action="auto-fill">Retry</button>';
+      break;
+  }
+
+  // Always show "Mark as Applied" when we have a job_id (unless already marking/applied)
+  if (state.job_id && state.mode !== "marking" && state.mode !== "applied") {
+    actionsHtml +=
+      '<button class="melting-btn melting-btn-success" data-action="mark-applied">Mark as Applied</button>';
+  }
+
+  panel.innerHTML =
+    '<div class="melting-header">' +
+    '<div class="melting-logo"><div class="melting-dot"></div>Melting</div>' +
+    '<button class="melting-close" data-action="close">&times;</button>' +
+    "</div>" +
+    '<div class="melting-body">' +
+    (state.job_title
+      ? '<div class="melting-job">' + escapeHtml(state.job_title) + "</div>"
+      : "") +
+    (state.company_name
+      ? '<div class="melting-company">' + escapeHtml(state.company_name) + "</div>"
+      : "") +
+    statusHtml +
+    '<div class="melting-actions">' +
+    actionsHtml +
+    "</div>" +
+    "</div>";
+
+  panel.querySelectorAll("[data-action]").forEach((btn) => {
+    btn.addEventListener("click", handlePanelAction);
+  });
+}
+
+function handlePanelAction(e) {
+  const action = e.target.closest("[data-action]")?.dataset.action;
+  if (!action) return;
+
+  switch (action) {
+    case "close":
+      hideMeltingPanel();
+      break;
+
+    case "auto-fill":
+      showMeltingPanel({ mode: "filling" });
+      chrome.runtime.sendMessage(
+        {
+          type: "check_and_fill_draft",
+          url: window.location.href,
+        },
+        (result) => {
+          if (chrome.runtime.lastError) {
+            showMeltingPanel({ mode: "error", error: "Extension disconnected" });
+            return;
+          }
+          if (result?.success) {
+            showMeltingPanel({
+              mode: "filled",
+              job_id: result.job_id,
+              job_title: result.job_title || meltingPanelState?.job_title,
+              company_name: result.company_name || meltingPanelState?.company_name,
+            });
+          } else {
+            showMeltingPanel({
+              mode: "error",
+              error: result?.no_draft
+                ? "No saved draft found for this page"
+                : result?.error || "Failed to fill form",
+            });
+          }
+        }
+      );
+      break;
+
+    case "mark-applied":
+      if (meltingPanelState?.job_id) {
+        showMeltingPanel({ mode: "marking" });
+        chrome.runtime.sendMessage(
+          {
+            type: "mark_as_applied",
+            job_id: meltingPanelState.job_id,
+          },
+          (result) => {
+            if (chrome.runtime.lastError || !result?.success) {
+              showMeltingPanel({ mode: "filled" });
+              return;
+            }
+            showMeltingPanel({ mode: "applied" });
+            setTimeout(hideMeltingPanel, 2000);
+          }
+        );
+      }
+      break;
+  }
+}
+
+function hideMeltingPanel() {
+  if (meltingPanelRoot) {
+    meltingPanelRoot.host.remove();
+    meltingPanelRoot = null;
+    meltingPanelState = null;
+  }
+}
+
+// Auto-check for draft on page load (skip Melting pages and non-http)
+if (
+  window.location.protocol.startsWith("http") &&
+  !window.location.hostname.includes("melting")
+) {
+  chrome.runtime.sendMessage(
+    {
+      type: "check_draft_for_page",
+      url: window.location.href,
+    },
+    (result) => {
+      if (chrome.runtime.lastError) return;
+      if (result?.has_draft) {
+        showMeltingPanel({
+          mode: "draft_found",
+          job_id: result.job_id,
+          job_title: result.job_title,
+          company_name: result.company_name,
+        });
+      }
+    }
+  );
+}
 
 debugLog("Content script ready (isolated world).");
