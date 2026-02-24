@@ -24,7 +24,7 @@ echo "Deploying Scraper Service"
 echo "=========================================="
 
 # =============================================================================
-# Secrets are loaded from GCP Secret Manager at runtime (see core/config.py)
+# Secrets are loaded from GCP Secret Manager at runtime (see config.py)
 # No need to pass secrets through deploy script
 # =============================================================================
 echo "Secrets will be loaded from GCP Secret Manager at runtime"
@@ -48,12 +48,11 @@ gcloud compute ssh "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --com
 
     echo 'Starting new container...'
     docker run -d \
+        --init \
         --name scraper \
         --restart=always \
         -p 8080:8080 \
-        -v /app/data:/app/data \
         -e ENVIRONMENT=production \
-        -e JOB_QUEUE_DB_PATH=/app/data/jobs.db \
         ${IMAGE_NAME}
 
     echo 'Container started!'

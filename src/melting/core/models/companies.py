@@ -81,9 +81,6 @@ class Company(BaseModel):
     company_size: Optional[str] = None
     location: Optional[str] = None
 
-    # Job board detection
-    job_board_url: Optional[str] = None
-
     # Jobs discovery status
     jobs_scrape_status: Optional[str] = None
     jobs_scrape_error: Optional[str] = None
@@ -181,7 +178,6 @@ class CompanySearchResult(BaseModel):
 
     # Local-specific fields (only from local results)
     career_page_url: Optional[str] = None
-    job_board_url: Optional[str] = None
     enrichment: Optional[Dict[str, Any]] = None
     enriched_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
@@ -205,7 +201,6 @@ class CompanySearchResult(BaseModel):
             location=company.location,
             apollo_id=company.apollo_id,
             career_page_url=company.career_page_url,
-            job_board_url=company.job_board_url,
             enrichment=company.enrichment,
             enriched_at=company.enriched_at,
             created_at=company.created_at,

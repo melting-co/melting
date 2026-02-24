@@ -357,3 +357,116 @@ export function useAdminStats(): UseAdminStatsResult {
     setUsageDays,
   };
 }
+
+// =============================================================================
+// useAdminCredits Hook
+// =============================================================================
+
+interface ApolloOperationUsage {
+  operation_type: string;
+  units_used: number;
+  request_count: number;
+}
+
+interface ApolloUserUsage {
+  user_id: string;
+  username: string;
+  units_used: number;
+  request_count: number;
+}
+
+export interface ApolloCreditStats {
+  credits_used: number;
+  credits_limit: number;
+  credits_remaining: number;
+  percent_used: number;
+  period: string;
+  by_operation: ApolloOperationUsage[];
+  by_user: ApolloUserUsage[];
+}
+
+interface OpenAIOperationUsage {
+  operation_type: string;
+  units_used: number;
+  request_count: number;
+  total_cost_cents: number;
+}
+
+interface OpenAIUserUsage {
+  user_id: string;
+  username: string;
+  units_used: number;
+  request_count: number;
+  total_cost_cents: number;
+}
+
+export interface OpenAIUsageStats {
+  tokens_used: number;
+  cost_cents: number;
+  budget_cents: number;
+  budget_remaining_cents: number;
+  percent_used: number;
+  period: string;
+  by_operation: OpenAIOperationUsage[];
+  by_user: OpenAIUserUsage[];
+}
+
+interface UseAdminCreditsResult {
+  apolloCredits: ApolloCreditStats | null;
+  openaiUsage: OpenAIUsageStats | null;
+  isLoading: boolean;
+  error: string | null;
+  refetch: () => Promise<void>;
+}
+
+export function useAdminCredits(): UseAdminCreditsResult {
+  const [apolloCredits, setApolloCredits] = useState<ApolloCreditStats | null>(null);
+  const [openaiUsage, setOpenaiUsage] = useState<OpenAIUsageStats | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const fetchCredits = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const [apolloResponse, openaiResponse] = await Promise.all([
+        authenticatedFetch<ApiResponse<ApolloCreditStats>>(
+          API_ENDPOINTS.ADMIN.CREDITS_APOLLO
+        ),
+        authenticatedFetch<ApiResponse<OpenAIUsageStats>>(
+          API_ENDPOINTS.ADMIN.CREDITS_OPENAI
+        ),
+      ]);
+
+      if (apolloResponse.status === 'success' && apolloResponse.data) {
+        setApolloCredits(apolloResponse.data);
+      } else {
+        setError(apolloResponse.message ?? 'Failed to fetch Apollo credit stats');
+      }
+
+      if (openaiResponse.status === 'success' && openaiResponse.data) {
+        setOpenaiUsage(openaiResponse.data);
+      } else {
+        setError(openaiResponse.message ?? 'Failed to fetch OpenAI usage stats');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch credit stats');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authenticatedFetch]);
+
+  useEffect(() => {
+    fetchCredits();
+  }, [fetchCredits]);
+
+  return {
+    apolloCredits,
+    openaiUsage,
+    isLoading,
+    error,
+    refetch: fetchCredits,
+  };
+}

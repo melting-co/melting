@@ -6,7 +6,7 @@
 #
 # Prerequisites:
 #   - Python 3.11+
-#   - Playwright browsers installed: playwright install chromium
+#   - Patchright Chrome installed: patchright install chrome
 #   - .env file with required variables (copy from .env.example)
 # =============================================================================
 
@@ -131,7 +131,7 @@ else
 fi
 
 # Check dependencies
-python -c "import fastapi, playwright, openai, aiosqlite" 2>/dev/null
+python -c "import fastapi, patchright, openai, browserforge" 2>/dev/null
 if [ $? -ne 0 ]; then
     print_color $RED "❌ Required packages not installed"
     print_color $YELLOW "   Run: pip install -r requirements.txt"
@@ -139,10 +139,10 @@ if [ $? -ne 0 ]; then
 fi
 print_color $GREEN "   ✅ Dependencies installed"
 
-# Check Playwright browsers
-if ! playwright install --dry-run chromium 2>/dev/null | grep -q "already"; then
-    print_color $YELLOW "   ⚠️  Playwright chromium may not be installed"
-    print_color $YELLOW "   Run: playwright install chromium"
+# Check Patchright Chrome
+if ! patchright install --dry-run chrome 2>/dev/null | grep -q "already"; then
+    print_color $YELLOW "   ⚠️  Patchright Chrome may not be installed"
+    print_color $YELLOW "   Run: patchright install chrome"
 fi
 
 # =============================================================================
@@ -170,4 +170,4 @@ print_color $YELLOW "   Press Ctrl+C to stop"
 print_color $GREEN "=================================================="
 
 # Run uvicorn with reload for development
-exec uvicorn api.servers.main:app --host 0.0.0.0 --port $PORT --reload
+exec uvicorn app:app --host 0.0.0.0 --port $PORT --reload

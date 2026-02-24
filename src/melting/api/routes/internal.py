@@ -34,6 +34,16 @@ MAX_JOB_CONTENT_SIZE = 100_000
 # =============================================================================
 
 
+class LLMUsagePayload(BaseModel):
+    """LLM token usage from scraper."""
+
+    model: str
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    cost_cents: float
+
+
 class ScrapeJobWebhookPayload(BaseModel):
     """Scraper service career scrape completion payload."""
 
@@ -45,6 +55,7 @@ class ScrapeJobWebhookPayload(BaseModel):
     ats_type: Optional[str] = None
     career_page_url: Optional[str] = None
     error: Optional[str] = None
+    llm_usage: Optional[LLMUsagePayload] = None
 
 
 class JobDetailWebhookPayload(BaseModel):
@@ -172,6 +183,11 @@ async def handle_scraper_jobs_complete(
             f"Career scrape completed for company {payload.company_id}: "
             f"{len(payload.jobs or [])} jobs"
         )
+
+        if payload.llm_usage:
+            from melting.core.admin_manager import admin_manager
+            await admin_manager.record_scraper_llm_usage(payload.llm_usage.model_dump())
+
         # Publish SSE event for frontend
         await publish_job_scrape_event(
             payload.company_id,

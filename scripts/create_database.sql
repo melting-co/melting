@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.8.0
+-- Schema Version: v2.9.0
 -- Last Updated: 2026-02-01
 --
 -- Version History:
+-- v2.9.0 - Consolidate job_board_url into career_page_url
 -- v2.8.0 - Add application automation fields to job_tracking
 -- v2.7.0 - Standardize hiring signal_type from 'new_jobs' to 'hiring'
 -- v2.6.0 - Migrate profile JSONB to new schema for AI-assisted onboarding
@@ -243,9 +244,6 @@ CREATE TABLE companies (
     industry VARCHAR(100),
     company_size VARCHAR(50),
     location VARCHAR(255),
-
-    -- Job board detection
-    job_board_url VARCHAR(500),  -- ATS URL (e.g., jobs.ashbyhq.com/company)
 
     -- Jobs discovery status (scraping all jobs at company)
     jobs_scrape_status VARCHAR(20),  -- 'processing', 'complete', 'failed'
@@ -1030,7 +1028,7 @@ CREATE INDEX idx_api_usage_user_created ON api_usage(user_id, created_at DESC);
 
 -- Register current schema version
 INSERT INTO schema_migrations (version, description)
-VALUES ('2.8.0', 'Add application automation fields to job_tracking')
+VALUES ('2.9.0', 'Consolidate job_board_url into career_page_url')
 ON CONFLICT DO NOTHING;
 
 -- ============================================

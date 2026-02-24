@@ -80,9 +80,9 @@ class CompaniesDAO(BaseDAO):
                 INSERT INTO companies (
                     name, domain, website, career_page_url, logo_url,
                     description, industry, company_size, location,
-                    job_board_url, apollo_id, enrichment, enriched_at
+                    apollo_id, enrichment, enriched_at
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                 RETURNING *
                 """,
                 data["name"],
@@ -94,7 +94,6 @@ class CompaniesDAO(BaseDAO):
                 data.get("industry"),
                 data.get("company_size"),
                 data.get("location"),
-                data.get("job_board_url"),
                 data.get("apollo_id"),
                 enrichment_json,
                 data.get("enriched_at"),
@@ -123,7 +122,6 @@ class CompaniesDAO(BaseDAO):
                 "industry",
                 "company_size",
                 "location",
-                "job_board_url",
                 "jobs_scrape_status",
                 "jobs_scrape_error",
                 "last_jobs_scrape_at",

@@ -913,7 +913,7 @@ class TestCareerScrapeProcessing:
         # Check company was updated
         company = await companies_dao.get_by_id(test_company.id)
         assert company.jobs_scrape_status == "complete"
-        assert company.job_board_url == "https://boards.greenhouse.io/testcompany"
+        assert company.career_page_url == "https://boards.greenhouse.io/testcompany"
 
     @pytest.mark.asyncio
     async def test_process_career_scrape_result_no_ats(self, test_company):

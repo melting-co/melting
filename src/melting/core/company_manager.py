@@ -598,12 +598,7 @@ class CompanyManager:
             "last_jobs_scrape_at": datetime.now(timezone.utc),
         }
 
-        # Store job board URL if ATS detected, otherwise career page URL
-        if ats_type and career_page_url:
-            # ATS detected - career_page_url is actually the job board URL
-            company_update["job_board_url"] = career_page_url
-        elif career_page_url:
-            # Custom career page (no ATS)
+        if career_page_url:
             company_update["career_page_url"] = career_page_url
 
         await companies_dao.update(company_id, company_update)
