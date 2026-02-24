@@ -121,11 +121,17 @@ async def fill_form_fields(
     1. Call get_form_structure to open the form and get tab_id
     2. Call this tool with the field values to fill (include labels!)
     3. Review results - some fields may fail
-    4. (Future) Call submit_form to submit the application
+    4. Check new_fields - if present, these are conditional fields that appeared
+       after filling (e.g., "Other" text box after selecting "Other", visa type
+       after selecting "Yes" for sponsorship). Call fill_form_fields again with
+       values for these new fields.
+    5. (Future) Call submit_form to submit the application
 
     Returns:
         success: True if all fields filled successfully
         results: Per-field success/failure with error messages
+        new_fields: Conditional fields that appeared after filling (same format
+            as get_form_structure fields). If present, fill these with a second call.
         error: Overall error message if operation failed
     """
     # Convert Pydantic models to dicts

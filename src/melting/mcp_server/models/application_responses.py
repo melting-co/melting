@@ -100,6 +100,7 @@ class FormFillResult(BaseModel):
 
     success: bool  # True if all fields filled successfully
     results: List[FieldFillResult] = []  # Per-field results
+    new_fields: List[FormInput] = []  # Conditional fields that appeared after filling
     error: Optional[str] = None  # Overall error message if failed
 
     @classmethod
@@ -114,9 +115,22 @@ class FormFillResult(BaseModel):
                 error=r.get("error"),
             ))
 
+        new_fields = []
+        for inp in result.get("new_fields", []):
+            new_fields.append(FormInput(
+                selector=inp["selector"],
+                type=inp["type"],
+                id=inp.get("id"),
+                value=inp.get("value"),
+                label=inp.get("label"),
+                context=inp.get("context"),
+                options=inp.get("options"),
+            ))
+
         return cls(
             success=result["success"] if "success" in result else False,
             results=results,
+            new_fields=new_fields,
             error=result.get("error"),
         )
 

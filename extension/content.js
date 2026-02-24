@@ -1148,6 +1148,10 @@ function waitForFormOrNavigation(timeout = 5000) {
  * @returns {Object} - {success: bool, results: [{selector, success, error?}]}
  */
 async function fillFormFields(fields) {
+  // Snapshot current fields before filling — used to detect conditional fields
+  // that appear after filling (e.g., "Other" text box after selecting "Other")
+  const beforeSelectors = new Set(extractFormFields().map((f) => f.selector));
+
   const results = [];
 
   for (const field of fields) {
@@ -1204,7 +1208,22 @@ async function fillFormFields(fields) {
   }
 
   const allSuccess = results.every((r) => r.success);
-  return { success: allSuccess, results };
+
+  // Wait for conditional fields to render after change events fired during fill.
+  // Many forms show/hide fields via JS event handlers (e.g., selecting "Other"
+  // reveals a text input, selecting "Yes" for sponsorship reveals visa type).
+  await new Promise((resolve) => setTimeout(resolve, 800));
+
+  // Re-extract and find any fields that appeared after filling
+  const afterFields = extractFormFields();
+  const newFields = afterFields.filter((f) => !beforeSelectors.has(f.selector));
+
+  const response = { success: allSuccess, results };
+  if (newFields.length > 0) {
+    debugLog(`Found ${newFields.length} new conditional fields after filling`);
+    response.new_fields = newFields;
+  }
+  return response;
 }
 
 /**
