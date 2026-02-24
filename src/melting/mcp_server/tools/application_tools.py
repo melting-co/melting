@@ -14,10 +14,11 @@ from melting.core.cover_letter_manager import cover_letter_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.application_responses import (
-    CoverLetterResult,
+    CoverLetterContextResult,
     ExtensionStatusResult,
     FormExtractionResult,
     FormFillResult,
+    SaveCoverLetterResult,
     SubmitResult,
 )
 
@@ -131,8 +132,8 @@ async def fill_form_fields(
 
     COVER LETTER FIELDS:
     - For file upload fields (type="file"): Use file_key="cover_letter" to attach generated PDF
-    - For textarea fields (type="textarea"): Use value="<generated text>" from generate_cover_letter
-    - Always call generate_cover_letter first to get the text and let the user review it
+    - For textarea fields (type="textarea"): Use value="<the text>" from save_cover_letter
+    - Always call get_cover_letter_context first, write the letter, then save_cover_letter
 
     IMPORTANT: Always include the label field from get_form_structure!
     The label is used to restore drafts later when the user returns to the form.
@@ -180,30 +181,63 @@ async def fill_form_fields(
 
 
 @mcp.tool
-async def generate_cover_letter(
-    job_id: Annotated[str, Field(description="UUID of the tracked job (must have enrichment data for best results)")],
-    regenerate: Annotated[bool, Field(description="Set True to regenerate even if a cached version exists")] = False,
+async def get_cover_letter_context(
+    job_id: Annotated[str, Field(description="UUID of the tracked job")],
     user_id: str = Depends(get_current_user_id),
-) -> CoverLetterResult:
+) -> CoverLetterContextResult:
     """
-    Generate a personalized cover letter for a job application.
+    Get context needed to write a cover letter for a job application.
 
-    Call this BEFORE fill_form_fields when the form has a cover letter field.
-    Returns the generated text for user review.
+    Returns the user's profile, job details, and any previously saved cover letter.
+    If cached_cover_letter is present, show it to the user before writing a new one.
 
-    After the user approves, use the text in fill_form_fields:
-    - For file upload fields (type="file"): {"selector": "...", "file_key": "cover_letter", "label": "..."}
-    - For textarea fields (type="textarea"): {"selector": "...", "value": "<the generated text>", "label": "..."}
+    WORKFLOW:
+    1. Call this tool to get context
+    2. If cached_cover_letter exists, ask user if they want to use it or write a new one
+    3. Write the cover letter using the returned context
+    4. Call save_cover_letter to save the text
+    5. Use the text in fill_form_fields (textarea) or file_key="cover_letter" (file upload)
 
     Args:
         job_id: UUID of the tracked job
-        regenerate: Set True to regenerate even if a cached version exists
     """
-    result = await cover_letter_manager.generate(user_id, job_id, regenerate=regenerate)
-    return CoverLetterResult(
+    result = await cover_letter_manager.get_context(user_id, job_id)
+    return CoverLetterContextResult(
+        job_title=result["job_title"],
+        company_name=result["company_name"],
+        job_description=result["job_description"],
+        job_requirements=result["job_requirements"],
+        user_profile=result["user_profile"],
+        cached_cover_letter=result["cached_cover_letter"],
+        cached_generated_at=result["cached_generated_at"],
+    )
+
+
+@mcp.tool
+async def save_cover_letter(
+    job_id: Annotated[str, Field(description="UUID of the tracked job")],
+    text: Annotated[str, Field(description="The cover letter text to save")],
+    user_id: str = Depends(get_current_user_id),
+) -> SaveCoverLetterResult:
+    """
+    Save a cover letter for a job application.
+
+    Saves the text to the application draft. Any previously uploaded PDF
+    is invalidated and will be regenerated on next use.
+
+    After saving, use the text in fill_form_fields:
+    - For file upload fields (type="file"): {"selector": "...", "file_key": "cover_letter", "label": "..."}
+    - For textarea fields (type="textarea"): {"selector": "...", "value": "<the saved text>", "label": "..."}
+
+    Args:
+        job_id: UUID of the tracked job
+        text: The cover letter text to save
+    """
+    result = await cover_letter_manager.save(user_id, job_id, text)
+    return SaveCoverLetterResult(
+        success=True,
         text=result["text"],
         generated_at=result["generated_at"],
-        cached=result["cached"],
         job_title=result["job_title"],
         company_name=result["company_name"],
     )

@@ -1,8 +1,9 @@
 """
-CoverLetterManager - generates, caches, and stores cover letters.
+CoverLetterManager - context retrieval, saving, and PDF generation for cover letters.
 
-Orchestrates LLM generation, PDF creation, and GCS upload for cover letters.
-Text is cached in application_draft JSONB under documents.cover_letter.
+Provides context for Claude to write cover letters, saves the text to drafts,
+and handles PDF creation and GCS upload. Text is cached in application_draft
+JSONB under documents.cover_letter.
 """
 
 from datetime import datetime
@@ -12,9 +13,29 @@ from melting.connectors.gcs_client import gcs_client
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.llm.llm_manager import LLMMessage, get_llm_manager
 from melting.core.user_manager import user_manager
 from melting.infra.logging import app_logger
+
+
+# Unicode → latin-1 replacements for PDF core fonts
+_UNICODE_REPLACEMENTS = {
+    "\u2014": "--",   # em dash
+    "\u2013": "-",    # en dash
+    "\u2018": "'",    # left single quote
+    "\u2019": "'",    # right single quote (apostrophe)
+    "\u201c": '"',    # left double quote
+    "\u201d": '"',    # right double quote
+    "\u2026": "...",  # ellipsis
+    "\u2022": "-",    # bullet
+    "\u00a0": " ",    # non-breaking space
+}
+
+
+def _sanitize_for_latin1(text: str) -> str:
+    """Replace Unicode characters that can't be rendered by PDF core fonts."""
+    for char, replacement in _UNICODE_REPLACEMENTS.items():
+        text = text.replace(char, replacement)
+    return text
 
 
 def _get_cached_cover_letter(draft: Dict[str, Any]) -> Dict[str, Any] | None:
@@ -33,19 +54,19 @@ def _get_cached_cover_letter(draft: Dict[str, Any]) -> Dict[str, Any] | None:
 
 
 class CoverLetterManager:
-    """Generates, caches, and stores cover letters."""
+    """Context retrieval, saving, and PDF generation for cover letters."""
 
-    async def generate(
+    async def get_context(
         self,
         user_id: str,
         job_id: str,
-        regenerate: bool = False,
     ) -> Dict[str, Any]:
         """
-        Generate cover letter for a job application.
+        Get context for Claude to write a cover letter.
 
-        Returns: {"text": str, "generated_at": str, "cached": bool,
-                  "job_title": str, "company_name": str}
+        Returns: {"job_title": str, "company_name": str, "job_description": str | None,
+                  "job_requirements": list, "user_profile": dict,
+                  "cached_cover_letter": str | None, "cached_generated_at": str | None}
         """
         job = await companies_dao.get_job(job_id)
         if not job:
@@ -54,64 +75,71 @@ class CoverLetterManager:
         company = await companies_dao.get_by_id(job.company_id)
         company_name = company.name if company else "the company"
 
-        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
-
-        cached_cl = _get_cached_cover_letter(draft)
-        if cached_cl and not regenerate:
-            app_logger.info(f"Returning cached cover letter for job {job_id}")
-            return {
-                "text": cached_cl["text"],
-                "generated_at": cached_cl["generated_at"],
-                "cached": True,
-                "job_title": job.title,
-                "company_name": company_name,
-            }
-
         profile = await user_manager.get_profile(user_id)
         if not profile:
             raise ValidationException("Profile required for cover letter generation")
 
-        job_description = ""
+        job_description = None
         job_requirements: List[str] = []
         if job.enrichment:
-            job_description = job.enrichment.get("description") or ""
+            job_description = job.enrichment.get("description") or None
             job_requirements = job.enrichment.get("requirements") or []
 
-        messages = self._build_prompt(
-            user_profile=profile,
-            job_title=job.title,
-            company_name=company_name,
-            job_description=job_description,
-            job_requirements=job_requirements,
-        )
+        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
+        cached_cl = _get_cached_cover_letter(draft)
 
-        llm = get_llm_manager()
-        response = await llm.chat(
-            user_id=user_id,
-            messages=messages,
-            context_label="COVER_LETTER",
-            temperature=0.7,
-            estimated_tokens=2000,
-        )
+        return {
+            "job_title": job.title,
+            "company_name": company_name,
+            "job_description": job_description,
+            "job_requirements": job_requirements,
+            "user_profile": profile,
+            "cached_cover_letter": cached_cl["text"] if cached_cl else None,
+            "cached_generated_at": cached_cl["generated_at"] if cached_cl else None,
+        }
 
-        text = response.message.content
+    async def save(
+        self,
+        user_id: str,
+        job_id: str,
+        text: str,
+    ) -> Dict[str, Any]:
+        """
+        Save cover letter text to application draft.
+
+        Clears gcs_key to force PDF re-generation on next access.
+        Merges with existing draft data (preserves form fields).
+
+        Returns: {"text": str, "generated_at": str, "job_title": str, "company_name": str}
+        """
+        job = await companies_dao.get_job(job_id)
+        if not job:
+            raise ResourceNotFoundException(f"Job not found: {job_id}")
+
+        if not text or not text.strip():
+            raise ValidationException("Cover letter text cannot be empty")
+
+        company = await companies_dao.get_by_id(job.company_id)
+        company_name = company.name if company else "the company"
+
+        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
         generated_at = datetime.utcnow().isoformat()
 
         updated_draft = dict(draft) if draft else {}
         if "documents" not in updated_draft:
             updated_draft["documents"] = {}
+        # Explicitly omit gcs_key — forces PDF re-generation
         updated_draft["documents"]["cover_letter"] = {
             "text": text,
             "generated_at": generated_at,
         }
 
         await job_tracking_dao.save_application_draft(job_id, user_id, updated_draft)
-        app_logger.info(f"Generated cover letter for job {job_id}")
+        app_logger.info(f"Saved cover letter for job {job_id}")
 
         return {
             "text": text,
             "generated_at": generated_at,
-            "cached": False,
             "job_title": job.title,
             "company_name": company_name,
         }
@@ -122,16 +150,22 @@ class CoverLetterManager:
         job_id: str,
     ) -> Dict[str, str]:
         """
-        Get signed URL for cover letter PDF, generating text and PDF if needed.
+        Get signed URL for cover letter PDF, generating PDF if needed.
+
+        Requires save() to have been called first (text must exist in draft).
 
         Returns: {"url": str, "filename": str}
         """
-        result = await self.generate(user_id, job_id)
-        text = result["text"]
-
         draft = await job_tracking_dao.get_application_draft(job_id, user_id)
         cached_cl = _get_cached_cover_letter(draft)
-        gcs_key = cached_cl.get("gcs_key") if cached_cl else None
+
+        if not cached_cl:
+            raise ValidationException(
+                "No cover letter text saved. Call save_cover_letter first."
+            )
+
+        text = cached_cl["text"]
+        gcs_key = cached_cl.get("gcs_key")
 
         job = await companies_dao.get_job(job_id)
         company = await companies_dao.get_by_id(job.company_id)
@@ -169,6 +203,9 @@ class CoverLetterManager:
         """Render cover letter text as a clean, single-page PDF."""
         from fpdf import FPDF
 
+        text = _sanitize_for_latin1(text)
+        user_name = _sanitize_for_latin1(user_name)
+
         pdf = FPDF(unit="in", format="letter")
         pdf.set_auto_page_break(auto=False)
         pdf.add_page()
@@ -199,81 +236,7 @@ class CoverLetterManager:
             pdf.multi_cell(w=usable_width, h=0.22, text=paragraph)
             pdf.ln(0.15)
 
-        return pdf.output()
-
-    def _build_prompt(
-        self,
-        user_profile: Dict,
-        job_title: str,
-        company_name: str,
-        job_description: str,
-        job_requirements: List[str],
-    ) -> List[LLMMessage]:
-        """Build LLM messages for cover letter generation."""
-        system_content = (
-            "You are a professional cover letter writer. Write a concise, compelling cover letter "
-            "(3-4 paragraphs) tailored to the specific job and company.\n\n"
-            "Rules:\n"
-            "- Opening: Express genuine interest in the specific role at the specific company\n"
-            "- Middle: Connect 2-3 of the candidate's most relevant experiences/skills to the job requirements\n"
-            "- Closing: Brief, confident, forward-looking\n"
-            "- Tone: Professional but not stiff. No clichés (\"passionate\", \"synergy\", \"leverage\")\n"
-            "- Length: 250-350 words. Must fit on one page\n"
-            "- Do NOT include addresses, date header, or \"Sincerely\" sign-off — just the letter body\n"
-            "- Do NOT fabricate experiences or skills not present in the candidate's profile"
-        )
-
-        first_name = user_profile.get("first_name") or ""
-        last_name = user_profile.get("last_name") or ""
-        full_name = f"{first_name} {last_name}".strip()
-
-        background = user_profile.get("background") or ""
-        pitch = user_profile.get("pitch") or ""
-        top_skills = user_profile.get("top_skills") or []
-        work_history = user_profile.get("work_history") or []
-
-        work_history_text = ""
-        if work_history:
-            entries = []
-            for entry in work_history[:3]:
-                highlights = entry.get("highlights") or []
-                highlights_str = "; ".join(highlights) if highlights else "N/A"
-                entry_title = entry.get("title") or "N/A"
-                entry_company = entry.get("company") or "N/A"
-                entries.append(f"- {entry_title} at {entry_company}: {highlights_str}")
-            work_history_text = "\n".join(entries)
-
-        requirements_text = ""
-        if job_requirements:
-            requirements_text = "\n".join(f"- {r}" for r in job_requirements)
-
-        user_content = (
-            f"CANDIDATE: {full_name}\n"
-            f"Background: {background}\n"
-            f"Pitch: {pitch}\n"
-            f"Top Skills: {', '.join(top_skills)}\n"
-        )
-
-        if work_history_text:
-            user_content += f"Work History:\n{work_history_text}\n"
-
-        user_content += (
-            f"\nJOB: {job_title} at {company_name}\n"
-        )
-
-        if job_description:
-            desc_excerpt = job_description[:1500]
-            user_content += f"Description: {desc_excerpt}\n"
-
-        if requirements_text:
-            user_content += f"Requirements:\n{requirements_text}\n"
-
-        user_content += "\nWrite the cover letter now."
-
-        return [
-            LLMMessage(role="system", content=system_content),
-            LLMMessage(role="user", content=user_content),
-        ]
+        return bytes(pdf.output())
 
 
 cover_letter_manager = CoverLetterManager()

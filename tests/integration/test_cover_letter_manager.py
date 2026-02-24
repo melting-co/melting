@@ -1,8 +1,8 @@
 """
 Tests for CoverLetterManager
 
-Tests cover letter generation, caching, PDF creation, and GCS upload.
-Uses mocks for LLM, DAOs, and GCS since we can't call real services in tests.
+Tests cover letter context retrieval, saving, PDF creation, and GCS upload.
+Uses mocks for DAOs and GCS since we can't call real services in tests.
 """
 
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -82,168 +82,102 @@ def mock_tracking():
     return tracking
 
 
-class TestGenerate:
-    """Tests for cover letter text generation."""
+class TestGetContext:
+    """Tests for retrieving cover letter context."""
 
     @pytest.mark.asyncio
-    async def test_generates_cover_letter_with_llm(
-        self, manager, mock_user_profile, mock_job, mock_company, mock_tracking,
+    async def test_returns_job_and_profile_context(
+        self, manager, mock_user_profile, mock_job, mock_company,
     ):
-        """Generates cover letter text using LLM with user profile and job details."""
-        mock_llm_response = MagicMock()
-        mock_llm_response.message.content = "Dear Hiring Manager,\n\nI am excited to apply..."
-
+        """Returns job details, company name, and user profile."""
         with (
             patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
             patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
             patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
-            patch("melting.core.cover_letter_manager.get_llm_manager") as mock_get_llm,
         ):
             mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
-            mock_jt_dao.save_application_draft = AsyncMock()
 
-            mock_llm = AsyncMock()
-            mock_llm.chat = AsyncMock(return_value=mock_llm_response)
-            mock_get_llm.return_value = mock_llm
+            result = await manager.get_context("user-123", "job-123")
 
-            result = await manager.generate("user-123", "job-123")
-
-            assert result["text"] == "Dear Hiring Manager,\n\nI am excited to apply..."
-            assert result["cached"] is False
-            assert "generated_at" in result
-
-            # Verify LLM was called with correct context_label
-            mock_llm.chat.assert_called_once()
-            call_kwargs = mock_llm.chat.call_args.kwargs
-            assert call_kwargs["context_label"] == "COVER_LETTER"
-            assert call_kwargs["user_id"] == "user-123"
+            assert result["job_title"] == "Staff Software Engineer"
+            assert result["company_name"] == "TechCo"
+            assert result["job_description"] == "We are looking for a Staff Software Engineer to lead our backend team."
+            assert len(result["job_requirements"]) == 3
+            assert result["user_profile"] == mock_user_profile
+            assert result["cached_cover_letter"] is None
 
     @pytest.mark.asyncio
-    async def test_prompt_includes_user_profile_and_job_details(
-        self, manager, mock_user_profile, mock_job, mock_company, mock_tracking,
+    async def test_returns_cached_cover_letter_when_present(
+        self, manager, mock_user_profile, mock_job, mock_company,
     ):
-        """LLM prompt includes user background, skills, and job requirements."""
-        mock_llm_response = MagicMock()
-        mock_llm_response.message.content = "Generated cover letter text."
-
-        with (
-            patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
-            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
-            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
-            patch("melting.core.cover_letter_manager.get_llm_manager") as mock_get_llm,
-        ):
-            mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
-            mock_companies.get_job = AsyncMock(return_value=mock_job)
-            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
-            mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
-            mock_jt_dao.save_application_draft = AsyncMock()
-
-            mock_llm = AsyncMock()
-            mock_llm.chat = AsyncMock(return_value=mock_llm_response)
-            mock_get_llm.return_value = mock_llm
-
-            await manager.generate("user-123", "job-123")
-
-            # Check the messages sent to LLM
-            call_kwargs = mock_llm.chat.call_args.kwargs
-            messages = call_kwargs["messages"]
-
-            # System message should set the role
-            system_msg = messages[0]
-            assert system_msg.role == "system"
-            assert "cover letter" in system_msg.content.lower()
-
-            # User message should include profile + job details
-            user_msg = messages[1]
-            assert "John Doe" in user_msg.content or "John" in user_msg.content
-            assert "Staff Software Engineer" in user_msg.content
-            assert "TechCo" in user_msg.content
-            assert "Python" in user_msg.content
-
-    @pytest.mark.asyncio
-    async def test_returns_cached_text_on_second_call(
-        self, manager, mock_user_profile, mock_job, mock_company, mock_tracking,
-    ):
-        """Returns cached text without calling LLM again."""
+        """Returns cached text and generated_at when a draft exists."""
         cached_draft = {
-            "fields": [{"selector": "#name", "value": "John"}],
             "documents": {
                 "cover_letter": {
-                    "text": "Cached cover letter text.",
+                    "text": "Previously written cover letter.",
                     "generated_at": "2026-02-24T10:00:00",
                 },
             },
         }
 
         with (
+            patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
             patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
             patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
-            patch("melting.core.cover_letter_manager.get_llm_manager") as mock_get_llm,
         ):
+            mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
 
-            mock_llm = AsyncMock()
-            mock_get_llm.return_value = mock_llm
+            result = await manager.get_context("user-123", "job-123")
 
-            result = await manager.generate("user-123", "job-123")
-
-            assert result["text"] == "Cached cover letter text."
-            assert result["cached"] is True
-            assert result["generated_at"] == "2026-02-24T10:00:00"
-
-            # LLM should NOT be called
-            mock_llm.chat.assert_not_called()
+            assert result["cached_cover_letter"] == "Previously written cover letter."
+            assert result["cached_generated_at"] == "2026-02-24T10:00:00"
 
     @pytest.mark.asyncio
-    async def test_regenerate_calls_llm_even_when_cached(
-        self, manager, mock_user_profile, mock_job, mock_company, mock_tracking,
+    async def test_job_without_enrichment_returns_none_fields(
+        self, manager, mock_user_profile, mock_company,
     ):
-        """regenerate=True calls LLM even when cached version exists."""
-        cached_draft = {
-            "documents": {
-                "cover_letter": {
-                    "text": "Old cached text.",
-                    "generated_at": "2026-02-20T10:00:00",
-                },
-            },
-        }
-
-        mock_llm_response = MagicMock()
-        mock_llm_response.message.content = "Fresh regenerated text."
+        """Job without enrichment returns None for description and empty requirements."""
+        mock_job_no_enrichment = MagicMock()
+        mock_job_no_enrichment.id = "job-123"
+        mock_job_no_enrichment.title = "Software Engineer"
+        mock_job_no_enrichment.company_id = "company-456"
+        mock_job_no_enrichment.enrichment = None
 
         with (
             patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
             patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
             patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
-            patch("melting.core.cover_letter_manager.get_llm_manager") as mock_get_llm,
         ):
             mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
-            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_job = AsyncMock(return_value=mock_job_no_enrichment)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
-            mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
-            mock_jt_dao.save_application_draft = AsyncMock()
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
 
-            mock_llm = AsyncMock()
-            mock_llm.chat = AsyncMock(return_value=mock_llm_response)
-            mock_get_llm.return_value = mock_llm
+            result = await manager.get_context("user-123", "job-123")
 
-            result = await manager.generate("user-123", "job-123", regenerate=True)
-
-            assert result["text"] == "Fresh regenerated text."
-            assert result["cached"] is False
-            mock_llm.chat.assert_called_once()
+            assert result["job_title"] == "Software Engineer"
+            assert result["job_description"] is None
+            assert result["job_requirements"] == []
 
     @pytest.mark.asyncio
-    async def test_missing_user_profile_raises_validation(self, manager, mock_job, mock_company, mock_tracking):
+    async def test_missing_job_raises_not_found(self, manager):
+        """Raises ResourceNotFoundException when job doesn't exist."""
+        with patch("melting.core.cover_letter_manager.companies_dao") as mock_companies:
+            mock_companies.get_job = AsyncMock(return_value=None)
+
+            with pytest.raises(ResourceNotFoundException) as exc_info:
+                await manager.get_context("user-123", "bad-job-id")
+
+            assert "Job not found" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_missing_profile_raises_validation(self, manager, mock_job, mock_company):
         """Raises ValidationException when user has no profile."""
         with (
             patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
@@ -253,70 +187,95 @@ class TestGenerate:
             mock_user_mgr.get_profile = AsyncMock(return_value=None)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
 
             with pytest.raises(ValidationException) as exc_info:
-                await manager.generate("user-123", "job-123")
+                await manager.get_context("user-123", "job-123")
 
             assert "Profile required" in str(exc_info.value)
 
     @pytest.mark.asyncio
-    async def test_missing_job_raises_not_found(self, manager):
-        """Raises ResourceNotFoundException when job doesn't exist."""
-        with (
-            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
-            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
-        ):
-            mock_companies.get_job = AsyncMock(return_value=None)
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=MagicMock())
-
-            with pytest.raises(ResourceNotFoundException) as exc_info:
-                await manager.generate("user-123", "bad-job-id")
-
-            assert "Job not found" in str(exc_info.value)
-
-    @pytest.mark.asyncio
-    async def test_job_without_enrichment_still_generates(
-        self, manager, mock_user_profile, mock_company, mock_tracking,
-    ):
-        """Job without enrichment data generates cover letter with title + company only."""
-        mock_job_no_enrichment = MagicMock()
-        mock_job_no_enrichment.id = "job-123"
-        mock_job_no_enrichment.title = "Software Engineer"
-        mock_job_no_enrichment.company_id = "company-456"
-        mock_job_no_enrichment.enrichment = None
-
-        mock_llm_response = MagicMock()
-        mock_llm_response.message.content = "Cover letter for unenriched job."
-
+    async def test_missing_company_uses_fallback_name(self, manager, mock_user_profile, mock_job):
+        """Uses 'the company' when company record not found."""
         with (
             patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
             patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
             patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
-            patch("melting.core.cover_letter_manager.get_llm_manager") as mock_get_llm,
         ):
             mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
-            mock_companies.get_job = AsyncMock(return_value=mock_job_no_enrichment)
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=None)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
+
+            result = await manager.get_context("user-123", "job-123")
+
+            assert result["company_name"] == "the company"
+
+
+class TestSave:
+    """Tests for saving cover letter text."""
+
+    @pytest.mark.asyncio
+    async def test_saves_text_to_draft(
+        self, manager, mock_job, mock_company,
+    ):
+        """Saves cover letter text to application_draft.documents.cover_letter."""
+        with (
+            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
+            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
             mock_jt_dao.save_application_draft = AsyncMock()
 
-            mock_llm = AsyncMock()
-            mock_llm.chat = AsyncMock(return_value=mock_llm_response)
-            mock_get_llm.return_value = mock_llm
+            result = await manager.save("user-123", "job-123", "My cover letter text.")
 
-            result = await manager.generate("user-123", "job-123")
+            assert result["text"] == "My cover letter text."
+            assert result["job_title"] == "Staff Software Engineer"
+            assert result["company_name"] == "TechCo"
+            assert "generated_at" in result
 
-            assert result["text"] == "Cover letter for unenriched job."
-            mock_llm.chat.assert_called_once()
+            mock_jt_dao.save_application_draft.assert_called_once()
+            saved_draft = mock_jt_dao.save_application_draft.call_args.args[2]
+            assert saved_draft["documents"]["cover_letter"]["text"] == "My cover letter text."
 
     @pytest.mark.asyncio
-    async def test_cache_merges_with_existing_draft_data(
-        self, manager, mock_user_profile, mock_job, mock_company, mock_tracking,
+    async def test_clears_gcs_key_on_save(
+        self, manager, mock_job, mock_company,
     ):
-        """Saving cover letter cache preserves existing draft fields."""
+        """Saving new text clears gcs_key to force PDF re-generation."""
+        existing_draft = {
+            "documents": {
+                "cover_letter": {
+                    "text": "Old text.",
+                    "generated_at": "2026-02-20T10:00:00",
+                    "gcs_key": "users/user-123/applications/job-123/cover_letter.pdf",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
+            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=existing_draft)
+            mock_jt_dao.save_application_draft = AsyncMock()
+
+            await manager.save("user-123", "job-123", "Updated cover letter.")
+
+            saved_draft = mock_jt_dao.save_application_draft.call_args.args[2]
+            cl = saved_draft["documents"]["cover_letter"]
+            assert cl["text"] == "Updated cover letter."
+            assert "gcs_key" not in cl
+
+    @pytest.mark.asyncio
+    async def test_merges_with_existing_draft_fields(
+        self, manager, mock_job, mock_company,
+    ):
+        """Preserves existing draft fields (form data) when saving cover letter."""
         existing_draft = {
             "fields": [
                 {"selector": "#name", "value": "John"},
@@ -325,45 +284,53 @@ class TestGenerate:
             "filled_at": "2026-02-24T09:00:00",
         }
 
-        mock_llm_response = MagicMock()
-        mock_llm_response.message.content = "Generated cover letter text."
-
         with (
-            patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
             patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
             patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
-            patch("melting.core.cover_letter_manager.get_llm_manager") as mock_get_llm,
         ):
-            mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=existing_draft)
             mock_jt_dao.save_application_draft = AsyncMock()
 
-            mock_llm = AsyncMock()
-            mock_llm.chat = AsyncMock(return_value=mock_llm_response)
-            mock_get_llm.return_value = mock_llm
+            await manager.save("user-123", "job-123", "Cover letter text.")
 
-            await manager.generate("user-123", "job-123")
-
-            # Verify the saved draft preserves existing fields
-            save_call = mock_jt_dao.save_application_draft.call_args
-            saved_draft = save_call.args[2]
-
-            # Existing fields should be preserved
+            saved_draft = mock_jt_dao.save_application_draft.call_args.args[2]
             assert "fields" in saved_draft
             assert len(saved_draft["fields"]) == 2
             assert saved_draft["filled_at"] == "2026-02-24T09:00:00"
+            assert saved_draft["documents"]["cover_letter"]["text"] == "Cover letter text."
 
-            # Cover letter should be added under documents
-            assert "documents" in saved_draft
-            assert "cover_letter" in saved_draft["documents"]
-            assert saved_draft["documents"]["cover_letter"]["text"] == "Generated cover letter text."
+    @pytest.mark.asyncio
+    async def test_missing_job_raises_not_found(self, manager):
+        """Raises ResourceNotFoundException when job doesn't exist."""
+        with patch("melting.core.cover_letter_manager.companies_dao") as mock_companies:
+            mock_companies.get_job = AsyncMock(return_value=None)
+
+            with pytest.raises(ResourceNotFoundException) as exc_info:
+                await manager.save("user-123", "bad-job-id", "text")
+
+            assert "Job not found" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_empty_text_raises_validation(self, manager, mock_job):
+        """Raises ValidationException when text is empty."""
+        with patch("melting.core.cover_letter_manager.companies_dao") as mock_companies:
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+
+            with pytest.raises(ValidationException) as exc_info:
+                await manager.save("user-123", "job-123", "")
+
+            assert "Cover letter text" in str(exc_info.value)
 
 
 class TestGeneratePdf:
     """Tests for PDF generation from cover letter text."""
+
+    def test_pdf_returns_bytes_not_bytearray(self, manager):
+        """Returns bytes (not bytearray) for GCS upload compatibility."""
+        pdf_bytes = manager._generate_pdf("Hello world.", "John Doe")
+        assert type(pdf_bytes) is bytes
 
     def test_pdf_bytes_start_with_magic_bytes(self, manager):
         """Generated PDF starts with %PDF magic bytes."""
@@ -406,11 +373,16 @@ class TestGeneratePdf:
         """PDF output stays on a single page for reasonable text."""
         text = "Short cover letter.\n\nTwo paragraphs total."
         pdf_bytes = manager._generate_pdf(text, "John Doe")
-        # fpdf2 single-page PDFs contain exactly one /Type /Page entry
-        page_count = pdf_bytes.count(b"/Type /Page")
-        # /Type /Pages is also present, so we check /Type /Page\n or similar
-        # A simpler check: the PDF object count is small for single page
         assert len(pdf_bytes) < 50000
+
+    def test_pdf_handles_unicode_characters(self, manager):
+        """PDF renders text with em dashes, smart quotes, and other Unicode."""
+        text = (
+            "I\u2019m excited \u2014 this role is a \u201cgreat fit\u201d "
+            "for my skills\u2026 including Python, Go, and more."
+        )
+        pdf_bytes = manager._generate_pdf(text, "John Doe")
+        assert pdf_bytes[:5] == b"%PDF-"
 
 
 class TestGetCoverLetterPdfUrl:
@@ -418,13 +390,13 @@ class TestGetCoverLetterPdfUrl:
 
     @pytest.mark.asyncio
     async def test_uploads_pdf_to_gcs_and_returns_signed_url(
-        self, manager, mock_user_profile, mock_job, mock_company, mock_tracking,
+        self, manager, mock_user_profile, mock_job, mock_company,
     ):
-        """Generates PDF, uploads to GCS, returns signed URL."""
+        """Generates PDF from saved text, uploads to GCS, returns signed URL."""
         cached_draft = {
             "documents": {
                 "cover_letter": {
-                    "text": "Cached cover letter text.",
+                    "text": "Saved cover letter text.",
                     "generated_at": "2026-02-24T10:00:00",
                 },
             },
@@ -439,7 +411,6 @@ class TestGetCoverLetterPdfUrl:
             mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
             mock_jt_dao.save_application_draft = AsyncMock()
             mock_gcs.upload_blob = AsyncMock()
@@ -461,7 +432,7 @@ class TestGetCoverLetterPdfUrl:
 
     @pytest.mark.asyncio
     async def test_cached_gcs_key_skips_reupload(
-        self, manager, mock_user_profile, mock_job, mock_company, mock_tracking,
+        self, manager, mock_user_profile, mock_job, mock_company,
     ):
         """When gcs_key is cached, skips PDF generation and upload."""
         cached_draft = {
@@ -483,7 +454,6 @@ class TestGetCoverLetterPdfUrl:
             mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
             mock_gcs.upload_blob = AsyncMock()
             mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed")
@@ -496,7 +466,7 @@ class TestGetCoverLetterPdfUrl:
 
     @pytest.mark.asyncio
     async def test_filename_uses_company_name(
-        self, manager, mock_user_profile, mock_job, mock_tracking,
+        self, manager, mock_user_profile, mock_job,
     ):
         """Filename is Cover_Letter_{CompanyName}.pdf."""
         company_with_spaces = MagicMock()
@@ -522,10 +492,27 @@ class TestGetCoverLetterPdfUrl:
             mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=company_with_spaces)
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
             mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed")
 
             result = await manager.get_cover_letter_pdf_url("user-123", "job-123")
 
             assert result["filename"] == "Cover_Letter_Acme_Corp.pdf"
+
+    @pytest.mark.asyncio
+    async def test_raises_when_no_saved_text(
+        self, manager, mock_job, mock_company,
+    ):
+        """Raises ValidationException when no cover letter text has been saved."""
+        with (
+            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
+            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
+
+            with pytest.raises(ValidationException) as exc_info:
+                await manager.get_cover_letter_pdf_url("user-123", "job-123")
+
+            assert "save_cover_letter" in str(exc_info.value)
