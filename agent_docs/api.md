@@ -207,6 +207,40 @@ Use `Depends(get_current_user_id)` in routes.
 | POST | `/api/outreach/send` | Send email |
 | GET | `/api/outreach/conversations/{contact_id}` | Get thread |
 
+### Users
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/users/me` | Get current user profile and context |
+| PATCH | `/api/users/me` | Update profile fields |
+
+**PATCH /users/me — Field Clearing Behavior:**
+
+Uses Pydantic's `model_fields_set` to distinguish between "field not sent" (ignored) and "field explicitly set to null" (clears the value). This allows partial updates without accidentally clearing unrelated fields.
+
+```json
+// Only updates pitch, leaves everything else untouched
+{"pitch": "Full-stack engineer with 5 years experience"}
+
+// Explicitly clears gender (sets to null in DB)
+{"gender": null}
+```
+
+**Demographic/Compliance Fields** (for auto-filling EEO sections on job applications):
+
+| Field | Type | Valid Values |
+|-------|------|-------------|
+| `current_location` | string | Free-form (e.g., "New York, NY") |
+| `gender` | string | `male`, `female`, `non_binary`, `prefer_not_to_say`, `other` |
+| `race_ethnicity` | string | `hispanic_latino`, `white`, `black_african_american`, `asian`, `native_american`, `pacific_islander`, `two_or_more`, `prefer_not_to_say` |
+| `veteran_status` | string | `veteran`, `not_veteran`, `prefer_not_to_say` |
+| `disability_status` | string | `yes`, `no`, `prefer_not_to_say` |
+| `work_authorization` | string | `us_citizen`, `permanent_resident`, `have_visa`, `require_sponsorship`, `other` |
+| `requires_sponsorship` | boolean | `true` / `false` |
+| `over_18` | boolean | `true` / `false` |
+
+These are stored in the user's profile JSON and used by the MCP auto-apply tools to pre-fill application forms.
+
 ## Status Values
 
 ### Job Status

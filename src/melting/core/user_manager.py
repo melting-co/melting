@@ -20,9 +20,14 @@ from melting.core.exceptions import ExternalServiceAuthException, ValidationExce
 from melting.core.models.users import (
     VALID_COMPANY_SIZES,
     VALID_COMPANY_STAGES,
+    VALID_DISABILITY_STATUSES,
+    VALID_GENDERS,
+    VALID_RACE_ETHNICITIES,
     VALID_REMOTE_PREFERENCES,
     VALID_SENIORITY_LEVELS,
     VALID_TONES,
+    VALID_VETERAN_STATUSES,
+    VALID_WORK_AUTHORIZATIONS,
     GmailInfo,
     ProfileStatus,
     ResumeInfo,
@@ -244,6 +249,25 @@ class UserManager:
                         f"work_history[{i}] missing required fields: {', '.join(missing)}"
                     )
 
+        enum_validations = {
+            "gender": VALID_GENDERS,
+            "race_ethnicity": VALID_RACE_ETHNICITIES,
+            "veteran_status": VALID_VETERAN_STATUSES,
+            "disability_status": VALID_DISABILITY_STATUSES,
+            "work_authorization": VALID_WORK_AUTHORIZATIONS,
+        }
+        for field, valid_values in enum_validations.items():
+            if field in updates and updates[field] is not None:
+                if updates[field] not in valid_values:
+                    raise ValidationException(
+                        f"Invalid {field}. Must be one of: {', '.join(sorted(valid_values))}"
+                    )
+
+        for bool_field in ("requires_sponsorship", "over_18"):
+            if bool_field in updates and updates[bool_field] is not None:
+                if not isinstance(updates[bool_field], bool):
+                    raise ValidationException(f"{bool_field} must be a boolean")
+
     async def replace_profile(
         self,
         user_id: str,
@@ -348,21 +372,10 @@ class UserManager:
     async def update_user_info(
         self,
         user_id: str,
-        first_name: Optional[str] = None,
-        last_name: Optional[str] = None,
-        linkedin_url: Optional[str] = None,
-        github_username: Optional[str] = None,
-        phone_number: Optional[str] = None,
+        **kwargs: Any,
     ) -> None:
-        """Update user's basic info fields."""
-        await users_dao.update_user_info(
-            user_id=user_id,
-            first_name=first_name,
-            last_name=last_name,
-            linkedin_url=linkedin_url,
-            github_username=github_username,
-            phone_number=phone_number,
-        )
+        """Update user's basic info fields. Only updates explicitly passed fields."""
+        await users_dao.update_user_info(user_id=user_id, **kwargs)
 
     async def get_user_context(self, user_id: str) -> Dict[str, Any]:
         """Get full user context for AI features."""

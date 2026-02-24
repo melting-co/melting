@@ -23,6 +23,7 @@ class UserProfile(BaseModel):
 
     name: str
     gmail_email: Optional[str] = None
+    phone_number: Optional[str] = None
     profile: Optional[Dict[str, Any]] = None
 
     @classmethod
@@ -31,7 +32,8 @@ class UserProfile(BaseModel):
         first_name: Optional[str],
         last_name: Optional[str],
         gmail_email: Optional[str],
-        profile: Optional[Dict[str, Any]],
+        phone_number: Optional[str] = None,
+        profile: Optional[Dict[str, Any]] = None,
     ) -> "UserProfile":
         """Create from user context data."""
         first = first_name or ""
@@ -41,6 +43,7 @@ class UserProfile(BaseModel):
         return cls(
             name=name,
             gmail_email=gmail_email,
+            phone_number=phone_number,
             profile=profile,
         )
 

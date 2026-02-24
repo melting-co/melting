@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
+from melting.core.auto_apply_manager import auto_apply_manager
 from melting.core.job_tracking_manager import job_tracking_manager
 
 router = APIRouter()
@@ -283,6 +284,24 @@ async def update_notes(
     return {
         "status": "success",
         "data": tracking,
+    }
+
+
+@router.post("/{job_id}/open-and-fill")
+@handle_exceptions
+async def open_and_fill(
+    job_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Open job application in browser and auto-fill saved draft fields."""
+    result = await auto_apply_manager.open_and_fill_draft(
+        user_id=current_user.user_id,
+        job_id=job_id,
+    )
+
+    return {
+        "status": "success",
+        "data": result,
     }
 
 

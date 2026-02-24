@@ -21,6 +21,7 @@ function debugLog(...args) {
 // Configuration
 const WS_URL_PROD = "wss://melting.live/api/extension/ws";
 const DEFAULT_DEV_PORT = 8000;
+const DEV_FRONTEND_PORT = 5174; // Vite dev server - cookie may be set here via proxy
 const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 16000, 30000]; // Exponential backoff, max 30s
 
 // State
@@ -91,7 +92,25 @@ async function loadDevPort() {
  */
 async function getSessionCookie() {
   try {
-    // Try production domain first (prioritize production over stale dev cookies)
+    // If dev port is set (non-default), prioritize localhost over production
+    // This allows developers to force local connection even with a production cookie
+    if (currentDevPort !== DEFAULT_DEV_PORT) {
+      debugLog(`Dev port override active (${currentDevPort}), checking localhost first`);
+      const devPorts = [currentDevPort, DEV_FRONTEND_PORT];
+      for (const port of devPorts) {
+        const localCookie = await chrome.cookies.get({
+          url: `http://localhost:${port}`,
+          name: "session_id",
+        });
+        if (localCookie) {
+          debugLog(`Found session cookie on localhost:${port}`);
+          currentEnvironment = "localhost";
+          return localCookie.value;
+        }
+      }
+    }
+
+    // Try production domain
     const prodCookie = await chrome.cookies.get({
       url: "https://melting.live",
       name: "session_id",
@@ -102,15 +121,18 @@ async function getSessionCookie() {
       return prodCookie.value;
     }
 
-    // Fall back to localhost (development)
-    const localCookie = await chrome.cookies.get({
-      url: `http://localhost:${currentDevPort}`,
-      name: "session_id",
-    });
-    if (localCookie) {
-      debugLog("Found session cookie for localhost");
-      currentEnvironment = "localhost";
-      return localCookie.value;
+    // Fall back to localhost (development) - check backend port and frontend port
+    const devPorts = [currentDevPort, DEV_FRONTEND_PORT];
+    for (const port of devPorts) {
+      const localCookie = await chrome.cookies.get({
+        url: `http://localhost:${port}`,
+        name: "session_id",
+      });
+      if (localCookie) {
+        debugLog(`Found session cookie on localhost:${port}`);
+        currentEnvironment = "localhost";
+        return localCookie.value;
+      }
     }
 
     debugLog("No session cookie found");
@@ -245,8 +267,9 @@ function handleMessage(message) {
       break;
 
     case "draft_result":
-      // Response to check_draft query
-      handleDraftResult(message);
+    case "form_submitted_result":
+      // Response with correlation_id — resolve pending promise
+      handleCorrelatedResponse(message);
       break;
 
     default:
@@ -255,9 +278,9 @@ function handleMessage(message) {
 }
 
 /**
- * Handle draft_result response from backend.
+ * Handle a response that includes a correlation_id, resolving the pending promise.
  */
-function handleDraftResult(message) {
+function handleCorrelatedResponse(message) {
   const { correlation_id } = message;
   const pending = pendingResponses.get(correlation_id);
 
@@ -266,7 +289,7 @@ function handleDraftResult(message) {
     pendingResponses.delete(correlation_id);
     pending.resolve(message);
   } else {
-    console.warn(`[Melting] Received draft_result for unknown correlation_id: ${correlation_id}`);
+    console.warn(`[Melting] Received ${message.type} for unknown correlation_id: ${correlation_id}`);
   }
 }
 
@@ -292,6 +315,35 @@ function waitForResponse(correlationId, timeoutMs = 10000) {
 }
 
 /**
+ * Check if there's a saved draft for the current page URL.
+ * Called from content script on page load.
+ */
+async function handleCheckDraftForPage(url) {
+  if (!websocket || websocket.readyState !== WebSocket.OPEN) {
+    return { has_draft: false };
+  }
+
+  const correlationId = generateCorrelationId();
+  websocket.send(JSON.stringify({
+    type: "check_draft",
+    correlation_id: correlationId,
+    url: url,
+  }));
+
+  try {
+    const response = await waitForResponse(correlationId, 5000);
+    return {
+      has_draft: response.has_draft,
+      job_id: response.draft?.job_id,
+      job_title: response.draft?.job_title,
+      company_name: response.draft?.company_name,
+    };
+  } catch {
+    return { has_draft: false };
+  }
+}
+
+/**
  * Check for a saved draft and fill the form if found.
  * Called from popup when user clicks "Check & Auto-Fill".
  *
@@ -307,13 +359,28 @@ async function handleCheckAndFillDraft(url, tabId) {
     return { success: false, error: "Extension not connected to Melting" };
   }
 
-  // Step 1: Extract current form structure to get current selectors
+  // Step 1: Extract current form structure (follow redirects like handleExtractForm)
   let currentForm;
   try {
     currentForm = await sendMessageWithRetry(tabId, {
       type: "extract_form",
       correlation_id: generateCorrelationId(),
     });
+
+    // Follow apply_button_url redirects (iframe detection, /apply fallback, etc.)
+    const MAX_REDIRECTS = 3;
+    let redirectCount = 0;
+    while (currentForm.apply_button_url && redirectCount < MAX_REDIRECTS) {
+      redirectCount++;
+      debugLog(`[AutoFill] Following redirect (hop ${redirectCount}): ${currentForm.apply_button_url}`);
+      await chrome.tabs.update(tabId, { url: currentForm.apply_button_url });
+      await waitForTabLoad(tabId);
+
+      currentForm = await sendMessageWithRetry(tabId, {
+        type: "extract_form",
+        correlation_id: generateCorrelationId(),
+      });
+    }
   } catch (error) {
     return { success: false, error: "Could not analyze form. Try refreshing." };
   }
@@ -322,12 +389,18 @@ async function handleCheckAndFillDraft(url, tabId) {
     return { success: false, error: "No form found on this page" };
   }
 
+  // Use the actual page URL for draft lookup (may have changed after redirects)
+  const actualUrl = (await chrome.tabs.get(tabId)).url;
+
   // Step 2: Query backend for draft
+  // Send both the actual URL (after redirects) and the original URL so the
+  // backend can match on either form_url or application_url
   const correlationId = generateCorrelationId();
   websocket.send(JSON.stringify({
     type: "check_draft",
     correlation_id: correlationId,
-    url: url,
+    url: actualUrl,
+    original_url: actualUrl !== url ? url : undefined,
   }));
 
   let response;
@@ -365,6 +438,7 @@ async function handleCheckAndFillDraft(url, tabId) {
     if (fillResult.success) {
       return {
         success: true,
+        job_id: response.draft.job_id,
         job_title: response.draft.job_title,
         company_name: response.draft.company_name,
       };
@@ -449,6 +523,11 @@ function matchFieldsByLabel(draftFields, currentFormFields) {
         selector: matchedField.selector,
         value: draftField.value,
       };
+      // Propagate field type (draft takes priority, fall back to current form)
+      const fieldType = draftField.type || matchedField.type;
+      if (fieldType) {
+        result.type = fieldType;
+      }
       // Copy file-related fields (file_url from backend, or legacy file_key)
       if (draftField.file_url) {
         result.file_url = draftField.file_url;
@@ -563,26 +642,29 @@ async function handleExtractForm(message) {
 
     debugLog("Form extraction response:", response);
 
-    // If content script found an Apply button with external URL, navigate there
-    if (response.apply_button_url) {
-      debugLog(`Navigating to external ATS: ${response.apply_button_url}`);
+    // Follow apply_button_url redirects (may chain: listing → /apply → ATS iframe)
+    const MAX_REDIRECTS = 3;
+    let redirectCount = 0;
+    while (response.apply_button_url && redirectCount < MAX_REDIRECTS) {
+      redirectCount++;
+      debugLog(`Following apply URL (hop ${redirectCount}): ${response.apply_button_url}`);
       await chrome.tabs.update(tab.id, { url: response.apply_button_url });
       await waitForTabLoad(tab.id);
 
-      // Extract form from the external ATS page
+      // Extract form from the new page
       response = await sendMessageWithRetry(tab.id, {
         type: "extract_form",
         correlation_id,
       });
 
-      debugLog("External ATS extraction response:", response);
+      debugLog(`Hop ${redirectCount} extraction response:`, response);
       response.initial_url = url;
       response.navigated = true;
     }
 
     // If content script clicked Apply and form still not found, it might have
     // triggered a full page navigation. Check if URL changed and retry.
-    else if (!response.found && response.navigated !== false) {
+    if (!response.found && !response.apply_button_url && response.navigated !== false) {
       const currentUrl = (await chrome.tabs.get(tab.id)).url;
 
       if (currentUrl !== initialUrl) {
@@ -638,11 +720,10 @@ async function handleExtractForm(message) {
  * and passes base64 data to the content script.
  */
 async function handleFillForm(message) {
-  const { tab_id, correlation_id, fields } = message;
+  const { tab_id, correlation_id, fields, job_id } = message;
   debugLog(`Filling form in tab ${tab_id} with ${fields.length} fields`);
 
   try {
-    // Verify tab exists
     const tab = await chrome.tabs.get(tab_id);
     if (!tab) {
       sendToBackend({
@@ -654,11 +735,8 @@ async function handleFillForm(message) {
       return;
     }
 
-    // Process fields: fetch file URLs and convert to base64
-    // (content scripts can't fetch from GCS due to CORS)
     const processedFields = await processFieldsForContentScript(fields);
 
-    // Send message to content script to fill form
     const response = await sendMessageWithRetry(tab_id, {
       type: "fill_form",
       fields: processedFields,
@@ -666,12 +744,28 @@ async function handleFillForm(message) {
 
     debugLog("Form fill response:", response);
 
-    // Send response back to backend
     sendToBackend({
       type: "fill_result",
       correlation_id,
       ...response,
     });
+
+    if (response.success && job_id) {
+      chrome.storage.local.set({
+        filledJobId: job_id,
+        filledJobTitle: message.job_title || null,
+        filledCompanyName: message.company_name || null,
+      });
+
+      // Show in-page panel so user can mark as applied
+      chrome.tabs.sendMessage(tab_id, {
+        type: "show_melting_panel",
+        mode: "filled",
+        job_id: job_id,
+        job_title: message.job_title,
+        company_name: message.company_name,
+      }).catch(() => {}); // Ignore if content script not ready
+    }
   } catch (error) {
     console.error(`[Melting] Form fill error:`, error);
 
@@ -886,6 +980,16 @@ function disconnect() {
   updateState("disconnected");
 }
 
+// Clear stale filled-job state when user switches tabs or navigates away
+chrome.tabs.onActivated.addListener(() => {
+  chrome.storage.local.remove(["filledJobId", "filledJobTitle", "filledCompanyName"]);
+});
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.url) {
+    chrome.storage.local.remove(["filledJobId", "filledJobTitle", "filledCompanyName"]);
+  }
+});
+
 // Handle messages from popup
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Handle action-based messages (old style)
@@ -919,15 +1023,58 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // Handle type-based messages (new style for auto-fill)
-  if (message.type === "check_and_fill_draft") {
-    handleCheckAndFillDraft(message.url, message.tabId)
+  if (message.type === "check_draft_for_page") {
+    handleCheckDraftForPage(message.url)
       .then(sendResponse)
-      .catch(error => sendResponse({ success: false, error: error.message }));
-    return true; // Async response
+      .catch(() => sendResponse({ has_draft: false }));
+    return true;
   }
 
-  return true; // Keep message channel open for async response
+  if (message.type === "check_and_fill_draft") {
+    // tabId from popup, or sender.tab.id from content script
+    const tabId = message.tabId || sender.tab?.id;
+    const url = message.url || sender.tab?.url;
+    if (!tabId || !url) {
+      sendResponse({ success: false, error: "No valid tab" });
+      return true;
+    }
+    handleCheckAndFillDraft(url, tabId)
+      .then(result => {
+        // Show in-page panel after successful fill
+        if (result.success) {
+          chrome.tabs.sendMessage(tabId, {
+            type: "show_melting_panel",
+            mode: "filled",
+            job_id: result.job_id,
+            job_title: result.job_title,
+            company_name: result.company_name,
+          }).catch(() => {}); // Ignore if content script not ready
+        }
+        sendResponse(result);
+      })
+      .catch(error => sendResponse({ success: false, error: error.message }));
+    return true;
+  }
+
+  if (message.type === "mark_as_applied") {
+    const { job_id } = message;
+    if (!job_id || !websocket || websocket.readyState !== WebSocket.OPEN) {
+      sendResponse({ success: false, error: "Not connected or missing job ID" });
+      return true;
+    }
+    const correlationId = generateCorrelationId();
+    websocket.send(JSON.stringify({
+      type: "form_submitted",
+      correlation_id: correlationId,
+      job_id,
+    }));
+    waitForResponse(correlationId, 10000)
+      .then(() => sendResponse({ success: true }))
+      .catch(() => sendResponse({ success: false, error: "Backend did not confirm. Try again." }));
+    return true;
+  }
+
+  return true;
 });
 
 // Listen for cookie changes to detect logout/session expiry

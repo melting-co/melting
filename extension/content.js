@@ -8,6 +8,9 @@
 // Debug logging - set to true during development
 const DEBUG = false;
 
+// Delay (ms) after filling to detect conditional fields that appear via JS event handlers
+const CONDITIONAL_FIELD_DETECT_DELAY_MS = 800;
+
 function debugLog(...args) {
   if (DEBUG) console.log("[Melting]", ...args);
 }
@@ -370,6 +373,14 @@ function extractFieldsFromContainer(container) {
     fields.push(field);
   }
 
+  // Extract button toggle groups (Yes/No questions using plain <button> elements)
+  const buttonGroups = extractButtonGroups(container);
+  fields.push(...buttonGroups);
+
+  // Extract non-input comboboxes (<div role="combobox"> searchable dropdowns)
+  const comboboxFields = extractNonInputComboboxes(container, labelMatches);
+  fields.push(...comboboxFields);
+
   return fields;
 }
 
@@ -377,6 +388,9 @@ function extractFieldsFromContainer(container) {
  * Get the normalized field type.
  */
 function getFieldType(input) {
+  // Check for combobox role (custom searchable dropdowns in Ashby, etc.)
+  if (input.getAttribute("role") === "combobox") return "combobox";
+
   if (input.tagName === "SELECT") return "select";
   if (input.tagName === "TEXTAREA") return "textarea";
 
@@ -602,6 +616,170 @@ function findQuestionTextForRadioCheckbox(input) {
   return bestQuestion;
 }
 
+// ============================================================================
+// Button Group & Combobox Extraction
+// ============================================================================
+
+/**
+ * Find the nearest label text for a non-input element (button group container,
+ * custom combobox, etc.) by walking up the DOM tree.
+ *
+ * Looks for text elements in ancestor containers that aren't inside the
+ * target element itself. Returns the first reasonable label found.
+ */
+function findNearestLabelText(element) {
+  // Try aria-label on the element or its ancestors
+  const ariaLabel =
+    element.getAttribute("aria-label") ||
+    element.closest("[aria-label]")?.getAttribute("aria-label");
+  if (ariaLabel && !isButtonLikeText(ariaLabel)) return ariaLabel;
+
+  // Try aria-labelledby
+  const labelledBy = element.getAttribute("aria-labelledby");
+  if (labelledBy) {
+    const labelEl = document.getElementById(labelledBy);
+    if (labelEl) {
+      const text = labelEl.textContent.trim().replace(/\s+/g, " ");
+      if (text && !isButtonLikeText(text)) return text;
+    }
+  }
+
+  // Walk up to find a wrapper that contains both a label and the element
+  let wrapper = element.parentElement;
+  for (let i = 0; i < 5 && wrapper && wrapper !== document.body; i++) {
+    const textElements = wrapper.querySelectorAll(
+      "span, div, p, label, legend, h1, h2, h3, h4, h5, h6"
+    );
+    for (const el of textElements) {
+      // Skip if inside the target element itself
+      if (element.contains(el)) continue;
+      // Skip if inside a button
+      if (el.closest("button")) continue;
+      // Skip if not visible
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+
+      const text = el.innerText?.trim() || "";
+      if (text.length >= 3 && text.length <= 200 && !isButtonLikeText(text)) {
+        return text;
+      }
+    }
+    wrapper = wrapper.parentElement;
+  }
+
+  return null;
+}
+
+/**
+ * Extract button toggle groups from a container.
+ *
+ * Modern ATS forms (Ashby, etc.) use plain <button> elements for Yes/No
+ * questions instead of <input type="radio">. These are invisible to standard
+ * input queries. We detect groups of 2-5 sibling buttons with short text
+ * as toggle groups.
+ */
+function extractButtonGroups(container) {
+  const fields = [];
+
+  // Group all buttons by their parent element
+  const parentGroups = new Map();
+  const allButtons = container.querySelectorAll("button");
+
+  for (const btn of allButtons) {
+    const text = btn.textContent.trim();
+
+    // Skip buttons that don't look like toggle options
+    if (!text || text.length > 40) continue;
+    if (btn.type === "submit") continue;
+    if (isSubmitText(text)) continue;
+    if (btn.closest('nav, [role="navigation"], [role="toolbar"], [role="menubar"]')) continue;
+
+    const parent = btn.parentElement;
+    if (!parent) continue;
+
+    if (!parentGroups.has(parent)) parentGroups.set(parent, []);
+    parentGroups.get(parent).push(btn);
+  }
+
+  for (const [parent, buttons] of parentGroups) {
+    // Toggle groups have 2-6 options (Yes/No, gender options, etc.)
+    if (buttons.length < 2 || buttons.length > 6) continue;
+
+    // All buttons must be visible
+    if (!buttons.every((btn) => isVisible(btn))) continue;
+
+    // Find label for this group
+    const label = findNearestLabelText(parent);
+
+    // Build options
+    const options = buttons.map((btn) => ({
+      value: btn.textContent.trim(),
+      text: btn.textContent.trim(),
+    }));
+
+    // Check for currently selected button
+    const selectedBtn = buttons.find(
+      (btn) =>
+        btn.getAttribute("aria-pressed") === "true" ||
+        btn.classList.contains("selected") ||
+        btn.classList.contains("active") ||
+        btn.getAttribute("data-state") === "on"
+    );
+
+    fields.push({
+      selector: getSelector(parent),
+      type: "button_group",
+      id: parent.id || null,
+      value: selectedBtn ? selectedBtn.textContent.trim() : null,
+      label: label,
+      context: null,
+      options: options,
+    });
+  }
+
+  return fields;
+}
+
+/**
+ * Extract non-input combobox elements from a container.
+ *
+ * Some ATS forms use <div role="combobox"> instead of <select> for searchable
+ * dropdowns. Input elements with role="combobox" are already handled by the
+ * main extraction loop (via getFieldType), but non-input comboboxes need
+ * separate detection.
+ */
+function extractNonInputComboboxes(container, labelMatches) {
+  const fields = [];
+  const comboboxes = container.querySelectorAll('[role="combobox"]');
+
+  for (const cb of comboboxes) {
+    // Skip input/select/textarea - already handled by main extraction loop
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(cb.tagName)) continue;
+    if (!isVisible(cb)) continue;
+
+    const selector = getSelector(cb);
+
+    // Find label: try explicit associations first, then DOM walking
+    let label = getExplicitLabel(cb) || findNearestLabelText(cb);
+
+    // Get placeholder text for context
+    const placeholder =
+      cb.getAttribute("placeholder") || cb.getAttribute("aria-placeholder") || null;
+
+    fields.push({
+      selector: selector,
+      type: "combobox",
+      id: cb.id || null,
+      value: null,
+      label: label,
+      context: placeholder ? `Placeholder: ${placeholder}` : null,
+      options: null, // Options load dynamically on input
+    });
+  }
+
+  return fields;
+}
+
 /**
  * Get options for a select element.
  */
@@ -615,18 +793,22 @@ function getSelectOptions(select) {
 
 /**
  * Get options for radio/checkbox groups.
- * Returns a simple array of option values.
+ * Returns array of {value, text} dicts like getSelectOptions().
  */
 function getRadioCheckboxOptions(input) {
   const name = input.name;
   if (!name) {
     // Single checkbox without group
-    return [input.value || "on"];
+    const label = findRadioLabel(input);
+    return [{ value: input.value || "on", text: label || input.value || "on" }];
   }
 
   // Find all inputs with same name
   const siblings = document.querySelectorAll(`input[name="${CSS.escape(name)}"]`);
-  return Array.from(siblings).map((sib) => sib.value);
+  return Array.from(siblings).map((sib) => {
+    const label = findRadioLabel(sib);
+    return { value: sib.value, text: label || sib.value };
+  });
 }
 
 /**
@@ -776,6 +958,67 @@ function getSelector(el) {
 /**
  * Find an Apply button on the page.
  */
+/**
+ * Detect cross-origin ATS iframes that contain the application form.
+ * Returns the iframe src URL if found, or null.
+ *
+ * Many companies embed ATS forms in iframes on their own domain.
+ * Content scripts can't access cross-origin iframes, so we detect them
+ * and redirect to the iframe src directly where we CAN extract form fields.
+ */
+function detectAtsIframe() {
+  // ATS domains to look for in iframe src. We parse the iframe src as a URL
+  // and check the hostname, to avoid false positives from query params
+  // (e.g., a Google API iframe with "greenhouse.io" in its parent= param).
+  const atsDomains = [
+    "greenhouse.io",
+    "lever.co",
+    "ashbyhq.com",
+    "dover.com",
+    "ycombinator.com",
+    "workatastartup.com",
+    "myworkdayjobs.com",
+    "workday.com",
+    "icims.com",
+    "smartrecruiters.com",
+    "jobvite.com",
+    "bamboohr.com",
+    "applytojob.com",
+  ];
+
+  // Also check by well-known iframe IDs (more specific, no false positives)
+  const grnhse = document.querySelector('iframe#grnhse_iframe');
+  if (grnhse && grnhse.src) {
+    return grnhse.src;
+  }
+
+  // Check all iframes on the page
+  const currentHost = window.location.hostname;
+  const iframes = document.querySelectorAll('iframe[src]');
+
+  for (const iframe of iframes) {
+    try {
+      const iframeUrl = new URL(iframe.src);
+      const iframeHost = iframeUrl.hostname;
+
+      // Skip if iframe is same-origin (not a cross-origin ATS embed)
+      if (iframeHost === currentHost) continue;
+
+      // Skip if we're already on this ATS domain (avoid redirect loops)
+      for (const domain of atsDomains) {
+        if (currentHost.endsWith(domain)) continue;
+        if (iframeHost.endsWith(domain)) {
+          return iframe.src;
+        }
+      }
+    } catch (e) {
+      // Invalid URL, skip
+    }
+  }
+
+  return null;
+}
+
 function findApplyButton() {
   // Priority 1: Selector-based detection
   const selectors = [
@@ -884,6 +1127,24 @@ function isInputFunctional(input) {
   return false;
 }
 
+/**
+ * Find the visible clickable element for a hidden input.
+ * Many modern UIs (Ashby, etc.) hide the actual radio/checkbox input and wrap
+ * it in a styled label or div. We need to click the visible wrapper to trigger
+ * the framework's event handlers, just like a real user would.
+ */
+function findVisibleClickTarget(input) {
+  if (isVisible(input)) return input;
+
+  let el = input.parentElement;
+  for (let i = 0; i < 5 && el; i++) {
+    if (isVisible(el)) return el;
+    el = el.parentElement;
+  }
+
+  return input; // fallback
+}
+
 // ============================================================================
 // Main Form Discovery
 // ============================================================================
@@ -895,20 +1156,43 @@ function isInputFunctional(input) {
 async function findApplicationForm() {
   const initialUrl = window.location.href;
 
-  // Step 1: Always check for Apply button first
+  // Step 1: Check for cross-origin ATS iframes FIRST
+  // Many companies embed Greenhouse/Lever/etc forms in iframes on their own domain.
+  // Content scripts can't access cross-origin iframes, so navigate directly to
+  // the iframe src where we CAN extract form fields. This must run before any
+  // other checks because the iframe IS the application form.
+  const atsIframeUrl = detectAtsIframe();
+  if (atsIframeUrl) {
+    debugLog(`Found ATS iframe, redirecting to: ${atsIframeUrl}`);
+    return {
+      found: false,
+      navigated: false,
+      initial_url: initialUrl,
+      final_url: initialUrl,
+      apply_button_url: atsIframeUrl,
+    };
+  }
+
+  // Step 2: Check for Apply button that would navigate to another page
   // Many job pages have other forms (newsletter, beta signup) but the real
   // application is behind an Apply button that may link to an external ATS
   const applyButton = findApplyButton();
 
   if (applyButton) {
-    // Check if it's an external link (different origin)
+    // Check if the Apply button would navigate the page (has an href that
+    // changes the URL). If so, return the URL for background.js to handle
+    // navigation — never click an <a> that would destroy the content script.
+    // Hash-only links (#apply) and javascript: URIs are safe to click.
     const href = applyButton.getAttribute("href");
     if (href) {
       try {
         const targetUrl = new URL(href, window.location.href);
-        if (targetUrl.origin !== window.location.origin) {
-          // External ATS link - return URL for background.js to navigate
-          debugLog(`Found Apply button with external URL: ${targetUrl.href}`);
+        const wouldNavigate =
+          targetUrl.protocol !== "javascript:" &&
+          (targetUrl.origin !== window.location.origin ||
+            targetUrl.pathname !== window.location.pathname);
+        if (wouldNavigate) {
+          debugLog(`Found Apply button with navigating URL: ${targetUrl.href}`);
           return {
             found: false,
             navigated: false,
@@ -923,7 +1207,7 @@ async function findApplicationForm() {
     }
   }
 
-  // Step 2: Check if form exists on current page
+  // Step 3: Check if form exists on current page
   let inputs = extractFormFields();
   if (inputs.length > 0) {
     debugLog(`Found form with ${inputs.length} inputs`);
@@ -937,8 +1221,25 @@ async function findApplicationForm() {
     };
   }
 
-  // Step 3: No form - try clicking Apply button if we found one
+  // Step 4: No form on page - try clicking Apply button if we found one
   if (!applyButton) {
+    // Last resort: try /apply URL convention (e.g., Stripe uses /jobs/.../apply
+    // with no link to it from the listing page). Only on job-like URLs.
+    const currentPath = window.location.pathname.replace(/\/$/, "");
+    const jobPathPatterns = ["/jobs/", "/careers/", "/positions/", "/openings/", "/role/", "/job/"];
+    const isJobPage = jobPathPatterns.some((p) => currentPath.includes(p));
+    if (isJobPage && !currentPath.endsWith("/apply")) {
+      const applyUrl = window.location.origin + currentPath + "/apply" + window.location.search;
+      debugLog(`No form or Apply button found, trying /apply convention: ${applyUrl}`);
+      return {
+        found: false,
+        navigated: false,
+        initial_url: initialUrl,
+        final_url: initialUrl,
+        apply_button_url: applyUrl,
+      };
+    }
+
     debugLog("No form or Apply button found");
     return {
       found: false,
@@ -952,10 +1253,10 @@ async function findApplicationForm() {
   debugLog("Clicking Apply button:", applyButton.textContent.trim());
   applyButton.click();
 
-  // Step 4: Wait for result (navigation or DOM change)
+  // Step 5: Wait for result (navigation or DOM change)
   await waitForFormOrNavigation();
 
-  // Step 5: Extract form from new state
+  // Step 6: Extract form from new state
   inputs = extractFormFields();
   const finalUrl = window.location.href;
   const navigated = finalUrl !== initialUrl;
@@ -1044,25 +1345,52 @@ function waitForFormOrNavigation(timeout = 5000) {
  *
  * @param {Array} fields - Array of field objects:
  *   - For text/select/radio/checkbox: {selector, value}
+ *   - For button_group: {selector, value, type: "button_group"}
+ *   - For combobox: {selector, value, type: "combobox"}
  *   - For file inputs: {selector, file_data, file_type, file_name}
  *   - For failed file fetches: {selector, file_error}
+ *   - Optional type field overrides DOM-detected type (needed for custom components)
  * @returns {Object} - {success: bool, results: [{selector, success, error?}]}
  */
 async function fillFormFields(fields) {
+  // Snapshot current fields before filling — used to detect conditional fields
+  // that appear after filling (e.g., "Other" text box after selecting "Other")
+  const beforeSelectors = new Set(extractFormFields().map((f) => f.selector));
+
   const results = [];
 
   for (const field of fields) {
     const result = { selector: field.selector, success: false };
 
     try {
-      const input = document.querySelector(field.selector);
-      if (!input) {
+      const element = document.querySelector(field.selector);
+      if (!element) {
         result.error = "Element not found";
         results.push(result);
         continue;
       }
 
-      const inputType = getFieldType(input);
+      // Use field.type if provided (for custom components like button_group,
+      // combobox), otherwise detect from DOM element
+      const inputType = field.type || getFieldType(element);
+
+      // Handle button groups (Yes/No toggle buttons)
+      if (inputType === "button_group") {
+        const fillResult = fillButtonGroup(element, field.value);
+        result.success = fillResult.success;
+        if (!fillResult.success) result.error = fillResult.error;
+        results.push(result);
+        continue;
+      }
+
+      // Handle comboboxes (searchable dropdowns)
+      if (inputType === "combobox") {
+        const fillResult = await fillCombobox(element, field.value);
+        result.success = fillResult.success;
+        if (!fillResult.success) result.error = fillResult.error;
+        results.push(result);
+        continue;
+      }
 
       // Handle file inputs specially
       if (inputType === "file") {
@@ -1078,7 +1406,7 @@ async function fillFormFields(fields) {
           continue;
         }
         const fileResult = await fillFileInput(
-          input,
+          element,
           field.file_data,
           field.file_type || "application/pdf",
           field.file_name || "resume.pdf"
@@ -1092,7 +1420,7 @@ async function fillFormFields(fields) {
       }
 
       // Handle other input types
-      const fillResult = fillInputByType(input, inputType, field.value);
+      const fillResult = fillInputByType(element, inputType, field.value);
       result.success = fillResult.success;
       if (!fillResult.success) {
         result.error = fillResult.error;
@@ -1105,7 +1433,22 @@ async function fillFormFields(fields) {
   }
 
   const allSuccess = results.every((r) => r.success);
-  return { success: allSuccess, results };
+
+  // Wait for conditional fields to render after change events fired during fill.
+  // Many forms show/hide fields via JS event handlers (e.g., selecting "Other"
+  // reveals a text input, selecting "Yes" for sponsorship reveals visa type).
+  await new Promise((resolve) => setTimeout(resolve, CONDITIONAL_FIELD_DETECT_DELAY_MS));
+
+  // Re-extract and find any fields that appeared after filling
+  const afterFields = extractFormFields();
+  const newFields = afterFields.filter((f) => !beforeSelectors.has(f.selector));
+
+  const response = { success: allSuccess, results };
+  if (newFields.length > 0) {
+    debugLog(`Found ${newFields.length} new conditional fields after filling`);
+    response.new_fields = newFields;
+  }
+  return response;
 }
 
 /**
@@ -1186,12 +1529,26 @@ function fillInputByType(input, inputType, value) {
 }
 
 /**
+ * Simulate a full user interaction lifecycle on an element.
+ * Fires focus/focusin before the action and blur/focusout after.
+ * This marks the field as "touched" in form libraries (Formik, React Hook Form, etc.)
+ * so validation runs and the form recognizes the value on submit.
+ */
+function simulateInteraction(element, actionFn) {
+  element.focus();
+  element.dispatchEvent(new Event("focus", { bubbles: false }));
+  element.dispatchEvent(new Event("focusin", { bubbles: true }));
+
+  actionFn();
+
+  element.dispatchEvent(new Event("blur", { bubbles: false }));
+  element.dispatchEvent(new Event("focusout", { bubbles: true }));
+}
+
+/**
  * Fill a text-like input (text, email, tel, textarea, etc.)
  */
 function fillTextInput(input, value) {
-  // Clear existing value
-  input.value = "";
-
   // Set new value using native setter to work with React
   const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
     window.HTMLInputElement.prototype,
@@ -1202,18 +1559,22 @@ function fillTextInput(input, value) {
     "value"
   )?.set;
 
-  if (input.tagName === "TEXTAREA" && nativeTextAreaValueSetter) {
-    nativeTextAreaValueSetter.call(input, value);
-  } else if (nativeInputValueSetter) {
-    nativeInputValueSetter.call(input, value);
-  } else {
-    input.value = value;
-  }
+  simulateInteraction(input, () => {
+    // Clear existing value
+    input.value = "";
 
-  // Dispatch events for React/Vue/Angular
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  input.dispatchEvent(new Event("change", { bubbles: true }));
-  input.dispatchEvent(new Event("blur", { bubbles: true }));
+    if (input.tagName === "TEXTAREA" && nativeTextAreaValueSetter) {
+      nativeTextAreaValueSetter.call(input, value);
+    } else if (nativeInputValueSetter) {
+      nativeInputValueSetter.call(input, value);
+    } else {
+      input.value = value;
+    }
+
+    // Dispatch value-change events for React/Vue/Angular
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 
   return { success: true };
 }
@@ -1221,31 +1582,65 @@ function fillTextInput(input, value) {
 /**
  * Fill a select element.
  * Value can be the option value or option text.
+ * Uses progressive matching: exact value -> case-insensitive value ->
+ * exact text -> case-insensitive text -> partial text match.
  */
 function fillSelect(select, value) {
-  // Try to find option by value first
-  let option = Array.from(select.options).find((opt) => opt.value === value);
+  const valueLower = value.toLowerCase();
+  const options = Array.from(select.options);
 
-  // Fall back to finding by text
+  // Strategy 1: Exact value match
+  let option = options.find((opt) => opt.value === value);
+
+  // Strategy 2: Case-insensitive value match
   if (!option) {
-    option = Array.from(select.options).find(
-      (opt) => opt.textContent.trim().toLowerCase() === value.toLowerCase()
+    option = options.find((opt) => opt.value.toLowerCase() === valueLower);
+  }
+
+  // Strategy 3: Exact text match
+  if (!option) {
+    option = options.find((opt) => opt.textContent.trim() === value);
+  }
+
+  // Strategy 4: Case-insensitive text match
+  if (!option) {
+    option = options.find(
+      (opt) => opt.textContent.trim().toLowerCase() === valueLower
+    );
+  }
+
+  // Strategy 5: Partial text match (value is substring of option text)
+  if (!option) {
+    option = options.find(
+      (opt) =>
+        opt.textContent.trim().toLowerCase().includes(valueLower) &&
+        opt.value !== "" // Skip empty/placeholder options
     );
   }
 
   if (!option) {
-    return { success: false, error: `Option not found: ${value}` };
+    const available = options
+      .filter((o) => o.value !== "")
+      .map((o) => o.value || o.textContent.trim())
+      .join(", ");
+    return {
+      success: false,
+      error: `Option not found: "${value}". Available: [${available}]`,
+    };
   }
 
-  select.value = option.value;
-  select.dispatchEvent(new Event("change", { bubbles: true }));
+  simulateInteraction(select, () => {
+    select.value = option.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 
   return { success: true };
 }
 
 /**
  * Fill a radio button group.
- * Finds the radio with matching value and clicks it.
+ * Uses progressive matching like fillSelect():
+ * exact value -> case-insensitive value -> exact label -> case-insensitive label -> partial label.
  */
 function fillRadio(input, value) {
   const name = input.name;
@@ -1256,29 +1651,72 @@ function fillRadio(input, value) {
     return { success: true };
   }
 
-  // Find radio with matching value
-  const radios = document.querySelectorAll(`input[name="${CSS.escape(name)}"]`);
-  let targetRadio = Array.from(radios).find((r) => r.value === value);
+  const radios = Array.from(document.querySelectorAll(`input[name="${CSS.escape(name)}"]`));
+  const valueLower = value.toLowerCase();
 
-  // Fall back to partial match or label text
-  if (!targetRadio) {
-    targetRadio = Array.from(radios).find((r) => {
-      // Check if value matches
-      if (r.value.toLowerCase().includes(value.toLowerCase())) return true;
-      // Check if associated label matches
-      const label = findRadioLabel(r);
-      if (label && label.toLowerCase().includes(value.toLowerCase())) return true;
-      return false;
-    });
+  // Build label cache for matching
+  const radioLabels = radios.map((r) => ({
+    radio: r,
+    value: r.value,
+    label: findRadioLabel(r) || "",
+  }));
+
+  let target = null;
+
+  // Strategy 1: Exact value match
+  target = radioLabels.find((r) => r.value === value);
+
+  // Strategy 2: Case-insensitive value match
+  if (!target) {
+    target = radioLabels.find((r) => r.value.toLowerCase() === valueLower);
   }
 
-  if (!targetRadio) {
-    return { success: false, error: `Radio option not found: ${value}` };
+  // Strategy 3: Exact label text match
+  if (!target) {
+    target = radioLabels.find((r) => r.label === value);
   }
 
-  targetRadio.checked = true;
-  targetRadio.dispatchEvent(new Event("change", { bubbles: true }));
-  targetRadio.click(); // Some forms need actual click
+  // Strategy 4: Case-insensitive label text match
+  if (!target) {
+    target = radioLabels.find((r) => r.label.toLowerCase() === valueLower);
+  }
+
+  // Strategy 5: Partial label text match (value is substring of label)
+  if (!target) {
+    target = radioLabels.find(
+      (r) => r.label.toLowerCase().includes(valueLower) && r.value !== ""
+    );
+  }
+
+  // Strategy 6: Partial value match (value is substring of radio value)
+  if (!target) {
+    target = radioLabels.find(
+      (r) => r.value.toLowerCase().includes(valueLower) && r.value !== ""
+    );
+  }
+
+  if (!target) {
+    const available = radioLabels
+      .map((r) => `${r.value} (${r.label})`)
+      .join(", ");
+    return {
+      success: false,
+      error: `Radio option not found: "${value}". Available: [${available}]`,
+    };
+  }
+
+  // Click the visible wrapper element (for styled toggle buttons / React components).
+  // Many modern UIs hide the actual <input type="radio"> and listen for clicks
+  // on the parent label/div instead.
+  const clickTarget = findVisibleClickTarget(target.radio);
+  clickTarget.click();
+
+  // Ensure DOM state is correct (click may or may not have set .checked)
+  if (!target.radio.checked) {
+    target.radio.checked = true;
+    target.radio.dispatchEvent(new Event("change", { bubbles: true }));
+    target.radio.dispatchEvent(new Event("input", { bubbles: true }));
+  }
 
   return { success: true };
 }
@@ -1319,11 +1757,158 @@ function fillCheckbox(input, value) {
     value === true || value === "true" || value === "yes" || value === "1" || value === input.value;
 
   if (input.checked !== shouldCheck) {
-    input.checked = shouldCheck;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-    input.click(); // Some forms need actual click
+    // Click the visible wrapper element (for styled toggle buttons / React components)
+    const clickTarget = findVisibleClickTarget(input);
+    clickTarget.click();
+
+    // Verify state changed correctly (click may or may not have toggled .checked)
+    if (input.checked !== shouldCheck) {
+      input.checked = shouldCheck;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
   }
 
+  return { success: true };
+}
+
+/**
+ * Fill a button toggle group by clicking the matching button.
+ * Used for Yes/No questions and similar toggle groups in modern ATS forms.
+ *
+ * @param {HTMLElement} container - The parent element containing the button group
+ * @param {string} value - The button text to select (e.g., "Yes", "No")
+ */
+function fillButtonGroup(container, value) {
+  const buttons = Array.from(container.querySelectorAll("button"));
+  if (buttons.length === 0) {
+    return { success: false, error: "No buttons found in group" };
+  }
+
+  const valueLower = value.toLowerCase().trim();
+
+  // Strategy 1: Exact text match
+  let target = buttons.find((btn) => btn.textContent.trim() === value);
+
+  // Strategy 2: Case-insensitive text match
+  if (!target) {
+    target = buttons.find((btn) => btn.textContent.trim().toLowerCase() === valueLower);
+  }
+
+  // Strategy 3: Partial text match
+  if (!target) {
+    target = buttons.find((btn) => btn.textContent.trim().toLowerCase().includes(valueLower));
+  }
+
+  if (!target) {
+    const available = buttons.map((b) => b.textContent.trim()).join(", ");
+    return {
+      success: false,
+      error: `Option not found: "${value}". Available: [${available}]`,
+    };
+  }
+
+  target.click();
+
+  // Verify click had effect via common state indicators
+  const pressed =
+    target.getAttribute("aria-pressed") === "true" ||
+    target.getAttribute("aria-checked") === "true" ||
+    target.classList.contains("selected") ||
+    target.classList.contains("active") ||
+    target.getAttribute("data-state") === "on";
+  if (!pressed) {
+    debugLog(`Warning: button group click may not have taken effect for "${value}"`);
+  }
+
+  return { success: true };
+}
+
+/**
+ * Fill a custom combobox (searchable dropdown) by typing and selecting from results.
+ * Used for location pickers, custom dropdowns, etc. in modern ATS forms.
+ *
+ * The element may be an <input role="combobox"> or a <div role="combobox">
+ * that contains an <input>. Types the value to trigger search, waits for
+ * dropdown options, then clicks the best match.
+ *
+ * @param {HTMLElement} element - The combobox element (input or container)
+ * @param {string} value - The text to type/select
+ */
+async function fillCombobox(element, value) {
+  // Find the actual input to type into
+  let input = element;
+  if (element.tagName !== "INPUT") {
+    input = element.querySelector("input") || element;
+  }
+
+  // Focus the input
+  input.focus();
+  input.dispatchEvent(new Event("focus", { bubbles: false }));
+  input.dispatchEvent(new Event("focusin", { bubbles: true }));
+
+  // Type the value using native setter (works with React)
+  const nativeSetter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    "value"
+  )?.set;
+
+  if (input.tagName === "INPUT" && nativeSetter) {
+    nativeSetter.call(input, "");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    // Short pause before typing the value
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    nativeSetter.call(input, value);
+  } else {
+    input.value = value;
+  }
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+
+  // Wait for dropdown options to appear
+  await new Promise((resolve) => setTimeout(resolve, 600));
+
+  // Find dropdown options using ARIA relationships, scoped to this combobox
+  const listboxId =
+    element.getAttribute("aria-owns") ||
+    element.getAttribute("aria-controls") ||
+    input.getAttribute("aria-owns") ||
+    input.getAttribute("aria-controls");
+  const listbox = listboxId
+    ? document.getElementById(listboxId)
+    : document.querySelector('[role="listbox"]');
+  if (listbox) {
+    const options = Array.from(listbox.querySelectorAll('[role="option"]'));
+    if (options.length > 0) {
+      const valueLower = value.toLowerCase().trim();
+
+      // Exact text match
+      let match = options.find(
+        (opt) => opt.textContent.trim().toLowerCase() === valueLower
+      );
+
+      // Partial match (value is substring of option text)
+      if (!match) {
+        match = options.find((opt) =>
+          opt.textContent.trim().toLowerCase().includes(valueLower)
+        );
+      }
+
+      // First option (common for location autocomplete where first result is best)
+      if (!match && options.length > 0) {
+        match = options[0];
+      }
+
+      if (match) {
+        match.click();
+        return { success: true };
+      }
+    }
+  }
+
+  // No listbox found - try clicking away to accept the typed value
+  input.dispatchEvent(new Event("blur", { bubbles: false }));
+  input.dispatchEvent(new Event("focusout", { bubbles: true }));
   return { success: true };
 }
 
@@ -1639,6 +2224,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // Keep channel open for async response
   }
 
+  if (message.type === "show_melting_panel") {
+    showMeltingPanel(message);
+    sendResponse({ ok: true });
+    return;
+  }
+
   if (message.type === "ping") {
     // Health check
     sendResponse({ ok: true });
@@ -1677,5 +2268,316 @@ window.addEventListener("message", async (event) => {
     window.postMessage({ type: "__melting_fill_fields_result", id, result }, "*");
   }
 });
+
+// ============================================================================
+// Melting In-Page Panel
+// ============================================================================
+
+let meltingPanelRoot = null;
+let meltingPanelState = null;
+
+function getPanelStyles() {
+  return `
+    .melting-panel {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 280px;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      border-radius: 12px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 14px;
+      z-index: 2147483647;
+      overflow: hidden;
+      animation: melting-slide-in 0.3s ease-out;
+      line-height: 1.4;
+    }
+    @keyframes melting-slide-in {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .melting-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: rgba(255,255,255,0.05);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .melting-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 13px;
+      color: #e0e0e0;
+    }
+    .melting-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4ade80;
+    }
+    .melting-close {
+      background: none;
+      border: none;
+      color: #666;
+      cursor: pointer;
+      font-size: 18px;
+      padding: 2px 4px;
+      line-height: 1;
+      border-radius: 4px;
+    }
+    .melting-close:hover { color: #fff; background: rgba(255,255,255,0.1); }
+    .melting-body { padding: 14px; }
+    .melting-job {
+      font-weight: 500;
+      font-size: 13px;
+      margin-bottom: 2px;
+      color: #f0f0f0;
+    }
+    .melting-company {
+      font-size: 12px;
+      color: #888;
+      margin-bottom: 10px;
+    }
+    .melting-status {
+      font-size: 12px;
+      color: #4ade80;
+      margin-bottom: 10px;
+    }
+    .melting-status.error { color: #f87171; }
+    .melting-actions { display: flex; gap: 8px; }
+    .melting-btn {
+      flex: 1;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: opacity 0.15s;
+      font-family: inherit;
+    }
+    .melting-btn:hover { opacity: 0.85; }
+    .melting-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .melting-btn-primary { background: #6366f1; color: white; }
+    .melting-btn-success { background: #4ade80; color: #1a1a2e; }
+    .melting-btn-ghost { background: rgba(255,255,255,0.1); color: #e0e0e0; }
+    .melting-spinner {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: melting-spin 0.6s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    @keyframes melting-spin { to { transform: rotate(360deg); } }
+  `;
+}
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function showMeltingPanel(data) {
+  if (!meltingPanelRoot) {
+    const host = document.createElement("div");
+    host.id = "melting-ext-panel";
+    const shadow = host.attachShadow({ mode: "closed" });
+
+    const style = document.createElement("style");
+    style.textContent = getPanelStyles();
+
+    const panel = document.createElement("div");
+    panel.className = "melting-panel";
+
+    shadow.appendChild(style);
+    shadow.appendChild(panel);
+    document.body.appendChild(host);
+
+    meltingPanelRoot = { host, shadow, panel };
+  }
+
+  meltingPanelState = { ...meltingPanelState, ...data };
+  renderMeltingPanel();
+}
+
+// SECURITY: All user-supplied strings (job_title, company_name, error messages)
+// MUST be passed through escapeHtml() before insertion into innerHTML.
+function renderMeltingPanel() {
+  if (!meltingPanelRoot || !meltingPanelState) return;
+
+  const { panel } = meltingPanelRoot;
+  const state = meltingPanelState;
+
+  let statusHtml = "";
+  let actionsHtml = "";
+
+  switch (state.mode) {
+    case "draft_found":
+      statusHtml = '<div class="melting-status">Draft ready to auto-fill</div>';
+      actionsHtml =
+        '<button class="melting-btn melting-btn-primary" data-action="auto-fill">Auto-Fill</button>';
+      break;
+
+    case "filling":
+      statusHtml =
+        '<div class="melting-status"><span class="melting-spinner"></span>Filling form...</div>';
+      break;
+
+    case "filled":
+      statusHtml = '<div class="melting-status">Form filled successfully</div>';
+      break;
+
+    case "marking":
+      statusHtml = '<div class="melting-status">Form filled successfully</div>';
+      actionsHtml =
+        '<button class="melting-btn melting-btn-success" disabled>Marking...</button>';
+      break;
+
+    case "applied":
+      statusHtml = '<div class="melting-status">Marked as applied!</div>';
+      break;
+
+    case "error":
+      statusHtml =
+        '<div class="melting-status error">' +
+        escapeHtml(state.error || "Something went wrong") +
+        "</div>";
+      actionsHtml =
+        '<button class="melting-btn melting-btn-ghost" data-action="auto-fill">Retry</button>';
+      break;
+  }
+
+  // Always show "Mark as Applied" when we have a job_id (unless already marking/applied)
+  if (state.job_id && state.mode !== "marking" && state.mode !== "applied") {
+    actionsHtml +=
+      '<button class="melting-btn melting-btn-success" data-action="mark-applied">Mark as Applied</button>';
+  }
+
+  panel.innerHTML =
+    '<div class="melting-header">' +
+    '<div class="melting-logo"><div class="melting-dot"></div>Melting</div>' +
+    '<button class="melting-close" data-action="close">&times;</button>' +
+    "</div>" +
+    '<div class="melting-body">' +
+    (state.job_title
+      ? '<div class="melting-job">' + escapeHtml(state.job_title) + "</div>"
+      : "") +
+    (state.company_name
+      ? '<div class="melting-company">' + escapeHtml(state.company_name) + "</div>"
+      : "") +
+    statusHtml +
+    '<div class="melting-actions">' +
+    actionsHtml +
+    "</div>" +
+    "</div>";
+
+  panel.querySelectorAll("[data-action]").forEach((btn) => {
+    btn.addEventListener("click", handlePanelAction);
+  });
+}
+
+function handlePanelAction(e) {
+  const action = e.target.closest("[data-action]")?.dataset.action;
+  if (!action) return;
+
+  switch (action) {
+    case "close":
+      hideMeltingPanel();
+      break;
+
+    case "auto-fill":
+      showMeltingPanel({ mode: "filling" });
+      chrome.runtime.sendMessage(
+        {
+          type: "check_and_fill_draft",
+          url: window.location.href,
+        },
+        (result) => {
+          if (chrome.runtime.lastError) {
+            showMeltingPanel({ mode: "error", error: "Extension disconnected" });
+            return;
+          }
+          if (result?.success) {
+            showMeltingPanel({
+              mode: "filled",
+              job_id: result.job_id,
+              job_title: result.job_title || meltingPanelState?.job_title,
+              company_name: result.company_name || meltingPanelState?.company_name,
+            });
+          } else {
+            showMeltingPanel({
+              mode: "error",
+              error: result?.no_draft
+                ? "No saved draft found for this page"
+                : result?.error || "Failed to fill form",
+            });
+          }
+        }
+      );
+      break;
+
+    case "mark-applied":
+      if (meltingPanelState?.job_id) {
+        showMeltingPanel({ mode: "marking" });
+        chrome.runtime.sendMessage(
+          {
+            type: "mark_as_applied",
+            job_id: meltingPanelState.job_id,
+          },
+          (result) => {
+            if (chrome.runtime.lastError || !result?.success) {
+              showMeltingPanel({ mode: "filled" });
+              return;
+            }
+            showMeltingPanel({ mode: "applied" });
+            setTimeout(hideMeltingPanel, 2000);
+          }
+        );
+      }
+      break;
+  }
+}
+
+function hideMeltingPanel() {
+  if (meltingPanelRoot) {
+    meltingPanelRoot.host.remove();
+    meltingPanelRoot = null;
+    meltingPanelState = null;
+  }
+}
+
+// Auto-check for draft on page load (skip Melting pages and non-http)
+if (
+  window.location.protocol.startsWith("http") &&
+  !window.location.hostname.includes("melting")
+) {
+  chrome.runtime.sendMessage(
+    {
+      type: "check_draft_for_page",
+      url: window.location.href,
+    },
+    (result) => {
+      if (chrome.runtime.lastError) return;
+      if (result?.has_draft) {
+        showMeltingPanel({
+          mode: "draft_found",
+          job_id: result.job_id,
+          job_title: result.job_title,
+          company_name: result.company_name,
+        });
+      }
+    }
+  );
+}
 
 debugLog("Content script ready (isolated world).");

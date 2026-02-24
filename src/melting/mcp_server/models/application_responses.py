@@ -20,12 +20,12 @@ class FormInput(BaseModel):
     """A single form input extracted from an application page."""
 
     selector: str  # CSS selector to target this input
-    type: str  # text, email, tel, select, textarea, file, checkbox, radio
+    type: str  # text, email, tel, select, textarea, file, checkbox, radio, button_group, combobox
     id: Optional[str] = None
     value: Optional[Any] = None
     label: Optional[str] = None  # Immediate label text for this field (e.g., "First name*")
     context: Optional[str] = None  # Additional context (question text for radio/checkbox, section for file)
-    options: Optional[List[Any]] = None  # For select (dicts) or radio/checkbox (strings)
+    options: Optional[List[Any]] = None  # For select/radio/checkbox: [{value, text}] dicts
 
 
 class SubmitButton(BaseModel):
@@ -100,6 +100,7 @@ class FormFillResult(BaseModel):
 
     success: bool  # True if all fields filled successfully
     results: List[FieldFillResult] = []  # Per-field results
+    new_fields: List[FormInput] = []  # Conditional fields that appeared after filling
     error: Optional[str] = None  # Overall error message if failed
 
     @classmethod
@@ -114,9 +115,22 @@ class FormFillResult(BaseModel):
                 error=r.get("error"),
             ))
 
+        new_fields = []
+        for inp in result.get("new_fields") or []:
+            new_fields.append(FormInput(
+                selector=inp["selector"],
+                type=inp["type"],
+                id=inp.get("id"),
+                value=inp.get("value"),
+                label=inp.get("label"),
+                context=inp.get("context"),
+                options=inp.get("options"),
+            ))
+
         return cls(
             success=result["success"] if "success" in result else False,
             results=results,
+            new_fields=new_fields,
             error=result.get("error"),
         )
 

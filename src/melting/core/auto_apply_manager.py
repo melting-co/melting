@@ -12,6 +12,9 @@ Architecture:
 """
 
 import asyncio
+import difflib
+import re
+import time
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -33,10 +36,6 @@ class AutoApplyManager:
     The extension WebSocket handler routes form_structure messages here.
     """
 
-    def __init__(self):
-        # Map correlation_id -> Future for pending responses
-        self._pending_responses: Dict[str, asyncio.Future] = {}
-
     async def get_extension_status(self, user_id: str) -> Dict[str, Any]:
         """Check if browser extension is connected for this user."""
         connected = extension_manager.is_connected(user_id)
@@ -57,23 +56,29 @@ class AutoApplyManager:
         user_id: str,
         job_id: str,
         timeout_seconds: int = 60,
+        url_override: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Open job application page and extract form structure.
 
         Flow:
-        1. Look up job's application_url from database
+        1. Look up job's application_url from database (or use url_override)
         2. Send extract_form command to extension
         3. Wait for form_structure response
         4. Persist final_url as form_url if navigation occurred
         5. Return form fields
+
+        Args:
+            url_override: If provided, use this URL instead of the stored
+                application_url. The job's stored URL will be updated to match.
         """
         # Get job and its application URL
         job = await companies_dao.get_job(job_id)
         if not job:
             raise ResourceNotFoundException(f"Job not found: {job_id}")
 
-        application_url = job.application_url
+        stored_url = job.application_url
+        application_url = url_override or stored_url
         if not application_url:
             raise ValidationException("Job has no application URL")
 
@@ -87,15 +92,14 @@ class AutoApplyManager:
             raise ValidationException(status["error"])
 
         # Send command and wait for response
-        correlation_id = str(uuid.uuid4())
         command = {
             "type": "extract_form",
             "url": application_url,
-            "correlation_id": correlation_id,
+            "correlation_id": str(uuid.uuid4()),
         }
 
         try:
-            response = await self._send_and_wait(user_id, command, correlation_id, timeout_seconds)
+            response = await extension_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
             app_logger.warning(f"Form extraction timed out for job {job_id}")
             return {
@@ -122,16 +126,22 @@ class AutoApplyManager:
                 "final_url": response["final_url"],
             }
 
-        # Persist form_url if we navigated to a different URL
+        # Persist form_url and update application_url if we ended up at a different URL
+        # than what's stored. This happens when:
+        # - iframe detection or /apply fallback redirects to the actual ATS form page
+        # - a url_override was provided (e.g., user gave us the direct Ashby link)
         final_url = response["final_url"]
-        if final_url != application_url:
+        if final_url != stored_url:
             await job_tracking_dao.update_application_state(
                 job_id=job_id,
                 user_id=user_id,
                 state=tracking.application_state,  # Keep current state
                 form_url=final_url,
             )
-            app_logger.info(f"Saved form_url for job {job_id}: {final_url}")
+            # Update the job's application_url so the UI opens the actual form page
+            # directly next time (avoids needing multi-hop navigation again)
+            await companies_dao.update_job(job_id, {"application_url": final_url})
+            app_logger.info(f"Updated application_url for job {job_id}: {final_url}")
 
         # draft_restored is optional - extension may not include it yet
         draft_restored = "draft_restored" in response and response["draft_restored"]
@@ -154,6 +164,9 @@ class AutoApplyManager:
         tab_id: int,
         fields: List[Dict[str, Any]],
         timeout_seconds: int = 60,
+        _skip_draft_save: bool = False,
+        _job_title: Optional[str] = None,
+        _company_name: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Fill form fields in an existing tab.
@@ -179,16 +192,20 @@ class AutoApplyManager:
         processed_fields = await self._process_fields_for_fill(user_id, fields)
 
         # Send command and wait for response
-        correlation_id = str(uuid.uuid4())
-        command = {
+        command: Dict[str, Any] = {
             "type": "fill_form",
             "tab_id": tab_id,
-            "correlation_id": correlation_id,
+            "job_id": job_id,
+            "correlation_id": str(uuid.uuid4()),
             "fields": processed_fields,
         }
+        if _job_title:
+            command["job_title"] = _job_title
+        if _company_name:
+            command["company_name"] = _company_name
 
         try:
-            response = await self._send_and_wait(user_id, command, correlation_id, timeout_seconds)
+            response = await extension_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
             app_logger.warning(f"Form fill timed out for job {job_id}")
             return {
@@ -202,11 +219,9 @@ class AutoApplyManager:
                 "error": "Form fill was cancelled",
             }
 
-        # Only save draft on full success
         draft_saved = False
-        if response.get("success"):
+        if response.get("success") and not _skip_draft_save:
             try:
-                # Load existing draft to merge fields (preserves previously filled fields)
                 existing_draft = await job_tracking_dao.get_application_draft(job_id, user_id)
                 existing_fields = existing_draft["fields"] if existing_draft else []
                 merged_fields = self._merge_fields(existing_fields, fields)
@@ -220,7 +235,6 @@ class AutoApplyManager:
                 app_logger.info(f"Saved draft and set state='draft' for job {job_id}")
             except Exception as e:
                 app_logger.error(f"Failed to save draft for job {job_id}: {e}")
-                # Don't fail the overall operation if draft save fails
 
         return {
             "success": response["success"],
@@ -250,6 +264,116 @@ class AutoApplyManager:
             "company_name": result["company_name"],
             "fields": processed_fields,
         }
+
+    async def open_and_fill_draft(
+        self,
+        user_id: str,
+        job_id: str,
+        timeout_seconds: int = 60,
+    ) -> Dict[str, Any]:
+        """
+        Open job application page and auto-fill saved draft fields.
+
+        Orchestrates the full flow:
+        1. Extract form structure (opens tab in browser)
+        2. Load saved draft from database
+        3. Match draft fields to current form by label
+        4. Fill matched fields via extension
+
+        Returns summary of fill results for the frontend.
+        """
+        deadline = time.monotonic() + timeout_seconds
+        extract_timeout = max(timeout_seconds // 2, 10)
+
+        extraction = await self.extract_form_structure(user_id, job_id, extract_timeout)
+
+        if not extraction["found"]:
+            return {
+                "success": False,
+                "error": extraction.get("error") or "Form not found on page",
+            }
+
+        tab_id = extraction["tab_id"]
+        form_inputs = extraction["inputs"]
+
+        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
+        if not draft or not draft.get("fields"):
+            return {
+                "success": False,
+                "tab_id": tab_id,
+                "error": "No saved draft found for this job. Use the AI assistant to fill the application first.",
+            }
+
+        draft_fields = draft["fields"]
+
+        processed_draft = await self._process_fields_for_fill(user_id, draft_fields)
+        matched_fields = self._match_fields_by_label(processed_draft, form_inputs)
+
+        if not matched_fields:
+            return {
+                "success": False,
+                "tab_id": tab_id,
+                "fields_matched": 0,
+                "fields_total": len(draft_fields),
+                "error": "Could not match any draft fields to the current form.",
+            }
+
+        # Look up job/company info for extension panel display
+        job_title = None
+        company_name = None
+        try:
+            job = await companies_dao.get_job(job_id)
+            if job:
+                job_title = job.title
+                company = await companies_dao.get_by_id(job.company_id)
+                if company:
+                    company_name = company.name
+        except Exception as e:
+            app_logger.debug(f"Could not look up job info for panel: {e}")
+
+        fill_timeout = max(deadline - time.monotonic(), 5)
+        fill_result = await self.fill_form_fields(
+            user_id, job_id, tab_id, matched_fields, fill_timeout,
+            _skip_draft_save=True,
+            _job_title=job_title,
+            _company_name=company_name,
+        )
+
+        return {
+            "success": fill_result["success"],
+            "tab_id": tab_id,
+            "job_id": job_id,
+            "fields_matched": len(matched_fields),
+            "fields_total": len(draft_fields),
+            "fill_results": fill_result.get("results"),
+            "error": fill_result.get("error"),
+        }
+
+    async def mark_submitted_from_extension(
+        self,
+        user_id: str,
+        job_id: str,
+    ) -> None:
+        """
+        Mark a job as submitted via the extension popup button.
+
+        Called when user clicks "Mark as Applied" in the popup.
+        Silently ignores untracked or already-applied jobs.
+        """
+        tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
+        if not tracking:
+            app_logger.debug(f"mark_submitted_from_extension: job {job_id} not tracked by user {user_id}")
+            return
+
+        if tracking.status == "applied" or tracking.application_state == "submitted":
+            app_logger.debug(f"mark_submitted_from_extension: job {job_id} already applied")
+            return
+
+        await job_tracking_dao.mark_application_submitted(
+            job_id=job_id,
+            user_id=user_id,
+        )
+        app_logger.info(f"Job {job_id} marked as applied via extension popup by user {user_id}")
 
     async def submit_application(
         self,
@@ -284,15 +408,14 @@ class AutoApplyManager:
             raise ValidationException(status["error"])
 
         # Send command and wait for response
-        correlation_id = str(uuid.uuid4())
         command = {
             "type": "submit_form",
             "tab_id": tab_id,
-            "correlation_id": correlation_id,
+            "correlation_id": str(uuid.uuid4()),
         }
 
         try:
-            response = await self._send_and_wait(user_id, command, correlation_id, timeout_seconds)
+            response = await extension_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
             app_logger.warning(f"Submit timed out for job {job_id}")
             # Don't mark as failed on timeout - user should check manually
@@ -390,83 +513,133 @@ class AutoApplyManager:
             "filename": resume["file_name"] if "file_name" in resume else "resume.pdf",
         }
 
+    @staticmethod
+    def _normalize_label(label: str) -> str:
+        """
+        Normalize a label for matching.
+
+        Mirrors extension's normalizeLabel(): lowercase, collapse whitespace,
+        remove common markers (*, :, ?).
+        """
+        normalized = label.lower()
+        normalized = re.sub(r"\s+", " ", normalized)
+        normalized = re.sub(r"[*:?]", "", normalized)
+        return normalized.strip()
+
+    @staticmethod
+    def _match_fields_by_label(
+        draft_fields: List[Dict[str, Any]],
+        form_inputs: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """
+        Match draft fields to current form fields by label.
+
+        Draft fields have: {selector (stale), value, label?, file_key?}
+        Current form fields have: {selector (current), label, type, ...}
+
+        Strategy:
+        1. Match by normalized label (most reliable across sessions)
+        2. Fallback: Match file inputs by type uniqueness
+
+        Returns list of fields with current selectors and draft values.
+        """
+        matched = []
+        matched_current_selectors: set = set()
+
+        # Build indexes from current form fields
+        label_to_current: Dict[str, Dict[str, Any]] = {}
+        type_to_current: Dict[str, List[Dict[str, Any]]] = {}
+
+        for field in form_inputs:
+            if field.get("label"):
+                normalized = AutoApplyManager._normalize_label(field["label"])
+                label_to_current[normalized] = field
+
+            field_type = field.get("type") or "text"
+            type_to_current.setdefault(field_type, []).append(field)
+
+        for draft_field in draft_fields:
+            matched_field = None
+
+            # Strategy 1: Exact match by normalized label
+            if draft_field.get("label"):
+                normalized = AutoApplyManager._normalize_label(draft_field["label"])
+                current_field = label_to_current.get(normalized)
+                if current_field and current_field["selector"] not in matched_current_selectors:
+                    matched_field = current_field
+
+            # Strategy 2: Fuzzy match by label (threshold 0.8, single candidate only)
+            if not matched_field and draft_field.get("label"):
+                normalized = AutoApplyManager._normalize_label(draft_field["label"])
+                candidates = []
+                for form_label, form_field in label_to_current.items():
+                    if form_field["selector"] in matched_current_selectors:
+                        continue
+                    ratio = difflib.SequenceMatcher(None, normalized, form_label).ratio()
+                    if ratio >= 0.8:
+                        candidates.append((ratio, form_field))
+                if len(candidates) == 1:
+                    matched_field = candidates[0][1]
+                    app_logger.debug(
+                        f"Fuzzy label match: '{draft_field['label']}' -> "
+                        f"'{matched_field.get('label')}' (ratio={candidates[0][0]:.2f})"
+                    )
+
+            # Strategy 3: Fallback for file inputs (usually unique on form)
+            if not matched_field and draft_field.get("file_key"):
+                file_fields = type_to_current.get("file") or []
+                unmatched = [f for f in file_fields if f["selector"] not in matched_current_selectors]
+                if len(unmatched) == 1:
+                    matched_field = unmatched[0]
+
+            if matched_field:
+                matched_current_selectors.add(matched_field["selector"])
+                result: Dict[str, Any] = {
+                    "selector": matched_field["selector"],
+                    "label": draft_field.get("label"),
+                }
+                # Propagate field type (draft takes priority, fall back to current form)
+                field_type = draft_field.get("type") or matched_field.get("type")
+                if field_type:
+                    result["type"] = field_type
+                # Copy value or file reference from draft
+                if draft_field.get("value") is not None:
+                    result["value"] = draft_field["value"]
+                if draft_field.get("file_url"):
+                    result["file_url"] = draft_field["file_url"]
+                    result["file_name"] = draft_field.get("file_name")
+                elif draft_field.get("file_key"):
+                    result["file_key"] = draft_field["file_key"]
+                matched.append(result)
+
+        return matched
+
     def _merge_fields(
         self,
         existing_fields: List[Dict[str, Any]],
         new_fields: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
         """
-        Merge new fields with existing fields, using label as the key.
+        Merge new fields with existing fields, using normalized label as the key.
 
-        New fields overwrite existing fields with the same label.
-        Fields without labels are matched by selector.
+        New fields overwrite existing fields with the same normalized label.
+        Fields without labels are matched by selector as fallback.
         """
-        # Build map from existing fields: label -> field (or selector as fallback)
         fields_by_key: Dict[str, Dict[str, Any]] = {}
         for field in existing_fields:
-            key = field.get("label") or field.get("selector")
+            label = field.get("label")
+            key = self._normalize_label(label) if label else field.get("selector")
             if key:
                 fields_by_key[key] = field
 
-        # Update/add new fields
         for field in new_fields:
-            key = field.get("label") or field.get("selector")
+            label = field.get("label")
+            key = self._normalize_label(label) if label else field.get("selector")
             if key:
                 fields_by_key[key] = field
 
         return list(fields_by_key.values())
 
-    async def _send_and_wait(
-        self,
-        user_id: str,
-        command: Dict[str, Any],
-        correlation_id: str,
-        timeout_seconds: int,
-    ) -> Dict[str, Any]:
-        """
-        Send command to extension and wait for response.
-
-        Args:
-            user_id: Target user's ID
-            command: Command dict to send (must include correlation_id)
-            correlation_id: ID to correlate request/response
-            timeout_seconds: Response timeout in seconds
-        """
-        conn = extension_manager.get_connection(user_id)
-        if not conn:
-            raise ValueError(f"No extension connected for user {user_id}")
-
-        # Create future for this correlation_id
-        loop = asyncio.get_running_loop()
-        future = loop.create_future()
-        self._pending_responses[correlation_id] = future
-
-        try:
-            # Send command
-            await conn.websocket.send_json(command)
-            app_logger.debug(f"Sent extract_form command to extension for user {user_id}")
-
-            # Wait for response with timeout
-            return await asyncio.wait_for(future, timeout=timeout_seconds)
-        finally:
-            self._pending_responses.pop(correlation_id, None)
-
-    def handle_response(self, correlation_id: str, response: Dict[str, Any]) -> bool:
-        """
-        Handle a form_structure response from the extension.
-
-        Called by the WebSocket handler when a form_structure message is received.
-        """
-        future = self._pending_responses.get(correlation_id)
-        if not future:
-            app_logger.warning(f"Received form_structure for unknown correlation_id: {correlation_id}")
-            return False
-
-        if not future.done():
-            future.set_result(response)
-            return True
-
-        return False
 
 
 auto_apply_manager = AutoApplyManager()

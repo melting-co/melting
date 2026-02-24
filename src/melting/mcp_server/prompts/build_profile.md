@@ -15,6 +15,8 @@ Guide the user through setting up their job search profile. Have a natural conve
 2. **Identify gaps**: Compare against required fields:
 
    **WHO (identity):**
+   - `phone_number` - contact phone number (user-level field)
+   - `current_location` - city/state where they live (e.g., "New York, NY")
    - `background` - 100-150 word career narrative (the arc/story)
    - `work_history` - structured list of roles [{company, title, dates, highlights}]
    - `top_skills` - 5-10 prioritized skills
@@ -48,22 +50,31 @@ Ask questions naturally, one section at a time. Don't interrogate - have a conve
 
 ### WHO: Identity (if missing)
 
-3. **Function**: "What kind of work do you do?"
+3. **Phone Number**: "What's the best phone number to reach you?"
+   - Used on job applications - most apps require a phone number
+   - Save as `phone_number` (this is a user-level field, not profile)
+
+4. **Current Location**: "Where are you based?"
+   - City and state (e.g., "New York, NY", "San Francisco, CA")
+   - This is where they live, separate from preferred work locations
+   - Can often be inferred from resume if available
+
+5. **Function**: "What kind of work do you do?"
    - Free-form field - accept whatever they say (e.g., "engineering", "product management", "customer success", "DevOps")
    - No need to map to specific values
 
-4. **Experience Years**: "How many years of professional experience do you have?"
+6. **Experience Years**: "How many years of professional experience do you have?"
    - Accept a number (0 is valid for new grads)
    - Can often be inferred from resume if available
 
-5. **Seniority**: "How would you describe your experience level?"
+7. **Seniority**: "How would you describe your experience level?"
    - Map to: `junior`, `mid`, `senior`, `staff`, `principal`, `director`, `vp`, `c-level`
    - Note: This is subjective - someone with 5 years could be senior at a startup or mid at a large company
 
-6. **Top Skills**: "What are your strongest skills? Give me your top 5-10."
+8. **Top Skills**: "What are your strongest skills? Give me your top 5-10."
    - If resume_text exists, suggest: "I noticed X, Y, Z in your resume - are those your main skills?"
 
-7. **Work History**: Extract structured work experience from resume
+9. **Work History**: Extract structured work experience from resume
    - If resume_text exists, parse it and generate structured entries
    - For each role: company, title, start_date, end_date (null if current), 2-4 highlights
    - Present to user: "I extracted your work history from your resume. Does this look right?"
@@ -75,65 +86,65 @@ Ask questions naturally, one section at a time. Don't interrogate - have a conve
      ```
    - Let them correct any errors before saving
 
-8. **Background**: Generate a 100-150 word career narrative based on resume + conversation
-   - This is the *story arc*, not a list of jobs (that's work_history)
-   - Focus on: career transitions, growth trajectory, what drives them
-   - "Based on what you've told me, here's your career story..."
-   - Get their approval before saving
+10. **Background**: Generate a 100-150 word career narrative based on resume + conversation
+    - This is the *story arc*, not a list of jobs (that's work_history)
+    - Focus on: career transitions, growth trajectory, what drives them
+    - "Based on what you've told me, here's your career story..."
+    - Get their approval before saving
 
 **>>> Save WHO section with `update_user_profile` <<<**
 
 ### WHAT: Job Targets (if missing)
 
-9. **Target Roles**: "What job titles are you targeting?"
+11. **Target Roles**: "What job titles are you targeting?"
     - Suggest based on function/seniority if provided
 
-10. **Min Salary**: "What's your minimum acceptable salary?"
+12. **Min Salary**: "What's your minimum acceptable salary?"
     - Be direct - this is important for filtering
 
-11. **Remote Preference**: "What's your ideal work setup?"
+13. **Remote Preference**: "What's your ideal work setup?"
     - Map to: `remote`, `hybrid`, `onsite`, `flexible`
 
-12. **Locations**: "What locations work for you?"
+14. **Locations**: "What locations work for you?"
     - Cities, regions, or "anywhere" if remote
 
 **>>> Save job targets with `update_user_profile` <<<**
 
 ### WHAT: Company Preferences (if missing)
 
-13. **Company Stages**: "What company stages interest you?"
+15. **Company Stages**: "What company stages interest you?"
     - Explain if needed: "Pre-seed is very early, seed is finding fit, Series A-C is scaling, growth is late-stage, public is... public"
     - Map to: `pre-seed`, `seed`, `series_a`, `series_b`, `series_c`, `growth`, `public`
 
-14. **Company Sizes**: "What size company do you prefer?"
+16. **Company Sizes**: "What size company do you prefer?"
     - Map to: `1-10`, `11-50`, `51-200`, `201-1000`, `1000+`
 
-15. **Industries**: "Any industries you're particularly interested in?"
+17. **Industries**: "Any industries you're particularly interested in?"
     - Free-form, but help them be specific
 
 **>>> Save company preferences with `update_user_profile` <<<**
 
 ### WHY: Motivation (if missing)
 
-16. **Goals**: "What are you looking for in your next role?"
+18. **Goals**: "What are you looking for in your next role?"
     - Career growth, impact, learning, compensation, work-life balance, etc.
 
-17. **Values**: "What do you value most in a workplace?"
+19. **Values**: "What do you value most in a workplace?"
     - Autonomy, collaboration, innovation, stability, transparency, etc.
 
 **>>> Save motivation with `update_user_profile` <<<**
 
 ### HOW: Outreach (if missing)
 
-18. **Differentiators**: "What makes you unique? What should I always highlight about you?"
+20. **Differentiators**: "What makes you unique? What should I always highlight about you?"
     - 3-5 concrete accomplishments or strengths
     - Things that set them apart from other candidates
 
-19. **Pitch**: Generate a 2-3 sentence elevator intro
+21. **Pitch**: Generate a 2-3 sentence elevator intro
     - "Here's how I'd introduce you in an outreach email..."
     - Get their approval before saving
 
-20. **Tone**: "How do you like to come across in outreach?"
+22. **Tone**: "How do you like to come across in outreach?"
     - Map to: `professional`, `casual`, `friendly`
 
 **>>> Save outreach settings with `update_user_profile` <<<**
@@ -142,12 +153,14 @@ Ask questions naturally, one section at a time. Don't interrogate - have a conve
 
 ## Phase 3: Review & Confirm
 
-21. **Summarize the profile**:
+23. **Summarize the profile**:
     ```
     Here's your complete profile:
 
     WHO YOU ARE:
     - [function] at [seniority] level ([experience_years] years experience)
+    - Phone: [phone_number]
+    - Based in: [current_location]
     - Background: [background narrative]
     - Top skills: [skills]
 
@@ -176,13 +189,13 @@ Ask questions naturally, one section at a time. Don't interrogate - have a conve
     - Values: [values]
     ```
 
-22. **Ask for final confirmation**: "Does this capture you well? Anything to adjust?"
+24. **Ask for final confirmation**: "Does this capture you well? Anything to adjust?"
 
 ---
 
 ## Phase 4: Next Steps
 
-23. **Suggest what to do next**:
+25. **Suggest what to do next**:
     - "Want me to find some companies that match your preferences?"
     - "Should we look for job openings?"
     - "Ready to start researching target companies?"

@@ -54,16 +54,27 @@ Claude (MCP) → WebSocket → Background.js → Content.js → Form
 | `content.js` | Form extraction and filling |
 | `popup/` | Extension popup UI |
 
-### Commands
+### WebSocket Message Types
 
-The extension handles these commands via WebSocket:
+All messages include a `correlation_id` (UUID) for async request/response matching. The backend sends a command, stores a `PendingRequest` future keyed by `correlation_id`, and awaits the response. The extension routes responses back via the same `correlation_id`.
 
-| Command | Description |
+**Backend → Extension:**
+
+| Message Type | Description |
 |---------|-------------|
-| `EXTRACT_FORM` | Extract form fields from current page |
-| `FILL_FIELDS` | Fill form fields with provided values |
-| `SUBMIT_FORM` | Submit the application form |
-| `GET_STATUS` | Check extension connection status |
+| `extract_form` | Open URL in tab, extract form fields |
+| `fill_form` | Fill form fields with provided values |
+| `submit_form` | Submit the application form |
+
+**Extension → Backend:**
+
+| Message Type | Description |
+|---------|-------------|
+| `form_structure` | Response to `extract_form` with field data |
+| `fill_result` | Response to `fill_form` with per-field results |
+| `submit_result` | Response to `submit_form` with outcome |
+| `form_submitted` | User clicked "Mark as Applied" (popup/panel) |
+| `check_draft` | Content script checking for saved draft at current URL |
 
 ## Auto-Apply Flow
 
@@ -80,23 +91,28 @@ The extension handles these commands via WebSocket:
 
 Located in `src/melting/infra/extension_websocket.py`.
 
-Handles bidirectional communication between server and extension:
+Handles bidirectional communication between server and extension. All async commands use correlation IDs:
 
 ```python
-# Server → Extension
-await websocket.send_json({
-    "command": "EXTRACT_FORM",
-    "job_id": "uuid",
-    "url": "https://..."
+# Server → Extension (via ExtensionConnectionManager.send_message_and_wait)
+await conn.websocket.send_json({
+    "type": "extract_form",
+    "url": "https://jobs.example.com/apply",
+    "correlation_id": "uuid-1234"
 })
 
-# Extension → Server
+# Extension → Server (routed via correlation_id)
 {
-    "type": "FORM_EXTRACTED",
-    "fields": [...],
-    "tab_id": 123
+    "type": "form_structure",
+    "correlation_id": "uuid-1234",
+    "found": true,
+    "inputs": [...],
+    "tab_id": 123,
+    "final_url": "https://boards.greenhouse.io/..."
 }
 ```
+
+The `send_message_and_wait()` method on `ExtensionConnectionManager` handles the full lifecycle: registers a `PendingRequest` future, sends the message, and awaits the response with timeout.
 
 ## Development
 
@@ -120,14 +136,18 @@ Form fields extracted by extension:
 | Type | Description |
 |------|-------------|
 | `text`, `email`, `tel` | Text input fields |
-| `select` | Dropdown with options |
-| `radio` | Radio button group |
+| `select` | Dropdown with `[{value, text}]` options |
+| `radio` | Radio button group with `[{value, text}]` options |
 | `checkbox` | Boolean checkbox |
+| `button_group` | Toggle buttons (Yes/No, gender, etc.) with `[{value, text}]` options |
+| `combobox` | Searchable dropdown (`<div role="combobox">`, options load dynamically) |
 | `file` | File upload (resume) |
 | `textarea` | Multi-line text |
 
 ## Draft Persistence
 
-- Drafts saved to `application_drafts` table
-- Auto-restored when user returns to form
+- Drafts saved to `application_drafts` table via `job_tracking_dao`
+- Labels stored with each field for cross-session matching (selectors change between visits)
+- On page load, content script sends `check_draft` to backend; if draft exists, in-page panel shows "Auto-Fill" button
+- Popup "Check & Auto-Fill" button triggers `open_and_fill_draft` flow (extract form → load draft → match by label → fill)
 - Cleared after successful submission
