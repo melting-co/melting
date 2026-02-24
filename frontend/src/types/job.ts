@@ -107,6 +107,38 @@ export interface ApplicationDraft {
   updated_at?: string;
 }
 
+export interface ApplicationSnapshotField {
+  label: string | null;
+  value: string | null;
+  type: string | null;
+  file_key: string | null;
+}
+
+export interface ApplicationSnapshotDocument {
+  file_name: string;
+  download_url: string;
+}
+
+export interface ApplicationSnapshotCoverLetter extends ApplicationSnapshotDocument {
+  text: string;
+  generated_at: string | null;
+}
+
+export interface ApplicationSnapshot {
+  job_id: string;
+  job_title: string | null;
+  company_name: string | null;
+  status: string;
+  applied_at: string | null;
+  submitted_at: string | null;
+  form_url: string | null;
+  fields: ApplicationSnapshotField[];
+  documents: {
+    resume: ApplicationSnapshotDocument | null;
+    cover_letter: ApplicationSnapshotCoverLetter | null;
+  };
+}
+
 /** Job with tracking info for pipeline display */
 export interface TrackedJob extends Job {
   tracking: {

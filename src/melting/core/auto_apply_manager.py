@@ -227,10 +227,9 @@ class AutoApplyManager:
                 existing_fields = existing_draft["fields"] if existing_draft else []
                 merged_fields = self._merge_fields(existing_fields, fields)
 
-                draft_data = {
-                    "fields": merged_fields,
-                    "filled_at": datetime.utcnow().isoformat(),
-                }
+                draft_data = dict(existing_draft) if existing_draft else {}
+                draft_data["fields"] = merged_fields
+                draft_data["filled_at"] = datetime.utcnow().isoformat()
                 await job_tracking_dao.save_application_draft(job_id, user_id, draft_data)
                 draft_saved = True
                 app_logger.info(f"Saved draft and set state='draft' for job {job_id}")

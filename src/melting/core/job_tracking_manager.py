@@ -12,8 +12,11 @@ V2 Design:
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from melting.connectors.gcs_client import gcs_client
+from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.job_tracking_dao import JOB_STATUSES, job_tracking_dao
+from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.jobs import (
     FullTrackedJob,
@@ -442,6 +445,110 @@ class JobTrackingManager:
     ) -> List[Dict[str, Any]]:
         """Get recent activities across all jobs with job_title, company_name."""
         return await job_tracking_dao.get_recent_activities(user_id, limit)
+
+    async def get_application_snapshot(
+        self,
+        user_id: str,
+        job_id: str,
+    ) -> Dict[str, Any]:
+        """Get read-only snapshot of a submitted/draft application."""
+        tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
+        if not tracking:
+            raise ResourceNotFoundException("Job not tracked")
+
+        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
+        if not draft:
+            raise ResourceNotFoundException("No application draft found")
+
+        job = await companies_dao.get_job(job_id)
+        company = await companies_dao.get_by_id(job.company_id) if job else None
+
+        fields = self._parse_draft_fields(draft)
+
+        documents: Dict[str, Any] = {"resume": None, "cover_letter": None}
+
+        resume = await users_dao.get_resume(user_id)
+        if resume and resume.get("gcs_key"):
+            try:
+                resume_url = await gcs_client.get_signed_url(resume["gcs_key"], 900)
+                documents["resume"] = {
+                    "file_name": resume.get("file_name", "resume.pdf"),
+                    "download_url": resume_url,
+                }
+            except Exception:
+                app_logger.warning(f"Failed to get resume signed URL for user {user_id}")
+
+        cl_data = draft.get("documents", {}).get("cover_letter")
+        if cl_data and cl_data.get("text"):
+            cl_doc: Dict[str, Any] = {
+                "text": cl_data["text"],
+                "generated_at": cl_data.get("generated_at"),
+                "file_name": None,
+                "download_url": None,
+            }
+            try:
+                pdf_info = await cover_letter_manager.get_cover_letter_pdf_url(user_id, job_id)
+                cl_doc["file_name"] = pdf_info["filename"]
+                cl_doc["download_url"] = pdf_info["url"]
+            except Exception:
+                app_logger.warning(f"Failed to get cover letter PDF URL for job {job_id}")
+            documents["cover_letter"] = cl_doc
+        elif any(f.get("file_key") == "cover_letter" for f in draft.get("fields", [])):
+            gcs_key = f"users/{user_id}/applications/{job_id}/cover_letter.pdf"
+            try:
+                cl_url = await gcs_client.get_signed_url(gcs_key, 900)
+                documents["cover_letter"] = {
+                    "text": None,
+                    "generated_at": None,
+                    "file_name": f"Cover_Letter_{company.name.replace(' ', '_')}.pdf" if company else "Cover_Letter.pdf",
+                    "download_url": cl_url,
+                }
+            except Exception:
+                app_logger.warning(f"No cover letter PDF found in GCS for job {job_id}")
+
+        return {
+            "job_id": job_id,
+            "job_title": job.title if job else None,
+            "company_name": company.name if company else None,
+            "status": tracking.status,
+            "applied_at": tracking.applied_at.isoformat() if tracking.applied_at else None,
+            "submitted_at": (
+                tracking.application_submitted_at.isoformat()
+                if tracking.application_submitted_at
+                else None
+            ),
+            "form_url": tracking.form_url,
+            "fields": fields,
+            "documents": documents,
+        }
+
+    @staticmethod
+    def _parse_draft_fields(draft: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Parse form fields from draft, handling both new and legacy formats."""
+        fields = []
+
+        draft_fields = draft.get("fields")
+        if isinstance(draft_fields, list):
+            for f in draft_fields:
+                fields.append({
+                    "label": f.get("label"),
+                    "value": f.get("value"),
+                    "type": f.get("type"),
+                    "file_key": f.get("file_key"),
+                })
+            return fields
+
+        fill_values = draft.get("fill_values")
+        if isinstance(fill_values, dict):
+            for selector, value in fill_values.items():
+                fields.append({
+                    "label": selector,
+                    "value": value if isinstance(value, str) else str(value) if value is not None else None,
+                    "type": None,
+                    "file_key": None,
+                })
+
+        return fields
 
     # =========================================================================
     # PENDING APPLICATIONS

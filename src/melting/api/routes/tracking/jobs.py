@@ -305,6 +305,24 @@ async def open_and_fill(
     }
 
 
+@router.get("/{job_id}/snapshot")
+@handle_exceptions
+async def get_application_snapshot(
+    job_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get read-only snapshot of a submitted application."""
+    snapshot = await job_tracking_manager.get_application_snapshot(
+        user_id=current_user.user_id,
+        job_id=job_id,
+    )
+
+    return {
+        "status": "success",
+        "data": snapshot,
+    }
+
+
 # =============================================================================
 # INTERVIEWS
 # =============================================================================

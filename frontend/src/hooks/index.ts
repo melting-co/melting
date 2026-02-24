@@ -45,6 +45,7 @@ export { useSearchCompanies, useCreateCompany } from './useSearchCompanies';
 
 // Pipeline hooks (for Pipeline Page)
 export { useColumnJobs, usePipelineStats } from './usePipeline';
+export { useApplicationSnapshot } from './useApplicationSnapshot';
 
 // Outreach hooks (for OutreachTab, ContactPage messaging)
 export { useContactOutreach } from './useContactOutreach';
