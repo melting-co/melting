@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface NavItem {
   path: string;
@@ -38,6 +39,7 @@ const NAV_ITEMS: NavItem[] = [
 export function DocsLayout() {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { isAuthenticated } = useAuth();
 
   return (
     <div className="min-h-screen bg-background">
@@ -74,10 +76,15 @@ export function DocsLayout() {
                 )}
               </button>
 
-              {/* Login button */}
-              <Button asChild size="sm">
-                <Link to="/login">Log In</Link>
-              </Button>
+              {isAuthenticated ? (
+                <Button asChild size="sm">
+                  <Link to="/dashboard">Dashboard</Link>
+                </Button>
+              ) : (
+                <Button asChild size="sm">
+                  <Link to="/login">Log In</Link>
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -181,9 +188,15 @@ export function DocsLayout() {
               <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">
                 Home
               </Link>
-              <Link to="/login" className="text-sm text-muted-foreground hover:text-foreground">
-                Log In
-              </Link>
+              {isAuthenticated ? (
+                <Link to="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
+                  Dashboard
+                </Link>
+              ) : (
+                <Link to="/login" className="text-sm text-muted-foreground hover:text-foreground">
+                  Log In
+                </Link>
+              )}
               <Link to="/privacy" className="text-sm text-muted-foreground hover:text-foreground">
                 Privacy
               </Link>
