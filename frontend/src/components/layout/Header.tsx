@@ -15,7 +15,6 @@ import {
 const baseNavItems = [
   { label: 'Checklist', path: '/checklist' },
   { label: 'Dashboard', path: '/dashboard' },
-  { label: 'My Companies', path: '/companies' },
   { label: 'Applications', path: '/applications' },
   { label: 'Hiring & Funding News', path: '/signals' },
 ];
@@ -50,11 +49,7 @@ export function Header() {
   };
 
   // Check if a path is active
-  // /companies needs exact match to avoid highlighting when on /companies/:companyId
   const isPathActive = (path: string) => {
-    if (path === '/companies') {
-      return location.pathname === '/companies';
-    }
     if (path === '/') {
       return location.pathname === '/';
     }

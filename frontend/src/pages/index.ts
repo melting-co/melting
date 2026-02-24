@@ -2,7 +2,6 @@ export * from './LandingPage';
 export * from './ApplyPage';
 export * from './DashboardPage';
 export * from './ChecklistPage';
-export * from './MyCompaniesPage';
 export * from './PipelinePage';
 export * from './CompanyPage';
 export * from './ProfilePage';

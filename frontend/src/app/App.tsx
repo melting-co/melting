@@ -8,7 +8,6 @@ import {
   ApplyPage,
   DashboardPage,
   ChecklistPage,
-  MyCompaniesPage,
   PipelinePage,
   CompanyPage,
   ProfilePage,
@@ -128,7 +127,6 @@ export function App() {
       <Route element={<SmartLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/checklist" element={<ChecklistPage />} />
-        <Route path="/companies" element={<MyCompaniesPage />} />
         <Route path="/companies/:companyId" element={<CompanyPage />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/signals" element={<SignalsPage />} />
