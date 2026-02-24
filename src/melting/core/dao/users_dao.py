@@ -94,50 +94,33 @@ class UsersDAO(BaseDAO):
     async def update_user_info(
         self,
         user_id: str,
-        first_name: Optional[str] = None,
-        last_name: Optional[str] = None,
-        linkedin_url: Optional[str] = None,
-        github_username: Optional[str] = None,
-        phone_number: Optional[str] = None,
+        **kwargs: Any,
     ) -> None:
-        """Update user's basic info columns. Only updates non-None values."""
+        """Update user's basic info columns. Only updates explicitly passed fields.
+
+        Accepts: first_name, last_name, linkedin_url, github_username, phone_number.
+        Values may be None (sets column to NULL) or a string.
+        """
+        allowed_fields = {"first_name", "last_name", "linkedin_url", "github_username", "phone_number"}
+        updates = {k: v for k, v in kwargs.items() if k in allowed_fields}
+
+        if not updates:
+            return
+
         async def query(conn):
             update_fields = []
             params = []
             param_count = 1
 
-            if first_name is not None:
-                update_fields.append(f"first_name = ${param_count}")
-                params.append(first_name)
+            for field, value in updates.items():
+                update_fields.append(f"{field} = ${param_count}")
+                params.append(value)
                 param_count += 1
-
-            if last_name is not None:
-                update_fields.append(f"last_name = ${param_count}")
-                params.append(last_name)
-                param_count += 1
-
-            if linkedin_url is not None:
-                update_fields.append(f"linkedin_url = ${param_count}")
-                params.append(linkedin_url)
-                param_count += 1
-
-            if github_username is not None:
-                update_fields.append(f"github_username = ${param_count}")
-                params.append(github_username)
-                param_count += 1
-
-            if phone_number is not None:
-                update_fields.append(f"phone_number = ${param_count}")
-                params.append(phone_number)
-                param_count += 1
-
-            if not update_fields:
-                return
 
             update_fields.append("updated_at = NOW()")
             params.append(user_id)
 
-            # Build query with parameterized placeholders (field names are hardcoded, not user input)
+            # Build query with parameterized placeholders (field names are hardcoded from allowed_fields, not user input)
             set_clause = ", ".join(update_fields)
             query_sql = "UPDATE users SET " + set_clause + " WHERE id = $" + str(param_count)
             await conn.execute(query_sql, *params)

@@ -8,6 +8,9 @@
 // Debug logging - set to true during development
 const DEBUG = false;
 
+// Delay (ms) after filling to detect conditional fields that appear via JS event handlers
+const CONDITIONAL_FIELD_DETECT_DELAY_MS = 800;
+
 function debugLog(...args) {
   if (DEBUG) console.log("[Melting]", ...args);
 }
@@ -1221,9 +1224,11 @@ async function findApplicationForm() {
   // Step 4: No form on page - try clicking Apply button if we found one
   if (!applyButton) {
     // Last resort: try /apply URL convention (e.g., Stripe uses /jobs/.../apply
-    // with no link to it from the listing page)
+    // with no link to it from the listing page). Only on job-like URLs.
     const currentPath = window.location.pathname.replace(/\/$/, "");
-    if (!currentPath.endsWith("/apply")) {
+    const jobPathPatterns = ["/jobs/", "/careers/", "/positions/", "/openings/", "/role/", "/job/"];
+    const isJobPage = jobPathPatterns.some((p) => currentPath.includes(p));
+    if (isJobPage && !currentPath.endsWith("/apply")) {
       const applyUrl = window.location.origin + currentPath + "/apply" + window.location.search;
       debugLog(`No form or Apply button found, trying /apply convention: ${applyUrl}`);
       return {
@@ -1432,7 +1437,7 @@ async function fillFormFields(fields) {
   // Wait for conditional fields to render after change events fired during fill.
   // Many forms show/hide fields via JS event handlers (e.g., selecting "Other"
   // reveals a text input, selecting "Yes" for sponsorship reveals visa type).
-  await new Promise((resolve) => setTimeout(resolve, 800));
+  await new Promise((resolve) => setTimeout(resolve, CONDITIONAL_FIELD_DETECT_DELAY_MS));
 
   // Re-extract and find any fields that appeared after filling
   const afterFields = extractFormFields();
@@ -1804,6 +1809,18 @@ function fillButtonGroup(container, value) {
   }
 
   target.click();
+
+  // Verify click had effect via common state indicators
+  const pressed =
+    target.getAttribute("aria-pressed") === "true" ||
+    target.getAttribute("aria-checked") === "true" ||
+    target.classList.contains("selected") ||
+    target.classList.contains("active") ||
+    target.getAttribute("data-state") === "on";
+  if (!pressed) {
+    debugLog(`Warning: button group click may not have taken effect for "${value}"`);
+  }
+
   return { success: true };
 }
 
@@ -1851,8 +1868,15 @@ async function fillCombobox(element, value) {
   // Wait for dropdown options to appear
   await new Promise((resolve) => setTimeout(resolve, 600));
 
-  // Find dropdown options using standard ARIA listbox pattern
-  const listbox = document.querySelector('[role="listbox"]');
+  // Find dropdown options using ARIA relationships, scoped to this combobox
+  const listboxId =
+    element.getAttribute("aria-owns") ||
+    element.getAttribute("aria-controls") ||
+    input.getAttribute("aria-owns") ||
+    input.getAttribute("aria-controls");
+  const listbox = listboxId
+    ? document.getElementById(listboxId)
+    : document.querySelector('[role="listbox"]');
   if (listbox) {
     const options = Array.from(listbox.querySelectorAll('[role="option"]'));
     if (options.length > 0) {
@@ -2386,6 +2410,8 @@ function showMeltingPanel(data) {
   renderMeltingPanel();
 }
 
+// SECURITY: All user-supplied strings (job_title, company_name, error messages)
+// MUST be passed through escapeHtml() before insertion into innerHTML.
 function renderMeltingPanel() {
   if (!meltingPanelRoot || !meltingPanelState) return;
 

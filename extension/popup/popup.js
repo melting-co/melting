@@ -129,6 +129,11 @@ async function handleCheckAndFill() {
     return;
   }
 
+  // Clear stale filled state from previous fill attempts
+  chrome.storage.local.remove(["filledJobId", "filledJobTitle", "filledCompanyName"]);
+  filledJobId = null;
+  markAppliedBtn.classList.add("hidden");
+
   checkAutofillBtn.disabled = true;
   checkAutofillBtn.textContent = "Checking...";
   autofillStatus.textContent = "";

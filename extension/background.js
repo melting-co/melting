@@ -267,8 +267,9 @@ function handleMessage(message) {
       break;
 
     case "draft_result":
-      // Response to check_draft query
-      handleDraftResult(message);
+    case "form_submitted_result":
+      // Response with correlation_id — resolve pending promise
+      handleCorrelatedResponse(message);
       break;
 
     default:
@@ -277,9 +278,9 @@ function handleMessage(message) {
 }
 
 /**
- * Handle draft_result response from backend.
+ * Handle a response that includes a correlation_id, resolving the pending promise.
  */
-function handleDraftResult(message) {
+function handleCorrelatedResponse(message) {
   const { correlation_id } = message;
   const pending = pendingResponses.get(correlation_id);
 
@@ -288,7 +289,7 @@ function handleDraftResult(message) {
     pendingResponses.delete(correlation_id);
     pending.resolve(message);
   } else {
-    console.warn(`[Melting] Received draft_result for unknown correlation_id: ${correlation_id}`);
+    console.warn(`[Melting] Received ${message.type} for unknown correlation_id: ${correlation_id}`);
   }
 }
 
@@ -522,6 +523,11 @@ function matchFieldsByLabel(draftFields, currentFormFields) {
         selector: matchedField.selector,
         value: draftField.value,
       };
+      // Propagate field type (draft takes priority, fall back to current form)
+      const fieldType = draftField.type || matchedField.type;
+      if (fieldType) {
+        result.type = fieldType;
+      }
       // Copy file-related fields (file_url from backend, or legacy file_key)
       if (draftField.file_url) {
         result.file_url = draftField.file_url;
@@ -974,6 +980,16 @@ function disconnect() {
   updateState("disconnected");
 }
 
+// Clear stale filled-job state when user switches tabs or navigates away
+chrome.tabs.onActivated.addListener(() => {
+  chrome.storage.local.remove(["filledJobId", "filledJobTitle", "filledCompanyName"]);
+});
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.url) {
+    chrome.storage.local.remove(["filledJobId", "filledJobTitle", "filledCompanyName"]);
+  }
+});
+
 // Handle messages from popup
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Handle action-based messages (old style)
@@ -1046,11 +1062,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ success: false, error: "Not connected or missing job ID" });
       return true;
     }
+    const correlationId = generateCorrelationId();
     websocket.send(JSON.stringify({
       type: "form_submitted",
+      correlation_id: correlationId,
       job_id,
     }));
-    sendResponse({ success: true });
+    waitForResponse(correlationId, 10000)
+      .then(() => sendResponse({ success: true }))
+      .catch(() => sendResponse({ success: false, error: "Backend did not confirm. Try again." }));
     return true;
   }
 

@@ -1121,6 +1121,62 @@ class TestMatchFieldsByLabel:
         assert len(result) == 1
         assert result[0]["selector"] == "#exact"
 
+    def test_type_propagated_from_draft(self):
+        """Type from draft field is propagated to result."""
+        draft = [{"selector": "#old", "label": "Gender", "value": "Male", "type": "button_group"}]
+        form = [{"selector": "#new", "label": "Gender", "type": "button_group"}]
+
+        result = AutoApplyManager._match_fields_by_label(draft, form)
+
+        assert len(result) == 1
+        assert result[0]["type"] == "button_group"
+        assert result[0]["selector"] == "#new"
+
+    def test_type_propagated_from_form_when_draft_missing(self):
+        """Type from current form field is used when draft has no type."""
+        draft = [{"selector": "#old", "label": "Location", "value": "NYC"}]
+        form = [{"selector": "#new", "label": "Location", "type": "combobox"}]
+
+        result = AutoApplyManager._match_fields_by_label(draft, form)
+
+        assert len(result) == 1
+        assert result[0]["type"] == "combobox"
+
+    def test_draft_type_preferred_over_form_type(self):
+        """Draft type takes priority over form field type."""
+        draft = [{"selector": "#old", "label": "Role", "value": "Engineer", "type": "combobox"}]
+        form = [{"selector": "#new", "label": "Role", "type": "select"}]
+
+        result = AutoApplyManager._match_fields_by_label(draft, form)
+
+        assert len(result) == 1
+        assert result[0]["type"] == "combobox"
+
+
+class TestNormalizeLabel:
+    """Tests for label normalization edge cases."""
+
+    def test_strips_markers(self):
+        assert AutoApplyManager._normalize_label("Full Name*:") == "full name"
+
+    def test_strips_question_mark(self):
+        assert AutoApplyManager._normalize_label("Are you over 18?") == "are you over 18"
+
+    def test_collapses_whitespace(self):
+        assert AutoApplyManager._normalize_label("  First   Name  ") == "first name"
+
+    def test_lowercases(self):
+        assert AutoApplyManager._normalize_label("EMAIL ADDRESS") == "email address"
+
+    def test_empty_string(self):
+        assert AutoApplyManager._normalize_label("") == ""
+
+    def test_only_markers(self):
+        assert AutoApplyManager._normalize_label("*:?") == ""
+
+    def test_unicode(self):
+        assert AutoApplyManager._normalize_label("Résumé") == "résumé"
+
 
 class TestMergeFields:
     """Tests for field merging with normalized labels."""

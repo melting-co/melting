@@ -372,21 +372,10 @@ class UserManager:
     async def update_user_info(
         self,
         user_id: str,
-        first_name: Optional[str] = None,
-        last_name: Optional[str] = None,
-        linkedin_url: Optional[str] = None,
-        github_username: Optional[str] = None,
-        phone_number: Optional[str] = None,
+        **kwargs: Any,
     ) -> None:
-        """Update user's basic info fields."""
-        await users_dao.update_user_info(
-            user_id=user_id,
-            first_name=first_name,
-            last_name=last_name,
-            linkedin_url=linkedin_url,
-            github_username=github_username,
-            phone_number=phone_number,
-        )
+        """Update user's basic info fields. Only updates explicitly passed fields."""
+        await users_dao.update_user_info(user_id=user_id, **kwargs)
 
     async def get_user_context(self, user_id: str) -> Dict[str, Any]:
         """Get full user context for AI features."""

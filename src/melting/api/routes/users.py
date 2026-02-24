@@ -132,15 +132,12 @@ async def update_current_user_profile(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Update current user's profile."""
-    # Update basic info fields
-    await user_manager.update_user_info(
-        user_id=current_user.user_id,
-        first_name=request.first_name,
-        last_name=request.last_name,
-        linkedin_url=request.linkedin_url,
-        github_username=request.github_username,
-        phone_number=request.phone_number,
-    )
+    # Update basic info fields - only pass explicitly provided fields
+    info_kwargs: Dict[str, Any] = {"user_id": current_user.user_id}
+    for field in ["first_name", "last_name", "linkedin_url", "github_username", "phone_number"]:
+        if field in request.model_fields_set:
+            info_kwargs[field] = getattr(request, field)
+    await user_manager.update_user_info(**info_kwargs)
 
     # Build profile updates from remaining fields
     profile_updates = {}
@@ -174,9 +171,8 @@ async def update_current_user_profile(
         "over_18",
     ]
     for field in new_profile_fields:
-        value = getattr(request, field, None)
-        if value is not None:
-            profile_updates[field] = value
+        if field in request.model_fields_set:
+            profile_updates[field] = getattr(request, field)
 
     # Legacy field names (for backwards compatibility)
     legacy_mappings = {

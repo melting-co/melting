@@ -415,12 +415,19 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
                 from melting.core.auto_apply_manager import auto_apply_manager
 
                 job_id = data.get("job_id")
+                correlation_id = data.get("correlation_id")
                 if job_id:
                     await auto_apply_manager.mark_submitted_from_extension(
                         user_id=user_id,
                         job_id=job_id,
                     )
                     app_logger.info(f"Manual mark-as-applied for job {job_id} by user {user_email}")
+                if correlation_id:
+                    await websocket.send_json({
+                        "type": "form_submitted_result",
+                        "correlation_id": correlation_id,
+                        "success": True,
+                    })
 
             elif msg_type == "check_draft":
                 # Extension checking for saved draft at a URL

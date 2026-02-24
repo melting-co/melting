@@ -598,6 +598,10 @@ class AutoApplyManager:
                     "selector": matched_field["selector"],
                     "label": draft_field.get("label"),
                 }
+                # Propagate field type (draft takes priority, fall back to current form)
+                field_type = draft_field.get("type") or matched_field.get("type")
+                if field_type:
+                    result["type"] = field_type
                 # Copy value or file reference from draft
                 if draft_field.get("value") is not None:
                     result["value"] = draft_field["value"]

@@ -299,16 +299,17 @@ function ApplicationDefaultsTab() {
   }, [profile]);
 
   const handleSave = async () => {
-    const updates: Record<string, string | boolean | undefined> = {};
-    if (phoneNumber) updates.phone_number = phoneNumber;
-    if (currentLocation) updates.current_location = currentLocation;
-    if (gender) updates.gender = gender;
-    if (raceEthnicity) updates.race_ethnicity = raceEthnicity;
-    if (veteranStatus) updates.veteran_status = veteranStatus;
-    if (disabilityStatus) updates.disability_status = disabilityStatus;
-    if (workAuthorization) updates.work_authorization = workAuthorization;
-    if (requiresSponsorship !== null) updates.requires_sponsorship = requiresSponsorship;
-    if (over18 !== null) updates.over_18 = over18;
+    const updates: Record<string, string | boolean | null> = {
+      phone_number: phoneNumber || null,
+      current_location: currentLocation || null,
+      gender: gender || null,
+      race_ethnicity: raceEthnicity || null,
+      veteran_status: veteranStatus || null,
+      disability_status: disabilityStatus || null,
+      work_authorization: workAuthorization || null,
+      requires_sponsorship: requiresSponsorship,
+      over_18: over18,
+    };
 
     const success = await updateProfile(updates);
     if (success) {
@@ -400,7 +401,7 @@ function ApplicationDefaultsTab() {
                 <button
                   key={String(opt.val)}
                   type="button"
-                  onClick={() => setRequiresSponsorship(opt.val)}
+                  onClick={() => setRequiresSponsorship(prev => prev === opt.val ? null : opt.val)}
                   className={cn(
                     'px-3 py-1.5 rounded text-sm transition-colors',
                     requiresSponsorship === opt.val
@@ -424,7 +425,7 @@ function ApplicationDefaultsTab() {
                 <button
                   key={String(opt.val)}
                   type="button"
-                  onClick={() => setOver18(opt.val)}
+                  onClick={() => setOver18(prev => prev === opt.val ? null : opt.val)}
                   className={cn(
                     'px-3 py-1.5 rounded text-sm transition-colors',
                     over18 === opt.val
