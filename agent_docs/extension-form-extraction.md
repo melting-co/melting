@@ -51,7 +51,7 @@ If no iframe and no navigating Apply button, checks if form fields already exist
 
 ### 1d. `/apply` URL Convention Fallback
 
-If nothing is found at all, tries appending `/apply` to the current URL path. Some sites (e.g., Stripe) use this convention with no visible link from the listing page.
+If nothing is found at all and the current URL looks like a job page (path contains `/jobs/`, `/careers/`, `/positions/`, `/openings/`, `/role/`, or `/job/`), tries appending `/apply` to the current URL path. Some sites (e.g., Stripe) use this convention with no visible link from the listing page. This fallback is scoped to job-like URLs to avoid false positives on unrelated pages.
 
 ### 1e. Click Apply Button
 
@@ -166,7 +166,7 @@ Each extracted field becomes:
 
 ### Field Types
 
-Normalized to: `text`, `email`, `tel`, `url`, `number`, `date`, `file`, `password`, `textarea`, `select`, `radio`, `checkbox`
+Normalized to: `text`, `email`, `tel`, `url`, `number`, `date`, `file`, `password`, `textarea`, `select`, `radio`, `checkbox`, `button_group`, `combobox`
 
 ### Selector Generation (`getSelector`)
 
@@ -182,7 +182,28 @@ Radio and checkbox groups get extra `context` — the question text. Found using
 ### Select/Radio/Checkbox Options
 
 - **Select:** All `<option>` elements with value and display text
-- **Radio/Checkbox:** All sibling inputs with the same `name`, returning their `value` attributes
+- **Radio/Checkbox:** All sibling inputs with the same `name`, returning `[{value, text}]` dicts (text is the associated label)
+- **Button Group:** All `<button>` children of the group container, returning `[{value, text}]` dicts
+
+### Button Group Extraction (`extractButtonGroups`)
+
+Modern ATS forms (Ashby, etc.) use plain `<button>` elements for Yes/No questions instead of `<input type="radio">`. These are invisible to standard input queries.
+
+**Detection:** Groups all `<button>` elements by their parent element. A parent with 2-6 visible, non-submit buttons with short text (<=40 chars) is considered a toggle group.
+
+**Filtering:** Skips `type="submit"` buttons, buttons with submit-like text ("Apply", "Submit"), and buttons inside `<nav>`, `[role="navigation"]`, `[role="toolbar"]`, `[role="menubar"]`.
+
+**Label:** Uses `findNearestLabelText()` which walks up the DOM looking for text elements that aren't inside the button group itself.
+
+**Selected state:** Checks `aria-pressed="true"`, `.selected`, `.active`, or `data-state="on"`.
+
+### Combobox Extraction (`extractNonInputComboboxes`)
+
+Some ATS forms use `<div role="combobox">` instead of `<select>` for searchable dropdowns (location pickers, etc.). `<input role="combobox">` elements are handled by the main extraction loop via `getFieldType()`, but non-input comboboxes need separate detection.
+
+**Detection:** Queries `[role="combobox"]` and filters out `<input>`, `<select>`, `<textarea>` (already handled). Gets label via explicit associations or `findNearestLabelText()`.
+
+**Options:** Not extracted statically (they load dynamically when the user types). Set to `null`.
 
 ## Form Filling (`fillFormFields`)
 
@@ -190,10 +211,12 @@ After extraction, Claude decides what values to fill. The fill pipeline:
 
 | Type | Method |
 |------|--------|
-| Text/email/tel/etc. | Sets value via native property setter (bypasses React), dispatches `input` + `change` + `blur` events |
-| Select | Matches option by `value` first, then by display text (case-insensitive) |
-| Radio | Finds radio in group by `value`, falls back to partial match or label text |
-| Checkbox | Interprets `true`/`"true"`/`"yes"`/`"1"` as checked |
+| Text/email/tel/etc. | Sets value via native property setter (bypasses React), dispatches `input` + `change` events inside `simulateInteraction()` (focus/blur lifecycle) |
+| Select | Progressive matching: exact value → case-insensitive value → exact text → case-insensitive text → partial text. Uses `simulateInteraction()` |
+| Radio | Progressive matching: exact value → case-insensitive value → exact label → case-insensitive label → partial label/value. Clicks visible wrapper via `findVisibleClickTarget()` for styled toggles |
+| Checkbox | Interprets `true`/`"true"`/`"yes"`/`"1"` as checked. Clicks visible wrapper, verifies state |
+| Button Group | Finds button by text (exact → case-insensitive → partial), clicks it. Verifies via `aria-pressed`, `.selected`, `.active`, `data-state` |
+| Combobox | Finds inner `<input>`, types value via native setter, waits 600ms for dropdown, selects best match from `[role="option"]` elements via ARIA listbox |
 | File | Decodes base64 data → Blob → File → DataTransfer API to set `input.files` |
 
 The native property setter trick (`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set`) is critical for React-controlled components where setting `.value` directly doesn't trigger React's synthetic event system.
