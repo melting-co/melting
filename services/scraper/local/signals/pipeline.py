@@ -40,15 +40,18 @@ from typing import Optional
 from .source_scrapers import (
     A16ZSignalScraper,
     AuthenticJobsSignalScraper,
+    CryptocurrencyJobsSignalScraper,
     BuiltInSignalScraper,
     GoRailsSignalScraper,
     HiringCafeSignalScraper,
     ITJobProSignalScraper,
     JobrightSignalScraper,
     JoinRiseSignalScraper,
+    NoDeskSignalScraper,
     StartupsGallerySignalScraper,
     TechCareersSignalScraper,
     TechCrunchSignalScraper,
+    TheMuseSignalScraper,
     VentureFizzSignalScraper,
     WelcomeToTheJungleSignalScraper,
     WellfoundSignalScraper,
@@ -152,6 +155,18 @@ SCRAPERS: dict[str, ScraperConfig] = {
         uses_browser=True,
         default_kwargs={},
     ),
+    "nodesk": ScraperConfig(
+        scraper_class=NoDeskSignalScraper,
+        enabled=True,
+        uses_browser=False,  # Uses Algolia REST API, not Playwright
+        default_kwargs={},
+    ),
+    "cryptocurrencyjobs": ScraperConfig(
+        scraper_class=CryptocurrencyJobsSignalScraper,
+        enabled=True,
+        uses_browser=False,  # Uses RSS feed, not Playwright
+        default_kwargs={},
+    ),
     "welcometothejungle": ScraperConfig(
         scraper_class=WelcomeToTheJungleSignalScraper,
         enabled=True,
@@ -205,6 +220,12 @@ SCRAPERS: dict[str, ScraperConfig] = {
         enabled=True,
         default_kwargs={},
         uses_browser=False,  # Uses httpx WP Job Manager RSS feed, not Playwright
+    ),
+    "themuse": ScraperConfig(
+        scraper_class=TheMuseSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=False,  # Uses public REST API, not Playwright
     ),
 }
 
@@ -275,6 +296,10 @@ async def run_scraper(
     elif name == "yc":
         # YC scraper tracks state internally
         signals = await scraper.scrape()
+    elif name == "nodesk":
+        signals = await scraper.scrape(days=days)
+    elif name == "cryptocurrencyjobs":
+        signals = await scraper.scrape(days=days)
     elif name == "welcometothejungle":
         signals = await scraper.scrape()
     elif name == "wellfound":
@@ -293,6 +318,8 @@ async def run_scraper(
         signals = await scraper.scrape()
     elif name == "itjobpro":
         signals = await scraper.scrape()
+    elif name == "themuse":
+        signals = await scraper.scrape(days=days)
     else:
         # Generic fallback
         signals = await scraper.scrape(days=days)

@@ -110,6 +110,7 @@ Invoke with `/skill-name`. Located in `.claude/skills/`.
 | `/database-changes` | Schema change workflow |
 | `/gcp-debugging` | Debug Cloud Run, Cloud SQL |
 | `/scraper-service` | Work on scraper microservice |
+| `/signals` | Enrich signal company domains → 100% link rate |
 | `/content-cms` | Edit changelog, blog content |
 | `/dao-patterns` | Database access patterns |
 | `/api-endpoints` | FastAPI route patterns |

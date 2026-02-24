@@ -216,17 +216,29 @@ class SignalsManager:
         """
         Process a single signal by matching to an existing company.
 
-        Only matches to existing companies - does not create new ones.
-        Unlinked signals can be manually linked by users via "Find company".
+        If company_domain is set and the company doesn't exist yet, auto-creates
+        it with Apollo enrichment. Falls back to name match for signals without
+        a domain. Unlinked signals can be manually linked via "Find company".
         """
         company_id: Optional[str] = None
 
         company_domain = signal.get("company_domain")
         company_name = signal.get("company_name")
 
-        # Step 1: Try to find by domain
+        # Step 1: Try to find by domain — auto-create with Apollo if not found
         if company_domain:
             company = await companies_dao.get_by_domain(company_domain)
+            if not company:
+                from melting.core.company_manager import company_manager
+                try:
+                    company = await company_manager.create(company_domain)
+                    app_logger.info(
+                        f"Auto-created company for domain {company_domain}: {company.name}"
+                    )
+                except Exception as e:
+                    app_logger.warning(
+                        f"Could not auto-create company for domain {company_domain}: {e}"
+                    )
             if company:
                 company_id = company.id
                 app_logger.debug(

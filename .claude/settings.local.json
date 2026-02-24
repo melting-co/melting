@@ -14,7 +14,15 @@
       "Bash(source venv/bin/activate && python3 -m local.signals.pipeline --source itjobpro --scrape-only 2>&1)",
       "Bash(source /Users/saikamara/code/startup/melting/venv/bin/activate && python3 -m local.signals.pipeline --source itjobpro --process 2>&1)",
       "Bash(curl -s \"https://jobs.sequoiacap.com/jobs/\" -H \"User-Agent: Mozilla/5.0\" | python3 -c \"\nimport sys, json, re\nhtml = sys.stdin.read\\(\\)\n# Extract serverInitialData\nm = re.search\\(r'window\\\\.serverInitialData = \\({.+?}\\);', html\\)\nif m:\n    data = json.loads\\(m.group\\(1\\)\\)\n    print\\(json.dumps\\(data.get\\('parents', {}\\), indent=2\\)\\)\n    print\\('---'\\)\n    print\\('numJobs:', data.get\\('parents', {}\\).get\\('items', {}\\).get\\('sequoia-capital', {}\\).get\\('numJobs'\\)\\)\n    print\\('numCompanies:', data.get\\('parents', {}\\).get\\('items', {}\\).get\\('sequoia-capital', {}\\).get\\('numCompanies'\\)\\)\n\")",
-      "Bash(curl -s \"https://jobs.sequoiacap.com/mendel/bWVuZGVsAgACAAAAAAAAAAAAAAAA1gAAAADMAN4AAAEAAAEAAAAAAAAAAAAAAAAA_5ICNa2kUMXbdoPSZ-TvtJaF07nd0-4/boards\" -H \"User-Agent: Mozilla/5.0\" | grep -oE '\"\\(/[a-z]+\\){2,}[^\"]*\"' | grep -i 'job\\\\|search\\\\|api' | sort -u | head -30)"
+      "Bash(curl -s \"https://jobs.sequoiacap.com/mendel/bWVuZGVsAgACAAAAAAAAAAAAAAAA1gAAAADMAN4AAAEAAAEAAAAAAAAAAAAAAAAA_5ICNa2kUMXbdoPSZ-TvtJaF07nd0-4/boards\" -H \"User-Agent: Mozilla/5.0\" | grep -oE '\"\\(/[a-z]+\\){2,}[^\"]*\"' | grep -i 'job\\\\|search\\\\|api' | sort -u | head -30)",
+      "Bash(cd /Users/saikamara/code/startup/melting/services/scraper && python3 -m local.signals.pipeline --source yc --process 2>&1)",
+      "Bash(brew install python@3.12 2>&1 | tail -5)",
+      "Bash(venv/bin/python3 -m local.signals.pipeline --source yc --process 2>&1)",
+      "Bash(curl -s -X POST \\\\\n  \"https://0586L1SOK8-dsn.algolia.net/1/indexes/jobPosts/query\" \\\\\n  -H \"X-Algolia-Application-Id: 0586L1SOK8\" \\\\\n  -H \"X-Algolia-API-Key: 8dacb58c6f375cba28e19ecf1f03e9e1\" \\\\\n  -H \"Content-Type: application/json\" \\\\\n  -H \"Referer: https://nodesk.co/\" \\\\\n  -d '{\"query\":\"\",\"hitsPerPage\":5,\"page\":0}' | python3 -m json.tool | head -120)",
+      "Bash(set -a && source .env && set +a && venv/bin/python3 -m local.signals.pipeline --source nodesk --process 2>&1)",
+      "Bash(grep -r \"SCRAPER_WEBHOOK_SECRET\" /Users/saikamara/code/startup/melting --include=\"*.env\" --include=\"*.sh\" --include=\"*.yaml\" --include=\"*.json\" -l 2>/dev/null | grep -v \".env.example\")",
+      "Bash(venv/bin/python3 -m local.signals.pipeline --source themuse --process 2>&1)",
+      "Bash(source .env && venv/bin/python3 -m local.signals.pipeline --source themuse --process 2>&1 | tail -25)"
     ]
   }
 }

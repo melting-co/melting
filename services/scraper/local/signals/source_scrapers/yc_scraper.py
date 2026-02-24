@@ -5,7 +5,9 @@ This scraper:
 1. Scrapes https://www.workatastartup.com/companies for YC company listings
 2. Extracts company name, job count, job titles, YC batch, location, headcount
 3. Groups jobs by company and returns structured signals
-4. Tracks previously seen jobs to only emit signals for NEW job postings
+4. Deduplicates via a SHA-256 hash of each company's job titles embedded in
+   source_url — same job set = same hash = blocked by DB ON CONFLICT; changed
+   job set = new hash = new signal inserted
 
 Usage:
     from local.signals.yc_scraper import YCombinatorSignalScraper
@@ -18,7 +20,7 @@ Usage:
 """
 
 import asyncio
-import json
+import hashlib
 import logging
 import os
 from dataclasses import dataclass, field
@@ -44,9 +46,6 @@ class YCLoginError(Exception):
 
 BASE_URL = "https://www.workatastartup.com"
 COMPANIES_URL = f"{BASE_URL}/companies"
-
-# State file to track previously seen jobs (prevents duplicate signals)
-STATE_FILE = Path(__file__).parent.parent.parent / "yc_scraper_state.json"
 
 
 # ============================================================================
@@ -127,37 +126,15 @@ class YCombinatorSignalScraper:
         self.password = password or os.environ.get("YC_PASSWORD") or self._FALLBACK_PASSWORD
         self.source = "yc_workatastartup"
 
-    def _load_state(self) -> dict[str, list[str]]:
-        """Load previously seen job titles per company from state file."""
-        if not STATE_FILE.exists():
-            return {}
-        try:
-            with open(STATE_FILE) as f:
-                return json.load(f)
-        except Exception as e:
-            logger.warning(f"Failed to load state file: {e}")
-            return {}
+    def _job_set_hash(self, company: "YCCompany") -> str:
+        """Return a short hash of the company's current job titles.
 
-    def _save_state(self, state: dict[str, list[str]]) -> None:
-        """Save seen job titles per company to state file."""
-        try:
-            with open(STATE_FILE, "w") as f:
-                json.dump(state, f, indent=2)
-            logger.info(f"Saved state for {len(state)} companies to {STATE_FILE}")
-        except Exception as e:
-            logger.error(f"Failed to save state file: {e}")
-
-    def _get_new_jobs(
-        self,
-        company: "YCCompany",
-        seen_jobs: dict[str, list[str]],
-    ) -> list["YCJob"]:
-        """Return only jobs that haven't been seen before for this company."""
-        # If company not in state, all jobs are new
-        if company.name not in seen_jobs:
-            return company.jobs
-        seen_titles = set(seen_jobs[company.name])
-        return [job for job in company.jobs if job.title not in seen_titles]
+        Used as part of source_url so that a changed job set produces a new
+        unique URL, allowing the DB unique constraint (source, source_url) to
+        pass through the signal while blocking re-inserts for an unchanged set.
+        """
+        content = "|".join(sorted(company.job_titles))
+        return hashlib.sha256(content.encode()).hexdigest()[:12]
 
     async def _login(self, page: Page) -> None:
         """
@@ -261,29 +238,24 @@ class YCombinatorSignalScraper:
         self,
         min_jobs_per_company: int = 1,
         max_scrolls: int = 200,
-        track_state: bool = True,
     ) -> list[dict]:
         """
         Scrape Work at a Startup for hiring signals.
 
+        Deduplication is handled at the DB level via a hash of each company's
+        job titles embedded in source_url.  An unchanged job set produces the
+        same hash → ON CONFLICT (source, source_url) blocks re-insert.  A new
+        or changed job set produces a different hash → signal is inserted.
+
         Args:
             min_jobs_per_company: Minimum jobs per company to create a signal
             max_scrolls: Maximum number of scroll attempts
-            track_state: If True, only emit signals for NEW jobs not seen before.
-                         If False, emit signals for all jobs (useful for first run).
 
         Returns:
             List of signal dicts ready for webhook upload
         """
         logger.info("Starting Y Combinator scraper")
         logger.info(f"Min jobs per company: {min_jobs_per_company}")
-        logger.info(f"Track state (deduplicate): {track_state}")
-
-        # Load previous state if tracking
-        seen_jobs: dict[str, list[str]] = {}
-        if track_state:
-            seen_jobs = self._load_state()
-            logger.info(f"Loaded state with {len(seen_jobs)} companies")
 
         signals = []
 
@@ -304,43 +276,10 @@ class YCombinatorSignalScraper:
                 all_companies = await self._scrape_companies_page(page, max_scrolls)
                 logger.info(f"Found {len(all_companies)} companies with jobs")
 
-                # Process companies and filter for new jobs
-                companies_with_new_jobs = 0
-                new_state: dict[str, list[str]] = {}
-
                 for company in all_companies:
-                    # Update state with all current job titles
-                    new_state[company.name] = company.job_titles
-
-                    if track_state:
-                        # Only consider NEW jobs
-                        new_jobs = self._get_new_jobs(company, seen_jobs)
-                        if len(new_jobs) >= min_jobs_per_company:
-                            # Create a modified company with only new jobs
-                            company_with_new = YCCompany(
-                                name=company.name,
-                                yc_batch=company.yc_batch,
-                                company_url=company.company_url,
-                                description=company.description,
-                                location=company.location,
-                                headcount=company.headcount,
-                                industry=company.industry,
-                                jobs=new_jobs,
-                            )
-                            signal = self._create_hiring_signal(company_with_new, is_new=True)
-                            signals.append(signal.to_dict())
-                            companies_with_new_jobs += 1
-                            logger.info(f"  {company.name} ({company.yc_batch}): {len(new_jobs)} NEW jobs")
-                    else:
-                        # Emit all jobs (no deduplication)
-                        if company.job_count >= min_jobs_per_company:
-                            signal = self._create_hiring_signal(company, is_new=False)
-                            signals.append(signal.to_dict())
-
-                # Save updated state
-                if track_state:
-                    self._save_state(new_state)
-                    logger.info(f"Companies with new jobs: {companies_with_new_jobs}")
+                    if company.job_count >= min_jobs_per_company:
+                        signal = self._create_hiring_signal(company)
+                        signals.append(signal.to_dict())
 
             finally:
                 await browser.close()
@@ -532,18 +471,12 @@ class YCombinatorSignalScraper:
 
         return sorted(companies, key=lambda c: c.job_count, reverse=True)
 
-    def _create_hiring_signal(self, company: YCCompany, is_new: bool = False) -> Signal:
-        """Create a hiring signal from a YC company.
-
-        Args:
-            company: The company with job listings
-            is_new: If True, these are newly detected jobs (for title formatting)
-        """
+    def _create_hiring_signal(self, company: YCCompany) -> Signal:
+        """Create a hiring signal from a YC company."""
         # Build the data dict
         data = {
-            "new_jobs_count": company.job_count,
+            "job_count": company.job_count,
             "job_titles": company.job_titles[:10],  # Limit to 10 titles
-            "is_new_jobs": is_new,
         }
 
         if company.yc_batch:
@@ -577,10 +510,14 @@ class YCombinatorSignalScraper:
         # Create title
         batch_str = f" ({company.yc_batch})" if company.yc_batch else ""
         position_word = "position" if company.job_count == 1 else "positions"
-        if is_new:
-            title = f"{company.name}{batch_str} posted {company.job_count} new {position_word}"
-        else:
-            title = f"{company.name}{batch_str} is hiring: {company.job_count} open {position_word}"
+        title = f"{company.name}{batch_str} is hiring: {company.job_count} open {position_word}"
+
+        # Embed a hash of the current job set so the DB unique constraint
+        # (source, source_url) deduplicates on unchanged snapshots and allows
+        # new inserts only when the job set actually changes.
+        job_hash = self._job_set_hash(company)
+        base_url = company.company_url or COMPANIES_URL
+        source_url = f"{base_url}#{job_hash}"
 
         return Signal(
             company_name=company.name,
@@ -588,7 +525,7 @@ class YCombinatorSignalScraper:
             category="company_hiring",
             signal_type="hiring",
             source=self.source,
-            source_url=company.company_url or COMPANIES_URL,
+            source_url=source_url,
             title=title,
             signal_date=datetime.now().strftime("%Y-%m-%d"),
             data=data,
@@ -633,24 +570,7 @@ async def main():
         action="store_true",
         help="Run browser in visible mode",
     )
-    parser.add_argument(
-        "--no-track-state",
-        action="store_true",
-        help="Disable state tracking (emit all jobs, not just new ones). "
-             "Use this for the first run or to reset state.",
-    )
-    parser.add_argument(
-        "--reset-state",
-        action="store_true",
-        help="Delete existing state file before running (starts fresh)",
-    )
-
     args = parser.parse_args()
-
-    # Handle state reset
-    if args.reset_state and STATE_FILE.exists():
-        STATE_FILE.unlink()
-        print(f"Deleted state file: {STATE_FILE}")
 
     scraper = YCombinatorSignalScraper(
         headless=not args.no_headless,
@@ -659,7 +579,6 @@ async def main():
     signals = await scraper.scrape(
         min_jobs_per_company=args.min_jobs,
         max_scrolls=args.max_scrolls,
-        track_state=not args.no_track_state,
     )
 
     output = json.dumps(signals, indent=2)
