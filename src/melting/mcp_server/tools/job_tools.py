@@ -150,6 +150,10 @@ async def get_company_jobs(
     - If no jobs exist (count=0), call discover_jobs to find them
     - If last_discovered_at is over 24 hours ago, call discover_jobs to refresh
     - If jobs exist and are fresh, do NOT call discover_jobs
+
+    AFTER CALLING discover_jobs: Discovery is async and takes time to scrape.
+    You MUST wait at least 30 seconds before calling get_company_jobs again
+    to check for results. Do NOT call this immediately after discover_jobs.
     """
     # Get company name for the response
     company = await company_manager.get(company_id)
@@ -192,13 +196,20 @@ async def discover_jobs(
     scraping resources and slows down the user experience.
 
     Initiates scraping of the company's career page to find job listings.
-    This is an async operation - jobs will appear once scraping completes.
+    This is an ASYNC operation - jobs will appear once scraping completes.
 
-    FALLBACK - If discovery fails or returns no jobs:
+    IMPORTANT - WAIT BEFORE CHECKING RESULTS:
+    After calling this tool, you MUST wait at least 30 seconds before calling
+    get_company_jobs to check for results. The scraper needs time to visit the
+    career page and extract job listings. Do NOT poll immediately.
+
+    FALLBACK - If discovery returns no jobs after waiting:
     1. Use WebSearch to find the company's careers page (e.g., "CompanyName careers")
-    2. Use WebFetch or browser to read the careers page content
+    2. Use WebFetch to read the careers page content
     3. Extract job listings (title, application URL, location, etc.)
     4. Call save_extracted_jobs to save them manually
+    Do NOT use Chrome or browser automation to find jobs - use WebSearch and
+    WebFetch instead.
     """
     status = await company_manager.trigger_job_discovery(company_id)
     return DiscoveryStatusResult(
