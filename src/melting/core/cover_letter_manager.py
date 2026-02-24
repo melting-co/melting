@@ -1,0 +1,188 @@
+"""
+CoverLetterManager - generates, caches, and stores cover letters.
+
+Orchestrates LLM generation, PDF creation, and GCS upload for cover letters.
+Text is cached in application_draft JSONB under documents.cover_letter.
+"""
+
+from datetime import datetime
+from typing import Any, Dict, List
+
+from melting.core.dao.companies_dao import companies_dao
+from melting.core.dao.job_tracking_dao import job_tracking_dao
+from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.llm.llm_manager import LLMMessage, get_llm_manager
+from melting.core.user_manager import user_manager
+from melting.infra.logging import app_logger
+
+
+def _get_cached_cover_letter(draft: Dict[str, Any]) -> Dict[str, Any] | None:
+    """Extract cached cover letter from draft if present."""
+    if not draft:
+        return None
+    documents = draft.get("documents")
+    if not documents:
+        return None
+    cover_letter = documents.get("cover_letter")
+    if not cover_letter:
+        return None
+    if "text" not in cover_letter:
+        return None
+    return cover_letter
+
+
+class CoverLetterManager:
+    """Generates, caches, and stores cover letters."""
+
+    async def generate(
+        self,
+        user_id: str,
+        job_id: str,
+        regenerate: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Generate cover letter for a job application.
+
+        Returns: {"text": str, "generated_at": str, "cached": bool}
+        """
+        job = await companies_dao.get_job(job_id)
+        if not job:
+            raise ResourceNotFoundException(f"Job not found: {job_id}")
+
+        company = await companies_dao.get_by_id(job.company_id)
+        company_name = company.name if company else "the company"
+
+        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
+
+        cached_cl = _get_cached_cover_letter(draft)
+        if cached_cl and not regenerate:
+            app_logger.info(f"Returning cached cover letter for job {job_id}")
+            return {
+                "text": cached_cl["text"],
+                "generated_at": cached_cl["generated_at"],
+                "cached": True,
+            }
+
+        profile = await user_manager.get_profile(user_id)
+        if not profile:
+            raise ValidationException("Profile required for cover letter generation")
+
+        job_description = ""
+        job_requirements: List[str] = []
+        if job.enrichment:
+            job_description = job.enrichment.get("description") or ""
+            job_requirements = job.enrichment.get("requirements") or []
+
+        messages = self._build_prompt(
+            user_profile=profile,
+            job_title=job.title,
+            company_name=company_name,
+            job_description=job_description,
+            job_requirements=job_requirements,
+        )
+
+        llm = get_llm_manager()
+        response = await llm.chat(
+            user_id=user_id,
+            messages=messages,
+            context_label="COVER_LETTER",
+            temperature=0.7,
+            estimated_tokens=2000,
+        )
+
+        text = response.message.content
+        generated_at = datetime.utcnow().isoformat()
+
+        updated_draft = dict(draft) if draft else {}
+        if "documents" not in updated_draft:
+            updated_draft["documents"] = {}
+        updated_draft["documents"]["cover_letter"] = {
+            "text": text,
+            "generated_at": generated_at,
+        }
+
+        await job_tracking_dao.save_application_draft(job_id, user_id, updated_draft)
+        app_logger.info(f"Generated cover letter for job {job_id}")
+
+        return {
+            "text": text,
+            "generated_at": generated_at,
+            "cached": False,
+        }
+
+    def _build_prompt(
+        self,
+        user_profile: Dict,
+        job_title: str,
+        company_name: str,
+        job_description: str,
+        job_requirements: List[str],
+    ) -> List[LLMMessage]:
+        """Build LLM messages for cover letter generation."""
+        system_content = (
+            "You are a professional cover letter writer. Write a concise, compelling cover letter "
+            "(3-4 paragraphs) tailored to the specific job and company.\n\n"
+            "Rules:\n"
+            "- Opening: Express genuine interest in the specific role at the specific company\n"
+            "- Middle: Connect 2-3 of the candidate's most relevant experiences/skills to the job requirements\n"
+            "- Closing: Brief, confident, forward-looking\n"
+            "- Tone: Professional but not stiff. No clichés (\"passionate\", \"synergy\", \"leverage\")\n"
+            "- Length: 250-350 words. Must fit on one page\n"
+            "- Do NOT include addresses, date header, or \"Sincerely\" sign-off — just the letter body\n"
+            "- Do NOT fabricate experiences or skills not present in the candidate's profile"
+        )
+
+        first_name = user_profile.get("first_name") or ""
+        last_name = user_profile.get("last_name") or ""
+        full_name = f"{first_name} {last_name}".strip()
+
+        background = user_profile.get("background") or ""
+        pitch = user_profile.get("pitch") or ""
+        top_skills = user_profile.get("top_skills") or []
+        work_history = user_profile.get("work_history") or []
+
+        work_history_text = ""
+        if work_history:
+            entries = []
+            for entry in work_history[:3]:
+                highlights = entry.get("highlights") or []
+                highlights_str = "; ".join(highlights) if highlights else "N/A"
+                entry_title = entry.get("title") or "N/A"
+                entry_company = entry.get("company") or "N/A"
+                entries.append(f"- {entry_title} at {entry_company}: {highlights_str}")
+            work_history_text = "\n".join(entries)
+
+        requirements_text = ""
+        if job_requirements:
+            requirements_text = "\n".join(f"- {r}" for r in job_requirements)
+
+        user_content = (
+            f"CANDIDATE: {full_name}\n"
+            f"Background: {background}\n"
+            f"Pitch: {pitch}\n"
+            f"Top Skills: {', '.join(top_skills)}\n"
+        )
+
+        if work_history_text:
+            user_content += f"Work History:\n{work_history_text}\n"
+
+        user_content += (
+            f"\nJOB: {job_title} at {company_name}\n"
+        )
+
+        if job_description:
+            desc_excerpt = job_description[:1500]
+            user_content += f"Description: {desc_excerpt}\n"
+
+        if requirements_text:
+            user_content += f"Requirements:\n{requirements_text}\n"
+
+        user_content += "\nWrite the cover letter now."
+
+        return [
+            LLMMessage(role="system", content=system_content),
+            LLMMessage(role="user", content=user_content),
+        ]
+
+
+cover_letter_manager = CoverLetterManager()
