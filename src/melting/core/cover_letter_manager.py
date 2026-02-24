@@ -44,7 +44,8 @@ class CoverLetterManager:
         """
         Generate cover letter for a job application.
 
-        Returns: {"text": str, "generated_at": str, "cached": bool}
+        Returns: {"text": str, "generated_at": str, "cached": bool,
+                  "job_title": str, "company_name": str}
         """
         job = await companies_dao.get_job(job_id)
         if not job:
@@ -62,6 +63,8 @@ class CoverLetterManager:
                 "text": cached_cl["text"],
                 "generated_at": cached_cl["generated_at"],
                 "cached": True,
+                "job_title": job.title,
+                "company_name": company_name,
             }
 
         profile = await user_manager.get_profile(user_id)
@@ -109,6 +112,8 @@ class CoverLetterManager:
             "text": text,
             "generated_at": generated_at,
             "cached": False,
+            "job_title": job.title,
+            "company_name": company_name,
         }
 
     async def get_cover_letter_pdf_url(

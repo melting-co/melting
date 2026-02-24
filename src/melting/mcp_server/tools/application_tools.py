@@ -10,9 +10,11 @@ from fastmcp.dependencies import Depends
 from pydantic import BaseModel, Field
 
 from melting.core.auto_apply_manager import auto_apply_manager
+from melting.core.cover_letter_manager import cover_letter_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.application_responses import (
+    CoverLetterResult,
     ExtensionStatusResult,
     FormExtractionResult,
     FormFillResult,
@@ -87,7 +89,7 @@ class FormFieldValue(BaseModel):
 
     selector: str = Field(description="CSS selector for the input element")
     value: str = Field(default=None, description="Value to fill (for text/select/radio)")
-    file_key: str = Field(default=None, description="File key: 'resume' to attach user's resume")
+    file_key: str = Field(default=None, description="File key: 'resume' to attach user's resume, or 'cover_letter' to attach generated cover letter PDF")
     label: str = Field(default=None, description="Field label (for draft restoration matching)")
     type: str = Field(default=None, description="Field type override for custom components (button_group, combobox). Required for non-standard fields that can't be detected from the DOM element alone.")
 
@@ -127,6 +129,11 @@ async def fill_form_fields(
       MUST include type="combobox" so the extension types and selects
       from the dropdown results.
 
+    COVER LETTER FIELDS:
+    - For file upload fields (type="file"): Use file_key="cover_letter" to attach generated PDF
+    - For textarea fields (type="textarea"): Use value="<generated text>" from generate_cover_letter
+    - Always call generate_cover_letter first to get the text and let the user review it
+
     IMPORTANT: Always include the label field from get_form_structure!
     The label is used to restore drafts later when the user returns to the form.
 
@@ -137,6 +144,7 @@ async def fill_form_fields(
         {"selector": "#email", "value": "john@example.com", "label": "Email"},
         {"selector": "[name='gender']", "value": "male", "label": "Gender"},
         {"selector": "#resume", "file_key": "resume", "label": "Resume"},
+        {"selector": "#cover_letter", "file_key": "cover_letter", "label": "Cover letter"},
         {"selector": "div.btn-group", "value": "Yes", "type": "button_group", "label": "Visa sponsorship"},
         {"selector": "[role='combobox']", "value": "San Francisco", "type": "combobox", "label": "Location"}
     ]
@@ -169,6 +177,36 @@ async def fill_form_fields(
         fields=fields_data,
     )
     return FormFillResult.from_manager_result(result)
+
+
+@mcp.tool
+async def generate_cover_letter(
+    job_id: Annotated[str, Field(description="UUID of the tracked job (must have enrichment data for best results)")],
+    regenerate: Annotated[bool, Field(description="Set True to regenerate even if a cached version exists")] = False,
+    user_id: str = Depends(get_current_user_id),
+) -> CoverLetterResult:
+    """
+    Generate a personalized cover letter for a job application.
+
+    Call this BEFORE fill_form_fields when the form has a cover letter field.
+    Returns the generated text for user review.
+
+    After the user approves, use the text in fill_form_fields:
+    - For file upload fields (type="file"): {"selector": "...", "file_key": "cover_letter", "label": "..."}
+    - For textarea fields (type="textarea"): {"selector": "...", "value": "<the generated text>", "label": "..."}
+
+    Args:
+        job_id: UUID of the tracked job
+        regenerate: Set True to regenerate even if a cached version exists
+    """
+    result = await cover_letter_manager.generate(user_id, job_id, regenerate=regenerate)
+    return CoverLetterResult(
+        text=result["text"],
+        generated_at=result["generated_at"],
+        cached=result["cached"],
+        job_title=result["job_title"],
+        company_name=result["company_name"],
+    )
 
 
 @mcp.tool

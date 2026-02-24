@@ -135,6 +135,16 @@ class FormFillResult(BaseModel):
         )
 
 
+class CoverLetterResult(BaseModel):
+    """Result from generating a cover letter."""
+
+    text: str
+    generated_at: str
+    cached: bool
+    job_title: str
+    company_name: str
+
+
 class SubmitResult(BaseModel):
     """Result from submitting a job application."""
 
