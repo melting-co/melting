@@ -86,11 +86,11 @@ function SmartLayout() {
 }
 
 /**
- * Home page that shows landing for guests, redirects authenticated users to checklist.
+ * Home page that shows landing for guests, redirects authenticated users to dashboard.
  */
 function HomePage() {
   const { isAuthenticated } = useAuth();
-  return isAuthenticated ? <Navigate to="/checklist" replace /> : <LandingPage />;
+  return isAuthenticated ? <Navigate to="/dashboard" replace /> : <LandingPage />;
 }
 
 export function App() {
