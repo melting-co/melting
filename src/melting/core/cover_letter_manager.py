@@ -110,6 +110,42 @@ class CoverLetterManager:
             "cached": False,
         }
 
+    def _generate_pdf(self, text: str, user_name: str) -> bytes:
+        """Render cover letter text as a clean, single-page PDF."""
+        from fpdf import FPDF
+
+        pdf = FPDF(unit="in", format="letter")
+        pdf.set_auto_page_break(auto=False)
+        pdf.add_page()
+        pdf.set_margins(1.0, 1.0, 1.0)
+
+        # Header: user name
+        pdf.set_font("Helvetica", "B", 14)
+        pdf.set_xy(1.0, 1.0)
+        pdf.cell(w=0, h=0.3, text=user_name, new_x="LMARGIN", new_y="NEXT")
+
+        # Date
+        pdf.set_font("Helvetica", "", 10)
+        pdf.set_x(1.0)
+        date_str = datetime.utcnow().strftime("%B %d, %Y")
+        pdf.cell(w=0, h=0.25, text=date_str, new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(0.2)
+
+        # Body text
+        pdf.set_font("Times", "", 11)
+        pdf.set_x(1.0)
+        usable_width = 8.5 - 2.0  # letter width minus margins
+
+        for paragraph in text.split("\n\n"):
+            paragraph = paragraph.strip()
+            if not paragraph:
+                continue
+            pdf.set_x(1.0)
+            pdf.multi_cell(w=usable_width, h=0.22, text=paragraph)
+            pdf.ln(0.15)
+
+        return pdf.output()
+
     def _build_prompt(
         self,
         user_profile: Dict,
