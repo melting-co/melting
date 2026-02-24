@@ -198,6 +198,88 @@ class TestExtractFormStructure:
             assert call_kwargs["form_url"] == final_url
 
     @pytest.mark.asyncio
+    async def test_url_override(self, auto_apply_manager, mock_job, mock_tracking):
+        """Uses url_override instead of stored application_url when provided."""
+        override_url = "https://jobs.ashbyhq.com/company/abc123/application"
+        extension_response = {
+            "found": True,
+            "navigated": False,
+            "initial_url": override_url,
+            "final_url": override_url,
+            "tab_id": 42,
+            "inputs": [{"selector": "#name", "type": "text", "label": "Name*", "context": "Name*"}],
+            "submit_button": {"text": "Submit"},
+        }
+
+        with (
+            patch("melting.core.auto_apply_manager.companies_dao") as mock_companies,
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.update_job = AsyncMock()
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.update_application_state = AsyncMock(return_value=mock_tracking)
+            mock_ext.is_connected.return_value = True
+            mock_ext.send_message_and_wait = AsyncMock(return_value=extension_response)
+
+            result = await auto_apply_manager.extract_form_structure(
+                "user-123", "job-123", url_override=override_url
+            )
+
+            assert result["found"] is True
+            assert result["tab_id"] == 42
+
+            # Verify the command sent to extension uses the override URL
+            sent_command = mock_ext.send_message_and_wait.call_args.args[1]
+            assert sent_command["url"] == override_url
+
+            # Since override_url != job.application_url, URL should be persisted
+            mock_companies.update_job.assert_called_once_with(
+                "job-123", {"application_url": override_url}
+            )
+
+    @pytest.mark.asyncio
+    async def test_url_override_bypasses_missing_stored_url(self, auto_apply_manager, mock_tracking):
+        """url_override works even when stored application_url is None."""
+        mock_job = MagicMock()
+        mock_job.application_url = None
+
+        override_url = "https://jobs.ashbyhq.com/company/abc123/application"
+        extension_response = {
+            "found": True,
+            "navigated": False,
+            "initial_url": override_url,
+            "final_url": override_url,
+            "tab_id": 42,
+            "inputs": [{"selector": "#name", "type": "text", "label": "Name*", "context": "Name*"}],
+            "submit_button": {"text": "Submit"},
+        }
+
+        with (
+            patch("melting.core.auto_apply_manager.companies_dao") as mock_companies,
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.update_job = AsyncMock()
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.update_application_state = AsyncMock(return_value=mock_tracking)
+            mock_ext.is_connected.return_value = True
+            mock_ext.send_message_and_wait = AsyncMock(return_value=extension_response)
+
+            result = await auto_apply_manager.extract_form_structure(
+                "user-123", "job-123", url_override=override_url
+            )
+
+            assert result["found"] is True
+
+            # Verify URL was persisted (override_url != None)
+            mock_companies.update_job.assert_called_once_with(
+                "job-123", {"application_url": override_url}
+            )
+
+    @pytest.mark.asyncio
     async def test_extraction_form_not_found(self, auto_apply_manager, mock_job, mock_tracking):
         """Returns error dict when extension doesn't find a form."""
         extension_response = {

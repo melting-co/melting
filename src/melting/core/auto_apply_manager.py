@@ -56,23 +56,29 @@ class AutoApplyManager:
         user_id: str,
         job_id: str,
         timeout_seconds: int = 60,
+        url_override: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Open job application page and extract form structure.
 
         Flow:
-        1. Look up job's application_url from database
+        1. Look up job's application_url from database (or use url_override)
         2. Send extract_form command to extension
         3. Wait for form_structure response
         4. Persist final_url as form_url if navigation occurred
         5. Return form fields
+
+        Args:
+            url_override: If provided, use this URL instead of the stored
+                application_url. The job's stored URL will be updated to match.
         """
         # Get job and its application URL
         job = await companies_dao.get_job(job_id)
         if not job:
             raise ResourceNotFoundException(f"Job not found: {job_id}")
 
-        application_url = job.application_url
+        stored_url = job.application_url
+        application_url = url_override or stored_url
         if not application_url:
             raise ValidationException("Job has no application URL")
 
@@ -120,11 +126,12 @@ class AutoApplyManager:
                 "final_url": response["final_url"],
             }
 
-        # Persist form_url and update application_url if we navigated to a different URL
-        # This happens when iframe detection or /apply fallback redirects to the actual
-        # ATS form page (e.g., stripe.com/jobs/... → boards.greenhouse.io/stripe/jobs/...)
+        # Persist form_url and update application_url if we ended up at a different URL
+        # than what's stored. This happens when:
+        # - iframe detection or /apply fallback redirects to the actual ATS form page
+        # - a url_override was provided (e.g., user gave us the direct Ashby link)
         final_url = response["final_url"]
-        if final_url != application_url:
+        if final_url != stored_url:
             await job_tracking_dao.update_application_state(
                 job_id=job_id,
                 user_id=user_id,

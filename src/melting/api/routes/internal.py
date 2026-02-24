@@ -161,7 +161,7 @@ async def handle_scraper_jobs_complete(
     _verify_webhook_secret(authorization)
 
     secret = _get_webhook_secret()
-    if not _verify_signature(payload.model_dump(), x_webhook_signature, secret):
+    if not _verify_signature(payload.model_dump(exclude_unset=True), x_webhook_signature, secret):
         app_logger.warning(
             f"Invalid webhook signature for job {payload.job_id}, company {payload.company_id}"
         )
@@ -233,7 +233,7 @@ async def handle_scraper_job_detail_complete(
     _verify_webhook_secret(authorization)
 
     secret = _get_webhook_secret()
-    if not _verify_signature(payload.model_dump(), x_webhook_signature, secret):
+    if not _verify_signature(payload.model_dump(exclude_unset=True), x_webhook_signature, secret):
         app_logger.warning(
             f"Invalid webhook signature for job detail {payload.queue_job_id}, "
             f"job {payload.job_id}"

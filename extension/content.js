@@ -370,6 +370,14 @@ function extractFieldsFromContainer(container) {
     fields.push(field);
   }
 
+  // Extract button toggle groups (Yes/No questions using plain <button> elements)
+  const buttonGroups = extractButtonGroups(container);
+  fields.push(...buttonGroups);
+
+  // Extract non-input comboboxes (<div role="combobox"> searchable dropdowns)
+  const comboboxFields = extractNonInputComboboxes(container, labelMatches);
+  fields.push(...comboboxFields);
+
   return fields;
 }
 
@@ -377,6 +385,9 @@ function extractFieldsFromContainer(container) {
  * Get the normalized field type.
  */
 function getFieldType(input) {
+  // Check for combobox role (custom searchable dropdowns in Ashby, etc.)
+  if (input.getAttribute("role") === "combobox") return "combobox";
+
   if (input.tagName === "SELECT") return "select";
   if (input.tagName === "TEXTAREA") return "textarea";
 
@@ -602,6 +613,170 @@ function findQuestionTextForRadioCheckbox(input) {
   return bestQuestion;
 }
 
+// ============================================================================
+// Button Group & Combobox Extraction
+// ============================================================================
+
+/**
+ * Find the nearest label text for a non-input element (button group container,
+ * custom combobox, etc.) by walking up the DOM tree.
+ *
+ * Looks for text elements in ancestor containers that aren't inside the
+ * target element itself. Returns the first reasonable label found.
+ */
+function findNearestLabelText(element) {
+  // Try aria-label on the element or its ancestors
+  const ariaLabel =
+    element.getAttribute("aria-label") ||
+    element.closest("[aria-label]")?.getAttribute("aria-label");
+  if (ariaLabel && !isButtonLikeText(ariaLabel)) return ariaLabel;
+
+  // Try aria-labelledby
+  const labelledBy = element.getAttribute("aria-labelledby");
+  if (labelledBy) {
+    const labelEl = document.getElementById(labelledBy);
+    if (labelEl) {
+      const text = labelEl.textContent.trim().replace(/\s+/g, " ");
+      if (text && !isButtonLikeText(text)) return text;
+    }
+  }
+
+  // Walk up to find a wrapper that contains both a label and the element
+  let wrapper = element.parentElement;
+  for (let i = 0; i < 5 && wrapper && wrapper !== document.body; i++) {
+    const textElements = wrapper.querySelectorAll(
+      "span, div, p, label, legend, h1, h2, h3, h4, h5, h6"
+    );
+    for (const el of textElements) {
+      // Skip if inside the target element itself
+      if (element.contains(el)) continue;
+      // Skip if inside a button
+      if (el.closest("button")) continue;
+      // Skip if not visible
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+
+      const text = el.innerText?.trim() || "";
+      if (text.length >= 3 && text.length <= 200 && !isButtonLikeText(text)) {
+        return text;
+      }
+    }
+    wrapper = wrapper.parentElement;
+  }
+
+  return null;
+}
+
+/**
+ * Extract button toggle groups from a container.
+ *
+ * Modern ATS forms (Ashby, etc.) use plain <button> elements for Yes/No
+ * questions instead of <input type="radio">. These are invisible to standard
+ * input queries. We detect groups of 2-5 sibling buttons with short text
+ * as toggle groups.
+ */
+function extractButtonGroups(container) {
+  const fields = [];
+
+  // Group all buttons by their parent element
+  const parentGroups = new Map();
+  const allButtons = container.querySelectorAll("button");
+
+  for (const btn of allButtons) {
+    const text = btn.textContent.trim();
+
+    // Skip buttons that don't look like toggle options
+    if (!text || text.length > 40) continue;
+    if (btn.type === "submit") continue;
+    if (isSubmitText(text)) continue;
+    if (btn.closest('nav, [role="navigation"], [role="toolbar"], [role="menubar"]')) continue;
+
+    const parent = btn.parentElement;
+    if (!parent) continue;
+
+    if (!parentGroups.has(parent)) parentGroups.set(parent, []);
+    parentGroups.get(parent).push(btn);
+  }
+
+  for (const [parent, buttons] of parentGroups) {
+    // Toggle groups have 2-6 options (Yes/No, gender options, etc.)
+    if (buttons.length < 2 || buttons.length > 6) continue;
+
+    // All buttons must be visible
+    if (!buttons.every((btn) => isVisible(btn))) continue;
+
+    // Find label for this group
+    const label = findNearestLabelText(parent);
+
+    // Build options
+    const options = buttons.map((btn) => ({
+      value: btn.textContent.trim(),
+      text: btn.textContent.trim(),
+    }));
+
+    // Check for currently selected button
+    const selectedBtn = buttons.find(
+      (btn) =>
+        btn.getAttribute("aria-pressed") === "true" ||
+        btn.classList.contains("selected") ||
+        btn.classList.contains("active") ||
+        btn.getAttribute("data-state") === "on"
+    );
+
+    fields.push({
+      selector: getSelector(parent),
+      type: "button_group",
+      id: parent.id || null,
+      value: selectedBtn ? selectedBtn.textContent.trim() : null,
+      label: label,
+      context: null,
+      options: options,
+    });
+  }
+
+  return fields;
+}
+
+/**
+ * Extract non-input combobox elements from a container.
+ *
+ * Some ATS forms use <div role="combobox"> instead of <select> for searchable
+ * dropdowns. Input elements with role="combobox" are already handled by the
+ * main extraction loop (via getFieldType), but non-input comboboxes need
+ * separate detection.
+ */
+function extractNonInputComboboxes(container, labelMatches) {
+  const fields = [];
+  const comboboxes = container.querySelectorAll('[role="combobox"]');
+
+  for (const cb of comboboxes) {
+    // Skip input/select/textarea - already handled by main extraction loop
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(cb.tagName)) continue;
+    if (!isVisible(cb)) continue;
+
+    const selector = getSelector(cb);
+
+    // Find label: try explicit associations first, then DOM walking
+    let label = getExplicitLabel(cb) || findNearestLabelText(cb);
+
+    // Get placeholder text for context
+    const placeholder =
+      cb.getAttribute("placeholder") || cb.getAttribute("aria-placeholder") || null;
+
+    fields.push({
+      selector: selector,
+      type: "combobox",
+      id: cb.id || null,
+      value: null,
+      label: label,
+      context: placeholder ? `Placeholder: ${placeholder}` : null,
+      options: null, // Options load dynamically on input
+    });
+  }
+
+  return fields;
+}
+
 /**
  * Get options for a select element.
  */
@@ -615,18 +790,22 @@ function getSelectOptions(select) {
 
 /**
  * Get options for radio/checkbox groups.
- * Returns a simple array of option values.
+ * Returns array of {value, text} dicts like getSelectOptions().
  */
 function getRadioCheckboxOptions(input) {
   const name = input.name;
   if (!name) {
     // Single checkbox without group
-    return [input.value || "on"];
+    const label = findRadioLabel(input);
+    return [{ value: input.value || "on", text: label || input.value || "on" }];
   }
 
   // Find all inputs with same name
   const siblings = document.querySelectorAll(`input[name="${CSS.escape(name)}"]`);
-  return Array.from(siblings).map((sib) => sib.value);
+  return Array.from(siblings).map((sib) => {
+    const label = findRadioLabel(sib);
+    return { value: sib.value, text: label || sib.value };
+  });
 }
 
 /**
@@ -945,6 +1124,24 @@ function isInputFunctional(input) {
   return false;
 }
 
+/**
+ * Find the visible clickable element for a hidden input.
+ * Many modern UIs (Ashby, etc.) hide the actual radio/checkbox input and wrap
+ * it in a styled label or div. We need to click the visible wrapper to trigger
+ * the framework's event handlers, just like a real user would.
+ */
+function findVisibleClickTarget(input) {
+  if (isVisible(input)) return input;
+
+  let el = input.parentElement;
+  for (let i = 0; i < 5 && el; i++) {
+    if (isVisible(el)) return el;
+    el = el.parentElement;
+  }
+
+  return input; // fallback
+}
+
 // ============================================================================
 // Main Form Discovery
 // ============================================================================
@@ -1143,8 +1340,11 @@ function waitForFormOrNavigation(timeout = 5000) {
  *
  * @param {Array} fields - Array of field objects:
  *   - For text/select/radio/checkbox: {selector, value}
+ *   - For button_group: {selector, value, type: "button_group"}
+ *   - For combobox: {selector, value, type: "combobox"}
  *   - For file inputs: {selector, file_data, file_type, file_name}
  *   - For failed file fetches: {selector, file_error}
+ *   - Optional type field overrides DOM-detected type (needed for custom components)
  * @returns {Object} - {success: bool, results: [{selector, success, error?}]}
  */
 async function fillFormFields(fields) {
@@ -1158,14 +1358,34 @@ async function fillFormFields(fields) {
     const result = { selector: field.selector, success: false };
 
     try {
-      const input = document.querySelector(field.selector);
-      if (!input) {
+      const element = document.querySelector(field.selector);
+      if (!element) {
         result.error = "Element not found";
         results.push(result);
         continue;
       }
 
-      const inputType = getFieldType(input);
+      // Use field.type if provided (for custom components like button_group,
+      // combobox), otherwise detect from DOM element
+      const inputType = field.type || getFieldType(element);
+
+      // Handle button groups (Yes/No toggle buttons)
+      if (inputType === "button_group") {
+        const fillResult = fillButtonGroup(element, field.value);
+        result.success = fillResult.success;
+        if (!fillResult.success) result.error = fillResult.error;
+        results.push(result);
+        continue;
+      }
+
+      // Handle comboboxes (searchable dropdowns)
+      if (inputType === "combobox") {
+        const fillResult = await fillCombobox(element, field.value);
+        result.success = fillResult.success;
+        if (!fillResult.success) result.error = fillResult.error;
+        results.push(result);
+        continue;
+      }
 
       // Handle file inputs specially
       if (inputType === "file") {
@@ -1181,7 +1401,7 @@ async function fillFormFields(fields) {
           continue;
         }
         const fileResult = await fillFileInput(
-          input,
+          element,
           field.file_data,
           field.file_type || "application/pdf",
           field.file_name || "resume.pdf"
@@ -1195,7 +1415,7 @@ async function fillFormFields(fields) {
       }
 
       // Handle other input types
-      const fillResult = fillInputByType(input, inputType, field.value);
+      const fillResult = fillInputByType(element, inputType, field.value);
       result.success = fillResult.success;
       if (!fillResult.success) {
         result.error = fillResult.error;
@@ -1304,12 +1524,26 @@ function fillInputByType(input, inputType, value) {
 }
 
 /**
+ * Simulate a full user interaction lifecycle on an element.
+ * Fires focus/focusin before the action and blur/focusout after.
+ * This marks the field as "touched" in form libraries (Formik, React Hook Form, etc.)
+ * so validation runs and the form recognizes the value on submit.
+ */
+function simulateInteraction(element, actionFn) {
+  element.focus();
+  element.dispatchEvent(new Event("focus", { bubbles: false }));
+  element.dispatchEvent(new Event("focusin", { bubbles: true }));
+
+  actionFn();
+
+  element.dispatchEvent(new Event("blur", { bubbles: false }));
+  element.dispatchEvent(new Event("focusout", { bubbles: true }));
+}
+
+/**
  * Fill a text-like input (text, email, tel, textarea, etc.)
  */
 function fillTextInput(input, value) {
-  // Clear existing value
-  input.value = "";
-
   // Set new value using native setter to work with React
   const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
     window.HTMLInputElement.prototype,
@@ -1320,18 +1554,22 @@ function fillTextInput(input, value) {
     "value"
   )?.set;
 
-  if (input.tagName === "TEXTAREA" && nativeTextAreaValueSetter) {
-    nativeTextAreaValueSetter.call(input, value);
-  } else if (nativeInputValueSetter) {
-    nativeInputValueSetter.call(input, value);
-  } else {
-    input.value = value;
-  }
+  simulateInteraction(input, () => {
+    // Clear existing value
+    input.value = "";
 
-  // Dispatch events for React/Vue/Angular
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  input.dispatchEvent(new Event("change", { bubbles: true }));
-  input.dispatchEvent(new Event("blur", { bubbles: true }));
+    if (input.tagName === "TEXTAREA" && nativeTextAreaValueSetter) {
+      nativeTextAreaValueSetter.call(input, value);
+    } else if (nativeInputValueSetter) {
+      nativeInputValueSetter.call(input, value);
+    } else {
+      input.value = value;
+    }
+
+    // Dispatch value-change events for React/Vue/Angular
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 
   return { success: true };
 }
@@ -1339,31 +1577,65 @@ function fillTextInput(input, value) {
 /**
  * Fill a select element.
  * Value can be the option value or option text.
+ * Uses progressive matching: exact value -> case-insensitive value ->
+ * exact text -> case-insensitive text -> partial text match.
  */
 function fillSelect(select, value) {
-  // Try to find option by value first
-  let option = Array.from(select.options).find((opt) => opt.value === value);
+  const valueLower = value.toLowerCase();
+  const options = Array.from(select.options);
 
-  // Fall back to finding by text
+  // Strategy 1: Exact value match
+  let option = options.find((opt) => opt.value === value);
+
+  // Strategy 2: Case-insensitive value match
   if (!option) {
-    option = Array.from(select.options).find(
-      (opt) => opt.textContent.trim().toLowerCase() === value.toLowerCase()
+    option = options.find((opt) => opt.value.toLowerCase() === valueLower);
+  }
+
+  // Strategy 3: Exact text match
+  if (!option) {
+    option = options.find((opt) => opt.textContent.trim() === value);
+  }
+
+  // Strategy 4: Case-insensitive text match
+  if (!option) {
+    option = options.find(
+      (opt) => opt.textContent.trim().toLowerCase() === valueLower
+    );
+  }
+
+  // Strategy 5: Partial text match (value is substring of option text)
+  if (!option) {
+    option = options.find(
+      (opt) =>
+        opt.textContent.trim().toLowerCase().includes(valueLower) &&
+        opt.value !== "" // Skip empty/placeholder options
     );
   }
 
   if (!option) {
-    return { success: false, error: `Option not found: ${value}` };
+    const available = options
+      .filter((o) => o.value !== "")
+      .map((o) => o.value || o.textContent.trim())
+      .join(", ");
+    return {
+      success: false,
+      error: `Option not found: "${value}". Available: [${available}]`,
+    };
   }
 
-  select.value = option.value;
-  select.dispatchEvent(new Event("change", { bubbles: true }));
+  simulateInteraction(select, () => {
+    select.value = option.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 
   return { success: true };
 }
 
 /**
  * Fill a radio button group.
- * Finds the radio with matching value and clicks it.
+ * Uses progressive matching like fillSelect():
+ * exact value -> case-insensitive value -> exact label -> case-insensitive label -> partial label.
  */
 function fillRadio(input, value) {
   const name = input.name;
@@ -1374,29 +1646,72 @@ function fillRadio(input, value) {
     return { success: true };
   }
 
-  // Find radio with matching value
-  const radios = document.querySelectorAll(`input[name="${CSS.escape(name)}"]`);
-  let targetRadio = Array.from(radios).find((r) => r.value === value);
+  const radios = Array.from(document.querySelectorAll(`input[name="${CSS.escape(name)}"]`));
+  const valueLower = value.toLowerCase();
 
-  // Fall back to partial match or label text
-  if (!targetRadio) {
-    targetRadio = Array.from(radios).find((r) => {
-      // Check if value matches
-      if (r.value.toLowerCase().includes(value.toLowerCase())) return true;
-      // Check if associated label matches
-      const label = findRadioLabel(r);
-      if (label && label.toLowerCase().includes(value.toLowerCase())) return true;
-      return false;
-    });
+  // Build label cache for matching
+  const radioLabels = radios.map((r) => ({
+    radio: r,
+    value: r.value,
+    label: findRadioLabel(r) || "",
+  }));
+
+  let target = null;
+
+  // Strategy 1: Exact value match
+  target = radioLabels.find((r) => r.value === value);
+
+  // Strategy 2: Case-insensitive value match
+  if (!target) {
+    target = radioLabels.find((r) => r.value.toLowerCase() === valueLower);
   }
 
-  if (!targetRadio) {
-    return { success: false, error: `Radio option not found: ${value}` };
+  // Strategy 3: Exact label text match
+  if (!target) {
+    target = radioLabels.find((r) => r.label === value);
   }
 
-  targetRadio.checked = true;
-  targetRadio.dispatchEvent(new Event("change", { bubbles: true }));
-  targetRadio.click(); // Some forms need actual click
+  // Strategy 4: Case-insensitive label text match
+  if (!target) {
+    target = radioLabels.find((r) => r.label.toLowerCase() === valueLower);
+  }
+
+  // Strategy 5: Partial label text match (value is substring of label)
+  if (!target) {
+    target = radioLabels.find(
+      (r) => r.label.toLowerCase().includes(valueLower) && r.value !== ""
+    );
+  }
+
+  // Strategy 6: Partial value match (value is substring of radio value)
+  if (!target) {
+    target = radioLabels.find(
+      (r) => r.value.toLowerCase().includes(valueLower) && r.value !== ""
+    );
+  }
+
+  if (!target) {
+    const available = radioLabels
+      .map((r) => `${r.value} (${r.label})`)
+      .join(", ");
+    return {
+      success: false,
+      error: `Radio option not found: "${value}". Available: [${available}]`,
+    };
+  }
+
+  // Click the visible wrapper element (for styled toggle buttons / React components).
+  // Many modern UIs hide the actual <input type="radio"> and listen for clicks
+  // on the parent label/div instead.
+  const clickTarget = findVisibleClickTarget(target.radio);
+  clickTarget.click();
+
+  // Ensure DOM state is correct (click may or may not have set .checked)
+  if (!target.radio.checked) {
+    target.radio.checked = true;
+    target.radio.dispatchEvent(new Event("change", { bubbles: true }));
+    target.radio.dispatchEvent(new Event("input", { bubbles: true }));
+  }
 
   return { success: true };
 }
@@ -1437,11 +1752,139 @@ function fillCheckbox(input, value) {
     value === true || value === "true" || value === "yes" || value === "1" || value === input.value;
 
   if (input.checked !== shouldCheck) {
-    input.checked = shouldCheck;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-    input.click(); // Some forms need actual click
+    // Click the visible wrapper element (for styled toggle buttons / React components)
+    const clickTarget = findVisibleClickTarget(input);
+    clickTarget.click();
+
+    // Verify state changed correctly (click may or may not have toggled .checked)
+    if (input.checked !== shouldCheck) {
+      input.checked = shouldCheck;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
   }
 
+  return { success: true };
+}
+
+/**
+ * Fill a button toggle group by clicking the matching button.
+ * Used for Yes/No questions and similar toggle groups in modern ATS forms.
+ *
+ * @param {HTMLElement} container - The parent element containing the button group
+ * @param {string} value - The button text to select (e.g., "Yes", "No")
+ */
+function fillButtonGroup(container, value) {
+  const buttons = Array.from(container.querySelectorAll("button"));
+  if (buttons.length === 0) {
+    return { success: false, error: "No buttons found in group" };
+  }
+
+  const valueLower = value.toLowerCase().trim();
+
+  // Strategy 1: Exact text match
+  let target = buttons.find((btn) => btn.textContent.trim() === value);
+
+  // Strategy 2: Case-insensitive text match
+  if (!target) {
+    target = buttons.find((btn) => btn.textContent.trim().toLowerCase() === valueLower);
+  }
+
+  // Strategy 3: Partial text match
+  if (!target) {
+    target = buttons.find((btn) => btn.textContent.trim().toLowerCase().includes(valueLower));
+  }
+
+  if (!target) {
+    const available = buttons.map((b) => b.textContent.trim()).join(", ");
+    return {
+      success: false,
+      error: `Option not found: "${value}". Available: [${available}]`,
+    };
+  }
+
+  target.click();
+  return { success: true };
+}
+
+/**
+ * Fill a custom combobox (searchable dropdown) by typing and selecting from results.
+ * Used for location pickers, custom dropdowns, etc. in modern ATS forms.
+ *
+ * The element may be an <input role="combobox"> or a <div role="combobox">
+ * that contains an <input>. Types the value to trigger search, waits for
+ * dropdown options, then clicks the best match.
+ *
+ * @param {HTMLElement} element - The combobox element (input or container)
+ * @param {string} value - The text to type/select
+ */
+async function fillCombobox(element, value) {
+  // Find the actual input to type into
+  let input = element;
+  if (element.tagName !== "INPUT") {
+    input = element.querySelector("input") || element;
+  }
+
+  // Focus the input
+  input.focus();
+  input.dispatchEvent(new Event("focus", { bubbles: false }));
+  input.dispatchEvent(new Event("focusin", { bubbles: true }));
+
+  // Type the value using native setter (works with React)
+  const nativeSetter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    "value"
+  )?.set;
+
+  if (input.tagName === "INPUT" && nativeSetter) {
+    nativeSetter.call(input, "");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    // Short pause before typing the value
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    nativeSetter.call(input, value);
+  } else {
+    input.value = value;
+  }
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+
+  // Wait for dropdown options to appear
+  await new Promise((resolve) => setTimeout(resolve, 600));
+
+  // Find dropdown options using standard ARIA listbox pattern
+  const listbox = document.querySelector('[role="listbox"]');
+  if (listbox) {
+    const options = Array.from(listbox.querySelectorAll('[role="option"]'));
+    if (options.length > 0) {
+      const valueLower = value.toLowerCase().trim();
+
+      // Exact text match
+      let match = options.find(
+        (opt) => opt.textContent.trim().toLowerCase() === valueLower
+      );
+
+      // Partial match (value is substring of option text)
+      if (!match) {
+        match = options.find((opt) =>
+          opt.textContent.trim().toLowerCase().includes(valueLower)
+        );
+      }
+
+      // First option (common for location autocomplete where first result is best)
+      if (!match && options.length > 0) {
+        match = options[0];
+      }
+
+      if (match) {
+        match.click();
+        return { success: true };
+      }
+    }
+  }
+
+  // No listbox found - try clicking away to accept the typed value
+  input.dispatchEvent(new Event("blur", { bubbles: false }));
+  input.dispatchEvent(new Event("focusout", { bubbles: true }));
   return { success: true };
 }
 

@@ -20,12 +20,12 @@ class FormInput(BaseModel):
     """A single form input extracted from an application page."""
 
     selector: str  # CSS selector to target this input
-    type: str  # text, email, tel, select, textarea, file, checkbox, radio
+    type: str  # text, email, tel, select, textarea, file, checkbox, radio, button_group, combobox
     id: Optional[str] = None
     value: Optional[Any] = None
     label: Optional[str] = None  # Immediate label text for this field (e.g., "First name*")
     context: Optional[str] = None  # Additional context (question text for radio/checkbox, section for file)
-    options: Optional[List[Any]] = None  # For select (dicts) or radio/checkbox (strings)
+    options: Optional[List[Any]] = None  # For select/radio/checkbox: [{value, text}] dicts
 
 
 class SubmitButton(BaseModel):

@@ -44,6 +44,7 @@ async def get_extension_status(
 @mcp.tool
 async def get_form_structure(
     job_id: Annotated[str, Field(description="UUID of the tracked job to apply to")],
+    url: Annotated[str, Field(description="Override URL to open instead of the stored application URL. Use this when you have a direct application link (e.g. Ashby, Greenhouse) that differs from the tracked job URL.")] = None,
     user_id: str = Depends(get_current_user_id),
 ) -> FormExtractionResult:
     """
@@ -62,6 +63,12 @@ async def get_form_structure(
     3. Use the returned fields to understand what information is needed
     4. (Future) Call fill_form to populate fields with user data
 
+    URL OVERRIDE:
+    If the user provides a direct application URL (e.g. an Ashby or Greenhouse
+    link) that differs from what's stored on the tracked job, pass it as the
+    `url` parameter. The extension will open that URL instead, and the job's
+    stored application_url will be updated to match.
+
     Returns:
         found: Whether a form was found
         fields: List of form fields with id, type, label, required, options
@@ -71,7 +78,7 @@ async def get_form_structure(
         final_url: The actual form URL (may differ from job listing URL)
         draft_restored: Whether an existing draft was auto-filled
     """
-    result = await auto_apply_manager.extract_form_structure(user_id, job_id)
+    result = await auto_apply_manager.extract_form_structure(user_id, job_id, url_override=url)
     return FormExtractionResult.from_manager_result(result)
 
 
@@ -82,6 +89,7 @@ class FormFieldValue(BaseModel):
     value: str = Field(default=None, description="Value to fill (for text/select/radio)")
     file_key: str = Field(default=None, description="File key: 'resume' to attach user's resume")
     label: str = Field(default=None, description="Field label (for draft restoration matching)")
+    type: str = Field(default=None, description="Field type override for custom components (button_group, combobox). Required for non-standard fields that can't be detected from the DOM element alone.")
 
 
 @mcp.tool
@@ -99,10 +107,25 @@ async def fill_form_fields(
 
     FIELD TYPES:
     - Text fields (text, email, tel, etc.): Use value="the text"
-    - Select dropdowns: Use value="option value or text"
-    - Radio buttons: Use value="option value"
+    - Select dropdowns: Use value= one of the option values from get_form_structure.
+      IMPORTANT: You MUST use the exact `value` field from the extracted options,
+      NOT arbitrary text. For example, if options are [{"value": "yes", "text": "Yes"},
+      {"value": "no", "text": "No"}], use value="yes" (not "Yes" or "Y").
+      Getting this wrong prevents conditional fields from appearing.
+    - Radio buttons: Use value= one of the option values from get_form_structure.
+      Radio options are returned as [{"value": "1", "text": "Yes"}, ...].
+      IMPORTANT: Use the exact `value` field, NOT the `text`. For example,
+      if options are [{"value": "1", "text": "Yes"}, {"value": "0", "text": "No"}],
+      use value="1" (not "Yes").
     - Checkboxes: Use value="true" or value="false"
     - File uploads: Use file_key="resume" (attaches user's uploaded resume)
+    - Button groups (type="button_group"): Toggle buttons like Yes/No.
+      Use value= the button text (e.g., "Yes" or "No"). MUST include
+      type="button_group" so the extension knows to click the button.
+    - Comboboxes (type="combobox"): Searchable dropdowns.
+      Use value= the text to search/select (e.g., "San Francisco, CA").
+      MUST include type="combobox" so the extension types and selects
+      from the dropdown results.
 
     IMPORTANT: Always include the label field from get_form_structure!
     The label is used to restore drafts later when the user returns to the form.
@@ -113,7 +136,9 @@ async def fill_form_fields(
         {"selector": "#first_name", "value": "John", "label": "First name"},
         {"selector": "#email", "value": "john@example.com", "label": "Email"},
         {"selector": "[name='gender']", "value": "male", "label": "Gender"},
-        {"selector": "#resume", "file_key": "resume", "label": "Resume"}
+        {"selector": "#resume", "file_key": "resume", "label": "Resume"},
+        {"selector": "div.btn-group", "value": "Yes", "type": "button_group", "label": "Visa sponsorship"},
+        {"selector": "[role='combobox']", "value": "San Francisco", "type": "combobox", "label": "Location"}
     ]
     ```
 
