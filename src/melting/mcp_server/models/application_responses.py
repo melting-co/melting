@@ -116,7 +116,7 @@ class FormFillResult(BaseModel):
             ))
 
         new_fields = []
-        for inp in result.get("new_fields", []):
+        for inp in result.get("new_fields") or []:
             new_fields.append(FormInput(
                 selector=inp["selector"],
                 type=inp["type"],

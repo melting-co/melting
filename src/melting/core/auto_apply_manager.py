@@ -290,7 +290,7 @@ class AutoApplyManager:
         if not extraction["found"]:
             return {
                 "success": False,
-                "error": extraction.get("error", "Form not found on page"),
+                "error": extraction.get("error") or "Form not found on page",
             }
 
         tab_id = extraction["tab_id"]
@@ -555,7 +555,7 @@ class AutoApplyManager:
                 normalized = AutoApplyManager._normalize_label(field["label"])
                 label_to_current[normalized] = field
 
-            field_type = field.get("type", "text")
+            field_type = field.get("type") or "text"
             type_to_current.setdefault(field_type, []).append(field)
 
         for draft_field in draft_fields:
@@ -587,7 +587,7 @@ class AutoApplyManager:
 
             # Strategy 3: Fallback for file inputs (usually unique on form)
             if not matched_field and draft_field.get("file_key"):
-                file_fields = type_to_current.get("file", [])
+                file_fields = type_to_current.get("file") or []
                 unmatched = [f for f in file_fields if f["selector"] not in matched_current_selectors]
                 if len(unmatched) == 1:
                     matched_field = unmatched[0]
