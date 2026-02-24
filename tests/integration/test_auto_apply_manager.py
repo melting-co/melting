@@ -680,6 +680,106 @@ class TestFillFormFields:
             assert saved_fields[0]["label"] == "Full Name"
             assert saved_fields[0]["value"] == "John Doe"
 
+    @pytest.mark.asyncio
+    async def test_fill_with_cover_letter(self, auto_apply_manager, mock_tracking):
+        """Resolves cover letter file_key to signed GCS URL."""
+        extension_response = {
+            "success": True,
+            "results": [{"selector": "#cover_letter", "success": True}],
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.cover_letter_manager") as mock_cl_mgr,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.get_application_draft = AsyncMock(return_value=None)
+            mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_cl_mgr.get_cover_letter_pdf_url = AsyncMock(return_value={
+                "url": "https://storage.googleapis.com/cover-letter-signed",
+                "filename": "Cover_Letter_TechCo.pdf",
+            })
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            sent_command = None
+
+            async def capture_and_respond(*args, **kwargs):
+                nonlocal sent_command
+                sent_command = args[0]
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=capture_and_respond)
+
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[{"selector": "#cover_letter", "file_key": "cover_letter"}],
+            )
+
+            assert result["success"] is True
+            assert sent_command is not None
+            assert sent_command["fields"][0]["file_url"] == "https://storage.googleapis.com/cover-letter-signed"
+            assert sent_command["fields"][0]["file_name"] == "Cover_Letter_TechCo.pdf"
+
+    @pytest.mark.asyncio
+    async def test_resume_still_works_after_cover_letter_support(self, auto_apply_manager, mock_tracking):
+        """Regression: file_key='resume' still resolves correctly."""
+        extension_response = {
+            "success": True,
+            "results": [{"selector": "#resume", "success": True}],
+        }
+
+        mock_websocket = AsyncMock()
+        mock_connection = MagicMock()
+        mock_connection.websocket = mock_websocket
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.users_dao") as mock_users_dao,
+            patch("melting.core.auto_apply_manager.gcs_client") as mock_gcs,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.get_application_draft = AsyncMock(return_value=None)
+            mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_users_dao.get_resume = AsyncMock(return_value={
+                "gcs_key": "users/user-123/resume.pdf",
+                "file_name": "Resume.pdf",
+            })
+            mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/resume-signed")
+            mock_ext.is_connected.return_value = True
+            mock_ext.get_connection.return_value = mock_connection
+
+            sent_command = None
+
+            async def capture_and_respond(*args, **kwargs):
+                nonlocal sent_command
+                sent_command = args[0]
+                await asyncio.sleep(0.01)
+                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
+                auto_apply_manager.handle_response(correlation_id, extension_response)
+
+            mock_websocket.send_json = AsyncMock(side_effect=capture_and_respond)
+
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[{"selector": "#resume", "file_key": "resume"}],
+            )
+
+            assert result["success"] is True
+            assert sent_command["fields"][0]["file_url"] == "https://storage.googleapis.com/resume-signed"
+
 
 class TestGetDraftForUrl:
     """Tests for draft URL lookup."""
