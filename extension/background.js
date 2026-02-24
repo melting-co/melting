@@ -329,13 +329,28 @@ async function handleCheckAndFillDraft(url, tabId) {
     return { success: false, error: "Extension not connected to Melting" };
   }
 
-  // Step 1: Extract current form structure to get current selectors
+  // Step 1: Extract current form structure (follow redirects like handleExtractForm)
   let currentForm;
   try {
     currentForm = await sendMessageWithRetry(tabId, {
       type: "extract_form",
       correlation_id: generateCorrelationId(),
     });
+
+    // Follow apply_button_url redirects (iframe detection, /apply fallback, etc.)
+    const MAX_REDIRECTS = 3;
+    let redirectCount = 0;
+    while (currentForm.apply_button_url && redirectCount < MAX_REDIRECTS) {
+      redirectCount++;
+      debugLog(`[AutoFill] Following redirect (hop ${redirectCount}): ${currentForm.apply_button_url}`);
+      await chrome.tabs.update(tabId, { url: currentForm.apply_button_url });
+      await waitForTabLoad(tabId);
+
+      currentForm = await sendMessageWithRetry(tabId, {
+        type: "extract_form",
+        correlation_id: generateCorrelationId(),
+      });
+    }
   } catch (error) {
     return { success: false, error: "Could not analyze form. Try refreshing." };
   }
@@ -344,12 +359,18 @@ async function handleCheckAndFillDraft(url, tabId) {
     return { success: false, error: "No form found on this page" };
   }
 
+  // Use the actual page URL for draft lookup (may have changed after redirects)
+  const actualUrl = (await chrome.tabs.get(tabId)).url;
+
   // Step 2: Query backend for draft
+  // Send both the actual URL (after redirects) and the original URL so the
+  // backend can match on either form_url or application_url
   const correlationId = generateCorrelationId();
   websocket.send(JSON.stringify({
     type: "check_draft",
     correlation_id: correlationId,
-    url: url,
+    url: actualUrl,
+    original_url: actualUrl !== url ? url : undefined,
   }));
 
   let response;

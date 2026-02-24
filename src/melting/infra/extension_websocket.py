@@ -393,9 +393,13 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
                 from melting.core.auto_apply_manager import auto_apply_manager
 
                 url = data.get("url")
+                original_url = data.get("original_url")
                 correlation_id = data.get("correlation_id")
 
                 draft = await auto_apply_manager.get_draft_for_url(user_id, url)
+                # Fallback: try original URL if redirect changed the URL
+                if not draft and original_url:
+                    draft = await auto_apply_manager.get_draft_for_url(user_id, original_url)
 
                 await websocket.send_json({
                     "type": "draft_result",

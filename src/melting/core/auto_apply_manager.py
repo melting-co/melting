@@ -122,7 +122,9 @@ class AutoApplyManager:
                 "final_url": response["final_url"],
             }
 
-        # Persist form_url if we navigated to a different URL
+        # Persist form_url and update application_url if we navigated to a different URL
+        # This happens when iframe detection or /apply fallback redirects to the actual
+        # ATS form page (e.g., stripe.com/jobs/... → boards.greenhouse.io/stripe/jobs/...)
         final_url = response["final_url"]
         if final_url != application_url:
             await job_tracking_dao.update_application_state(
@@ -131,7 +133,10 @@ class AutoApplyManager:
                 state=tracking.application_state,  # Keep current state
                 form_url=final_url,
             )
-            app_logger.info(f"Saved form_url for job {job_id}: {final_url}")
+            # Update the job's application_url so the UI opens the actual form page
+            # directly next time (avoids needing multi-hop navigation again)
+            await companies_dao.update_job(job_id, {"application_url": final_url})
+            app_logger.info(f"Updated application_url for job {job_id}: {final_url}")
 
         # draft_restored is optional - extension may not include it yet
         draft_restored = "draft_restored" in response and response["draft_restored"]
