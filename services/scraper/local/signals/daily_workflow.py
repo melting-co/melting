@@ -1,20 +1,29 @@
 """
-Daily Signal Workflow - Orchestrate daily signal scraping with deduplication.
+Daily Signal Workflow - Orchestrate daily signal scraping with local resolution.
 
 Runs a curated set of reliable sources, filters out already-seen signals,
-resolves companies before upload, and tracks state so each run only processes
-new signals.
+resolves companies locally (cache + Apollo), and uploads pre-linked signals
+to production.
+
+Local Resolution Flow:
+1. Scrape signals from sources
+2. Filter to new signals not in state
+3. Resolve companies using local cache (synced from prod) + Apollo fallback
+4. Upload pre-linked signals to production
+5. Update state (only on successful upload)
 
 Usage:
     python -m local.signals.daily_workflow
     python -m local.signals.daily_workflow --dry-run
     python -m local.signals.daily_workflow --source techcrunch --source a16z
+    python -m local.signals.daily_workflow --sync-companies
     python -m local.signals.daily_workflow --reset-state
     python -m local.signals.daily_workflow --verbose
 
 Environment variables:
-    PRODUCTION_URL          - Backend base URL (required)
-    SCRAPER_WEBHOOK_SECRET  - Auth token for webhook (required)
+    PRODUCTION_URL          - Backend base URL (required for upload/sync)
+    SCRAPER_WEBHOOK_SECRET  - Auth token for webhook (required for upload/sync)
+    APOLLO_API_KEY          - Apollo API key (required for new company resolution)
     YC_EMAIL                - YC login email (optional, enables YC scraper)
     YC_PASSWORD             - YC login password (optional, enables YC scraper)
 """
@@ -25,9 +34,12 @@ import logging
 import os
 import sys
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Optional, Protocol
 
-from .company_resolver import CompanyResolver
+from .apollo_client import LocalApolloClient
+from .company_cache import CompanyCache
+from .local_resolver import LocalResolver
+from .local_storage import LocalSignalStorage
 from .pipeline import SCRAPERS, run_scraper
 from .state_manager import StateManager
 from .upload import SignalUploader, UploadError
@@ -53,6 +65,12 @@ DAILY_SOURCES = [
     "builtin_seattle",
     "builtin_colorado",
 ]
+
+
+class Resolver(Protocol):
+    """Protocol for company resolvers."""
+
+    async def resolve_batch(self, signals: list[dict]) -> list[dict]: ...
 
 
 @dataclass
@@ -87,6 +105,10 @@ class WorkflowResult:
         return sum(r.new_signals for r in self.source_results)
 
     @property
+    def total_resolved(self) -> int:
+        return sum(r.resolved for r in self.source_results)
+
+    @property
     def total_uploaded(self) -> int:
         return sum(r.uploaded for r in self.source_results)
 
@@ -110,12 +132,12 @@ class WorkflowResult:
 
 class DailyWorkflow:
     """
-    Orchestrates daily signal scraping with state tracking and company resolution.
+    Orchestrates daily signal scraping with local resolution.
 
     Per-source flow:
       1. Scrape signals
       2. Filter to new signals not in state
-      3. Resolve companies (attach company_id)
+      3. Resolve companies (local cache + Apollo)
       4. Upload to webhook
       5. Update state (only on successful upload)
     """
@@ -123,15 +145,17 @@ class DailyWorkflow:
     def __init__(
         self,
         state_manager: StateManager,
-        company_resolver: CompanyResolver,
+        resolver: Resolver,
         uploader: SignalUploader,
+        storage: LocalSignalStorage,
         dry_run: bool = False,
         days: int = 7,
         headless: bool = True,
     ):
         self.state_manager = state_manager
-        self.company_resolver = company_resolver
+        self.resolver = resolver
         self.uploader = uploader
+        self.storage = storage
         self.dry_run = dry_run
         self.days = days
         self.headless = headless
@@ -151,6 +175,7 @@ class DailyWorkflow:
                 logger.info(
                     f"{source}: scraped={source_result.scraped}, "
                     f"new={source_result.new_signals}, "
+                    f"resolved={source_result.resolved}, "
                     f"uploaded={source_result.uploaded}"
                 )
             else:
@@ -160,6 +185,7 @@ class DailyWorkflow:
             f"Daily workflow complete: "
             f"scraped={result.total_scraped}, "
             f"new={result.total_new}, "
+            f"resolved={result.total_resolved}, "
             f"uploaded={result.total_uploaded}, "
             f"failed={len(result.failed_sources)}"
         )
@@ -195,8 +221,12 @@ class DailyWorkflow:
             logger.info(f"{source}: no new signals")
             return result
 
-        enriched = await self.company_resolver.resolve_batch(new_signals)
+        # Resolve companies locally (cache + Apollo)
+        enriched = await self.resolver.resolve_batch(new_signals)
         result.resolved = sum(1 for s in enriched if s.get("company_id"))
+
+        # Store resolved signals locally
+        self.storage.store_resolved(source, enriched)
 
         try:
             upload_result = await self.uploader.upload(
@@ -214,6 +244,7 @@ class DailyWorkflow:
 
         if not self.dry_run:
             self.state_manager.mark_seen(source, new_signals)
+            self.storage.mark_uploaded(source, enriched)
 
         return result
 
@@ -222,6 +253,7 @@ def _build_workflow(args: argparse.Namespace) -> DailyWorkflow:
     """Construct DailyWorkflow from parsed CLI args and environment."""
     production_url = os.getenv("PRODUCTION_URL")
     webhook_secret = os.getenv("SCRAPER_WEBHOOK_SECRET")
+    apollo_key = os.getenv("APOLLO_API_KEY")
 
     if not production_url:
         print("ERROR: PRODUCTION_URL environment variable is not set", file=sys.stderr)
@@ -229,12 +261,20 @@ def _build_workflow(args: argparse.Namespace) -> DailyWorkflow:
     if not webhook_secret:
         print("ERROR: SCRAPER_WEBHOOK_SECRET environment variable is not set", file=sys.stderr)
         sys.exit(3)
+    if not apollo_key:
+        print("WARNING: APOLLO_API_KEY not set, new companies won't be resolved", file=sys.stderr)
+
+    # Local components
+    company_cache = CompanyCache()
+    apollo_client = LocalApolloClient(api_key=apollo_key)
+    resolver = LocalResolver(
+        cache=company_cache,
+        apollo=apollo_client,
+        create_local_companies=bool(apollo_key),
+    )
+    storage = LocalSignalStorage()
 
     state_manager = StateManager()
-    company_resolver = CompanyResolver(
-        api_base_url=production_url,
-        api_token=webhook_secret,
-    )
     uploader = SignalUploader(
         production_url=production_url,
         webhook_secret=webhook_secret,
@@ -242,23 +282,88 @@ def _build_workflow(args: argparse.Namespace) -> DailyWorkflow:
 
     return DailyWorkflow(
         state_manager=state_manager,
-        company_resolver=company_resolver,
+        resolver=resolver,
         uploader=uploader,
+        storage=storage,
         dry_run=args.dry_run,
         days=args.days,
         headless=not args.no_headless,
     )
 
 
+async def sync_companies() -> int:
+    """Sync company cache from production."""
+    production_url = os.getenv("PRODUCTION_URL")
+    webhook_secret = os.getenv("SCRAPER_WEBHOOK_SECRET")
+
+    if not production_url or not webhook_secret:
+        print("ERROR: PRODUCTION_URL and SCRAPER_WEBHOOK_SECRET required", file=sys.stderr)
+        return 1
+
+    cache = CompanyCache()
+    try:
+        count = await cache.sync_from_prod(production_url, webhook_secret)
+        print(f"Synced {count} companies from production")
+        return 0
+    except Exception as e:
+        print(f"ERROR: Failed to sync companies: {e}", file=sys.stderr)
+        return 1
+
+
+def show_status() -> int:
+    """Show storage and cache status."""
+    storage = LocalSignalStorage()
+    cache = CompanyCache()
+
+    storage_stats = storage.get_stats()
+    cache_stats = cache.get_stats()
+
+    print("\n=== Signal Storage ===")
+    for status in ["pending", "resolved", "uploaded"]:
+        s = storage_stats[status]
+        print(f"  {status}: {s['batches']} batches, {s['total']} signals ({s['linked']} linked)")
+
+    print("\n=== Company Cache ===")
+    print(f"  Companies: {cache_stats['total_companies']}")
+    print(f"  Indexed domains: {cache_stats['indexed_domains']}")
+    print(f"  Indexed names: {cache_stats['indexed_names']}")
+
+    return 0
+
+
+def show_unlinked() -> int:
+    storage = LocalSignalStorage()
+    unlinked = storage.get_unlinked()
+
+    if not unlinked:
+        print("No unlinked signals")
+        return 0
+
+    print(f"\n=== {len(unlinked)} Unlinked Signals ===\n")
+    for batch_key, signal in unlinked:
+        name = signal.signal["company_name"]
+        domain = signal.signal["company_domain"]
+        url = signal.signal["source_url"]
+        print(f"  [{batch_key}] {name}")
+        print(f"    domain: {domain}")
+        print(f"    url: {url}")
+        print()
+
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Daily signal workflow — scrape, deduplicate, resolve, upload",
+        description="Daily signal workflow — scrape, resolve locally, upload",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
   python -m local.signals.daily_workflow
   python -m local.signals.daily_workflow --dry-run --verbose
   python -m local.signals.daily_workflow --source techcrunch --source a16z
+  python -m local.signals.daily_workflow --sync-companies
+  python -m local.signals.daily_workflow --status
+  python -m local.signals.daily_workflow --unlinked
   python -m local.signals.daily_workflow --reset-state
         """,
     )
@@ -270,6 +375,11 @@ Examples:
     parser.add_argument("--no-headless", action="store_true", help="Show browser windows (debugging)")
     parser.add_argument("--days", type=int, default=7, help="Lookback period in days (default: 7)")
 
+    # New local workflow commands
+    parser.add_argument("--sync-companies", action="store_true", help="Sync company cache from production")
+    parser.add_argument("--status", action="store_true", help="Show storage and cache status")
+    parser.add_argument("--unlinked", action="store_true", help="Show unlinked signals")
+
     args = parser.parse_args()
 
     log_level = logging.DEBUG if args.verbose else logging.INFO
@@ -279,6 +389,17 @@ Examples:
         datefmt="%Y-%m-%dT%H:%M:%S",
     )
 
+    # Handle special commands
+    if args.sync_companies:
+        sys.exit(asyncio.run(sync_companies()))
+
+    if args.status:
+        sys.exit(show_status())
+
+    if args.unlinked:
+        sys.exit(show_unlinked())
+
+    # Build and run workflow
     workflow = _build_workflow(args)
 
     if args.reset_state:
@@ -296,9 +417,10 @@ Examples:
         print("\nInterrupted", file=sys.stderr)
         sys.exit(1)
 
-    print(f"\nSources run:  {len(result.source_results)}")
+    print(f"\nSources run:   {len(result.source_results)}")
     print(f"Total scraped: {result.total_scraped}")
     print(f"New signals:   {result.total_new}")
+    print(f"Resolved:      {result.total_resolved}")
     print(f"Uploaded:      {result.total_uploaded}")
 
     if result.failed_sources:
