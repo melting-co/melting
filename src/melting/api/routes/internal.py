@@ -76,6 +76,7 @@ class SignalPayload(BaseModel):
 
     company_name: str
     company_domain: Optional[str] = None
+    company_id: Optional[str] = None  # pre-resolved company ID (skips processing step)
     category: str  # company_funding, company_hiring
     signal_type: str  # funding, hiring, news
     source_url: str
@@ -99,6 +100,13 @@ class ProcessSignalsPayload(BaseModel):
     """Payload for process endpoint."""
 
     run_id: Optional[str] = None
+
+
+class CompanyResolveRequest(BaseModel):
+    """Request to resolve a company by domain/name."""
+
+    domain: Optional[str] = None
+    name: str
 
 
 # =============================================================================
@@ -285,9 +293,33 @@ async def handle_scraper_job_detail_complete(
     return {"status": "success", "data": result}
 
 
-# =============================================================================
-# SIGNALS WEBHOOK
-# =============================================================================
+@router.post("/companies/resolve")
+@handle_exceptions
+async def resolve_company(
+    request: CompanyResolveRequest,
+    authorization: str = Header(...),
+) -> Dict[str, Any]:
+    """
+    Resolve a company by domain/name, creating via Apollo if needed.
+
+    Used by the local signal scraper to pre-link signals before upload.
+    """
+    from melting.core.company_manager import ResolveResult, company_manager
+
+    _verify_webhook_secret(authorization)
+
+    app_logger.info(f"Resolving company: domain={request.domain!r}, name={request.name!r}")
+
+    result: ResolveResult = await company_manager.resolve_company(
+        domain=request.domain,
+        name=request.name,
+    )
+
+    return {
+        "company_id": result.company_id,
+        "created": result.created,
+        "company": result.company.model_dump(mode="json"),
+    }
 
 
 @router.post("/signals")
@@ -316,6 +348,7 @@ async def handle_signals_webhook(
         {
             "company_name": s.company_name,
             "company_domain": s.company_domain,
+            "company_id": s.company_id,
             "category": s.category,
             "signal_type": s.signal_type,
             "source_url": s.source_url,

@@ -155,12 +155,21 @@ class WellfoundSignalScraper:
                     await page.goto(JOBS_URL, wait_until="domcontentloaded", timeout=30000)
                     await asyncio.sleep(3)
 
-                # Check for Cloudflare block
+                # Check for DataDome CAPTCHA block (returns 200 but with CAPTCHA iframe)
+                page_html = await page.content()
+                if "captcha-delivery.com" in page_html or "datadome" in page_html.lower():
+                    logger.warning(
+                        "DataDome CAPTCHA detected on Wellfound. "
+                        "Headless scraping is blocked. "
+                        "To unblock: use a residential proxy or Wellfound API credentials."
+                    )
+                    return []
+
                 page_title = await page.title()
                 if "just a moment" in page_title.lower():
                     logger.warning(
-                        "Cloudflare challenge detected (title: 'Just a moment'). "
-                        "Signals will be empty. Escalation path: playwright-stealth."
+                        "Cloudflare challenge detected on Wellfound (title: 'Just a moment'). "
+                        "Signals will be empty."
                     )
                     return []
 

@@ -171,7 +171,7 @@ SCRAPERS: dict[str, ScraperConfig] = {
         scraper_class=WelcomeToTheJungleSignalScraper,
         enabled=True,
         default_kwargs={},
-        uses_browser=True,
+        uses_browser=False,  # Uses Algolia REST API, not Playwright
     ),
     "wellfound": ScraperConfig(
         scraper_class=WellfoundSignalScraper,
@@ -301,7 +301,7 @@ async def run_scraper(
     elif name == "cryptocurrencyjobs":
         signals = await scraper.scrape(days=days)
     elif name == "welcometothejungle":
-        signals = await scraper.scrape()
+        signals = await scraper.scrape(days=days)
     elif name == "wellfound":
         signals = await scraper.scrape()
     elif name == "hiring_cafe":

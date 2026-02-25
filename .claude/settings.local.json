@@ -22,7 +22,8 @@
       "Bash(set -a && source .env && set +a && venv/bin/python3 -m local.signals.pipeline --source nodesk --process 2>&1)",
       "Bash(grep -r \"SCRAPER_WEBHOOK_SECRET\" /Users/saikamara/code/startup/melting --include=\"*.env\" --include=\"*.sh\" --include=\"*.yaml\" --include=\"*.json\" -l 2>/dev/null | grep -v \".env.example\")",
       "Bash(venv/bin/python3 -m local.signals.pipeline --source themuse --process 2>&1)",
-      "Bash(source .env && venv/bin/python3 -m local.signals.pipeline --source themuse --process 2>&1 | tail -25)"
+      "Bash(source .env && venv/bin/python3 -m local.signals.pipeline --source themuse --process 2>&1 | tail -25)",
+      "Bash(/Users/saikamara/code/startup/melting/services/scraper/venv/bin/python3 /tmp/test_wttj.py)"
     ]
   }
 }

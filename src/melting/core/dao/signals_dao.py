@@ -79,18 +79,22 @@ class SignalsDAO(BaseDAO):
                     except ValueError:
                         signal_date = None
 
+                company_id = data.get("company_id")
                 row = await conn.fetchrow(
                     """
                     INSERT INTO signals (
-                        company_name, company_domain, category, signal_type,
-                        source, source_url, title, signal_date, data
+                        company_name, company_domain, company_id, category, signal_type,
+                        source, source_url, title, signal_date, data,
+                        processed_at
                     )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+                        CASE WHEN $3 IS NOT NULL THEN NOW() ELSE NULL END)
                     ON CONFLICT (source, source_url) DO NOTHING
                     RETURNING id
                     """,
                     data["company_name"],
                     data.get("company_domain"),
+                    company_id,
                     data["category"],
                     data["signal_type"],
                     data["source"],

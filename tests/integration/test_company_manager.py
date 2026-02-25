@@ -1214,3 +1214,91 @@ class TestTriggerJobEnrichment:
 
         with pytest.raises(ResourceNotFoundException):
             await company_manager.trigger_job_enrichment(str(uuid.uuid4()))
+
+
+class TestResolveCompany:
+    """Tests for company_manager.resolve_company."""
+
+    @pytest.mark.asyncio
+    async def test_resolve_by_domain_existing(self, test_company):
+        """Resolves to existing company when domain matches."""
+        from melting.core.company_manager import company_manager
+
+        result = await company_manager.resolve_company(
+            domain=test_company.domain, name=test_company.name
+        )
+
+        assert result.company_id == str(test_company.id)
+        assert result.created is False
+        assert result.company.id == test_company.id
+
+    @pytest.mark.asyncio
+    async def test_resolve_by_name_existing(self, test_company):
+        """Falls back to name match when domain not provided."""
+        from melting.core.company_manager import company_manager
+
+        result = await company_manager.resolve_company(
+            domain=None, name=test_company.name
+        )
+
+        assert result.company_id == str(test_company.id)
+        assert result.created is False
+
+    @pytest.mark.asyncio
+    async def test_resolve_domain_takes_precedence_over_name(self, test_company):
+        """Domain lookup wins even when name would also match."""
+        from melting.core.company_manager import company_manager
+
+        result = await company_manager.resolve_company(
+            domain=test_company.domain.upper(), name="wrong name"
+        )
+
+        assert result.company_id == str(test_company.id)
+        assert result.created is False
+
+    @pytest.mark.asyncio
+    async def test_resolve_creates_via_apollo_when_not_found(self, clean_database):
+        """Creates new company via Apollo when domain provided but not in DB."""
+        from melting.core.company_manager import company_manager
+
+        mock_apollo_response = {
+            "organization": {
+                "id": "apollo-xyz",
+                "name": "New Startup",
+                "website_url": "https://newstartup.io",
+                "industry": "Technology",
+                "short_description": "A new startup",
+                "estimated_num_employees": 50,
+                "logo_url": None,
+                "city": "Austin",
+                "state": "TX",
+                "country": "USA",
+            }
+        }
+
+        with patch("melting.core.company_manager.apollo_client") as mock_apollo:
+            mock_apollo.enrich_organization = AsyncMock(return_value=mock_apollo_response)
+
+            result = await company_manager.resolve_company(
+                domain="newstartup.io", name="New Startup"
+            )
+
+        assert result.created is True
+        assert result.company.domain == "newstartup.io"
+        assert result.company.name == "New Startup"
+
+    @pytest.mark.asyncio
+    async def test_resolve_raises_when_no_domain_and_not_found(self, clean_database):
+        """Raises ValidationException when company not found and no domain to create with."""
+        from melting.core.company_manager import company_manager
+
+        with pytest.raises(ValidationException, match="Cannot create company"):
+            await company_manager.resolve_company(domain=None, name="Unknown Corp")
+
+    @pytest.mark.asyncio
+    async def test_resolve_raises_with_empty_name(self, clean_database):
+        """Raises ValidationException when name is empty."""
+        from melting.core.company_manager import company_manager
+
+        with pytest.raises(ValidationException):
+            await company_manager.resolve_company(domain="example.com", name="")

@@ -9,6 +9,7 @@ V2 Design:
 - Simplified: no tracking methods (those are in company_tracking_manager)
 """
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
@@ -26,6 +27,15 @@ from melting.core.models.companies import (
 from melting.core.models.contacts import Contact
 from melting.core.models.jobs import Job
 from melting.infra.logging import app_logger
+
+
+@dataclass
+class ResolveResult:
+    """Result of resolving a company by domain/name."""
+
+    company_id: str
+    created: bool
+    company: Company
 
 DISCOVERY_COOLDOWN_HOURS = 24
 
@@ -163,6 +173,41 @@ class CompanyManager:
         app_logger.info(f"Updated company: {company_id}")
 
         return company
+
+    async def resolve_company(self, domain: Optional[str], name: str) -> ResolveResult:
+        """
+        Resolve a company by domain/name, creating via Apollo if needed.
+
+        Resolution order:
+        1. Lookup by domain (case-insensitive) — fastest, most accurate
+        2. Lookup by name (exact, case-insensitive)
+        3. Create via Apollo enrichment (requires domain)
+        4. Raise ValidationException if creation is impossible (no domain)
+        """
+        if not name or not name.strip():
+            raise ValidationException("Company name is required for resolution")
+
+        clean_domain = domain.strip().lower() if domain else None
+
+        if clean_domain:
+            company = await companies_dao.get_by_domain(clean_domain)
+            if company:
+                app_logger.info(f"Resolved company by domain: {clean_domain} -> {company.id}")
+                return ResolveResult(company_id=str(company.id), created=False, company=company)
+
+        company = await companies_dao.get_by_name(name.strip())
+        if company:
+            app_logger.info(f"Resolved company by name: {name} -> {company.id}")
+            return ResolveResult(company_id=str(company.id), created=False, company=company)
+
+        if clean_domain:
+            company = await self.create(clean_domain)
+            app_logger.info(f"Created company via Apollo for domain {clean_domain}: {company.id}")
+            return ResolveResult(company_id=str(company.id), created=True, company=company)
+
+        raise ValidationException(
+            f"Cannot create company '{name}' without domain"
+        )
 
     # =========================================================================
     # JOB OPERATIONS

@@ -509,3 +509,93 @@ class TestGetHotCompanies:
         )
         assert test_company_result is not None
         assert test_company_result["latest_signal_date"] is not None
+
+
+class TestReceiveSignalsWithCompanyId:
+    """Tests for receive_signals with pre-resolved company_id (Task 4)."""
+
+    @pytest.mark.asyncio
+    async def test_signal_with_company_id_is_inserted_pre_linked(
+        self, clean_signals, test_company
+    ):
+        """Signal with company_id arrives already linked (processed_at set)."""
+        result = await signals_manager.receive_signals(
+            source="techcrunch",
+            signals=[
+                {
+                    "company_name": test_company.name,
+                    "company_domain": test_company.domain,
+                    "company_id": str(test_company.id),
+                    "category": "company_funding",
+                    "signal_type": "funding",
+                    "source_url": "https://techcrunch.com/pre-linked",
+                    "title": "Pre-linked funding signal",
+                    "signal_date": str(date.today()),
+                    "data": {},
+                }
+            ],
+        )
+
+        assert result.inserted == 1
+        unprocessed = await signals_dao.get_unprocessed_signals()
+        assert all(
+            s["source_url"] != "https://techcrunch.com/pre-linked" for s in unprocessed
+        )
+
+    @pytest.mark.asyncio
+    async def test_signal_without_company_id_remains_unprocessed(self, clean_signals):
+        """Signal without company_id is inserted with processed_at=NULL (normal flow)."""
+        result = await signals_manager.receive_signals(
+            source="techcrunch",
+            signals=[
+                {
+                    "company_name": "Some Corp",
+                    "company_domain": "somecorp.com",
+                    "category": "company_funding",
+                    "signal_type": "funding",
+                    "source_url": "https://techcrunch.com/unlinked",
+                    "title": "Unlinked funding signal",
+                    "signal_date": str(date.today()),
+                    "data": {},
+                }
+            ],
+        )
+
+        assert result.inserted == 1
+        unprocessed = await signals_dao.get_unprocessed_signals()
+        assert any(s["source_url"] == "https://techcrunch.com/unlinked" for s in unprocessed)
+
+    @pytest.mark.asyncio
+    async def test_mixed_signals_handled_correctly(self, clean_signals, test_company):
+        """Batch with mixed pre-linked and unlinked signals both insert correctly."""
+        result = await signals_manager.receive_signals(
+            source="builtin_nyc",
+            signals=[
+                {
+                    "company_name": test_company.name,
+                    "company_domain": test_company.domain,
+                    "company_id": str(test_company.id),
+                    "category": "company_hiring",
+                    "signal_type": "hiring",
+                    "source_url": "https://builtin.com/linked",
+                    "title": "Pre-linked hiring",
+                    "signal_date": str(date.today()),
+                    "data": {},
+                },
+                {
+                    "company_name": "Other Corp",
+                    "category": "company_hiring",
+                    "signal_type": "hiring",
+                    "source_url": "https://builtin.com/unlinked",
+                    "title": "Unlinked hiring",
+                    "signal_date": str(date.today()),
+                    "data": {},
+                },
+            ],
+        )
+
+        assert result.inserted == 2
+        unprocessed = await signals_dao.get_unprocessed_signals()
+        unprocessed_urls = {s["source_url"] for s in unprocessed}
+        assert "https://builtin.com/unlinked" in unprocessed_urls
+        assert "https://builtin.com/linked" not in unprocessed_urls
