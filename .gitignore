@@ -38,4 +38,4 @@ content/drafts/
 content/**/.DS_Store
 
 # Build artifacts
-dist/
+dist/services/scraper/local/signals/state/
