@@ -413,3 +413,29 @@ async def handle_signals_stats(
     }
 
 
+@router.get("/companies/export")
+@handle_exceptions
+async def handle_companies_export(
+    authorization: str = Header(...),
+) -> Dict[str, Any]:
+    """
+    Export all companies for local cache sync.
+
+    Used by local signal scraper to build company cache for offline resolution.
+    Returns minimal company data: id, name, domain, apollo_id.
+    """
+    _verify_webhook_secret(authorization)
+
+    app_logger.info("Exporting companies for local cache sync")
+
+    companies = await company_manager.export_for_cache()
+
+    app_logger.info(f"Exported {len(companies)} companies")
+
+    return {
+        "status": "success",
+        "count": len(companies),
+        "companies": companies,
+    }
+
+

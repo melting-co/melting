@@ -1103,5 +1103,29 @@ class CompaniesDAO(BaseDAO):
 
         await self._execute_query(query, "Failed to update contact search status")
 
+    async def get_all_for_export(self) -> List[Dict[str, Any]]:
+        """Export all companies with minimal fields for local cache."""
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT id, name, domain, apollo_id
+                FROM companies
+                WHERE domain IS NOT NULL
+                ORDER BY name
+                """
+            )
+            return [
+                {
+                    "id": str(row["id"]),
+                    "name": row["name"],
+                    "domain": row["domain"],
+                    "apollo_id": row["apollo_id"],
+                }
+                for row in rows
+            ]
+
+        return await self._execute_query(query, "Failed to export companies")
+
 
 companies_dao = CompaniesDAO()

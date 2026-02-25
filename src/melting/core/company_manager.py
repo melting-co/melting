@@ -889,5 +889,14 @@ class CompanyManager:
 
         return data
 
+    async def export_for_cache(self) -> List[Dict[str, Any]]:
+        """
+        Export all companies for local cache sync.
+
+        Returns minimal data for signal resolution: id, name, domain.
+        Used by local signal scraper for offline company matching.
+        """
+        return await companies_dao.get_all_for_export()
+
 
 company_manager = CompanyManager()
