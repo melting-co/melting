@@ -70,6 +70,9 @@ export {
   type SequenceStepTemplate,
 } from './useSequenceTemplates';
 
+// Cover letter hooks
+export { useCoverLetters } from './useCoverLetters';
+
 // User hooks
 export { useResume, type ResumeInfo } from './useResume';
 export {

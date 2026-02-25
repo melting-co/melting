@@ -692,6 +692,45 @@ class JobTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to mark application failed")
 
+    async def get_jobs_with_cover_letters(
+        self,
+        user_id: str,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get all tracked jobs that have a cover letter in the application draft.
+
+        Returns dicts with job_id, job title, company name, and cover letter metadata.
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    jt.job_id,
+                    jt.application_draft->'documents'->'cover_letter'->>'text' as cover_letter_text,
+                    jt.application_draft->'documents'->'cover_letter'->>'generated_at' as generated_at,
+                    jt.status,
+                    jt.application_state,
+                    j.title as job_title,
+                    j.company_id,
+                    c.name as company_name,
+                    c.logo_url as company_logo_url
+                FROM job_tracking jt
+                JOIN jobs j ON j.id = jt.job_id
+                JOIN companies c ON c.id = j.company_id
+                WHERE jt.user_id = $1
+                  AND jt.application_draft->'documents'->'cover_letter'->>'text' IS NOT NULL
+                ORDER BY (jt.application_draft->'documents'->'cover_letter'->>'generated_at')::timestamptz DESC NULLS LAST
+                LIMIT $2
+                """,
+                user_id,
+                limit,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get jobs with cover letters")
+
     # =========================================================================
     # JOB ACTIVITIES
     # =========================================================================

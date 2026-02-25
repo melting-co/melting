@@ -199,34 +199,52 @@ class CoverLetterManager:
 
         return {"url": signed_url, "filename": filename}
 
+    async def list_cover_letters(
+        self,
+        user_id: str,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """
+        List all cover letters for a user with job/company context.
+
+        Returns list of dicts with job_id, job_title, company_name, generated_at,
+        cover_letter_text (truncated preview), and has_pdf.
+        """
+        rows = await job_tracking_dao.get_jobs_with_cover_letters(user_id, limit)
+
+        results = []
+        for row in rows:
+            text = row.get("cover_letter_text") or ""
+            preview = text[:200] + "..." if len(text) > 200 else text
+
+            results.append({
+                "job_id": row["job_id"],
+                "job_title": row.get("job_title"),
+                "company_name": row.get("company_name"),
+                "company_logo_url": row.get("company_logo_url"),
+                "generated_at": row.get("generated_at"),
+                "text": text,
+                "text_preview": preview,
+                "status": row.get("status"),
+                "application_state": row.get("application_state"),
+            })
+
+        return results
+
     def _generate_pdf(self, text: str, user_name: str) -> bytes:
-        """Render cover letter text as a clean, single-page PDF."""
+        """Render cover letter text as a clean PDF."""
         from fpdf import FPDF
 
         text = _sanitize_for_latin1(text)
-        user_name = _sanitize_for_latin1(user_name)
 
         pdf = FPDF(unit="in", format="letter")
-        pdf.set_auto_page_break(auto=False)
+        pdf.set_auto_page_break(auto=True, margin=1.0)
         pdf.add_page()
         pdf.set_margins(1.0, 1.0, 1.0)
 
-        # Header: user name
-        pdf.set_font("Helvetica", "B", 14)
-        pdf.set_xy(1.0, 1.0)
-        pdf.cell(w=0, h=0.3, text=user_name, new_x="LMARGIN", new_y="NEXT")
-
-        # Date
-        pdf.set_font("Helvetica", "", 10)
-        pdf.set_x(1.0)
-        date_str = datetime.utcnow().strftime("%B %d, %Y")
-        pdf.cell(w=0, h=0.25, text=date_str, new_x="LMARGIN", new_y="NEXT")
-        pdf.ln(0.2)
-
-        # Body text
         pdf.set_font("Times", "", 11)
-        pdf.set_x(1.0)
-        usable_width = 8.5 - 2.0  # letter width minus margins
+        pdf.set_xy(1.0, 1.0)
+        usable_width = 8.5 - 2.0
 
         for paragraph in text.split("\n\n"):
             paragraph = paragraph.strip()

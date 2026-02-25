@@ -337,16 +337,6 @@ class TestGeneratePdf:
         pdf_bytes = manager._generate_pdf("Hello world.", "John Doe")
         assert pdf_bytes[:5] == b"%PDF-"
 
-    def test_pdf_contains_user_name(self, manager):
-        """PDF contains the user's name."""
-        import io
-        import pdfplumber
-
-        pdf_bytes = manager._generate_pdf("Cover letter body.", "Jane Smith")
-        with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-            text = pdf.pages[0].extract_text()
-        assert "Jane Smith" in text
-
     def test_pdf_contains_cover_letter_text(self, manager):
         """PDF contains the cover letter body text."""
         import io

@@ -16,6 +16,7 @@ from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.auto_apply_manager import auto_apply_manager
+from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.job_tracking_manager import job_tracking_manager
 
 router = APIRouter()
@@ -221,6 +222,24 @@ async def get_recent_activities(
     return {
         "status": "success",
         "data": activities,
+    }
+
+
+@router.get("/cover-letters")
+@handle_exceptions
+async def get_cover_letters(
+    limit: int = Query(50, ge=1, le=200),
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """List all cover letters with job/company context."""
+    cover_letters = await cover_letter_manager.list_cover_letters(
+        user_id=current_user.user_id,
+        limit=limit,
+    )
+
+    return {
+        "status": "success",
+        "data": cover_letters,
     }
 
 
