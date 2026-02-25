@@ -126,35 +126,36 @@ class JobTrackingManager:
         job_id: str,
         status: str,
     ) -> JobTrackingResponse:
-        """Update job status with validation."""
-        # Validate status
+        """Update job status with validation.
+
+        When transitioning to 'applied', uses mark_application_submitted DAO
+        to atomically set all application fields (status, applied_at,
+        application_state, application_submitted_at) and cleans up the
+        cover letter PDF from GCS.
+        """
         if status not in JOB_STATUSES:
             raise ValidationException(
                 f"Invalid status '{status}'. Valid: {', '.join(sorted(JOB_STATUSES))}"
             )
 
-        # Get current tracking
         current = await job_tracking_dao.get_tracked_job(user_id, job_id)
         if not current:
             raise ValidationException("Job not tracked")
 
         old_status = current.status
 
-        # Build update kwargs
-        update_kwargs: Dict[str, Any] = {"status": status}
-
-        # Set applied_at timestamp when moving to 'applied'
         if status == "applied" and old_status != "applied":
-            update_kwargs["applied_at"] = datetime.now(timezone.utc)
+            tracking = await job_tracking_dao.mark_application_submitted(
+                job_id=job_id,
+                user_id=user_id,
+            )
+        else:
+            tracking = await job_tracking_dao.update_tracking(
+                user_id=user_id,
+                job_id=job_id,
+                status=status,
+            )
 
-        # Update tracking
-        tracking = await job_tracking_dao.update_tracking(
-            user_id=user_id,
-            job_id=job_id,
-            **update_kwargs,
-        )
-
-        # Create activity for status change
         await job_tracking_dao.create_activity(
             user_id=user_id,
             job_id=job_id,
@@ -162,6 +163,9 @@ class JobTrackingManager:
             title=f"Status changed to {status}",
             metadata={"from_status": old_status, "to_status": status},
         )
+
+        if status == "applied" and old_status != "applied":
+            await self._cleanup_cover_letter_pdf(user_id, job_id)
 
         app_logger.info(f"Job status updated: {job_id} {old_status} -> {status}")
 
@@ -469,42 +473,18 @@ class JobTrackingManager:
 
         resume = await users_dao.get_resume(user_id)
         if resume and resume.get("gcs_key"):
-            try:
-                resume_url = await gcs_client.get_signed_url(resume["gcs_key"], 900)
-                documents["resume"] = {
-                    "file_name": resume.get("file_name", "resume.pdf"),
-                    "download_url": resume_url,
-                }
-            except Exception:
-                app_logger.warning(f"Failed to get resume signed URL for user {user_id}")
+            resume_url = await gcs_client.get_signed_url(resume["gcs_key"], 900)
+            documents["resume"] = {
+                "file_name": resume["file_name"],
+                "download_url": resume_url,
+            }
 
         cl_data = draft.get("documents", {}).get("cover_letter")
         if cl_data and cl_data.get("text"):
-            cl_doc: Dict[str, Any] = {
+            documents["cover_letter"] = {
                 "text": cl_data["text"],
                 "generated_at": cl_data.get("generated_at"),
-                "file_name": None,
-                "download_url": None,
             }
-            try:
-                pdf_info = await cover_letter_manager.get_cover_letter_pdf_url(user_id, job_id)
-                cl_doc["file_name"] = pdf_info["filename"]
-                cl_doc["download_url"] = pdf_info["url"]
-            except Exception:
-                app_logger.warning(f"Failed to get cover letter PDF URL for job {job_id}")
-            documents["cover_letter"] = cl_doc
-        elif any(f.get("file_key") == "cover_letter" for f in draft.get("fields", [])):
-            gcs_key = f"users/{user_id}/applications/{job_id}/cover_letter.pdf"
-            try:
-                cl_url = await gcs_client.get_signed_url(gcs_key, 900)
-                documents["cover_letter"] = {
-                    "text": None,
-                    "generated_at": None,
-                    "file_name": f"Cover_Letter_{company.name.replace(' ', '_')}.pdf" if company else "Cover_Letter.pdf",
-                    "download_url": cl_url,
-                }
-            except Exception:
-                app_logger.warning(f"No cover letter PDF found in GCS for job {job_id}")
 
         return {
             "job_id": job_id,
@@ -549,6 +529,25 @@ class JobTrackingManager:
                 })
 
         return fields
+
+    async def _cleanup_cover_letter_pdf(self, user_id: str, job_id: str) -> None:
+        """Delete cover letter PDF from GCS and clear gcs_key from draft."""
+        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
+        if not draft:
+            return
+
+        cl = draft.get("documents", {}).get("cover_letter")
+        if not cl:
+            return
+
+        gcs_key = cl.get("gcs_key")
+        if not gcs_key:
+            return
+
+        await gcs_client.delete_blob(gcs_key)
+        del cl["gcs_key"]
+        await job_tracking_dao.save_application_draft(job_id, user_id, draft)
+        app_logger.info(f"Cleaned up cover letter PDF for job {job_id}")
 
     # =========================================================================
     # PENDING APPLICATIONS

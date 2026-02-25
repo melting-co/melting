@@ -176,6 +176,7 @@ Tools are defined in `tools/` and registered with the FastMCP instance:
 | `sequence_tools.py` | `get_sequence`, `create_sequence`, `get_enrolled_contacts`, `update_enrollment` |
 | `signal_tools.py` | `get_company_signals`, `get_hot_companies` |
 | `user_tools.py` | `get_user_profile`, `get_resume_text`, `update_user_profile` |
+| `application_tools.py` | `get_extension_status`, `get_form_structure`, `fill_form_fields`, `get_cover_letter_context`, `save_cover_letter`, `submit_application` |
 
 ### Consolidated Tools Pattern
 
@@ -239,8 +240,11 @@ mcp_server/
 ├── __init__.py
 ├── app.py              # FastMCP instance with RemoteAuthProvider
 ├── auth.py             # get_user_id(), get_scopes() helpers
+├── models/
+│   └── application_responses.py  # Response models for application tools
 └── tools/
     ├── __init__.py
+    ├── application_tools.py  # Auto-apply & cover letter tools
     ├── company_tools.py
     ├── contact_tools.py
     ├── job_tools.py

@@ -3,7 +3,6 @@ import { Download, FileText, ChevronDown, ChevronUp, Loader2 } from 'lucide-reac
 import { useState } from 'react';
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogContent } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { useApplicationSnapshot } from '@/hooks';
 import { COLUMN_COLORS, COLUMN_LABELS } from './KanbanComponents';
 import type { JobTrackingStatus } from '@/types';
@@ -90,27 +89,14 @@ function DocumentsSection({ snapshot, coverLetterExpanded, onToggleCoverLetter }
             <Download className="w-3.5 h-3.5 text-muted-foreground" />
           </a>
         )}
-        {cover_letter && (
+        {cover_letter?.text && (
           <div className="rounded-lg bg-secondary/50">
-            <div className="flex items-center gap-3 p-3">
+            <button className="w-full flex items-center gap-3 p-3 cursor-pointer hover:bg-secondary/80 transition-colors" onClick={onToggleCoverLetter}>
               <FileText className="w-4 h-4 text-primary shrink-0" />
-              <span className="text-sm text-foreground flex-1 truncate">{cover_letter.file_name ?? 'Cover Letter'}</span>
-              <div className="flex items-center gap-1">
-                {cover_letter.download_url && (
-                  <a href={cover_letter.download_url} target="_blank" rel="noopener noreferrer">
-                    <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
-                      <Download className="w-3.5 h-3.5" />
-                    </Button>
-                  </a>
-                )}
-                {cover_letter.text && (
-                  <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={onToggleCoverLetter}>
-                    {coverLetterExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                  </Button>
-                )}
-              </div>
-            </div>
-            {coverLetterExpanded && cover_letter.text && (
+              <span className="text-sm text-foreground flex-1 text-left">Cover Letter</span>
+              {coverLetterExpanded ? <ChevronUp className="w-3.5 h-3.5 text-muted-foreground" /> : <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />}
+            </button>
+            {coverLetterExpanded && (
               <div className="px-3 pb-3 border-t border-border/50 pt-3">
                 <div className="text-sm text-secondary-foreground leading-relaxed whitespace-pre-wrap max-h-64 overflow-y-auto">
                   {cover_letter.text}

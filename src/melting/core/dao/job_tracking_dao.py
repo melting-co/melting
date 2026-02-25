@@ -609,7 +609,6 @@ class JobTrackingDAO(BaseDAO):
         self,
         job_id: str,
         user_id: str,
-        confirmation_url: Optional[str] = None,
     ) -> Optional[JobTracking]:
         """
         Mark application as successfully submitted.
@@ -624,7 +623,6 @@ class JobTrackingDAO(BaseDAO):
         Args:
             job_id: Job UUID
             user_id: User UUID
-            confirmation_url: Optional confirmation page URL from extension
 
         Returns:
             Updated JobTracking or None if not found

@@ -168,6 +168,9 @@ class CoverLetterManager:
         gcs_key = cached_cl.get("gcs_key")
 
         job = await companies_dao.get_job(job_id)
+        if not job:
+            raise ResourceNotFoundException(f"Job not found: {job_id}")
+
         company = await companies_dao.get_by_id(job.company_id)
         company_name = company.name if company else "Company"
 

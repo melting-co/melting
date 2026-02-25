@@ -688,10 +688,6 @@ class TestFillFormFields:
             "results": [{"selector": "#cover_letter", "success": True}],
         }
 
-        mock_websocket = AsyncMock()
-        mock_connection = MagicMock()
-        mock_connection.websocket = mock_websocket
-
         with (
             patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
             patch("melting.core.auto_apply_manager.cover_letter_manager") as mock_cl_mgr,
@@ -705,18 +701,7 @@ class TestFillFormFields:
                 "filename": "Cover_Letter_TechCo.pdf",
             })
             mock_ext.is_connected.return_value = True
-            mock_ext.get_connection.return_value = mock_connection
-
-            sent_command = None
-
-            async def capture_and_respond(*args, **kwargs):
-                nonlocal sent_command
-                sent_command = args[0]
-                await asyncio.sleep(0.01)
-                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
-                auto_apply_manager.handle_response(correlation_id, extension_response)
-
-            mock_websocket.send_json = AsyncMock(side_effect=capture_and_respond)
+            mock_ext.send_message_and_wait = AsyncMock(return_value=extension_response)
 
             result = await auto_apply_manager.fill_form_fields(
                 user_id="user-123",
@@ -726,7 +711,7 @@ class TestFillFormFields:
             )
 
             assert result["success"] is True
-            assert sent_command is not None
+            sent_command = mock_ext.send_message_and_wait.call_args[0][1]
             assert sent_command["fields"][0]["file_url"] == "https://storage.googleapis.com/cover-letter-signed"
             assert sent_command["fields"][0]["file_name"] == "Cover_Letter_TechCo.pdf"
 
@@ -737,10 +722,6 @@ class TestFillFormFields:
             "success": True,
             "results": [{"selector": "#resume", "success": True}],
         }
-
-        mock_websocket = AsyncMock()
-        mock_connection = MagicMock()
-        mock_connection.websocket = mock_websocket
 
         with (
             patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
@@ -757,18 +738,7 @@ class TestFillFormFields:
             })
             mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/resume-signed")
             mock_ext.is_connected.return_value = True
-            mock_ext.get_connection.return_value = mock_connection
-
-            sent_command = None
-
-            async def capture_and_respond(*args, **kwargs):
-                nonlocal sent_command
-                sent_command = args[0]
-                await asyncio.sleep(0.01)
-                correlation_id = list(auto_apply_manager._pending_responses.keys())[0]
-                auto_apply_manager.handle_response(correlation_id, extension_response)
-
-            mock_websocket.send_json = AsyncMock(side_effect=capture_and_respond)
+            mock_ext.send_message_and_wait = AsyncMock(return_value=extension_response)
 
             result = await auto_apply_manager.fill_form_fields(
                 user_id="user-123",
@@ -778,6 +748,7 @@ class TestFillFormFields:
             )
 
             assert result["success"] is True
+            sent_command = mock_ext.send_message_and_wait.call_args[0][1]
             assert sent_command["fields"][0]["file_url"] == "https://storage.googleapis.com/resume-signed"
 
 
@@ -952,7 +923,7 @@ class TestSubmitApplication:
 
     @pytest.mark.asyncio
     async def test_successful_submission(self, auto_apply_manager, mock_tracking):
-        """Marks application as submitted on success."""
+        """Marks application as submitted on success via update_status."""
         extension_response = {
             "success": True,
             "confirmation_url": "https://example.com/thank-you",
@@ -960,10 +931,11 @@ class TestSubmitApplication:
 
         with (
             patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.job_tracking_manager") as mock_tracking_mgr,
             patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
         ):
             mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
-            mock_tracking_dao.mark_application_submitted = AsyncMock()
+            mock_tracking_mgr.update_status = AsyncMock()
             mock_ext.is_connected.return_value = True
             mock_ext.send_message_and_wait = AsyncMock(return_value=extension_response)
 
@@ -976,11 +948,10 @@ class TestSubmitApplication:
             assert result["success"] is True
             assert result["confirmation_url"] == "https://example.com/thank-you"
 
-            # Verify mark_application_submitted was called
-            mock_tracking_dao.mark_application_submitted.assert_called_once_with(
-                job_id="job-123",
+            mock_tracking_mgr.update_status.assert_called_once_with(
                 user_id="user-123",
-                confirmation_url="https://example.com/thank-you",
+                job_id="job-123",
+                status="applied",
             )
 
     @pytest.mark.asyncio
@@ -1021,10 +992,11 @@ class TestSubmitApplication:
         """Returns timeout error without marking failed (user should check manually)."""
         with (
             patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.job_tracking_manager") as mock_tracking_mgr,
             patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
         ):
             mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
-            mock_tracking_dao.mark_application_submitted = AsyncMock()
+            mock_tracking_mgr.update_status = AsyncMock()
             mock_tracking_dao.mark_application_failed = AsyncMock()
             mock_ext.is_connected.return_value = True
             mock_ext.send_message_and_wait = AsyncMock(side_effect=asyncio.TimeoutError())
@@ -1039,8 +1011,7 @@ class TestSubmitApplication:
             assert result["success"] is False
             assert "timed out" in result["error"]
 
-            # Neither submitted nor failed should be called on timeout
-            mock_tracking_dao.mark_application_submitted.assert_not_called()
+            mock_tracking_mgr.update_status.assert_not_called()
             mock_tracking_dao.mark_application_failed.assert_not_called()
 
     @pytest.mark.asyncio
@@ -1053,10 +1024,11 @@ class TestSubmitApplication:
 
         with (
             patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.job_tracking_manager") as mock_tracking_mgr,
             patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
         ):
             mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
-            mock_tracking_dao.mark_application_submitted = AsyncMock()
+            mock_tracking_mgr.update_status = AsyncMock()
             mock_ext.is_connected.return_value = True
             mock_ext.send_message_and_wait = AsyncMock(return_value=extension_response)
 

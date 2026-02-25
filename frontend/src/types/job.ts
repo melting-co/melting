@@ -119,7 +119,7 @@ export interface ApplicationSnapshotDocument {
   download_url: string;
 }
 
-export interface ApplicationSnapshotCoverLetter extends ApplicationSnapshotDocument {
+export interface ApplicationSnapshotCoverLetter {
   text: string;
   generated_at: string | null;
 }

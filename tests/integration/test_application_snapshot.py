@@ -163,25 +163,19 @@ class TestGetApplicationSnapshot:
             patch(f"{MODULE}.companies_dao") as mock_companies,
             patch(f"{MODULE}.users_dao") as mock_users,
             patch(f"{MODULE}.gcs_client"),
-            patch(f"{MODULE}.cover_letter_manager") as mock_cl_mgr,
+            patch(f"{MODULE}.cover_letter_manager"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
             mock_users.get_resume = AsyncMock(return_value=None)
-            mock_cl_mgr.get_cover_letter_pdf_url = AsyncMock(return_value={
-                "url": "https://storage.googleapis.com/cl-signed",
-                "filename": "Cover_Letter_TechCo.pdf",
-            })
 
             result = await manager.get_application_snapshot("user-123", "job-123")
 
             cl = result["documents"]["cover_letter"]
             assert cl["text"] == "Dear hiring manager..."
             assert cl["generated_at"] == "2026-02-20T10:00:00"
-            assert cl["download_url"] == "https://storage.googleapis.com/cl-signed"
-            assert cl["file_name"] == "Cover_Letter_TechCo.pdf"
 
     @pytest.mark.asyncio
     async def test_no_draft_raises_not_found(self, manager, mock_tracking):
@@ -213,7 +207,7 @@ class TestGetApplicationSnapshot:
                 await manager.get_application_snapshot("user-123", "job-123")
 
     @pytest.mark.asyncio
-    async def test_gcs_failure_for_resume_is_graceful(
+    async def test_gcs_failure_for_resume_propagates(
         self, manager, mock_tracking, mock_job, mock_company,
     ):
         draft = {"fields": []}
@@ -233,9 +227,8 @@ class TestGetApplicationSnapshot:
             mock_users.get_resume = AsyncMock(return_value=resume)
             mock_gcs.get_signed_url = AsyncMock(side_effect=Exception("GCS error"))
 
-            result = await manager.get_application_snapshot("user-123", "job-123")
-
-            assert result["documents"]["resume"] is None
+            with pytest.raises(Exception, match="GCS error"):
+                await manager.get_application_snapshot("user-123", "job-123")
 
     @pytest.mark.asyncio
     async def test_submitted_at_and_applied_at_formatting(
@@ -286,104 +279,8 @@ class TestParseDraftFields:
         assert JobTrackingManager._parse_draft_fields({}) == []
 
 
-class TestCoverLetterGcsFallback:
-    """Cover letter fallback when documents section was overwritten but PDF exists in GCS."""
-
-    @pytest.fixture
-    def manager(self):
-        return JobTrackingManager()
-
-    @pytest.fixture
-    def mock_tracking(self):
-        tracking = MagicMock()
-        tracking.job_id = "job-123"
-        tracking.user_id = "user-123"
-        tracking.status = "applied"
-        tracking.applied_at = datetime(2026, 2, 20, 10, 0, 0, tzinfo=timezone.utc)
-        tracking.application_submitted_at = datetime(2026, 2, 20, 10, 5, 0, tzinfo=timezone.utc)
-        tracking.form_url = "https://boards.greenhouse.io/company/jobs/123"
-        return tracking
-
-    @pytest.fixture
-    def mock_job(self):
-        job = MagicMock()
-        job.id = "job-123"
-        job.title = "Software Engineer"
-        job.company_id = "company-456"
-        return job
-
-    @pytest.fixture
-    def mock_company(self):
-        company = MagicMock()
-        company.id = "company-456"
-        company.name = "TechCo"
-        return company
-
     @pytest.mark.asyncio
-    async def test_fallback_to_gcs_when_documents_overwritten(
-        self, manager, mock_tracking, mock_job, mock_company,
-    ):
-        draft = {
-            "fields": [
-                {"selector": "#resume", "value": None, "label": "Resume", "file_key": "resume"},
-                {"selector": "#cover_letter", "value": None, "label": "Cover Letter", "file_key": "cover_letter"},
-            ],
-        }
-
-        with (
-            patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
-            patch(f"{MODULE}.companies_dao") as mock_companies,
-            patch(f"{MODULE}.users_dao") as mock_users,
-            patch(f"{MODULE}.gcs_client") as mock_gcs,
-            patch(f"{MODULE}.cover_letter_manager"),
-        ):
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
-            mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
-            mock_companies.get_job = AsyncMock(return_value=mock_job)
-            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_users.get_resume = AsyncMock(return_value=None)
-            mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/cl-signed")
-
-            result = await manager.get_application_snapshot("user-123", "job-123")
-
-            cl = result["documents"]["cover_letter"]
-            assert cl["download_url"] == "https://storage.googleapis.com/cl-signed"
-            assert cl["file_name"] == "Cover_Letter_TechCo.pdf"
-            assert cl["text"] is None
-            mock_gcs.get_signed_url.assert_called_once_with(
-                "users/user-123/applications/job-123/cover_letter.pdf", 900,
-            )
-
-    @pytest.mark.asyncio
-    async def test_fallback_gcs_failure_is_graceful(
-        self, manager, mock_tracking, mock_job, mock_company,
-    ):
-        draft = {
-            "fields": [
-                {"selector": "#cl", "value": None, "label": "CL", "file_key": "cover_letter"},
-            ],
-        }
-
-        with (
-            patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
-            patch(f"{MODULE}.companies_dao") as mock_companies,
-            patch(f"{MODULE}.users_dao") as mock_users,
-            patch(f"{MODULE}.gcs_client") as mock_gcs,
-            patch(f"{MODULE}.cover_letter_manager"),
-        ):
-            mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
-            mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
-            mock_companies.get_job = AsyncMock(return_value=mock_job)
-            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_users.get_resume = AsyncMock(return_value=None)
-            mock_gcs.get_signed_url = AsyncMock(side_effect=Exception("Not found"))
-
-            result = await manager.get_application_snapshot("user-123", "job-123")
-
-            assert result["documents"]["cover_letter"] is None
-
-    @pytest.mark.asyncio
-    async def test_no_fallback_when_no_cover_letter_field(
+    async def test_no_cover_letter_when_no_documents(
         self, manager, mock_tracking, mock_job, mock_company,
     ):
         draft = {
@@ -396,7 +293,7 @@ class TestCoverLetterGcsFallback:
             patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
             patch(f"{MODULE}.companies_dao") as mock_companies,
             patch(f"{MODULE}.users_dao") as mock_users,
-            patch(f"{MODULE}.gcs_client") as mock_gcs,
+            patch(f"{MODULE}.gcs_client"),
             patch(f"{MODULE}.cover_letter_manager"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
@@ -408,4 +305,3 @@ class TestCoverLetterGcsFallback:
             result = await manager.get_application_snapshot("user-123", "job-123")
 
             assert result["documents"]["cover_letter"] is None
-            mock_gcs.get_signed_url.assert_not_called()

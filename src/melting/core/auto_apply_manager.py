@@ -25,6 +25,7 @@ from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.job_tracking_manager import job_tracking_manager
 from melting.infra.extension_websocket import extension_manager
 from melting.infra.logging import app_logger
 
@@ -434,10 +435,10 @@ class AutoApplyManager:
         # Handle result
         if response.get("success"):
             confirmation_url = response.get("confirmation_url")
-            await job_tracking_dao.mark_application_submitted(
-                job_id=job_id,
+            await job_tracking_manager.update_status(
                 user_id=user_id,
-                confirmation_url=confirmation_url,
+                job_id=job_id,
+                status="applied",
             )
             app_logger.info(f"Application submitted for job {job_id}")
             return {
@@ -497,13 +498,20 @@ class AutoApplyManager:
                         "error": "job_id required for cover letter",
                     })
                     continue
-                cl_url = await cover_letter_manager.get_cover_letter_pdf_url(user_id, job_id)
-                processed.append({
-                    "selector": field["selector"],
-                    "label": field.get("label"),
-                    "file_url": cl_url["url"],
-                    "file_name": cl_url["filename"],
-                })
+                try:
+                    cl_url = await cover_letter_manager.get_cover_letter_pdf_url(user_id, job_id)
+                    processed.append({
+                        "selector": field["selector"],
+                        "label": field.get("label"),
+                        "file_url": cl_url["url"],
+                        "file_name": cl_url["filename"],
+                    })
+                except (ValidationException, ResourceNotFoundException):
+                    processed.append({
+                        "selector": field["selector"],
+                        "label": field.get("label"),
+                        "error": "Cover letter PDF not available",
+                    })
             else:
                 processed.append(field)
 
