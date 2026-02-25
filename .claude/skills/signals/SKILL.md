@@ -13,13 +13,18 @@ When starting, announce: "📡 Using signals workflow skill"
 
 ## Environment Setup
 
-**Always activate the venv before running commands:**
+**Always run from project root with venv and env vars loaded:**
 
 ```bash
-source venv/bin/activate && cd services/scraper
+cd /Users/daviscohen/projects/melting && set -a && source .env && set +a && source venv/bin/activate && cd services/scraper
 ```
 
-All commands below assume you're in `services/scraper` with venv activated.
+Or as a single-line prefix for any command:
+```bash
+cd /Users/daviscohen/projects/melting && set -a && source .env && set +a && source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow [OPTIONS]
+```
+
+All commands below use this pattern.
 
 ## Commands
 
@@ -42,7 +47,7 @@ Run the daily signal workflow. **IMPORTANT: Always use `--dry-run` first.**
 ### Step 1: Scrape and resolve (no upload)
 
 ```bash
-source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --dry-run
+cd /Users/daviscohen/projects/melting && set -a && source .env && set +a && source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --dry-run
 ```
 
 ### Step 2: Report results and ASK for confirmation
@@ -60,7 +65,7 @@ Then **ASK THE USER**: "Ready to upload X signals to production? (yes/no)"
 Only after user says "yes", "go ahead", "upload", etc.:
 
 ```bash
-source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow
+cd /Users/daviscohen/projects/melting && set -a && source .env && set +a && source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow
 ```
 
 **NEVER upload without user confirmation.**
@@ -70,7 +75,7 @@ source venv/bin/activate && cd services/scraper && python -m local.signals.daily
 Sync the local company cache from production. Do this before running signals.
 
 ```bash
-source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --sync-companies
+cd /Users/daviscohen/projects/melting && set -a && source .env && set +a && source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --sync-companies
 ```
 
 ## Command: status
@@ -78,7 +83,7 @@ source venv/bin/activate && cd services/scraper && python -m local.signals.daily
 Show storage and cache statistics.
 
 ```bash
-source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --status
+cd /Users/daviscohen/projects/melting && set -a && source .env && set +a && source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --status
 ```
 
 ## Command: unlinked
@@ -86,7 +91,7 @@ source venv/bin/activate && cd services/scraper && python -m local.signals.daily
 List signals that couldn't be automatically linked to companies.
 
 ```bash
-source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --unlinked
+cd /Users/daviscohen/projects/melting && set -a && source .env && set +a && source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --unlinked
 ```
 
 ## Command: upload
