@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui';
-import { TOOL_CATEGORIES, MCP_WORKFLOWS } from '@/lib/mcp-content';
+import { TOOL_CATEGORIES } from '@/lib/mcp-content';
 
 const fade = {
   hidden: { opacity: 0, y: 12 },
@@ -169,13 +169,13 @@ export function MCPOverviewPage() {
           Ask your AI assistant naturally to trigger guided workflows.
         </p>
         <div className="flex flex-wrap gap-2">
-          {MCP_WORKFLOWS.filter(w => w.status === 'available').map((workflow) => (
+          {['Review Applications', 'Hunt Company', 'Discover Jobs', 'Review Outreach', 'Review Signals', 'Build Profile'].map((name) => (
             <Link
-              key={workflow.name}
+              key={name}
               to="/docs/mcp/workflows"
               className="px-3 py-1.5 rounded-full text-sm bg-card/40 border border-border hover:border-primary/30 text-muted-foreground hover:text-primary transition-colors"
             >
-              {workflow.name}
+              {name}
             </Link>
           ))}
         </div>

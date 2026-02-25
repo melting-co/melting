@@ -3,7 +3,7 @@ export * from './MCPOverviewPage';
 export * from './MCPGettingStartedPage';
 export * from './MCPSetupPage';
 export * from './MCPToolsPage';
-export * from './MCPWorkflowsPage';
+export * from './MCPPromptsPage';
 export * from './MCPExamplesPage';
 export * from './MCPFAQPage';
 export * from './ExtensionPage';

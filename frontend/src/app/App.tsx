@@ -33,7 +33,7 @@ import {
   MCPGettingStartedPage,
   MCPSetupPage,
   MCPToolsPage,
-  MCPWorkflowsPage,
+  MCPPromptsPage,
   MCPExamplesPage,
   MCPFAQPage,
   ExtensionPage,
@@ -118,7 +118,8 @@ export function App() {
         <Route path="extension" element={<ExtensionPage />} />
         <Route path="auto-apply" element={<AutoApplyPage />} />
         <Route path="tools" element={<MCPToolsPage />} />
-        <Route path="workflows" element={<MCPWorkflowsPage />} />
+        <Route path="workflows" element={<MCPPromptsPage />} />
+        <Route path="prompts" element={<Navigate to="/docs/mcp/workflows" replace />} />
         <Route path="examples" element={<MCPExamplesPage />} />
         <Route path="faq" element={<MCPFAQPage />} />
       </Route>
