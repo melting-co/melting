@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { Button } from '@/components/ui';
-import { MCP_SERVER_URL, MCP_WORKFLOWS, FAQ_ITEMS, MCP_PLATFORMS, type McpPlatform } from '@/lib/mcp-content';
+import { MCP_SERVER_URL, FAQ_ITEMS, MCP_PLATFORMS, type McpPlatform } from '@/lib/mcp-content';
 import { cn } from '@/lib/utils';
 
 export function HelpPage() {
@@ -288,8 +288,14 @@ function VerifyStep() {
 }
 
 function WorkflowsTab() {
-  const availableWorkflows = MCP_WORKFLOWS.filter(w => w.status === 'available');
-  const comingSoonWorkflows = MCP_WORKFLOWS.filter(w => w.status === 'coming_soon');
+  const [prompts, setPrompts] = useState<{ name: string; display_name: string; description: string; prompt_example: string }[]>([]);
+
+  useState(() => {
+    fetch('/api/prompts', { credentials: 'include' })
+      .then((r) => r.json())
+      .then((data) => setPrompts(data.data?.prompts || []))
+      .catch(() => {});
+  });
 
   return (
     <div className="space-y-6">
@@ -300,73 +306,32 @@ function WorkflowsTab() {
         </p>
       </div>
 
-      {/* Available workflows */}
       <div className="space-y-4">
-        {availableWorkflows.map((workflow) => (
+        {prompts.map((prompt) => (
           <div
-            key={workflow.prompt}
+            key={prompt.name}
             className="rounded-lg border border-border bg-surface p-4 transition-all hover:border-primary/30 hover:bg-primary/5"
           >
-            <div className="flex items-start gap-4">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <h4 className="font-medium text-foreground">{workflow.name}</h4>
-                </div>
-                <p className="text-sm text-muted-foreground">{workflow.description}</p>
-                <p className="text-xs text-muted-foreground mt-2">{workflow.details}</p>
+            <div className="flex-1 min-w-0">
+              <h4 className="font-medium text-foreground mb-1">{prompt.display_name}</h4>
+              <p className="text-sm text-muted-foreground">{prompt.description}</p>
+              {prompt.prompt_example && (
                 <code className="inline-block mt-3 px-2 py-1 bg-elevated rounded text-sm text-foreground">
-                  "{workflow.prompt}"
+                  "{prompt.prompt_example}"
                 </code>
-              </div>
+              )}
             </div>
           </div>
         ))}
       </div>
 
-      {/* Coming soon */}
-      {comingSoonWorkflows.length > 0 && (
-        <>
-          <div className="flex items-center gap-3">
-            <div className="h-px flex-1 bg-border" />
-            <span className="text-xs text-muted-foreground uppercase tracking-wide">Coming Soon</span>
-            <div className="h-px flex-1 bg-border" />
-          </div>
-
-          <div className="space-y-3">
-            {comingSoonWorkflows.map((workflow) => (
-              <div
-                key={workflow.prompt}
-                className="rounded-lg border border-border bg-surface/50 p-4 opacity-60"
-              >
-                <div className="flex items-start gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <h4 className="font-medium text-foreground">{workflow.name}</h4>
-                      <span className="px-1.5 py-0.5 text-xs bg-elevated rounded text-muted-foreground">
-                        Soon
-                      </span>
-                    </div>
-                    <p className="text-sm text-muted-foreground">{workflow.description}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-
       <div className="text-center pt-4">
-        <p className="text-xs text-muted-foreground">
-          We're actively developing more guided workflows. Have a suggestion?{' '}
-          <a
-            href="https://discord.gg/yDw9PcnGV3"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-primary hover:underline"
-          >
-            Let us know on Discord
-          </a>
-        </p>
+        <Link
+          to="/docs/mcp/workflows"
+          className="text-sm text-primary hover:underline"
+        >
+          View full workflow documentation
+        </Link>
       </div>
     </div>
   );

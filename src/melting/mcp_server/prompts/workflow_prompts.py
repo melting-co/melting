@@ -2,156 +2,64 @@
 MCP Workflow Prompts
 
 Multi-step workflow prompts that guide the AI through complex operations.
+Registered via @mcp.prompt for use in Claude Desktop and other MCP clients.
+
+All metadata (descriptions, parameters, prefills) lives in prompt_registry.py.
+This file only defines function signatures and wires them up to the MCP server.
 """
 
 from fastmcp.prompts import Message
 
 from melting.mcp_server.app import mcp
 from melting.mcp_server.prompts.loader import load_prompt
+from melting.mcp_server.prompts.prompt_registry import PROMPT_REGISTRY
 
 
-@mcp.prompt
-def pursue_company(
+def _render(name: str, **params: str) -> list[Message]:
+    """Load a prompt template and return MCP messages with assistant prefill."""
+    defn = PROMPT_REGISTRY[name]
+    prompt_text = load_prompt(defn.template_file.removesuffix(".md"), **params)
+    prefill = defn.assistant_prefill.format(**params) if params else defn.assistant_prefill
+    return [
+        Message(prompt_text, role="user"),
+        Message(prefill, role="assistant"),
+    ]
+
+
+@mcp.prompt(description=PROMPT_REGISTRY["review_applications"].description)
+def review_applications() -> list[Message]:
+    return _render("review_applications")
+
+
+@mcp.prompt(description=PROMPT_REGISTRY["review_outreach"].description)
+def review_outreach() -> list[Message]:
+    return _render("review_outreach")
+
+
+@mcp.prompt(description=PROMPT_REGISTRY["discover_new_jobs"].description)
+def discover_new_jobs() -> list[Message]:
+    return _render("discover_new_jobs")
+
+
+@mcp.prompt(description=PROMPT_REGISTRY["review_signals"].description)
+def review_signals(days: int = 14) -> list[Message]:
+    return _render("review_signals", days=str(days))
+
+
+@mcp.prompt(description=PROMPT_REGISTRY["hunt_company"].description)
+def hunt_company(
     company_name: str,
-    target_roles: str = "engineering manager, senior engineer, staff engineer",
+    target_roles: str = "",
     interest_level: str = "priority",
-) -> list:
-    """
-    Full company pursuit workflow: research, discover, and set up outreach.
-
-    Args:
-        company_name: Name of the company to pursue
-        target_roles: Comma-separated job titles for contact discovery
-        interest_level: Tracking priority (priority/interested/paused)
-    """
-    prompt_text = load_prompt(
-        "pursue_company",
+) -> list[Message]:
+    return _render(
+        "hunt_company",
         company_name=company_name,
         target_roles=target_roles,
         interest_level=interest_level,
-        company_id="{company_id}",  # Placeholder - AI will fill after search
     )
 
-    return [
-        Message(prompt_text, role="user"),
-        Message(
-            f"I'll help you pursue {company_name}. Let me start by searching for the company...",
-            role="assistant",
-        ),
-    ]
 
-
-@mcp.prompt
-def draft_outreach(
-    contact_id: str,
-    contact_name: str = "",
-) -> list:
-    """
-    Craft a personalized outreach email for a specific contact.
-
-    Gathers context from contact details, company research, and user profile
-    to draft a targeted, specific email. Presents draft for review before sending.
-
-    Args:
-        contact_id: UUID of the contact to reach out to
-        contact_name: Display name for the contact (optional, will be fetched)
-    """
-    display_name = contact_name or "this contact"
-    prompt_text = load_prompt(
-        "draft_outreach",
-        contact_id=contact_id,
-        contact_name=display_name,
-        contact_email="{contact_email}",  # Placeholder - AI will fill after lookup
-    )
-
-    return [
-        Message(prompt_text, role="user"),
-        Message(
-            f"I'll help you craft a personalized outreach email. Let me gather context on {display_name}...",
-            role="assistant",
-        ),
-    ]
-
-
-@mcp.prompt
-def enrich_job(
-    job_url: str,
-    job_id: str,
-    job_title: str = "",
-) -> list:
-    """
-    Browse a job posting URL and extract details to save to the database.
-
-    Claude will visit the job URL, extract structured data (description,
-    requirements, salary, skills, etc.), and save it using update_job_details.
-
-    Args:
-        job_url: Full URL of the job posting to browse
-        job_id: UUID of the job in the database to update
-        job_title: Display name for the job (optional)
-    """
-    display_title = job_title or "this job"
-    prompt_text = load_prompt(
-        "enrich_job",
-        job_url=job_url,
-        job_id=job_id,
-        job_title=display_title,
-    )
-
-    return [
-        Message(prompt_text, role="user"),
-        Message(
-            f"I'll browse the job posting and extract the details. Opening {job_url}...",
-            role="assistant",
-        ),
-    ]
-
-
-@mcp.prompt
-def build_profile() -> list:
-    """
-    Guide the user through setting up their job search profile.
-
-    Has a natural conversation to understand background, goals, and preferences.
-    Saves incrementally as each section is completed.
-    """
-    prompt_text = load_prompt("build_profile")
-
-    return [
-        Message(prompt_text, role="user"),
-        Message(
-            "I'll help you set up your job search profile. Let me first check what we already have...",
-            role="assistant",
-        ),
-    ]
-
-
-@mcp.prompt
-def discover_company_news(
-    company_id: str,
-    company_name: str = "",
-) -> list:
-    """
-    Find and summarize recent news/blog articles for a company.
-
-    Discovers the company's blog or news page, fetches recent articles,
-    generates TLDRs, and saves them to the database.
-
-    Args:
-        company_id: UUID of the company
-        company_name: Display name (optional, for context)
-    """
-    display_name = company_name or "this company"
-    prompt_text = load_prompt(
-        "discover_company_news",
-        company_id=company_id,
-        company_name=display_name,
-    )
-
-    return [
-        Message(prompt_text, role="user"),
-        Message(
-            f"I'll find and summarize recent news for {display_name}. Let me check what's already saved...",
-            role="assistant",
-        ),
-    ]
+@mcp.prompt(description=PROMPT_REGISTRY["build_profile"].description)
+def build_profile() -> list[Message]:
+    return _render("build_profile")

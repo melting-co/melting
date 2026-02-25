@@ -8,6 +8,7 @@ from melting.api.routes import (
     gmail,
     internal,
     outreach,
+    prompts,
     sequences,
     users,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "gmail",
     "internal",
     "outreach",
+    "prompts",
     "sequences",
     "users",
 ]

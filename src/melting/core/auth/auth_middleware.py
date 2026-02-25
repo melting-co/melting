@@ -251,6 +251,10 @@ class JWTAuthMiddleware:
             # "/openapi.json"
         ]
 
+        # Prompts: list and static endpoints are public, /hydrated uses optional auth
+        if path.startswith("/api/prompts") and not path.endswith("/hydrated"):
+            return False
+
         # Method-specific public endpoints (tuple of path, method)
         # These are only public for specific HTTP methods
         method_specific_public = [
