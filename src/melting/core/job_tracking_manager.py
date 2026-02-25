@@ -9,11 +9,10 @@ V2 Design:
 - All status changes create activity records
 """
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.connectors.gcs_client import gcs_client
-from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.job_tracking_dao import JOB_STATUSES, job_tracking_dao
 from melting.core.dao.users_dao import users_dao
@@ -479,7 +478,7 @@ class JobTrackingManager:
                 "download_url": resume_url,
             }
 
-        cl_data = draft.get("documents", {}).get("cover_letter")
+        cl_data = (draft.get("documents") or {}).get("cover_letter")
         if cl_data and cl_data.get("text"):
             documents["cover_letter"] = {
                 "text": cl_data["text"],
@@ -536,7 +535,7 @@ class JobTrackingManager:
         if not draft:
             return
 
-        cl = draft.get("documents", {}).get("cover_letter")
+        cl = (draft.get("documents") or {}).get("cover_letter")
         if not cl:
             return
 

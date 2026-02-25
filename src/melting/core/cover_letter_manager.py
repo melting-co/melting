@@ -16,7 +16,6 @@ from melting.core.exceptions import ResourceNotFoundException, ValidationExcepti
 from melting.core.user_manager import user_manager
 from melting.infra.logging import app_logger
 
-
 # Unicode → latin-1 replacements for PDF core fonts
 _UNICODE_REPLACEMENTS = {
     "\u2014": "--",   # em dash

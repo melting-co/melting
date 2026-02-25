@@ -64,7 +64,6 @@ class TestGetApplicationSnapshot:
             patch(f"{MODULE}.companies_dao") as mock_companies,
             patch(f"{MODULE}.users_dao") as mock_users,
             patch(f"{MODULE}.gcs_client"),
-            patch(f"{MODULE}.cover_letter_manager"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
@@ -100,7 +99,6 @@ class TestGetApplicationSnapshot:
             patch(f"{MODULE}.companies_dao") as mock_companies,
             patch(f"{MODULE}.users_dao") as mock_users,
             patch(f"{MODULE}.gcs_client"),
-            patch(f"{MODULE}.cover_letter_manager"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
@@ -129,7 +127,6 @@ class TestGetApplicationSnapshot:
             patch(f"{MODULE}.companies_dao") as mock_companies,
             patch(f"{MODULE}.users_dao") as mock_users,
             patch(f"{MODULE}.gcs_client") as mock_gcs,
-            patch(f"{MODULE}.cover_letter_manager"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
@@ -163,7 +160,6 @@ class TestGetApplicationSnapshot:
             patch(f"{MODULE}.companies_dao") as mock_companies,
             patch(f"{MODULE}.users_dao") as mock_users,
             patch(f"{MODULE}.gcs_client"),
-            patch(f"{MODULE}.cover_letter_manager"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
@@ -184,7 +180,6 @@ class TestGetApplicationSnapshot:
             patch(f"{MODULE}.companies_dao"),
             patch(f"{MODULE}.users_dao"),
             patch(f"{MODULE}.gcs_client"),
-            patch(f"{MODULE}.cover_letter_manager"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
@@ -199,7 +194,6 @@ class TestGetApplicationSnapshot:
             patch(f"{MODULE}.companies_dao"),
             patch(f"{MODULE}.users_dao"),
             patch(f"{MODULE}.gcs_client"),
-            patch(f"{MODULE}.cover_letter_manager"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=None)
 
@@ -218,7 +212,6 @@ class TestGetApplicationSnapshot:
             patch(f"{MODULE}.companies_dao") as mock_companies,
             patch(f"{MODULE}.users_dao") as mock_users,
             patch(f"{MODULE}.gcs_client") as mock_gcs,
-            patch(f"{MODULE}.cover_letter_manager"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
@@ -241,7 +234,6 @@ class TestGetApplicationSnapshot:
             patch(f"{MODULE}.companies_dao") as mock_companies,
             patch(f"{MODULE}.users_dao") as mock_users,
             patch(f"{MODULE}.gcs_client"),
-            patch(f"{MODULE}.cover_letter_manager"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
@@ -294,7 +286,6 @@ class TestParseDraftFields:
             patch(f"{MODULE}.companies_dao") as mock_companies,
             patch(f"{MODULE}.users_dao") as mock_users,
             patch(f"{MODULE}.gcs_client"),
-            patch(f"{MODULE}.cover_letter_manager"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
