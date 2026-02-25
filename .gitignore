@@ -33,6 +33,7 @@ specs/
 services/scraper/local/signals/output/
 services/scraper/local/signals/state/
 services/scraper/local/signals/cache/
+services/scraper/local/signals/storage/
 uv.lock
 
 # Content drafts and temp files
