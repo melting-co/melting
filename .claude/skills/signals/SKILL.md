@@ -11,6 +11,16 @@ This skill manages the local signals scraping workflow in `services/scraper/loca
 
 When starting, announce: "📡 Using signals workflow skill"
 
+## Environment Setup
+
+**Always activate the venv before running commands:**
+
+```bash
+source venv/bin/activate && cd services/scraper
+```
+
+All commands below assume you're in `services/scraper` with venv activated.
+
 ## Commands
 
 Parse the user's request to determine which command to run:
@@ -32,8 +42,7 @@ Run the daily signal workflow. **IMPORTANT: Always use `--dry-run` first.**
 ### Step 1: Scrape and resolve (no upload)
 
 ```bash
-cd services/scraper
-python -m local.signals.daily_workflow --dry-run
+source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --dry-run
 ```
 
 ### Step 2: Report results and ASK for confirmation
@@ -51,8 +60,7 @@ Then **ASK THE USER**: "Ready to upload X signals to production? (yes/no)"
 Only after user says "yes", "go ahead", "upload", etc.:
 
 ```bash
-cd services/scraper
-python -m local.signals.daily_workflow
+source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow
 ```
 
 **NEVER upload without user confirmation.**
@@ -62,8 +70,7 @@ python -m local.signals.daily_workflow
 Sync the local company cache from production. Do this before running signals.
 
 ```bash
-cd services/scraper
-python -m local.signals.daily_workflow --sync-companies
+source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --sync-companies
 ```
 
 ## Command: status
@@ -71,8 +78,7 @@ python -m local.signals.daily_workflow --sync-companies
 Show storage and cache statistics.
 
 ```bash
-cd services/scraper
-python -m local.signals.daily_workflow --status
+source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --status
 ```
 
 ## Command: unlinked
@@ -80,8 +86,7 @@ python -m local.signals.daily_workflow --status
 List signals that couldn't be automatically linked to companies.
 
 ```bash
-cd services/scraper
-python -m local.signals.daily_workflow --unlinked
+source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --unlinked
 ```
 
 ## Command: upload
