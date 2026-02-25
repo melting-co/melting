@@ -135,6 +135,28 @@ class FormFillResult(BaseModel):
         )
 
 
+class CoverLetterContextResult(BaseModel):
+    """Context for Claude to write a cover letter."""
+
+    job_title: str
+    company_name: str
+    job_description: Optional[str] = None
+    job_requirements: Optional[List[str]] = None
+    user_profile: Optional[Dict[str, Any]] = None
+    cached_cover_letter: Optional[str] = None
+    cached_generated_at: Optional[str] = None
+
+
+class SaveCoverLetterResult(BaseModel):
+    """Result from saving a cover letter."""
+
+    success: bool
+    text: str
+    generated_at: str
+    job_title: str
+    company_name: str
+
+
 class SubmitResult(BaseModel):
     """Result from submitting a job application."""
 

@@ -67,7 +67,7 @@ export const GEMINI_CONFIG_TEMPLATE = `{
 export interface McpTool {
   name: string;
   description: string;
-  category: 'companies' | 'jobs' | 'contacts' | 'outreach' | 'sequences' | 'profile' | 'signals' | 'application';
+  category: 'companies' | 'jobs' | 'contacts' | 'outreach' | 'sequences' | 'profile' | 'signals' | 'application' | 'cover_letter';
   parameters?: { name: string; type: string; required: boolean; description: string; validValues?: string[] }[];
   example?: string;
   returns?: string; // Brief description of what the tool returns
@@ -591,6 +591,113 @@ export const MCP_TOOLS: McpTool[] = [
     example: '"Submit my application" or "Go ahead and submit"',
     returns: 'Success status; confirmation URL on success; error message on failure',
   },
+
+  // =========================================================================
+  // COVER LETTER TOOLS (2) - AI-Generated Cover Letters
+  // =========================================================================
+  {
+    name: 'get_cover_letter_context',
+    description: 'Get everything needed to write a cover letter: job details, requirements, and your profile. Returns any previously saved cover letter.',
+    category: 'cover_letter',
+    parameters: [
+      { name: 'job_id', type: 'string', required: true, description: 'UUID of the tracked job' },
+    ],
+    example: '"Write a cover letter for the Senior Engineer role at Stripe"',
+    returns: 'Job title, company name, job description, requirements, user profile, and cached cover letter if one exists',
+  },
+  {
+    name: 'save_cover_letter',
+    description: 'Save a cover letter for a job application. The letter is stored as text and converted to PDF on demand.',
+    category: 'cover_letter',
+    parameters: [
+      { name: 'job_id', type: 'string', required: true, description: 'UUID of the tracked job' },
+      { name: 'text', type: 'string', required: true, description: 'The full cover letter text' },
+    ],
+    example: '"Save this cover letter" (used after writing one with get_cover_letter_context)',
+    returns: 'Confirmation with saved text, generation timestamp, job title, and company name',
+  },
+];
+
+// Workflow prompts (natural language requests)
+export interface McpWorkflow {
+  prompt: string;
+  name: string;
+  description: string;
+  details: string;
+  status: 'available' | 'coming_soon';
+}
+
+export const MCP_WORKFLOWS: McpWorkflow[] = [
+  {
+    prompt: 'Help me build my Melting profile',
+    name: 'Profile Builder',
+    description: 'Have your AI interview you to build your complete profile',
+    details: 'Your AI reads your resume, then interviews you about your background, goals, preferences, and pitch. It saves each section to your Melting profile as you go.',
+    status: 'available',
+  },
+  {
+    prompt: 'Research [company] for me',
+    name: 'Company Research',
+    description: 'Deep dive into a target company',
+    details: 'Researches the company\'s culture, tech stack, funding, recent news, and generates a comprehensive report saved to your Melting dashboard.',
+    status: 'available',
+  },
+  {
+    prompt: 'Find engineering jobs at [company]',
+    name: 'Job Discovery',
+    description: 'Find and save open positions at target companies',
+    details: 'Discovers jobs from company career pages, lets you filter by department or role, and saves interesting ones to your pipeline for tracking.',
+    status: 'available',
+  },
+  {
+    prompt: 'Help me reach out to [contact] at [company]',
+    name: 'Outreach & Sequences',
+    description: 'Draft, send, and manage your email outreach',
+    details: 'Draft personalized emails, set up multi-step sequences, review your inbox for replies, and send via Gmail. You always approve before anything sends.',
+    status: 'available',
+  },
+  {
+    prompt: 'Find and summarize news for [company]',
+    name: 'News Discovery',
+    description: 'Find recent blog posts and news about a company',
+    details: 'Discovers recent blog posts, press releases, and company news. Creates concise TLDRs for each article and saves them to your Melting dashboard for reference during outreach.',
+    status: 'available',
+  },
+  {
+    prompt: 'Write a cover letter for [job title] at [company]',
+    name: 'Cover Letter',
+    description: 'Generate a tailored cover letter for any job',
+    details: 'Pulls the job description, requirements, and your profile to write a personalized cover letter. You can review, edit, and regenerate. The letter is saved and can be attached as a PDF during auto-apply.',
+    status: 'available',
+  },
+  {
+    prompt: 'Apply to [job title] at [company]',
+    name: 'Auto-Apply',
+    description: 'Fill and submit job applications automatically',
+    details: 'Opens the application in Chrome, extracts form fields, fills them with your profile info, resume, and cover letter. You review the form before submission. Requires the Chrome extension.',
+    status: 'available',
+  },
+  {
+    prompt: 'What should I focus on today?',
+    name: 'Daily Review',
+    description: 'Review your pipeline and get prioritized action items',
+    details: 'Analyzes your tracked jobs, pending outreach, and new signals to create a prioritized task list for the day.',
+    status: 'coming_soon',
+  },
+  {
+    prompt: 'Help me prep for my interview at [company]',
+    name: 'Interview Prep',
+    description: 'Prepare for an upcoming interview',
+    details: 'Researches the company, role, and interviewers to create a comprehensive prep guide with talking points and questions to ask.',
+    status: 'coming_soon',
+  },
+  {
+    prompt: 'Find companies that match my preferences',
+    name: 'Target Discovery',
+    description: 'Discover new companies matching your criteria',
+    details: 'Searches for companies that match your target roles, company size preferences, and industry interests.',
+    status: 'coming_soon',
+  },
 ];
 
 // Tool categories for grouping
@@ -635,6 +742,11 @@ export const TOOL_CATEGORIES = {
     description: 'Fill and submit job applications via Chrome extension',
     icon: 'Zap',
   },
+  cover_letter: {
+    name: 'Cover Letters',
+    description: 'Generate tailored cover letters for job applications',
+    icon: 'FileText',
+  },
 } as const;
 
 // FAQ items
@@ -666,7 +778,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     question: 'What can AI assistants do with Melting?',
-    answer: 'They can: search and research companies, find matching jobs, track applications in your pipeline, find contacts at companies, draft + send personalized outreach emails, manage email sequences, analyze your profile, and create action plans. Think of it as having an AI job search assistant.',
+    answer: 'They can: search and research companies, find matching jobs, track applications in your pipeline, find contacts at companies, draft + send personalized outreach emails, manage email sequences, generate tailored cover letters, auto-fill applications, analyze your profile, and create action plans. Think of it as having an AI job search assistant.',
   },
   {
     question: 'Will AI assistants send emails automatically?',

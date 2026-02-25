@@ -10,12 +10,15 @@ from fastmcp.dependencies import Depends
 from pydantic import BaseModel, Field
 
 from melting.core.auto_apply_manager import auto_apply_manager
+from melting.core.cover_letter_manager import cover_letter_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.application_responses import (
+    CoverLetterContextResult,
     ExtensionStatusResult,
     FormExtractionResult,
     FormFillResult,
+    SaveCoverLetterResult,
     SubmitResult,
 )
 
@@ -87,7 +90,7 @@ class FormFieldValue(BaseModel):
 
     selector: str = Field(description="CSS selector for the input element")
     value: str = Field(default=None, description="Value to fill (for text/select/radio)")
-    file_key: str = Field(default=None, description="File key: 'resume' to attach user's resume")
+    file_key: str = Field(default=None, description="File key: 'resume' to attach user's resume, or 'cover_letter' to attach generated cover letter PDF")
     label: str = Field(default=None, description="Field label (for draft restoration matching)")
     type: str = Field(default=None, description="Field type override for custom components (button_group, combobox). Required for non-standard fields that can't be detected from the DOM element alone.")
 
@@ -127,6 +130,11 @@ async def fill_form_fields(
       MUST include type="combobox" so the extension types and selects
       from the dropdown results.
 
+    COVER LETTER FIELDS:
+    - For file upload fields (type="file"): Use file_key="cover_letter" to attach generated PDF
+    - For textarea fields (type="textarea"): Use value="<the text>" from save_cover_letter
+    - Always call get_cover_letter_context first, write the letter, then save_cover_letter
+
     IMPORTANT: Always include the label field from get_form_structure!
     The label is used to restore drafts later when the user returns to the form.
 
@@ -137,6 +145,7 @@ async def fill_form_fields(
         {"selector": "#email", "value": "john@example.com", "label": "Email"},
         {"selector": "[name='gender']", "value": "male", "label": "Gender"},
         {"selector": "#resume", "file_key": "resume", "label": "Resume"},
+        {"selector": "#cover_letter", "file_key": "cover_letter", "label": "Cover letter"},
         {"selector": "div.btn-group", "value": "Yes", "type": "button_group", "label": "Visa sponsorship"},
         {"selector": "[role='combobox']", "value": "San Francisco", "type": "combobox", "label": "Location"}
     ]
@@ -169,6 +178,69 @@ async def fill_form_fields(
         fields=fields_data,
     )
     return FormFillResult.from_manager_result(result)
+
+
+@mcp.tool
+async def get_cover_letter_context(
+    job_id: Annotated[str, Field(description="UUID of the tracked job")],
+    user_id: str = Depends(get_current_user_id),
+) -> CoverLetterContextResult:
+    """
+    Get context needed to write a cover letter for a job application.
+
+    Returns the user's profile, job details, and any previously saved cover letter.
+    If cached_cover_letter is present, show it to the user before writing a new one.
+
+    WORKFLOW:
+    1. Call this tool to get context
+    2. If cached_cover_letter exists, ask user if they want to use it or write a new one
+    3. Write the cover letter using the returned context
+    4. Call save_cover_letter to save the text
+    5. Use the text in fill_form_fields (textarea) or file_key="cover_letter" (file upload)
+
+    Args:
+        job_id: UUID of the tracked job
+    """
+    result = await cover_letter_manager.get_context(user_id, job_id)
+    return CoverLetterContextResult(
+        job_title=result["job_title"],
+        company_name=result["company_name"],
+        job_description=result["job_description"],
+        job_requirements=result["job_requirements"],
+        user_profile=result["user_profile"],
+        cached_cover_letter=result["cached_cover_letter"],
+        cached_generated_at=result["cached_generated_at"],
+    )
+
+
+@mcp.tool
+async def save_cover_letter(
+    job_id: Annotated[str, Field(description="UUID of the tracked job")],
+    text: Annotated[str, Field(description="The cover letter text to save")],
+    user_id: str = Depends(get_current_user_id),
+) -> SaveCoverLetterResult:
+    """
+    Save a cover letter for a job application.
+
+    Saves the text to the application draft. Any previously uploaded PDF
+    is invalidated and will be regenerated on next use.
+
+    After saving, use the text in fill_form_fields:
+    - For file upload fields (type="file"): {"selector": "...", "file_key": "cover_letter", "label": "..."}
+    - For textarea fields (type="textarea"): {"selector": "...", "value": "<the saved text>", "label": "..."}
+
+    Args:
+        job_id: UUID of the tracked job
+        text: The cover letter text to save
+    """
+    result = await cover_letter_manager.save(user_id, job_id, text)
+    return SaveCoverLetterResult(
+        success=True,
+        text=result["text"],
+        generated_at=result["generated_at"],
+        job_title=result["job_title"],
+        company_name=result["company_name"],
+    )
 
 
 @mcp.tool

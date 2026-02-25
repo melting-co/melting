@@ -20,10 +20,12 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.connectors.gcs_client import gcs_client
+from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.job_tracking_manager import job_tracking_manager
 from melting.infra.extension_websocket import extension_manager
 from melting.infra.logging import app_logger
 
@@ -189,7 +191,7 @@ class AutoApplyManager:
             raise ValidationException(status["error"])
 
         # Process fields - resolve file references to signed URLs
-        processed_fields = await self._process_fields_for_fill(user_id, fields)
+        processed_fields = await self._process_fields_for_fill(user_id, fields, job_id=job_id)
 
         # Send command and wait for response
         command: Dict[str, Any] = {
@@ -226,10 +228,9 @@ class AutoApplyManager:
                 existing_fields = existing_draft["fields"] if existing_draft else []
                 merged_fields = self._merge_fields(existing_fields, fields)
 
-                draft_data = {
-                    "fields": merged_fields,
-                    "filled_at": datetime.utcnow().isoformat(),
-                }
+                draft_data = dict(existing_draft) if existing_draft else {}
+                draft_data["fields"] = merged_fields
+                draft_data["filled_at"] = datetime.utcnow().isoformat()
                 await job_tracking_dao.save_application_draft(job_id, user_id, draft_data)
                 draft_saved = True
                 app_logger.info(f"Saved draft and set state='draft' for job {job_id}")
@@ -254,9 +255,10 @@ class AutoApplyManager:
         if not result:
             return None
 
-        # Process fields to resolve file_key references to signed URLs
         raw_fields = result["application_draft"]["fields"]
-        processed_fields = await self._process_fields_for_fill(user_id, raw_fields)
+        processed_fields = await self._process_fields_for_fill(
+            user_id, raw_fields, job_id=result["job_id"],
+        )
 
         return {
             "job_id": result["job_id"],
@@ -433,10 +435,10 @@ class AutoApplyManager:
         # Handle result
         if response.get("success"):
             confirmation_url = response.get("confirmation_url")
-            await job_tracking_dao.mark_application_submitted(
-                job_id=job_id,
+            await job_tracking_manager.update_status(
                 user_id=user_id,
-                confirmation_url=confirmation_url,
+                job_id=job_id,
+                status="applied",
             )
             app_logger.info(f"Application submitted for job {job_id}")
             return {
@@ -460,18 +462,20 @@ class AutoApplyManager:
         self,
         user_id: str,
         fields: List[Dict[str, Any]],
+        job_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """
         Process fields before sending to extension.
 
-        - Resolves file_key="resume" to signed GCS URL
-        - Passes through other fields unchanged
+        Resolves file_key references to signed GCS URLs:
+        - file_key="resume" -> user's uploaded resume
+        - file_key="cover_letter" -> generated cover letter PDF (requires job_id)
         """
         processed = []
 
         for field in fields:
-            if "file_key" in field and field["file_key"] == "resume":
-                # Resolve resume to signed URL, preserving other fields (like label)
+            file_key = field.get("file_key")
+            if file_key == "resume":
                 resume_url = await self._get_resume_signed_url(user_id)
                 if resume_url:
                     processed.append({
@@ -481,14 +485,34 @@ class AutoApplyManager:
                         "file_name": resume_url["filename"],
                     })
                 else:
-                    # No resume uploaded - include field with error marker
                     processed.append({
                         "selector": field["selector"],
                         "label": field.get("label"),
                         "error": "No resume uploaded",
                     })
+            elif file_key == "cover_letter":
+                if not job_id:
+                    processed.append({
+                        "selector": field["selector"],
+                        "label": field.get("label"),
+                        "error": "job_id required for cover letter",
+                    })
+                    continue
+                try:
+                    cl_url = await cover_letter_manager.get_cover_letter_pdf_url(user_id, job_id)
+                    processed.append({
+                        "selector": field["selector"],
+                        "label": field.get("label"),
+                        "file_url": cl_url["url"],
+                        "file_name": cl_url["filename"],
+                    })
+                except (ValidationException, ResourceNotFoundException):
+                    processed.append({
+                        "selector": field["selector"],
+                        "label": field.get("label"),
+                        "error": "Cover letter PDF not available",
+                    })
             else:
-                # Pass through as-is
                 processed.append(field)
 
         return processed

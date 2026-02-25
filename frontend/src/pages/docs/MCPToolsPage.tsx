@@ -10,6 +10,7 @@ import {
   TrendingUp,
   ChevronDown,
   Zap,
+  FileText,
 } from 'lucide-react';
 import { MCP_TOOLS, TOOL_CATEGORIES, type McpTool } from '@/lib/mcp-content';
 import { Badge } from '@/components/ui/badge';
@@ -29,6 +30,7 @@ const CATEGORY_ICONS = {
   signals: TrendingUp,
   profile: User,
   application: Zap,
+  cover_letter: FileText,
 };
 
 type CategoryKey = keyof typeof TOOL_CATEGORIES;

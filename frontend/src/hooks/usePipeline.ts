@@ -33,6 +33,10 @@ interface BackendTrackedJob {
   interview_date: string | null;
   notes: string | null;
   offer: Record<string, unknown> | null;
+  form_url: string | null;
+  application_state: string | null;
+  application_submitted_at: string | null;
+  application_error: string | null;
   created_at: string;
   updated_at: string;
   // Job fields (joined)
@@ -108,6 +112,10 @@ function transformJob(backend: BackendTrackedJob): TrackedJob {
       interview_date: backend.interview_date,
       notes: backend.notes,
       offer: backend.offer,
+      form_url: backend.form_url,
+      application_state: backend.application_state as TrackedJob['tracking']['application_state'],
+      application_submitted_at: backend.application_submitted_at,
+      application_error: backend.application_error,
       created_at: backend.created_at,
     },
 

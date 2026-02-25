@@ -45,6 +45,7 @@ export { useSearchCompanies, useCreateCompany } from './useSearchCompanies';
 
 // Pipeline hooks (for Pipeline Page)
 export { useColumnJobs, usePipelineStats } from './usePipeline';
+export { useApplicationSnapshot } from './useApplicationSnapshot';
 
 // Outreach hooks (for OutreachTab, ContactPage messaging)
 export { useContactOutreach } from './useContactOutreach';
@@ -68,6 +69,9 @@ export {
   useSequenceTemplateMutations,
   type SequenceStepTemplate,
 } from './useSequenceTemplates';
+
+// Cover letter hooks
+export { useCoverLetters } from './useCoverLetters';
 
 // User hooks
 export { useResume, type ResumeInfo } from './useResume';

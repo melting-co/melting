@@ -4,9 +4,10 @@
  */
 
 import { useState } from 'react';
-import { Building2, MapPin, DollarSign, Clock, Briefcase, ChevronRight, ExternalLink, Send, Flame, Thermometer, Snowflake, X, Bot } from 'lucide-react';
+import { Building2, MapPin, DollarSign, Clock, Briefcase, ChevronRight, ExternalLink, Send, Flame, Thermometer, Snowflake, X, Bot, Eye } from 'lucide-react';
 import { Button, Badge, Dialog } from '@/components/ui';
 import { ApplyWorkflowModal } from '@/components/job/modals';
+import { ApplicationSnapshotModal } from './ApplicationSnapshotModal';
 import { COLUMN_COLORS, COLUMN_LABELS } from './KanbanComponents';
 import type { TrackedJob, JobTrackingStatus } from '@/types';
 
@@ -87,6 +88,7 @@ function getNextAction(job: TrackedJob): { action: string; date: string } | null
 
 export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
   const [showApplyModal, setShowApplyModal] = useState(false);
+  const [showSnapshotModal, setShowSnapshotModal] = useState(false);
 
   if (!job) return null;
 
@@ -219,6 +221,16 @@ export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
                 )}
               </Button>
             )}
+            {(applicationState === 'submitted' || applicationState === 'draft') && status !== 'saved' && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs"
+                onClick={() => setShowSnapshotModal(true)}
+              >
+                <Eye className="w-3.5 h-3.5 mr-1.5" /> View Application
+              </Button>
+            )}
             {job.application_url && (
               <a href={job.application_url} target="_blank" rel="noopener noreferrer">
                 <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground">
@@ -228,7 +240,6 @@ export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
             )}
           </div>
 
-          {/* Apply Workflow Modal */}
           <ApplyWorkflowModal
             open={showApplyModal}
             onClose={() => setShowApplyModal(false)}
@@ -238,6 +249,12 @@ export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
             applicationState={applicationState}
             hasError={!!applicationError}
             errorMessage={applicationError ?? undefined}
+          />
+
+          <ApplicationSnapshotModal
+            jobId={job.id}
+            open={showSnapshotModal}
+            onClose={() => setShowSnapshotModal(false)}
           />
 
           {/* Meta */}

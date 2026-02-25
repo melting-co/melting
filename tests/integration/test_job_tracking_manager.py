@@ -6,10 +6,11 @@ V2 Design: Cleaner separation - entity ops in company_manager, tracking here.
 
 Status workflow: saved -> applied -> interviewing -> offer/rejected/withdrawn
 
-No external mocks needed - uses real test database.
+No external mocks needed - uses real test database (except GCS-dependent tests).
 """
 import pytest
 from datetime import datetime, timezone, timedelta
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.exceptions import ValidationException, ResourceNotFoundException
@@ -206,6 +207,293 @@ class TestStatusUpdates:
         )
 
         assert result.applied_at is not None
+
+    @pytest.mark.asyncio
+    async def test_applied_status_uses_mark_application_submitted_dao(self):
+        """Moving to 'applied' calls mark_application_submitted DAO (not update_tracking)."""
+        from melting.core.job_tracking_manager import JobTrackingManager
+        from melting.core.models.jobs import JobTracking
+
+        mgr = JobTrackingManager()
+        now = datetime.now(timezone.utc)
+        mock_current = MagicMock(spec=JobTracking)
+        mock_current.status = "saved"
+        mock_result = MagicMock(spec=JobTracking)
+        mock_result.user_id = "user-123"
+        mock_result.job_id = "job-123"
+        mock_result.status = "applied"
+        mock_result.applied_at = now
+        mock_result.interview_date = None
+        mock_result.notes = None
+        mock_result.offer = None
+        mock_result.form_url = None
+        mock_result.application_state = "submitted"
+        mock_result.application_submitted_at = now
+        mock_result.application_draft = None
+        mock_result.application_error = None
+        mock_result.created_at = now
+        mock_result.updated_at = now
+
+        with (
+            patch("melting.core.job_tracking_manager.job_tracking_dao") as mock_dao,
+            patch("melting.core.job_tracking_manager.gcs_client"),
+        ):
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_current)
+            mock_dao.mark_application_submitted = AsyncMock(return_value=mock_result)
+            mock_dao.create_activity = AsyncMock()
+            mock_dao.get_application_draft = AsyncMock(return_value=None)
+
+            result = await mgr.update_status(user_id="user-123", job_id="job-123", status="applied")
+
+            mock_dao.mark_application_submitted.assert_called_once_with(
+                job_id="job-123",
+                user_id="user-123",
+            )
+            mock_dao.update_tracking.assert_not_called()
+            assert result.status == "applied"
+            assert result.application_state == "submitted"
+
+    @pytest.mark.asyncio
+    async def test_applied_status_sets_application_fields(self, job_tracking_manager, test_user, test_job, tracked_job):
+        """Moving to 'applied' sets application_state and application_submitted_at."""
+        result = await job_tracking_manager.update_status(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="applied",
+        )
+
+        assert result.status == "applied"
+        assert result.applied_at is not None
+        assert result.application_state == "submitted"
+        assert result.application_submitted_at is not None
+
+    @pytest.mark.asyncio
+    async def test_applied_status_cleans_up_cover_letter_pdf(self):
+        """Moving to 'applied' triggers cover letter PDF cleanup from GCS."""
+        from melting.core.job_tracking_manager import JobTrackingManager
+        from melting.core.models.jobs import JobTracking
+
+        mgr = JobTrackingManager()
+        now = datetime.now(timezone.utc)
+        mock_current = MagicMock(spec=JobTracking)
+        mock_current.status = "saved"
+        mock_result = MagicMock(spec=JobTracking)
+        mock_result.user_id = "user-123"
+        mock_result.job_id = "job-123"
+        mock_result.status = "applied"
+        mock_result.applied_at = now
+        mock_result.interview_date = None
+        mock_result.notes = None
+        mock_result.offer = None
+        mock_result.form_url = None
+        mock_result.application_state = "submitted"
+        mock_result.application_submitted_at = now
+        mock_result.application_draft = None
+        mock_result.application_error = None
+        mock_result.created_at = now
+        mock_result.updated_at = now
+
+        draft = {
+            "documents": {
+                "cover_letter": {
+                    "text": "My cover letter.",
+                    "generated_at": "2026-02-24T10:00:00",
+                    "gcs_key": "users/user-123/applications/job-123/cover_letter.pdf",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.job_tracking_manager.job_tracking_dao") as mock_dao,
+            patch("melting.core.job_tracking_manager.gcs_client") as mock_gcs,
+        ):
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_current)
+            mock_dao.mark_application_submitted = AsyncMock(return_value=mock_result)
+            mock_dao.create_activity = AsyncMock()
+            mock_dao.get_application_draft = AsyncMock(return_value=draft)
+            mock_dao.save_application_draft = AsyncMock()
+            mock_gcs.delete_blob = AsyncMock()
+
+            await mgr.update_status(user_id="user-123", job_id="job-123", status="applied")
+
+            mock_gcs.delete_blob.assert_called_once_with(
+                "users/user-123/applications/job-123/cover_letter.pdf"
+            )
+
+    @pytest.mark.asyncio
+    async def test_applied_status_gcs_failure_propagates(self):
+        """GCS cleanup failure propagates to caller."""
+        from melting.core.job_tracking_manager import JobTrackingManager
+        from melting.core.models.jobs import JobTracking
+        from melting.core.exceptions import SystemOperationException
+
+        mgr = JobTrackingManager()
+        now = datetime.now(timezone.utc)
+        mock_current = MagicMock(spec=JobTracking)
+        mock_current.status = "saved"
+        mock_result = MagicMock(spec=JobTracking)
+        mock_result.user_id = "user-123"
+        mock_result.job_id = "job-123"
+        mock_result.status = "applied"
+        mock_result.applied_at = now
+        mock_result.interview_date = None
+        mock_result.notes = None
+        mock_result.offer = None
+        mock_result.form_url = None
+        mock_result.application_state = "submitted"
+        mock_result.application_submitted_at = now
+        mock_result.application_draft = None
+        mock_result.application_error = None
+        mock_result.created_at = now
+        mock_result.updated_at = now
+
+        draft = {
+            "documents": {
+                "cover_letter": {
+                    "text": "My cover letter.",
+                    "gcs_key": "users/user-123/applications/job-123/cover_letter.pdf",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.job_tracking_manager.job_tracking_dao") as mock_dao,
+            patch("melting.core.job_tracking_manager.gcs_client") as mock_gcs,
+        ):
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_current)
+            mock_dao.mark_application_submitted = AsyncMock(return_value=mock_result)
+            mock_dao.create_activity = AsyncMock()
+            mock_dao.get_application_draft = AsyncMock(return_value=draft)
+            mock_gcs.delete_blob = AsyncMock(side_effect=SystemOperationException("GCS error"))
+
+            with pytest.raises(SystemOperationException, match="GCS error"):
+                await mgr.update_status(user_id="user-123", job_id="job-123", status="applied")
+
+    @pytest.mark.asyncio
+    async def test_applied_status_no_cleanup_when_no_draft(self):
+        """No GCS call when no application draft exists."""
+        from melting.core.job_tracking_manager import JobTrackingManager
+        from melting.core.models.jobs import JobTracking
+
+        mgr = JobTrackingManager()
+        now = datetime.now(timezone.utc)
+        mock_current = MagicMock(spec=JobTracking)
+        mock_current.status = "saved"
+        mock_result = MagicMock(spec=JobTracking)
+        mock_result.user_id = "user-123"
+        mock_result.job_id = "job-123"
+        mock_result.status = "applied"
+        mock_result.applied_at = now
+        mock_result.interview_date = None
+        mock_result.notes = None
+        mock_result.offer = None
+        mock_result.form_url = None
+        mock_result.application_state = "submitted"
+        mock_result.application_submitted_at = now
+        mock_result.application_draft = None
+        mock_result.application_error = None
+        mock_result.created_at = now
+        mock_result.updated_at = now
+
+        with (
+            patch("melting.core.job_tracking_manager.job_tracking_dao") as mock_dao,
+            patch("melting.core.job_tracking_manager.gcs_client") as mock_gcs,
+        ):
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_current)
+            mock_dao.mark_application_submitted = AsyncMock(return_value=mock_result)
+            mock_dao.create_activity = AsyncMock()
+            mock_dao.get_application_draft = AsyncMock(return_value=None)
+
+            await mgr.update_status(user_id="user-123", job_id="job-123", status="applied")
+
+            mock_gcs.delete_blob.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_applied_status_no_cleanup_when_no_gcs_key(self):
+        """No GCS call when cover letter has text but no gcs_key."""
+        from melting.core.job_tracking_manager import JobTrackingManager
+        from melting.core.models.jobs import JobTracking
+
+        mgr = JobTrackingManager()
+        now = datetime.now(timezone.utc)
+        mock_current = MagicMock(spec=JobTracking)
+        mock_current.status = "saved"
+        mock_result = MagicMock(spec=JobTracking)
+        mock_result.user_id = "user-123"
+        mock_result.job_id = "job-123"
+        mock_result.status = "applied"
+        mock_result.applied_at = now
+        mock_result.interview_date = None
+        mock_result.notes = None
+        mock_result.offer = None
+        mock_result.form_url = None
+        mock_result.application_state = "submitted"
+        mock_result.application_submitted_at = now
+        mock_result.application_draft = None
+        mock_result.application_error = None
+        mock_result.created_at = now
+        mock_result.updated_at = now
+
+        draft = {
+            "documents": {
+                "cover_letter": {
+                    "text": "My cover letter.",
+                    "generated_at": "2026-02-24T10:00:00",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.job_tracking_manager.job_tracking_dao") as mock_dao,
+            patch("melting.core.job_tracking_manager.gcs_client") as mock_gcs,
+        ):
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_current)
+            mock_dao.mark_application_submitted = AsyncMock(return_value=mock_result)
+            mock_dao.create_activity = AsyncMock()
+            mock_dao.get_application_draft = AsyncMock(return_value=draft)
+
+            await mgr.update_status(user_id="user-123", job_id="job-123", status="applied")
+
+            mock_gcs.delete_blob.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_non_applied_status_skips_cleanup(self):
+        """Moving to non-applied status does not trigger cleanup."""
+        from melting.core.job_tracking_manager import JobTrackingManager
+        from melting.core.models.jobs import JobTracking
+
+        mgr = JobTrackingManager()
+        now = datetime.now(timezone.utc)
+        mock_current = MagicMock(spec=JobTracking)
+        mock_current.status = "saved"
+        mock_result = MagicMock(spec=JobTracking)
+        mock_result.user_id = "user-123"
+        mock_result.job_id = "job-123"
+        mock_result.status = "interviewing"
+        mock_result.applied_at = None
+        mock_result.interview_date = None
+        mock_result.notes = None
+        mock_result.offer = None
+        mock_result.form_url = None
+        mock_result.application_state = None
+        mock_result.application_submitted_at = None
+        mock_result.application_draft = None
+        mock_result.application_error = None
+        mock_result.created_at = now
+        mock_result.updated_at = now
+
+        with (
+            patch("melting.core.job_tracking_manager.job_tracking_dao") as mock_dao,
+            patch("melting.core.job_tracking_manager.gcs_client") as mock_gcs,
+        ):
+            mock_dao.get_tracked_job = AsyncMock(return_value=mock_current)
+            mock_dao.update_tracking = AsyncMock(return_value=mock_result)
+            mock_dao.create_activity = AsyncMock()
+
+            await mgr.update_status(user_id="user-123", job_id="job-123", status="interviewing")
+
+            mock_gcs.delete_blob.assert_not_called()
+            mock_dao.get_application_draft.assert_not_called()
 
 
 # =============================================================================
@@ -621,3 +909,5 @@ class TestActivities:
         assert len(result) >= 2
         assert all("job_title" in a for a in result)
         assert all("company_name" in a for a in result)
+
+

@@ -173,7 +173,9 @@ Use `Depends(get_current_user_id)` in routes.
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/tracking/jobs` | List tracked jobs |
+| GET | `/api/tracking/jobs/cover-letters` | List all cover letters |
 | GET | `/api/tracking/jobs/{id}` | Get tracked job |
+| GET | `/api/tracking/jobs/{id}/snapshot` | Application snapshot (fields, documents) |
 | POST | `/api/tracking/jobs` | Track a job |
 | PATCH | `/api/tracking/jobs/{id}` | Update status/notes |
 | DELETE | `/api/tracking/jobs/{id}` | Untrack job |

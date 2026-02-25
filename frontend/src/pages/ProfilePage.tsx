@@ -18,12 +18,15 @@ import {
   MessageSquare,
   Heart,
   FolderOpen,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { Button, Input, Badge } from '@/components/ui';
 import {
   useResume,
   useProfile,
+  useCoverLetters,
 } from '@/hooks';
 import { useProfileStatus } from '@/contexts/ProfileStatusContext';
 import type { UserContext, UpdateProfileRequest } from '@/hooks';
@@ -61,7 +64,8 @@ export function ProfilePage() {
     isDeleting,
   } = useResume();
 
-  // Profile status for onboarding wizard auto-close
+  const { coverLetters, isLoading: coverLettersLoading } = useCoverLetters();
+
   const { refetch: refetchProfileStatus } = useProfileStatus();
 
   return (
@@ -102,6 +106,8 @@ export function ProfilePage() {
             isUploading={isUploading}
             isDeleting={isDeleting}
             onRefetchProfileStatus={refetchProfileStatus}
+            coverLetters={coverLetters}
+            coverLettersLoading={coverLettersLoading}
           />
         </TabsContent>
 
@@ -161,6 +167,8 @@ interface DocumentsTabProps {
   isUploading: boolean;
   isDeleting: boolean;
   onRefetchProfileStatus: () => Promise<void>;
+  coverLetters: import('@/types').CoverLetterSummary[];
+  coverLettersLoading: boolean;
 }
 
 function AboutTab({
@@ -493,6 +501,8 @@ function DocumentsTab({
   isUploading,
   isDeleting,
   onRefetchProfileStatus,
+  coverLetters,
+  coverLettersLoading,
 }: DocumentsTabProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -616,20 +626,91 @@ function DocumentsTab({
         )}
       </div>
 
-      {/* Coming Soon: Cover Letters */}
+      {/* Cover Letters */}
       <div className="glass-card p-6 space-y-4">
         <h3 className="text-xs font-semibold tracking-widest text-muted-foreground uppercase flex items-center gap-2">
           <FileText className="w-3.5 h-3.5" /> Cover Letters
         </h3>
-        <div className="text-center py-8">
-          <FolderOpen className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
-          <p className="text-sm text-muted-foreground">Coming soon</p>
-          <p className="text-xs text-muted-foreground mt-1">
-            Store and manage your cover letters for easy access when applying.
-          </p>
-        </div>
+
+        {coverLettersLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : coverLetters.length === 0 ? (
+          <div className="text-center py-8">
+            <FolderOpen className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
+            <p className="text-sm text-muted-foreground">No cover letters yet</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Cover letters generated during applications will appear here.
+            </p>
+          </div>
+        ) : (
+          <CoverLetterList coverLetters={coverLetters} formatDate={formatDate} />
+        )}
       </div>
     </motion.div>
+  );
+}
+
+function CoverLetterList({ coverLetters, formatDate }: {
+  coverLetters: import('@/types').CoverLetterSummary[];
+  formatDate: (dateStr?: string) => string;
+}) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  return (
+    <div className="space-y-3">
+      {coverLetters.map((cl) => {
+        const isExpanded = expandedId === cl.job_id;
+        return (
+          <div key={cl.job_id} className="rounded-lg bg-elevated overflow-hidden">
+            <div className="flex items-start gap-3 p-4">
+              {cl.company_logo_url ? (
+                <img src={cl.company_logo_url} alt="" className="w-10 h-10 rounded-lg object-contain bg-white p-1" />
+              ) : (
+                <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center shrink-0">
+                  <Building2 className="h-5 w-5 text-accent" />
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-foreground truncate">
+                  {cl.job_title ?? 'Untitled Role'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {cl.company_name ?? 'Unknown Company'}
+                  {cl.generated_at && ` · ${formatDate(cl.generated_at)}`}
+                </p>
+                {!isExpanded && (
+                  <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                    {cl.text_preview}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                {cl.application_state === 'submitted' && (
+                  <Badge variant="secondary" className="text-xs mr-1">Applied</Badge>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="cursor-pointer"
+                  onClick={() => setExpandedId(isExpanded ? null : cl.job_id)}
+                >
+                  {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </Button>
+              </div>
+            </div>
+            {isExpanded && (
+              <div className="px-4 pb-4 pt-0">
+                <div className="p-3 rounded-md bg-secondary/50 text-sm text-foreground whitespace-pre-wrap leading-relaxed max-h-96 overflow-y-auto">
+                  {cl.text}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

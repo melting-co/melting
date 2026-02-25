@@ -9,11 +9,13 @@ V2 Design:
 - All status changes create activity records
 """
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from melting.connectors.gcs_client import gcs_client
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.job_tracking_dao import JOB_STATUSES, job_tracking_dao
+from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.jobs import (
     FullTrackedJob,
@@ -123,35 +125,36 @@ class JobTrackingManager:
         job_id: str,
         status: str,
     ) -> JobTrackingResponse:
-        """Update job status with validation."""
-        # Validate status
+        """Update job status with validation.
+
+        When transitioning to 'applied', uses mark_application_submitted DAO
+        to atomically set all application fields (status, applied_at,
+        application_state, application_submitted_at) and cleans up the
+        cover letter PDF from GCS.
+        """
         if status not in JOB_STATUSES:
             raise ValidationException(
                 f"Invalid status '{status}'. Valid: {', '.join(sorted(JOB_STATUSES))}"
             )
 
-        # Get current tracking
         current = await job_tracking_dao.get_tracked_job(user_id, job_id)
         if not current:
             raise ValidationException("Job not tracked")
 
         old_status = current.status
 
-        # Build update kwargs
-        update_kwargs: Dict[str, Any] = {"status": status}
-
-        # Set applied_at timestamp when moving to 'applied'
         if status == "applied" and old_status != "applied":
-            update_kwargs["applied_at"] = datetime.now(timezone.utc)
+            tracking = await job_tracking_dao.mark_application_submitted(
+                job_id=job_id,
+                user_id=user_id,
+            )
+        else:
+            tracking = await job_tracking_dao.update_tracking(
+                user_id=user_id,
+                job_id=job_id,
+                status=status,
+            )
 
-        # Update tracking
-        tracking = await job_tracking_dao.update_tracking(
-            user_id=user_id,
-            job_id=job_id,
-            **update_kwargs,
-        )
-
-        # Create activity for status change
         await job_tracking_dao.create_activity(
             user_id=user_id,
             job_id=job_id,
@@ -159,6 +162,9 @@ class JobTrackingManager:
             title=f"Status changed to {status}",
             metadata={"from_status": old_status, "to_status": status},
         )
+
+        if status == "applied" and old_status != "applied":
+            await self._cleanup_cover_letter_pdf(user_id, job_id)
 
         app_logger.info(f"Job status updated: {job_id} {old_status} -> {status}")
 
@@ -442,6 +448,105 @@ class JobTrackingManager:
     ) -> List[Dict[str, Any]]:
         """Get recent activities across all jobs with job_title, company_name."""
         return await job_tracking_dao.get_recent_activities(user_id, limit)
+
+    async def get_application_snapshot(
+        self,
+        user_id: str,
+        job_id: str,
+    ) -> Dict[str, Any]:
+        """Get read-only snapshot of a submitted/draft application."""
+        tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
+        if not tracking:
+            raise ResourceNotFoundException("Job not tracked")
+
+        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
+        if not draft:
+            raise ResourceNotFoundException("No application draft found")
+
+        job = await companies_dao.get_job(job_id)
+        company = await companies_dao.get_by_id(job.company_id) if job else None
+
+        fields = self._parse_draft_fields(draft)
+
+        documents: Dict[str, Any] = {"resume": None, "cover_letter": None}
+
+        resume = await users_dao.get_resume(user_id)
+        if resume and resume.get("gcs_key"):
+            resume_url = await gcs_client.get_signed_url(resume["gcs_key"], 900)
+            documents["resume"] = {
+                "file_name": resume["file_name"],
+                "download_url": resume_url,
+            }
+
+        cl_data = (draft.get("documents") or {}).get("cover_letter")
+        if cl_data and cl_data.get("text"):
+            documents["cover_letter"] = {
+                "text": cl_data["text"],
+                "generated_at": cl_data.get("generated_at"),
+            }
+
+        return {
+            "job_id": job_id,
+            "job_title": job.title if job else None,
+            "company_name": company.name if company else None,
+            "status": tracking.status,
+            "applied_at": tracking.applied_at.isoformat() if tracking.applied_at else None,
+            "submitted_at": (
+                tracking.application_submitted_at.isoformat()
+                if tracking.application_submitted_at
+                else None
+            ),
+            "form_url": tracking.form_url,
+            "fields": fields,
+            "documents": documents,
+        }
+
+    @staticmethod
+    def _parse_draft_fields(draft: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Parse form fields from draft, handling both new and legacy formats."""
+        fields = []
+
+        draft_fields = draft.get("fields")
+        if isinstance(draft_fields, list):
+            for f in draft_fields:
+                fields.append({
+                    "label": f.get("label"),
+                    "value": f.get("value"),
+                    "type": f.get("type"),
+                    "file_key": f.get("file_key"),
+                })
+            return fields
+
+        fill_values = draft.get("fill_values")
+        if isinstance(fill_values, dict):
+            for selector, value in fill_values.items():
+                fields.append({
+                    "label": selector,
+                    "value": value if isinstance(value, str) else str(value) if value is not None else None,
+                    "type": None,
+                    "file_key": None,
+                })
+
+        return fields
+
+    async def _cleanup_cover_letter_pdf(self, user_id: str, job_id: str) -> None:
+        """Delete cover letter PDF from GCS and clear gcs_key from draft."""
+        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
+        if not draft:
+            return
+
+        cl = (draft.get("documents") or {}).get("cover_letter")
+        if not cl:
+            return
+
+        gcs_key = cl.get("gcs_key")
+        if not gcs_key:
+            return
+
+        await gcs_client.delete_blob(gcs_key)
+        del cl["gcs_key"]
+        await job_tracking_dao.save_application_draft(job_id, user_id, draft)
+        app_logger.info(f"Cleaned up cover letter PDF for job {job_id}")
 
     # =========================================================================
     # PENDING APPLICATIONS

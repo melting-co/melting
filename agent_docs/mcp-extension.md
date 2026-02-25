@@ -16,7 +16,8 @@ Located in `src/melting/mcp_server/`.
 | Job | get_tracked_jobs, get_job, update_job | Job pipeline management |
 | Contact | get_tracked_contacts, get_contact, update_contact | Contact management |
 | Outreach | get_templates, save_message_draft, send_email | Email outreach |
-| Application | get_form_structure, fill_form_fields, submit_application | Auto-apply via extension |
+| Application | get_extension_status, get_form_structure, fill_form_fields, submit_application | Auto-apply via extension |
+| Cover Letter | get_cover_letter_context, save_cover_letter | Cover letter generation |
 | User | get_user_profile, update_user_profile | User preferences |
 
 ### Key Files
@@ -87,6 +88,27 @@ All messages include a `correlation_id` (UUID) for async request/response matchi
 7. **Claude calls** `submit_application(job_id, tab_id)`
 8. **Extension** submits form, confirms success
 
+## Cover Letter Flow
+
+Two-step context/save pattern — Claude writes the letter, not an internal LLM:
+
+1. **Claude calls** `get_cover_letter_context(job_id)` — returns job details, user profile, and any cached cover letter
+2. **If cached letter exists**, Claude asks user whether to reuse or regenerate
+3. **Claude writes** the cover letter using the context
+4. **Claude calls** `save_cover_letter(job_id, text)` — persists the letter text in the application draft
+5. **During auto-apply**, Claude uses the saved letter:
+   - For **file upload** fields: `file_key="cover_letter"` in `fill_form_fields` (PDF generated on demand)
+   - For **textarea** fields: paste the text directly as `value`
+
+### Storage
+
+Cover letter text is stored in `application_drafts.documents.cover_letter`:
+```json
+{"text": "Dear ...", "generated_at": "2026-02-24T..."}
+```
+
+PDF is lazy-generated on first access (e.g., when viewing the application snapshot or uploading during auto-apply), uploaded to GCS, and the `gcs_key` is cached in the draft. When the user transitions to `applied` status, the PDF is cleaned up from GCS (text is preserved).
+
 ## WebSocket Handler
 
 Located in `src/melting/infra/extension_websocket.py`.
@@ -141,13 +163,23 @@ Form fields extracted by extension:
 | `checkbox` | Boolean checkbox |
 | `button_group` | Toggle buttons (Yes/No, gender, etc.) with `[{value, text}]` options |
 | `combobox` | Searchable dropdown (`<div role="combobox">`, options load dynamically) |
-| `file` | File upload (resume) |
+| `file` | File upload (resume or cover letter) |
 | `textarea` | Multi-line text |
 
 ## Draft Persistence
 
-- Drafts saved to `application_drafts` table via `job_tracking_dao`
+- Drafts saved to `application_drafts` table via `fill_form_fields`
 - Labels stored with each field for cross-session matching (selectors change between visits)
-- On page load, content script sends `check_draft` to backend; if draft exists, in-page panel shows "Auto-Fill" button
-- Popup "Check & Auto-Fill" button triggers `open_and_fill_draft` flow (extract form → load draft → match by label → fill)
+- Auto-restored when user returns to form (`draft_restored` flag in `get_form_structure`)
+- Cover letter text stored in `documents.cover_letter` within the draft
+- Form field values stored in `fields` list (label + value pairs)
 - Cleared after successful submission
+
+## Application Snapshot
+
+Read-only view of a submitted or in-progress application, available via `GET /api/tracking/jobs/{id}/snapshot`. Returns:
+
+- **fields**: All form fields that were filled (label, value, type)
+- **documents**: Resume (download URL) and cover letter (text + PDF download URL)
+
+Cover letter PDF is lazy-generated on first snapshot access — the text is stored at save time, and the PDF is created and uploaded to GCS only when needed (15-minute signed URLs).

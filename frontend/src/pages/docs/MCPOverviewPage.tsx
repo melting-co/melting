@@ -10,6 +10,7 @@ import {
   TrendingUp,
   ArrowRight,
   Zap,
+  FileText,
   Shield,
   Monitor,
   Brain,
@@ -32,6 +33,7 @@ const CATEGORY_ICONS = {
   signals: TrendingUp,
   profile: User,
   application: Zap,
+  cover_letter: FileText,
 };
 
 export function MCPOverviewPage() {
