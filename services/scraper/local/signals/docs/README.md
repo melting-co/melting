@@ -1,5 +1,8 @@
 # Local Scrapers
 
+> **Note:** For the main workflow documentation, see the Claude skill at `.claude/skills/signals/SKILL.md`.
+> Use `/signals` in Claude Code to invoke the skill.
+
 Scrapers that run locally (on your machine) rather than on the cloud infrastructure. These are used when:
 - Target sites have bot detection that blocks cloud IPs
 - You need to use a residential IP address
@@ -194,20 +197,33 @@ crontab -e
 
 ```
 local/signals/
-├── __init__.py                    # Package exports (re-exports from source_scrapers + upload)
-├── pipeline.py                    # CLI orchestration: scrape → upload → process
+├── __init__.py                    # Package exports
+├── daily_workflow.py              # Main CLI orchestrator (use this)
+├── pipeline.py                    # Legacy CLI (still works)
 ├── upload.py                      # Webhook uploader with retry logic
-├── PIPELINE_DESIGN.md             # Design documentation
-├── output/                        # Scraped signals output directory
+├── local_resolver.py              # Company resolution (cache + Apollo)
+├── local_storage.py               # Signal batch storage
+├── company_cache.py               # Local company cache
+├── deduplication.py               # Historical + cross-source deduplication
+├── state_manager.py               # Seen URL tracking
+├── apollo_client.py               # Apollo API client (full enrichment data)
+├── cache/                         # Company cache (gitignored)
+├── storage/                       # Signal batches (gitignored)
+├── state/                         # State files (gitignored)
+├── output/                        # Legacy output (gitignored)
+├── docs/                          # Documentation
 └── source_scrapers/               # Individual scraper implementations
     ├── __init__.py                # Scraper exports
     ├── models.py                  # Data classes (Signal, ArticleInfo, etc.)
     ├── utils.py                   # Domain extraction, date parsing
-    ├── builtin_scraper.py         # BuiltInSignalScraper class
-    ├── startups_gallery_scraper.py # StartupsGallerySignalScraper class
-    ├── techcrunch_scraper.py      # TechCrunchSignalScraper class (RSS-based)
-    ├── venturefizz_scraper.py     # VentureFizzSignalScraper class (Boston/Northeast)
-    └── yc_scraper.py              # YCombinatorSignalScraper class (Work at a Startup)
+    ├── a16z_scraper.py            # A16ZSignalScraper (portfolio jobs)
+    ├── builtin_scraper.py         # BuiltInSignalScraper (regional)
+    ├── startups_gallery_scraper.py # StartupsGallerySignalScraper
+    ├── techcrunch_scraper.py      # TechCrunchSignalScraper (RSS-based)
+    ├── venturefizz_scraper.py     # VentureFizzSignalScraper (Boston/NE)
+    ├── welcome_to_the_jungle_scraper.py # WelcomeToTheJungleSignalScraper (EU)
+    ├── wellfound_scraper.py       # WellfoundSignalScraper (disabled)
+    └── yc_scraper.py              # YCombinatorSignalScraper (YC jobs)
 ```
 
 ---
@@ -506,14 +522,24 @@ python -m local.signals.source_scrapers.techcrunch_scraper --output techcrunch_s
 
 Scrapes [VentureFizz Jobs](https://venturefizz.com/jobs/) for hiring signals from Boston/Northeast tech companies.
 
+### How It Works
+
+The scraper uses a **two-phase extraction** approach:
+
+1. **Phase 1 - Listing Pages**: Scrapes job URLs, titles, and functions from the jobs listing pages
+2. **Phase 2 - Detail Pages**: Fetches each job detail page to extract company name (5 concurrent tabs)
+
+This approach is necessary because VentureFizz removed company links from the job listing cards (Feb 2026). Company names are now only available on job detail pages.
+
 ### What It Extracts
 
-**From the jobs page (`/jobs`):**
-- Company name and profile URL
-- Job titles and counts
-- Job locations (e.g., "Boston, MA", "Remote", "Somerville, MA")
+**From job listing pages (`/jobs`):**
+- Job titles and URLs
 - Job functions (e.g., "Software Engineering & QA", "Marketing")
-- Remote job indicators
+
+**From job detail pages (`/job/{slug}`):**
+- Company name (from page title format: `"{Job Title} at {Company Name}"`)
+- Company slug (from company link: `/company/{slug}/`)
 
 ### Output Format
 
@@ -535,13 +561,10 @@ Scrapes [VentureFizz Jobs](https://venturefizz.com/jobs/) for hiring signals fro
             "Lead Software Engineer – Sending Platform",
             "Lead Software Engineer – Email Platforms",
             "Brand Marketing Senior Lead",
-            "Brand Marketing Senior Lead",
             "Senior Product Manager"
         ],
         "venturefizz_company_url": "https://venturefizz.com/company/klaviyo/",
-        "locations": ["Boston, MA"],
-        "job_functions": ["Software Engineering & QA", "Marketing", "Product Management"],
-        "remote_jobs_count": 0
+        "job_functions": ["Software Engineering & QA", "Marketing", "Product Management"]
     }
 }
 ```
@@ -602,20 +625,29 @@ python -m local.signals.source_scrapers.venturefizz_scraper --no-headless
 ### Key Features
 
 - **Boston/Northeast Focus**: VentureFizz specializes in the Boston and Northeast tech ecosystem
+- **Two-Phase Extraction**: Fetches company names from job detail pages for accuracy
+- **Concurrent Fetching**: Uses 5 browser tabs in parallel for speed (~30s for 150 jobs)
 - **Job Grouping**: Groups multiple jobs by company into single signals
-- **Location Tracking**: Extracts job locations and identifies remote positions
 - **Job Function Categorization**: Captures job functions (Engineering, Sales, Marketing, etc.)
+
+### Performance
+
+- **Phase 1**: ~3 seconds per listing page (50 jobs)
+- **Phase 2**: ~30 seconds for 150 job detail pages (5 concurrent tabs)
+- **Total**: ~40 seconds for 3 pages (150 jobs, ~35 companies)
 
 ### Rate Limiting
 
 The scraper includes built-in rate limiting:
-- 1.5 second delay between page requests
+- 1.5 second delay between listing page requests
+- 0.3 second delay per concurrent tab for detail pages
 - Configurable via `request_delay` parameter in constructor
 
 ### Limitations
 
 - VentureFizz does not display posted dates on job listings, so date filtering is not supported
 - Use `--pages` to control how much data to scrape
+- Slower than scrapers that can extract company info from listing pages
 
 ### Requirements
 

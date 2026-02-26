@@ -4,7 +4,7 @@ Signals API Routes
 Public endpoints for fetching signals (funding/hiring news).
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends
 
@@ -21,6 +21,8 @@ router = APIRouter()
 async def get_recent_signals(
     days: int = 14,
     limit: int = 50,
+    signal_type: Optional[str] = None,
+    source: Optional[str] = None,
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """
@@ -33,11 +35,15 @@ async def get_recent_signals(
     Args:
         days: Look back period (default 14 days)
         limit: Maximum signals to return (default 50)
+        signal_type: Filter by signal type (funding, hiring, news)
+        source: Filter by source (techcrunch, yc, builtin_nyc, etc.)
     """
-    signals = await signals_manager.get_recent_signals(
+    signals = await signals_manager.get_filtered_signals(
         user_id=current_user.user_id,
         days=days,
         limit=limit,
+        signal_type=signal_type,
+        source=source,
     )
 
     return {

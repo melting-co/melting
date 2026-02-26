@@ -14,11 +14,14 @@ interface BackendSignal {
   company_id: string | null;
   company_name: string;
   company_domain: string;
+  logo_url: string | null;
   title: string;
   description: string | null;
   date: string;
   url: string | null;
   isTracked: boolean;
+  source: string | null;
+  data: Record<string, unknown> | null;
 }
 
 interface ApiResponse {
@@ -41,14 +44,17 @@ function transformSignal(backend: BackendSignal): Signal {
   return {
     id: backend.id,
     type: backend.type,
-    company_id: backend.company_id ?? '',
+    company_id: backend.company_id,
     company_name: backend.company_name,
     company_domain: backend.company_domain,
+    logo_url: backend.logo_url ?? undefined,
     title: backend.title,
     description: backend.description ?? undefined,
     date: backend.date,
     url: backend.url ?? undefined,
     isTracked: backend.isTracked,
+    source: backend.source ?? undefined,
+    data: backend.data ?? undefined,
   };
 }
 

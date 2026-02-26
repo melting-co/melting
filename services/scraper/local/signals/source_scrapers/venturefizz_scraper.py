@@ -3,9 +3,10 @@ VentureFizz Signal Scraper - Extracts hiring signals from VentureFizz jobs page.
 
 This scraper:
 1. Scrapes venturefizz.com/jobs page for job listings
-2. Groups jobs by company
-3. Creates one hiring signal per company with job count and titles
-4. Returns structured signals ready for webhook upload
+2. Fetches company names from job detail pages (page title format: "Job at Company")
+3. Groups jobs by company
+4. Creates one hiring signal per company with job count and titles
+5. Returns structured signals ready for webhook upload
 
 Note: VentureFizz does not display posted dates on job listings, so date filtering
 is not supported. Use --pages to control how many pages to scrape.
@@ -28,7 +29,7 @@ from datetime import datetime
 from typing import Optional
 from urllib.parse import urljoin
 
-from playwright.async_api import async_playwright, Page
+from playwright.async_api import async_playwright, Page, BrowserContext
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from .models import Signal
@@ -37,6 +38,17 @@ from .utils import extract_domain
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://venturefizz.com"
+
+# Number of concurrent browser tabs for fetching company info
+CONCURRENT_TABS = 5
+
+
+@dataclass
+class RawJob:
+    """A raw job listing before company enrichment."""
+    title: str
+    job_url: str
+    job_function: Optional[str] = None
 
 
 @dataclass
@@ -118,22 +130,28 @@ class VentureFizzSignalScraper:
 
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=self.headless)
-            page = await browser.new_page()
+            context = await browser.new_context()
+            page = await context.new_page()
 
             try:
-                # Step 1: Scrape jobs from jobs pages
-                jobs = await self._scrape_jobs_list(page, max_pages=pages)
-                logger.info(f"Found {len(jobs)} total job listings")
+                # Step 1: Scrape job URLs and titles from listing pages
+                raw_jobs = await self._scrape_jobs_list(page, max_pages=pages)
+                logger.info(f"Found {len(raw_jobs)} total job listings")
 
-                # Step 2: Group jobs by company
+                # Step 2: Fetch company info from job detail pages
+                logger.info(f"Fetching company info from job detail pages...")
+                jobs = await self._enrich_jobs_with_company_info(raw_jobs, context)
+                logger.info(f"Successfully enriched {len(jobs)} jobs with company info")
+
+                # Step 3: Group jobs by company
                 companies = self._group_jobs_by_company(jobs)
                 logger.info(f"Found {len(companies)} unique companies")
 
-                # Step 3: Filter companies by minimum job count
+                # Step 4: Filter companies by minimum job count
                 companies = [c for c in companies if c.job_count >= min_jobs_per_company]
                 logger.info(f"{len(companies)} companies have >= {min_jobs_per_company} jobs")
 
-                # Step 4: Create signals from job data
+                # Step 5: Create signals from job data
                 for i, company in enumerate(companies, 1):
                     logger.info(
                         f"Processing company {i}/{len(companies)}: "
@@ -146,6 +164,7 @@ class VentureFizzSignalScraper:
                         logger.info(f"  Created hiring signal for {signal.company_name}")
 
             finally:
+                await context.close()
                 await browser.close()
 
         logger.info(f"Scraping complete. Found {len(signals)} signals.")
@@ -155,7 +174,7 @@ class VentureFizzSignalScraper:
         self,
         page: Page,
         max_pages: int = 3,
-    ) -> list[VentureFizzJob]:
+    ) -> list[RawJob]:
         """Scrape jobs from the VentureFizz jobs pages."""
         jobs = []
         seen_urls = set()
@@ -199,17 +218,18 @@ class VentureFizzSignalScraper:
         self,
         page: Page,
         seen_urls: set[str],
-    ) -> list[VentureFizzJob]:
+    ) -> list[RawJob]:
         """
         Extract job listings from the current page.
 
         VentureFizz job listing structure:
         - article element contains:
-          - Company name in h3 > a[href*="/company/"]
           - Job title in h2 > a[href*="/job/"]
-          - Location as text (e.g., "Boston, MA", "Remote")
           - Job function as link (e.g., "Software Engineering & QA")
-          - Optional "Remote" badge
+          - Location as text (e.g., "Boston, MA", "Remote")
+
+        Note: Company names are NOT available on the listing page.
+        They must be fetched from job detail pages separately.
         """
         raw_jobs = await page.evaluate("""
             () => {
@@ -219,20 +239,13 @@ class VentureFizzSignalScraper:
                 const articles = document.querySelectorAll('article');
 
                 for (const article of articles) {
-                    // Get company link
-                    const companyLink = article.querySelector('h3 a[href*="/company/"]');
-                    if (!companyLink) continue;
-
-                    const companyName = companyLink.textContent.trim();
-                    const companyHref = companyLink.getAttribute('href');
-                    const companySlug = companyHref.split('/company/').pop().replace(/\\/$/, '');
-
-                    // Get job title link
+                    // Get job title link - this is the primary identifier
                     const jobLink = article.querySelector('h2 a[href*="/job/"]');
                     if (!jobLink) continue;
 
                     const jobTitle = jobLink.textContent.trim();
                     const jobUrl = jobLink.getAttribute('href');
+                    if (!jobUrl) continue;
 
                     // Get job function from category link
                     let jobFunction = null;
@@ -244,8 +257,6 @@ class VentureFizzSignalScraper:
                     jobs.push({
                         job_title: jobTitle,
                         job_url: jobUrl,
-                        company_name: companyName,
-                        company_slug: companySlug,
                         job_function: jobFunction
                     });
                 }
@@ -267,16 +278,129 @@ class VentureFizzSignalScraper:
             if not job_url.startswith('http'):
                 job_url = urljoin(BASE_URL, job_url)
 
-            job = VentureFizzJob(
+            job = RawJob(
                 title=raw['job_title'],
                 job_url=job_url,
-                company_name=raw['company_name'],
-                company_slug=raw['company_slug'],
                 job_function=raw['job_function'],
             )
             jobs.append(job)
 
         return jobs
+
+    async def _enrich_jobs_with_company_info(
+        self,
+        raw_jobs: list[RawJob],
+        context: BrowserContext,
+    ) -> list[VentureFizzJob]:
+        """
+        Fetch company info from job detail pages using Playwright.
+
+        The job detail page title has format: "{Job Title} at {Company Name}"
+        The page also has a company link: /company/{slug}/
+
+        Uses multiple browser tabs for concurrent fetching.
+        """
+        enriched_jobs = []
+        semaphore = asyncio.Semaphore(CONCURRENT_TABS)
+
+        async def fetch_with_semaphore(job: RawJob) -> tuple[RawJob, tuple[str, str] | Exception]:
+            async with semaphore:
+                try:
+                    result = await self._fetch_company_from_job_page(context, job)
+                    return job, result
+                except Exception as e:
+                    return job, e
+
+        # Process all jobs concurrently (semaphore limits concurrency)
+        logger.info(f"  Fetching company info for {len(raw_jobs)} jobs ({CONCURRENT_TABS} concurrent tabs)")
+        tasks = [fetch_with_semaphore(job) for job in raw_jobs]
+
+        # Process results as they complete
+        completed = 0
+        for coro in asyncio.as_completed(tasks):
+            job, result = await coro
+            completed += 1
+
+            if completed % 25 == 0 or completed == len(raw_jobs):
+                logger.info(f"  Progress: {completed}/{len(raw_jobs)} jobs processed")
+
+            if isinstance(result, Exception):
+                logger.debug(f"  Failed to fetch company for {job.job_url}: {result}")
+                continue
+
+            company_name, company_slug = result
+            if company_name and company_slug:
+                enriched_jobs.append(VentureFizzJob(
+                    title=job.title,
+                    job_url=job.job_url,
+                    company_name=company_name,
+                    company_slug=company_slug,
+                    job_function=job.job_function,
+                ))
+            else:
+                logger.debug(f"  Could not extract company for: {job.job_url}")
+
+        return enriched_jobs
+
+    async def _fetch_company_from_job_page(
+        self,
+        context: BrowserContext,
+        job: RawJob,
+    ) -> tuple[str, str]:
+        """
+        Fetch a job detail page and extract company info using Playwright.
+
+        Returns: (company_name, company_slug) or ("", "") if not found.
+        """
+        page = await context.new_page()
+        try:
+            # Use domcontentloaded for faster loading - we just need title and links
+            await page.goto(job.job_url, wait_until="domcontentloaded", timeout=15000)
+
+            # Extract company info using JavaScript
+            result = await page.evaluate("""
+                () => {
+                    let companyName = '';
+                    let companySlug = '';
+
+                    // Extract from page title: "{Job Title} at {Company Name}"
+                    const title = document.title;
+                    if (title.includes(' at ')) {
+                        companyName = title.split(' at ')[1].trim();
+                        // Remove trailing " - VentureFizz" or similar
+                        if (companyName.includes(' - ')) {
+                            companyName = companyName.split(' - ')[0].trim();
+                        }
+                    }
+
+                    // Extract company slug from company link
+                    const companyLink = document.querySelector('a[href*="/company/"]');
+                    if (companyLink) {
+                        const href = companyLink.getAttribute('href');
+                        const match = href.match(/\\/company\\/([^\\/]+)/);
+                        if (match) {
+                            companySlug = match[1];
+                        }
+                    }
+
+                    return { companyName, companySlug };
+                }
+            """)
+
+            company_name = result.get('companyName', '')
+            company_slug = result.get('companySlug', '')
+
+            # If we have slug but no name, derive name from slug
+            if company_slug and not company_name:
+                company_name = company_slug.replace('-', ' ').title()
+
+            # Rate limiting
+            await asyncio.sleep(self.request_delay / CONCURRENT_TABS)
+
+            return company_name, company_slug
+
+        finally:
+            await page.close()
 
     def _group_jobs_by_company(
         self,

@@ -1,40 +1,83 @@
-# Daily Signals Pipeline
+# Daily Signals Workflow
+
+> **Primary docs:** See `.claude/skills/signals/SKILL.md` or use `/signals` in Claude Code.
 
 ## Quick Start
 
 ```bash
+cd /Users/daviscohen/projects/melting
+set -a && source .env && set +a
+source venv/bin/activate
 cd services/scraper
 
-# Full pipeline to PRODUCTION: scrape → upload → process
-PRODUCTION_URL=https://melting.live SCRAPER_WEBHOOK_SECRET=eb9c7b1f7c5371858e98734ae360ad3cc7ddc000c89b5b7170ac7f98be156af6 python -m local.signals.pipeline --process --days 7
+# Always dry-run first
+python -m local.signals.daily_workflow --dry-run
+
+# After reviewing, upload to production
+python -m local.signals.daily_workflow
 ```
 
 ## Common Commands
 
 ```bash
-# Scrape only (no upload) - useful for testing
-python -m local.signals.pipeline --scrape-only --days 7
+# Check status (cache stats, pending signals, etc.)
+python -m local.signals.daily_workflow --status
 
-# Upload to LOCAL dev server
-PRODUCTION_URL=http://localhost:8000 SCRAPER_WEBHOOK_SECRET=dev-webhook-secret python -m local.signals.pipeline --upload-only
+# Sync company cache from production
+python -m local.signals.daily_workflow --sync-companies
 
-# Upload to PRODUCTION
-PRODUCTION_URL=https://melting.live SCRAPER_WEBHOOK_SECRET=eb9c7b1f7c5371858e98734ae360ad3cc7ddc000c89b5b7170ac7f98be156af6 python -m local.signals.pipeline --upload-only
+# Run specific sources only
+python -m local.signals.daily_workflow --source techcrunch --source a16z --dry-run
 
-# Single source
-python -m local.signals.pipeline --source techcrunch --scrape-only
+# Show unlinked signals (no company match)
+python -m local.signals.daily_workflow --unlinked
 
-# Debug mode (visible browser)
-python -m local.signals.pipeline --no-headless --scrape-only
+# Upload previously resolved signals
+python -m local.signals.daily_workflow --upload-resolved
+
+# Debug with visible browser
+python -m local.signals.daily_workflow --no-headless --source builtin_nyc --dry-run
 ```
 
 ## Available Sources
 
-- `startups_gallery` - Funding + hiring from startups.gallery
-- `techcrunch` - Funding from TechCrunch RSS
-- `builtin_nyc` - Funding + hiring from BuiltIn NYC
-- `venturefizz` - Hiring from VentureFizz
+| Source | Type | Notes |
+|--------|------|-------|
+| `yc` | Hiring | Work at a Startup (requires YC_EMAIL/YC_PASSWORD) |
+| `a16z` | Hiring | A16Z portfolio jobs |
+| `techcrunch` | Funding | TechCrunch RSS feed |
+| `venturefizz` | Hiring | Boston/Northeast focus |
+| `startups_gallery` | Both | Funding + hiring |
+| `welcometothejungle` | Hiring | EU companies (Algolia API) |
+| `builtin_*` | Both | Regional: nyc, sf, chicago, boston, la, austin, seattle, colorado |
+
+## Data Flow
+
+```
+Scrape → Filter URLs → Resolve → Store → Deduplicate → Upload
+```
+
+1. **Scrape** each source for new signals
+2. **Filter** URLs already processed (state tracking)
+3. **Resolve** company names to IDs via local cache or Apollo
+4. **Store** in `storage/resolved/` for review
+5. **Deduplicate** before upload:
+   - Filter signals already in `storage/uploaded/` (historical)
+   - Merge same-company signals from different sources (cross-source)
+6. **Upload** to production with company data
+
+## Environment Variables
+
+Required in `.env`:
+- `PRODUCTION_URL` - Backend URL
+- `SCRAPER_WEBHOOK_SECRET` - Internal API auth
+- `APOLLO_API_KEY` - For new company resolution
+
+Optional:
+- `YC_EMAIL` / `YC_PASSWORD` - Enables YC scraper
 
 ## Output
 
-Scraped signals saved to: `local/signals/output/YYYY-MM-DD_signals.json`
+Signals stored in: `storage/resolved/{date}_{source}.json`
+
+After upload, moved to: `storage/uploaded/{date}_{source}.json`

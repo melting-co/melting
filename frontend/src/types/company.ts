@@ -83,13 +83,28 @@ export interface TrackedCompany extends Company {
   latestSignal?: Signal;
 }
 
+/** Source-specific signal data */
+export interface SignalData {
+  /** Funding fields */
+  amount?: string;
+  round?: string;
+  lead_investor?: string;
+  /** Hiring fields */
+  job_count?: number;
+  job_titles?: string[];
+  /** YC fields */
+  yc_batch?: string;
+  headcount?: string;
+}
+
 /** Signal - funding/hiring news */
 export interface Signal {
   id: string;
   type: 'funding' | 'hiring' | 'news';
-  company_id: string;
+  company_id: string | null;
   company_name: string;
   company_domain: string;
+  logo_url?: string;
   title: string;
   description?: string;
   date: string;
@@ -100,4 +115,8 @@ export interface Signal {
   insight?: string;
   /** Whether this company is already tracked by the user */
   isTracked?: boolean;
+  /** Signal source (techcrunch, yc, builtin_nyc, etc.) */
+  source?: string;
+  /** Source-specific data fields */
+  data?: SignalData;
 }
