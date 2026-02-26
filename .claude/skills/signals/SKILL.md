@@ -59,8 +59,8 @@ cd /Users/daviscohen/projects/melting && set -a && source .env && set +a && sour
 5. **Deduplicate** - Before upload, remove duplicates:
    - Filter signals already in `storage/uploaded/` (historical dedup)
    - Merge same-company signals from different sources (cross-source dedup)
-6. **Upload** - POST to `/api/internal/signals` with company data
-7. **Backend** - Upserts companies, links signals by domain
+6. **Upload** - POST to `/api/internal/signals` with full company data (enrichment fields included)
+7. **Backend** - `signals_manager.bulk_upsert_companies()` upserts companies by domain with all enrichment data, then links signals
 
 ### Local IDs
 
@@ -129,7 +129,7 @@ Sync the local company cache from production. Do this before running signals if 
 cd /Users/daviscohen/projects/melting && set -a && source .env && set +a && source venv/bin/activate && cd services/scraper && python -m local.signals.daily_workflow --sync-companies
 ```
 
-This calls `GET /api/internal/companies/export` and rebuilds the local cache.
+This calls `GET /api/internal/companies/export` (via `signals_manager.export_companies_for_cache()`) and rebuilds the local cache with full Apollo enrichment data (industry, employee count, funding info, technologies, etc.).
 
 ### Command: status
 
@@ -203,7 +203,7 @@ cd /Users/daviscohen/projects/melting && set -a && source .env && set +a && sour
 
 ## Company Cache
 
-The cache (`cache/companies.json`) enables offline company resolution:
+The cache (`cache/companies.json`) enables offline company resolution. It contains full Apollo enrichment data synced from production:
 
 ```json
 {
@@ -220,11 +220,21 @@ The cache (`cache/companies.json`) enables offline company resolution:
       "city": "San Francisco",
       "state": "California",
       "country": "United States",
-      "logo_url": "https://..."
+      "logo_url": "https://...",
+      "website": "https://example.com",
+      "description": "Example Corp builds...",
+      "revenue": "$10M-$50M",
+      "funding_stage": "Series B",
+      "funding_total": 25000000,
+      "phone": "+1-555-123-4567",
+      "technologies": ["Python", "PostgreSQL", "React"],
+      "linkedin_url": "https://linkedin.com/company/example-corp"
     }
   ]
 }
 ```
+
+The cache is synced from production via `--sync-companies`, which calls `signals_manager.export_companies_for_cache()`. All enrichment fields are preserved so that new signals can be uploaded with complete company data.
 
 ### Cache Indices
 

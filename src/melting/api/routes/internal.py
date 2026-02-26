@@ -351,7 +351,7 @@ async def handle_signals_webhook(
             }
             for c in payload.companies
         ]
-        domain_to_company_id, companies_created = await company_manager.bulk_upsert_for_signals(
+        domain_to_company_id, companies_created = await signals_manager.bulk_upsert_companies(
             companies_data
         )
         app_logger.info(f"Upserted {len(payload.companies)} companies ({companies_created} new)")
@@ -473,13 +473,15 @@ async def handle_companies_export(
     Export all companies for local cache sync.
 
     Used by local signal scraper to build company cache for offline resolution.
-    Returns minimal company data: id, name, domain, apollo_id.
+    Returns full Apollo enrichment data for each company.
     """
+    from melting.core.signals_manager import signals_manager
+
     _verify_webhook_secret(authorization)
 
     app_logger.info("Exporting companies for local cache sync")
 
-    companies = await company_manager.export_for_cache()
+    companies = await signals_manager.export_companies_for_cache()
 
     app_logger.info(f"Exported {len(companies)} companies")
 

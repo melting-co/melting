@@ -206,7 +206,7 @@ local/signals/
 ├── company_cache.py               # Local company cache
 ├── deduplication.py               # Historical + cross-source deduplication
 ├── state_manager.py               # Seen URL tracking
-├── apollo_client.py               # Apollo API client
+├── apollo_client.py               # Apollo API client (full enrichment data)
 ├── cache/                         # Company cache (gitignored)
 ├── storage/                       # Signal batches (gitignored)
 ├── state/                         # State files (gitignored)

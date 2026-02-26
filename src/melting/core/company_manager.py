@@ -110,26 +110,6 @@ class CompanyManager:
 
         return company
 
-    async def bulk_upsert_for_signals(
-        self, companies: List[Dict[str, Any]]
-    ) -> tuple[Dict[str, str], int]:
-        """Bulk upsert companies for signal linking. Returns (domain->id map, created count)."""
-        domain_to_id: Dict[str, str] = {}
-        created_count = 0
-
-        for company_data in companies:
-            domain = company_data.get("domain")
-            if not domain:
-                continue
-
-            company = await companies_dao.upsert_by_domain(company_data)
-            domain_to_id[domain.lower()] = company.id
-
-            if abs((company.created_at - company.updated_at).total_seconds()) < 1:
-                created_count += 1
-
-        return domain_to_id, created_count
-
     async def search(
         self,
         query: str,
@@ -908,15 +888,6 @@ class CompanyManager:
             data["enrichment"] = enrichment
 
         return data
-
-    async def export_for_cache(self) -> List[Dict[str, Any]]:
-        """
-        Export all companies for local cache sync.
-
-        Returns minimal data for signal resolution: id, name, domain.
-        Used by local signal scraper for offline company matching.
-        """
-        return await companies_dao.get_all_for_export()
 
 
 company_manager = CompanyManager()

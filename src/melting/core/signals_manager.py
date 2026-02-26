@@ -430,5 +430,40 @@ class SignalsManager:
         """Get aggregate statistics for scraper runs."""
         return await signals_dao.get_scraper_run_stats(days=days)
 
+    async def bulk_upsert_companies(
+        self, companies: List[Dict[str, Any]]
+    ) -> tuple[Dict[str, str], int]:
+        """
+        Bulk upsert companies for signal linking.
+
+        Called by signals webhook when local resolver has enriched companies.
+        Returns (domain->id map, created count).
+        """
+        domain_to_id: Dict[str, str] = {}
+        created_count = 0
+
+        for company_data in companies:
+            domain = company_data.get("domain")
+            if not domain:
+                continue
+
+            company = await companies_dao.upsert_by_domain(company_data)
+            domain_to_id[domain.lower()] = company.id
+
+            # Check if newly created (created_at == updated_at)
+            if abs((company.created_at - company.updated_at).total_seconds()) < 1:
+                created_count += 1
+
+        return domain_to_id, created_count
+
+    async def export_companies_for_cache(self) -> List[Dict[str, Any]]:
+        """
+        Export all companies for local cache sync.
+
+        Returns full Apollo enrichment data for offline company matching.
+        Used by local signal scraper to build company cache.
+        """
+        return await companies_dao.get_all_for_export()
+
 
 signals_manager = SignalsManager()

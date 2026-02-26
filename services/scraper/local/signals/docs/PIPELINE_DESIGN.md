@@ -19,15 +19,17 @@ Enhanced flow with local resolution:
 3. **Resolve** → Match companies locally (cache + Apollo)
 4. **Store** → Save to `storage/resolved/`
 5. **Deduplicate** → Filter already-uploaded + merge cross-source duplicates
-6. **Upload** → POST with company data for upsert
+6. **Upload** → POST with full company data (enrichment fields included)
+7. **Backend** → `signals_manager.bulk_upsert_companies()` upserts companies, links signals
 
 Key improvements:
-- **Local cache** synced from production
-- **Apollo fallback** for new companies
+- **Local cache** synced from production with full Apollo enrichment data
+- **Apollo fallback** for new companies (captures all enrichment fields)
 - **Two-level deduplication**:
   - Historical: filter signals already in `storage/uploaded/`
   - Cross-source: merge same event from different scrapers
 - **Batch storage** with status tracking (pending/resolved/uploaded)
+- **Full enrichment data** preserved through the pipeline (revenue, funding_stage, technologies, etc.)
 
 ---
 
@@ -84,12 +86,13 @@ python -m local.signals.daily_workflow --dry-run
 | Scrapers | `source_scrapers/*.py` | Extract signals from websites |
 | State | `state_manager.py` | Track seen URLs to avoid duplicates |
 | Cache | `company_cache.py` | Local company lookup (synced from prod) |
-| Apollo | `apollo_client.py` | Resolve new companies via Apollo API |
+| Apollo | `apollo_client.py` | Resolve new companies via Apollo API (full enrichment) |
 | Resolver | `local_resolver.py` | Cache + Apollo resolution flow |
 | Storage | `local_storage.py` | Manage pending/resolved/uploaded batches |
 | Dedup | `deduplication.py` | Remove duplicate signals across sources |
 | Upload | `upload.py` | POST signals to production webhook |
 | Workflow | `daily_workflow.py` | Orchestrate the full pipeline |
+| Backend | `signals_manager.py` | Bulk upsert companies, receive/process signals |
 
 ---
 

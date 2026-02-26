@@ -1203,26 +1203,67 @@ class CompaniesDAO(BaseDAO):
         await self._execute_query(query, "Failed to update contact search status")
 
     async def get_all_for_export(self) -> List[Dict[str, Any]]:
-        """Export all companies with minimal fields for local cache."""
+        """Export all companies with Apollo enrichment fields for local cache."""
 
         async def query(conn):
             rows = await conn.fetch(
                 """
-                SELECT id, name, domain, apollo_id
+                SELECT
+                    id, name, domain, apollo_id,
+                    industry, company_size, location, logo_url,
+                    website, description, enrichment
                 FROM companies
                 WHERE domain IS NOT NULL
                 ORDER BY name
                 """
             )
-            return [
-                {
+            results = []
+            for row in rows:
+                company = {
                     "id": str(row["id"]),
                     "name": row["name"],
                     "domain": row["domain"],
                     "apollo_id": row["apollo_id"],
+                    "industry": row["industry"],
+                    "logo_url": row["logo_url"],
+                    "website": row["website"],
+                    "description": row["description"],
                 }
-                for row in rows
-            ]
+                # Parse location back to city/state/country for local cache
+                location = row["location"]
+                if location:
+                    parts = [p.strip() for p in location.split(",")]
+                    if len(parts) >= 1:
+                        company["city"] = parts[0]
+                    if len(parts) >= 2:
+                        company["state"] = parts[1]
+                    if len(parts) >= 3:
+                        company["country"] = parts[2]
+                # Parse company_size back to employee_count estimate
+                company_size = row["company_size"]
+                if company_size:
+                    size_map = {
+                        "1-10": 5,
+                        "11-50": 30,
+                        "51-200": 125,
+                        "201-1000": 500,
+                        "1000+": 2000,
+                    }
+                    company["employee_count"] = size_map.get(company_size)
+                # Include enrichment fields
+                enrichment = row["enrichment"]
+                if enrichment:
+                    if isinstance(enrichment, str):
+                        import json
+                        enrichment = json.loads(enrichment)
+                    company["revenue"] = enrichment.get("revenue")
+                    company["funding_stage"] = enrichment.get("funding_stage")
+                    company["funding_total"] = enrichment.get("funding_total")
+                    company["phone"] = enrichment.get("phone")
+                    company["technologies"] = enrichment.get("technologies")
+                    company["linkedin_url"] = enrichment.get("linkedin_url")
+                results.append(company)
+            return results
 
         return await self._execute_query(query, "Failed to export companies")
 
