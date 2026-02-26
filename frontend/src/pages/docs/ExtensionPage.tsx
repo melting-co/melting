@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { Download, CheckCircle2, ExternalLink, Puzzle, Pin, AlertCircle, AlertTriangle } from 'lucide-react';
@@ -11,6 +12,7 @@ const fade = {
 
 const EXTENSION_URL = "https://chromewebstore.google.com/detail/melting-auto-apply/mcnodjfgbbnnafhccpeeiffoiapibfaj";
 const EXTENSION_ZIP_URL = "https://storage.googleapis.com/melting-io-content/extension/melting-extension-latest.zip";
+const STATUS_URL = "https://storage.googleapis.com/melting-io-content/extension/status.json";
 
 const connectionSteps = [
   { num: 1, title: "Log into Melting", desc: <>Make sure you're logged into <a href="https://melting.live" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">melting.live</a></> },
@@ -26,6 +28,16 @@ const troubleshooting = [
 
 export function ExtensionPage() {
   const { isAuthenticated } = useAuth();
+  const [reviewVersion, setReviewVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`${STATUS_URL}?t=${Date.now()}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.is_active) setReviewVersion(data.version);
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <div className="space-y-12">
@@ -38,7 +50,17 @@ export function ExtensionPage() {
         </p>
       </motion.div>
 
-      {/* Install */}
+      {reviewVersion && (
+        <div className="rounded-xl border border-warning/30 bg-warning/10 p-4 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
+          <div className="text-sm text-foreground">
+            <strong>{reviewVersion}</strong> is pending Chrome Web Store review. The store version may be outdated.{' '}
+            <a href={EXTENSION_ZIP_URL} className="text-primary hover:underline inline-flex items-center gap-1">
+              <Download className="w-3.5 h-3.5" /> Download the latest version manually
+            </a>
+          </div>
+        </div>
+      )}
       <motion.div variants={fade} initial="hidden" animate="show" custom={1}>
         <h2 className="text-xl font-bold text-foreground mb-4" style={{ fontFamily: "'Syne', sans-serif" }}>
           Install from Chrome Web Store

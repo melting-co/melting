@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import {
   Loader2,
@@ -15,11 +15,14 @@ import {
   Key,
   Copy,
   ExternalLink,
+  Puzzle,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { Button, Badge } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useAdminUsers, useAdminApplications, useAdminStats, useAdminCredits } from '@/hooks';
+import { API_ENDPOINTS } from '@/lib/constants';
 import type { AdminUser } from '@/types/admin';
 import type { Application } from '@/types/application';
 import type { ApolloCreditStats, OpenAIUsageStats } from '@/hooks/useAdmin';
@@ -64,6 +67,10 @@ export function AdminPage() {
             <Coins className="h-4 w-4 mr-2" />
             Credits
           </TabsTrigger>
+          <TabsTrigger value="extension">
+            <Puzzle className="h-4 w-4 mr-2" />
+            Extension
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="applications">
@@ -80,6 +87,10 @@ export function AdminPage() {
 
         <TabsContent value="credits">
           <CreditsTab />
+        </TabsContent>
+
+        <TabsContent value="extension">
+          <ExtensionTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -1004,6 +1015,110 @@ function ApolloCreditsCard({ credits }: { credits: ApolloCreditStats }) {
           {credits.credits_remaining.toLocaleString()} remaining
         </p>
       </div>
+    </div>
+  );
+}
+
+function ExtensionTab() {
+  const [version, setVersion] = useState('');
+  const [isActive, setIsActive] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  useEffect(() => {
+    fetch(`https://storage.googleapis.com/melting-io-content/extension/status.json?t=${Date.now()}`)
+      .then((r) => r.json())
+      .then((data) => {
+        setIsActive(data.is_active ?? false);
+        setVersion(data.version ?? '');
+      })
+      .catch(() => {})
+      .finally(() => setIsLoading(false));
+  }, []);
+
+  const save = async (active: boolean) => {
+    setIsSaving(true);
+    setError(null);
+    try {
+      const response = await authenticatedFetch<{ status: string; data: { is_active: boolean; version: string | null } }>(
+        API_ENDPOINTS.ADMIN.EXTENSION_STATUS,
+        { method: 'PUT', body: { is_active: active, version: version || null } },
+      );
+      if (response.status === 'success' && response.data) {
+        setIsActive(response.data.is_active);
+        setVersion(response.data.version ?? '');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-lg border border-border bg-surface p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="font-medium text-foreground">Extension Review Status</h3>
+          <Badge className={isActive ? 'bg-warning/10 text-warning border-warning/20' : 'bg-success/10 text-success border-success/20'}>
+            {isActive ? 'In Review' : 'Approved'}
+          </Badge>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-sm text-muted-foreground">Version</label>
+          <input
+            type="text"
+            value={version}
+            onChange={(e) => setVersion(e.target.value)}
+            placeholder="e.g. v0.3.0"
+            className="w-full px-3 py-2 rounded-lg bg-elevated border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent"
+          />
+        </div>
+
+        {error && (
+          <p className="text-sm text-error flex items-center gap-2">
+            <AlertCircle className="w-4 h-4" /> {error}
+          </p>
+        )}
+
+        <div className="flex items-center gap-3">
+          {!isActive ? (
+            <Button onClick={() => save(true)} disabled={isSaving || !version.trim()}>
+              {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+              Flag as In Review
+            </Button>
+          ) : (
+            <Button onClick={() => save(false)} disabled={isSaving} className="bg-success hover:bg-success/90 text-white">
+              {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Check className="h-4 w-4 mr-2" />}
+              Mark as Approved
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {isActive && version && (
+        <div className="rounded-lg border border-border bg-surface p-6 space-y-3">
+          <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">Banner Preview</h3>
+          <div className="bg-warning/10 border border-warning/20 rounded-lg px-4 py-2.5 flex items-center gap-3">
+            <AlertCircle className="w-4 h-4 text-warning flex-shrink-0" />
+            <p className="text-sm text-foreground">
+              Extension <strong>{version}</strong> is pending Web Store review.{' '}
+              <span className="text-primary">Download latest</span>
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
