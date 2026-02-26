@@ -18,6 +18,7 @@ from melting.core.auth.user_context import get_current_user
 from melting.core.auto_apply_manager import auto_apply_manager
 from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.job_tracking_manager import job_tracking_manager
+from melting.core.resume_generator_manager import resume_generator_manager
 
 router = APIRouter()
 
@@ -240,6 +241,42 @@ async def get_cover_letters(
     return {
         "status": "success",
         "data": cover_letters,
+    }
+
+
+@router.get("/{job_id}/documents/resume")
+@handle_exceptions
+async def get_tailored_resume_document(
+    job_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get signed URL for a tailored resume PDF for a specific job."""
+    result = await resume_generator_manager.get_resume_pdf_url(
+        user_id=current_user.user_id,
+        job_id=job_id,
+    )
+
+    return {
+        "status": "success",
+        "data": result,
+    }
+
+
+@router.get("/{job_id}/documents/cover-letter")
+@handle_exceptions
+async def get_cover_letter_document(
+    job_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get signed URL for a cover letter PDF for a specific job."""
+    result = await cover_letter_manager.get_cover_letter_pdf_url(
+        user_id=current_user.user_id,
+        job_id=job_id,
+    )
+
+    return {
+        "status": "success",
+        "data": result,
     }
 
 

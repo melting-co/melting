@@ -157,6 +157,33 @@ class SaveCoverLetterResult(BaseModel):
     company_name: str
 
 
+class ResumeContextResult(BaseModel):
+    """Context for Claude to tailor a resume."""
+
+    job_title: str
+    company_name: str
+    job_description: Optional[str] = None
+    job_requirements: Optional[List[str]] = None
+    job_skills: Optional[List[str]] = None
+    user_profile: Optional[Dict[str, Any]] = None
+    resume_text: Optional[str] = None
+    cached_resume: Optional[Dict[str, Any]] = None
+    cached_style: Optional[Dict[str, Any]] = None
+    cached_generated_at: Optional[str] = None
+    available_presets: Optional[List[str]] = None
+    profile_preset: Optional[str] = None
+
+
+class SaveTailoredResumeResult(BaseModel):
+    """Result from saving a tailored resume."""
+
+    success: bool
+    generated_at: str
+    job_title: str
+    company_name: str
+    section_count: int
+
+
 class SubmitResult(BaseModel):
     """Result from submitting a job application."""
 

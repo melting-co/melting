@@ -26,6 +26,7 @@ from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.job_tracking_manager import job_tracking_manager
+from melting.core.resume_generator_manager import resume_generator_manager
 from melting.infra.extension_websocket import extension_manager
 from melting.infra.logging import app_logger
 
@@ -476,7 +477,7 @@ class AutoApplyManager:
         for field in fields:
             file_key = field.get("file_key")
             if file_key == "resume":
-                resume_url = await self._get_resume_signed_url(user_id)
+                resume_url = await self._get_resume_signed_url(user_id, job_id=job_id)
                 if resume_url:
                     processed.append({
                         "selector": field["selector"],
@@ -521,8 +522,17 @@ class AutoApplyManager:
         self,
         user_id: str,
         expires_in_seconds: int = 900,  # 15 minutes
+        job_id: Optional[str] = None,
     ) -> Optional[Dict[str, str]]:
-        """Get signed URL for user's resume."""
+        """Get signed URL for user's resume, preferring tailored version if available."""
+        # Try tailored resume first when job_id is provided
+        if job_id:
+            try:
+                return await resume_generator_manager.get_resume_pdf_url(user_id, job_id)
+            except (ValidationException, ResourceNotFoundException) as e:
+                app_logger.debug(f"No tailored resume for job {job_id}, using static: {e}")
+
+        # Fall back to static uploaded resume
         resume = await users_dao.get_resume(user_id)
         if not resume or not resume.get("gcs_key"):
             return None

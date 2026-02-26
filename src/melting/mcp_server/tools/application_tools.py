@@ -7,10 +7,14 @@ Tools for auto-apply functionality via the browser extension.
 from typing import Annotated, List
 
 from fastmcp.dependencies import Depends
+from fastmcp.tools.tool import ToolResult
+from fastmcp.utilities.types import Image
+from mcp.types import TextContent
 from pydantic import BaseModel, Field
 
 from melting.core.auto_apply_manager import auto_apply_manager
 from melting.core.cover_letter_manager import cover_letter_manager
+from melting.core.resume_generator_manager import resume_generator_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.application_responses import (
@@ -18,7 +22,9 @@ from melting.mcp_server.models.application_responses import (
     ExtensionStatusResult,
     FormExtractionResult,
     FormFillResult,
+    ResumeContextResult,
     SaveCoverLetterResult,
+    SaveTailoredResumeResult,
     SubmitResult,
 )
 
@@ -241,6 +247,159 @@ async def save_cover_letter(
         job_title=result["job_title"],
         company_name=result["company_name"],
     )
+
+
+@mcp.tool
+async def get_resume_context(
+    job_id: Annotated[str, Field(description="UUID of the tracked job")],
+    user_id: str = Depends(get_current_user_id),
+) -> ResumeContextResult:
+    """
+    Get context needed to tailor a resume for a job application.
+
+    Returns the user's profile, raw resume text, job details, and any previously
+    saved tailored resume. If cached_resume exists, show it to the user before
+    generating a new one.
+
+    WORKFLOW:
+    1. Call this tool to get context (job details + raw resume + profile)
+    2. If cached_resume exists, ask user if they want to use it or tailor a new one
+    3. Parse the raw resume_text into structured sections, then tailor content
+       to emphasize experience relevant to this job's description and requirements
+    4. Call save_tailored_resume to save the structured sections
+    5. Call get_tailored_resume_preview to view the rendered PDF
+    6. Iterate if needed (re-save and re-preview)
+    7. The tailored resume auto-attaches when filling file_key="resume" fields
+
+    SECTIONS SCHEMA (for save_tailored_resume):
+    {
+        "header": {"name": str, "email": str, "phone": str?, "location": str?,
+                   "linkedin_url": str?, "github_url": str?, "website_url": str?},
+        "summary": str?,
+        "experience": [{"company": str, "title": str, "subtitle": str?,
+                        "start_date": str, "end_date": str?, "location": str?,
+                        "bullets": [str]}],
+        "education": [{"institution": str, "degree": str, "minor": str?,
+                       "graduation_date": str?, "location": str?,
+                       "gpa": str?, "honors": str?}]?,
+        "skills": [{"category": str?, "items": [str]}]?,
+        "projects": [{"name": str, "description": str, "url": str?,
+                      "technologies": [str]?}]?,
+        "certifications": [{"name": str, "issuer": str?, "date": str?}]?
+    }
+
+    Args:
+        job_id: UUID of the tracked job
+    """
+    result = await resume_generator_manager.get_context(user_id, job_id)
+    return ResumeContextResult(
+        job_title=result["job_title"],
+        company_name=result["company_name"],
+        job_description=result["job_description"],
+        job_requirements=result["job_requirements"],
+        job_skills=result["job_skills"],
+        user_profile=result["user_profile"],
+        resume_text=result["resume_text"],
+        cached_resume=result["cached_resume"],
+        cached_style=result["cached_style"],
+        cached_generated_at=result["cached_generated_at"],
+        available_presets=result["available_presets"],
+        profile_preset=result["profile_preset"],
+    )
+
+
+@mcp.tool
+async def save_tailored_resume(
+    job_id: Annotated[str, Field(description="UUID of the tracked job")],
+    sections: Annotated[dict, Field(description="Structured resume sections (header, experience required; summary, education, skills, projects, certifications optional)")],
+    style: Annotated[dict, Field(description="Style overrides (font_family, font_size_body, margin_top, compact, section_order, etc.)")] = None,
+    preset: Annotated[str, Field(description="Style preset name: 'default' or 'compact'. The preset provides base styles; any style overrides are merged on top.")] = "default",
+    user_id: str = Depends(get_current_user_id),
+) -> SaveTailoredResumeResult:
+    """
+    Save a tailored resume for a job application.
+
+    Saves structured resume sections to the application draft. Any previously
+    rendered PDF is invalidated and will be regenerated on next preview/attach.
+
+    After saving, the tailored resume auto-attaches when filling file_key="resume"
+    fields via fill_form_fields. You can also call get_tailored_resume_preview to
+    view the rendered PDF.
+
+    PRESETS:
+    - "default": Standard layout with generous spacing
+    - "compact": Tighter margins and smaller fonts for fitting more content
+
+    STYLE OVERRIDES (all optional, merged on top of preset):
+    - font_family: default "Helvetica, Arial, sans-serif"
+    - font_size_body: default "9pt"
+    - font_size_name: default "24pt"
+    - font_size_section_heading: default "14pt"
+    - font_size_entry_title: default "11pt"
+    - font_size_header_contact: default "8pt"
+    - margin_top/bottom/left/right
+    - line_height: default "1.15"
+    - bullet_line_height: default "1.25"
+    - section_spacing: default "4pt"
+    - entry_spacing: default "3pt"
+    - compact: default false (tighter margins/spacing when true)
+    - section_order: default [header, summary, skills, experience, projects, education, certifications]
+
+    SECTIONS SCHEMA:
+    {
+        "header": {"name": str, "email": str, "phone": str?, "location": str?,
+                   "linkedin_url": str?, "github_url": str?, "website_url": str?},
+        "summary": str?,
+        "experience": [{"company": str, "title": str, "subtitle": str?,
+                        "start_date": str, "end_date": str?, "location": str?,
+                        "bullets": [str]}],
+        "education": [{"institution": str, "degree": str, "minor": str?,
+                       "graduation_date": str?, "location": str?,
+                       "gpa": str?, "honors": str?}]?,
+        "skills": [{"category": str?, "items": [str]}]?,
+        "projects": [{"name": str, "description": str, "url": str?,
+                      "technologies": [str]?}]?,
+        "certifications": [{"name": str, "issuer": str?, "date": str?}]?
+    }
+
+    Args:
+        job_id: UUID of the tracked job
+        sections: Structured resume sections dict
+        style: Optional style overrides dict
+        preset: Style preset name (default "default")
+    """
+    result = await resume_generator_manager.save(user_id, job_id, sections, style, preset=preset)
+    return SaveTailoredResumeResult(
+        success=True,
+        generated_at=result["generated_at"],
+        job_title=result["job_title"],
+        company_name=result["company_name"],
+        section_count=result["section_count"],
+    )
+
+
+@mcp.tool
+async def get_tailored_resume_preview(
+    job_id: Annotated[str, Field(description="UUID of the tracked job")],
+    user_id: str = Depends(get_current_user_id),
+) -> ToolResult:
+    """
+    Preview the tailored resume as formatted text and a rendered image.
+
+    Returns two content blocks: plain text (for reasoning about content) and
+    a PNG image (for visual layout review). Use this to verify the resume
+    looks correct before submitting the application.
+
+    Requires save_tailored_resume to have been called first.
+
+    Args:
+        job_id: UUID of the tracked job
+    """
+    preview = await resume_generator_manager.get_resume_preview(user_id, job_id)
+    return ToolResult(content=[
+        TextContent(type="text", text=preview["text"]),
+        Image(data=preview["image_bytes"], format="png"),
+    ])
 
 
 @mcp.tool

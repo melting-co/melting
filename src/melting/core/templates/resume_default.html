@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+    @page {
+        size: letter;
+        margin-top: {{ style.margin_top }};
+        margin-bottom: {{ style.margin_bottom }};
+        margin-left: {{ style.margin_left }};
+        margin-right: {{ style.margin_right }};
+    }
+
+    body {
+        font-family: {{ style.font_family }};
+        font-size: {{ style.font_size_body }};
+        line-height: {{ style.line_height }};
+        color: #222222;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* ── Header ── */
+    .header-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 0;
+    }
+
+    .header-table td {
+        vertical-align: top;
+        padding: 0;
+    }
+
+    .header-left {
+        font-size: {{ style.font_size_header_contact }};
+        color: #000000;
+        line-height: 1.38;
+        width: 22%;
+    }
+
+    .header-center {
+        text-align: center;
+        width: 56%;
+    }
+
+    .header-right {
+        text-align: right;
+        font-size: {{ style.font_size_header_contact }};
+        color: #000000;
+        line-height: 1.38;
+        width: 22%;
+    }
+
+    .header-name {
+        font-size: {{ style.font_size_name }};
+        font-weight: normal;
+        color: #222222;
+        margin: 0;
+        line-height: 1.1;
+    }
+
+    /* ── Section headings — text with underscore line ── */
+    .section-heading {
+        font-size: {{ style.font_size_section_heading }};
+        font-weight: bold;
+        color: #222222;
+        margin-top: {{ style.section_spacing }};
+        margin-bottom: 1pt;
+    }
+
+    /* ── Summary / About Me ── */
+    .summary {
+        margin-top: 1pt;
+        margin-bottom: 0;
+        color: #222222;
+    }
+
+    /* ── Experience ── */
+    .experience-entry {
+        margin-bottom: {{ style.entry_spacing }};
+    }
+
+    .entry-header-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .entry-header-table td {
+        padding: 0;
+        vertical-align: bottom;
+    }
+
+    .entry-title {
+        font-size: {{ style.font_size_entry_title }};
+        font-weight: bold;
+        color: #222222;
+    }
+
+    .entry-meta {
+        text-align: right;
+        white-space: nowrap;
+        color: #222222;
+        font-size: {{ style.font_size_body }};
+    }
+
+    .entry-location {
+        font-style: italic;
+    }
+
+    .entry-company-line {
+        margin: 0;
+        color: #222222;
+    }
+
+    .entry-company {
+        font-weight: bold;
+    }
+
+    .entry-subtitle {
+        font-weight: normal;
+    }
+
+    /* ── Bullets (table-based for precise sizing) ── */
+    .bullets-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 0;
+    }
+
+    .bullets-table td {
+        padding: 0;
+        vertical-align: top;
+        color: #000000;
+        line-height: {{ style.bullet_line_height }};
+    }
+
+    .bullet-char {
+        font-size: 4.5pt;
+        width: 12pt;
+        padding-top: 3pt;
+        padding-right: 2pt;
+    }
+
+    .bullet-text {
+        font-size: {{ style.font_size_body }};
+    }
+
+    /* ── Education ── */
+    .education-entry {
+        margin-bottom: 2pt;
+    }
+
+    .edu-header-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .edu-header-table td {
+        padding: 0;
+        vertical-align: top;
+    }
+
+    .edu-institution {
+        font-size: {{ style.font_size_entry_title }};
+        font-weight: bold;
+        color: #222222;
+    }
+
+    .edu-date {
+        text-align: right;
+        white-space: nowrap;
+        color: #222222;
+        font-size: {{ style.font_size_body }};
+    }
+
+    .edu-degree {
+        font-weight: bold;
+        text-transform: uppercase;
+        font-size: {{ style.font_size_body }};
+        color: #222222;
+    }
+
+    .edu-location {
+        text-align: right;
+        color: #222222;
+        font-size: {{ style.font_size_body }};
+    }
+
+    /* ── Skills ── */
+    .skill-row {
+        margin-bottom: 0.5pt;
+        color: #222222;
+    }
+
+    .skill-category {
+        font-weight: bold;
+    }
+
+    /* ── Projects ── */
+    .project-entry {
+        margin-bottom: 2pt;
+    }
+
+    .project-name {
+        font-weight: bold;
+        color: #222222;
+    }
+
+    .project-tech {
+        color: #444444;
+        font-style: italic;
+    }
+
+    /* ── Certifications ── */
+    .cert-entry {
+        margin-bottom: 1pt;
+    }
+
+    .cert-name {
+        font-weight: bold;
+        color: #222222;
+    }
+
+    .cert-meta {
+        color: #444444;
+    }
+</style>
+</head>
+<body>
+
+{% for section_name in section_order %}
+
+{# ── HEADER ── #}
+{% if section_name == "header" and sections.header %}
+<table class="header-table">
+    <tr>
+        <td class="header-left">
+            {% if sections.header.location %}{{ sections.header.location }}{% endif %}{% if sections.header.phone %}&nbsp;&nbsp;&nbsp;&nbsp;{{ sections.header.phone }}{% endif %}
+            {% if sections.header.email %}<br>{{ sections.header.email }}{% endif %}
+        </td>
+        <td class="header-center">
+            <div class="header-name">{{ sections.header.name }}</div>
+        </td>
+        <td class="header-right">
+            {% if sections.header.linkedin_url %}{{ sections.header.linkedin_url }}{% endif %}
+            {% if sections.header.github_url %}<br>{{ sections.header.github_url }}{% endif %}
+            {% if sections.header.website_url %}<br>{{ sections.header.website_url }}{% endif %}
+        </td>
+    </tr>
+</table>
+{% endif %}
+
+{# ── SUMMARY ── #}
+{% if section_name == "summary" and sections.summary %}
+<div class="section-heading">{{ "About Me" | heading_line }}</div>
+<div class="summary">{{ sections.summary }}</div>
+{% endif %}
+
+{# ── SKILLS ── #}
+{% if section_name == "skills" and sections.skills %}
+<div class="section-heading">{{ "Skills" | heading_line }}</div>
+{% for skill in sections.skills %}
+<div class="skill-row">
+    {% if skill.category %}<span class="skill-category">{{ skill.category }}:</span> {% endif %}{{ skill["items"] | join(", ") }}
+</div>
+{% endfor %}
+{% endif %}
+
+{# ── EXPERIENCE ── #}
+{% if section_name == "experience" and sections.experience %}
+<div class="section-heading">{{ "Experience" | heading_line }}</div>
+{% for exp in sections.experience %}
+<div class="experience-entry">
+    <table class="entry-header-table">
+        <tr>
+            <td><span class="entry-title">{{ exp.title }}</span></td>
+            <td class="entry-meta">{% if exp.location %}<span class="entry-location">{{ exp.location }}</span> | {% endif %}{{ exp.start_date }} - {{ exp.end_date or "Present" }}</td>
+        </tr>
+    </table>
+    {% if exp.company %}
+    <div class="entry-company-line">
+        <span class="entry-company">{{ exp.company }}</span>{% if exp.subtitle %} | <span class="entry-subtitle">{{ exp.subtitle }}</span>{% endif %}
+    </div>
+    {% endif %}
+    {% if exp.bullets %}
+    <table class="bullets-table">
+        {% for bullet in exp.bullets %}
+        <tr>
+            <td class="bullet-char">&#8226;</td>
+            <td class="bullet-text">{{ bullet }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+{# ── EDUCATION ── #}
+{% if section_name == "education" and sections.education %}
+<div class="section-heading">{{ "Education" | heading_line }}</div>
+{% for edu in sections.education %}
+<div class="education-entry">
+    <table class="edu-header-table">
+        <tr>
+            <td><span class="edu-institution">{{ edu.institution }}</span></td>
+            <td class="edu-date">{% if edu.graduation_date %}{{ edu.graduation_date }}{% endif %}</td>
+        </tr>
+        <tr>
+            <td><span class="edu-degree">{{ edu.degree }}{% if edu.minor %} | Minor: {{ edu.minor }}{% endif %}</span></td>
+            <td class="edu-location">{% if edu.location %}{{ edu.location }}{% endif %}</td>
+        </tr>
+    </table>
+</div>
+{% endfor %}
+{% endif %}
+
+{# ── PROJECTS ── #}
+{% if section_name == "projects" and sections.projects %}
+<div class="section-heading">{{ "Projects" | heading_line }}</div>
+{% for proj in sections.projects %}
+<div class="project-entry">
+    <span class="project-name">{{ proj.name }}</span>{% if proj.url %} — {{ proj.url }}{% endif %}
+    <br>{{ proj.description }}
+    {% if proj.technologies %}
+    <br><span class="project-tech">{{ proj.technologies | join(", ") }}</span>
+    {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+{# ── CERTIFICATIONS ── #}
+{% if section_name == "certifications" and sections.certifications %}
+<div class="section-heading">{{ "Certifications" | heading_line }}</div>
+{% for cert in sections.certifications %}
+<div class="cert-entry">
+    <span class="cert-name">{{ cert.name }}</span>
+    <span class="cert-meta">
+        {% if cert.issuer %} — {{ cert.issuer }}{% endif %}
+        {% if cert.date %} | {{ cert.date }}{% endif %}
+    </span>
+</div>
+{% endfor %}
+{% endif %}
+
+{% endfor %}
+
+</body>
+</html>

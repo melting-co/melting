@@ -52,6 +52,14 @@ Compare the job against your profile:
 
 **If poor fit**: Print `[N/total] Job Title @ Company — Skipped (poor fit: reason)` and continue to next job.
 
+### Step 2.5: Tailor Resume (if job has description)
+
+If the job has a description and requirements after enrichment:
+1. Call `get_resume_context(job_id)` to get raw resume text and job details
+2. If `cached_resume` exists, reuse it — skip to Step 3
+3. Otherwise, parse the raw `resume_text` into structured sections, tailor the content to emphasize experience relevant to this job's description and requirements, and call `save_tailored_resume(job_id, sections)` with the tailored sections
+4. The tailored resume will auto-attach when filling `file_key="resume"` fields in Step 4
+
 ### Step 3: Open Application Form
 
 1. Call `get_form_structure(job_id=...)` to open the application page and extract form fields.
@@ -72,7 +80,7 @@ Map your profile data to the form fields. Call `fill_form_fields(job_id=..., tab
 | `current_location` | Location, City, Where are you located | `value=` profile current_location |
 | `linkedin_url` | LinkedIn, LinkedIn URL, LinkedIn profile | `value=` profile linkedin_url |
 | `github_username` | GitHub, GitHub URL, Portfolio | `value=` "https://github.com/" + profile github_username |
-| Resume / CV | Resume, CV, Upload resume | `file_key="resume"` |
+| Resume / CV | Resume, CV, Upload resume | `file_key="resume"` (auto-attaches tailored resume if Step 2.5 ran, otherwise static upload) |
 | `work_authorization` | Work authorization, Are you authorized | Map to closest option value |
 | `requires_sponsorship` | Sponsorship, Do you require sponsorship | "Yes"/"No" based on profile |
 | `gender` | Gender | Map to closest option value |
