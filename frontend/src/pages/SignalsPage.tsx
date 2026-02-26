@@ -5,9 +5,6 @@ import {
   Briefcase,
   Newspaper,
   ChevronDown,
-  ChevronUp,
-  Lightbulb,
-  User,
   Plus,
   Search,
   Loader2,
@@ -101,58 +98,50 @@ function groupSignalsByDate(signals: Signal[]): Record<string, Signal[]> {
 
 interface SignalCardProps {
   signal: Signal;
-  isExpanded: boolean;
-  onToggle: () => void;
   onTrackCompany?: (companyId: string) => void;
 }
 
-function SignalCard({ signal, isExpanded, onToggle, onTrackCompany }: SignalCardProps) {
+function SignalCard({ signal, onTrackCompany }: SignalCardProps) {
   const config = signalConfig[signal.type];
   const Icon = config.icon;
 
   return (
-    <div
-      className={cn(
-        'rounded-lg border border-border bg-surface transition-all duration-200',
-        isExpanded && 'bg-elevated'
-      )}
-    >
-      <button
-        onClick={onToggle}
-        className="w-full p-3 text-left flex items-start gap-3 hover:bg-elevated/50 transition-colors rounded-lg"
-      >
-        <div className={cn('p-2 rounded-md shrink-0', config.bgColor, config.textColor)}>
-          <Icon className="h-4 w-4" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className={cn('text-xs font-medium px-1.5 py-0.5 rounded', config.badgeColor)}>
-              {config.label}
+    <div className="rounded-lg border border-border bg-surface p-3">
+      <div className="flex items-start gap-3">
+        {/* Company logo */}
+        {signal.logo_url ? (
+          <img
+            src={signal.logo_url}
+            alt={signal.company_name}
+            className="w-10 h-10 rounded object-contain bg-white shrink-0"
+          />
+        ) : (
+          <div className="w-10 h-10 rounded bg-accent/20 flex items-center justify-center shrink-0">
+            <span className="text-sm font-medium text-accent">
+              {signal.company_name.slice(0, 2).toUpperCase()}
             </span>
-            {signal.logo_url ? (
-              <img
-                src={signal.logo_url}
-                alt={signal.company_name}
-                className="w-6 h-6 rounded object-contain bg-white"
-              />
-            ) : (
-              <div className="w-6 h-6 rounded bg-accent/20 flex items-center justify-center">
-                <span className="text-[10px] font-medium text-accent">
-                  {signal.company_name.slice(0, 2).toUpperCase()}
-                </span>
-              </div>
-            )}
+          </div>
+        )}
+
+        <div className="flex-1 min-w-0">
+          {/* Company name and date */}
+          <div className="flex items-center gap-2">
             <p className="text-sm text-foreground font-medium">{signal.company_name}</p>
             {signal.isTracked && (
-              <span className="text-xs text-muted-foreground">Tracked</span>
+              <span className="text-xs text-muted-foreground">(Tracked)</span>
             )}
-            <span className="text-xs text-muted-foreground ml-auto">{formatSignalDate(signal.date)}</span>
+            <div className={cn('p-1 rounded shrink-0 ml-auto', config.bgColor, config.textColor)}>
+              <Icon className="h-3.5 w-3.5" />
+            </div>
+            <span className="text-xs text-muted-foreground">{formatSignalDate(signal.date)}</span>
           </div>
+
+          {/* Title */}
           <p className="text-sm text-muted-foreground mt-0.5">{signal.title}</p>
 
           {/* Funding extras */}
           {signal.type === 'funding' && signal.data && (
-            <div className="flex items-center gap-2 mt-1 flex-wrap">
+            <div className="flex items-center gap-2 mt-1.5 flex-wrap">
               {signal.data.amount && (
                 <span className="text-xs px-1.5 py-0.5 rounded bg-warning/20 text-warning font-medium">
                   ${signal.data.amount}
@@ -169,7 +158,7 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany }: SignalCard
 
           {/* Hiring extras */}
           {signal.type === 'hiring' && signal.data && (
-            <div className="flex items-center gap-2 mt-1 flex-wrap">
+            <div className="flex items-center gap-2 mt-1.5 flex-wrap">
               {signal.data.job_count && signal.data.job_count > 0 && (
                 <span className="text-xs px-1.5 py-0.5 rounded bg-success/20 text-success font-medium">
                   {signal.data.job_count} open {signal.data.job_count === 1 ? 'role' : 'roles'}
@@ -189,52 +178,21 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany }: SignalCard
             </div>
           )}
 
-          {signal.description && (
-            <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{signal.description}</p>
-          )}
-        </div>
-        <div className="shrink-0 text-muted-foreground">
-          {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-        </div>
-      </button>
-
-      {isExpanded && (
-        <div className="px-3 pb-3 space-y-3">
-          {(signal.insight || signal.matchingRoles) && (
-            <div className="ml-11 space-y-2">
-              {signal.matchingRoles && signal.matchingRoles > 0 && (
-                <div className="flex items-center gap-2 text-sm">
-                  <User className="h-3.5 w-3.5 text-success" />
-                  <span className="text-success">{signal.matchingRoles} roles match your profile</span>
-                </div>
-              )}
-              {signal.insight && (
-                <div className="flex items-start gap-2 text-sm">
-                  <Lightbulb className="h-3.5 w-3.5 text-warning mt-0.5" />
-                  <span className="text-muted-foreground">{signal.insight}</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="ml-11 flex items-center gap-3">
+          {/* Action buttons - always visible */}
+          <div className="flex items-center gap-3 mt-2">
             {signal.company_id && (
               signal.isTracked ? (
                 <Link
                   to={`/companies/${signal.company_id}`}
-                  className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
-                  onClick={(e) => e.stopPropagation()}
+                  className="text-xs text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
                 >
                   <Eye className="h-3.5 w-3.5" />
                   View company
                 </Link>
               ) : (
                 <button
-                  className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onTrackCompany?.(signal.company_id!);
-                  }}
+                  className="text-xs text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
+                  onClick={() => onTrackCompany?.(signal.company_id!)}
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Track company
@@ -246,8 +204,7 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany }: SignalCard
                 href={signal.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs px-3 py-1.5 rounded-md bg-secondary border border-border text-muted-foreground hover:text-foreground hover:bg-elevated transition-colors inline-flex items-center gap-1.5"
-                onClick={(e) => e.stopPropagation()}
+                className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
               >
                 Read more
                 <ExternalLink className="h-3 w-3" />
@@ -255,7 +212,7 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany }: SignalCard
             )}
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -273,7 +230,6 @@ export function SignalsPage() {
   const [activeFilter, setActiveFilter] = useState<SignalTypeFilter>('all');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [displayLimit, setDisplayLimit] = useState(50);
 
   // Fetch all signals once
@@ -323,10 +279,6 @@ export function SignalsPage() {
 
   // Group displayed signals by date
   const groupedSignals = useMemo(() => groupSignalsByDate(displayedSignals), [displayedSignals]);
-
-  const handleToggle = useCallback((id: string) => {
-    setExpandedId((prev) => (prev === id ? null : id));
-  }, []);
 
   const handleTrackCompany = useCallback(
     async (companyId: string) => {
@@ -445,8 +397,6 @@ export function SignalsPage() {
                   <SignalCard
                     key={signal.id}
                     signal={signal}
-                    isExpanded={expandedId === signal.id}
-                    onToggle={() => handleToggle(signal.id)}
                     onTrackCompany={handleTrackCompany}
                   />
                 ))}
