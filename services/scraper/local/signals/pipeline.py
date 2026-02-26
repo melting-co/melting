@@ -38,10 +38,13 @@ from pathlib import Path
 from typing import Optional
 
 from .source_scrapers import (
+    A16ZSignalScraper,
     BuiltInSignalScraper,
     StartupsGallerySignalScraper,
     TechCrunchSignalScraper,
     VentureFizzSignalScraper,
+    WelcomeToTheJungleSignalScraper,
+    WellfoundSignalScraper,
     YCombinatorSignalScraper,
 )
 from .upload import ProcessResult, SignalUploader, UploadError, UploadResult
@@ -64,28 +67,35 @@ class ScraperConfig:
 
 # Scraper registry
 SCRAPERS: dict[str, ScraperConfig] = {
-    "startups_gallery": ScraperConfig(
-        scraper_class=StartupsGallerySignalScraper,
-        enabled=True,
-        default_kwargs={},  # signal_type passed to scrape(), not __init__
-        uses_browser=True,
-    ),
+    # Core sources - enabled by default
     "techcrunch": ScraperConfig(
         scraper_class=TechCrunchSignalScraper,
         enabled=True,
         default_kwargs={},
         uses_browser=False,  # Uses httpx, not Playwright
     ),
-    "builtin_nyc": ScraperConfig(
-        scraper_class=BuiltInSignalScraper,
+    "startups_gallery": ScraperConfig(
+        scraper_class=StartupsGallerySignalScraper,
         enabled=True,
-        default_kwargs={"region": "nyc"},
+        default_kwargs={},
         uses_browser=True,
     ),
-    "builtin_sf": ScraperConfig(
-        scraper_class=BuiltInSignalScraper,
-        enabled=False,  # Disabled by default
-        default_kwargs={"region": "sf"},
+    "a16z": ScraperConfig(
+        scraper_class=A16ZSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=True,
+    ),
+    "welcometothejungle": ScraperConfig(
+        scraper_class=WelcomeToTheJungleSignalScraper,
+        enabled=True,
+        default_kwargs={},
+        uses_browser=False,  # Uses Algolia API, not Playwright
+    ),
+    "wellfound": ScraperConfig(
+        scraper_class=WellfoundSignalScraper,
+        enabled=False,  # Disabled: Cloudflare protection blocks scraping
+        default_kwargs={},
         uses_browser=True,
     ),
     "venturefizz": ScraperConfig(
@@ -96,9 +106,58 @@ SCRAPERS: dict[str, ScraperConfig] = {
     ),
     "yc": ScraperConfig(
         scraper_class=YCombinatorSignalScraper,
-        enabled=False,  # Disabled - slow and often blocked
-        uses_browser=True,
+        enabled=True,
         default_kwargs={},
+        uses_browser=True,
+    ),
+    # BuiltIn regional sources
+    "builtin_nyc": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "nyc"},
+        uses_browser=True,
+    ),
+    "builtin_sf": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "sf"},
+        uses_browser=True,
+    ),
+    "builtin_chicago": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "chicago"},
+        uses_browser=True,
+    ),
+    "builtin_boston": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "boston"},
+        uses_browser=True,
+    ),
+    "builtin_la": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "la"},
+        uses_browser=True,
+    ),
+    "builtin_austin": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "austin"},
+        uses_browser=True,
+    ),
+    "builtin_seattle": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "seattle"},
+        uses_browser=True,
+    ),
+    "builtin_colorado": ScraperConfig(
+        scraper_class=BuiltInSignalScraper,
+        enabled=True,
+        default_kwargs={"region": "colorado"},
+        uses_browser=True,
     ),
 }
 
@@ -166,6 +225,15 @@ async def run_scraper(
         signals = await scraper.scrape()
     elif name == "yc":
         # YC scraper tracks state internally
+        signals = await scraper.scrape()
+    elif name == "a16z":
+        # A16Z scraper - hiring signals from portfolio jobs board
+        signals = await scraper.scrape()
+    elif name == "welcometothejungle":
+        # Welcome to the Jungle supports days parameter
+        signals = await scraper.scrape(days=days)
+    elif name == "wellfound":
+        # Wellfound scraper - no days param, uses scrolling
         signals = await scraper.scrape()
     else:
         # Generic fallback

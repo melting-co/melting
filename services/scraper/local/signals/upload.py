@@ -112,6 +112,7 @@ class SignalUploader:
         self,
         source: str,
         signals: list[dict],
+        companies: Optional[list[dict]] = None,
         dry_run: bool = False,
         run_id: Optional[str] = None,
         run_type: str = "manual",
@@ -123,6 +124,7 @@ class SignalUploader:
         Args:
             source: Signal source identifier (e.g., "techcrunch", "builtin_nyc")
             signals: List of signal dictionaries to upload
+            companies: List of company dictionaries to upsert (from resolver)
             dry_run: If True, log what would be uploaded without making the request
             run_id: Optional run ID for tracking
             run_type: Type of run (manual, scheduled)
@@ -140,6 +142,8 @@ class SignalUploader:
 
         if dry_run:
             logger.info(f"[DRY RUN] Would upload {len(signals)} signals from {source}")
+            if companies:
+                logger.info(f"[DRY RUN] Would upsert {len(companies)} companies")
             for i, signal in enumerate(signals[:5]):
                 logger.info(f"  [{i+1}] {signal['company_name']}: {signal['title'][:60]}")
             if len(signals) > 5:
@@ -151,6 +155,8 @@ class SignalUploader:
             "source": source,
             "signals": signals,
         }
+        if companies:
+            payload["companies"] = companies
         if run_id:
             payload["run_id"] = run_id
             payload["run_type"] = run_type

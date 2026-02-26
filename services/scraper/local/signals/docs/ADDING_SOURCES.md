@@ -14,11 +14,14 @@ These signals help users discover companies worth pursuing for job applications.
 
 | Source | Type | URL | Notes |
 |--------|------|-----|-------|
-| BuiltIn | Both | builtin.com | Regional tech job boards (NYC, SF, etc.) |
-| TechCrunch | Funding | techcrunch.com/category/fundraising | RSS feed |
+| A16Z | Hiring | jobs.a16z.com | A16Z portfolio jobs |
+| BuiltIn | Both | builtin.com | Regional tech job boards (NYC, SF, Chicago, Boston, LA, Austin, Seattle, Colorado) |
 | Startups.gallery | Both | startups.gallery | Aggregates funding news and jobs |
+| TechCrunch | Funding | techcrunch.com/category/fundraising | RSS feed |
 | VentureFizz | Hiring | venturefizz.com | Boston/Northeast focus |
-| Y Combinator | Hiring | workatastartup.com | YC company jobs |
+| Welcome to the Jungle | Hiring | welcometothejungle.com | EU companies (Algolia API) |
+| Wellfound | Hiring | wellfound.com | Disabled - Cloudflare protection |
+| Y Combinator | Hiring | workatastartup.com | YC company jobs (auth required) |
 
 ## Finding New Sources
 
@@ -82,35 +85,54 @@ Follow the pattern in `venturefizz_scraper.py`:
 
 1. Add export to `source_scrapers/__init__.py`
 2. Add entry to `SCRAPERS` dict in `pipeline.py`
+3. Add to `DAILY_SOURCES` list in `daily_workflow.py`
 
 ### Step 5: Test
 
 ```bash
+cd /Users/daviscohen/projects/melting
+set -a && source .env && set +a
+source venv/bin/activate
 cd services/scraper
 
 # Run standalone with visible browser
 python -m local.signals.source_scrapers.[name]_scraper --no-headless
 
-# Run via pipeline
-python -m local.signals.pipeline --source [name] --scrape-only --no-headless
+# Run via daily workflow (dry-run)
+python -m local.signals.daily_workflow --source [name] --dry-run --no-headless
 ```
 
 ## File Structure
 
 ```
 services/scraper/local/signals/
-├── pipeline.py              # CLI and scraper registry
+├── daily_workflow.py        # Main CLI orchestrator
+├── pipeline.py              # Legacy CLI (still works)
 ├── upload.py                # Webhook upload logic
-├── output/                  # Scraped signal JSON files
+├── local_resolver.py        # Company resolution (cache + Apollo)
+├── local_storage.py         # Signal batch storage
+├── company_cache.py         # Local company cache
+├── deduplication.py         # Cross-source deduplication
+├── state_manager.py         # Seen URL tracking
+├── apollo_client.py         # Apollo API client
+├── cache/                   # Company cache (gitignored)
+├── storage/                 # Signal batches (gitignored)
+│   ├── pending/
+│   ├── resolved/
+│   └── uploaded/
+├── state/                   # State files (gitignored)
 ├── docs/                    # Documentation (you are here)
 └── source_scrapers/
     ├── __init__.py          # Exports all scrapers
     ├── models.py            # Signal dataclass
-    ├── utils.py             # Shared utilities
+    ├── utils.py             # Shared utilities (domain extraction, dates)
+    ├── a16z_scraper.py
     ├── builtin_scraper.py
+    ├── startups_gallery_scraper.py
     ├── techcrunch_scraper.py
     ├── venturefizz_scraper.py
-    ├── startups_gallery_scraper.py
+    ├── welcome_to_the_jungle_scraper.py
+    ├── wellfound_scraper.py
     └── yc_scraper.py
 ```
 
@@ -145,3 +167,4 @@ Signal(
 - Log progress so you can debug issues
 - Handle timeouts gracefully - some pages are slow
 - Check existing scrapers for patterns before writing new code
+- For API-based sources (like Welcome to the Jungle), no browser needed

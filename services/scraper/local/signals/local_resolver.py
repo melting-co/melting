@@ -41,6 +41,56 @@ class ResolveResult:
     name: str
     source: str  # "cache" or "apollo"
     created: bool  # True if newly discovered via Apollo
+    # Basic company data for backend upsert
+    apollo_id: Optional[str] = None
+    industry: Optional[str] = None
+    employee_count: Optional[int] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    country: Optional[str] = None
+    logo_url: Optional[str] = None
+    website: Optional[str] = None
+    description: Optional[str] = None
+    # Enrichment fields (stored in JSONB on backend)
+    revenue: Optional[str] = None
+    funding_stage: Optional[str] = None
+    funding_total: Optional[int] = None
+    phone: Optional[str] = None
+    technologies: Optional[list[str]] = None
+    linkedin_url: Optional[str] = None
+
+    def to_company_payload(self) -> dict:
+        """Convert to company payload for backend upsert."""
+        payload = {
+            "name": self.name,
+            "domain": self.domain,
+            "apollo_id": self.apollo_id,
+            "industry": self.industry,
+            "employee_count": self.employee_count,
+            "city": self.city,
+            "state": self.state,
+            "country": self.country,
+            "logo_url": self.logo_url,
+            "website": self.website,
+            "description": self.description,
+        }
+        # Build enrichment dict for JSONB storage
+        enrichment = {}
+        if self.revenue:
+            enrichment["revenue"] = self.revenue
+        if self.funding_stage:
+            enrichment["funding_stage"] = self.funding_stage
+        if self.funding_total:
+            enrichment["funding_total"] = self.funding_total
+        if self.phone:
+            enrichment["phone"] = self.phone
+        if self.technologies:
+            enrichment["technologies"] = self.technologies
+        if self.linkedin_url:
+            enrichment["linkedin_url"] = self.linkedin_url
+        if enrichment:
+            payload["enrichment"] = enrichment
+        return payload
 
 
 class LocalResolver:
@@ -51,11 +101,8 @@ class LocalResolver:
     1. Try cache lookup by domain (most reliable)
     2. Try cache lookup by name (fallback)
     3. If not in cache, search Apollo by company name
-    4. If Apollo finds a domain, add to cache with temporary local ID
-    5. Signal gets uploaded with company_id; backend reconciles IDs
-
-    Local IDs use "local:" prefix to distinguish from production UUIDs.
-    Production will match by domain/name and link to real company records.
+    4. If Apollo finds a domain, add to cache with generated UUID
+    5. Signal gets uploaded with company_id; backend upserts by domain
     """
 
     def __init__(
@@ -98,6 +145,21 @@ class LocalResolver:
                     name=company["name"],
                     source="cache",
                     created=False,
+                    apollo_id=company.get("apollo_id"),
+                    industry=company.get("industry"),
+                    employee_count=company.get("employee_count"),
+                    city=company.get("city"),
+                    state=company.get("state"),
+                    country=company.get("country"),
+                    logo_url=company.get("logo_url"),
+                    website=company.get("website"),
+                    description=company.get("description"),
+                    revenue=company.get("revenue"),
+                    funding_stage=company.get("funding_stage"),
+                    funding_total=company.get("funding_total"),
+                    phone=company.get("phone"),
+                    technologies=company.get("technologies"),
+                    linkedin_url=company.get("linkedin_url"),
                 )
                 self._session_cache[cache_key] = result
                 return result
@@ -112,6 +174,21 @@ class LocalResolver:
                     name=company["name"],
                     source="cache",
                     created=False,
+                    apollo_id=company.get("apollo_id"),
+                    industry=company.get("industry"),
+                    employee_count=company.get("employee_count"),
+                    city=company.get("city"),
+                    state=company.get("state"),
+                    country=company.get("country"),
+                    logo_url=company.get("logo_url"),
+                    website=company.get("website"),
+                    description=company.get("description"),
+                    revenue=company.get("revenue"),
+                    funding_stage=company.get("funding_stage"),
+                    funding_total=company.get("funding_total"),
+                    phone=company.get("phone"),
+                    technologies=company.get("technologies"),
+                    linkedin_url=company.get("linkedin_url"),
                 )
                 self._session_cache[cache_key] = result
                 return result
@@ -129,13 +206,27 @@ class LocalResolver:
                 logger.debug(f"Apollo found nothing for: {name}")
                 return None
 
-            # Create local company entry
-            local_id = f"local:{uuid.uuid4()}"
+            # Create company entry with full Apollo data
+            local_id = str(uuid.uuid4())
             company_data = {
                 "id": local_id,
                 "name": apollo_result.name,
                 "domain": apollo_result.domain,
                 "apollo_id": apollo_result.apollo_id,
+                "industry": apollo_result.industry,
+                "employee_count": apollo_result.employee_count,
+                "city": apollo_result.city,
+                "state": apollo_result.state,
+                "country": apollo_result.country,
+                "logo_url": apollo_result.logo_url,
+                "website": apollo_result.website,
+                "description": apollo_result.description,
+                "revenue": apollo_result.revenue,
+                "funding_stage": apollo_result.funding_stage,
+                "funding_total": apollo_result.funding_total,
+                "phone": apollo_result.phone,
+                "technologies": apollo_result.technologies,
+                "linkedin_url": apollo_result.linkedin_url,
             }
 
             # Add to persistent cache
@@ -147,6 +238,21 @@ class LocalResolver:
                 name=apollo_result.name,
                 source="apollo",
                 created=True,
+                apollo_id=apollo_result.apollo_id,
+                industry=apollo_result.industry,
+                employee_count=apollo_result.employee_count,
+                city=apollo_result.city,
+                state=apollo_result.state,
+                country=apollo_result.country,
+                logo_url=apollo_result.logo_url,
+                website=apollo_result.website,
+                description=apollo_result.description,
+                revenue=apollo_result.revenue,
+                funding_stage=apollo_result.funding_stage,
+                funding_total=apollo_result.funding_total,
+                phone=apollo_result.phone,
+                technologies=apollo_result.technologies,
+                linkedin_url=apollo_result.linkedin_url,
             )
             self._session_cache[cache_key] = result
 
@@ -211,6 +317,23 @@ class LocalResolver:
             "session_cache_size": len(self._session_cache),
             "company_cache": cache_stats,
         }
+
+    def get_resolved_companies(self) -> list[dict]:
+        """
+        Get all unique companies resolved in this session.
+
+        Returns company payloads suitable for backend upsert.
+        Deduped by domain.
+        """
+        seen_domains: set[str] = set()
+        companies: list[dict] = []
+
+        for result in self._session_cache.values():
+            if result.domain and result.domain not in seen_domains:
+                seen_domains.add(result.domain)
+                companies.append(result.to_company_payload())
+
+        return companies
 
     def _cache_key(self, domain: Optional[str], name: str) -> str:
         """Generate cache key for session cache."""

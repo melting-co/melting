@@ -102,6 +102,150 @@ class CompaniesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to create company")
 
+    async def upsert_by_domain(self, data: Dict[str, Any]) -> Company:
+        """
+        Upsert company by domain - create if not exists, return existing if found.
+
+        Uses domain as the unique key. If apollo_id is provided and company exists
+        without one, updates the apollo_id and other missing fields.
+
+        Args:
+            data: Company data dict with at least 'name' and 'domain'
+
+        Returns:
+            Company model (existing or newly created)
+        """
+        domain = data.get("domain")
+        if not domain:
+            raise ValueError("Domain is required for upsert")
+
+        async def query(conn):
+            # First try to find existing by domain
+            existing = await conn.fetchrow(
+                """
+                SELECT * FROM companies
+                WHERE LOWER(domain) = LOWER($1)
+                """,
+                domain,
+            )
+
+            if existing:
+                company = Company(**dict(existing))
+                # Update missing fields from new data
+                updates = []
+                params = [company.id]
+                param_idx = 2
+
+                if data.get("apollo_id") and not company.apollo_id:
+                    updates.append(f"apollo_id = ${param_idx}")
+                    params.append(data["apollo_id"])
+                    param_idx += 1
+                if data.get("logo_url") and not company.logo_url:
+                    updates.append(f"logo_url = ${param_idx}")
+                    params.append(data["logo_url"])
+                    param_idx += 1
+                if data.get("industry") and not company.industry:
+                    updates.append(f"industry = ${param_idx}")
+                    params.append(data["industry"])
+                    param_idx += 1
+                if data.get("description") and not company.description:
+                    updates.append(f"description = ${param_idx}")
+                    params.append(data["description"])
+                    param_idx += 1
+                if data.get("website") and not company.website:
+                    updates.append(f"website = ${param_idx}")
+                    params.append(data["website"])
+                    param_idx += 1
+                # Update enrichment if new data has it and existing doesn't
+                if data.get("enrichment") and not company.enrichment:
+                    updates.append(f"enrichment = ${param_idx}::jsonb")
+                    params.append(json.dumps(data["enrichment"]))
+                    param_idx += 1
+                    updates.append(f"enriched_at = NOW()")
+
+                if updates:
+                    await conn.execute(
+                        f"UPDATE companies SET {', '.join(updates)} WHERE id = $1",
+                        *params,
+                    )
+                return company
+
+            # Build location from city/state/country
+            location_parts = []
+            if data.get("city"):
+                location_parts.append(data["city"])
+            if data.get("state"):
+                location_parts.append(data["state"])
+            if data.get("country") and data.get("country") != "United States":
+                location_parts.append(data["country"])
+            location = ", ".join(location_parts) if location_parts else None
+
+            # Convert employee_count to company_size string
+            employee_count = data.get("employee_count")
+            company_size = None
+            if employee_count:
+                if employee_count < 11:
+                    company_size = "1-10"
+                elif employee_count < 51:
+                    company_size = "11-50"
+                elif employee_count < 201:
+                    company_size = "51-200"
+                elif employee_count < 1001:
+                    company_size = "201-1000"
+                else:
+                    company_size = "1000+"
+
+            # Handle enrichment JSONB
+            enrichment = data.get("enrichment")
+            enrichment_json = json.dumps(enrichment) if enrichment else None
+
+            # Create new company with full Apollo data
+            row = await conn.fetchrow(
+                """
+                INSERT INTO companies (
+                    name, domain, logo_url, industry, company_size, location,
+                    apollo_id, website, description, enrichment, enriched_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                RETURNING *
+                """,
+                data["name"],
+                domain,
+                data.get("logo_url"),
+                data.get("industry"),
+                company_size,
+                location,
+                data.get("apollo_id"),
+                data.get("website"),
+                data.get("description"),
+                enrichment_json,
+                # Set enriched_at if we have enrichment data
+                datetime.now(timezone.utc) if enrichment_json else None,
+            )
+            return Company(**dict(row))
+
+        return await self._execute_query(query, "Failed to upsert company")
+
+    async def bulk_upsert_by_domain(
+        self, companies: List[Dict[str, Any]]
+    ) -> Dict[str, str]:
+        """
+        Bulk upsert companies by domain.
+
+        Returns a mapping of domain -> company_id for linking signals.
+        """
+        domain_to_id: Dict[str, str] = {}
+
+        for company_data in companies:
+            domain = company_data.get("domain")
+            if not domain:
+                continue
+
+            company = await self.upsert_by_domain(company_data)
+            domain_to_id[domain.lower()] = company.id
+
+        return domain_to_id
+
     async def update(self, company_id: str, updates: Dict[str, Any]) -> Optional[Company]:
         """Update company fields."""
 
@@ -190,51 +334,6 @@ class CompaniesDAO(BaseDAO):
             return [Company(**dict(row)) for row in rows]
 
         return await self._execute_query(query, "Failed to search companies")
-
-    async def upsert_by_domain(
-        self,
-        domain: str,
-        name: str,
-        data: Optional[Dict[str, Any]] = None,
-    ) -> Company:
-        """
-        Insert or update company by domain.
-
-        Used when discovering companies - creates if new, updates if exists.
-        """
-
-        async def query(conn):
-            extra_data = data or {}
-            row = await conn.fetchrow(
-                """
-                INSERT INTO companies (
-                    name, domain, website, description, industry,
-                    company_size, location, logo_url
-                )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                ON CONFLICT (domain) DO UPDATE SET
-                    name = COALESCE(EXCLUDED.name, companies.name),
-                    website = COALESCE(EXCLUDED.website, companies.website),
-                    description = COALESCE(EXCLUDED.description, companies.description),
-                    industry = COALESCE(EXCLUDED.industry, companies.industry),
-                    company_size = COALESCE(EXCLUDED.company_size, companies.company_size),
-                    location = COALESCE(EXCLUDED.location, companies.location),
-                    logo_url = COALESCE(EXCLUDED.logo_url, companies.logo_url),
-                    updated_at = NOW()
-                RETURNING *
-                """,
-                name,
-                domain,
-                extra_data["website"],
-                extra_data.get("description"),
-                extra_data.get("industry"),
-                extra_data.get("company_size"),
-                extra_data.get("location"),
-                extra_data.get("logo_url"),
-            )
-            return Company(**dict(row))
-
-        return await self._execute_query(query, "Failed to upsert company")
 
     # =========================================================================
     # JOB CRUD (entity only)

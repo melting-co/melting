@@ -38,6 +38,7 @@ from typing import Optional, Protocol
 
 from .apollo_client import LocalApolloClient
 from .company_cache import CompanyCache
+from .deduplication import build_uploaded_keys, deduplicate_signals, filter_already_uploaded
 from .local_resolver import LocalResolver
 from .local_storage import LocalSignalStorage
 from .pipeline import SCRAPERS, run_scraper
@@ -71,6 +72,8 @@ class Resolver(Protocol):
     """Protocol for company resolvers."""
 
     async def resolve_batch(self, signals: list[dict]) -> list[dict]: ...
+
+    def get_resolved_companies(self) -> list[dict]: ...
 
 
 @dataclass
@@ -225,6 +228,9 @@ class DailyWorkflow:
         enriched = await self.resolver.resolve_batch(new_signals)
         result.resolved = sum(1 for s in enriched if s.get("company_id"))
 
+        # Get resolved companies for upsert
+        companies = self.resolver.get_resolved_companies()
+
         # Store resolved signals locally
         self.storage.store_resolved(source, enriched)
 
@@ -232,6 +238,7 @@ class DailyWorkflow:
             upload_result = await self.uploader.upload(
                 source=source,
                 signals=enriched,
+                companies=companies,
                 dry_run=self.dry_run,
             )
         except UploadError as e:
@@ -352,6 +359,118 @@ def show_unlinked() -> int:
     return 0
 
 
+async def upload_resolved(dry_run: bool = False) -> int:
+    """Upload resolved signals with company data from local cache."""
+    storage = LocalSignalStorage()
+    cache = CompanyCache()
+
+    resolved_batches = storage.get_resolved()
+    if not resolved_batches:
+        print("No resolved signals to upload")
+        return 0
+
+    # Collect signals from resolved batches
+    all_signals: list[dict] = []
+    for batch in resolved_batches:
+        for stored in batch.signals:
+            all_signals.append(stored.signal)
+
+    print(f"Collected {len(all_signals)} signals from {len(resolved_batches)} batches")
+
+    # Filter out signals already in uploaded batches
+    uploaded_batches = storage.get_uploaded()
+    if uploaded_batches:
+        uploaded_keys = build_uploaded_keys(uploaded_batches)
+        all_signals, num_filtered = filter_already_uploaded(all_signals, uploaded_keys)
+        if num_filtered > 0:
+            print(f"Filtered {num_filtered} signals already uploaded")
+
+    # Deduplicate signals across sources (within this batch)
+    deduped_signals, dedup_stats = deduplicate_signals(all_signals)
+    if dedup_stats.duplicates_removed > 0:
+        print(f"Deduplication: removed {dedup_stats.duplicates_removed} duplicates within batch")
+    all_signals = deduped_signals
+
+    # Rebuild domains_seen after dedup
+    domains_seen = set()
+    for signal in all_signals:
+        if "company_domain" in signal and signal["company_domain"]:
+            domains_seen.add(signal["company_domain"].lower())
+
+    # Build company payloads from cache
+    companies: list[dict] = []
+    for domain in domains_seen:
+        company = cache.lookup_by_domain(domain)
+        if company:
+            payload: dict = {
+                "name": company["name"],
+                "domain": company["domain"],
+            }
+            # Add optional fields if present
+            if "apollo_id" in company:
+                payload["apollo_id"] = company["apollo_id"]
+            if "industry" in company:
+                payload["industry"] = company["industry"]
+            if "employee_count" in company:
+                payload["employee_count"] = company["employee_count"]
+            if "city" in company:
+                payload["city"] = company["city"]
+            if "state" in company:
+                payload["state"] = company["state"]
+            if "country" in company:
+                payload["country"] = company["country"]
+            if "logo_url" in company:
+                payload["logo_url"] = company["logo_url"]
+            companies.append(payload)
+
+    print(f"Uploading {len(all_signals)} signals with {len(companies)} companies")
+
+    if dry_run:
+        print("[DRY RUN] Would upload:")
+        print(f"  Signals: {len(all_signals)}")
+        print(f"  Companies: {len(companies)}")
+        return 0
+
+    production_url = os.getenv("PRODUCTION_URL")
+    webhook_secret = os.getenv("SCRAPER_WEBHOOK_SECRET")
+    if not production_url or not webhook_secret:
+        print("ERROR: PRODUCTION_URL and SCRAPER_WEBHOOK_SECRET required", file=sys.stderr)
+        return 1
+
+    uploader = SignalUploader(production_url=production_url, webhook_secret=webhook_secret)
+
+    # Group by source
+    signals_by_source: dict[str, list[dict]] = {}
+    for signal in all_signals:
+        source = signal["source"]
+        if source not in signals_by_source:
+            signals_by_source[source] = []
+        signals_by_source[source].append(signal)
+
+    total_uploaded = 0
+    for source, signals in signals_by_source.items():
+        try:
+            result = await uploader.upload(source=source, signals=signals, companies=companies)
+            total_uploaded += result.inserted
+            print(f"  {source}: {result.inserted} inserted, {result.duplicates_skipped} duplicates")
+        except UploadError as e:
+            print(f"  {source}: FAILED - {e}", file=sys.stderr)
+
+    # Trigger processing for any signals without company_id
+    try:
+        proc = await uploader.trigger_processing()
+        print(f"Processing: {proc.processed} processed, {proc.linked} linked")
+    except UploadError as e:
+        print(f"Processing failed: {e}", file=sys.stderr)
+
+    # Mark uploaded
+    for batch in resolved_batches:
+        storage.mark_uploaded(batch.source, [s.signal for s in batch.signals], batch.date)
+
+    print(f"\nTotal uploaded: {total_uploaded}")
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Daily signal workflow — scrape, resolve locally, upload",
@@ -379,6 +498,7 @@ Examples:
     parser.add_argument("--sync-companies", action="store_true", help="Sync company cache from production")
     parser.add_argument("--status", action="store_true", help="Show storage and cache status")
     parser.add_argument("--unlinked", action="store_true", help="Show unlinked signals")
+    parser.add_argument("--upload-resolved", action="store_true", help="Upload resolved signals with companies")
 
     args = parser.parse_args()
 
@@ -398,6 +518,9 @@ Examples:
 
     if args.unlinked:
         sys.exit(show_unlinked())
+
+    if args.upload_resolved:
+        sys.exit(asyncio.run(upload_resolved(dry_run=args.dry_run)))
 
     # Build and run workflow
     workflow = _build_workflow(args)

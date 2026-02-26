@@ -62,8 +62,7 @@ class SignalsDAO(BaseDAO):
         """
         Bulk insert signals, skipping duplicates.
 
-        Returns:
-            Dict with 'inserted' and 'duplicates_skipped' counts
+        If company_id is provided, signal is marked as processed immediately.
         """
 
         async def transaction(conn):
@@ -71,7 +70,6 @@ class SignalsDAO(BaseDAO):
             duplicates_skipped = 0
 
             for data in signals:
-                # Parse signal_date if it's a string
                 signal_date = data.get("signal_date")
                 if signal_date and isinstance(signal_date, str):
                     try:
@@ -79,13 +77,19 @@ class SignalsDAO(BaseDAO):
                     except ValueError:
                         signal_date = None
 
+                company_id = data.get("company_id")
+                # If pre-linked, mark as processed
+                processed_at = "NOW()" if company_id else None
+
                 row = await conn.fetchrow(
                     """
                     INSERT INTO signals (
                         company_name, company_domain, category, signal_type,
-                        source, source_url, title, signal_date, data
+                        source, source_url, title, signal_date, data,
+                        company_id, processed_at
                     )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid,
+                            CASE WHEN $10 IS NOT NULL THEN NOW() ELSE NULL END)
                     ON CONFLICT (source, source_url) DO NOTHING
                     RETURNING id
                     """,
@@ -98,6 +102,7 @@ class SignalsDAO(BaseDAO):
                     data["title"],
                     signal_date,
                     dict_to_jsonb(data.get("data")),
+                    company_id,
                 )
 
                 if row:
@@ -211,12 +216,15 @@ class SignalsDAO(BaseDAO):
         async def query(conn):
             if user_id:
                 # Join with company_tracking to get tracking status
+                # Join with companies to get logo_url
                 rows = await conn.fetch(
                     """
                     SELECT
                         s.*,
+                        c.logo_url,
                         ct.user_id IS NOT NULL as is_tracked
                     FROM signals s
+                    LEFT JOIN companies c ON s.company_id = c.id
                     LEFT JOIN company_tracking ct
                         ON s.company_id = ct.company_id
                         AND ct.user_id = $3
@@ -231,8 +239,9 @@ class SignalsDAO(BaseDAO):
             else:
                 rows = await conn.fetch(
                     """
-                    SELECT s.*, FALSE as is_tracked
+                    SELECT s.*, c.logo_url, FALSE as is_tracked
                     FROM signals s
+                    LEFT JOIN companies c ON s.company_id = c.id
                     WHERE s.signal_date >= CURRENT_DATE - INTERVAL '1 day' * $1
                     ORDER BY s.signal_date DESC NULLS LAST, s.created_at DESC
                     LIMIT $2
@@ -250,6 +259,7 @@ class SignalsDAO(BaseDAO):
         limit: int = 50,
         category: Optional[str] = None,
         signal_type: Optional[str] = None,
+        source: Optional[str] = None,
         user_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """
@@ -275,6 +285,11 @@ class SignalsDAO(BaseDAO):
                 params.append(signal_type)
                 param_idx += 1
 
+            if source:
+                where_clauses.append(f"s.source = ${param_idx}")
+                params.append(source)
+                param_idx += 1
+
             where_sql = " AND ".join(where_clauses)
 
             if user_id:
@@ -284,8 +299,10 @@ class SignalsDAO(BaseDAO):
                     f"""
                     SELECT
                         s.*,
+                        c.logo_url,
                         ct.user_id IS NOT NULL as is_tracked
                     FROM signals s
+                    LEFT JOIN companies c ON s.company_id = c.id
                     LEFT JOIN company_tracking ct
                         ON s.company_id = ct.company_id
                         AND ct.user_id = {user_param}
@@ -298,8 +315,9 @@ class SignalsDAO(BaseDAO):
             else:
                 rows = await conn.fetch(
                     f"""
-                    SELECT s.*, FALSE as is_tracked
+                    SELECT s.*, c.logo_url, FALSE as is_tracked
                     FROM signals s
+                    LEFT JOIN companies c ON s.company_id = c.id
                     WHERE {where_sql}
                     ORDER BY s.signal_date DESC NULLS LAST, s.created_at DESC
                     LIMIT $2

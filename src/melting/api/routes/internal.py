@@ -71,6 +71,24 @@ class JobDetailWebhookPayload(BaseModel):
     error: Optional[str] = None
 
 
+class CompanyPayload(BaseModel):
+    """Company data from Apollo for upsert."""
+
+    name: str
+    domain: str
+    apollo_id: Optional[str] = None
+    industry: Optional[str] = None
+    employee_count: Optional[int] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    country: Optional[str] = None
+    logo_url: Optional[str] = None
+    website: Optional[str] = None
+    description: Optional[str] = None
+    # Enrichment fields stored in JSONB
+    enrichment: Optional[Dict[str, Any]] = None
+
+
 class SignalPayload(BaseModel):
     """Single signal from scraper."""
 
@@ -88,6 +106,7 @@ class SignalsWebhookPayload(BaseModel):
     """Payload for signals webhook."""
 
     source: str  # techcrunch, builtin_nyc, yc, venturefizz, startups_gallery
+    companies: Optional[List[CompanyPayload]] = None  # Companies to upsert
     signals: List[SignalPayload]
     # Run tracking fields (optional)
     run_id: Optional[str] = None
@@ -299,21 +318,48 @@ async def handle_signals_webhook(
     """
     Receive signals from local scraper pipeline.
 
-    Called by local/signals/upload.py when new funding/hiring signals
-    are discovered from TechCrunch, BuiltIn, YC, VentureFizz, etc.
+    Upserts companies from Apollo data, then inserts signals with company links.
     """
     from melting.core.signals_manager import signals_manager
 
     _verify_webhook_secret(authorization)
 
     app_logger.info(
-        f"Received signals webhook: source={payload.source}, "
-        f"count={len(payload.signals)}"
+        f"Signals webhook: source={payload.source}, "
+        f"companies={len(payload.companies or [])}, signals={len(payload.signals)}"
     )
 
-    # Convert payload signals to dicts
-    signals = [
-        {
+    # Upsert companies and build domain->company_id mapping
+    domain_to_company_id: Dict[str, str] = {}
+    companies_created = 0
+
+    if payload.companies:
+        companies_data = [
+            {
+                "name": c.name,
+                "domain": c.domain,
+                "apollo_id": c.apollo_id,
+                "industry": c.industry,
+                "employee_count": c.employee_count,
+                "city": c.city,
+                "state": c.state,
+                "country": c.country,
+                "logo_url": c.logo_url,
+                "website": c.website,
+                "description": c.description,
+                "enrichment": c.enrichment,
+            }
+            for c in payload.companies
+        ]
+        domain_to_company_id, companies_created = await company_manager.bulk_upsert_for_signals(
+            companies_data
+        )
+        app_logger.info(f"Upserted {len(payload.companies)} companies ({companies_created} new)")
+
+    # Convert signals to dicts with company_id attached
+    signals = []
+    for s in payload.signals:
+        signal_dict: Dict[str, Any] = {
             "company_name": s.company_name,
             "company_domain": s.company_domain,
             "category": s.category,
@@ -323,8 +369,11 @@ async def handle_signals_webhook(
             "signal_date": s.signal_date,
             "data": s.data,
         }
-        for s in payload.signals
-    ]
+        if s.company_domain:
+            company_id = domain_to_company_id.get(s.company_domain.lower())
+            if company_id:
+                signal_dict["company_id"] = company_id
+        signals.append(signal_dict)
 
     result = await signals_manager.receive_signals(
         source=payload.source,
@@ -335,14 +384,16 @@ async def handle_signals_webhook(
     )
 
     app_logger.info(
-        f"Signals received from {payload.source}: "
-        f"{result.inserted} inserted, {result.duplicates_skipped} duplicates"
+        f"Signals from {payload.source}: {result.inserted} inserted, "
+        f"{result.duplicates_skipped} duplicates"
     )
 
     response: Dict[str, Any] = {
         "status": result.status,
         "inserted": result.inserted,
         "duplicates_skipped": result.duplicates_skipped,
+        "companies_upserted": len(payload.companies or []),
+        "companies_created": companies_created,
     }
     if payload.run_id:
         response["run_id"] = payload.run_id

@@ -59,7 +59,7 @@ class WellfoundSignalScraper:
         self,
         headless: bool = False,
         request_delay: float = 2.0,
-        use_chrome_profile: bool = True,
+        use_chrome_profile: bool = False,
     ):
         """
         Initialize the scraper.
@@ -67,7 +67,8 @@ class WellfoundSignalScraper:
         Args:
             headless: Run browser in headless mode (default False due to Cloudflare)
             request_delay: Seconds to wait between requests (more conservative for Wellfound)
-            use_chrome_profile: Use existing Chrome profile for auth (requires Chrome to be closed)
+            use_chrome_profile: Use existing Chrome profile for auth (requires Chrome to be closed).
+                               Default False to allow running while Chrome is open.
         """
         self.headless = headless
         self.request_delay = request_delay

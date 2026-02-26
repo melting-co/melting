@@ -1,0 +1,20 @@
+# Local signals workflow - data files (not committed)
+
+# Company cache (synced from production + Apollo discoveries)
+cache/
+
+# Signal storage (pending/resolved/uploaded batches)
+storage/
+
+# State tracking (seen URLs per source)
+state/
+
+# Legacy pipeline output
+output/
+
+# Scraper state files
+*_state.json
+yc_scraper_state.json
+
+# Temp files
+*.tmp

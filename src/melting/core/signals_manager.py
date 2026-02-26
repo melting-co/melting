@@ -336,11 +336,14 @@ class SignalsManager:
             "company_id": str(signal["company_id"]) if signal.get("company_id") else None,
             "company_name": signal.get("company_name") or "Unknown",
             "company_domain": signal.get("company_domain") or "",
+            "logo_url": signal.get("logo_url"),
             "title": signal.get("title") or "",
             "description": description,
             "date": str(signal["signal_date"]) if signal.get("signal_date") else str(signal.get("created_at", ""))[:10],
             "url": signal.get("source_url"),
             "isTracked": signal.get("is_tracked", False),
+            "source": signal.get("source"),
+            "data": data,
         }
 
     async def get_filtered_signals(
@@ -350,6 +353,7 @@ class SignalsManager:
         limit: int = 50,
         category: Optional[str] = None,
         signal_type: Optional[str] = None,
+        source: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Get recent signals with optional filtering."""
         signals = await signals_dao.get_filtered_signals(
@@ -357,6 +361,7 @@ class SignalsManager:
             limit=limit,
             category=category,
             signal_type=signal_type,
+            source=source,
             user_id=user_id,
         )
 

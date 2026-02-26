@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Rocket,
   Briefcase,
@@ -12,10 +13,10 @@ import {
   Loader2,
   AlertCircle,
   ExternalLink,
+  Eye,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSignals, useTrackCompany, type SignalTypeFilter } from '@/hooks';
-import { useCommandPalette } from '@/contexts/CommandPaletteContext';
 import type { Signal } from '@/types';
 
 const signalConfig = {
@@ -41,6 +42,24 @@ const signalConfig = {
     badgeColor: 'bg-accent/20 text-accent',
   },
 };
+
+const SOURCES = [
+  { key: 'all', label: 'All Sources' },
+  { key: 'techcrunch', label: 'TechCrunch' },
+  { key: 'yc', label: 'Y Combinator' },
+  { key: 'builtin_nyc', label: 'BuiltIn NYC' },
+  { key: 'builtin_sf', label: 'BuiltIn SF' },
+  { key: 'builtin_chicago', label: 'BuiltIn Chicago' },
+  { key: 'builtin_boston', label: 'BuiltIn Boston' },
+  { key: 'builtin_la', label: 'BuiltIn LA' },
+  { key: 'builtin_austin', label: 'BuiltIn Austin' },
+  { key: 'builtin_seattle', label: 'BuiltIn Seattle' },
+  { key: 'builtin_colorado', label: 'BuiltIn Colorado' },
+  { key: 'a16z', label: 'A16Z' },
+  { key: 'venturefizz', label: 'VentureFizz' },
+  { key: 'startups_gallery', label: 'Startups Gallery' },
+  { key: 'welcometothejungle', label: 'Welcome to the Jungle' },
+];
 
 function formatSignalDate(dateStr: string): string {
   // Parse date string as local date (not UTC) to avoid timezone shift
@@ -85,10 +104,9 @@ interface SignalCardProps {
   isExpanded: boolean;
   onToggle: () => void;
   onTrackCompany?: (companyId: string) => void;
-  onFindCompany?: (companyName: string) => void;
 }
 
-function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompany }: SignalCardProps) {
+function SignalCard({ signal, isExpanded, onToggle, onTrackCompany }: SignalCardProps) {
   const config = signalConfig[signal.type];
   const Icon = config.icon;
 
@@ -111,6 +129,19 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
             <span className={cn('text-xs font-medium px-1.5 py-0.5 rounded', config.badgeColor)}>
               {config.label}
             </span>
+            {signal.logo_url ? (
+              <img
+                src={signal.logo_url}
+                alt={signal.company_name}
+                className="w-6 h-6 rounded object-contain bg-white"
+              />
+            ) : (
+              <div className="w-6 h-6 rounded bg-accent/20 flex items-center justify-center">
+                <span className="text-[10px] font-medium text-accent">
+                  {signal.company_name.slice(0, 2).toUpperCase()}
+                </span>
+              </div>
+            )}
             <p className="text-sm text-foreground font-medium">{signal.company_name}</p>
             {signal.isTracked && (
               <span className="text-xs text-muted-foreground">Tracked</span>
@@ -118,6 +149,46 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
             <span className="text-xs text-muted-foreground ml-auto">{formatSignalDate(signal.date)}</span>
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">{signal.title}</p>
+
+          {/* Funding extras */}
+          {signal.type === 'funding' && signal.data && (
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              {signal.data.amount && (
+                <span className="text-xs px-1.5 py-0.5 rounded bg-warning/20 text-warning font-medium">
+                  ${signal.data.amount}
+                </span>
+              )}
+              {signal.data.round && (
+                <span className="text-xs text-muted-foreground">{signal.data.round}</span>
+              )}
+              {signal.data.lead_investor && (
+                <span className="text-xs text-muted-foreground">led by {signal.data.lead_investor}</span>
+              )}
+            </div>
+          )}
+
+          {/* Hiring extras */}
+          {signal.type === 'hiring' && signal.data && (
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              {signal.data.job_count && signal.data.job_count > 0 && (
+                <span className="text-xs px-1.5 py-0.5 rounded bg-success/20 text-success font-medium">
+                  {signal.data.job_count} open {signal.data.job_count === 1 ? 'role' : 'roles'}
+                </span>
+              )}
+              {signal.data.yc_batch && (
+                <span className="text-xs px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-500 font-medium">
+                  YC {signal.data.yc_batch}
+                </span>
+              )}
+              {signal.data.job_titles && signal.data.job_titles.length > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {signal.data.job_titles.slice(0, 2).join(', ')}
+                  {signal.data.job_titles.length > 2 && ` +${signal.data.job_titles.length - 2} more`}
+                </span>
+              )}
+            </div>
+          )}
+
           {signal.description && (
             <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{signal.description}</p>
           )}
@@ -147,28 +218,26 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
           )}
 
           <div className="ml-11 flex items-center gap-3">
-            {!signal.isTracked && (
-              signal.company_id ? (
-                <button
+            {signal.company_id && (
+              signal.isTracked ? (
+                <Link
+                  to={`/companies/${signal.company_id}`}
                   className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onTrackCompany?.(signal.company_id);
-                  }}
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  Track company
-                </button>
+                  <Eye className="h-3.5 w-3.5" />
+                  View company
+                </Link>
               ) : (
                 <button
                   className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onFindCompany?.(signal.company_name);
+                    onTrackCompany?.(signal.company_id!);
                   }}
                 >
-                  <Search className="h-3.5 w-3.5" />
-                  Find company
+                  <Plus className="h-3.5 w-3.5" />
+                  Track company
                 </button>
               )
             )}
@@ -199,10 +268,10 @@ const FILTER_TABS: { key: SignalTypeFilter; label: string }[] = [
 ];
 
 export function SignalsPage() {
-  const { open: openCommandPalette } = useCommandPalette();
   const { trackCompany } = useTrackCompany();
 
   const [activeFilter, setActiveFilter] = useState<SignalTypeFilter>('all');
+  const [sourceFilter, setSourceFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [displayLimit, setDisplayLimit] = useState(50);
@@ -220,13 +289,18 @@ export function SignalsPage() {
     return result;
   }, [allSignals]);
 
-  // Filter signals by type and search query (client-side filtering)
+  // Filter signals by type, source, and search query (client-side filtering)
   const filteredSignals = useMemo(() => {
     let filtered = allSignals;
 
     // Filter by signal type
     if (activeFilter !== 'all') {
       filtered = filtered.filter((signal) => signal.type === activeFilter);
+    }
+
+    // Filter by source
+    if (sourceFilter !== 'all') {
+      filtered = filtered.filter((signal) => signal.source === sourceFilter);
     }
 
     // Filter by search query
@@ -240,7 +314,7 @@ export function SignalsPage() {
     }
 
     return filtered;
-  }, [allSignals, activeFilter, searchQuery]);
+  }, [allSignals, activeFilter, sourceFilter, searchQuery]);
 
   // Apply display limit for pagination
   const displayedSignals = useMemo(() => {
@@ -266,12 +340,6 @@ export function SignalsPage() {
     [trackCompany, refetch]
   );
 
-  const handleFindCompany = useCallback(
-    (companyName: string) => {
-      openCommandPalette(companyName);
-    },
-    [openCommandPalette]
-  );
 
   const handleLoadMore = useCallback(() => {
     setDisplayLimit((prev) => prev + 50);
@@ -284,34 +352,65 @@ export function SignalsPage() {
         <h1 className="text-xl font-semibold text-foreground">Hiring & Funding News</h1>
       </div>
 
-      {/* Filter tabs and search */}
-      <div className="flex items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-1 p-1 bg-secondary rounded-lg">
-          {FILTER_TABS.map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setActiveFilter(tab.key)}
-              className={cn(
-                'px-4 py-2 text-sm font-medium rounded-md transition-all cursor-pointer',
-                activeFilter === tab.key
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-background/50'
-              )}
-            >
-              {tab.label} ({counts[tab.key]})
-            </button>
-          ))}
+      {/* Filters */}
+      <div className="flex flex-col gap-4 mb-6">
+        {/* Type filter pills */}
+        <div className="flex items-center gap-2">
+          {FILTER_TABS.map((tab) => {
+            const isActive = activeFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                onClick={() => setActiveFilter(tab.key)}
+                className={cn(
+                  'px-3 py-1.5 text-sm font-medium rounded-full transition-all cursor-pointer border',
+                  isActive
+                    ? 'bg-accent text-white border-accent'
+                    : 'bg-transparent text-muted-foreground border-border hover:border-foreground/30 hover:text-foreground'
+                )}
+              >
+                {tab.label}
+                <span className={cn('ml-1.5', isActive ? 'text-white/70' : 'text-muted-foreground/60')}>
+                  {counts[tab.key]}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search signals..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 pr-4 py-2 text-sm bg-surface border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent/50 w-64"
-          />
+        {/* Search and source filter row */}
+        <div className="flex items-center gap-3">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder="Search companies or headlines..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-4 py-2 text-sm bg-surface border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent/50"
+            />
+          </div>
+
+          <div className="relative">
+            <select
+              value={sourceFilter}
+              onChange={(e) => setSourceFilter(e.target.value)}
+              className={cn(
+                'appearance-none pl-3 pr-8 py-2 text-sm rounded-lg cursor-pointer transition-colors',
+                'focus:outline-none focus:ring-2 focus:ring-accent/50',
+                sourceFilter === 'all'
+                  ? 'bg-surface border border-border text-muted-foreground hover:text-foreground hover:border-foreground/30'
+                  : 'bg-accent/10 border border-accent/30 text-accent'
+              )}
+            >
+              {SOURCES.map((source) => (
+                <option key={source.key} value={source.key}>
+                  {source.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+          </div>
         </div>
       </div>
 
@@ -349,7 +448,6 @@ export function SignalsPage() {
                     isExpanded={expandedId === signal.id}
                     onToggle={() => handleToggle(signal.id)}
                     onTrackCompany={handleTrackCompany}
-                    onFindCompany={handleFindCompany}
                   />
                 ))}
               </div>

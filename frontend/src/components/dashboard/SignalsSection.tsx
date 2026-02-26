@@ -142,7 +142,7 @@ function SignalCard({ signal, isExpanded, onToggle, onTrackCompany, onFindCompan
                   className="text-sm text-accent hover:text-accent-hover flex items-center gap-1 transition-colors cursor-pointer"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onTrackCompany?.(signal.company_id);
+                    onTrackCompany?.(signal.company_id!);
                   }}
                 >
                   <Plus className="h-3.5 w-3.5" />

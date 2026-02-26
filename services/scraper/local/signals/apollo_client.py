@@ -35,12 +35,22 @@ class CompanyResult:
     apollo_id: str
     name: str
     domain: str
+    # Basic fields
     industry: Optional[str] = None
     employee_count: Optional[int] = None
     city: Optional[str] = None
     state: Optional[str] = None
     country: Optional[str] = None
     logo_url: Optional[str] = None
+    website: Optional[str] = None
+    description: Optional[str] = None
+    # Enrichment fields (stored in JSONB on backend)
+    revenue: Optional[str] = None
+    funding_stage: Optional[str] = None
+    funding_total: Optional[int] = None
+    phone: Optional[str] = None
+    technologies: Optional[list[str]] = None
+    linkedin_url: Optional[str] = None
 
     def to_dict(self) -> dict:
         """Convert to dict for storage."""
@@ -54,6 +64,14 @@ class CompanyResult:
             "state": self.state,
             "country": self.country,
             "logo_url": self.logo_url,
+            "website": self.website,
+            "description": self.description,
+            "revenue": self.revenue,
+            "funding_stage": self.funding_stage,
+            "funding_total": self.funding_total,
+            "phone": self.phone,
+            "technologies": self.technologies,
+            "linkedin_url": self.linkedin_url,
         }
 
 
@@ -179,6 +197,14 @@ class LocalApolloClient:
             state=org.get("state"),
             country=org.get("country"),
             logo_url=org.get("logo_url"),
+            website=org.get("website_url"),
+            description=org.get("short_description"),
+            revenue=org.get("estimated_annual_revenue"),
+            funding_stage=org.get("funding_stage"),
+            funding_total=org.get("total_funding"),
+            phone=org.get("phone"),
+            technologies=org.get("technologies"),
+            linkedin_url=org.get("linkedin_url"),
         )
 
     async def enrich_by_domain(self, domain: str) -> Optional[CompanyResult]:
@@ -214,6 +240,14 @@ class LocalApolloClient:
             state=org.get("state"),
             country=org.get("country"),
             logo_url=org.get("logo_url"),
+            website=org.get("website_url"),
+            description=org.get("short_description"),
+            revenue=org.get("estimated_annual_revenue"),
+            funding_stage=org.get("funding_stage"),
+            funding_total=org.get("total_funding"),
+            phone=org.get("phone"),
+            technologies=org.get("technologies"),
+            linkedin_url=org.get("linkedin_url"),
         )
 
     def _extract_domain(self, org: dict) -> Optional[str]:

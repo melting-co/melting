@@ -110,6 +110,26 @@ class CompanyManager:
 
         return company
 
+    async def bulk_upsert_for_signals(
+        self, companies: List[Dict[str, Any]]
+    ) -> tuple[Dict[str, str], int]:
+        """Bulk upsert companies for signal linking. Returns (domain->id map, created count)."""
+        domain_to_id: Dict[str, str] = {}
+        created_count = 0
+
+        for company_data in companies:
+            domain = company_data.get("domain")
+            if not domain:
+                continue
+
+            company = await companies_dao.upsert_by_domain(company_data)
+            domain_to_id[domain.lower()] = company.id
+
+            if abs((company.created_at - company.updated_at).total_seconds()) < 1:
+                created_count += 1
+
+        return domain_to_id, created_count
+
     async def search(
         self,
         query: str,
