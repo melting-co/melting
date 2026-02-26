@@ -17,6 +17,7 @@ import {
   Copy,
   Sparkles,
   ClipboardList,
+  Download,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { Button, Input, Badge } from '@/components/ui';
@@ -207,11 +208,20 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
                 <p className="text-xs text-muted-foreground">Auto-fill job applications from your AI chat</p>
               </div>
             </div>
-            <a href="https://chromewebstore.google.com/detail/melting-auto-apply/mcnodjfgbbnnafhccpeeiffoiapibfaj" target="_blank" rel="noreferrer">
-              <Button size="sm" variant="outline" className="text-xs">
-                <ExternalLink className="w-3.5 h-3.5 mr-1.5" /> Install Extension
-              </Button>
-            </a>
+            <div className="flex flex-col items-end gap-1 ml-auto">
+              <a href="https://chromewebstore.google.com/detail/melting-auto-apply/mcnodjfgbbnnafhccpeeiffoiapibfaj" target="_blank" rel="noreferrer">
+                <Button size="sm" variant="outline" className="text-xs">
+                  <ExternalLink className="w-3.5 h-3.5 mr-1.5" /> Install Extension
+                </Button>
+              </a>
+              <a
+                href="https://storage.googleapis.com/melting-io-content/extension/melting-extension-latest.zip"
+                className="text-xs text-muted-foreground hover:text-primary inline-flex items-center gap-1 transition-colors"
+                title="Use if Web Store version is pending review"
+              >
+                <Download className="w-3 h-3" /> Web Store outdated? Download latest
+              </a>
+            </div>
           </div>
         </div>
       </div>

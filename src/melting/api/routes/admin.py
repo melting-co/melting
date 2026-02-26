@@ -62,6 +62,11 @@ class UpdateUserRequest(BaseModel):
     is_admin: Optional[bool] = None
 
 
+class ExtensionStatusRequest(BaseModel):
+    is_active: bool
+    version: Optional[str] = None
+
+
 # =============================================================================
 # APPLICATION ROUTES (public submission, admin management)
 # =============================================================================
@@ -372,6 +377,24 @@ async def get_openai_credits(
     return {
         "status": "success",
         "data": stats,
+    }
+
+
+@router.put("/extension-status")
+@handle_exceptions
+async def set_extension_status(
+    request: ExtensionStatusRequest,
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Set extension review status (admin only)."""
+    result = await admin_manager.set_extension_status(
+        is_active=request.is_active,
+        version=request.version,
+    )
+
+    return {
+        "status": "success",
+        "data": result,
     }
 
 

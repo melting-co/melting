@@ -11,6 +11,7 @@ V2 Design:
 - Uses system Gmail for invite emails (like password reset)
 """
 
+import json
 import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -24,6 +25,7 @@ from melting.core.dao.api_usage_dao import api_usage_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import (
     ResourceNotFoundException,
+    SystemOperationException,
     ValidationException,
 )
 from melting.core.models.admin import ApplicationResponse
@@ -446,9 +448,28 @@ class AdminManager:
             f"${llm_usage['cost_cents'] / 100:.4f}"
         )
 
-    # =========================================================================
-    # EMAIL SENDING
-    # =========================================================================
+    async def set_extension_status(self, is_active: bool, version: str | None) -> dict:
+        """Write extension review status to public GCS bucket."""
+        if is_active and not version:
+            raise ValidationException("Version is required when activating extension review status")
+
+        from google.cloud import storage as gcs
+
+        status = {"is_active": is_active, "version": version}
+
+        try:
+            client = gcs.Client()
+            bucket = client.bucket("melting-io-content")
+            blob = bucket.blob("extension/status.json")
+            blob.upload_from_string(
+                json.dumps(status),
+                content_type="application/json",
+            )
+        except Exception as e:
+            raise SystemOperationException("Failed to write extension status to GCS", e)
+
+        app_logger.info(f"Extension status updated: is_active={is_active}, version={version}")
+        return status
 
     async def _send_invite_email(
         self,

@@ -234,5 +234,6 @@ export const API_ENDPOINTS = {
     USAGE: '/api/admin/usage',
     CREDITS_APOLLO: '/api/admin/credits/apollo',
     CREDITS_OPENAI: '/api/admin/credits/openai',
+    EXTENSION_STATUS: '/api/admin/extension-status',
   },
 } as const;
