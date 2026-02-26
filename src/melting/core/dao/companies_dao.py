@@ -161,7 +161,7 @@ class CompaniesDAO(BaseDAO):
                     updates.append(f"enrichment = ${param_idx}::jsonb")
                     params.append(json.dumps(data["enrichment"]))
                     param_idx += 1
-                    updates.append(f"enriched_at = NOW()")
+                    updates.append("enriched_at = NOW()")
 
                 if updates:
                     await conn.execute(

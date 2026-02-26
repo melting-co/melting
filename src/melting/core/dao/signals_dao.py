@@ -78,8 +78,6 @@ class SignalsDAO(BaseDAO):
                         signal_date = None
 
                 company_id = data.get("company_id")
-                # If pre-linked, mark as processed
-                processed_at = "NOW()" if company_id else None
 
                 row = await conn.fetchrow(
                     """
