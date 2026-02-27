@@ -37,6 +37,17 @@ class SignalProcessResult:
     errors: List[str] = field(default_factory=list)
 
 
+@dataclass
+class PaginatedSignalsResult:
+    """Result of paginated signals query."""
+
+    signals: List[Dict[str, Any]]
+    total_count: int
+    offset: int
+    limit: int
+    has_more: bool
+
+
 class SignalsManager:
     """
     Manager for signal operations.
@@ -351,21 +362,42 @@ class SignalsManager:
         user_id: str,
         days: int = 14,
         limit: int = 50,
+        offset: int = 0,
         category: Optional[str] = None,
         signal_type: Optional[str] = None,
         source: Optional[str] = None,
-    ) -> List[Dict[str, Any]]:
-        """Get recent signals with optional filtering."""
-        signals = await signals_dao.get_filtered_signals(
+    ) -> PaginatedSignalsResult:
+        """Get recent signals with optional filtering and pagination."""
+        import asyncio
+
+        # Fetch signals and count in parallel
+        signals_task = signals_dao.get_filtered_signals(
             days=days,
             limit=limit,
+            offset=offset,
             category=category,
             signal_type=signal_type,
             source=source,
             user_id=user_id,
         )
+        count_task = signals_dao.get_filtered_signals_count(
+            days=days,
+            category=category,
+            signal_type=signal_type,
+            source=source,
+        )
 
-        return [self._format_signal_for_frontend(s) for s in signals]
+        signals, total_count = await asyncio.gather(signals_task, count_task)
+
+        formatted_signals = [self._format_signal_for_frontend(s) for s in signals]
+
+        return PaginatedSignalsResult(
+            signals=formatted_signals,
+            total_count=total_count,
+            offset=offset,
+            limit=limit,
+            has_more=(offset + len(signals)) < total_count,
+        )
 
     async def get_market_intelligence(
         self,

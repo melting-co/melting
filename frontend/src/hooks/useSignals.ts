@@ -1,8 +1,8 @@
 /**
- * Hook for fetching signals (funding/hiring news) from the API.
+ * Hook for fetching signals (funding/hiring news) from the API with pagination.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { Signal } from '@/types';
@@ -24,16 +24,28 @@ interface BackendSignal {
   data: Record<string, unknown> | null;
 }
 
+interface PaginationInfo {
+  total_count: number;
+  offset: number;
+  limit: number;
+  has_more: boolean;
+}
+
 interface ApiResponse {
   status: 'success' | 'failed';
   data?: BackendSignal[];
+  pagination?: PaginationInfo;
   message?: string;
 }
 
-interface UseSignalsResult {
+export interface UseSignalsResult {
   signals: Signal[];
   isLoading: boolean;
+  isLoadingMore: boolean;
   error: string | null;
+  hasMore: boolean;
+  totalCount: number;
+  loadMore: () => Promise<void>;
   refetch: () => Promise<void>;
 }
 
@@ -64,50 +76,96 @@ interface UseSignalsOptions {
   days?: number;
   limit?: number;
   signalType?: SignalTypeFilter;
+  source?: string;
 }
 
 export function useSignals(options: UseSignalsOptions = {}): UseSignalsResult {
-  const { days = 14, limit = 50, signalType = 'all' } = options;
+  const { days = 14, limit = 50, signalType = 'all', source } = options;
   const [signals, setSignals] = useState<Signal[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [totalCount, setTotalCount] = useState(0);
+  const offsetRef = useRef(0);
   const authenticatedFetch = useAuthenticatedFetch();
 
-  const fetchSignals = useCallback(async () => {
-    setIsLoading(true);
+  const fetchSignals = useCallback(async (isLoadMore = false) => {
+    if (isLoadMore) {
+      setIsLoadingMore(true);
+    } else {
+      setIsLoading(true);
+      offsetRef.current = 0;
+    }
     setError(null);
 
     try {
-      let url = `${API_ENDPOINTS.SIGNALS.RECENT}?days=${days}&limit=${limit}`;
+      let url = `${API_ENDPOINTS.SIGNALS.RECENT}?days=${days}&limit=${limit}&offset=${offsetRef.current}`;
       if (signalType !== 'all') {
         url += `&signal_type=${signalType}`;
+      }
+      if (source && source !== 'all') {
+        url += `&source=${encodeURIComponent(source)}`;
       }
       const response = await authenticatedFetch<ApiResponse>(url);
 
       if (response.status === 'success' && response.data) {
         const transformed = response.data.map(transformSignal);
-        setSignals(transformed);
+
+        if (isLoadMore) {
+          setSignals(prev => [...prev, ...transformed]);
+        } else {
+          setSignals(transformed);
+        }
+
+        if (response.pagination) {
+          setHasMore(response.pagination.has_more);
+          setTotalCount(response.pagination.total_count);
+          offsetRef.current = response.pagination.offset + response.data.length;
+        } else {
+          setHasMore(false);
+          setTotalCount(transformed.length);
+        }
       } else {
         setError(response.message ?? 'Failed to fetch signals');
-        setSignals([]);
+        if (!isLoadMore) {
+          setSignals([]);
+        }
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to fetch signals';
       setError(message);
-      setSignals([]);
+      if (!isLoadMore) {
+        setSignals([]);
+      }
     } finally {
       setIsLoading(false);
+      setIsLoadingMore(false);
     }
-  }, [authenticatedFetch, days, limit, signalType]);
+  }, [authenticatedFetch, days, limit, signalType, source]);
 
+  const loadMore = useCallback(async () => {
+    if (!hasMore || isLoadingMore) return;
+    await fetchSignals(true);
+  }, [fetchSignals, hasMore, isLoadingMore]);
+
+  const refetch = useCallback(async () => {
+    await fetchSignals(false);
+  }, [fetchSignals]);
+
+  // Fetch on mount and when filters change
   useEffect(() => {
-    fetchSignals();
+    fetchSignals(false);
   }, [fetchSignals]);
 
   return {
     signals,
     isLoading,
+    isLoadingMore,
     error,
-    refetch: fetchSignals,
+    hasMore,
+    totalCount,
+    loadMore,
+    refetch,
   };
 }
