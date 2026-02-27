@@ -13,7 +13,6 @@ import {
   ProfilePage,
   SettingsPage,
   LoginPage,
-  OnboardingPage,
   ConnectMCPPage,
   AdminPage,
   ForgotPasswordPage,
@@ -102,7 +101,6 @@ export function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="/onboarding" element={<OnboardingPage />} />
       <Route path="/connect-mcp" element={<ConnectMCPPage />} />
       <Route path="/oauth/consent" element={<OAuthConsentPage />} />
       <Route path="/blog" element={<BlogPage />} />

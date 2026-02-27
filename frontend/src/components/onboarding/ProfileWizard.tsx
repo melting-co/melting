@@ -1,127 +1,45 @@
 /**
- * Profile Wizard Modal
+ * Profile Wizard
  *
- * Non-dismissible modal shown when user's profile is incomplete.
- * - First-time users (account < 5 min old): Welcome message
- * - Returning users: "Missing fields" checklist
+ * Integration point for the onboarding flow. Renders OnboardingModal when
+ * the user's profile is incomplete (shouldShowWizard). Handles route exclusions,
+ * modal lifecycle, and completion. Used by App.tsx in SmartLayout.
  *
- * Directs user to Settings page to complete profile.
- * Auto-closes when profileComplete becomes true.
+ * - Trigger: useProfileStatus().shouldShowWizard (App.tsx also checks !user?.isAdmin)
+ * - Modal closes when profileComplete becomes true (after onboarding completion)
+ * - Excluded routes: /profile, /settings, /onboarding, /connect-mcp
  */
 
-import { useNavigate, useLocation } from 'react-router-dom';
-import { ArrowRight, Circle, Sparkles } from 'lucide-react';
-import { Button } from '@/components/ui';
-import { useAuth } from '@/contexts/AuthContext';
+import { useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useProfileStatus } from '@/contexts/ProfileStatusContext';
+import { OnboardingModal } from './OnboardingModal';
 
-// Human-readable labels for blocking fields only (the 4 basics)
-// Profile fields are NOT blocking - users complete them via AI onboarding or Settings
-const FIELD_LABELS: Record<string, string> = {
-  first_name: 'Add your first name',
-  last_name: 'Add your last name',
-  linkedin_url: 'Add your LinkedIn profile URL',
-  resume: 'Upload your resume',
-};
+const EXCLUDED_PATHS = ['/profile', '/settings', '/connect-mcp'];
+
+function isExcludedPath(pathname: string): boolean {
+  return EXCLUDED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+}
 
 export function ProfileWizard() {
-  const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
-  const { missingFields, shouldShowWizard } = useProfileStatus();
+  const { shouldShowWizard, refetch } = useProfileStatus();
 
-  // Don't render if wizard shouldn't be shown
-  if (!shouldShowWizard) {
+  const isExcluded = isExcludedPath(location.pathname);
+  const open = shouldShowWizard && !isExcluded;
+
+  const handleClose = useCallback(() => {
+    refetch();
+  }, [refetch]);
+
+  if (!open) {
     return null;
   }
-
-  // Don't show wizard on profile page - let user fill in their profile
-  if (location.pathname === '/profile') {
-    return null;
-  }
-
-  // Determine if first login (account created within last 5 minutes)
-  const isFirstLogin = user?.createdAt
-    ? Date.now() - new Date(user.createdAt).getTime() < 5 * 60 * 1000
-    : false;
-
-  const handleGoToProfile = () => {
-    navigate('/profile');
-  };
 
   return (
-    <div
-      className="fixed inset-0 z-50"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="wizard-title"
-    >
-      {/* Backdrop - no click to dismiss */}
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-
-      {/* Modal content */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md">
-        <div className="bg-background rounded-xl border border-border shadow-xl overflow-hidden">
-          {/* Header */}
-          <div className="p-6 pb-4">
-            {isFirstLogin ? (
-              <>
-                <div className="flex items-center gap-2 mb-3">
-                  <Sparkles className="h-5 w-5 text-accent" />
-                  <h2 id="wizard-title" className="text-xl font-semibold text-foreground">
-                    Welcome to Melting!
-                  </h2>
-                </div>
-                <p className="text-muted-foreground">
-                  We're excited to help you land your dream job. Let's get your profile set up so we can find the best opportunities for you.
-                </p>
-              </>
-            ) : (
-              <>
-                <h2 id="wizard-title" className="text-xl font-semibold text-foreground mb-2">
-                  Complete your profile
-                </h2>
-                <p className="text-muted-foreground">
-                  Your profile is missing some information. Please complete the following to unlock all features.
-                </p>
-              </>
-            )}
-          </div>
-
-          {/* Missing fields checklist */}
-          <div className="px-6 pb-4">
-            <div className="rounded-lg border border-border bg-surface p-4">
-              <p className="text-xs font-medium text-muted-foreground mb-3 uppercase tracking-wide">
-                {isFirstLogin ? 'To get started' : 'To do'}
-              </p>
-              <ul className="space-y-2">
-                {missingFields.map((field) => (
-                  <li key={field} className="flex items-center gap-2 text-sm">
-                    <Circle className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                    <span className="text-muted-foreground">
-                      {FIELD_LABELS[field] || field}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div className="p-6 pt-2 border-t border-border bg-elevated/50">
-            <Button
-              onClick={handleGoToProfile}
-              className="w-full"
-            >
-              Complete Your Profile
-              <ArrowRight className="h-4 w-4 ml-2" />
-            </Button>
-            <p className="text-xs text-muted-foreground text-center mt-3">
-              This modal will close automatically once your profile is complete.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
+    <OnboardingModal
+      open={open}
+      onClose={handleClose}
+    />
   );
 }

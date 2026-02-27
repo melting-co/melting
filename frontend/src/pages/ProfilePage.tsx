@@ -1,7 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Plus,
   X,
   Download,
   Upload,
@@ -22,7 +21,12 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
-import { Button, Input, Badge } from '@/components/ui';
+import { Button, Input } from '@/components/ui';
+import {
+  TagInputField,
+  ButtonGroupSelector,
+  AutoResizeTextarea,
+} from '@/components/onboarding/form';
 import {
   useResume,
   useProfile,
@@ -213,16 +217,7 @@ function AboutTab({
   onRefetch,
   onRefetchProfileStatus,
 }: AboutTabProps) {
-  const backgroundRef = useRef<HTMLTextAreaElement>(null);
   const [showAiHelpModal, setShowAiHelpModal] = useState(false);
-
-  // Auto-resize textarea to fit content
-  const autoResize = useCallback((textarea: HTMLTextAreaElement | null) => {
-    if (textarea) {
-      textarea.style.height = 'auto';
-      textarea.style.height = `${textarea.scrollHeight}px`;
-    }
-  }, []);
 
   // Local form state - User info
   const [firstName, setFirstName] = useState('');
@@ -236,7 +231,6 @@ function AboutTab({
   const [experienceYears, setExperienceYears] = useState<number | ''>('');
   const [seniority, setSeniority] = useState('');
   const [jobFunction, setJobFunction] = useState('');
-  const [newSkill, setNewSkill] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
 
   // Sync local state with fetched data
@@ -255,11 +249,6 @@ function AboutTab({
     }
   }, [userContext]);
 
-  // Auto-resize background textarea when content changes
-  useEffect(() => {
-    autoResize(backgroundRef.current);
-  }, [background, autoResize]);
-
   const handleSave = async () => {
     const success = await onUpdate({
       first_name: firstName || undefined,
@@ -276,19 +265,6 @@ function AboutTab({
       setHasChanges(false);
       await onRefetchProfileStatus();
     }
-  };
-
-  const handleAddSkill = () => {
-    if (newSkill.trim() && !topSkills.includes(newSkill.trim())) {
-      setTopSkills([...topSkills, newSkill.trim()]);
-      setNewSkill('');
-      setHasChanges(true);
-    }
-  };
-
-  const handleRemoveSkill = (skillToRemove: string) => {
-    setTopSkills(topSkills.filter((s) => s !== skillToRemove));
-    setHasChanges(true);
   };
 
   if (isLoading) {
@@ -418,16 +394,14 @@ function AboutTab({
           <label className="text-xs text-muted-foreground mb-1.5 block">
             Background <span className="text-muted-foreground">(Your career story in 100-150 words)</span>
           </label>
-          <textarea
-            ref={backgroundRef}
+          <AutoResizeTextarea
             value={background}
             onChange={(e) => {
               setBackground(e.target.value);
               setHasChanges(true);
-              autoResize(e.target);
             }}
             placeholder="Describe your career journey and what drives you..."
-            className="w-full p-3 rounded-lg bg-secondary border border-border text-foreground text-sm resize-none focus:outline-none focus:border-primary min-h-[120px] overflow-hidden"
+            minHeight={120}
           />
         </div>
 
@@ -481,45 +455,16 @@ function AboutTab({
         </div>
 
         {/* Top Skills */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-2 block">
-            Top Skills <span className="text-muted-foreground">(5-10 prioritized skills)</span>
-          </label>
-          <div className="flex flex-wrap gap-2 mb-3">
-            {topSkills.map((skill) => (
-              <Badge
-                key={skill}
-                variant="outline"
-                className="bg-secondary/50 text-foreground text-xs h-7 pl-2.5 pr-1.5 flex items-center gap-1"
-              >
-                {skill}
-                <button
-                  onClick={() => handleRemoveSkill(skill)}
-                  className="ml-0.5 hover:text-destructive transition-colors cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </Badge>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              value={newSkill}
-              onChange={(e) => setNewSkill(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleAddSkill();
-                }
-              }}
-              placeholder="Add a skill..."
-              className="bg-secondary border-border max-w-xs"
-            />
-            <Button size="sm" variant="secondary" onClick={handleAddSkill} className="cursor-pointer">
-              <Plus className="w-3.5 h-3.5 mr-1" /> Add
-            </Button>
-          </div>
-        </div>
+        <TagInputField
+          value={topSkills}
+          onChange={(vals) => {
+            setTopSkills(vals);
+            setHasChanges(true);
+          }}
+          label="Top Skills"
+          hint="(5-10 prioritized skills)"
+          placeholder="Add a skill..."
+        />
       </div>
     </motion.div>
   );
@@ -996,9 +941,6 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
   const [companyStages, setCompanyStages] = useState<string[]>([]);
   const [companySizes, setCompanySizes] = useState<string[]>([]);
   const [industries, setIndustries] = useState<string[]>([]);
-  const [newRole, setNewRole] = useState('');
-  const [newLocation, setNewLocation] = useState('');
-  const [newIndustry, setNewIndustry] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
 
   useEffect(() => {
@@ -1029,60 +971,6 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
       setHasChanges(false);
       await onRefetchProfileStatus();
     }
-  };
-
-  const handleAddRole = () => {
-    if (newRole.trim() && !targetRoles.includes(newRole.trim())) {
-      setTargetRoles([...targetRoles, newRole.trim()]);
-      setNewRole('');
-      setHasChanges(true);
-    }
-  };
-  const handleRemoveRole = (role: string) => {
-    setTargetRoles(targetRoles.filter((r) => r !== role));
-    setHasChanges(true);
-  };
-
-  const handleAddLocation = () => {
-    if (newLocation.trim() && !locations.includes(newLocation.trim())) {
-      setLocations([...locations, newLocation.trim()]);
-      setNewLocation('');
-      setHasChanges(true);
-    }
-  };
-  const handleRemoveLocation = (loc: string) => {
-    setLocations(locations.filter((l) => l !== loc));
-    setHasChanges(true);
-  };
-
-  const handleAddIndustry = () => {
-    if (newIndustry.trim() && !industries.includes(newIndustry.trim())) {
-      setIndustries([...industries, newIndustry.trim()]);
-      setNewIndustry('');
-      setHasChanges(true);
-    }
-  };
-  const handleRemoveIndustry = (ind: string) => {
-    setIndustries(industries.filter((i) => i !== ind));
-    setHasChanges(true);
-  };
-
-  const toggleCompanyStage = (stage: string) => {
-    if (companyStages.includes(stage)) {
-      setCompanyStages(companyStages.filter((s) => s !== stage));
-    } else {
-      setCompanyStages([...companyStages, stage]);
-    }
-    setHasChanges(true);
-  };
-
-  const toggleCompanySize = (size: string) => {
-    if (companySizes.includes(size)) {
-      setCompanySizes(companySizes.filter((s) => s !== size));
-    } else {
-      setCompanySizes([...companySizes, size]);
-    }
-    setHasChanges(true);
   };
 
   if (isLoading) {
@@ -1123,33 +1011,16 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
         </h3>
 
         {/* Target Roles */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-2 block">
-            Target Roles <span className="text-muted-foreground">(job titles you're looking for)</span>
-          </label>
-          <div className="flex flex-wrap gap-2 mb-3">
-            {targetRoles.map((role) => (
-              <Badge key={role} variant="outline" className="bg-secondary/50 text-foreground text-xs h-7 pl-2.5 pr-1.5 flex items-center gap-1">
-                {role}
-                <button onClick={() => handleRemoveRole(role)} className="ml-0.5 hover:text-destructive transition-colors cursor-pointer">
-                  <X className="w-3 h-3" />
-                </button>
-              </Badge>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              value={newRole}
-              onChange={(e) => setNewRole(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddRole(); } }}
-              placeholder="Add a role..."
-              className="bg-secondary border-border max-w-xs"
-            />
-            <Button size="sm" variant="secondary" onClick={handleAddRole} className="cursor-pointer">
-              <Plus className="w-3.5 h-3.5 mr-1" /> Add
-            </Button>
-          </div>
-        </div>
+        <TagInputField
+          value={targetRoles}
+          onChange={(vals) => {
+            setTargetRoles(vals);
+            setHasChanges(true);
+          }}
+          label="Target Roles"
+          hint="(job titles you're looking for)"
+          placeholder="Add a role..."
+        />
 
         {/* Minimum Salary */}
         <div className="grid grid-cols-2 gap-4">
@@ -1171,56 +1042,28 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
         </div>
 
         {/* Remote Preference */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-2 block">Remote Preference</label>
-          <div className="flex flex-wrap gap-2">
-            {REMOTE_PREFERENCES.map((option) => {
-              const isSelected = remotePreference === option;
-              return (
-                <button
-                  key={option}
-                  onClick={() => { setRemotePreference(option); setHasChanges(true); }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-primary/15 text-primary border border-primary/30'
-                      : 'bg-secondary text-muted-foreground border border-transparent hover:text-foreground'
-                  }`}
-                >
-                  {option.charAt(0).toUpperCase() + option.slice(1)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <ButtonGroupSelector
+          mode="single"
+          options={REMOTE_PREFERENCES}
+          value={remotePreference}
+          onChange={(v) => {
+            setRemotePreference(v);
+            setHasChanges(true);
+          }}
+          label="Remote Preference"
+        />
 
         {/* Preferred Locations */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-2 block">
-            Preferred Locations <span className="text-muted-foreground">(or "Remote" if fully flexible)</span>
-          </label>
-          <div className="flex flex-wrap gap-2 mb-3">
-            {locations.map((loc) => (
-              <Badge key={loc} variant="outline" className="bg-secondary/50 text-foreground text-xs h-7 pl-2.5 pr-1.5 flex items-center gap-1">
-                {loc}
-                <button onClick={() => handleRemoveLocation(loc)} className="ml-0.5 hover:text-destructive transition-colors cursor-pointer">
-                  <X className="w-3 h-3" />
-                </button>
-              </Badge>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              value={newLocation}
-              onChange={(e) => setNewLocation(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddLocation(); } }}
-              placeholder="Add a location..."
-              className="bg-secondary border-border max-w-xs"
-            />
-            <Button size="sm" variant="secondary" onClick={handleAddLocation} className="cursor-pointer">
-              <Plus className="w-3.5 h-3.5 mr-1" /> Add
-            </Button>
-          </div>
-        </div>
+        <TagInputField
+          value={locations}
+          onChange={(vals) => {
+            setLocations(vals);
+            setHasChanges(true);
+          }}
+          label="Preferred Locations"
+          hint='(or "Remote" if fully flexible)'
+          placeholder="Add a location..."
+        />
       </div>
 
       {/* Company Preferences */}
@@ -1230,77 +1073,40 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
         </h3>
 
         {/* Company Stage */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-2 block">Preferred Company Stage</label>
-          <div className="flex flex-wrap gap-2">
-            {COMPANY_STAGES.map((stage) => {
-              const isSelected = companyStages.includes(stage);
-              return (
-                <button
-                  key={stage}
-                  onClick={() => toggleCompanyStage(stage)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-primary/15 text-primary border border-primary/30'
-                      : 'bg-secondary text-muted-foreground border border-transparent hover:text-foreground'
-                  }`}
-                >
-                  {STAGE_LABELS[stage] || stage}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <ButtonGroupSelector
+          mode="multi"
+          options={COMPANY_STAGES}
+          value={companyStages}
+          onChange={(vals) => {
+            setCompanyStages(vals);
+            setHasChanges(true);
+          }}
+          label="Preferred Company Stage"
+          getLabel={(v) => STAGE_LABELS[v] ?? v}
+        />
 
         {/* Company Size */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-2 block">Preferred Company Size</label>
-          <div className="flex flex-wrap gap-2">
-            {COMPANY_SIZES.map((size) => {
-              const isSelected = companySizes.includes(size);
-              return (
-                <button
-                  key={size}
-                  onClick={() => toggleCompanySize(size)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-primary/15 text-primary border border-primary/30'
-                      : 'bg-secondary text-muted-foreground border border-transparent hover:text-foreground'
-                  }`}
-                >
-                  {size}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <ButtonGroupSelector
+          mode="multi"
+          options={COMPANY_SIZES}
+          value={companySizes}
+          onChange={(vals) => {
+            setCompanySizes(vals);
+            setHasChanges(true);
+          }}
+          label="Preferred Company Size"
+        />
 
         {/* Industries */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-2 block">Preferred Industries</label>
-          <div className="flex flex-wrap gap-2 mb-3">
-            {industries.map((ind) => (
-              <Badge key={ind} variant="outline" className="bg-secondary/50 text-foreground text-xs h-7 pl-2.5 pr-1.5 flex items-center gap-1">
-                {ind}
-                <button onClick={() => handleRemoveIndustry(ind)} className="ml-0.5 hover:text-destructive transition-colors cursor-pointer">
-                  <X className="w-3 h-3" />
-                </button>
-              </Badge>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              value={newIndustry}
-              onChange={(e) => setNewIndustry(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddIndustry(); } }}
-              placeholder="Add an industry..."
-              className="bg-secondary border-border max-w-xs"
-            />
-            <Button size="sm" variant="secondary" onClick={handleAddIndustry} className="cursor-pointer">
-              <Plus className="w-3.5 h-3.5 mr-1" /> Add
-            </Button>
-          </div>
-        </div>
+        <TagInputField
+          value={industries}
+          onChange={(vals) => {
+            setIndustries(vals);
+            setHasChanges(true);
+          }}
+          label="Preferred Industries"
+          placeholder="Add an industry..."
+        />
       </div>
 
       {/* Save button */}
@@ -1323,19 +1129,9 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
 }
 
 function OutreachTab({ userContext, isLoading, error, onUpdate, isUpdating, onRefetchProfileStatus }: PreferencesTabProps) {
-  const pitchRef = useRef<HTMLTextAreaElement>(null);
-
-  const autoResize = useCallback((textarea: HTMLTextAreaElement | null) => {
-    if (textarea) {
-      textarea.style.height = 'auto';
-      textarea.style.height = `${textarea.scrollHeight}px`;
-    }
-  }, []);
-
   const [pitch, setPitch] = useState('');
   const [differentiators, setDifferentiators] = useState<string[]>([]);
   const [tone, setTone] = useState('');
-  const [newDifferentiator, setNewDifferentiator] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
 
   useEffect(() => {
@@ -1348,10 +1144,6 @@ function OutreachTab({ userContext, isLoading, error, onUpdate, isUpdating, onRe
     }
   }, [userContext]);
 
-  useEffect(() => {
-    autoResize(pitchRef.current);
-  }, [pitch, autoResize]);
-
   const handleSave = async () => {
     const success = await onUpdate({
       pitch: pitch || undefined,
@@ -1362,18 +1154,6 @@ function OutreachTab({ userContext, isLoading, error, onUpdate, isUpdating, onRe
       setHasChanges(false);
       await onRefetchProfileStatus();
     }
-  };
-
-  const handleAddDifferentiator = () => {
-    if (newDifferentiator.trim() && !differentiators.includes(newDifferentiator.trim())) {
-      setDifferentiators([...differentiators, newDifferentiator.trim()]);
-      setNewDifferentiator('');
-      setHasChanges(true);
-    }
-  };
-  const handleRemoveDifferentiator = (diff: string) => {
-    setDifferentiators(differentiators.filter((d) => d !== diff));
-    setHasChanges(true);
   };
 
   if (isLoading) {
@@ -1417,66 +1197,41 @@ function OutreachTab({ userContext, isLoading, error, onUpdate, isUpdating, onRe
           <label className="text-xs text-muted-foreground mb-1.5 block">
             Elevator Pitch <span className="text-muted-foreground">(2-3 sentences)</span>
           </label>
-          <textarea
-            ref={pitchRef}
+          <AutoResizeTextarea
             value={pitch}
-            onChange={(e) => { setPitch(e.target.value); setHasChanges(true); autoResize(e.target); }}
+            onChange={(e) => {
+              setPitch(e.target.value);
+              setHasChanges(true);
+            }}
             placeholder="A brief intro that explains who you are and what you're looking for..."
-            className="w-full p-3 rounded-lg bg-secondary border border-border text-foreground text-sm resize-none focus:outline-none focus:border-primary min-h-[80px] overflow-hidden"
+            minHeight={80}
           />
         </div>
 
         {/* Differentiators */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-2 block">
-            What Makes You Stand Out <span className="text-muted-foreground">(3-5 unique selling points)</span>
-          </label>
-          <div className="flex flex-wrap gap-2 mb-3">
-            {differentiators.map((diff) => (
-              <Badge key={diff} variant="outline" className="bg-secondary/50 text-foreground text-xs h-7 pl-2.5 pr-1.5 flex items-center gap-1">
-                {diff}
-                <button onClick={() => handleRemoveDifferentiator(diff)} className="ml-0.5 hover:text-destructive transition-colors cursor-pointer">
-                  <X className="w-3 h-3" />
-                </button>
-              </Badge>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              value={newDifferentiator}
-              onChange={(e) => setNewDifferentiator(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddDifferentiator(); } }}
-              placeholder="Add a differentiator..."
-              className="bg-secondary border-border max-w-sm"
-            />
-            <Button size="sm" variant="secondary" onClick={handleAddDifferentiator} className="cursor-pointer">
-              <Plus className="w-3.5 h-3.5 mr-1" /> Add
-            </Button>
-          </div>
-        </div>
+        <TagInputField
+          value={differentiators}
+          onChange={(vals) => {
+            setDifferentiators(vals);
+            setHasChanges(true);
+          }}
+          label="What Makes You Stand Out"
+          hint="(3-5 unique selling points)"
+          placeholder="Add a differentiator..."
+          inputClassName="max-w-sm"
+        />
 
         {/* Tone */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-2 block">Preferred Tone</label>
-          <div className="flex flex-wrap gap-2">
-            {TONES.map((t) => {
-              const isSelected = tone === t;
-              return (
-                <button
-                  key={t}
-                  onClick={() => { setTone(t); setHasChanges(true); }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-primary/15 text-primary border border-primary/30'
-                      : 'bg-secondary text-muted-foreground border border-transparent hover:text-foreground'
-                  }`}
-                >
-                  {t.charAt(0).toUpperCase() + t.slice(1)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <ButtonGroupSelector
+          mode="single"
+          options={TONES}
+          value={tone}
+          onChange={(v) => {
+            setTone(v);
+            setHasChanges(true);
+          }}
+          label="Preferred Tone"
+        />
       </div>
 
       {/* Save button */}
@@ -1501,8 +1256,6 @@ function OutreachTab({ userContext, isLoading, error, onUpdate, isUpdating, onRe
 function MotivationTab({ userContext, isLoading, error, onUpdate, isUpdating, onRefetchProfileStatus }: PreferencesTabProps) {
   const [goals, setGoals] = useState<string[]>([]);
   const [values, setValues] = useState<string[]>([]);
-  const [newGoal, setNewGoal] = useState('');
-  const [newValue, setNewValue] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
 
   useEffect(() => {
@@ -1523,30 +1276,6 @@ function MotivationTab({ userContext, isLoading, error, onUpdate, isUpdating, on
       setHasChanges(false);
       await onRefetchProfileStatus();
     }
-  };
-
-  const handleAddGoal = () => {
-    if (newGoal.trim() && !goals.includes(newGoal.trim())) {
-      setGoals([...goals, newGoal.trim()]);
-      setNewGoal('');
-      setHasChanges(true);
-    }
-  };
-  const handleRemoveGoal = (goal: string) => {
-    setGoals(goals.filter((g) => g !== goal));
-    setHasChanges(true);
-  };
-
-  const handleAddValue = () => {
-    if (newValue.trim() && !values.includes(newValue.trim())) {
-      setValues([...values, newValue.trim()]);
-      setNewValue('');
-      setHasChanges(true);
-    }
-  };
-  const handleRemoveValue = (val: string) => {
-    setValues(values.filter((v) => v !== val));
-    setHasChanges(true);
   };
 
   if (isLoading) {
@@ -1585,58 +1314,26 @@ function MotivationTab({ userContext, isLoading, error, onUpdate, isUpdating, on
         </h3>
 
         {/* Goals */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-2 block">What do you want from your next role?</label>
-          <div className="flex flex-wrap gap-2 mb-3">
-            {goals.map((goal) => (
-              <Badge key={goal} variant="outline" className="bg-secondary/50 text-foreground text-xs h-7 pl-2.5 pr-1.5 flex items-center gap-1">
-                {goal}
-                <button onClick={() => handleRemoveGoal(goal)} className="ml-0.5 hover:text-destructive transition-colors cursor-pointer">
-                  <X className="w-3 h-3" />
-                </button>
-              </Badge>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              value={newGoal}
-              onChange={(e) => setNewGoal(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddGoal(); } }}
-              placeholder="Add a goal..."
-              className="bg-secondary border-border max-w-xs"
-            />
-            <Button size="sm" variant="secondary" onClick={handleAddGoal} className="cursor-pointer">
-              <Plus className="w-3.5 h-3.5 mr-1" /> Add
-            </Button>
-          </div>
-        </div>
+        <TagInputField
+          value={goals}
+          onChange={(vals) => {
+            setGoals(vals);
+            setHasChanges(true);
+          }}
+          label="What do you want from your next role?"
+          placeholder="Add a goal..."
+        />
 
         {/* Values */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-2 block">What matters to you in a workplace?</label>
-          <div className="flex flex-wrap gap-2 mb-3">
-            {values.map((val) => (
-              <Badge key={val} variant="outline" className="bg-secondary/50 text-foreground text-xs h-7 pl-2.5 pr-1.5 flex items-center gap-1">
-                {val}
-                <button onClick={() => handleRemoveValue(val)} className="ml-0.5 hover:text-destructive transition-colors cursor-pointer">
-                  <X className="w-3 h-3" />
-                </button>
-              </Badge>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              value={newValue}
-              onChange={(e) => setNewValue(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddValue(); } }}
-              placeholder="Add a value..."
-              className="bg-secondary border-border max-w-xs"
-            />
-            <Button size="sm" variant="secondary" onClick={handleAddValue} className="cursor-pointer">
-              <Plus className="w-3.5 h-3.5 mr-1" /> Add
-            </Button>
-          </div>
-        </div>
+        <TagInputField
+          value={values}
+          onChange={(vals) => {
+            setValues(vals);
+            setHasChanges(true);
+          }}
+          label="What matters to you in a workplace?"
+          placeholder="Add a value..."
+        />
       </div>
 
       {/* Save button */}
