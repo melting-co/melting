@@ -208,8 +208,8 @@ class TestGetFilteredSignals:
         )
 
         # Should include recent signals, exclude old ones
-        assert len(result) >= 3  # At least the 3 recent linked signals
-        titles = [s["title"] for s in result]
+        assert len(result.signals) >= 3  # At least the 3 recent linked signals
+        titles = [s["title"] for s in result.signals]
         assert "Old Corp funding from last month" not in titles
 
     @pytest.mark.asyncio
@@ -222,9 +222,9 @@ class TestGetFilteredSignals:
             signal_type="funding",
         )
 
-        assert len(result) >= 1
+        assert len(result.signals) >= 1
         # Check all returned signals have type "funding"
-        for signal in result:
+        for signal in result.signals:
             assert signal["type"] == "funding"
 
     @pytest.mark.asyncio
@@ -237,8 +237,8 @@ class TestGetFilteredSignals:
             signal_type="hiring",
         )
 
-        assert len(result) >= 1
-        for signal in result:
+        assert len(result.signals) >= 1
+        for signal in result.signals:
             assert signal["type"] == "hiring"
 
     @pytest.mark.asyncio
@@ -249,7 +249,7 @@ class TestGetFilteredSignals:
             category="company_funding",
         )
 
-        assert len(result) >= 1
+        assert len(result.signals) >= 1
 
     @pytest.mark.asyncio
     async def test_marks_tracked_companies(
@@ -264,7 +264,7 @@ class TestGetFilteredSignals:
         # Find signals for the tracked company
         tracked_signals = [
             s
-            for s in result
+            for s in result.signals
             if s["company_name"] == tracked_company_for_signals.name
         ]
         assert len(tracked_signals) >= 1
@@ -284,7 +284,7 @@ class TestGetFilteredSignals:
         )
 
         # All signals should be untracked since we didn't track any company
-        for signal in result:
+        for signal in result.signals:
             assert signal["isTracked"] is False
 
     @pytest.mark.asyncio
@@ -295,7 +295,47 @@ class TestGetFilteredSignals:
             limit=2,
         )
 
-        assert len(result) <= 2
+        assert len(result.signals) <= 2
+
+    @pytest.mark.asyncio
+    async def test_pagination_returns_correct_metadata(self, test_user, test_signals):
+        """Pagination returns total_count, offset, limit, and has_more."""
+        result = await signals_manager.get_filtered_signals(
+            user_id=test_user.id,
+            limit=2,
+            offset=0,
+        )
+
+        # Check pagination metadata
+        assert result.total_count >= 3  # We have at least 3 recent signals
+        assert result.offset == 0
+        assert result.limit == 2
+        assert result.has_more is True  # More signals available
+
+    @pytest.mark.asyncio
+    async def test_pagination_offset_skips_records(self, test_user, test_signals):
+        """Offset parameter correctly skips records."""
+        # Get first page
+        page1 = await signals_manager.get_filtered_signals(
+            user_id=test_user.id,
+            limit=2,
+            offset=0,
+        )
+
+        # Get second page
+        page2 = await signals_manager.get_filtered_signals(
+            user_id=test_user.id,
+            limit=2,
+            offset=2,
+        )
+
+        # Pages should have different signals
+        page1_ids = {s["id"] for s in page1.signals}
+        page2_ids = {s["id"] for s in page2.signals}
+        assert page1_ids.isdisjoint(page2_ids)
+
+        # Total count should be the same
+        assert page1.total_count == page2.total_count
 
     @pytest.mark.asyncio
     async def test_respects_days_parameter(self, test_user, test_signals):
@@ -307,11 +347,11 @@ class TestGetFilteredSignals:
         )
 
         # Should not include old signal (30 days old)
-        titles = [s["title"] for s in result]
+        titles = [s["title"] for s in result.signals]
         assert "Old Corp funding from last month" not in titles
 
         # Should include recent signals
-        assert len(result) >= 1
+        assert len(result.signals) >= 1
 
     @pytest.mark.asyncio
     async def test_combined_filters(self, test_user, test_signals, test_company):
@@ -322,8 +362,8 @@ class TestGetFilteredSignals:
             signal_type="funding",
         )
 
-        assert len(result) >= 1
-        for signal in result:
+        assert len(result.signals) >= 1
+        for signal in result.signals:
             assert signal["type"] == "funding"
 
     @pytest.mark.asyncio
@@ -334,7 +374,7 @@ class TestGetFilteredSignals:
             signal_type="funding",
         )
 
-        funding_signals = [s for s in result if s["type"] == "funding"]
+        funding_signals = [s for s in result.signals if s["type"] == "funding"]
         assert len(funding_signals) >= 1
 
         # Check that at least one has a formatted description
@@ -349,7 +389,7 @@ class TestGetFilteredSignals:
             signal_type="hiring",
         )
 
-        hiring_signals = [s for s in result if s["type"] == "hiring"]
+        hiring_signals = [s for s in result.signals if s["type"] == "hiring"]
         assert len(hiring_signals) >= 1
 
         # Check for open positions description

@@ -230,55 +230,61 @@ export function SignalsPage() {
   const [activeFilter, setActiveFilter] = useState<SignalTypeFilter>('all');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [displayLimit, setDisplayLimit] = useState(50);
 
-  // Fetch all signals once
-  const { signals: allSignals, isLoading, error, refetch } = useSignals({ days: 30, limit: 500 });
+  // Fetch signals with server-side filtering
+  const {
+    signals,
+    isLoading,
+    isLoadingMore,
+    error,
+    hasMore,
+    totalCount,
+    loadMore,
+    refetch,
+  } = useSignals({
+    days: 30,
+    limit: 50,
+    signalType: activeFilter,
+    source: sourceFilter !== 'all' ? sourceFilter : undefined,
+  });
 
-  // Calculate counts for each filter tab
+  // Calculate counts from totalCount (approximate for current filter)
   const counts = useMemo(() => {
+    // We only know the count for the current filter from the server
+    // For tab counts, we show the totalCount on the active tab
     const result = { all: 0, hiring: 0, funding: 0, news: 0 };
-    allSignals.forEach((signal) => {
-      result.all++;
-      result[signal.type]++;
+    result[activeFilter] = totalCount;
+    // Count loaded signals for other tabs (approximate)
+    signals.forEach((signal) => {
+      if (signal.type !== activeFilter) {
+        result[signal.type]++;
+      }
     });
+    if (activeFilter === 'all') {
+      result.all = totalCount;
+      // Update type counts from loaded signals
+      signals.forEach((signal) => {
+        result[signal.type]++;
+      });
+    }
     return result;
-  }, [allSignals]);
+  }, [signals, totalCount, activeFilter]);
 
-  // Filter signals by type, source, and search query (client-side filtering)
+  // Client-side search filtering (instant feedback)
   const filteredSignals = useMemo(() => {
-    let filtered = allSignals;
-
-    // Filter by signal type
-    if (activeFilter !== 'all') {
-      filtered = filtered.filter((signal) => signal.type === activeFilter);
+    if (!searchQuery.trim()) {
+      return signals;
     }
-
-    // Filter by source
-    if (sourceFilter !== 'all') {
-      filtered = filtered.filter((signal) => signal.source === sourceFilter);
-    }
-
-    // Filter by search query
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (signal) =>
-          signal.company_name.toLowerCase().includes(query) ||
-          signal.title.toLowerCase().includes(query)
-      );
-    }
-
-    return filtered;
-  }, [allSignals, activeFilter, sourceFilter, searchQuery]);
-
-  // Apply display limit for pagination
-  const displayedSignals = useMemo(() => {
-    return filteredSignals.slice(0, displayLimit);
-  }, [filteredSignals, displayLimit]);
+    const query = searchQuery.toLowerCase();
+    return signals.filter(
+      (signal) =>
+        signal.company_name.toLowerCase().includes(query) ||
+        signal.title.toLowerCase().includes(query)
+    );
+  }, [signals, searchQuery]);
 
   // Group displayed signals by date
-  const groupedSignals = useMemo(() => groupSignalsByDate(displayedSignals), [displayedSignals]);
+  const groupedSignals = useMemo(() => groupSignalsByDate(filteredSignals), [filteredSignals]);
 
   const handleTrackCompany = useCallback(
     async (companyId: string) => {
@@ -292,10 +298,9 @@ export function SignalsPage() {
     [trackCompany, refetch]
   );
 
-
-  const handleLoadMore = useCallback(() => {
-    setDisplayLimit((prev) => prev + 50);
-  }, []);
+  const handleLoadMore = useCallback(async () => {
+    await loadMore();
+  }, [loadMore]);
 
   return (
     <div className="min-h-[calc(100vh-64px)] max-w-4xl mx-auto px-6 py-6">
@@ -376,10 +381,10 @@ export function SignalsPage() {
           <AlertCircle className="h-8 w-8 text-error mb-2" />
           <p className="text-sm text-muted-foreground">{error}</p>
         </div>
-      ) : displayedSignals.length === 0 ? (
+      ) : filteredSignals.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <p className="text-muted-foreground text-sm">No signals found</p>
-          {(searchQuery || activeFilter !== 'all') && (
+          {(searchQuery || activeFilter !== 'all' || sourceFilter !== 'all') && (
             <p className="text-muted-foreground text-xs mt-1">
               Try a different search term or filter
             </p>
@@ -405,13 +410,21 @@ export function SignalsPage() {
           ))}
 
           {/* Load more button */}
-          {displayedSignals.length < filteredSignals.length && (
+          {hasMore && !searchQuery.trim() && (
             <div className="flex justify-center pt-4">
               <button
                 onClick={handleLoadMore}
-                className="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground border border-border rounded-lg hover:bg-surface transition-colors"
+                disabled={isLoadingMore}
+                className="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground border border-border rounded-lg hover:bg-surface transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
               >
-                Load more ({filteredSignals.length - displayedSignals.length} remaining)
+                {isLoadingMore ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading...
+                  </>
+                ) : (
+                  `Load more (${totalCount - signals.length} remaining)`
+                )}
               </button>
             </div>
           )}

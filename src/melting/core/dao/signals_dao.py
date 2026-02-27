@@ -255,23 +255,24 @@ class SignalsDAO(BaseDAO):
         self,
         days: int = 14,
         limit: int = 50,
+        offset: int = 0,
         category: Optional[str] = None,
         signal_type: Optional[str] = None,
         source: Optional[str] = None,
         user_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """
-        Get recent signals with optional filtering.
+        Get recent signals with optional filtering and pagination.
 
         Returns:
             List of signal dicts with isTracked field if user_id provided
         """
 
         async def query(conn):
-            # Build WHERE clauses
+            # Build WHERE clauses - days is $1
             where_clauses = ["s.signal_date >= CURRENT_DATE - INTERVAL '1 day' * $1"]
-            params: List[Any] = [days, limit]
-            param_idx = 3
+            params: List[Any] = [days]
+            param_idx = 2
 
             if category:
                 where_clauses.append(f"s.category = ${param_idx}")
@@ -284,15 +285,24 @@ class SignalsDAO(BaseDAO):
                 param_idx += 1
 
             if source:
-                where_clauses.append(f"s.source = ${param_idx}")
+                where_clauses.append(f"LOWER(s.source) = LOWER(${param_idx})")
                 params.append(source)
                 param_idx += 1
 
             where_sql = " AND ".join(where_clauses)
 
+            # user_id param comes before limit/offset
             if user_id:
                 params.append(user_id)
                 user_param = f"${param_idx}"
+                param_idx += 1
+
+            # limit and offset are always at the end
+            limit_param = f"${param_idx}"
+            offset_param = f"${param_idx + 1}"
+            params.extend([limit, offset])
+
+            if user_id:
                 rows = await conn.fetch(
                     f"""
                     SELECT
@@ -306,7 +316,7 @@ class SignalsDAO(BaseDAO):
                         AND ct.user_id = {user_param}
                     WHERE {where_sql}
                     ORDER BY s.signal_date DESC NULLS LAST, s.created_at DESC
-                    LIMIT $2
+                    LIMIT {limit_param} OFFSET {offset_param}
                     """,
                     *params,
                 )
@@ -318,13 +328,62 @@ class SignalsDAO(BaseDAO):
                     LEFT JOIN companies c ON s.company_id = c.id
                     WHERE {where_sql}
                     ORDER BY s.signal_date DESC NULLS LAST, s.created_at DESC
-                    LIMIT $2
+                    LIMIT {limit_param} OFFSET {offset_param}
                     """,
                     *params,
                 )
             return [dict(row) for row in rows]
 
         return await self._execute_query(query, "Failed to fetch filtered signals")
+
+    async def get_filtered_signals_count(
+        self,
+        days: int = 14,
+        category: Optional[str] = None,
+        signal_type: Optional[str] = None,
+        source: Optional[str] = None,
+    ) -> int:
+        """
+        Get count of signals matching filters (for pagination).
+
+        Returns:
+            Total count of matching signals
+        """
+
+        async def query(conn):
+            # Build WHERE clauses - days is $1
+            where_clauses = ["s.signal_date >= CURRENT_DATE - INTERVAL '1 day' * $1"]
+            params: List[Any] = [days]
+            param_idx = 2
+
+            if category:
+                where_clauses.append(f"s.category = ${param_idx}")
+                params.append(category)
+                param_idx += 1
+
+            if signal_type:
+                where_clauses.append(f"s.signal_type = ${param_idx}")
+                params.append(signal_type)
+                param_idx += 1
+
+            if source:
+                where_clauses.append(f"LOWER(s.source) = LOWER(${param_idx})")
+                params.append(source)
+                param_idx += 1
+
+            where_sql = " AND ".join(where_clauses)
+
+            count = await conn.fetchval(
+                f"""
+                SELECT COUNT(*)
+                FROM signals s
+                WHERE {where_sql}
+                """,
+                *params,
+            )
+            return count
+
+        return await self._execute_query(query, "Failed to count filtered signals")
 
     async def get_market_intelligence(
         self,
