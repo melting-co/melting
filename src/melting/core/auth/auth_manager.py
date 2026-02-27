@@ -452,7 +452,10 @@ class AuthManager:
         reset_link: str
     ) -> None:
         """
-        Send a password reset email using the system Gmail account.
+        Send a password reset email using the system Gmail service account.
+
+        Uses Google Workspace service account with domain-wide delegation
+        (same approach as invite emails).
 
         Args:
             to_email: Recipient email address
@@ -462,25 +465,23 @@ class AuthManager:
         Raises:
             SystemOperationException: If system email is not configured or sending fails
         """
+        import os
+
         from melting.connectors.gmail_client import gmail_client
-        from melting.core.config import Config
-        from melting.core.utils.encryption import decrypt_token
 
-        # Get system email credentials
-        system_email = Config.get_system_gmail_email()
-        encrypted_refresh_token = Config.get_system_gmail_refresh_token()
+        # Service account path - Cloud Run mounts secret at this path
+        service_account_path = os.getenv(
+            "GMAIL_SERVICE_ACCOUNT_PATH",
+            "/secrets/gmail/service-account.json"
+        )
+        # Email to send from (must be in the Workspace domain)
+        system_email = os.getenv("SYSTEM_GMAIL_EMAIL", "davis@melting.live")
 
-        if not system_email or not encrypted_refresh_token:
-            raise SystemOperationException(
-                "Password reset email cannot be sent: system email not configured"
-            )
-
-        # Decrypt the refresh token and get access token
-        # Convert string from env to bytes for decryption
-        encrypted_bytes = encrypted_refresh_token.encode('utf-8')
-        refresh_token = decrypt_token(encrypted_bytes)
-        token_response = await gmail_client.refresh_access_token(refresh_token)
-        access_token = token_response["access_token"]
+        # Get access token via service account
+        access_token = await gmail_client.get_service_account_token(
+            service_account_path=service_account_path,
+            impersonate_email=system_email,
+        )
 
         # Compose the email
         subject = "Reset your Melting password"
@@ -505,7 +506,7 @@ The Melting Team
             to_email=to_email,
             subject=subject,
             body=body,
-            from_email=system_email
+            from_email=system_email,
         )
 
         app_logger.info(f"Password reset email sent to {to_email}")
