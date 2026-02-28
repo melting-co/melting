@@ -51,6 +51,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     libxml2-dev \
     libxslt1-dev \
+    # Build tools (required by pycairo which is a transitive dep of xhtml2pdf)
+    gcc \
     # Playwright dependencies
     libnss3 \
     libnspr4 \
