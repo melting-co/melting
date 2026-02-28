@@ -693,12 +693,14 @@ class JobTrackingDAO(BaseDAO):
     async def get_jobs_with_cover_letters(
         self,
         user_id: str,
-        limit: int = 50,
+        limit: int = 20,
+        offset: int = 0,
     ) -> List[Dict[str, Any]]:
         """
-        Get all tracked jobs that have a cover letter in the application draft.
+        Get tracked jobs that have a cover letter in the application draft.
 
-        Returns dicts with job_id, job title, company name, and cover letter metadata.
+        Returns dicts with job_id, job title, company name, cover letter metadata,
+        and total_count (total matching rows before LIMIT/OFFSET).
         """
 
         async def query(conn):
@@ -713,21 +715,69 @@ class JobTrackingDAO(BaseDAO):
                     j.title as job_title,
                     j.company_id,
                     c.name as company_name,
-                    c.logo_url as company_logo_url
+                    c.logo_url as company_logo_url,
+                    COUNT(*) OVER() as total_count
                 FROM job_tracking jt
                 JOIN jobs j ON j.id = jt.job_id
                 JOIN companies c ON c.id = j.company_id
                 WHERE jt.user_id = $1
                   AND jt.application_draft->'documents'->'cover_letter'->>'text' IS NOT NULL
-                ORDER BY (jt.application_draft->'documents'->'cover_letter'->>'generated_at')::timestamptz DESC NULLS LAST
+                ORDER BY NULLIF(jt.application_draft->'documents'->'cover_letter'->>'generated_at', '')::timestamptz DESC NULLS LAST
                 LIMIT $2
+                OFFSET $3
                 """,
                 user_id,
                 limit,
+                offset,
             )
             return [row_to_dict(row) for row in rows]
 
         return await self._execute_query(query, "Failed to get jobs with cover letters")
+
+    async def get_jobs_with_tailored_resumes(
+        self,
+        user_id: str,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get tracked jobs that have a tailored resume in the application draft.
+
+        Returns dicts with job_id, job title, company name, resume metadata,
+        and total_count (total matching rows before LIMIT/OFFSET).
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    jt.job_id,
+                    jt.application_draft->'documents'->'resume'->'sections' as resume_sections,
+                    jt.application_draft->'documents'->'resume'->'style' as resume_style,
+                    jt.application_draft->'documents'->'resume'->>'generated_at' as generated_at,
+                    jt.status,
+                    jt.application_state,
+                    j.title as job_title,
+                    j.company_id,
+                    c.name as company_name,
+                    c.logo_url as company_logo_url,
+                    COUNT(*) OVER() as total_count
+                FROM job_tracking jt
+                JOIN jobs j ON j.id = jt.job_id
+                JOIN companies c ON c.id = j.company_id
+                WHERE jt.user_id = $1
+                  AND jt.application_draft->'documents'->'resume'->'sections' IS NOT NULL
+                ORDER BY NULLIF(jt.application_draft->'documents'->'resume'->>'generated_at', '')::timestamptz DESC NULLS LAST
+                LIMIT $2
+                OFFSET $3
+                """,
+                user_id,
+                limit,
+                offset,
+            )
+            return [row_to_dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get jobs with tailored resumes")
 
     # =========================================================================
     # JOB ACTIVITIES

@@ -11,6 +11,7 @@ import {
   ArrowRight,
   Zap,
   FileText,
+  FileCheck,
   Shield,
   Monitor,
   Brain,
@@ -34,6 +35,7 @@ const CATEGORY_ICONS = {
   profile: User,
   application: Zap,
   cover_letter: FileText,
+  resume: FileCheck,
 };
 
 export function MCPOverviewPage() {

@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
@@ -18,6 +19,7 @@ from melting.core.auth.user_context import get_current_user
 from melting.core.auto_apply_manager import auto_apply_manager
 from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.job_tracking_manager import job_tracking_manager
+from melting.core.resume_generator_manager import resume_generator_manager
 
 router = APIRouter()
 
@@ -228,19 +230,81 @@ async def get_recent_activities(
 @router.get("/cover-letters")
 @handle_exceptions
 async def get_cover_letters(
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(20, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """List all cover letters with job/company context."""
-    cover_letters = await cover_letter_manager.list_cover_letters(
+    """List cover letters with job/company context (paginated)."""
+    result = await cover_letter_manager.list_cover_letters(
         user_id=current_user.user_id,
         limit=limit,
+        offset=offset,
     )
 
     return {
         "status": "success",
-        "data": cover_letters,
+        "data": result["items"],
+        "total_count": result["total_count"],
     }
+
+
+@router.get("/tailored-resumes")
+@handle_exceptions
+async def get_tailored_resumes(
+    limit: int = Query(20, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """List tailored resumes with job/company context (paginated)."""
+    result = await resume_generator_manager.list_tailored_resumes(
+        user_id=current_user.user_id,
+        limit=limit,
+        offset=offset,
+    )
+
+    return {
+        "status": "success",
+        "data": result["items"],
+        "total_count": result["total_count"],
+    }
+
+
+@router.get("/{job_id}/documents/resume")
+@handle_exceptions
+async def get_tailored_resume_document(
+    job_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Response:
+    """Download tailored resume as PDF bytes."""
+    pdf_bytes, filename = await resume_generator_manager.get_resume_pdf_bytes(
+        user_id=current_user.user_id,
+        job_id=job_id,
+    )
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{job_id}/documents/cover-letter")
+@handle_exceptions
+async def get_cover_letter_document(
+    job_id: str,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Response:
+    """Download cover letter as PDF bytes."""
+    pdf_bytes, filename = await cover_letter_manager.get_cover_letter_pdf_bytes(
+        user_id=current_user.user_id,
+        job_id=job_id,
+    )
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/{job_id}")

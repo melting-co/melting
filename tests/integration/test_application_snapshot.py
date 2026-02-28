@@ -62,14 +62,11 @@ class TestGetApplicationSnapshot:
         with (
             patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
             patch(f"{MODULE}.companies_dao") as mock_companies,
-            patch(f"{MODULE}.users_dao") as mock_users,
-            patch(f"{MODULE}.gcs_client"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_users.get_resume = AsyncMock(return_value=None)
 
             result = await manager.get_application_snapshot("user-123", "job-123")
 
@@ -97,14 +94,11 @@ class TestGetApplicationSnapshot:
         with (
             patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
             patch(f"{MODULE}.companies_dao") as mock_companies,
-            patch(f"{MODULE}.users_dao") as mock_users,
-            patch(f"{MODULE}.gcs_client"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_users.get_resume = AsyncMock(return_value=None)
 
             result = await manager.get_application_snapshot("user-123", "job-123")
 
@@ -113,33 +107,25 @@ class TestGetApplicationSnapshot:
             assert result["fields"][0]["value"] == "John"
 
     @pytest.mark.asyncio
-    async def test_snapshot_with_resume(
+    async def test_snapshot_documents_structure(
         self, manager, mock_tracking, mock_job, mock_company,
     ):
+        """Snapshot documents only contains cover_letter (resume served separately)."""
         draft = {"fields": []}
-        resume = {
-            "gcs_key": "users/user-123/resume/resume.pdf",
-            "file_name": "resume.pdf",
-        }
 
         with (
             patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
             patch(f"{MODULE}.companies_dao") as mock_companies,
-            patch(f"{MODULE}.users_dao") as mock_users,
-            patch(f"{MODULE}.gcs_client") as mock_gcs,
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_users.get_resume = AsyncMock(return_value=resume)
-            mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/resume-signed")
 
             result = await manager.get_application_snapshot("user-123", "job-123")
 
-            assert result["documents"]["resume"]["file_name"] == "resume.pdf"
-            assert result["documents"]["resume"]["download_url"] == "https://storage.googleapis.com/resume-signed"
-            mock_gcs.get_signed_url.assert_called_once_with("users/user-123/resume/resume.pdf", 900)
+            assert "cover_letter" in result["documents"]
+            assert result["documents"]["cover_letter"] is None
 
     @pytest.mark.asyncio
     async def test_snapshot_with_cover_letter(
@@ -158,14 +144,11 @@ class TestGetApplicationSnapshot:
         with (
             patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
             patch(f"{MODULE}.companies_dao") as mock_companies,
-            patch(f"{MODULE}.users_dao") as mock_users,
-            patch(f"{MODULE}.gcs_client"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_users.get_resume = AsyncMock(return_value=None)
 
             result = await manager.get_application_snapshot("user-123", "job-123")
 
@@ -177,9 +160,6 @@ class TestGetApplicationSnapshot:
     async def test_no_draft_raises_not_found(self, manager, mock_tracking):
         with (
             patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
-            patch(f"{MODULE}.companies_dao"),
-            patch(f"{MODULE}.users_dao"),
-            patch(f"{MODULE}.gcs_client"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
@@ -191,9 +171,6 @@ class TestGetApplicationSnapshot:
     async def test_not_tracked_raises_not_found(self, manager):
         with (
             patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
-            patch(f"{MODULE}.companies_dao"),
-            patch(f"{MODULE}.users_dao"),
-            patch(f"{MODULE}.gcs_client"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=None)
 
@@ -201,27 +178,24 @@ class TestGetApplicationSnapshot:
                 await manager.get_application_snapshot("user-123", "job-123")
 
     @pytest.mark.asyncio
-    async def test_gcs_failure_for_resume_propagates(
+    async def test_snapshot_with_empty_fields(
         self, manager, mock_tracking, mock_job, mock_company,
     ):
+        """Snapshot with empty fields list returns empty fields."""
         draft = {"fields": []}
-        resume = {"gcs_key": "users/user-123/resume/resume.pdf", "file_name": "resume.pdf"}
 
         with (
             patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
             patch(f"{MODULE}.companies_dao") as mock_companies,
-            patch(f"{MODULE}.users_dao") as mock_users,
-            patch(f"{MODULE}.gcs_client") as mock_gcs,
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_users.get_resume = AsyncMock(return_value=resume)
-            mock_gcs.get_signed_url = AsyncMock(side_effect=Exception("GCS error"))
 
-            with pytest.raises(Exception, match="GCS error"):
-                await manager.get_application_snapshot("user-123", "job-123")
+            result = await manager.get_application_snapshot("user-123", "job-123")
+
+            assert result["fields"] == []
 
     @pytest.mark.asyncio
     async def test_submitted_at_and_applied_at_formatting(
@@ -232,14 +206,11 @@ class TestGetApplicationSnapshot:
         with (
             patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
             patch(f"{MODULE}.companies_dao") as mock_companies,
-            patch(f"{MODULE}.users_dao") as mock_users,
-            patch(f"{MODULE}.gcs_client"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_users.get_resume = AsyncMock(return_value=None)
 
             result = await manager.get_application_snapshot("user-123", "job-123")
 
@@ -284,14 +255,11 @@ class TestParseDraftFields:
         with (
             patch(f"{MODULE}.job_tracking_dao") as mock_jt_dao,
             patch(f"{MODULE}.companies_dao") as mock_companies,
-            patch(f"{MODULE}.users_dao") as mock_users,
-            patch(f"{MODULE}.gcs_client"),
         ):
             mock_jt_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=draft)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
-            mock_users.get_resume = AsyncMock(return_value=None)
 
             result = await manager.get_application_snapshot("user-123", "job-123")
 

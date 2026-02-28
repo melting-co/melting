@@ -73,6 +73,12 @@ export {
 // Cover letter hooks
 export { useCoverLetters } from './useCoverLetters';
 
+// Tailored resume hooks
+export { useTailoredResumes } from './useTailoredResumes';
+
+// Job document hooks
+export { useJobDocuments } from './useJobDocuments';
+
 // User hooks
 export { useResume, type ResumeInfo } from './useResume';
 export {

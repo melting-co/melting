@@ -12,10 +12,8 @@ V2 Design:
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from melting.connectors.gcs_client import gcs_client
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.job_tracking_dao import JOB_STATUSES, job_tracking_dao
-from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.jobs import (
     FullTrackedJob,
@@ -129,8 +127,7 @@ class JobTrackingManager:
 
         When transitioning to 'applied', uses mark_application_submitted DAO
         to atomically set all application fields (status, applied_at,
-        application_state, application_submitted_at) and cleans up the
-        cover letter PDF from GCS.
+        application_state, application_submitted_at).
         """
         if status not in JOB_STATUSES:
             raise ValidationException(
@@ -162,9 +159,6 @@ class JobTrackingManager:
             title=f"Status changed to {status}",
             metadata={"from_status": old_status, "to_status": status},
         )
-
-        if status == "applied" and old_status != "applied":
-            await self._cleanup_cover_letter_pdf(user_id, job_id)
 
         app_logger.info(f"Job status updated: {job_id} {old_status} -> {status}")
 
@@ -468,15 +462,7 @@ class JobTrackingManager:
 
         fields = self._parse_draft_fields(draft)
 
-        documents: Dict[str, Any] = {"resume": None, "cover_letter": None}
-
-        resume = await users_dao.get_resume(user_id)
-        if resume and resume.get("gcs_key"):
-            resume_url = await gcs_client.get_signed_url(resume["gcs_key"], 900)
-            documents["resume"] = {
-                "file_name": resume["file_name"],
-                "download_url": resume_url,
-            }
+        documents: Dict[str, Any] = {"cover_letter": None}
 
         cl_data = (draft.get("documents") or {}).get("cover_letter")
         if cl_data and cl_data.get("text"):
@@ -528,25 +514,6 @@ class JobTrackingManager:
                 })
 
         return fields
-
-    async def _cleanup_cover_letter_pdf(self, user_id: str, job_id: str) -> None:
-        """Delete cover letter PDF from GCS and clear gcs_key from draft."""
-        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
-        if not draft:
-            return
-
-        cl = (draft.get("documents") or {}).get("cover_letter")
-        if not cl:
-            return
-
-        gcs_key = cl.get("gcs_key")
-        if not gcs_key:
-            return
-
-        await gcs_client.delete_blob(gcs_key)
-        del cl["gcs_key"]
-        await job_tracking_dao.save_application_draft(job_id, user_id, draft)
-        app_logger.info(f"Cleaned up cover letter PDF for job {job_id}")
 
     # =========================================================================
     # PENDING APPLICATIONS

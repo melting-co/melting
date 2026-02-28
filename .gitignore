@@ -40,5 +40,9 @@ uv.lock
 content/drafts/
 content/**/.DS_Store
 
+# Temporary preview output
+tmp/
+*.pdf
+
 # Build artifacts
 dist/services/scraper/local/signals/state/
