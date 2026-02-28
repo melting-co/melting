@@ -8,16 +8,25 @@ interface DialogProps {
   onClose: () => void;
   children: React.ReactNode;
   className?: string;
-  /** Position of the dialog: 'center' (default), 'left' (fills left side), or 'right' (slide-out panel from right) */
-  position?: 'center' | 'left' | 'right';
+  /** Position of the dialog: 'center' (default), 'left', 'right', or 'fullscreen' */
+  position?: 'center' | 'left' | 'right' | 'fullscreen';
+  /** Whether clicking overlay or pressing Escape closes the dialog. Default true. */
+  dismissible?: boolean;
 }
 
-export function Dialog({ open, onClose, children, className, position = 'center' }: DialogProps) {
+export function Dialog({
+  open,
+  onClose,
+  children,
+  className,
+  position = 'center',
+  dismissible = true,
+}: DialogProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && dismissible) onClose();
     };
 
     if (open) {
@@ -29,20 +38,25 @@ export function Dialog({ open, onClose, children, className, position = 'center'
       document.removeEventListener('keydown', handleEscape);
       document.body.style.overflow = 'unset';
     };
-  }, [open, onClose]);
+  }, [open, onClose, dismissible]);
 
   if (!open) return null;
 
   const isLeft = position === 'left';
   const isRight = position === 'right';
+  const isFullscreen = position === 'fullscreen';
 
   const dialogContent = (
     <div
       ref={overlayRef}
-      className={cn('fixed inset-0', (isLeft || isRight) ? 'z-[60]' : 'z-50')}
-      onClick={(e) => {
-        if (e.target === overlayRef.current) onClose();
-      }}
+      className={cn('fixed inset-0', (isLeft || isRight || isFullscreen) ? 'z-[60]' : 'z-50')}
+      onClick={
+        dismissible
+          ? (e) => {
+              if (e.target === overlayRef.current) onClose();
+            }
+          : undefined
+      }
     >
       {/* Backdrop */}
       <div
@@ -50,7 +64,7 @@ export function Dialog({ open, onClose, children, className, position = 'center'
           'absolute inset-0 backdrop-blur-sm',
           (isLeft || isRight) ? 'bg-black/30' : 'bg-black/50'
         )}
-        onClick={onClose}
+        onClick={dismissible ? onClose : undefined}
       />
 
       {/* Content */}
@@ -61,7 +75,10 @@ export function Dialog({ open, onClose, children, className, position = 'center'
           'animate-in fade-in-0',
           isLeft && 'top-0 left-0 bottom-0 right-[420px] rounded-r-lg border-l-0 slide-in-from-left-2',
           isRight && 'top-0 right-0 bottom-0 w-[480px] rounded-l-lg border-r-0 slide-in-from-right-2',
-          !isLeft && !isRight && 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl max-h-[85vh] rounded-lg zoom-in-95',
+          isFullscreen &&
+            'inset-0 w-full h-full max-w-none max-h-none rounded-none border-0 zoom-in-95',
+          !isLeft && !isRight && !isFullscreen &&
+            'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl max-h-[85vh] rounded-lg zoom-in-95',
           className
         )}
       >
@@ -107,9 +124,20 @@ export function DialogContent({ children, className }: { children: React.ReactNo
   return <div className={cn('p-6', className)}>{children}</div>;
 }
 
-export function DialogFooter({ children }: { children: React.ReactNode }) {
+export function DialogFooter({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="flex items-center justify-end gap-3 p-6 border-t border-border">
+    <div
+      className={cn(
+        'flex items-center justify-end gap-3 p-6 border-t border-border',
+        className
+      )}
+    >
       {children}
     </div>
   );

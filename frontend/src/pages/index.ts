@@ -7,7 +7,7 @@ export * from './CompanyPage';
 export * from './ProfilePage';
 export * from './SettingsPage';
 export * from './LoginPage';
-export * from './OnboardingPage';
+export * from './ConnectMCPPage';
 export * from './AdminPage';
 export * from './ForgotPasswordPage';
 export * from './ResetPasswordPage';

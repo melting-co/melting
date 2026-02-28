@@ -1,0 +1,7 @@
+/**
+ * Onboarding steps barrel export.
+ */
+
+export { UploadResumeStep } from './UploadResumeStep';
+export { ReviewProfileStep } from './ReviewProfileStep';
+export { ConnectMCPStep } from './ConnectMCPStep';
