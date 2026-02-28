@@ -62,11 +62,8 @@ export function UploadResumeStep() {
   const showResumeCard = hasResume && !replaceMode;
   const validationError = data.resume?.validationError;
 
-  const handleFileSelect = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-
+  const processFile = useCallback(
+    async (file: File) => {
       updateData({
         resume: {
           uploaded: data.resume?.uploaded ?? false,
@@ -85,17 +82,24 @@ export function UploadResumeStep() {
             validationError: err,
           },
         });
-        if (fileInputRef.current) fileInputRef.current.value = '';
         return;
       }
 
       clearError();
       setReplaceMode(false);
       await uploadResume(file);
-      // Resume uploaded successfully - Next button will be enabled automatically
-      if (fileInputRef.current) fileInputRef.current.value = '';
     },
     [uploadResume, clearError, updateData, data.resume]
+  );
+
+  const handleFileSelect = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      await processFile(file);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    },
+    [processFile]
   );
 
   const handleDrop = useCallback(
@@ -103,34 +107,9 @@ export function UploadResumeStep() {
       e.preventDefault();
       const file = e.dataTransfer.files?.[0];
       if (!file) return;
-
-      updateData({
-        resume: {
-          uploaded: data.resume?.uploaded ?? false,
-          fileName: data.resume?.fileName,
-          progress: data.resume?.progress,
-          validationError: undefined,
-        },
-      });
-      const err = validateFile(file);
-      if (err) {
-        updateData({
-          resume: {
-            uploaded: false,
-            fileName: undefined,
-            progress: undefined,
-            validationError: err,
-          },
-        });
-        return;
-      }
-
-      clearError();
-      setReplaceMode(false);
-      await uploadResume(file);
-      // Resume uploaded successfully - Next button will be enabled automatically
+      await processFile(file);
     },
-    [uploadResume, clearError, updateData, data.resume]
+    [processFile]
   );
 
   const handleDragOver = useCallback((e: React.DragEvent) => {

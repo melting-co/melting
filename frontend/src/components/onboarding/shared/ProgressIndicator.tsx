@@ -13,7 +13,6 @@ import type { StepId } from '../types';
 const STEP_LABELS: Record<StepId, string> = {
   upload_resume: 'Upload',
   review_profile: 'Review',
-  set_preferences: 'Preferences',
   connect_mcp: 'Connect',
 };
 

@@ -6,8 +6,7 @@
  */
 
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Circle } from 'lucide-react';
+import { CheckCircle2, Circle, Eye, EyeOff } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,13 +22,15 @@ const PASSWORD_REQUIREMENTS = [
 
 export function SetPasswordPage() {
   const { refetchUser } = useAuth();
-  const navigate = useNavigate();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // Check all requirements
   const requirementsMet = PASSWORD_REQUIREMENTS.map((req) => ({
@@ -79,7 +80,6 @@ export function SetPasswordPage() {
       if (response.ok && data.status === 'success') {
         // Refetch user to update mustChangePassword flag
         await refetchUser();
-        navigate('/onboarding');
       } else {
         setError(data.message || 'Failed to set password');
       }
@@ -97,36 +97,56 @@ export function SetPasswordPage() {
         <div className="flex flex-col items-center gap-2 mb-12">
           <div className="flex items-center">
             <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
-            <h1 className="text-2xl font-semibold text-foreground -ml-0.5">elting</h1>
+            <h1 className="text-2xl font-semibold text-primary -ml-0.5">elting</h1>
           </div>
         </div>
 
         <div className="text-center mb-8">
-          <h2 className="text-lg font-medium text-foreground mb-2">Set your password</h2>
+          <h2 className="text-lg font-medium text-primary mb-2">Set your password</h2>
           <p className="text-sm text-muted-foreground">
             Please create a secure password for your account. You'll use this to sign in from now on.
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          <Input
-            type="password"
-            label="Current password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            placeholder="Enter the password from your invite email"
-            autoComplete="current-password"
-            autoFocus
-          />
+          <div className="relative">
+            <Input
+              type={showCurrentPassword ? 'text' : 'password'}
+              label="Current password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Enter the password from your invite email"
+              autoComplete="current-password"
+              autoFocus
+            />
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+              className="absolute right-3 top-[34px] text-muted-foreground hover:text-foreground"
+            >
+              {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
 
-          <Input
-            type="password"
-            label="New password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Enter new password"
-            autoComplete="new-password"
-          />
+          <div className="relative">
+            <Input
+              type={showNewPassword ? 'text' : 'password'}
+              label="New password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Enter new password"
+              autoComplete="new-password"
+            />
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => setShowNewPassword(!showNewPassword)}
+              className="absolute right-3 top-[34px] text-muted-foreground hover:text-foreground"
+            >
+              {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
 
           {/* Password requirements checklist */}
           <div className="rounded-lg border border-border bg-surface p-4">
@@ -147,15 +167,25 @@ export function SetPasswordPage() {
             </ul>
           </div>
 
-          <Input
-            type="password"
-            label="Confirm password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Confirm new password"
-            autoComplete="new-password"
-            error={error}
-          />
+          <div className="relative">
+            <Input
+              type={showConfirmPassword ? 'text' : 'password'}
+              label="Confirm password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Confirm new password"
+              autoComplete="new-password"
+              error={error}
+            />
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+              className="absolute right-3 top-[34px] text-muted-foreground hover:text-foreground"
+            >
+              {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
 
           {/* Passwords match indicator */}
           {confirmPassword.length > 0 && (

@@ -136,16 +136,13 @@ async def login(login_request: LoginRequest) -> LoginResponse:
     }
 
     # Set session cookie
-    # path="/" ensures cookie is sent for all API routes (critical when using Vite proxy)
-    # samesite="lax" allows cookies on same-site requests and top-level navigations
     json_response = JSONResponse(content=response_data)
     json_response.set_cookie(
         key="session_id",
         value=login_result["token"],
         httponly=True,
         secure=IS_PRODUCTION,
-        samesite="lax",
-        path="/",
+        samesite="strict",
         max_age=24 * 60 * 60,  # 24 hours
     )
 

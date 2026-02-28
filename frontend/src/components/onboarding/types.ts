@@ -11,7 +11,6 @@ import type { ResumeInfo } from '@/hooks/useResume';
 export type StepId =
   | 'upload_resume'
   | 'review_profile'
-  | 'set_preferences'
   | 'connect_mcp';
 
 /** Ordered list of step IDs for the onboarding flow. */

@@ -100,6 +100,7 @@ function OnboardingModalContent() {
     >
       {/* Header with progress */}
       <header className="flex-shrink-0 border-b border-border px-6 py-4">
+        <h1 id="onboarding-title" className="sr-only">Set up your profile</h1>
         <ProgressIndicator
           currentStep={currentStep}
           steps={ONBOARDING_STEPS}
@@ -141,7 +142,6 @@ function OnboardingModalContent() {
 
       {/* Step content - scrollable */}
       <div
-        id="onboarding-title"
         className={cn(
           'flex-1 overflow-y-auto scrollbar-hide relative',
           saveError && 'mt-2'

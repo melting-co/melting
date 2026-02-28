@@ -13,6 +13,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   type ReactNode,
 } from 'react';
 import { useProfile, useResume } from '@/hooks';
@@ -119,6 +120,10 @@ export function OnboardingContextProvider({
   const { userContext, updateProfile, isLoading: isProfileLoading, isUpdating } = useProfile();
   const { resume, uploadResume: uploadResumeHook, isUploading, error: resumeError } = useResume();
   const { profileComplete, refetch: refetchProfileStatus } = useProfileStatus();
+
+  // Keep a ref to resumeError so the uploadResume callback always reads the latest value
+  const resumeErrorRef = useRef(resumeError);
+  resumeErrorRef.current = resumeError;
 
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [data, setData] = useState<OnboardingData>(() => ({ ...initialData }));
@@ -237,14 +242,14 @@ export function OnboardingContextProvider({
         // Don't refetch profile status here - let user complete all onboarding steps
       } else {
         setSaveError({
-          message: resumeError || 'Failed to upload resume. Please try again.',
+          message: resumeErrorRef.current || 'Failed to upload resume. Please try again.',
           step: 'upload_resume',
           code: 'upload_failed',
         });
       }
       return success;
     },
-    [uploadResumeHook, updateData, resumeError]
+    [uploadResumeHook, updateData]
   );
 
   // ---------------------------------------------------------------------------
@@ -283,7 +288,6 @@ export function OnboardingContextProvider({
       } else {
         setSaveError({
           message: 'Failed to save preferences. Please try again.',
-          step: 'set_preferences',
           code: 'save_failed',
         });
       }

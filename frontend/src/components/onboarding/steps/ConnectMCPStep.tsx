@@ -10,21 +10,13 @@
 import { useState } from 'react';
 import { Check, Copy, Sparkles } from 'lucide-react';
 import { CopyableURL, PlatformCard, MCP_URL, MCP_NAME } from '@/components/connect-mcp';
+import { copyToClipboard } from '@/lib/utils';
 
 function CopyableNameRow({ name }: { name: string }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(name);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = name;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
-    }
+    await copyToClipboard(name);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

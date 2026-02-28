@@ -14,7 +14,6 @@ export { OnboardingContextProvider, useOnboardingContext } from './context';
 export {
   UploadResumeStep,
   ReviewProfileStep,
-  SetPreferencesStep,
   ConnectMCPStep,
 } from './steps';
 export { ProgressIndicator, StepNavigation } from './shared';

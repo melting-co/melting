@@ -110,7 +110,7 @@ function useAutoAdvance(
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [essentialComplete, autoAdvanceEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [essentialComplete, autoAdvanceEnabled, sectionsState.professional.visible, sectionsState.professional.skipped, setSectionsState]);
 
   // professional → personal: 800ms after professional becomes visible
   useEffect(() => {
@@ -126,7 +126,7 @@ function useAutoAdvance(
     }, 800);
 
     return () => clearTimeout(timer);
-  }, [sectionsState.professional.visible, autoAdvanceEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sectionsState.professional.visible, sectionsState.personal.visible, sectionsState.personal.skipped, autoAdvanceEnabled, setSectionsState]);
 
   return { disableAutoAdvance: () => setAutoAdvanceEnabled(false) };
 }

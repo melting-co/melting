@@ -26,18 +26,21 @@ export function PlatformCard({ platform, className }: PlatformCardProps) {
         className
       )}
     >
-      {/* Header — name + redirect arrow */}
-      <a
-        href={config.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-2 w-fit group"
-      >
-        <span className="text-base font-semibold text-foreground group-hover:text-accent transition-colors">
-          {config.label}
-        </span>
-        <ExternalLink className="h-3.5 w-3.5 text-muted-foreground group-hover:text-accent transition-colors" />
-      </a>
+      {/* Header — name + redirect arrow + plan note */}
+      <div className="space-y-1">
+        <a
+          href={config.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 w-fit group"
+        >
+          <span className="text-base font-semibold text-foreground group-hover:text-accent transition-colors">
+            {config.label}
+          </span>
+          <ExternalLink className="h-3.5 w-3.5 text-muted-foreground group-hover:text-accent transition-colors" />
+        </a>
+        <p className="text-xs text-muted-foreground">{config.planNote}</p>
+      </div>
 
       {/* Steps */}
       <div className="space-y-3">
