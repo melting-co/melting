@@ -54,7 +54,7 @@ Compare the job against your profile:
 
 ### Step 2.5: Tailor Resume (if job has description)
 
-If the job has a description and requirements after enrichment:
+If the job has a description after enrichment:
 1. Call `get_resume_context(job_id)` to get raw resume text and job details
 2. If `cached_resume` exists, reuse it — skip to Step 3
 3. Otherwise, parse the raw `resume_text` into structured sections, tailor the content to emphasize experience relevant to this job's description and requirements, and call `save_tailored_resume(job_id, sections)` with the tailored sections

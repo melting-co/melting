@@ -1,9 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, FileText, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
-import { useState } from 'react';
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogContent } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
-import { useApplicationSnapshot } from '@/hooks';
+import { useApplicationSnapshot, useJobDocuments } from '@/hooks';
 import { COLUMN_COLORS, COLUMN_LABELS } from './KanbanComponents';
 import type { JobTrackingStatus } from '@/types';
 
@@ -15,13 +14,15 @@ interface ApplicationSnapshotModalProps {
 
 export function ApplicationSnapshotModal({ jobId, open, onClose }: ApplicationSnapshotModalProps) {
   const { snapshot, isLoading, error, fetch: fetchSnapshot } = useApplicationSnapshot(jobId);
+  const { resume: tailoredResume, isLoading: docsLoading, fetch: fetchDocs } = useJobDocuments(jobId);
   const [coverLetterExpanded, setCoverLetterExpanded] = useState(false);
 
   useEffect(() => {
     if (open && jobId) {
       fetchSnapshot();
+      fetchDocs();
     }
-  }, [open, jobId, fetchSnapshot]);
+  }, [open, jobId, fetchSnapshot, fetchDocs]);
 
   return (
     <Dialog open={open} onClose={onClose} position="right">
@@ -60,7 +61,7 @@ export function ApplicationSnapshotModal({ jobId, open, onClose }: ApplicationSn
               )}
             </div>
 
-            <DocumentsSection snapshot={snapshot} coverLetterExpanded={coverLetterExpanded} onToggleCoverLetter={() => setCoverLetterExpanded(!coverLetterExpanded)} />
+            <DocumentsSection snapshot={snapshot} tailoredResume={tailoredResume} docsLoading={docsLoading} coverLetterExpanded={coverLetterExpanded} onToggleCoverLetter={() => setCoverLetterExpanded(!coverLetterExpanded)} />
 
             <FieldsSection fields={snapshot.fields} />
           </div>
@@ -70,24 +71,32 @@ export function ApplicationSnapshotModal({ jobId, open, onClose }: ApplicationSn
   );
 }
 
-function DocumentsSection({ snapshot, coverLetterExpanded, onToggleCoverLetter }: {
+function DocumentsSection({ snapshot, tailoredResume, docsLoading, coverLetterExpanded, onToggleCoverLetter }: {
   snapshot: NonNullable<ReturnType<typeof useApplicationSnapshot>['snapshot']>;
+  tailoredResume: { url: string; filename: string } | null;
+  docsLoading: boolean;
   coverLetterExpanded: boolean;
   onToggleCoverLetter: () => void;
 }) {
-  const { resume, cover_letter } = snapshot.documents;
-  if (!resume && !cover_letter) return null;
+  const { cover_letter } = snapshot.documents;
+  if (!cover_letter && !tailoredResume && !docsLoading) return null;
 
   return (
     <div>
       <h4 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-3">Documents</h4>
       <div className="space-y-2">
-        {resume && (
-          <a href={resume.download_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors">
+        {tailoredResume && (
+          <a href={tailoredResume.url} download={tailoredResume.filename} className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors">
             <FileText className="w-4 h-4 text-primary shrink-0" />
-            <span className="text-sm text-foreground flex-1 truncate">{resume.file_name}</span>
+            <span className="text-sm text-foreground flex-1 truncate">{tailoredResume.filename}</span>
             <Download className="w-3.5 h-3.5 text-muted-foreground" />
           </a>
+        )}
+        {docsLoading && !tailoredResume && (
+          <div className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50">
+            <Loader2 className="w-4 h-4 animate-spin text-muted-foreground shrink-0" />
+            <span className="text-sm text-muted-foreground">Loading documents...</span>
+          </div>
         )}
         {cover_letter?.text && (
           <div className="rounded-lg bg-secondary/50">

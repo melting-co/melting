@@ -375,14 +375,121 @@ class TestGeneratePdf:
         assert pdf_bytes[:5] == b"%PDF-"
 
 
-class TestGetCoverLetterPdfUrl:
-    """Tests for GCS upload and signed URL generation."""
+class TestGetCoverLetterPdfBytes:
+    """Tests for direct PDF byte rendering (frontend download path)."""
 
     @pytest.mark.asyncio
-    async def test_uploads_pdf_to_gcs_and_returns_signed_url(
+    async def test_returns_pdf_bytes_and_filename(
         self, manager, mock_user_profile, mock_job, mock_company,
     ):
-        """Generates PDF from saved text, uploads to GCS, returns signed URL."""
+        """Returns (bytes, filename) tuple with valid PDF."""
+        cached_draft = {
+            "documents": {
+                "cover_letter": {
+                    "text": "My cover letter text for the role.",
+                    "generated_at": "2026-02-24T10:00:00",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
+            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
+            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
+        ):
+            mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+
+            pdf_bytes, filename = await manager.get_cover_letter_pdf_bytes("user-123", "job-123")
+
+            assert isinstance(pdf_bytes, bytes)
+            assert pdf_bytes[:5] == b"%PDF-"
+            assert filename == "Cover_Letter_TechCo.pdf"
+
+    @pytest.mark.asyncio
+    async def test_raises_when_no_saved_text(self, manager):
+        """Raises ResourceNotFoundException when no cover letter exists."""
+        with patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao:
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
+
+            with pytest.raises(ResourceNotFoundException) as exc_info:
+                await manager.get_cover_letter_pdf_bytes("user-123", "job-123")
+
+            assert "No cover letter" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_no_gcs_interaction(
+        self, manager, mock_user_profile, mock_job, mock_company,
+    ):
+        """Byte method does not interact with GCS at all."""
+        cached_draft = {
+            "documents": {
+                "cover_letter": {
+                    "text": "My cover letter.",
+                    "generated_at": "2026-02-24T10:00:00",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
+            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
+            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
+            patch("melting.core.cover_letter_manager.gcs_client") as mock_gcs,
+        ):
+            mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+
+            await manager.get_cover_letter_pdf_bytes("user-123", "job-123")
+
+            mock_gcs.upload_blob.assert_not_called()
+            mock_gcs.get_signed_url.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_filename_uses_company_name(
+        self, manager, mock_user_profile, mock_job,
+    ):
+        """Filename uses company name with spaces replaced."""
+        company_with_spaces = MagicMock()
+        company_with_spaces.id = "company-456"
+        company_with_spaces.name = "Acme Corp"
+
+        cached_draft = {
+            "documents": {
+                "cover_letter": {
+                    "text": "My cover letter.",
+                    "generated_at": "2026-02-24T10:00:00",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.cover_letter_manager.user_manager") as mock_user_mgr,
+            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
+            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
+        ):
+            mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=company_with_spaces)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+
+            _, filename = await manager.get_cover_letter_pdf_bytes("user-123", "job-123")
+
+            assert filename == "Cover_Letter_Acme_Corp.pdf"
+
+
+class TestGetCoverLetterPdfUrl:
+    """Tests for GCS upload and signed URL generation (extension path)."""
+
+    @pytest.mark.asyncio
+    async def test_always_renders_uploads_and_returns_signed_url(
+        self, manager, mock_user_profile, mock_job, mock_company,
+    ):
+        """Always renders PDF, uploads to GCS, returns signed URL."""
         cached_draft = {
             "documents": {
                 "cover_letter": {
@@ -402,7 +509,6 @@ class TestGetCoverLetterPdfUrl:
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
-            mock_jt_dao.save_application_draft = AsyncMock()
             mock_gcs.upload_blob = AsyncMock()
             mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed")
 
@@ -413,24 +519,23 @@ class TestGetCoverLetterPdfUrl:
 
             mock_gcs.upload_blob.assert_called_once()
             call_kwargs = mock_gcs.upload_blob.call_args.kwargs
-            assert call_kwargs["key"] == "users/user-123/applications/job-123/cover_letter.pdf"
+            assert call_kwargs["key"] == "applications/user-123/job-123/cover_letter.pdf"
             assert call_kwargs["content_type"] == "application/pdf"
 
             mock_gcs.get_signed_url.assert_called_once_with(
-                "users/user-123/applications/job-123/cover_letter.pdf", 900,
+                "applications/user-123/job-123/cover_letter.pdf", 900,
             )
 
     @pytest.mark.asyncio
-    async def test_cached_gcs_key_skips_reupload(
+    async def test_does_not_write_gcs_key_to_draft(
         self, manager, mock_user_profile, mock_job, mock_company,
     ):
-        """When gcs_key is cached, skips PDF generation and upload."""
+        """Never writes gcs_key back to the draft."""
         cached_draft = {
             "documents": {
                 "cover_letter": {
-                    "text": "Cached cover letter.",
+                    "text": "Cover letter text.",
                     "generated_at": "2026-02-24T10:00:00",
-                    "gcs_key": "users/user-123/applications/job-123/cover_letter.pdf",
                 },
             },
         }
@@ -445,14 +550,13 @@ class TestGetCoverLetterPdfUrl:
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+            mock_jt_dao.save_application_draft = AsyncMock()
             mock_gcs.upload_blob = AsyncMock()
-            mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed")
+            mock_gcs.get_signed_url = AsyncMock(return_value="https://signed")
 
-            result = await manager.get_cover_letter_pdf_url("user-123", "job-123")
+            await manager.get_cover_letter_pdf_url("user-123", "job-123")
 
-            assert result["url"] == "https://storage.googleapis.com/signed"
-            mock_gcs.upload_blob.assert_not_called()
-            mock_gcs.get_signed_url.assert_called_once()
+            mock_jt_dao.save_application_draft.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_filename_uses_company_name(
@@ -466,9 +570,8 @@ class TestGetCoverLetterPdfUrl:
         cached_draft = {
             "documents": {
                 "cover_letter": {
-                    "text": "Cached text.",
+                    "text": "Cover letter text.",
                     "generated_at": "2026-02-24T10:00:00",
-                    "gcs_key": "users/user-123/applications/job-123/cover_letter.pdf",
                 },
             },
         }
@@ -483,6 +586,7 @@ class TestGetCoverLetterPdfUrl:
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=company_with_spaces)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+            mock_gcs.upload_blob = AsyncMock()
             mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed")
 
             result = await manager.get_cover_letter_pdf_url("user-123", "job-123")
@@ -490,16 +594,9 @@ class TestGetCoverLetterPdfUrl:
             assert result["filename"] == "Cover_Letter_Acme_Corp.pdf"
 
     @pytest.mark.asyncio
-    async def test_raises_when_no_saved_text(
-        self, manager, mock_job, mock_company,
-    ):
+    async def test_raises_when_no_saved_text(self, manager):
         """Raises ValidationException when no cover letter text has been saved."""
-        with (
-            patch("melting.core.cover_letter_manager.companies_dao") as mock_companies,
-            patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao,
-        ):
-            mock_companies.get_job = AsyncMock(return_value=mock_job)
-            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
+        with patch("melting.core.cover_letter_manager.job_tracking_dao") as mock_jt_dao:
             mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
 
             with pytest.raises(ValidationException) as exc_info:

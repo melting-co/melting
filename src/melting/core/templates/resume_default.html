@@ -253,13 +253,13 @@
 
 {# ── SUMMARY ── #}
 {% if section_name == "summary" and sections.summary %}
-<div class="section-heading">{{ "About Me" | heading_line }}</div>
+<div class="section-heading">{{ heading_line("About Me") }}</div>
 <div class="summary">{{ sections.summary }}</div>
 {% endif %}
 
 {# ── SKILLS ── #}
 {% if section_name == "skills" and sections.skills %}
-<div class="section-heading">{{ "Skills" | heading_line }}</div>
+<div class="section-heading">{{ heading_line("Skills") }}</div>
 {% for skill in sections.skills %}
 <div class="skill-row">
     {% if skill.category %}<span class="skill-category">{{ skill.category }}:</span> {% endif %}{{ skill["items"] | join(", ") }}
@@ -269,7 +269,7 @@
 
 {# ── EXPERIENCE ── #}
 {% if section_name == "experience" and sections.experience %}
-<div class="section-heading">{{ "Experience" | heading_line }}</div>
+<div class="section-heading">{{ heading_line("Experience") }}</div>
 {% for exp in sections.experience %}
 <div class="experience-entry">
     <table class="entry-header-table">
@@ -299,7 +299,7 @@
 
 {# ── EDUCATION ── #}
 {% if section_name == "education" and sections.education %}
-<div class="section-heading">{{ "Education" | heading_line }}</div>
+<div class="section-heading">{{ heading_line("Education") }}</div>
 {% for edu in sections.education %}
 <div class="education-entry">
     <table class="edu-header-table">
@@ -318,7 +318,7 @@
 
 {# ── PROJECTS ── #}
 {% if section_name == "projects" and sections.projects %}
-<div class="section-heading">{{ "Projects" | heading_line }}</div>
+<div class="section-heading">{{ heading_line("Projects") }}</div>
 {% for proj in sections.projects %}
 <div class="project-entry">
     <span class="project-name">{{ proj.name }}</span>{% if proj.url %} — {{ proj.url }}{% endif %}
@@ -332,7 +332,7 @@
 
 {# ── CERTIFICATIONS ── #}
 {% if section_name == "certifications" and sections.certifications %}
-<div class="section-heading">{{ "Certifications" | heading_line }}</div>
+<div class="section-heading">{{ heading_line("Certifications") }}</div>
 {% for cert in sections.certifications %}
 <div class="cert-entry">
     <span class="cert-name">{{ cert.name }}</span>

@@ -13,6 +13,7 @@ Reference documentation for the Melting codebase. Read this file first to find t
 | [backend-patterns.md](backend-patterns.md) | DAO, Manager, Route patterns | Writing backend code |
 | [testing.md](testing.md) | Test runner, fixtures, examples | Writing or debugging tests |
 | [mcp-extension.md](mcp-extension.md) | MCP server, Chrome extension, auto-apply | Working on AI integration |
+| [document-generation.md](document-generation.md) | Tailored resumes, cover letters, PDF rendering | Working on document generation |
 
 ## Quick Links
 

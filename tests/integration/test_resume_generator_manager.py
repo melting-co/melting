@@ -905,14 +905,14 @@ class TestGetResumePreview:
             assert "save_tailored_resume" in str(exc_info.value)
 
 
-class TestGetResumePdfUrl:
-    """Tests for GCS upload and signed URL generation."""
+class TestGetResumePdfBytes:
+    """Tests for direct PDF byte rendering (frontend download path)."""
 
     @pytest.mark.asyncio
-    async def test_generates_uploads_and_returns_signed_url(
-        self, manager, mock_user_profile, mock_job, mock_company, sample_sections,
+    async def test_returns_pdf_bytes_and_filename(
+        self, manager, mock_job, mock_company, sample_sections,
     ):
-        """Generates PDF from saved sections, uploads to GCS, returns signed URL."""
+        """Returns (bytes, filename) tuple with valid PDF."""
         cached_draft = {
             "documents": {
                 "resume": {
@@ -923,16 +923,112 @@ class TestGetResumePdfUrl:
         }
 
         with (
-            patch("melting.core.resume_generator_manager.user_manager") as mock_user_mgr,
+            patch("melting.core.resume_generator_manager.companies_dao") as mock_companies,
+            patch("melting.core.resume_generator_manager.job_tracking_dao") as mock_jt_dao,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+
+            pdf_bytes, filename = await manager.get_resume_pdf_bytes("user-123", "job-123")
+
+            assert isinstance(pdf_bytes, bytes)
+            assert pdf_bytes[:5] == b"%PDF-"
+            assert filename == "Resume_TechCo.pdf"
+
+    @pytest.mark.asyncio
+    async def test_raises_when_no_saved_sections(self, manager):
+        """Raises ResourceNotFoundException when no tailored resume exists."""
+        with patch("melting.core.resume_generator_manager.job_tracking_dao") as mock_jt_dao:
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
+
+            with pytest.raises(ResourceNotFoundException) as exc_info:
+                await manager.get_resume_pdf_bytes("user-123", "job-123")
+
+            assert "No tailored resume" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_no_gcs_interaction(
+        self, manager, mock_job, mock_company, sample_sections,
+    ):
+        """Byte method does not interact with GCS at all."""
+        cached_draft = {
+            "documents": {
+                "resume": {
+                    "sections": sample_sections,
+                    "generated_at": "2026-02-24T10:00:00",
+                },
+            },
+        }
+
+        with (
             patch("melting.core.resume_generator_manager.companies_dao") as mock_companies,
             patch("melting.core.resume_generator_manager.job_tracking_dao") as mock_jt_dao,
             patch("melting.core.resume_generator_manager.gcs_client") as mock_gcs,
         ):
-            mock_user_mgr.get_profile = AsyncMock(return_value=mock_user_profile)
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
-            mock_jt_dao.save_application_draft = AsyncMock()
+
+            await manager.get_resume_pdf_bytes("user-123", "job-123")
+
+            mock_gcs.upload_blob.assert_not_called()
+            mock_gcs.get_signed_url.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_filename_uses_company_name(self, manager, mock_job, sample_sections):
+        """Filename uses company name with spaces replaced."""
+        company_with_spaces = MagicMock()
+        company_with_spaces.id = "company-456"
+        company_with_spaces.name = "Acme Corp"
+
+        cached_draft = {
+            "documents": {
+                "resume": {
+                    "sections": sample_sections,
+                    "generated_at": "2026-02-24T10:00:00",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.resume_generator_manager.companies_dao") as mock_companies,
+            patch("melting.core.resume_generator_manager.job_tracking_dao") as mock_jt_dao,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=company_with_spaces)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+
+            _, filename = await manager.get_resume_pdf_bytes("user-123", "job-123")
+
+            assert filename == "Resume_Acme_Corp.pdf"
+
+
+class TestGetResumePdfUrl:
+    """Tests for GCS upload and signed URL generation (extension path)."""
+
+    @pytest.mark.asyncio
+    async def test_always_renders_uploads_and_returns_signed_url(
+        self, manager, mock_job, mock_company, sample_sections,
+    ):
+        """Always renders PDF, uploads to GCS, returns signed URL."""
+        cached_draft = {
+            "documents": {
+                "resume": {
+                    "sections": sample_sections,
+                    "generated_at": "2026-02-24T10:00:00",
+                },
+            },
+        }
+
+        with (
+            patch("melting.core.resume_generator_manager.companies_dao") as mock_companies,
+            patch("melting.core.resume_generator_manager.job_tracking_dao") as mock_jt_dao,
+            patch("melting.core.resume_generator_manager.gcs_client") as mock_gcs,
+        ):
+            mock_companies.get_job = AsyncMock(return_value=mock_job)
+            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
+            mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
             mock_gcs.upload_blob = AsyncMock()
             mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed")
 
@@ -943,24 +1039,23 @@ class TestGetResumePdfUrl:
 
             mock_gcs.upload_blob.assert_called_once()
             call_kwargs = mock_gcs.upload_blob.call_args.kwargs
-            assert call_kwargs["key"] == "users/user-123/applications/job-123/resume.pdf"
+            assert call_kwargs["key"] == "applications/user-123/job-123/resume.pdf"
             assert call_kwargs["content_type"] == "application/pdf"
 
             mock_gcs.get_signed_url.assert_called_once_with(
-                "users/user-123/applications/job-123/resume.pdf", 900,
+                "applications/user-123/job-123/resume.pdf", 900,
             )
 
     @pytest.mark.asyncio
-    async def test_cached_gcs_key_skips_reupload(
-        self, manager, mock_user_profile, mock_job, mock_company, sample_sections,
+    async def test_does_not_write_gcs_key_to_draft(
+        self, manager, mock_job, mock_company, sample_sections,
     ):
-        """When gcs_key is cached, skips PDF generation and upload."""
+        """Never writes gcs_key back to the draft."""
         cached_draft = {
             "documents": {
                 "resume": {
                     "sections": sample_sections,
                     "generated_at": "2026-02-24T10:00:00",
-                    "gcs_key": "users/user-123/applications/job-123/resume.pdf",
                 },
             },
         }
@@ -973,24 +1068,18 @@ class TestGetResumePdfUrl:
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=mock_company)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+            mock_jt_dao.save_application_draft = AsyncMock()
             mock_gcs.upload_blob = AsyncMock()
-            mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed")
+            mock_gcs.get_signed_url = AsyncMock(return_value="https://signed")
 
-            result = await manager.get_resume_pdf_url("user-123", "job-123")
+            await manager.get_resume_pdf_url("user-123", "job-123")
 
-            assert result["url"] == "https://storage.googleapis.com/signed"
-            mock_gcs.upload_blob.assert_not_called()
-            mock_gcs.get_signed_url.assert_called_once()
+            mock_jt_dao.save_application_draft.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_raises_when_no_saved_sections(self, manager, mock_job, mock_company):
+    async def test_raises_when_no_saved_sections(self, manager):
         """Raises ValidationException when no tailored resume has been saved."""
-        with (
-            patch("melting.core.resume_generator_manager.companies_dao") as mock_companies,
-            patch("melting.core.resume_generator_manager.job_tracking_dao") as mock_jt_dao,
-        ):
-            mock_companies.get_job = AsyncMock(return_value=mock_job)
-            mock_companies.get_by_id = AsyncMock(return_value=mock_company)
+        with patch("melting.core.resume_generator_manager.job_tracking_dao") as mock_jt_dao:
             mock_jt_dao.get_application_draft = AsyncMock(return_value=None)
 
             with pytest.raises(ValidationException) as exc_info:
@@ -1012,7 +1101,6 @@ class TestGetResumePdfUrl:
                 "resume": {
                     "sections": sample_sections,
                     "generated_at": "2026-02-24T10:00:00",
-                    "gcs_key": "users/user-123/applications/job-123/resume.pdf",
                 },
             },
         }
@@ -1025,6 +1113,7 @@ class TestGetResumePdfUrl:
             mock_companies.get_job = AsyncMock(return_value=mock_job)
             mock_companies.get_by_id = AsyncMock(return_value=company_with_spaces)
             mock_jt_dao.get_application_draft = AsyncMock(return_value=cached_draft)
+            mock_gcs.upload_blob = AsyncMock()
             mock_gcs.get_signed_url = AsyncMock(return_value="https://storage.googleapis.com/signed")
 
             result = await manager.get_resume_pdf_url("user-123", "job-123")

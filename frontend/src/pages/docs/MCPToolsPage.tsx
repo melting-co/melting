@@ -11,6 +11,7 @@ import {
   ChevronDown,
   Zap,
   FileText,
+  FileCheck,
 } from 'lucide-react';
 import { MCP_TOOLS, TOOL_CATEGORIES, type McpTool } from '@/lib/mcp-content';
 import { Badge } from '@/components/ui/badge';
@@ -31,6 +32,7 @@ const CATEGORY_ICONS = {
   profile: User,
   application: Zap,
   cover_letter: FileText,
+  resume: FileCheck,
 };
 
 type CategoryKey = keyof typeof TOOL_CATEGORIES;

@@ -67,7 +67,7 @@ export const GEMINI_CONFIG_TEMPLATE = `{
 export interface McpTool {
   name: string;
   description: string;
-  category: 'companies' | 'jobs' | 'contacts' | 'outreach' | 'sequences' | 'profile' | 'signals' | 'application' | 'cover_letter';
+  category: 'companies' | 'jobs' | 'contacts' | 'outreach' | 'sequences' | 'profile' | 'signals' | 'application' | 'cover_letter' | 'resume';
   parameters?: { name: string; type: string; required: boolean; description: string; validValues?: string[] }[];
   example?: string;
   returns?: string; // Brief description of what the tool returns
@@ -616,6 +616,43 @@ export const MCP_TOOLS: McpTool[] = [
     example: '"Save this cover letter" (used after writing one with get_cover_letter_context)',
     returns: 'Confirmation with saved text, generation timestamp, job title, and company name',
   },
+
+  // =========================================================================
+  // TAILORED RESUME TOOLS (3) - AI-Tailored Resumes
+  // =========================================================================
+  {
+    name: 'get_resume_context',
+    description: 'Get everything needed to tailor a resume: job details, requirements, your profile, raw resume text, and style presets. Returns any previously saved tailored resume.',
+    category: 'resume',
+    parameters: [
+      { name: 'job_id', type: 'string', required: true, description: 'UUID of the tracked job' },
+    ],
+    example: '"Tailor my resume for the Senior Engineer role at Stripe"',
+    returns: 'Job title, company name, job description, requirements, skills, user profile, raw resume text, cached resume if exists, and available style presets',
+  },
+  {
+    name: 'save_tailored_resume',
+    description: 'Save a tailored resume for a job. Sections are validated and stored as structured data; PDF is rendered on demand.',
+    category: 'resume',
+    parameters: [
+      { name: 'job_id', type: 'string', required: true, description: 'UUID of the tracked job' },
+      { name: 'sections', type: 'object', required: true, description: 'Structured resume sections (header, experience, education, skills, etc.)' },
+      { name: 'preset', type: 'string', required: false, description: 'Style preset name (default or compact)' },
+      { name: 'style', type: 'object', required: false, description: 'Style overrides (font sizes, margins, spacing)' },
+    ],
+    example: '"Save this tailored resume" (used after parsing and tailoring with get_resume_context)',
+    returns: 'Confirmation with generation timestamp, job title, company name, and section count',
+  },
+  {
+    name: 'get_tailored_resume_preview',
+    description: 'Get a preview of the tailored resume as plain text and a rendered image. Use to verify formatting before applying.',
+    category: 'resume',
+    parameters: [
+      { name: 'job_id', type: 'string', required: true, description: 'UUID of the tracked job' },
+    ],
+    example: '"Show me a preview of my tailored resume"',
+    returns: 'Plain text rendition and PNG image of the first page',
+  },
 ];
 
 // Workflow prompts (natural language requests)
@@ -668,6 +705,13 @@ export const MCP_WORKFLOWS: McpWorkflow[] = [
     name: 'Cover Letter',
     description: 'Generate a tailored cover letter for any job',
     details: 'Pulls the job description, requirements, and your profile to write a personalized cover letter. You can review, edit, and regenerate. The letter is saved and can be attached as a PDF during auto-apply.',
+    status: 'available',
+  },
+  {
+    prompt: 'Tailor my resume for [job title] at [company]',
+    name: 'Tailored Resume',
+    description: 'Generate a job-specific version of your resume',
+    details: 'Reads your resume and the job description, then tailors your experience, skills, and bullet points to emphasize what\'s most relevant. Generates a formatted PDF you can download or auto-attach during applications. Supports style presets (default and compact).',
     status: 'available',
   },
   {
@@ -747,6 +791,11 @@ export const TOOL_CATEGORIES = {
     description: 'Generate tailored cover letters for job applications',
     icon: 'FileText',
   },
+  resume: {
+    name: 'Tailored Resumes',
+    description: 'Generate job-specific resumes with custom styling',
+    icon: 'FileCheck',
+  },
 } as const;
 
 // FAQ items
@@ -778,7 +827,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     question: 'What can AI assistants do with Melting?',
-    answer: 'They can: search and research companies, find matching jobs, track applications in your pipeline, find contacts at companies, draft + send personalized outreach emails, manage email sequences, generate tailored cover letters, auto-fill applications, analyze your profile, and create action plans. Think of it as having an AI job search assistant.',
+    answer: 'They can: search and research companies, find matching jobs, track applications in your pipeline, find contacts at companies, draft + send personalized outreach emails, manage email sequences, generate tailored resumes and cover letters, auto-fill applications, analyze your profile, and create action plans. Think of it as having an AI job search assistant.',
   },
   {
     question: 'Will AI assistants send emails automatically?',

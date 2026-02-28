@@ -3,12 +3,13 @@
  * Used in Pipeline page when clicking on a job card
  */
 
-import { useState } from 'react';
-import { Building2, MapPin, DollarSign, Clock, Briefcase, ChevronRight, ExternalLink, Send, Flame, Thermometer, Snowflake, X, Bot, Eye } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Building2, MapPin, DollarSign, Clock, Briefcase, ChevronRight, ExternalLink, Send, Flame, Thermometer, Snowflake, X, Bot, Eye, FileText, Download, Loader2 } from 'lucide-react';
 import { Button, Badge, Dialog } from '@/components/ui';
 import { ApplyWorkflowModal } from '@/components/job/modals';
 import { ApplicationSnapshotModal } from './ApplicationSnapshotModal';
 import { COLUMN_COLORS, COLUMN_LABELS } from './KanbanComponents';
+import { useJobDocuments } from '@/hooks';
 import type { TrackedJob, JobTrackingStatus } from '@/types';
 
 // =============================================================================
@@ -89,6 +90,13 @@ function getNextAction(job: TrackedJob): { action: string; date: string } | null
 export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [showSnapshotModal, setShowSnapshotModal] = useState(false);
+  const { resume: tailoredResume, coverLetter: coverLetterDoc, isLoading: docsLoading, fetch: fetchDocs } = useJobDocuments(job?.id);
+
+  useEffect(() => {
+    if (open && job?.id) {
+      fetchDocs();
+    }
+  }, [open, job?.id, fetchDocs]);
 
   if (!job) return null;
 
@@ -199,6 +207,36 @@ export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
               {skills.slice(0, 8).map((tag) => (
                 <Badge key={tag} variant="secondary" className="text-[10px]">{tag}</Badge>
               ))}
+            </div>
+          )}
+
+          {/* Documents */}
+          {docsLoading ? (
+            <div>
+              <h4 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-3">Documents</h4>
+              <div className="flex items-center justify-center py-4">
+                <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
+              </div>
+            </div>
+          ) : (tailoredResume || coverLetterDoc) && (
+            <div>
+              <h4 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-3">Documents</h4>
+              <div className="space-y-2">
+                {tailoredResume && (
+                  <a href={tailoredResume.url} download={tailoredResume.filename} className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors">
+                    <FileText className="w-4 h-4 text-primary shrink-0" />
+                    <span className="text-sm text-foreground flex-1 truncate">{tailoredResume.filename}</span>
+                    <Download className="w-3.5 h-3.5 text-muted-foreground" />
+                  </a>
+                )}
+                {coverLetterDoc && (
+                  <a href={coverLetterDoc.url} download={coverLetterDoc.filename} className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors">
+                    <FileText className="w-4 h-4 text-primary shrink-0" />
+                    <span className="text-sm text-foreground flex-1 truncate">{coverLetterDoc.filename}</span>
+                    <Download className="w-3.5 h-3.5 text-muted-foreground" />
+                  </a>
+                )}
+              </div>
             </div>
           )}
 

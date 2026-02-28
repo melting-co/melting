@@ -27,8 +27,12 @@ import {
   useResume,
   useProfile,
   useCoverLetters,
+  useTailoredResumes,
 } from '@/hooks';
+import { useAuth } from '@/contexts/AuthContext';
 import { useProfileStatus } from '@/contexts/ProfileStatusContext';
+import { useToast } from '@/contexts/ToastContext';
+import { API_ENDPOINTS } from '@/lib/constants';
 import type { UserContext, UpdateProfileRequest } from '@/hooks';
 
 // Profile field options - must match backend validation in models/users.py
@@ -64,7 +68,20 @@ export function ProfilePage() {
     isDeleting,
   } = useResume();
 
-  const { coverLetters, isLoading: coverLettersLoading } = useCoverLetters();
+  const {
+    coverLetters,
+    isLoading: coverLettersLoading,
+    isLoadingMore: coverLettersLoadingMore,
+    hasMore: coverLettersHasMore,
+    loadMore: loadMoreCoverLetters,
+  } = useCoverLetters();
+  const {
+    resumes: tailoredResumes,
+    isLoading: tailoredResumesLoading,
+    isLoadingMore: tailoredResumesLoadingMore,
+    hasMore: tailoredResumesHasMore,
+    loadMore: loadMoreTailoredResumes,
+  } = useTailoredResumes();
 
   const { refetch: refetchProfileStatus } = useProfileStatus();
 
@@ -108,6 +125,14 @@ export function ProfilePage() {
             onRefetchProfileStatus={refetchProfileStatus}
             coverLetters={coverLetters}
             coverLettersLoading={coverLettersLoading}
+            coverLettersLoadingMore={coverLettersLoadingMore}
+            coverLettersHasMore={coverLettersHasMore}
+            loadMoreCoverLetters={loadMoreCoverLetters}
+            tailoredResumes={tailoredResumes}
+            tailoredResumesLoading={tailoredResumesLoading}
+            tailoredResumesLoadingMore={tailoredResumesLoadingMore}
+            tailoredResumesHasMore={tailoredResumesHasMore}
+            loadMoreTailoredResumes={loadMoreTailoredResumes}
           />
         </TabsContent>
 
@@ -169,6 +194,14 @@ interface DocumentsTabProps {
   onRefetchProfileStatus: () => Promise<void>;
   coverLetters: import('@/types').CoverLetterSummary[];
   coverLettersLoading: boolean;
+  coverLettersLoadingMore: boolean;
+  coverLettersHasMore: boolean;
+  loadMoreCoverLetters: () => Promise<void>;
+  tailoredResumes: import('@/types').TailoredResumeSummary[];
+  tailoredResumesLoading: boolean;
+  tailoredResumesLoadingMore: boolean;
+  tailoredResumesHasMore: boolean;
+  loadMoreTailoredResumes: () => Promise<void>;
 }
 
 function AboutTab({
@@ -503,6 +536,14 @@ function DocumentsTab({
   onRefetchProfileStatus,
   coverLetters,
   coverLettersLoading,
+  coverLettersLoadingMore,
+  coverLettersHasMore,
+  loadMoreCoverLetters,
+  tailoredResumes,
+  tailoredResumesLoading,
+  tailoredResumesLoadingMore,
+  tailoredResumesHasMore,
+  loadMoreTailoredResumes,
 }: DocumentsTabProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -626,6 +667,35 @@ function DocumentsTab({
         )}
       </div>
 
+      {/* Tailored Resumes */}
+      <div className="glass-card p-6 space-y-4">
+        <h3 className="text-xs font-semibold tracking-widest text-muted-foreground uppercase flex items-center gap-2">
+          <FileText className="w-3.5 h-3.5" /> Tailored Resumes
+        </h3>
+
+        {tailoredResumesLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : tailoredResumes.length === 0 ? (
+          <div className="text-center py-8">
+            <FolderOpen className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
+            <p className="text-sm text-muted-foreground">No tailored resumes yet</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Resumes tailored per job will appear here.
+            </p>
+          </div>
+        ) : (
+          <TailoredResumeList
+            resumes={tailoredResumes}
+            formatDate={formatDate}
+            isLoadingMore={tailoredResumesLoadingMore}
+            hasMore={tailoredResumesHasMore}
+            onLoadMore={loadMoreTailoredResumes}
+          />
+        )}
+      </div>
+
       {/* Cover Letters */}
       <div className="glass-card p-6 space-y-4">
         <h3 className="text-xs font-semibold tracking-widest text-muted-foreground uppercase flex items-center gap-2">
@@ -645,18 +715,75 @@ function DocumentsTab({
             </p>
           </div>
         ) : (
-          <CoverLetterList coverLetters={coverLetters} formatDate={formatDate} />
+          <CoverLetterList
+            coverLetters={coverLetters}
+            formatDate={formatDate}
+            isLoadingMore={coverLettersLoadingMore}
+            hasMore={coverLettersHasMore}
+            onLoadMore={loadMoreCoverLetters}
+          />
         )}
       </div>
     </motion.div>
   );
 }
 
-function CoverLetterList({ coverLetters, formatDate }: {
+async function downloadDocumentPdf(
+  url: string,
+  fallbackFilename: string,
+  toast: ReturnType<typeof useToast>['toast'],
+  errorMessage: string,
+  logout?: () => Promise<void>,
+): Promise<void> {
+  const response = await fetch(url, { credentials: 'include' });
+  if (response.status === 401 && logout) {
+    await logout();
+    return;
+  }
+  if (!response.ok) {
+    toast({ title: errorMessage, variant: 'error' });
+    return;
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition');
+  const match = disposition?.match(/filename="?([^";\n]+)"?/);
+  const filename = match?.[1] ?? fallbackFilename;
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(blobUrl);
+}
+
+function CoverLetterList({ coverLetters, formatDate, isLoadingMore, hasMore, onLoadMore }: {
   coverLetters: import('@/types').CoverLetterSummary[];
   formatDate: (dateStr?: string) => string;
+  isLoadingMore: boolean;
+  hasMore: boolean;
+  onLoadMore: () => Promise<void>;
 }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const { toast } = useToast();
+  const { logout } = useAuth();
+
+  const handleDownload = async (jobId: string) => {
+    setLoadingId(jobId);
+    try {
+      await downloadDocumentPdf(
+        API_ENDPOINTS.TRACKING_JOBS.DOCUMENT_COVER_LETTER(jobId),
+        'Cover_Letter.pdf',
+        toast,
+        'Failed to download cover letter',
+        logout,
+      );
+    } catch {
+      toast({ title: 'Failed to download cover letter', variant: 'error' });
+    } finally {
+      setLoadingId(null);
+    }
+  };
 
   return (
     <div className="space-y-3">
@@ -694,6 +821,15 @@ function CoverLetterList({ coverLetters, formatDate }: {
                   variant="ghost"
                   size="sm"
                   className="cursor-pointer"
+                  onClick={() => handleDownload(cl.job_id)}
+                  disabled={loadingId === cl.job_id}
+                >
+                  {loadingId === cl.job_id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="cursor-pointer"
                   onClick={() => setExpandedId(isExpanded ? null : cl.job_id)}
                 >
                   {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -710,6 +846,134 @@ function CoverLetterList({ coverLetters, formatDate }: {
           </div>
         );
       })}
+      {hasMore && (
+        <div className="flex justify-center pt-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="cursor-pointer text-muted-foreground"
+            onClick={onLoadMore}
+            disabled={isLoadingMore}
+          >
+            {isLoadingMore ? (
+              <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" />Loading...</>
+            ) : (
+              'Load more'
+            )}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TailoredResumeList({ resumes, formatDate, isLoadingMore, hasMore, onLoadMore }: {
+  resumes: import('@/types').TailoredResumeSummary[];
+  formatDate: (dateStr?: string) => string;
+  isLoadingMore: boolean;
+  hasMore: boolean;
+  onLoadMore: () => Promise<void>;
+}) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const { toast } = useToast();
+  const { logout } = useAuth();
+
+  const handleDownload = async (jobId: string) => {
+    setLoadingId(jobId);
+    try {
+      await downloadDocumentPdf(
+        API_ENDPOINTS.TRACKING_JOBS.DOCUMENT_RESUME(jobId),
+        'Resume.pdf',
+        toast,
+        'Failed to download resume',
+        logout,
+      );
+    } catch {
+      toast({ title: 'Failed to download resume', variant: 'error' });
+    } finally {
+      setLoadingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      {resumes.map((r) => {
+        const isExpanded = expandedId === r.job_id;
+        return (
+          <div key={r.job_id} className="rounded-lg bg-elevated overflow-hidden">
+            <div className="flex items-start gap-3 p-4">
+              {r.company_logo_url ? (
+                <img src={r.company_logo_url} alt="" className="w-10 h-10 rounded-lg object-contain bg-white p-1" />
+              ) : (
+                <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center shrink-0">
+                  <Building2 className="h-5 w-5 text-accent" />
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-foreground truncate">
+                  {r.job_title ?? 'Untitled Role'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {r.company_name ?? 'Unknown Company'}
+                  {r.generated_at && ` · ${formatDate(r.generated_at)}`}
+                </p>
+                {!isExpanded && (
+                  <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                    {r.text_preview}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                {r.application_state === 'submitted' && (
+                  <Badge variant="secondary" className="text-xs mr-1">Applied</Badge>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="cursor-pointer"
+                  onClick={() => handleDownload(r.job_id)}
+                  disabled={loadingId === r.job_id}
+                >
+                  {loadingId === r.job_id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="cursor-pointer"
+                  onClick={() => setExpandedId(isExpanded ? null : r.job_id)}
+                >
+                  {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </Button>
+              </div>
+            </div>
+            {isExpanded && (
+              <div className="px-4 pb-4 pt-0">
+                <div className="p-3 rounded-md bg-secondary/50 text-sm text-foreground whitespace-pre-wrap leading-relaxed max-h-96 overflow-y-auto">
+                  {r.text}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {hasMore && (
+        <div className="flex justify-center pt-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="cursor-pointer text-muted-foreground"
+            onClick={onLoadMore}
+            disabled={isLoadingMore}
+          >
+            {isLoadingMore ? (
+              <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" />Loading...</>
+            ) : (
+              'Load more'
+            )}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

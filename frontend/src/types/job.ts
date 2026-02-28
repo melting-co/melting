@@ -151,6 +151,18 @@ export interface CoverLetterSummary {
   application_state: string | null;
 }
 
+export interface TailoredResumeSummary {
+  job_id: string;
+  job_title: string | null;
+  company_name: string | null;
+  company_logo_url: string | null;
+  generated_at: string | null;
+  text: string;
+  text_preview: string;
+  status: string | null;
+  application_state: string | null;
+}
+
 /** Job with tracking info for pipeline display */
 export interface TrackedJob extends Job {
   tracking: {

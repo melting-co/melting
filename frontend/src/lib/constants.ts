@@ -112,6 +112,7 @@ export const API_ENDPOINTS = {
     PENDING_APPLICATIONS: '/api/tracking/jobs/pending-applications',
     ACTIVITIES: '/api/tracking/jobs/activities',
     COVER_LETTERS: '/api/tracking/jobs/cover-letters',
+    TAILORED_RESUMES: '/api/tracking/jobs/tailored-resumes',
     TRACK: '/api/tracking/jobs', // POST with {job_id}
     GET: (jobId: string) => `/api/tracking/jobs/${jobId}`,
     UNTRACK: (jobId: string) => `/api/tracking/jobs/${jobId}`,
@@ -130,6 +131,8 @@ export const API_ENDPOINTS = {
     ADD_ACTIVITY: (jobId: string) => `/api/tracking/jobs/${jobId}/activity`,
     OPEN_AND_FILL: (jobId: string) => `/api/tracking/jobs/${jobId}/open-and-fill`,
     SNAPSHOT: (jobId: string) => `/api/tracking/jobs/${jobId}/snapshot`,
+    DOCUMENT_RESUME: (jobId: string) => `/api/tracking/jobs/${jobId}/documents/resume`,
+    DOCUMENT_COVER_LETTER: (jobId: string) => `/api/tracking/jobs/${jobId}/documents/cover-letter`,
   },
 
   // ==========================================================================

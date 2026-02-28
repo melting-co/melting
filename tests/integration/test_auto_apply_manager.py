@@ -415,10 +415,12 @@ class TestFillFormFields:
             patch("melting.core.auto_apply_manager.users_dao") as mock_users_dao,
             patch("melting.core.auto_apply_manager.gcs_client") as mock_gcs,
             patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+            patch("melting.core.auto_apply_manager.resume_generator_manager") as mock_resume_gen,
         ):
             mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_tracking_dao.get_application_draft = AsyncMock(return_value=None)
             mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_resume_gen.get_resume_pdf_url = AsyncMock(side_effect=ValidationException("No tailored resume"))
             mock_users_dao.get_resume = AsyncMock(return_value={
                 "gcs_key": "users/user-123/resume_abc123.pdf",
                 "file_name": "John_Doe_Resume.pdf",
@@ -442,6 +444,43 @@ class TestFillFormFields:
             assert sent_command["fields"][0]["file_name"] == "John_Doe_Resume.pdf"
 
     @pytest.mark.asyncio
+    async def test_fill_with_tailored_resume(self, auto_apply_manager, mock_tracking):
+        """Uses tailored resume URL when available instead of static resume."""
+        extension_response = {
+            "success": True,
+            "results": [{"selector": "#resume", "success": True}],
+        }
+
+        with (
+            patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
+            patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+            patch("melting.core.auto_apply_manager.resume_generator_manager") as mock_resume_gen,
+        ):
+            mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
+            mock_tracking_dao.get_application_draft = AsyncMock(return_value=None)
+            mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_resume_gen.get_resume_pdf_url = AsyncMock(return_value={
+                "url": "https://storage.googleapis.com/tailored-resume-signed",
+                "filename": "Resume_TechCo.pdf",
+            })
+            mock_ext.is_connected.return_value = True
+            mock_ext.send_message_and_wait = AsyncMock(return_value=extension_response)
+
+            result = await auto_apply_manager.fill_form_fields(
+                user_id="user-123",
+                job_id="job-123",
+                tab_id=42,
+                fields=[{"selector": "#resume", "file_key": "resume"}],
+            )
+
+            assert result["success"] is True
+
+            # Verify the tailored resume URL was used
+            sent_command = mock_ext.send_message_and_wait.call_args.args[1]
+            assert sent_command["fields"][0]["file_url"] == "https://storage.googleapis.com/tailored-resume-signed"
+            assert sent_command["fields"][0]["file_name"] == "Resume_TechCo.pdf"
+
+    @pytest.mark.asyncio
     async def test_fill_with_no_resume(self, auto_apply_manager, mock_tracking):
         """Handles missing resume gracefully."""
         extension_response = {
@@ -453,9 +492,11 @@ class TestFillFormFields:
             patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_tracking_dao,
             patch("melting.core.auto_apply_manager.users_dao") as mock_users_dao,
             patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+            patch("melting.core.auto_apply_manager.resume_generator_manager") as mock_resume_gen,
         ):
             mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_resume_gen.get_resume_pdf_url = AsyncMock(side_effect=ValidationException("No tailored resume"))
             mock_users_dao.get_resume = AsyncMock(return_value=None)  # No resume
             mock_ext.is_connected.return_value = True
             mock_ext.send_message_and_wait = AsyncMock(return_value=extension_response)
@@ -728,10 +769,12 @@ class TestFillFormFields:
             patch("melting.core.auto_apply_manager.users_dao") as mock_users_dao,
             patch("melting.core.auto_apply_manager.gcs_client") as mock_gcs,
             patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
+            patch("melting.core.auto_apply_manager.resume_generator_manager") as mock_resume_gen,
         ):
             mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
             mock_tracking_dao.get_application_draft = AsyncMock(return_value=None)
             mock_tracking_dao.save_application_draft = AsyncMock()
+            mock_resume_gen.get_resume_pdf_url = AsyncMock(side_effect=ValidationException("No tailored resume"))
             mock_users_dao.get_resume = AsyncMock(return_value={
                 "gcs_key": "users/user-123/resume.pdf",
                 "file_name": "Resume.pdf",
@@ -821,8 +864,10 @@ class TestGetDraftForUrl:
             patch("melting.core.auto_apply_manager.job_tracking_dao") as mock_dao,
             patch("melting.core.auto_apply_manager.users_dao") as mock_users_dao,
             patch("melting.core.auto_apply_manager.gcs_client") as mock_gcs,
+            patch("melting.core.auto_apply_manager.resume_generator_manager") as mock_resume_gen,
         ):
             mock_dao.get_draft_by_form_url = AsyncMock(return_value=mock_draft)
+            mock_resume_gen.get_resume_pdf_url = AsyncMock(side_effect=ValidationException("No tailored resume"))
             mock_users_dao.get_resume = AsyncMock(return_value={
                 "gcs_key": "users/user-123/resume.pdf",
                 "file_name": "John_Resume.pdf",

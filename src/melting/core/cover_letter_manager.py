@@ -6,7 +6,8 @@ and handles PDF creation and GCS upload. Text is cached in application_draft
 JSONB under documents.cover_letter.
 """
 
-from datetime import datetime
+import re
+from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 from melting.connectors.gcs_client import gcs_client
@@ -122,7 +123,7 @@ class CoverLetterManager:
         company_name = company.name if company else "the company"
 
         draft = await job_tracking_dao.get_application_draft(job_id, user_id)
-        generated_at = datetime.utcnow().isoformat()
+        generated_at = datetime.now(timezone.utc).isoformat()
 
         updated_draft = dict(draft) if draft else {}
         if "documents" not in updated_draft:
@@ -143,15 +144,62 @@ class CoverLetterManager:
             "company_name": company_name,
         }
 
+    def _render_cover_letter_pdf(self, text: str, user_name: str) -> bytes:
+        """Render cover letter text to PDF bytes via fpdf."""
+        return self._generate_pdf(text, user_name)
+
+    async def _get_user_name(self, user_id: str) -> str:
+        """Get user's full name for PDF rendering."""
+        profile = await user_manager.get_profile(user_id)
+        first_name = (profile.get("first_name") or "") if profile else ""
+        last_name = (profile.get("last_name") or "") if profile else ""
+        return f"{first_name} {last_name}".strip() or "Applicant"
+
+    async def get_cover_letter_pdf_bytes(
+        self,
+        user_id: str,
+        job_id: str,
+    ) -> tuple[bytes, str]:
+        """
+        Render cover letter as PDF bytes for direct download.
+
+        Requires save() to have been called first (text must exist in draft).
+
+        Returns: (pdf_bytes, filename)
+        """
+        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
+        cached_cl = _get_cached_cover_letter(draft)
+
+        if not cached_cl:
+            raise ResourceNotFoundException(
+                "No cover letter saved for this job"
+            )
+
+        job = await companies_dao.get_job(job_id)
+        if not job:
+            raise ResourceNotFoundException(f"Job not found: {job_id}")
+
+        company = await companies_dao.get_by_id(job.company_id)
+        company_name = company.name if company else "Company"
+
+        user_name = await self._get_user_name(user_id)
+        pdf_bytes = self._render_cover_letter_pdf(cached_cl["text"], user_name)
+
+        safe_company = re.sub(r'[^\w\-]', '_', company_name)
+        filename = f"Cover_Letter_{safe_company}.pdf"
+
+        return (pdf_bytes, filename)
+
     async def get_cover_letter_pdf_url(
         self,
         user_id: str,
         job_id: str,
     ) -> Dict[str, str]:
         """
-        Get signed URL for cover letter PDF, generating PDF if needed.
+        Render cover letter PDF, upload to GCS, return signed URL.
 
-        Requires save() to have been called first (text must exist in draft).
+        Used by extension auto-apply flow. Always renders and uploads
+        (no caching — GCS lifecycle handles blob expiry).
 
         Returns: {"url": str, "filename": str}
         """
@@ -163,9 +211,6 @@ class CoverLetterManager:
                 "No cover letter text saved. Call save_cover_letter first."
             )
 
-        text = cached_cl["text"]
-        gcs_key = cached_cl.get("gcs_key")
-
         job = await companies_dao.get_job(job_id)
         if not job:
             raise ResourceNotFoundException(f"Job not found: {job_id}")
@@ -173,30 +218,21 @@ class CoverLetterManager:
         company = await companies_dao.get_by_id(job.company_id)
         company_name = company.name if company else "Company"
 
-        profile = await user_manager.get_profile(user_id)
-        first_name = profile.get("first_name") or "" if profile else ""
-        last_name = profile.get("last_name") or "" if profile else ""
-        user_name = f"{first_name} {last_name}".strip() or "Applicant"
+        user_name = await self._get_user_name(user_id)
+        pdf_bytes = self._render_cover_letter_pdf(cached_cl["text"], user_name)
+        gcs_key = f"applications/{user_id}/{job_id}/cover_letter.pdf"
 
-        if not gcs_key:
-            pdf_bytes = self._generate_pdf(text, user_name)
-            gcs_key = f"users/{user_id}/applications/{job_id}/cover_letter.pdf"
+        await gcs_client.upload_blob(
+            key=gcs_key,
+            content=pdf_bytes,
+            content_type="application/pdf",
+        )
 
-            await gcs_client.upload_blob(
-                key=gcs_key,
-                content=pdf_bytes,
-                content_type="application/pdf",
-            )
-
-            if draft and cached_cl:
-                cached_cl["gcs_key"] = gcs_key
-                await job_tracking_dao.save_application_draft(job_id, user_id, draft)
-
-            app_logger.info(f"Uploaded cover letter PDF for job {job_id}: {gcs_key}")
+        app_logger.info(f"Uploaded cover letter PDF for job {job_id}: {gcs_key}")
 
         signed_url = await gcs_client.get_signed_url(gcs_key, 900)
 
-        safe_company = company_name.replace(" ", "_")
+        safe_company = re.sub(r'[^\w\-]', '_', company_name)
         filename = f"Cover_Letter_{safe_company}.pdf"
 
         return {"url": signed_url, "filename": filename}
@@ -204,22 +240,26 @@ class CoverLetterManager:
     async def list_cover_letters(
         self,
         user_id: str,
-        limit: int = 50,
-    ) -> List[Dict[str, Any]]:
+        limit: int = 20,
+        offset: int = 0,
+    ) -> Dict[str, Any]:
         """
-        List all cover letters for a user with job/company context.
+        List cover letters for a user with job/company context and pagination.
 
-        Returns list of dicts with job_id, job_title, company_name, generated_at,
-        cover_letter_text (truncated preview), and has_pdf.
+        Returns {"items": [...], "total_count": int}.
+        Each item has job_id, job_title, company_name, generated_at,
+        text, text_preview, status, application_state.
         """
-        rows = await job_tracking_dao.get_jobs_with_cover_letters(user_id, limit)
+        rows = await job_tracking_dao.get_jobs_with_cover_letters(user_id, limit, offset)
 
-        results = []
+        total_count = rows[0]["total_count"] if rows else 0
+
+        items = []
         for row in rows:
             text = row.get("cover_letter_text") or ""
             preview = text[:200] + "..." if len(text) > 200 else text
 
-            results.append({
+            items.append({
                 "job_id": row["job_id"],
                 "job_title": row.get("job_title"),
                 "company_name": row.get("company_name"),
@@ -231,7 +271,7 @@ class CoverLetterManager:
                 "application_state": row.get("application_state"),
             })
 
-        return results
+        return {"items": items, "total_count": total_count}
 
     def _generate_pdf(self, text: str, user_name: str) -> bytes:
         """Render cover letter text as a clean PDF."""

@@ -18,6 +18,7 @@ Located in `src/melting/mcp_server/`.
 | Outreach | get_templates, save_message_draft, send_email | Email outreach |
 | Application | get_extension_status, get_form_structure, fill_form_fields, submit_application | Auto-apply via extension |
 | Cover Letter | get_cover_letter_context, save_cover_letter | Cover letter generation |
+| Resume | get_resume_context, save_tailored_resume, get_tailored_resume_preview | Tailored resume generation |
 | User | get_user_profile, update_user_profile | User preferences |
 
 ### Key Files
@@ -100,6 +101,19 @@ Two-step context/save pattern — Claude writes the letter, not an internal LLM:
    - For **file upload** fields: `file_key="cover_letter"` in `fill_form_fields` (PDF generated on demand)
    - For **textarea** fields: paste the text directly as `value`
 
+## Tailored Resume Flow
+
+Same two-step context/save pattern — Claude tailors the resume, not an internal LLM:
+
+1. **Claude calls** `get_resume_context(job_id)` — returns job details, user profile, raw resume text, available style presets, and any cached tailored resume
+2. **If cached resume exists**, Claude asks user whether to reuse or regenerate
+3. **Claude parses** the raw resume text into structured sections (header, experience, education, skills, etc.) and tailors content to emphasize relevance to this job
+4. **Claude calls** `save_tailored_resume(job_id, sections, preset?, style?)` — validates and persists structured sections in the application draft
+5. **Optionally**, Claude calls `get_tailored_resume_preview(job_id)` — renders a preview as plain text + PNG image for Claude to verify formatting
+6. **During auto-apply**, the tailored resume is preferred over the static upload:
+   - For **file upload** fields: `file_key="resume"` in `fill_form_fields` (PDF rendered from sections on demand)
+   - Falls back to static resume if no tailored version exists
+
 ### Storage
 
 Cover letter text is stored in `application_drafts.documents.cover_letter`:
@@ -107,7 +121,19 @@ Cover letter text is stored in `application_drafts.documents.cover_letter`:
 {"text": "Dear ...", "generated_at": "2026-02-24T..."}
 ```
 
-PDF is lazy-generated on first access (e.g., when viewing the application snapshot or uploading during auto-apply), uploaded to GCS, and the `gcs_key` is cached in the draft. When the user transitions to `applied` status, the PDF is cleaned up from GCS (text is preserved).
+Tailored resume sections are stored in `application_drafts.documents.resume`:
+```json
+{
+  "sections": {"header": {...}, "experience": [...], ...},
+  "style": {"font_size_body": "9pt", ...},
+  "generated_at": "2026-02-27T..."
+}
+```
+
+PDFs are ephemeral — rendered on demand from the durable text/sections data:
+- **Frontend download**: Backend renders PDF and returns bytes directly (no GCS round-trip)
+- **Extension auto-apply**: Backend renders PDF, uploads to GCS (`applications/{user_id}/{job_id}/resume.pdf` or `cover_letter.pdf`), sends signed URL to extension
+- GCS lifecycle handles blob expiry; no cleanup needed on status transitions
 
 ## WebSocket Handler
 
@@ -172,6 +198,7 @@ Form fields extracted by extension:
 - Labels stored with each field for cross-session matching (selectors change between visits)
 - Auto-restored when user returns to form (`draft_restored` flag in `get_form_structure`)
 - Cover letter text stored in `documents.cover_letter` within the draft
+- Tailored resume sections stored in `documents.resume` within the draft
 - Form field values stored in `fields` list (label + value pairs)
 - Cleared after successful submission
 
@@ -180,6 +207,8 @@ Form fields extracted by extension:
 Read-only view of a submitted or in-progress application, available via `GET /api/tracking/jobs/{id}/snapshot`. Returns:
 
 - **fields**: All form fields that were filled (label, value, type)
-- **documents**: Resume (download URL) and cover letter (text + PDF download URL)
+- **documents**: Tailored resume and cover letter availability flags
 
-Cover letter PDF is lazy-generated on first snapshot access — the text is stored at save time, and the PDF is created and uploaded to GCS only when needed (15-minute signed URLs).
+Document PDFs are downloaded separately via dedicated endpoints:
+- `GET /api/tracking/jobs/{id}/documents/resume` — tailored resume PDF
+- `GET /api/tracking/jobs/{id}/documents/cover-letter` — cover letter PDF

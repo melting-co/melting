@@ -21,6 +21,9 @@
 │  - SequenceManager (outreach sequences)             │
 │  - TemplateManager (email templates)                │
 │  - UserManager (user settings, resume)              │
+│  - ResumeGeneratorManager (tailored resumes)        │
+│  - CoverLetterManager (cover letters)               │
+│  - AutoApplyManager (extension orchestration)       │
 │  - Domain models and exceptions                     │
 │  ↓ Uses DAOs for data access ↓                      │
 ├─────────────────────────────────────────────────────┤
@@ -65,6 +68,9 @@ src/melting/
 │   ├── sequence_manager.py
 │   ├── template_manager.py
 │   ├── user_manager.py
+│   ├── resume_generator_manager.py # Tailored resume generation (per-job)
+│   ├── cover_letter_manager.py    # Cover letter generation (per-job)
+│   ├── auto_apply_manager.py      # Chrome extension auto-apply orchestration
 │   ├── exceptions.py              # Custom exceptions
 │   └── config.py
 │

@@ -8,7 +8,8 @@ application_draft JSONB under documents.resume.
 
 import asyncio
 import io
-from datetime import datetime
+import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -87,7 +88,7 @@ def _make_heading_line_filter(style: Dict[str, Any]):
         text_w = stringWidth(text, font_name, font_size)
         underscore_w = stringWidth("_", font_name, font_size)
         count = int((available - text_w) / underscore_w)
-        return Markup(f"{text}{'_' * count}")
+        return Markup(f"{text}{'_' * count}")  # noqa: S704  # nosec B704 — text is internal section heading, not user input
 
     return heading_line
 
@@ -118,7 +119,7 @@ def _validate_sections(sections: Dict[str, Any]) -> None:
         raise ValidationException("Resume header must have an email")
 
     experience = sections.get("experience")
-    if not experience or len(experience) == 0:
+    if not experience:
         raise ValidationException("Resume must have at least one experience entry")
 
     for i, exp in enumerate(experience):
@@ -126,7 +127,7 @@ def _validate_sections(sections: Dict[str, Any]) -> None:
             raise ValidationException(f"Experience entry {i + 1} must have a company")
         if not exp.get("title"):
             raise ValidationException(f"Experience entry {i + 1} must have a title")
-        if not exp.get("bullets") or len(exp["bullets"]) == 0:
+        if not exp.get("bullets"):
             raise ValidationException(f"Experience entry {i + 1} must have at least one bullet")
 
 
@@ -233,7 +234,7 @@ class ResumeGeneratorManager:
             resolved_style.update(style)
 
         draft = await job_tracking_dao.get_application_draft(job_id, user_id)
-        generated_at = datetime.utcnow().isoformat()
+        generated_at = datetime.now(timezone.utc).isoformat()
 
         updated_draft = dict(draft) if draft else {}
         if "documents" not in updated_draft:
@@ -259,15 +260,55 @@ class ResumeGeneratorManager:
             "section_count": section_count,
         }
 
+    async def _render_resume_pdf(self, sections: Dict[str, Any], style: Optional[Dict[str, Any]] = None) -> bytes:
+        """Render resume sections to PDF bytes via Jinja2 HTML -> xhtml2pdf."""
+        html = self._render_html(sections, style)
+        return await asyncio.to_thread(self._generate_pdf, html)
+
+    async def get_resume_pdf_bytes(
+        self,
+        user_id: str,
+        job_id: str,
+    ) -> tuple[bytes, str]:
+        """
+        Render tailored resume as PDF bytes for direct download.
+
+        Requires save() to have been called first (sections must exist in draft).
+
+        Returns: (pdf_bytes, filename)
+        """
+        draft = await job_tracking_dao.get_application_draft(job_id, user_id)
+        cached = _get_cached_resume(draft)
+
+        if not cached:
+            raise ResourceNotFoundException(
+                "No tailored resume saved for this job"
+            )
+
+        job = await companies_dao.get_job(job_id)
+        if not job:
+            raise ResourceNotFoundException(f"Job not found: {job_id}")
+
+        company = await companies_dao.get_by_id(job.company_id)
+        company_name = company.name if company else "Company"
+
+        pdf_bytes = await self._render_resume_pdf(cached["sections"], cached.get("style"))
+
+        safe_company = re.sub(r'[^\w\-]', '_', company_name)
+        filename = f"Resume_{safe_company}.pdf"
+
+        return (pdf_bytes, filename)
+
     async def get_resume_pdf_url(
         self,
         user_id: str,
         job_id: str,
     ) -> Dict[str, str]:
         """
-        Get signed URL for tailored resume PDF, generating PDF if needed.
+        Render tailored resume PDF, upload to GCS, return signed URL.
 
-        Requires save() to have been called first (sections must exist in draft).
+        Used by extension auto-apply flow. Always renders and uploads
+        (no caching — GCS lifecycle handles blob expiry).
 
         Returns: {"url": str, "filename": str}
         """
@@ -279,10 +320,6 @@ class ResumeGeneratorManager:
                 "No tailored resume saved. Call save_tailored_resume first."
             )
 
-        sections = cached["sections"]
-        style = cached.get("style")
-        gcs_key = cached.get("gcs_key")
-
         job = await companies_dao.get_job(job_id)
         if not job:
             raise ResourceNotFoundException(f"Job not found: {job_id}")
@@ -290,29 +327,60 @@ class ResumeGeneratorManager:
         company = await companies_dao.get_by_id(job.company_id)
         company_name = company.name if company else "Company"
 
-        if not gcs_key:
-            html = self._render_html(sections, style)
-            pdf_bytes = await asyncio.to_thread(self._generate_pdf, html)
-            gcs_key = f"users/{user_id}/applications/{job_id}/resume.pdf"
+        pdf_bytes = await self._render_resume_pdf(cached["sections"], cached.get("style"))
+        gcs_key = f"applications/{user_id}/{job_id}/resume.pdf"
 
-            await gcs_client.upload_blob(
-                key=gcs_key,
-                content=pdf_bytes,
-                content_type="application/pdf",
-            )
+        await gcs_client.upload_blob(
+            key=gcs_key,
+            content=pdf_bytes,
+            content_type="application/pdf",
+        )
 
-            if draft and cached:
-                cached["gcs_key"] = gcs_key
-                await job_tracking_dao.save_application_draft(job_id, user_id, draft)
-
-            app_logger.info(f"Uploaded tailored resume PDF for job {job_id}: {gcs_key}")
+        app_logger.info(f"Uploaded tailored resume PDF for job {job_id}: {gcs_key}")
 
         signed_url = await gcs_client.get_signed_url(gcs_key, 900)
 
-        safe_company = company_name.replace(" ", "_")
+        safe_company = re.sub(r'[^\w\-]', '_', company_name)
         filename = f"Resume_{safe_company}.pdf"
 
         return {"url": signed_url, "filename": filename}
+
+    async def list_tailored_resumes(
+        self,
+        user_id: str,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> Dict[str, Any]:
+        """
+        List tailored resumes for a user with job/company context, text preview, and pagination.
+
+        Returns {"items": [...], "total_count": int}.
+        """
+        rows = await job_tracking_dao.get_jobs_with_tailored_resumes(user_id, limit, offset)
+
+        total_count = rows[0]["total_count"] if rows else 0
+
+        items = []
+        for row in rows:
+            sections = row.get("resume_sections") or {}
+            style = row.get("resume_style")
+            # Convert structured sections to plain text for preview
+            text = self._sections_to_text(sections, style) if sections else ""
+            preview = text[:200] + "..." if len(text) > 200 else text
+
+            items.append({
+                "job_id": row["job_id"],
+                "job_title": row.get("job_title"),
+                "company_name": row.get("company_name"),
+                "company_logo_url": row.get("company_logo_url"),
+                "generated_at": row.get("generated_at"),
+                "text": text,
+                "text_preview": preview,
+                "status": row.get("status"),
+                "application_state": row.get("application_state"),
+            })
+
+        return {"items": items, "total_count": total_count}
 
     def _render_html(
         self,
@@ -328,16 +396,16 @@ class ResumeGeneratorManager:
 
         # Mark style values as safe — they're trusted config (not user input)
         # and get rendered inside <style> where HTML-escaping breaks CSS
-        safe_style = {k: Markup(v) if isinstance(v, str) else v for k, v in merged_style.items()}
+        safe_style = {k: Markup(v) if isinstance(v, str) else v for k, v in merged_style.items()}  # noqa: S704  # nosec B704
 
-        # Register heading_line filter calibrated to this style's page geometry
-        self._jinja_env.filters["heading_line"] = _make_heading_line_filter(merged_style)
+        heading_line = _make_heading_line_filter(merged_style)
 
         template = self._jinja_env.get_template("resume_default.html")
         return template.render(
             sections=sections,
             style=safe_style,
             section_order=section_order,
+            heading_line=heading_line,
         )
 
     def _generate_pdf(self, html_content: str) -> bytes:
@@ -357,9 +425,12 @@ class ResumeGeneratorManager:
         import fitz
 
         doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-        page = doc[0]
-        pix = page.get_pixmap(dpi=dpi)
-        return pix.tobytes("png")
+        try:
+            page = doc[0]
+            pix = page.get_pixmap(dpi=dpi)
+            return pix.tobytes("png")
+        finally:
+            doc.close()
 
     def _sections_to_text(
         self,
@@ -417,7 +488,9 @@ class ResumeGeneratorManager:
                 lines.append("")
                 lines.append("EDUCATION")
                 for edu in sections["education"]:
-                    parts = [f"{edu['degree']}, {edu['institution']}"]
+                    degree = edu.get("degree", "")  # noqa: ignore principle linter — optional section fields
+                    institution = edu.get("institution", "")  # noqa: ignore principle linter
+                    parts = [f"{degree}, {institution}" if degree and institution else degree or institution]
                     if edu.get("minor"):
                         parts.append(f"| Minor: {edu['minor']}")
                     if edu.get("graduation_date"):
@@ -434,20 +507,23 @@ class ResumeGeneratorManager:
                 lines.append("")
                 lines.append("SKILLS")
                 for skill in sections["skills"]:
+                    items = skill.get("items") or []
                     if skill.get("category"):
-                        lines.append(f"{skill['category']}: {', '.join(skill['items'])}")
-                    else:
-                        lines.append(", ".join(skill["items"]))
+                        lines.append(f"{skill['category']}: {', '.join(items)}")
+                    elif items:
+                        lines.append(", ".join(items))
 
             elif section_name == "projects" and sections.get("projects"):
                 lines.append("")
                 lines.append("PROJECTS")
                 for proj in sections["projects"]:
-                    name_line = proj["name"]
+                    name_line = proj.get("name", "")  # noqa: ignore principle linter
                     if proj.get("url"):
                         name_line += f" -- {proj['url']}"
-                    lines.append(name_line)
-                    lines.append(proj["description"])
+                    if name_line:
+                        lines.append(name_line)
+                    if proj.get("description"):
+                        lines.append(proj["description"])
                     if proj.get("technologies"):
                         lines.append(", ".join(proj["technologies"]))
 
@@ -455,7 +531,10 @@ class ResumeGeneratorManager:
                 lines.append("")
                 lines.append("CERTIFICATIONS")
                 for cert in sections["certifications"]:
-                    parts = [cert["name"]]
+                    name = cert.get("name", "")  # noqa: ignore principle linter
+                    if not name:
+                        continue
+                    parts = [name]
                     if cert.get("issuer"):
                         parts.append(f"-- {cert['issuer']}")
                     if cert.get("date"):

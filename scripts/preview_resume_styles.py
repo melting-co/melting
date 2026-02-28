@@ -28,122 +28,94 @@ OUTPUT_DIR = PROJECT_ROOT / "tmp" / "resume_previews"
 
 SAMPLE_SECTIONS = {
     "header": {
-        "name": "Davis Cohen",
-        "email": "daviscohen090@gmail.com",
-        "phone": "917 678 8320",
-        "location": "New York, NY",
-        "linkedin_url": "linkedin.com/in/Davis-Cohen/",
-        "github_url": "github.com/davis-cohen-3",
+        "name": "Jane Doe",
+        "email": "jane.doe@example.com",
+        "phone": "555-000-1234",
+        "location": "San Francisco, CA",
+        "linkedin_url": "linkedin.com/in/janedoe",
+        "github_url": "github.com/janedoe",
     },
     "summary": (
-        "I'm a software engineer who loves building agentic systems and solving real world "
-        "problems. I bring backend engineering depth and agentic system design experience from "
-        "startups like SoundGTM, Spoken.press, and Datalinx AI. Currently I'm building Melting "
-        "— an MCP powered platform that automates job hunting for anyone. Outside of coding, I "
-        "teach computer science and basketball to kids across NYC, practice capoeira, & hoop "
-        "— the lab is wherever I am!"
+        "Full-stack software engineer with 5+ years of experience building scalable web "
+        "applications and distributed systems. Passionate about developer tools, API design, "
+        "and shipping products that solve real problems. Strong background in Python, TypeScript, "
+        "and cloud infrastructure."
     ),
     "experience": [
         {
-            "company": "Melting",
-            "subtitle": "Conversational Job Search Agent",
-            "title": "Founder — AI Engineer",
-            "start_date": "November 2025",
+            "company": "Acme Corp",
+            "subtitle": "Enterprise SaaS platform for workflow automation",
+            "title": "Senior Software Engineer",
+            "start_date": "March 2023",
             "end_date": None,
-            "location": "New York, NY",
+            "location": "San Francisco, CA",
             "bullets": [
-                "Built an MCP server that powers job hunting workflows — job discovery, company research & news reporting, contact lookup, personalized outreach sequence generation, and automated delivery/tracking — with human-in-the-loop approval flows",
-                "Developed a Chrome extension communicating with the app via WebSocket, enabling browser-based job application automation including form detection, auto-fill, and submission via MCP (no LLM streaming)",
-                "Deployed a full-stack FastAPI + React platform with JWT auth, asynchronous PostgreSQL, and dockerized deployment, backed by GitHub Actions CI/CD pipeline with 6 linters and 1000+ module and E2E tests",
+                "Designed and built a real-time event processing pipeline handling 50K+ events/sec using Kafka, Python, and PostgreSQL, reducing data latency from minutes to sub-second",
+                "Led migration of monolithic Django app to FastAPI microservices, improving deployment velocity by 3x and reducing P99 latency by 40%",
+                "Mentored 3 junior engineers through code reviews, architecture sessions, and pair programming",
             ],
         },
         {
-            "company": "With Theo",
-            "subtitle": "Digital context hub for parents and teachers of students with special needs",
-            "title": "Founding Engineer",
-            "start_date": "January 2025",
-            "end_date": None,
-            "location": "New York, NY",
-            "bullets": [
-                "Engineered the backend with FastAPI, Python, GCP & Postgres to deliver a fully functional web-app with a React frontend hosted on Vercel",
-                "Going from 0 to production in 1 week leveraging a Loveable prototype and Claude Code",
-            ],
-        },
-        {
-            "company": "Datalinx AI",
-            "subtitle": "AI data refinery for consumer data",
-            "title": "AI Engineer",
-            "start_date": "August 2025",
-            "end_date": "November 2025",
-            "location": "New York, NY",
-            "bullets": [
-                "Architected a multi-agent system using LangGraph to improve Datalinx agents' text to sql accuracy from 60% to 90% via reflection sub-graphs and inter-agent communication",
-                "Designed sub-agents (code generator, code-security analyzer, bug-fixer) to write python scripts - executed in a FastAPI secure sandbox - that generate synthetic datasets from natural language prompts at scale (100K+ rows)",
-                "Engineered automated agent benchmarking infrastructure with isolated test environment, inline conversation capture via API, and a custom Claude Code slash command for systematic LLM-powered grading",
-                "Developed a GitHub integration for data pipeline version control, preventing schema drift and data corruption with agent-tools that automated Git operations, conflict resolution, and workspace state management",
-            ],
-        },
-        {
-            "company": "TRIQC (GHTech Inc. + University of Cambridge)",
-            "subtitle": "AI ethics research lab",
-            "title": "AI Engineer",
-            "start_date": "February 2025",
-            "end_date": "July 2025",
-            "location": "New York, NY",
-            "bullets": [
-                "Developed an automated grant discovery and proposal generation system that scraped GrantsWatch, Grants.gov, & OpenGrants APIs, filtered opportunities aligned with TRIQC's mission, and leveraged LLMs to draft tailored proposals",
-                "Fine-tuned a DistilBERT model on HuggingFace datasets to detect AI-generated messages with 83% accuracy, enabling the creation of a 10,000+ comment dataset from Reddit posts for AI ethics research",
-            ],
-        },
-        {
-            "company": "Spoken.press",
-            "subtitle": "Audiobook platform revolutionizing publishing with AI-powered text-to-speech",
+            "company": "StartupXYZ",
+            "subtitle": "AI-powered developer productivity platform",
             "title": "Software Engineer",
-            "start_date": "January 2024",
-            "end_date": "January 2025",
+            "start_date": "June 2021",
+            "end_date": "February 2023",
             "location": "New York, NY",
             "bullets": [
-                "Deployed and fine-tuned Gemini & OpenAI LLMs to parse audiobook text with 100% content retention — accurately distinguishing dialogue, narration, and tone to deliver Spoken's text-to-speech conversion pipeline",
-                "Developed automated QA infrastructure (Playwright and Jest); implemented cross-platform bot integrations (Discord, Reddit, Slack) to automate bug triage, reducing resolution latency by >80%",
+                "Built a multi-agent system using LangGraph to automate code review workflows, improving review throughput by 60%",
+                "Developed a Chrome extension with WebSocket communication for real-time IDE integration",
+                "Implemented CI/CD pipeline with GitHub Actions, achieving 95% test coverage across 800+ tests",
             ],
         },
         {
-            "company": "SoundGTM",
-            "subtitle": "B2B platform powering affiliate partnerships between sales reps and SaaS companies",
-            "title": "Software Engineer",
-            "start_date": "September 2023",
-            "end_date": "January 2025",
-            "location": "New York, NY",
+            "company": "TechCo Industries",
+            "subtitle": "Cloud infrastructure and DevOps tooling",
+            "title": "Backend Engineer",
+            "start_date": "January 2020",
+            "end_date": "May 2021",
+            "location": "Austin, TX",
             "bullets": [
-                "Built and launched a lead-generation platform leveraging LinkedIn and Apollo APIs to accelerate affiliate matching by 50% (200+ new partnerships), and increase retention by 30% through analytics dashboards and personalized email automation",
+                "Architected a distributed job scheduling system on Kubernetes handling 10K+ concurrent tasks with automatic retry and dead-letter queuing",
+                "Designed RESTful APIs serving 100+ enterprise clients with 99.9% uptime SLA",
+            ],
+        },
+        {
+            "company": "DataFlow Inc.",
+            "subtitle": "Data analytics platform for e-commerce",
+            "title": "Junior Software Engineer",
+            "start_date": "July 2018",
+            "end_date": "December 2019",
+            "location": "Seattle, WA",
+            "bullets": [
+                "Built ETL pipelines processing 5TB+ daily using Apache Spark and Airflow",
+                "Developed dashboards with React and D3.js visualizing real-time sales metrics for 50+ merchants",
             ],
         },
     ],
     "education": [
         {
-            "institution": "University of Colorado",
+            "institution": "University of Washington",
             "degree": "B.S. in Computer Science",
-            "minor": "Philosophy",
-            "graduation_date": "Class of Spring 2023",
-            "location": "Boulder, CO",
+            "minor": "Mathematics",
+            "graduation_date": "Class of 2018",
+            "location": "Seattle, WA",
         },
     ],
     "skills": [
         {
             "items": [
-                "Autogen", "AWS", "Azure", "C/C++", "ClaudeCode", "CrewAI", "Databricks",
-                "DBT", "Docker", "FastAPI", "FastMCP", "GCP", "Google ADK", "Go", "Git",
-                "Hugging Face", "JS", "Kubernetes", "LangChain/LangGraph", "Next.js",
-                "Playwright", "PyTorch", "Python", "React", "Redis", "Ruby", "Scala",
-                "Selenium", "Snowflake", "SQL", "TypeScript", "Vercel",
+                "Python", "TypeScript", "Go", "React", "FastAPI", "Django", "PostgreSQL",
+                "Redis", "Kafka", "Docker", "Kubernetes", "AWS", "GCP", "Terraform",
+                "GitHub Actions", "Playwright", "Jest", "GraphQL", "gRPC",
             ],
         },
     ],
     "projects": [
         {
-            "name": "Open Source CLI Tool",
-            "description": "Developer productivity tool with 500+ GitHub stars",
-            "url": "github.com/davis-cohen-3/cli-tool",
+            "name": "OSS Task Runner",
+            "description": "Developer productivity CLI tool with 500+ GitHub stars",
+            "url": "github.com/janedoe/task-runner",
             "technologies": ["Python", "Click", "Rich"],
         },
     ],
@@ -256,12 +228,12 @@ def _make_heading_line_filter(style):
 def render_html(sections, style, section_order):
     """Render resume sections to HTML via Jinja2 template."""
     env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
-    env.filters["heading_line"] = _make_heading_line_filter(style)
+    heading_line = _make_heading_line_filter(style)
     template = env.get_template("resume_default.html")
     # Mark style values as safe — they're trusted config (not user input)
     # and get rendered inside <style> where HTML-escaping breaks CSS
     safe_style = {k: Markup(v) if isinstance(v, str) else v for k, v in style.items()}
-    return template.render(sections=sections, style=safe_style, section_order=section_order)
+    return template.render(sections=sections, style=safe_style, section_order=section_order, heading_line=heading_line)
 
 
 def generate_pdf(html_content):
