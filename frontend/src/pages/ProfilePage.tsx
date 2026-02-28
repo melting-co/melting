@@ -21,7 +21,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
-import { Button, Input } from '@/components/ui';
+import { Button, Input, Badge } from '@/components/ui';
 import {
   TagInputField,
   ButtonGroupSelector,
