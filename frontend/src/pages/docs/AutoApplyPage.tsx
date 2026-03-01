@@ -16,8 +16,8 @@ const fade = {
 };
 
 const requirements = [
-  { icon: Chrome, title: "Chrome Extension Installed", desc: "The Melting extension must be installed and connected", link: { label: "Installation Guide →", to: "/docs/mcp/extension" } },
-  { icon: Bot, title: "AI Assistant Connected", desc: "Claude, ChatGPT, or Gemini connected via MCP", link: { label: "Setup Guide →", to: "/docs/mcp/setup" } },
+  { icon: Chrome, title: "Chrome Extension Installed", desc: "The Melting extension must be installed and connected", link: { label: "Installation Guide →", to: "/docs/ai-agent/extension" } },
+  { icon: Bot, title: "AI Assistant Connected", desc: "Claude or ChatGPT connected via MCP", link: { label: "Setup Guide →", to: "/docs/ai-agent/getting-started" } },
   { icon: FileText, title: "Resume Uploaded", desc: "Your resume should be uploaded in Settings for file uploads", link: { label: "Go to Settings →", to: "/settings" } },
   { icon: Briefcase, title: "Job Tracked in Pipeline", desc: "The job must be saved to your pipeline before applying" },
 ];
@@ -161,9 +161,47 @@ export function AutoApplyPage() {
         </div>
       </motion.div>
 
-      {/* Important Notes */}
+      {/* Good to Know */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={4} className="space-y-4">
-        <h2 className="text-xl font-bold text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>Important Notes</h2>
+        <h2 className="text-xl font-bold text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>Good to know</h2>
+
+        <div className="rounded-xl border border-border bg-card/60 p-5">
+          <h4 className="font-medium text-foreground mb-2">Batch applications</h4>
+          <p className="text-sm text-muted-foreground">
+            The example above shows a single application, but auto-apply can handle filling out
+            applications in large batches. Ask your AI to apply to multiple jobs and it will work
+            through them one by one.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-border bg-card/60 p-5">
+          <h4 className="font-medium text-foreground mb-2">Dynamic resumes & cover letters</h4>
+          <p className="text-sm text-muted-foreground">
+            Your AI can generate a tailored resume and cover letter for each application,
+            highlighting the experience most relevant to that specific role. These are
+            automatically attached to the application form.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-border bg-card/60 p-5">
+          <h4 className="font-medium text-foreground mb-2">Complete your profile first</h4>
+          <p className="text-sm text-muted-foreground">
+            Auto-apply pulls your information from your Melting profile to fill out forms. Make sure
+            all fields are filled in — name, contact info, work authorization, demographics, etc. — to
+            get the most out of auto-apply. Missing profile fields mean blank application fields.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-border bg-card/60 p-5">
+          <h4 className="font-medium text-foreground mb-2">Supported form types</h4>
+          <p className="text-sm text-muted-foreground mb-2">
+            Auto-apply works with most standard job application forms including Greenhouse, Lever, Ashby, Workday, and most custom career pages.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Multi-step forms with "Next" buttons are not yet supported.
+          </p>
+        </div>
+
         <div className="rounded-xl border border-warning/20 bg-warning/5 p-5">
           <h4 className="font-medium text-foreground mb-2">Submissions are final</h4>
           <p className="text-sm text-muted-foreground">
@@ -171,13 +209,13 @@ export function AutoApplyPage() {
             Always review carefully before approving.
           </p>
         </div>
-        <div className="rounded-xl border border-border bg-card/60 p-5">
-          <h4 className="font-medium text-foreground mb-2">Supported Form Types</h4>
-          <p className="text-sm text-muted-foreground mb-2">
-            Auto-apply works with most standard job application forms including Greenhouse, Lever, Ashby, Workday, and most custom career pages.
-          </p>
+
+        <div className="rounded-xl border border-primary/20 bg-primary/5 p-5">
+          <h4 className="font-medium text-foreground mb-2">Work in progress</h4>
           <p className="text-sm text-muted-foreground">
-            Multi-step forms with "Next" buttons are not yet supported.
+            Auto-apply is still being improved. Some conditional fields (fields that appear after
+            selecting an option) and certain dropdown types can struggle to fill correctly. We're
+            actively working on making this more reliable across all form types.
           </p>
         </div>
       </motion.div>
@@ -191,12 +229,12 @@ export function AutoApplyPage() {
           </p>
           <div className="flex flex-wrap gap-3">
             <Button asChild>
-              <Link to="/docs/mcp/extension">
+              <Link to="/docs/ai-agent/extension">
                 Install Extension <ArrowRight className="h-4 w-4 ml-1" />
               </Link>
             </Button>
             <Button variant="outline" asChild>
-              <Link to="/docs/mcp/setup">Connect AI Assistant</Link>
+              <Link to="/docs/ai-agent/getting-started">Connect AI Assistant</Link>
             </Button>
           </div>
         </div>

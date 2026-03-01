@@ -3,7 +3,6 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import {
   Book,
   Rocket,
-  Settings,
   Wrench,
   Workflow,
   MessageSquare,
@@ -13,6 +12,7 @@ import {
   ChevronLeft,
   Puzzle,
   Zap,
+  Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -25,15 +25,15 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { path: '/docs/mcp', label: 'Overview', icon: Book },
-  { path: '/docs/mcp/getting-started', label: 'Getting Started', icon: Rocket },
-  { path: '/docs/mcp/setup', label: 'Setup Guide', icon: Settings },
-  { path: '/docs/mcp/extension', label: 'Chrome Extension', icon: Puzzle },
-  { path: '/docs/mcp/auto-apply', label: 'Auto-Apply', icon: Zap },
-  { path: '/docs/mcp/tools', label: 'Tools Reference', icon: Wrench },
-  { path: '/docs/mcp/workflows', label: 'Workflows', icon: Workflow },
-  { path: '/docs/mcp/examples', label: 'Examples', icon: MessageSquare },
-  { path: '/docs/mcp/faq', label: 'FAQ', icon: HelpCircle },
+  { path: '/docs/ai-agent', label: 'Overview', icon: Book },
+  { path: '/docs/ai-agent/getting-started', label: 'Get Started', icon: Rocket },
+  { path: '/docs/ai-agent/skills', label: 'Skills', icon: Sparkles },
+  { path: '/docs/ai-agent/extension', label: 'Chrome Extension', icon: Puzzle },
+  { path: '/docs/ai-agent/auto-apply', label: 'Auto-Apply', icon: Zap },
+  { path: '/docs/ai-agent/workflows', label: 'Prompts', icon: Workflow },
+  { path: '/docs/ai-agent/tools', label: 'Tools', icon: Wrench },
+  { path: '/docs/ai-agent/examples', label: 'Examples', icon: MessageSquare },
+  { path: '/docs/ai-agent/faq', label: 'FAQ', icon: HelpCircle },
 ];
 
 export function DocsLayout() {
@@ -59,7 +59,7 @@ export function DocsLayout() {
                 Home
               </Link>
               <span className="text-muted-foreground">/</span>
-              <span className="text-foreground font-medium">MCP Documentation</span>
+              <span className="text-foreground font-medium">AI Agent Docs</span>
             </div>
 
             {/* Actions */}
@@ -106,7 +106,7 @@ export function DocsLayout() {
               </div>
 
               <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
-                MCP
+                AI Agent
               </div>
 
               {NAV_ITEMS.map((item) => {
@@ -143,7 +143,7 @@ export function DocsLayout() {
               <aside className="absolute left-0 top-16 bottom-0 w-64 bg-background border-r border-border overflow-y-auto">
                 <nav className="p-4 space-y-1">
                   <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
-                    MCP
+                    AI Agent
                   </div>
 
                   {NAV_ITEMS.map((item) => {

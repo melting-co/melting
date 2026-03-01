@@ -351,6 +351,7 @@ from melting.api.routes import (
     prompts,
     sequences,
     signals,
+    skills,
     users,
 )
 from melting.api.routes.tracking import (
@@ -381,6 +382,9 @@ app.include_router(signals.router, prefix="/api/signals", tags=["signals"])
 
 # Prompts (workflow prompt templates)
 app.include_router(prompts.router, prefix="/api/prompts", tags=["prompts"])
+
+# Skills (Claude Desktop skill files)
+app.include_router(skills.router, prefix="/api/skills", tags=["skills"])
 
 # Tracking (user pipeline)
 app.include_router(

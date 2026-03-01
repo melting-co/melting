@@ -40,7 +40,7 @@ function PublicHeader() {
             Changelog
           </Link>
           <Link
-            to="/docs/mcp"
+            to="/docs/ai-agent"
             className="hidden md:block text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             Docs

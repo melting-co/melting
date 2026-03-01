@@ -223,7 +223,7 @@ export function ExtensionPage() {
             Learn how to use Auto-Apply to fill out job applications with your AI assistant.
           </p>
           <Button asChild>
-            <Link to="/docs/mcp/auto-apply">
+            <Link to="/docs/ai-agent/auto-apply">
               Learn Auto-Apply <Download className="h-4 w-4 ml-1" />
             </Link>
           </Button>

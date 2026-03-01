@@ -3,191 +3,241 @@ import { Link } from 'react-router-dom';
 import {
   Building2,
   Briefcase,
-  Users,
   Mail,
-  User,
-  ListOrdered,
-  TrendingUp,
-  ArrowRight,
-  Zap,
-  FileText,
   FileCheck,
-  Shield,
-  Monitor,
-  Brain,
+  Zap,
+  ArrowRight,
+  Bot,
+  Wrench,
+  FileText,
+  Sparkles,
+  CheckCircle2,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui';
-import { TOOL_CATEGORIES } from '@/lib/mcp-content';
 
 const fade = {
   hidden: { opacity: 0, y: 12 },
   show: (i: number) => ({ opacity: 1, y: 0, transition: { delay: i * 0.08, duration: 0.4 } }),
 };
 
-const CATEGORY_ICONS = {
-  companies: Building2,
-  jobs: Briefcase,
-  contacts: Users,
-  outreach: Mail,
-  sequences: ListOrdered,
-  signals: TrendingUp,
-  profile: User,
-  application: Zap,
-  cover_letter: FileText,
-  resume: FileCheck,
-};
+const CAPABILITIES = [
+  {
+    icon: Building2,
+    title: 'Research companies',
+    description: 'Deep-dive any company — funding, culture, tech stack, recent news. Get a full report saved to your dashboard.',
+  },
+  {
+    icon: Briefcase,
+    title: 'Find & track jobs',
+    description: 'Discover open roles at target companies, track applications through your pipeline, and stay on top of deadlines.',
+  },
+  {
+    icon: Mail,
+    title: 'Draft & send outreach',
+    description: 'Personalized cold emails, multi-step follow-up sequences, and replies — all from your Gmail, with your approval.',
+  },
+  {
+    icon: FileCheck,
+    title: 'Tailor resumes & cover letters',
+    description: 'Generate job-specific resumes and cover letters that highlight your most relevant experience.',
+  },
+  {
+    icon: Zap,
+    title: 'Auto-apply to jobs',
+    description: 'Open an application, fill every field, attach your resume — then you review and submit with one click.',
+  },
+  {
+    icon: Sparkles,
+    title: 'Daily routine',
+    description: 'Ask "What should I focus on today?" and get a prioritized action plan based on your pipeline.',
+  },
+];
+
+const HOW_IT_CONNECTS = [
+  {
+    icon: Bot,
+    label: 'Skills + Tools',
+    platform: 'Claude',
+    headline: 'Claude knows what to do and how to do it',
+    description: 'Skills teach Claude entire workflows — when to call which tools, in what order, and what to do with the results. Ask "research Stripe" and Claude handles every step automatically: find the company, pull funding data, check news, generate a report, and save it.',
+    analogy: 'Like hiring an assistant with a playbook for every task and every tool at their fingertips.',
+    cta: { label: 'Browse Skills', path: '/docs/ai-agent/skills' },
+    recommended: true,
+  },
+  {
+    icon: Wrench,
+    label: 'Tools Only',
+    platform: 'ChatGPT',
+    headline: '50+ tools your AI can call directly',
+    description: 'MCP (Model Context Protocol) gives your AI assistant direct access to Melting. It can search companies, track jobs, send emails, and more. Your AI picks the right tools as you chat — you just need to guide the conversation.',
+    analogy: 'Like giving your AI a Swiss army knife and letting it figure out which tool to use.',
+    cta: { label: 'View Tools', path: '/docs/ai-agent/tools' },
+    recommended: false,
+  },
+  {
+    icon: FileText,
+    label: 'Prompts',
+    platform: 'Any AI assistant',
+    headline: 'Pre-built workflow templates',
+    description: 'Prompts are step-by-step templates for common workflows like reviewing applications or building your profile. Copy them into any AI assistant — no MCP setup required.',
+    analogy: 'Like recipe cards your AI follows step by step.',
+    cta: { label: 'View Prompts', path: '/docs/ai-agent/workflows' },
+    recommended: false,
+  },
+];
 
 export function MCPOverviewPage() {
   return (
-    <div className="space-y-12">
+    <div className="space-y-16">
       {/* Hero */}
-      <motion.div variants={fade} initial="hidden" animate="show" custom={0} className="space-y-4">
+      <motion.div variants={fade} initial="hidden" animate="show" custom={0} className="space-y-5">
         <Badge variant="secondary" className="text-primary border-primary/20 bg-primary/10">Beta</Badge>
         <h1 className="text-4xl font-bold tracking-tight text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>
-          LLMs + Melting
+          Your AI Job Search Agent
         </h1>
         <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl">
-          Connect your LLM of choice (ChatGPT, Claude, Gemini) to your Melting account and supercharge your job search
-          with conversational AI. Research companies, track applications, draft outreach,
-          and get personalized recommendations—all through natural conversation. Now with{' '}
-          <Link to="/docs/mcp/auto-apply" className="text-primary hover:underline">
-            Auto-Apply
-          </Link>!
+          Connect your AI assistant to Melting and it becomes your personal job search agent.
+          It can research companies, find jobs, write outreach, tailor your resume, and even fill out
+          applications — all through natural conversation.
+        </p>
+        <p className="text-base text-muted-foreground max-w-2xl">
+          Works with <strong className="text-foreground">Claude</strong> and <strong className="text-foreground">ChatGPT</strong>. Setup takes about 5 minutes.
         </p>
         <div className="flex gap-3 pt-2">
           <Button asChild>
-            <Link to="/docs/mcp/getting-started">
+            <Link to="/docs/ai-agent/getting-started">
               Get Started <ArrowRight className="w-4 h-4 ml-1" />
             </Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link to="/docs/mcp/setup">View Setup Guide</Link>
+            <Link to="/docs/ai-agent/skills">Browse Skills</Link>
           </Button>
         </div>
       </motion.div>
 
-      {/* What is MCP */}
+      {/* What Can It Do? */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={1}>
-        <h2 className="text-2xl font-bold text-foreground mb-4" style={{ fontFamily: "'Syne', sans-serif" }}>
-          What is MCP?
+        <h2 className="text-2xl font-bold text-foreground mb-2" style={{ fontFamily: "'Syne', sans-serif" }}>
+          What can it do?
         </h2>
-        <div className="rounded-xl border border-border bg-card/60 p-6 space-y-4">
-          <p className="text-muted-foreground leading-relaxed">
-            <span className="text-foreground font-semibold">Model Context Protocol (MCP)</span> is an open
-            standard that allows AI assistants to securely connect to external tools and data
-            sources. Think of it as giving your LLM superpowers—instead of just chatting, now it
-            can actually do things for you!
-          </p>
-          <p className="text-muted-foreground leading-relaxed">
-            When you connect Melting via MCP, your LLM can access your job search data, research
-            companies, track applications, draft + send personalized emails, and more. It's like having
-            a job search assistant that knows your entire pipeline.
-          </p>
-        </div>
-      </motion.div>
-
-      {/* Key Benefits */}
-      <motion.div variants={fade} initial="hidden" animate="show" custom={2}>
-        <h2 className="text-2xl font-bold text-foreground mb-6" style={{ fontFamily: "'Syne', sans-serif" }}>
-          Why Connect to an LLM?
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[
-            { icon: Monitor, title: "Natural Conversation", desc: "Just talk to an LLM. No need to navigate menus or remember commands." },
-            { icon: Zap, title: "Instant Actions", desc: "Your AI assistant can track companies, update your pipeline, and draft emails directly." },
-            { icon: Brain, title: "Full Context", desc: "Your LLM sees your entire pipeline—companies, jobs, contacts, emails—and gives contextual advice." },
-            { icon: Shield, title: "Your Subscription", desc: "Uses your existing Claude, ChatGPT, or Gemini subscription. No extra AI cost from Melting." },
-          ].map((card, i) => (
+        <p className="text-muted-foreground mb-6">
+          Everything you need to run a job search, handled by your AI.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {CAPABILITIES.map((cap, i) => (
             <motion.div
-              key={card.title}
+              key={cap.title}
               variants={fade}
               initial="hidden"
               animate="show"
-              custom={3 + i}
-              className="rounded-xl border border-border bg-card/40 p-5 space-y-2 hover:border-primary/30 transition-colors"
+              custom={2 + i * 0.5}
+              className="rounded-xl border border-border bg-card/40 p-5 space-y-3 hover:border-primary/30 transition-colors"
             >
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                  <card.icon className="w-4.5 h-4.5 text-primary" />
+                  <cap.icon className="w-4 h-4 text-primary" />
                 </div>
-                <h3 className="font-semibold text-foreground">{card.title}</h3>
+                <h3 className="font-semibold text-foreground">{cap.title}</h3>
               </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">{card.desc}</p>
+              <p className="text-sm text-muted-foreground leading-relaxed">{cap.description}</p>
             </motion.div>
           ))}
         </div>
       </motion.div>
 
-      {/* Tool Categories */}
-      <motion.div variants={fade} initial="hidden" animate="show" custom={7}>
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl font-bold text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>Available Tools</h2>
-          <Link
-            to="/docs/mcp/tools"
-            className="text-sm text-primary hover:underline flex items-center gap-1"
-          >
-            View all tools
-            <ArrowRight className="h-3 w-3" />
-          </Link>
-        </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {Object.entries(TOOL_CATEGORIES).map(([key, category]) => {
-            const Icon = CATEGORY_ICONS[key as keyof typeof CATEGORY_ICONS];
-            return (
-              <Link
-                key={key}
-                to="/docs/mcp/tools"
-                className="rounded-xl border border-border bg-card/40 p-4 hover:border-primary/30 transition-colors group"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                    <Icon className="h-4 w-4 text-primary" />
+      {/* How It Connects */}
+      <motion.div variants={fade} initial="hidden" animate="show" custom={5}>
+        <h2 className="text-2xl font-bold text-foreground mb-2" style={{ fontFamily: "'Syne', sans-serif" }}>
+          How it connects to your AI
+        </h2>
+        <p className="text-muted-foreground mb-6">
+          The experience depends on which AI you use. Claude with Skills gives the most hands-off experience.
+        </p>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {HOW_IT_CONNECTS.map((method) => (
+            <div
+              key={method.label}
+              className={`rounded-xl border p-6 space-y-4 ${
+                method.recommended
+                  ? 'border-primary/40 bg-primary/5'
+                  : 'border-border bg-card/40'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+                    method.recommended ? 'bg-primary/20' : 'bg-primary/10'
+                  }`}>
+                    <method.icon className="w-4 h-4 text-primary" />
                   </div>
                   <div>
-                    <h3 className="font-medium text-foreground group-hover:text-primary transition-colors">
-                      {category.name}
-                    </h3>
-                    <p className="text-sm text-muted-foreground mt-1">{category.description}</p>
+                    <h3 className="font-semibold text-foreground">{method.label}</h3>
+                    <p className="text-xs text-muted-foreground">{method.platform}</p>
                   </div>
                 </div>
+                {method.recommended && (
+                  <Badge className="bg-primary/10 text-primary border-primary/20 text-[10px]">
+                    Recommended
+                  </Badge>
+                )}
+              </div>
+              <p className="text-sm font-medium text-foreground">{method.headline}</p>
+              <p className="text-sm text-muted-foreground leading-relaxed">{method.description}</p>
+              <p className="text-xs text-muted-foreground italic">{method.analogy}</p>
+              <Link
+                to={method.cta.path}
+                className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+              >
+                {method.cta.label}
+                <ArrowRight className="h-3 w-3" />
               </Link>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </motion.div>
 
-      {/* Workflows */}
-      <motion.div variants={fade} initial="hidden" animate="show" custom={8}>
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl font-bold text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>Workflow Commands</h2>
-          <Link
-            to="/docs/mcp/workflows"
-            className="text-sm text-primary hover:underline flex items-center gap-1"
-          >
-            View all workflows
-            <ArrowRight className="h-3 w-3" />
-          </Link>
-        </div>
-        <p className="text-muted-foreground leading-relaxed mb-4">
-          Ask your AI assistant naturally to trigger guided workflows.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {['Review Applications', 'Hunt Company', 'Discover Jobs', 'Review Outreach', 'Review Signals', 'Build Profile'].map((name) => (
-            <Link
-              key={name}
-              to="/docs/mcp/workflows"
-              className="px-3 py-1.5 rounded-full text-sm bg-card/40 border border-border hover:border-primary/30 text-muted-foreground hover:text-primary transition-colors"
-            >
-              {name}
-            </Link>
+      {/* How It Works */}
+      <motion.div variants={fade} initial="hidden" animate="show" custom={6}>
+        <h2 className="text-2xl font-bold text-foreground mb-6" style={{ fontFamily: "'Syne', sans-serif" }}>
+          How it works
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {[
+            {
+              step: '1',
+              title: 'Connect your AI assistant',
+              description: 'Add Melting as a connector in Claude or ChatGPT. Takes about 5 minutes — no code required.',
+            },
+            {
+              step: '2',
+              title: 'Your AI gets full context',
+              description: 'It can see your tracked companies, jobs, contacts, emails, and pipeline — so its advice is always relevant to you.',
+            },
+            {
+              step: '3',
+              title: 'Just talk to it',
+              description: 'Ask naturally: "Research Stripe", "Find me ML jobs", "Draft an email to Sarah." Your AI handles the rest.',
+            },
+          ].map((item) => (
+            <div key={item.step} className="flex gap-4">
+              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary/10 text-primary text-sm font-bold shrink-0">
+                {item.step}
+              </div>
+              <div>
+                <h3 className="font-semibold text-foreground mb-1">{item.title}</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">{item.description}</p>
+              </div>
+            </div>
           ))}
         </div>
       </motion.div>
 
       {/* Example Conversation */}
-      <motion.div variants={fade} initial="hidden" animate="show" custom={9}>
-        <h2 className="text-2xl font-bold text-foreground mb-6" style={{ fontFamily: "'Syne', sans-serif" }}>Example Conversation</h2>
+      <motion.div variants={fade} initial="hidden" animate="show" custom={7}>
+        <h2 className="text-2xl font-bold text-foreground mb-6" style={{ fontFamily: "'Syne', sans-serif" }}>
+          See it in action
+        </h2>
         <div className="rounded-xl border border-border bg-card/40 overflow-hidden">
           <div className="px-4 py-3 bg-secondary/50 border-b border-border">
             <span className="text-sm font-medium text-muted-foreground">AI Assistant</span>
@@ -214,7 +264,7 @@ export function MCPOverviewPage() {
         </div>
         <div className="mt-4 text-center">
           <Link
-            to="/docs/mcp/examples"
+            to="/docs/ai-agent/examples"
             className="text-sm text-primary hover:underline inline-flex items-center gap-1"
           >
             See more examples
@@ -223,16 +273,40 @@ export function MCPOverviewPage() {
         </div>
       </motion.div>
 
-      {/* Quick Start */}
-      <motion.div variants={fade} initial="hidden" animate="show" custom={10}>
+      {/* What You Get */}
+      <motion.div variants={fade} initial="hidden" animate="show" custom={8}>
+        <div className="rounded-xl border border-border bg-card/40 p-6">
+          <h3 className="font-semibold text-foreground mb-4">What you get</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {[
+              '50+ AI tools for job searching',
+              'Works with Claude and ChatGPT',
+              'Auto-apply via Chrome extension',
+              'AI-tailored resumes and cover letters',
+              'Email outreach with Gmail integration',
+              'Market signals (funding, hiring, news)',
+              'You approve everything before it happens',
+              'All your data in one dashboard',
+            ].map((item) => (
+              <div key={item} className="flex items-center gap-2 text-sm text-muted-foreground">
+                <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </motion.div>
+
+      {/* CTA */}
+      <motion.div variants={fade} initial="hidden" animate="show" custom={9}>
         <div className="rounded-xl border border-primary/30 bg-primary/5 p-6">
           <h2 className="text-lg font-semibold text-foreground mb-2">Ready to get started?</h2>
           <p className="text-muted-foreground leading-relaxed mb-4">
-            Set up the LLM + Melting integration in about 5 minutes. You'll need Claude Pro, ChatGPT Plus, or Google AI Pro account
+            Set up in about 5 minutes. You'll need a Claude or ChatGPT subscription
             and a Melting account.
           </p>
           <Button asChild>
-            <Link to="/docs/mcp/getting-started">
+            <Link to="/docs/ai-agent/getting-started">
               Start Setup
               <ArrowRight className="h-4 w-4 ml-2" />
             </Link>

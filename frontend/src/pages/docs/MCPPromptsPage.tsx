@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import {
   FileText,
   Download,
@@ -12,6 +13,7 @@ import {
   Target,
   TrendingUp,
   User,
+  ArrowRight,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
@@ -121,19 +123,52 @@ export function MCPPromptsPage() {
 
   return (
     <div className="space-y-12">
+      {/* Hero */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={0} className="space-y-4">
         <h1
           className="text-4xl font-bold tracking-tight text-foreground"
           style={{ fontFamily: "'Syne', sans-serif" }}
         >
-          AI Workflows
+          Prompts
         </h1>
         <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl">
-          Guided workflows that automate your job search. Use them as MCP prompts in Claude Desktop,
-          or download the templates to use with any AI assistant.
+          Pre-built workflow templates you can use with any AI assistant.
+          Copy a prompt, paste it into your AI, and it walks through the workflow step by step.
+        </p>
+        <p className="text-sm text-muted-foreground max-w-2xl">
+          If you're using Claude, check out <Link to="/docs/ai-agent/skills" className="text-primary hover:underline">Skills</Link> instead
+          — they run these workflows automatically without you needing to copy anything.
         </p>
       </motion.div>
 
+      {/* How to use */}
+      <motion.div variants={fade} initial="hidden" animate="show" custom={1}>
+        <div className="rounded-xl border border-border bg-card/40 p-6">
+          <h3 className="font-semibold text-foreground mb-3">How to use prompts</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">MCP client (easiest)</p>
+              <p className="text-sm text-muted-foreground">
+                If your AI app supports MCP prompts (like Claude), these are available automatically — just invoke them.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">Copy & paste</p>
+              <p className="text-sm text-muted-foreground">
+                Click "Copy" on any prompt below, paste it into your AI chat, and follow along.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">Generate for me</p>
+              <p className="text-sm text-muted-foreground">
+                Log in and click "Generate for me" to get a version pre-filled with your profile data.
+              </p>
+            </div>
+          </div>
+        </div>
+      </motion.div>
+
+      {/* Prompt Categories */}
       {(['batch_workflow', 'single_target', 'onboarding'] as const).map((category, catIdx) => {
         const categoryPrompts = groupedPrompts[category];
         if (!categoryPrompts?.length) return null;
@@ -145,7 +180,7 @@ export function MCPPromptsPage() {
             variants={fade}
             initial="hidden"
             animate="show"
-            custom={catIdx + 1}
+            custom={catIdx + 2}
           >
             <div className="flex items-center gap-3 mb-6">
               <div className="p-2 rounded-lg bg-primary/10 text-primary">
@@ -251,39 +286,20 @@ export function MCPPromptsPage() {
         );
       })}
 
-      <motion.div variants={fade} initial="hidden" animate="show" custom={5}>
-        <div className="rounded-xl border border-border bg-card/60 p-6">
-          <h3 className="font-medium text-foreground mb-4">Tips</h3>
-          <ul className="space-y-3 text-base text-muted-foreground">
-            <li className="flex items-start gap-2">
-              <span className="text-primary">&bull;</span>
-              <span>
-                <strong>MCP clients</strong> (Claude Desktop, etc.) can invoke these as prompts directly &mdash; no copy/paste needed
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-primary">&bull;</span>
-              <span>
-                <strong>Other AI assistants</strong> &mdash; download the template, paste it, and make sure Melting MCP tools are connected
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-primary">&bull;</span>
-              <span>
-                Use <strong>&ldquo;Generate for me&rdquo;</strong> (logged in) to get a version pre-filled with your profile data
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-primary">&bull;</span>
-              <span>
-                You can also just ask naturally &mdash;{' '}
-                <code className="px-1.5 py-0.5 bg-secondary/50 rounded font-mono text-sm">
-                  &ldquo;Research Stripe for me&rdquo;
-                </code>{' '}
-                works without any template
-              </span>
-            </li>
-          </ul>
+      {/* Using Claude? */}
+      <motion.div variants={fade} initial="hidden" animate="show" custom={6}>
+        <div className="rounded-xl border border-primary/20 bg-primary/5 p-6">
+          <h3 className="font-semibold text-foreground mb-2">Using Claude?</h3>
+          <p className="text-sm text-muted-foreground leading-relaxed mb-3">
+            Claude Skills run these same workflows automatically — no copying or pasting needed.
+            Claude recognizes what you're trying to do and follows the right workflow on its own.
+          </p>
+          <Link
+            to="/docs/ai-agent/skills"
+            className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+          >
+            Browse Skills <ArrowRight className="h-3 w-3" />
+          </Link>
         </div>
       </motion.div>
     </div>

@@ -10,6 +10,7 @@ from melting.api.routes import (
     outreach,
     prompts,
     sequences,
+    skills,
     users,
 )
 
@@ -23,5 +24,6 @@ __all__ = [
     "outreach",
     "prompts",
     "sequences",
+    "skills",
     "users",
 ]

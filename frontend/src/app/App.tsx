@@ -31,13 +31,13 @@ import {
   DocsLayout,
   MCPOverviewPage,
   MCPGettingStartedPage,
-  MCPSetupPage,
   MCPToolsPage,
   MCPPromptsPage,
   MCPExamplesPage,
   MCPFAQPage,
   ExtensionPage,
   AutoApplyPage,
+  SkillsPage,
 } from '@/pages/docs';
 import { HelpPage } from '@/pages/HelpPage';
 import { Loader2 } from 'lucide-react';
@@ -110,16 +110,21 @@ export function App() {
       <Route path="/privacy" element={<PrivacyPolicyPage />} />
       <Route path="/terms" element={<TermsOfServicePage />} />
 
-      {/* Public docs - MCP documentation */}
-      <Route path="/docs/mcp" element={<DocsLayout />}>
+      {/* Redirect old /docs/mcp URLs */}
+      <Route path="/docs/mcp/*" element={<Navigate to="/docs/ai-agent" replace />} />
+      <Route path="/docs/mcp" element={<Navigate to="/docs/ai-agent" replace />} />
+
+      {/* Public docs - AI Agent documentation */}
+      <Route path="/docs/ai-agent" element={<DocsLayout />}>
         <Route index element={<MCPOverviewPage />} />
         <Route path="getting-started" element={<MCPGettingStartedPage />} />
-        <Route path="setup" element={<MCPSetupPage />} />
+        <Route path="setup" element={<Navigate to="/docs/ai-agent/getting-started" replace />} />
+        <Route path="skills" element={<SkillsPage />} />
         <Route path="extension" element={<ExtensionPage />} />
         <Route path="auto-apply" element={<AutoApplyPage />} />
         <Route path="tools" element={<MCPToolsPage />} />
         <Route path="workflows" element={<MCPPromptsPage />} />
-        <Route path="prompts" element={<Navigate to="/docs/mcp/workflows" replace />} />
+        <Route path="prompts" element={<Navigate to="/docs/ai-agent/workflows" replace />} />
         <Route path="examples" element={<MCPExamplesPage />} />
         <Route path="faq" element={<MCPFAQPage />} />
       </Route>
