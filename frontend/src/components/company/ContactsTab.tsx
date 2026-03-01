@@ -1,4 +1,5 @@
 import { useMemo, useState, useCallback, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2, Linkedin, Mail, Search, ChevronDown, UserPlus, Sparkles, MapPin, Phone, ExternalLink, Clock, FileText, History, Circle, MailOpen, Calendar, CheckCircle2, Zap, TrendingUp, MessageSquare, Plus, MoreHorizontal, UserMinus } from 'lucide-react';
 import { Button, Input, Textarea } from '@/components/ui';
@@ -46,6 +47,11 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
   const [enrollingContactId, setEnrollingContactId] = useState<string | null>(null);
   const [departmentFilter, setDepartmentFilter] = useState<string>('All');
   const [expandedContactId, setExpandedContactId] = useState<string | null>(null);
+  const [, setSearchParams] = useSearchParams();
+
+  const handleViewInOutreach = useCallback((contactId: string) => {
+    setSearchParams({ tab: 'outreach', contactId });
+  }, [setSearchParams]);
 
   const { trackedContactIds, trackingData, addTrackedContact, refetch: refetchTrackedContacts } = useTrackedContacts(companyId);
   const { trackContact, untrackContact, isLoading: isTracking } = useTrackContact();
@@ -278,6 +284,7 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
                 onTrack={() => handleTrackContact(contact.id)}
                 onUntrack={() => handleUntrackContact(contact.id)}
                 onEnroll={() => setEnrollingContactId(contact.id)}
+                onViewInOutreach={trackingData.get(contact.id)?.sequence_id ? () => handleViewInOutreach(contact.id) : undefined}
                 trackingRecord={trackingData.get(contact.id)}
                 onRefreshTracking={refetchTrackedContacts}
               />
@@ -351,6 +358,7 @@ interface ExpandableContactCardProps {
   onTrack: () => void;
   onUntrack?: () => void;
   onEnroll: () => void;
+  onViewInOutreach?: () => void;
   trackingRecord?: TrackedContactRecord;
   onRefreshTracking?: () => void;
 }
@@ -365,6 +373,7 @@ function ExpandableContactCard({
   onTrack,
   onUntrack,
   onEnroll,
+  onViewInOutreach,
   trackingRecord,
   onRefreshTracking,
 }: ExpandableContactCardProps) {
@@ -410,9 +419,12 @@ function ExpandableContactCard({
                 </span>
               )}
               {trackingRecord?.sequence_id && (
-                <span className="text-[10px] h-5 px-2 py-0.5 rounded-full border border-primary/20 bg-primary/15 text-primary">
+                <button
+                  onClick={(e) => { e.stopPropagation(); onViewInOutreach?.(); }}
+                  className="text-[10px] h-5 px-2 py-0.5 rounded-full border border-primary/20 bg-primary/15 text-primary hover:bg-primary/25 transition-colors cursor-pointer"
+                >
                   In Sequence
-                </span>
+                </button>
               )}
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -424,10 +436,13 @@ function ExpandableContactCard({
         <div className="flex items-center gap-2">
           {isTracked ? (
             trackingRecord?.sequence_id ? (
-              <span className="text-xs h-7 px-2 py-1 text-primary flex items-center">
+              <button
+                onClick={(e) => { e.stopPropagation(); onViewInOutreach?.(); }}
+                className="text-xs h-7 px-2 py-1 text-primary flex items-center hover:text-primary/80 transition-colors cursor-pointer"
+              >
                 <UserPlus className="h-3 w-3 mr-1" />
-                In Sequence
-              </span>
+                View Outreach History
+              </button>
             ) : (
               <Button
                 size="sm"
@@ -554,6 +569,7 @@ function ExpandableContactCard({
                     isTracking={isTracking}
                     onTrack={onTrack}
                     onEnroll={onEnroll}
+                    onViewInOutreach={onViewInOutreach}
                   />
                 )}
 
@@ -606,9 +622,10 @@ interface ContactOverviewContentProps {
   isTracking: boolean;
   onTrack: () => void;
   onEnroll: () => void;
+  onViewInOutreach?: () => void;
 }
 
-function ContactOverviewContent({ contact, isTracked, isEnrolled, isTracking, onTrack, onEnroll }: ContactOverviewContentProps) {
+function ContactOverviewContent({ contact, isTracked, isEnrolled, isTracking, onTrack, onEnroll, onViewInOutreach }: ContactOverviewContentProps) {
   return (
     <>
       {/* Contact details grid */}
@@ -676,10 +693,13 @@ function ContactOverviewContent({ contact, isTracked, isEnrolled, isTracking, on
           </Button>
         )}
         {isTracked && isEnrolled && (
-          <span className="text-sm text-primary flex items-center gap-1.5 px-2">
-            <UserPlus className="h-3.5 w-3.5" />
-            In Sequence
-          </span>
+          <button
+            onClick={onViewInOutreach}
+            className="text-sm text-primary flex items-center gap-1.5 px-2 hover:text-primary/80 transition-colors cursor-pointer"
+          >
+            <Mail className="h-3.5 w-3.5" />
+            View Outreach History
+          </button>
         )}
       </div>
     </>

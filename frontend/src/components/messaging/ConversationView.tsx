@@ -8,6 +8,7 @@ import {
   Clock,
   SkipForward,
   Pause,
+  Play,
   FileText,
   RotateCcw,
   CheckSquare,
@@ -45,10 +46,12 @@ interface ConversationViewProps {
   onSaveDraft?: (subject: string, body: string) => void | Promise<void>;
   onSkip?: () => void | Promise<void>;
   onPause?: () => void | Promise<void>;
+  onResume?: () => void | Promise<void>;
   isSending?: boolean;
   isSaving?: boolean;
   isSkipping?: boolean;
   isPausing?: boolean;
+  isResuming?: boolean;
   error?: string | null;
 }
 
@@ -101,10 +104,12 @@ export function ConversationView({
   onSaveDraft,
   onSkip,
   onPause,
+  onResume,
   isSending = false,
   isSaving = false,
   isSkipping = false,
   isPausing = false,
+  isResuming = false,
   error,
 }: ConversationViewProps) {
   // Modal state
@@ -193,7 +198,8 @@ export function ConversationView({
     ...messages,
   ];
 
-  const isLoading = isSending || isSaving || isSkipping || isPausing || isPreviewing;
+  const isLoading = isSending || isSaving || isSkipping || isPausing || isResuming || isPreviewing;
+  const isPaused = contact.tracking?.status === 'paused';
 
   // Handlers
   const handleEdit = () => {
@@ -618,10 +624,17 @@ export function ConversationView({
                 {isSkipping ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <SkipForward className="w-3.5 h-3.5 mr-1.5" />}
                 Skip Contact
               </Button>
-              <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onPause} disabled={isLoading}>
-                {isPausing ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Pause className="w-3.5 h-3.5 mr-1.5" />}
-                Pause Sequence
-              </Button>
+              {isPaused ? (
+                <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onResume} disabled={isLoading}>
+                  {isResuming ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Play className="w-3.5 h-3.5 mr-1.5" />}
+                  Resume Sequence
+                </Button>
+              ) : (
+                <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onPause} disabled={isLoading}>
+                  {isPausing ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Pause className="w-3.5 h-3.5 mr-1.5" />}
+                  Pause Sequence
+                </Button>
+              )}
             </div>
             <div className="flex items-center gap-2">
               {(composeSubject || composeBody) && (composeSubject !== lastSavedSubject || composeBody !== lastSavedBody) && (
@@ -678,10 +691,17 @@ export function ConversationView({
                   {isSkipping ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <SkipForward className="w-3.5 h-3.5 mr-1.5" />}
                   Skip
                 </Button>
-                <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onPause} disabled={isLoading}>
-                  {isPausing ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Pause className="w-3.5 h-3.5 mr-1.5" />}
-                  Pause
-                </Button>
+                {isPaused ? (
+                  <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onResume} disabled={isLoading}>
+                    {isResuming ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Play className="w-3.5 h-3.5 mr-1.5" />}
+                    Resume
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onPause} disabled={isLoading}>
+                    {isPausing ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Pause className="w-3.5 h-3.5 mr-1.5" />}
+                    Pause
+                  </Button>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 {!isEditing && (
@@ -713,6 +733,12 @@ export function ConversationView({
           </div>
         ) : (
           <div className="p-6 border-t border-border flex gap-2">
+            {isPaused && (
+              <Button variant="default" className="flex-1" onClick={onResume} disabled={isLoading}>
+                {isResuming ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Play className="w-4 h-4 mr-2" />}
+                Resume Sequence
+              </Button>
+            )}
             <Button variant="outline" className="flex-1" onClick={handleCompose}>
               <Send className="w-4 h-4 mr-2" /> Compose New
             </Button>

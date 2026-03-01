@@ -154,9 +154,8 @@ export const API_ENDPOINTS = {
     UNENROLL: (contactId: string) => `/api/tracking/contacts/${contactId}/unenroll`,
     PAUSE: (contactId: string) => `/api/tracking/contacts/${contactId}/pause`,
     RESUME: (contactId: string) => `/api/tracking/contacts/${contactId}/resume`,
-    APPROVE_DRAFT: (contactId: string) => `/api/tracking/contacts/${contactId}/approve`,
     ADVANCE_STEP: (contactId: string) => `/api/tracking/contacts/${contactId}/advance`,
-    // One-off messaging
+    // Messaging
     THREADS: (contactId: string) => `/api/tracking/contacts/${contactId}/threads`,
     CREATE_DRAFT: (contactId: string) => `/api/tracking/contacts/${contactId}/draft`,
     SEND_EMAIL: (contactId: string) => `/api/tracking/contacts/${contactId}/send`,

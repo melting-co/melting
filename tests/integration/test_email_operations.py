@@ -1,8 +1,7 @@
 """
-Tests for email_operations - V2
+Tests for outreach_manager email operations
 
-Tests email sending, drafts, and message queries.
-V2 Design: Stateless functions (not class), outreach_messages table.
+Tests email sending, drafts, and message queries via OutreachManager.
 
 Mocking Strategy:
 - Real DB (outreach_messages_dao, users_dao use test database)
@@ -23,7 +22,7 @@ from melting.core.exceptions import ValidationException, ResourceNotFoundExcepti
 @pytest.fixture
 def mock_gmail_client():
     """Mock Gmail client for email sending."""
-    with patch("melting.core.email_operations.gmail_client") as mock:
+    with patch("melting.core.outreach_manager.gmail_client") as mock:
         mock.send_email = AsyncMock(return_value={
             "gmail_message_id": "msg_abc123",
             "gmail_thread_id": "thread_xyz789",
@@ -56,13 +55,19 @@ class TestSendEmail:
     @pytest.mark.asyncio
     async def test_send_email_success(self, user_with_gmail, contact_with_email, mock_gmail_client, mock_gmail_credentials):
         """Send email via Gmail succeeds."""
-        from melting.core.email_operations import send_email
+        from melting.core.outreach_manager import outreach_manager
 
-        result = await send_email(
+        # Create draft first (_send_via_gmail sends existing drafts)
+        draft = await outreach_manager._create_draft_record(
             user_id=user_with_gmail.id,
             contact_id=contact_with_email.id,
             subject="Hello!",
             body="This is a test email.",
+        )
+
+        result = await outreach_manager._send_via_gmail(
+            user_id=user_with_gmail.id,
+            draft_id=draft.id,
         )
 
         assert result.status == "sent"
@@ -72,13 +77,18 @@ class TestSendEmail:
     @pytest.mark.asyncio
     async def test_send_email_creates_record(self, user_with_gmail, contact_with_email, mock_gmail_client, mock_gmail_credentials):
         """Sending creates outreach_messages record."""
-        from melting.core.email_operations import send_email
+        from melting.core.outreach_manager import outreach_manager
 
-        result = await send_email(
+        draft = await outreach_manager._create_draft_record(
             user_id=user_with_gmail.id,
             contact_id=contact_with_email.id,
             subject="Test",
             body="Body",
+        )
+
+        result = await outreach_manager._send_via_gmail(
+            user_id=user_with_gmail.id,
+            draft_id=draft.id,
         )
 
         # Verify record exists
@@ -90,14 +100,13 @@ class TestSendEmail:
     @pytest.mark.asyncio
     async def test_send_email_no_gmail_connected(self, test_user, contact_with_email):
         """Send without Gmail raises ValidationException."""
-        from melting.core.email_operations import send_email
+        from melting.core.outreach_manager import outreach_manager
 
+        # Use a fake draft_id - method will fail on gmail creds before looking up draft
         with pytest.raises(ValidationException) as exc_info:
-            await send_email(
+            await outreach_manager._send_via_gmail(
                 user_id=test_user.id,
-                contact_id=contact_with_email.id,
-                subject="Test",
-                body="Body",
+                draft_id="00000000-0000-0000-0000-000000000000",
             )
 
         assert "gmail" in str(exc_info.value).lower()
@@ -105,14 +114,20 @@ class TestSendEmail:
     @pytest.mark.asyncio
     async def test_send_email_contact_no_email(self, user_with_gmail, contact_without_email, mock_gmail_credentials):
         """Send to contact without email raises ValidationException."""
-        from melting.core.email_operations import send_email
+        from melting.core.outreach_manager import outreach_manager
+
+        # Create draft for contact without email
+        draft = await outreach_manager._create_draft_record(
+            user_id=user_with_gmail.id,
+            contact_id=contact_without_email.id,
+            subject="Test",
+            body="Body",
+        )
 
         with pytest.raises(ValidationException) as exc_info:
-            await send_email(
+            await outreach_manager._send_via_gmail(
                 user_id=user_with_gmail.id,
-                contact_id=contact_without_email.id,
-                subject="Test",
-                body="Body",
+                draft_id=draft.id,
             )
 
         assert "email" in str(exc_info.value).lower()
@@ -120,13 +135,18 @@ class TestSendEmail:
     @pytest.mark.asyncio
     async def test_send_email_as_reply(self, user_with_gmail, contact_with_email, mock_gmail_client, mock_gmail_credentials):
         """Send as reply to thread passes thread_id to Gmail."""
-        from melting.core.email_operations import send_email
+        from melting.core.outreach_manager import outreach_manager
 
-        await send_email(
+        draft = await outreach_manager._create_draft_record(
             user_id=user_with_gmail.id,
             contact_id=contact_with_email.id,
             subject="Re: Previous",
             body="Reply body",
+        )
+
+        await outreach_manager._send_via_gmail(
+            user_id=user_with_gmail.id,
+            draft_id=draft.id,
             gmail_thread_id="existing_thread_123",
         )
 
@@ -146,9 +166,9 @@ class TestSaveDraft:
     @pytest.mark.asyncio
     async def test_save_draft(self, user_with_gmail, contact_with_email):
         """Create new draft returns message with status='draft'."""
-        from melting.core.email_operations import save_draft
+        from melting.core.outreach_manager import outreach_manager
 
-        result = await save_draft(
+        result = await outreach_manager._create_draft_record(
             user_id=user_with_gmail.id,
             contact_id=contact_with_email.id,
             subject="Draft Subject",
@@ -161,9 +181,9 @@ class TestSaveDraft:
     @pytest.mark.asyncio
     async def test_save_draft_updates_existing(self, user_with_gmail, contact_with_email, existing_draft):
         """Update existing draft (upsert behavior)."""
-        from melting.core.email_operations import update_draft
+        from melting.core.outreach_manager import outreach_manager
 
-        result = await update_draft(
+        result = await outreach_manager.update_draft(
             user_id=user_with_gmail.id,
             message_id=existing_draft.id,
             subject="Updated Subject",
@@ -176,10 +196,10 @@ class TestSaveDraft:
     @pytest.mark.asyncio
     async def test_save_draft_no_gmail(self, test_user, contact_with_email):
         """Draft without Gmail connected raises ValidationException."""
-        from melting.core.email_operations import save_draft
+        from melting.core.outreach_manager import outreach_manager
 
         with pytest.raises(ValidationException) as exc_info:
-            await save_draft(
+            await outreach_manager._create_draft_record(
                 user_id=test_user.id,
                 contact_id=contact_with_email.id,
                 subject="Test",
@@ -191,9 +211,9 @@ class TestSaveDraft:
     @pytest.mark.asyncio
     async def test_send_draft(self, user_with_gmail, existing_draft, mock_gmail_client, mock_gmail_credentials):
         """Send existing draft updates status to sent."""
-        from melting.core.email_operations import send_email
+        from melting.core.outreach_manager import outreach_manager
 
-        result = await send_email(
+        result = await outreach_manager._send_via_gmail(
             user_id=user_with_gmail.id,
             draft_id=existing_draft.id,
         )
@@ -204,10 +224,10 @@ class TestSaveDraft:
     @pytest.mark.asyncio
     async def test_send_draft_not_found(self, user_with_gmail, mock_gmail_credentials):
         """Send non-existent draft raises ResourceNotFoundException."""
-        from melting.core.email_operations import send_email
+        from melting.core.outreach_manager import outreach_manager
 
         with pytest.raises(ResourceNotFoundException):
-            await send_email(
+            await outreach_manager._send_via_gmail(
                 user_id=user_with_gmail.id,
                 draft_id="00000000-0000-0000-0000-000000000000",
             )
@@ -224,9 +244,9 @@ class TestGetMessages:
     @pytest.mark.asyncio
     async def test_get_message(self, user_with_gmail, sent_message):
         """Get message by ID."""
-        from melting.core.email_operations import get_message
+        from melting.core.outreach_manager import outreach_manager
 
-        result = await get_message(
+        result = await outreach_manager.get_message(
             user_id=user_with_gmail.id,
             message_id=sent_message.id,
         )
@@ -237,10 +257,10 @@ class TestGetMessages:
     @pytest.mark.asyncio
     async def test_get_message_not_found(self, user_with_gmail):
         """Get non-existent message raises ResourceNotFoundException."""
-        from melting.core.email_operations import get_message
+        from melting.core.outreach_manager import outreach_manager
 
         with pytest.raises(ResourceNotFoundException):
-            await get_message(
+            await outreach_manager.get_message(
                 user_id=user_with_gmail.id,
                 message_id="00000000-0000-0000-0000-000000000000",
             )
@@ -248,7 +268,7 @@ class TestGetMessages:
     @pytest.mark.asyncio
     async def test_get_conversation(self, user_with_gmail, contact_with_email, sent_message):
         """Get all messages with contact sorted by date."""
-        from melting.core.email_operations import get_conversation
+        from melting.core.outreach_manager import outreach_manager
 
         # Add another message to the conversation
         await outreach_messages_dao.create(
@@ -261,7 +281,7 @@ class TestGetMessages:
             status="sent",
         )
 
-        result = await get_conversation(
+        result = await outreach_manager.get_conversation_messages(
             user_id=user_with_gmail.id,
             contact_id=contact_with_email.id,
         )
@@ -272,14 +292,12 @@ class TestGetMessages:
         assert sent_message.id in message_ids
 
     @pytest.mark.asyncio
-    async def test_list_messages_filters(self, user_with_gmail, contact_with_email, sent_message, existing_draft):
-        """List with status/direction filters."""
-        from melting.core.email_operations import list_messages
+    async def test_list_drafts(self, user_with_gmail, contact_with_email, sent_message, existing_draft):
+        """Get all drafts for user."""
+        from melting.core.outreach_manager import outreach_manager
 
-        # Filter by status
-        result = await list_messages(
+        result = await outreach_manager.get_all_drafts(
             user_id=user_with_gmail.id,
-            status="draft",
         )
 
         assert all(m.status == "draft" for m in result)
@@ -287,11 +305,10 @@ class TestGetMessages:
     @pytest.mark.asyncio
     async def test_get_drafts_for_contact(self, user_with_gmail, contact_with_email, existing_draft):
         """Find drafts for a specific contact."""
-        from melting.core.email_operations import get_drafts_for_contact
-
-        result = await get_drafts_for_contact(
+        result = await outreach_messages_dao.get_user_messages(
             user_id=user_with_gmail.id,
             contact_id=contact_with_email.id,
+            status="draft",
         )
 
         assert len(result) >= 1
@@ -309,9 +326,9 @@ class TestMessageStatus:
     @pytest.mark.asyncio
     async def test_mark_delivered(self, user_with_gmail, sent_message):
         """Mark message as delivered sets delivered_at."""
-        from melting.core.email_operations import mark_delivered
+        from melting.core.outreach_manager import outreach_manager
 
-        result = await mark_delivered(message_id=sent_message.id)
+        result = await outreach_manager.mark_delivered(message_id=sent_message.id)
 
         assert result.status == "delivered"
         assert result.delivered_at is not None
@@ -319,9 +336,9 @@ class TestMessageStatus:
     @pytest.mark.asyncio
     async def test_mark_opened(self, user_with_gmail, sent_message):
         """Mark message as opened sets opened_at."""
-        from melting.core.email_operations import mark_opened
+        from melting.core.outreach_manager import outreach_manager
 
-        result = await mark_opened(message_id=sent_message.id)
+        result = await outreach_manager.mark_opened(message_id=sent_message.id)
 
         assert result.status == "opened"
         assert result.opened_at is not None
@@ -329,9 +346,9 @@ class TestMessageStatus:
     @pytest.mark.asyncio
     async def test_mark_replied(self, user_with_gmail, sent_message):
         """Mark message as replied sets replied_at and status."""
-        from melting.core.email_operations import mark_replied
+        from melting.core.outreach_manager import outreach_manager
 
-        result = await mark_replied(message_id=sent_message.id)
+        result = await outreach_manager.mark_replied(message_id=sent_message.id)
 
         assert result.status == "replied"
         assert result.replied_at is not None
@@ -339,9 +356,9 @@ class TestMessageStatus:
     @pytest.mark.asyncio
     async def test_mark_bounced(self, user_with_gmail, sent_message):
         """Mark message as bounced sets bounce_type and status."""
-        from melting.core.email_operations import mark_bounced
+        from melting.core.outreach_manager import outreach_manager
 
-        result = await mark_bounced(
+        result = await outreach_manager.mark_bounced(
             message_id=sent_message.id,
             bounce_type="hard",
             error_message="Mailbox does not exist",
@@ -359,7 +376,7 @@ class TestMessageStatus:
 @pytest.fixture
 def mock_gmail_client_inbox():
     """Mock Gmail client for inbox scanning tests."""
-    with patch("melting.core.email_operations.gmail_client") as mock:
+    with patch("melting.core.outreach_manager.gmail_client") as mock:
         mock.list_messages = AsyncMock(return_value=[])
         mock.get_message = AsyncMock(return_value={})
         mock.parse_message_headers = lambda msg: {}
@@ -370,7 +387,7 @@ def mock_gmail_client_inbox():
 @pytest.fixture
 def mock_user_manager():
     """Mock user_manager for Gmail credentials."""
-    with patch("melting.core.email_operations.user_manager") as mock:
+    with patch("melting.core.outreach_manager.user_manager") as mock:
         mock.get_valid_gmail_credentials = AsyncMock(
             return_value=("test_access_token", "testuser@gmail.com")
         )
@@ -383,10 +400,10 @@ class TestScanInboxForResponses:
     @pytest.mark.asyncio
     async def test_scan_empty_thread_lookup(self, user_with_gmail):
         """Empty thread lookup returns empty results."""
-        from melting.core.email_operations import scan_inbox_for_responses
+        from melting.core.outreach_manager import outreach_manager
 
         # Empty thread_lookup returns early without calling Gmail
-        result = await scan_inbox_for_responses(
+        result = await outreach_manager._scan_gmail_inbox(
             user_id=user_with_gmail.id,
             thread_lookup={},
         )
@@ -396,7 +413,7 @@ class TestScanInboxForResponses:
     @pytest.mark.asyncio
     async def test_scan_finds_response(self, user_with_gmail, contact_with_email, test_company):
         """Scan finds response in tracked thread."""
-        from melting.core.email_operations import scan_inbox_for_responses
+        from melting.core.outreach_manager import outreach_manager
 
         thread_lookup = {
             "thread_123": {
@@ -409,7 +426,7 @@ class TestScanInboxForResponses:
         }
 
         with patch("melting.core.user_manager.user_manager") as mock_um, \
-             patch("melting.core.email_operations.gmail_client") as mock_gmail:
+             patch("melting.core.outreach_manager.gmail_client") as mock_gmail:
 
             mock_um.get_valid_gmail_credentials = AsyncMock(
                 return_value=("token", "testuser@gmail.com")
@@ -424,7 +441,7 @@ class TestScanInboxForResponses:
             }
             mock_gmail.parse_message_body = lambda msg: "Thanks for reaching out!"
 
-            result = await scan_inbox_for_responses(
+            result = await outreach_manager._scan_gmail_inbox(
                 user_id=user_with_gmail.id,
                 thread_lookup=thread_lookup,
             )
@@ -438,7 +455,7 @@ class TestScanInboxForResponses:
     @pytest.mark.asyncio
     async def test_scan_ignores_own_messages(self, user_with_gmail, contact_with_email, test_company):
         """Scan ignores messages from own email (not responses)."""
-        from melting.core.email_operations import scan_inbox_for_responses
+        from melting.core.outreach_manager import outreach_manager
 
         thread_lookup = {
             "thread_123": {
@@ -451,7 +468,7 @@ class TestScanInboxForResponses:
         }
 
         with patch("melting.core.user_manager.user_manager") as mock_um, \
-             patch("melting.core.email_operations.gmail_client") as mock_gmail:
+             patch("melting.core.outreach_manager.gmail_client") as mock_gmail:
 
             mock_um.get_valid_gmail_credentials = AsyncMock(
                 return_value=("token", "testuser@gmail.com")
@@ -467,7 +484,7 @@ class TestScanInboxForResponses:
             }
             mock_gmail.parse_message_body = lambda msg: "Sending you a message"
 
-            result = await scan_inbox_for_responses(
+            result = await outreach_manager._scan_gmail_inbox(
                 user_id=user_with_gmail.id,
                 thread_lookup=thread_lookup,
             )
@@ -477,7 +494,7 @@ class TestScanInboxForResponses:
     @pytest.mark.asyncio
     async def test_scan_ignores_untracked_threads(self, user_with_gmail, contact_with_email, test_company):
         """Scan ignores messages in threads not in lookup."""
-        from melting.core.email_operations import scan_inbox_for_responses
+        from melting.core.outreach_manager import outreach_manager
 
         thread_lookup = {
             "thread_123": {
@@ -490,7 +507,7 @@ class TestScanInboxForResponses:
         }
 
         with patch("melting.core.user_manager.user_manager") as mock_um, \
-             patch("melting.core.email_operations.gmail_client") as mock_gmail:
+             patch("melting.core.outreach_manager.gmail_client") as mock_gmail:
 
             mock_um.get_valid_gmail_credentials = AsyncMock(
                 return_value=("token", "testuser@gmail.com")
@@ -500,7 +517,7 @@ class TestScanInboxForResponses:
                 {"id": "msg_xyz", "threadId": "thread_other"},
             ])
 
-            result = await scan_inbox_for_responses(
+            result = await outreach_manager._scan_gmail_inbox(
                 user_id=user_with_gmail.id,
                 thread_lookup=thread_lookup,
             )
@@ -514,9 +531,9 @@ class TestRecordInboundMessage:
     @pytest.mark.asyncio
     async def test_record_inbound_message(self, user_with_gmail, contact_with_email):
         """Record new inbound message."""
-        from melting.core.email_operations import record_inbound_message
+        from melting.core.outreach_manager import outreach_manager
 
-        result = await record_inbound_message(
+        result = await outreach_manager._record_inbound(
             user_id=user_with_gmail.id,
             contact_id=contact_with_email.id,
             gmail_message_id="msg_inbound_123",
@@ -534,10 +551,10 @@ class TestRecordInboundMessage:
     @pytest.mark.asyncio
     async def test_record_inbound_message_deduplication(self, user_with_gmail, contact_with_email):
         """Recording same message twice returns None (deduplication)."""
-        from melting.core.email_operations import record_inbound_message
+        from melting.core.outreach_manager import outreach_manager
 
         # First record
-        result1 = await record_inbound_message(
+        result1 = await outreach_manager._record_inbound(
             user_id=user_with_gmail.id,
             contact_id=contact_with_email.id,
             gmail_message_id="msg_duplicate_123",
@@ -549,7 +566,7 @@ class TestRecordInboundMessage:
         assert result1 is not None
 
         # Second record of same message
-        result2 = await record_inbound_message(
+        result2 = await outreach_manager._record_inbound(
             user_id=user_with_gmail.id,
             contact_id=contact_with_email.id,
             gmail_message_id="msg_duplicate_123",

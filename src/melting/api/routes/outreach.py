@@ -3,9 +3,8 @@ Outreach API Routes - V2
 
 Email/messaging infrastructure: templates, drafts, conversations.
 
-Note: Sending emails is done via contact tracking routes
-(/api/tracking/contacts/{id}/approve for sequence drafts,
-/api/tracking/contacts/{id}/send for one-off).
+Note: Sending emails is done via /api/tracking/contacts/{id}/send
+which automatically handles both sequence and non-sequence sends.
 
 Note: Auth is handled by JWTAuthMiddleware for all /api/* routes.
 """
@@ -16,13 +15,12 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
-from melting.core import email_operations
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import ResourceNotFoundException
-from melting.core.sequence_manager import (
+from melting.core.outreach_manager import (
     DEFAULT_SEQUENCE_TEMPLATES,
-    sequence_manager,
+    outreach_manager,
 )
 from melting.core.template_manager import template_manager
 
@@ -327,7 +325,7 @@ async def get_sequence_template_preferences(
 
     Returns each step with its configured template or default content.
     """
-    prefs = await sequence_manager.get_sequence_template_preferences(current_user.user_id)
+    prefs = await outreach_manager.get_sequence_template_preferences(current_user.user_id)
 
     # Build response with template details for each step
     result = []
@@ -383,7 +381,7 @@ async def set_sequence_template_preference(
     # Verify template exists and belongs to user
     await template_manager.get_template(current_user.user_id, request.template_id)
 
-    await sequence_manager.set_sequence_template_preference(
+    await outreach_manager.set_sequence_template_preference(
         user_id=current_user.user_id,
         step_number=step_number,
         template_id=request.template_id,
@@ -406,7 +404,7 @@ async def list_drafts(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get all pending drafts for the user."""
-    drafts = await email_operations.get_all_drafts(current_user.user_id)
+    drafts = await outreach_manager.get_all_drafts(current_user.user_id)
 
     return {
         "status": "success",
@@ -422,7 +420,7 @@ async def get_draft(
 ) -> Dict[str, Any]:
     """Get a draft by ID."""
     try:
-        draft = await email_operations.get_message(current_user.user_id, draft_id)
+        draft = await outreach_manager.get_message(current_user.user_id, draft_id)
         if draft.status != "draft":
             return {"status": "success", "data": None}
         return {"status": "success", "data": draft}
@@ -439,7 +437,7 @@ async def update_draft(
 ) -> Dict[str, Any]:
     """Edit subject/body of an unsent draft before approval."""
     try:
-        draft = await email_operations.update_draft(
+        draft = await outreach_manager.update_draft(
             user_id=current_user.user_id,
             message_id=draft_id,
             subject=request.subject,
@@ -457,7 +455,7 @@ async def delete_draft(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Delete a draft."""
-    deleted = await email_operations.delete_draft(current_user.user_id, draft_id)
+    deleted = await outreach_manager.delete_draft(current_user.user_id, draft_id)
 
     return {
         "status": "success",
@@ -476,8 +474,8 @@ async def get_conversations(
     contact_id: str = Query(..., description="Contact ID is required"),
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Get message history with a contact."""
-    messages = await email_operations.get_conversation(
+    """Get message history with a contact (flat list)."""
+    messages = await outreach_manager.get_conversation_messages(
         user_id=current_user.user_id,
         contact_id=contact_id,
     )
@@ -496,7 +494,7 @@ async def get_message(
 ) -> Dict[str, Any]:
     """Get a single message by ID."""
     try:
-        message = await email_operations.get_message(
+        message = await outreach_manager.get_message(
             user_id=current_user.user_id,
             message_id=message_id,
         )

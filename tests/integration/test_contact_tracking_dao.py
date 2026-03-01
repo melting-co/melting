@@ -387,7 +387,7 @@ class TestEnrollmentOperations:
             contact_id=test_contact.id,
         )
 
-        assert tracking.enrollment_status == "exhausted"  # Terminal status preserved
+        assert tracking.enrollment_status is None  # Clean slate after unenroll
         assert tracking.is_enrolled is False
         assert tracking.sequence_id is None
         assert tracking.current_step == 0

@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Loader2,
@@ -8,9 +9,9 @@ import {
   Sparkles,
   Mail,
   Clock,
-  FileEdit,
   Send,
   Check,
+  Pause,
 } from 'lucide-react';
 import { Button, Badge } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -45,7 +46,7 @@ interface OutreachTabProps {
 }
 
 // Step status types
-type StepStatus = 'sent' | 'draft' | 'awaiting' | 'pending' | 'replied';
+type StepStatus = 'sent' | 'draft' | 'awaiting' | 'paused' | 'pending' | 'replied';
 
 // Get step status for a contact at a given step
 function getStepStatus(contact: TrackedContact, stepNumber: number): StepStatus {
@@ -86,7 +87,7 @@ function getStepStatus(contact: TrackedContact, stepNumber: number): StepStatus 
   // Paused
   if (status === 'paused') {
     if (stepNumber < currentStep) return 'sent';
-    if (stepNumber === currentStep) return 'awaiting';
+    if (stepNumber === currentStep) return 'paused';
     return 'pending';
   }
 
@@ -98,6 +99,7 @@ const stepConfig: Record<StepStatus, { dot: string; label: string; labelClass: s
   sent: { dot: 'bg-primary', label: 'Sent', labelClass: 'text-primary' },
   draft: { dot: 'bg-warning', label: 'Draft ready', labelClass: 'text-warning' },
   awaiting: { dot: 'bg-primary animate-pulse', label: 'Awaiting reply', labelClass: 'text-primary' },
+  paused: { dot: 'bg-muted-foreground', label: 'Paused', labelClass: 'text-muted-foreground' },
   pending: { dot: 'bg-border', label: 'Pending', labelClass: 'text-muted-foreground' },
   replied: { dot: 'bg-success', label: 'Replied!', labelClass: 'text-success' },
 };
@@ -137,6 +139,26 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
     [activeContacts, completedContacts]
   );
 
+  // Auto-open conversation modal when navigated from ContactsTab via ?contactId=
+  const [searchParams, setSearchParams] = useSearchParams();
+  const allContacts = useMemo(
+    () => [...enrolledContacts, ...notEnrolledContacts],
+    [enrolledContacts, notEnrolledContacts]
+  );
+
+  useEffect(() => {
+    const contactId = searchParams.get('contactId');
+    if (!contactId || allContacts.length === 0) return;
+
+    const contact = allContacts.find(c => c.id === contactId);
+    if (contact) {
+      setConversationContact(contact);
+      setSelectedContactId(contact.id);
+      // Clear contactId from URL so it doesn't re-trigger
+      setSearchParams({ tab: 'outreach' }, { replace: true });
+    }
+  }, [searchParams, allContacts, setSearchParams]);
+
   // Handle send with Gmail check
   const handleSend = useCallback(
     async (editedSubject?: string, editedBody?: string, attachResume?: boolean) => {
@@ -144,7 +166,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
         setShowGmailRequired(true);
         return;
       }
-      const success = await contactOutreach.approveDraft(editedSubject, editedBody, attachResume);
+      const success = await contactOutreach.sendDraft(editedSubject, editedBody, attachResume);
       if (success) {
         setConversationContact(null);
         setSelectedContactId(null);
@@ -172,6 +194,24 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
       refetch();
     }
   }, [contactOutreach, refetch]);
+
+  // Handle resume
+  const handleResume = useCallback(async () => {
+    const success = await contactOutreach.resumeSequence();
+    if (success) {
+      setConversationContact(null);
+      setSelectedContactId(null);
+      refetch();
+    }
+  }, [contactOutreach, refetch]);
+
+  // Handle save draft
+  const handleSaveDraft = useCallback(
+    async (subject: string, body: string) => {
+      await contactOutreach.saveDraft({ subject, body });
+    },
+    [contactOutreach]
+  );
 
   // Fetch messages for conversation view
   const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([]);
@@ -316,9 +356,6 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="ghost" className="text-muted-foreground text-xs">
-            <FileEdit className="w-3.5 h-3.5 mr-1" /> Edit Sequence
-          </Button>
           <button
             onClick={handleDeleteSequence}
             disabled={isDeleting}
@@ -446,6 +483,11 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
                         Review
                       </Button>
                     )}
+                    {status === 'paused' && (
+                      <span className="text-[10px] text-muted-foreground relative z-10 flex items-center gap-0.5">
+                        <Pause className="w-2.5 h-2.5" /> paused
+                      </span>
+                    )}
                     {status === 'awaiting' && (
                       <span className="text-[10px] text-muted-foreground relative z-10 flex items-center gap-0.5">
                         <Clock className="w-2.5 h-2.5" /> waiting
@@ -488,20 +530,37 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.03 }}
-                className="flex items-center justify-between py-2 px-1 rounded hover:bg-secondary/30 transition-colors"
+                className="flex items-center justify-between py-2 px-1 rounded hover:bg-secondary/30 transition-colors cursor-pointer"
+                onClick={() => {
+                  setConversationContact(contact);
+                  setSelectedContactId(contact.id);
+                }}
               >
                 <div className="flex items-center gap-2.5">
                   <div className="w-7 h-7 rounded-full bg-secondary flex items-center justify-center text-[10px] font-medium text-muted-foreground">
                     {contact.first_name?.[0]}{contact.last_name?.[0]}
                   </div>
                   <div>
-                    <p className="text-sm text-foreground">
+                    <p className="text-sm text-foreground flex items-center gap-1.5">
                       {contact.first_name} {contact.last_name}
+                      {contact.tracking.warmth !== 'cold' && (
+                        <Badge
+                          variant={contact.tracking.warmth === 'hot' ? 'destructive' : 'success'}
+                          className="text-[9px] px-1 py-0 h-3.5"
+                        >
+                          {contact.tracking.warmth}
+                        </Badge>
+                      )}
                     </p>
                     <p className="text-[10px] text-muted-foreground">{contact.title}</p>
                   </div>
                 </div>
-                <Button size="sm" variant="outline" className="h-6 text-[10px] px-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-6 text-[10px] px-2"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <Plus className="w-3 h-3 mr-0.5" /> Enroll
                 </Button>
               </motion.div>
@@ -536,11 +595,15 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
         messages={conversationMessages}
         pendingDraft={conversationContact ? pendingDrafts.find(d => d.contact_id === conversationContact.id) : null}
         onSendDraft={handleSend}
+        onSaveDraft={handleSaveDraft}
         onSkip={handleSkip}
         onPause={handlePause}
+        onResume={handleResume}
         isSending={contactOutreach.isSending}
+        isSaving={contactOutreach.isSavingDraft}
         isSkipping={contactOutreach.isUpdatingSequence}
         isPausing={contactOutreach.isUpdatingSequence}
+        isResuming={contactOutreach.isUpdatingSequence}
         error={contactOutreach.error}
       />
 

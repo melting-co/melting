@@ -547,6 +547,39 @@ class OutreachMessagesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch sent messages with thread IDs")
 
+    async def get_one_off_drafts_with_contacts(self, user_id: str) -> List[Dict[str, Any]]:
+        """Get non-sequence drafts joined with contact and company info.
+
+        Single query replacing O(n) per-draft get_contact() + get_by_id() calls.
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT
+                    m.id,
+                    m.contact_id,
+                    m.subject,
+                    m.body,
+                    m.created_at,
+                    c.first_name,
+                    c.last_name,
+                    c.email,
+                    c.title,
+                    co.name as company_name
+                FROM outreach_messages m
+                JOIN contacts c ON c.id = m.contact_id
+                LEFT JOIN companies co ON co.id = c.company_id
+                WHERE m.user_id = $1
+                  AND m.status = 'draft'
+                  AND m.sequence_id IS NULL
+                ORDER BY m.created_at DESC
+                """,
+                user_id,
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch one-off drafts with contacts")
+
     async def get_messages_for_sequence(self, sequence_id: str) -> List[OutreachMessage]:
         """Get all messages for a sequence."""
         async def query(conn):

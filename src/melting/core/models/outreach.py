@@ -340,3 +340,59 @@ class InboxProcessingResult(BaseModel):
     """
     responses_detected: int = 0
     contacts_processed: List[str] = []
+
+
+class SendResult(BaseModel):
+    """Returned by outreach_manager.send_message()."""
+    message_id: str
+    gmail_message_id: Optional[str] = None
+    sent_at: Optional[datetime] = None
+    message_type: str  # "sequence" | "one_off"
+
+
+class DraftResult(BaseModel):
+    """Returned by outreach_manager.save_draft()."""
+    draft_id: str
+    draft_type: str  # "sequence" | "one_off"
+    contact_id: str
+    contact_name: str
+    subject: Optional[str] = None
+
+
+class InboxReply(BaseModel):
+    """A contact who replied and needs follow-up."""
+    contact_id: str
+    contact_name: str
+    company_name: Optional[str] = None
+    email: str
+    last_response_at: datetime
+
+
+class OutreachInbox(BaseModel):
+    """Returned by outreach_manager.get_outreach_inbox()."""
+    pending_drafts: List[Dict[str, Any]]
+    new_replies: List[InboxReply]
+    draft_count: int
+    reply_count: int
+
+
+class ConversationMessage(BaseModel):
+    """A single message in a conversation thread."""
+    direction: str
+    body: str
+    sent_at: Optional[str] = None
+    subject: Optional[str] = None
+
+
+class ConversationThread(BaseModel):
+    """A Gmail thread in a conversation."""
+    gmail_thread_id: Optional[str] = None
+    subject: str
+    last_activity: Optional[str] = None
+    messages: List[ConversationMessage]
+
+
+class Conversation(BaseModel):
+    """Returned by outreach_manager.get_conversation()."""
+    threads: List[ConversationThread]
+    total_messages: int

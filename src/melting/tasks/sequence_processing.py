@@ -10,9 +10,7 @@ Runs every 3 hours via APScheduler.
 
 from typing import Any, Dict
 
-from melting.core.contact_relationship_manager import contact_relationship_manager
-from melting.core.dao.contact_tracking_dao import contact_tracking_dao
-from melting.core.dao.users_dao import users_dao
+from melting.core.outreach_manager import outreach_manager
 from melting.infra.logging import app_logger
 
 
@@ -38,8 +36,7 @@ async def run_sequence_processing() -> Dict[str, Any]:
 
 async def _scan_all_inboxes() -> Dict[str, Any]:
     """Scan inboxes for all users with Gmail connected."""
-    # Get users with Gmail connected
-    users = await users_dao.get_users_with_gmail_connected()
+    users = await outreach_manager.get_users_with_gmail_connected()
     app_logger.info(f"Scanning inboxes for {len(users)} users with Gmail")
 
     users_scanned = 0
@@ -49,7 +46,7 @@ async def _scan_all_inboxes() -> Dict[str, Any]:
     for user in users:
         user_id = str(user["id"])
         try:
-            result = await contact_relationship_manager.process_inbox_responses(user_id)
+            result = await outreach_manager.process_inbox_responses(user_id)
             total_responses += result.responses_detected
             users_scanned += 1
         except Exception as e:
@@ -73,7 +70,7 @@ async def _process_pending_advancements() -> Dict[str, Any]:
 
     For each, calls advance_step() to create draft for next step.
     """
-    contacts = await contact_tracking_dao.get_contacts_ready_for_next_step()
+    contacts = await outreach_manager.get_contacts_ready_for_next_step()
     app_logger.info(f"Found {len(contacts)} contacts ready for step advancement")
 
     contacts_advanced = 0
@@ -83,17 +80,16 @@ async def _process_pending_advancements() -> Dict[str, Any]:
     for contact in contacts:
         user_id = contact["user_id"]
         contact_id = contact["contact_id"]
-        current_step = contact["current_step"]
-        next_step = current_step + 1
+        # current_step is already advanced by mark_sent, so it points to the next step
+        next_step = contact["current_step"]
 
         try:
-            result = await contact_relationship_manager.advance_step(
+            result = await outreach_manager.advance_step(
                 user_id=user_id,
                 contact_id=contact_id,
                 next_step=next_step,
             )
 
-            # Check if exhausted (no more steps) vs advanced (new draft created)
             if result.enrollment_status is None:
                 contacts_exhausted += 1
                 app_logger.info(f"Contact {contact_id} exhausted sequence")

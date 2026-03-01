@@ -20,6 +20,7 @@ from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.contact_relationship_manager import contact_relationship_manager
+from melting.core.outreach_manager import outreach_manager
 
 router = APIRouter()
 
@@ -71,26 +72,18 @@ class AdvanceStepRequest(BaseModel):
 
 
 class CreateDraftRequest(BaseModel):
-    """Create one-off draft request"""
+    """Create draft email request."""
 
     subject: str
     body: str
     template_id: Optional[str] = None
 
 
-class ApproveDraftRequest(BaseModel):
-    """Approve draft request with optional edits"""
+class SendEmailRequest(BaseModel):
+    """Send email request."""
 
     subject: Optional[str] = None
     body: Optional[str] = None
-    attach_resume: bool = False
-
-
-class SendOneOffRequest(BaseModel):
-    """Send one-off email request"""
-
-    subject: str
-    body: str
     template_id: Optional[str] = None
     attach_resume: bool = False
     links: Optional[List[Dict[str, str]]] = None  # [{"url": "...", "label": "..."}]
@@ -189,7 +182,7 @@ async def get_pending_drafts(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get contacts with pending drafts for approval."""
-    drafts = await contact_relationship_manager.get_pending_drafts(
+    drafts = await outreach_manager.get_pending_drafts(
         user_id=current_user.user_id,
         company_id=company_id,
     )
@@ -224,7 +217,7 @@ async def scan_inbox(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Scan Gmail inbox for responses from tracked contacts."""
-    result = await contact_relationship_manager.process_inbox_responses(
+    result = await outreach_manager.process_inbox_responses(
         user_id=current_user.user_id,
     )
 
@@ -315,7 +308,7 @@ async def enroll_contact(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Enroll contact in a sequence (auto-creates draft from template)."""
-    tracking = await contact_relationship_manager.enroll_contact(
+    tracking = await outreach_manager.enroll_contact(
         user_id=current_user.user_id,
         contact_id=contact_id,
         sequence_id=request.sequence_id,
@@ -335,7 +328,7 @@ async def unenroll_contact(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Remove contact from sequence (deletes pending draft)."""
-    tracking = await contact_relationship_manager.unenroll_contact(
+    tracking = await outreach_manager.unenroll_contact(
         user_id=current_user.user_id,
         contact_id=contact_id,
     )
@@ -354,7 +347,7 @@ async def pause_enrollment(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Pause contact's sequence enrollment."""
-    tracking = await contact_relationship_manager.pause_enrollment(
+    tracking = await outreach_manager.pause_enrollment(
         user_id=current_user.user_id,
         contact_id=contact_id,
     )
@@ -373,7 +366,7 @@ async def resume_enrollment(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Resume contact's paused sequence enrollment."""
-    tracking = await contact_relationship_manager.resume_enrollment(
+    tracking = await outreach_manager.resume_enrollment(
         user_id=current_user.user_id,
         contact_id=contact_id,
     )
@@ -381,29 +374,6 @@ async def resume_enrollment(
     return {
         "status": "success",
         "message": "Sequence resumed",
-        "data": tracking,
-    }
-
-
-@router.post("/{contact_id}/approve")
-@handle_exceptions
-async def approve_draft(
-    contact_id: str,
-    request: ApproveDraftRequest,
-    current_user: RequestContext = Depends(get_current_user),
-) -> Dict[str, Any]:
-    """Approve pending draft and send email with optional edits."""
-    tracking = await contact_relationship_manager.approve_draft(
-        user_id=current_user.user_id,
-        contact_id=contact_id,
-        edited_subject=request.subject,
-        edited_body=request.body,
-        attach_resume=request.attach_resume,
-    )
-
-    return {
-        "status": "success",
-        "message": "Draft approved and sent",
         "data": tracking,
     }
 
@@ -416,7 +386,7 @@ async def advance_step(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Advance contact to next sequence step (auto-creates draft from template)."""
-    tracking = await contact_relationship_manager.advance_step(
+    tracking = await outreach_manager.advance_step(
         user_id=current_user.user_id,
         contact_id=contact_id,
         next_step=request.next_step,
@@ -440,40 +410,27 @@ async def get_contact_threads(
     contact_id: str,
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Get conversation threads and pending draft for a contact.
-
-    Returns:
-        - messages: list of sent/received messages (empty for now - Gmail integration)
-        - draft: pending draft if one exists for this contact
-    """
-    # Get any pending draft for this contact
-    all_drafts = await contact_relationship_manager.get_pending_drafts(
+    """Get conversation threads and pending draft for a contact."""
+    draft = await outreach_manager.get_contact_draft(
         user_id=current_user.user_id,
-    )
-    # Find draft for this specific contact
-    draft = next(
-        (d for d in all_drafts if d.contact_id == contact_id),
-        None
+        contact_id=contact_id,
     )
 
     return {
         "status": "success",
-        "data": {
-            "messages": [],  # TODO: Gmail thread messages when integrated
-            "draft": draft.model_dump() if draft else None,
-        },
+        "data": {"messages": [], "draft": draft},
     }
 
 
 @router.post("/{contact_id}/draft")
 @handle_exceptions
-async def create_one_off_draft(
+async def create_draft(
     contact_id: str,
     request: CreateDraftRequest,
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Create a one-off draft email (without enrollment)."""
-    draft = await contact_relationship_manager.create_one_off_draft(
+    """Create a draft email for a contact."""
+    draft = await outreach_manager.save_draft(
         user_id=current_user.user_id,
         contact_id=contact_id,
         subject=request.subject,
@@ -490,16 +447,17 @@ async def create_one_off_draft(
 
 @router.post("/{contact_id}/send")
 @handle_exceptions
-async def send_one_off_email(
+async def send_email(
     contact_id: str,
-    request: SendOneOffRequest,
+    request: SendEmailRequest,
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Send a one-off email (without enrollment).
+    """Send an email to a contact.
 
+    Automatically detects sequence enrollment and advances steps if applicable.
     Pass gmail_thread_id to continue an existing conversation thread.
     """
-    message = await contact_relationship_manager.send_one_off_email(
+    message = await outreach_manager.send_message(
         user_id=current_user.user_id,
         contact_id=contact_id,
         subject=request.subject,

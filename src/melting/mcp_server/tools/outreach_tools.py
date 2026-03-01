@@ -10,7 +10,7 @@ from typing import Annotated, Literal, Optional
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
-from melting.core.contact_relationship_manager import contact_relationship_manager
+from melting.core.outreach_manager import outreach_manager
 from melting.core.template_manager import template_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
@@ -82,7 +82,7 @@ async def save_message_draft(
 
     Call send_email when ready to send. Use get_outreach_inbox to see all drafts.
     """
-    result = await contact_relationship_manager.save_message_draft(
+    result = await outreach_manager.save_draft(
         user_id=user_id,
         contact_id=contact_id,
         subject=subject,
@@ -90,11 +90,11 @@ async def save_message_draft(
         template_id=template_id,
     )
     return DraftSaveResult(
-        draft_id=result["draft_id"],
-        draft_type=result["draft_type"],
-        contact_id=result["contact_id"],
-        contact_name=result["contact_name"],
-        subject=result["subject"],
+        draft_id=result.draft_id,
+        draft_type=result.draft_type,
+        contact_id=result.contact_id,
+        contact_name=result.contact_name,
+        subject=result.subject,
     )
 
 
@@ -118,7 +118,7 @@ async def send_email(
 
     Use get_contact_conversation to find gmail_thread_id for replying to existing threads.
     """
-    result = await contact_relationship_manager.send_message(
+    result = await outreach_manager.send_message(
         user_id=user_id,
         contact_id=contact_id,
         subject=subject,
@@ -128,10 +128,10 @@ async def send_email(
         gmail_thread_id=gmail_thread_id,
     )
     return EmailSendResult(
-        message_id=result["message_id"],
-        gmail_message_id=result.get("gmail_message_id"),
-        sent_at=result.get("sent_at"),
-        message_type=result["message_type"],
+        message_id=result.message_id,
+        gmail_message_id=result.gmail_message_id,
+        sent_at=result.sent_at.isoformat() if result.sent_at else None,
+        message_type=result.message_type,
     )
 
 
@@ -149,7 +149,7 @@ async def get_outreach_inbox(
     Use send_email to send pending drafts. Use get_contact_conversation to see
     full conversation with contacts who replied.
     """
-    result = await contact_relationship_manager.get_outreach_inbox(user_id)
+    result = await outreach_manager.get_outreach_inbox(user_id)
     return OutreachInboxResult(
         pending_drafts=result["pending_drafts"],
         new_replies=result["new_replies"],
@@ -169,7 +169,7 @@ async def get_contact_conversation(
     Returns all messages grouped by thread, with thread IDs for replying.
     Pass gmail_thread_id to send_email to continue a conversation in the same thread.
     """
-    result = await contact_relationship_manager.get_conversation_with_threads(user_id, contact_id)
+    result = await outreach_manager.get_conversation(user_id, contact_id)
     return ConversationResult(
         threads=result["threads"],
         total_messages=result["total_messages"],
