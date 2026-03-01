@@ -545,7 +545,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
                       {contact.first_name} {contact.last_name}
                       {contact.tracking.warmth !== 'cold' && (
                         <Badge
-                          variant={contact.tracking.warmth === 'hot' ? 'destructive' : 'success'}
+                          variant={contact.tracking.warmth === 'hot' ? 'error' : 'success'}
                           className="text-[9px] px-1 py-0 h-3.5"
                         >
                           {contact.tracking.warmth}
