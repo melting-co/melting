@@ -1,0 +1,122 @@
+---
+name: melting-hunt
+description: Full company pursuit using Melting MCP tools — research, discover jobs and contacts, apply to matching jobs, and set up outreach sequences. Activates when the user wants to target a specific company, pursue a company end-to-end, or set up everything for a company at once. One confirmation checkpoint (the target company), then everything else runs autonomously including research, job applications, contact discovery, and outreach enrollment.
+---
+
+# Hunt Company
+
+Full company pursuit — research, discover jobs and contacts, apply to matching jobs, and set up outreach sequences. One confirmation checkpoint, then fully autonomous.
+
+## Phase 1: Company Setup
+
+1. **Search**: Call `search_companies(query="<company_name>")`
+2. **Handle results**:
+   - One clear match: use it
+   - Multiple results: pick the best match by name
+   - No results: call `search_companies(query="<company_name>", include_apollo=True)`
+   - Still no results: ask the user for the company domain, then call `create_company(domain=...)`
+3. **Confirm with user**: Print the company name, domain, and description. Ask: "Is this the right company?"
+4. **Track**: Call `update_company(company_id, action="track")`
+
+**This is the only checkpoint.** Everything after this runs autonomously.
+
+## Phase 2: Research
+
+1. Call `get_company_report(company_id)` to check for an existing report
+2. **If no report exists**:
+   - Call `get_company_report_prompt(company_id)` to get the research prompt
+   - Execute the prompt: search the web for company info, analyze findings
+   - Call `save_company_report(company_id, report)` to save
+   - Print: `Research — Report generated and saved`
+3. **If report exists**: Print: `Research — Existing report found`
+
+## Phase 3: Discovery
+
+1. **Contacts**: Call `get_company_contacts(company_id)`
+   - If count is 0: call `discover_contacts(company_id, title_keywords=[...])` using keywords derived from target roles (e.g., "engineering", "software", "cto" for engineering roles)
+   - Print: `Contacts — Discovered N contacts`
+
+2. **Jobs**: Call `get_company_jobs(company_id)`
+   - If count is 0 or `last_discovered_at` is stale (>24h): call `discover_jobs(company_id)`
+   - **Wait 30 seconds** for the scraper
+   - Call `get_company_jobs(company_id)` again to get results
+   - Print: `Jobs — Discovered N open positions`
+
+## Phase 4: Job Matching & Auto-Apply
+
+1. Call `get_user_profile` for matching context
+2. **Match jobs**: For each job from `get_company_jobs`:
+   - Compare title, seniority, location, remote policy against profile
+   - If it matches: call `update_job(job_id, action="track")`
+
+3. **Check extension**: Call `get_extension_status`
+
+4. **If extension is connected** — for each tracked matching job:
+   - Call `fetch_job_posting(url=...)` to enrich the job if needed
+   - Call `get_form_structure(job_id)` to open the application form
+   - If form found: call `fill_form_fields(job_id, tab_id, fields)` mapping profile to form fields
+     - Handle conditional fields (check `new_fields`, fill again, up to 3 rounds)
+     - Call `submit_application(job_id, tab_id)` to submit
+     - Call `update_job(job_id, action="update", status="applied")`
+     - Print: `[N/total] Job Title — Applied (X fields filled)`
+   - If form not found: Print: `[N/total] Job Title — Tracked (no form found)`
+   - On failure: Print: `[N/total] Job Title — Failed (reason)`, continue
+
+5. **If extension is NOT connected** — for each tracked matching job:
+   - Print: `[N/total] Job Title — Tracked (auto-apply skipped: no extension)`
+
+**Field mapping**: Map name, email, phone, location, work auth, demographics, and resume to form fields using exact option values from the form structure.
+
+## Phase 5: Contact & Outreach Setup
+
+1. **Select relevant contacts**: From discovered contacts, identify 3-5 most relevant:
+   - Engineering managers, team leads, directors for engineering roles
+   - Recruiters and talent acquisition for any role
+   - People in the same function the user is targeting
+
+2. **Track and enrich**: For each selected contact:
+   - Call `update_contact(contact_id, action="track")`
+   - Call `enrich_contact(contact_id)` to get their email
+
+3. **Create sequence**: Call `create_sequence(company_id, name="...", steps=[...])`:
+   - Step 1: Initial outreach (delay_days=0)
+   - Step 2: First follow-up (delay_days=3)
+   - Step 3: Final follow-up (delay_days=5)
+
+4. **Enroll contacts**: For each tracked contact with an email:
+   - Call `update_enrollment(contact_id, sequence_id, action="enroll")`
+   - Print: `[N/total] Contact Name (Title) — Enrolled, draft created`
+   - Without email: Print: `[N/total] Contact Name (Title) — Tracked (no email found)`
+
+## Summary
+
+Print a comprehensive summary:
+
+### Company Name — Hunt Complete
+
+| Category | Item | Status | Notes |
+|----------|------|--------|-------|
+| Research | Company report | Generated | Key: [1-line summary] |
+| Job | Senior Engineer | Applied | 12 fields filled |
+| Job | Staff Engineer | Tracked | No extension |
+| Contact | John Smith (Eng Manager) | Enrolled | Draft created |
+| Contact | Jane Doe (Recruiter) | Tracked | No email found |
+| Outreach | Sequence created | Active | 3 steps, 2 contacts enrolled |
+
+**Summary:**
+- Research: Report generated
+- Jobs: X tracked, Y applied, Z failed
+- Contacts: A tracked, B enrolled in sequence
+- Outreach: C drafts created
+
+**Next steps:** Review outreach drafts in the Melting UI or run `melting-outreach` to refine them.
+
+## Execution Guidelines
+
+- **One checkpoint only**: Confirm the target company in Phase 1. Everything else runs autonomously.
+- **Fully autonomous after confirmation**: Track, apply, enroll, and create drafts without stopping.
+- **Status updates**: Print progress per phase and per item.
+- **Resilient**: If any step fails (discovery, application, enrichment), log it and continue.
+- **Auto-apply is optional**: If the Chrome extension isn't connected, track jobs but skip auto-apply gracefully.
+- **Outreach setup**: Create sequences and enroll contacts automatically. Drafts are saved for user review.
+- **Summary table**: Always end with a comprehensive summary covering all phases.

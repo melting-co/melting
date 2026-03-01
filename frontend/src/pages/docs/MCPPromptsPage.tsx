@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   FileText,
@@ -12,6 +12,7 @@ import {
   Target,
   TrendingUp,
   User,
+  Puzzle,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
@@ -39,6 +40,12 @@ interface PromptData {
   parameters: PromptParam[];
 }
 
+interface SkillData {
+  name: string;
+  description: string;
+  has_references: boolean;
+}
+
 const CATEGORY_META = {
   batch_workflow: { label: 'Batch Workflows', description: 'Run across all your tracked items' },
   single_target: { label: 'Single Target', description: 'Focus on one company or contact' },
@@ -58,6 +65,7 @@ export function MCPPromptsPage() {
   const { isAuthenticated } = useAuth();
   const authenticatedFetch = useAuthenticatedFetch();
   const [prompts, setPrompts] = useState<PromptData[]>([]);
+  const [skills, setSkills] = useState<SkillData[]>([]);
   const [loading, setLoading] = useState(true);
   const [copiedName, setCopiedName] = useState<string | null>(null);
 
@@ -71,10 +79,39 @@ export function MCPPromptsPage() {
       .catch(() => setLoading(false));
   });
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    authenticatedFetch<{ data: { skills: SkillData[] } }>('/api/skills')
+      .then((data) => setSkills(data.data?.skills || []))
+      .catch(() => {});
+  }, [isAuthenticated]);
+
   const groupedPrompts = prompts.reduce<Record<string, PromptData[]>>((acc, p) => {
     (acc[p.category] = acc[p.category] || []).push(p);
     return acc;
   }, {});
+
+  const handleDownloadSkill = async (skillName: string) => {
+    const response = await fetch(`/api/skills/${skillName}/download`, { credentials: 'include' });
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${skillName}.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadAllSkills = async () => {
+    const response = await fetch('/api/skills/download', { credentials: 'include' });
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'melting-skills.zip';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleDownload = async (name: string) => {
     const response = await fetch(`/api/prompts/${name}`);
@@ -129,10 +166,137 @@ export function MCPPromptsPage() {
           AI Workflows
         </h1>
         <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl">
-          Guided workflows that automate your job search. Use them as MCP prompts in Claude Desktop,
-          or download the templates to use with any AI assistant.
+          Guided workflows that automate your job search. Skills auto-activate in Claude Desktop,
+          and prompts can be used with any MCP client or AI assistant.
         </p>
       </motion.div>
+
+      <motion.div variants={fade} initial="hidden" animate="show" custom={1}>
+        <div className="rounded-xl border border-primary/20 bg-primary/5 p-5">
+          <h3 className="font-medium text-foreground mb-4">Adding skills to Claude Desktop</h3>
+          <div className="space-y-4">
+            <div className="flex items-start gap-3">
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+                1
+              </span>
+              <p className="text-sm text-muted-foreground">
+                Download a skill .zip below
+              </p>
+            </div>
+            <div className="flex items-start gap-3">
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+                2
+              </span>
+              <p className="text-sm text-muted-foreground">
+                In Claude Desktop, go to <strong className="text-foreground">Settings</strong> &rarr; <strong className="text-foreground">Capabilities</strong>
+              </p>
+            </div>
+            <div className="flex items-start gap-3">
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+                3
+              </span>
+              <p className="text-sm text-muted-foreground">
+                Scroll to <strong className="text-foreground">Skills</strong> and click <strong className="text-foreground">Go to Customize</strong>
+              </p>
+            </div>
+            <div className="flex items-start gap-3">
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+                4
+              </span>
+              <p className="text-sm text-muted-foreground">
+                Click the <strong className="text-foreground">+</strong> button in the My Skills section and upload the .zip file
+              </p>
+            </div>
+            <div className="flex items-start gap-3">
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+                5
+              </span>
+              <p className="text-sm text-muted-foreground">
+                Make sure the Melting MCP server is connected so skills can call Melting tools
+              </p>
+            </div>
+          </div>
+        </div>
+      </motion.div>
+
+      <motion.div variants={fade} initial="hidden" animate="show" custom={2}>
+        {isAuthenticated ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="p-2 rounded-lg bg-primary/10 text-primary">
+                <Puzzle className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-xl font-semibold text-foreground">Claude Skills</h2>
+                <p className="text-sm text-muted-foreground">
+                  Auto-activated workflows for Claude Desktop
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={handleDownloadAllSkills}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              <Download className="h-4 w-4" />
+              Download All Skills
+            </button>
+
+            <div className="space-y-3">
+              {skills.map((skill) => (
+                <div
+                  key={skill.name}
+                  className="rounded-xl border border-border bg-card/60 p-4"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <h3 className="font-medium text-foreground">{skill.name}</h3>
+                        {skill.has_references && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            References
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-muted-foreground text-sm">{skill.description}</p>
+                    </div>
+                    <button
+                      onClick={() => handleDownloadSkill(skill.name)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-border bg-background hover:bg-secondary/50 text-foreground transition-colors shrink-0"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border bg-card/60 p-6">
+            <div className="flex items-center gap-3 mb-2">
+              <Puzzle className="h-5 w-5 text-primary" />
+              <h2 className="text-xl font-semibold text-foreground">Claude Skills</h2>
+            </div>
+            <p className="text-muted-foreground">
+              Log in to download Claude Skills for auto-activated workflows
+            </p>
+          </div>
+        )}
+      </motion.div>
+
+      <div className="border-t border-border pt-10">
+        <div className="flex items-center gap-3 mb-2">
+          <div className="p-2 rounded-lg bg-primary/10 text-primary">
+            <FileText className="h-5 w-5" />
+          </div>
+          <h2 className="text-xl font-semibold text-foreground">MCP Prompts</h2>
+        </div>
+        <p className="text-sm text-muted-foreground max-w-2xl">
+          Prompts are templates you invoke manually in any MCP client. Unlike skills, they
+          don&apos;t activate automatically &mdash; you choose when to run them.
+        </p>
+      </div>
 
       {(['batch_workflow', 'single_target', 'onboarding'] as const).map((category, catIdx) => {
         const categoryPrompts = groupedPrompts[category];
@@ -145,7 +309,7 @@ export function MCPPromptsPage() {
             variants={fade}
             initial="hidden"
             animate="show"
-            custom={catIdx + 1}
+            custom={catIdx + 3}
           >
             <div className="flex items-center gap-3 mb-6">
               <div className="p-2 rounded-lg bg-primary/10 text-primary">
@@ -251,10 +415,17 @@ export function MCPPromptsPage() {
         );
       })}
 
-      <motion.div variants={fade} initial="hidden" animate="show" custom={5}>
+      <motion.div variants={fade} initial="hidden" animate="show" custom={7}>
         <div className="rounded-xl border border-border bg-card/60 p-6">
           <h3 className="font-medium text-foreground mb-4">Tips</h3>
           <ul className="space-y-3 text-base text-muted-foreground">
+            <li className="flex items-start gap-2">
+              <span className="text-primary">&bull;</span>
+              <span>
+                <strong>Claude Skills</strong> &mdash; download and add to Claude Desktop for
+                workflows that activate automatically based on conversation context
+              </span>
+            </li>
             <li className="flex items-start gap-2">
               <span className="text-primary">&bull;</span>
               <span>
