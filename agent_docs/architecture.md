@@ -17,8 +17,8 @@
 │  - CompanyManager (company CRUD, enrichment)        │
 │  - CompanyTrackingManager (tracked companies)       │
 │  - JobTrackingManager (tracked jobs, workflow)      │
-│  - ContactRelationshipManager (contacts, outreach)  │
-│  - SequenceManager (outreach sequences)             │
+│  - ContactRelationshipManager (contact relationships)│
+│  - OutreachManager (outreach lifecycle)             │
 │  - TemplateManager (email templates)                │
 │  - UserManager (user settings, resume)              │
 │  - ResumeGeneratorManager (tailored resumes)        │
@@ -65,7 +65,7 @@ src/melting/
 │   ├── company_tracking_manager.py
 │   ├── job_tracking_manager.py
 │   ├── contact_relationship_manager.py
-│   ├── sequence_manager.py
+│   ├── outreach_manager.py
 │   ├── template_manager.py
 │   ├── user_manager.py
 │   ├── resume_generator_manager.py # Tailored resume generation (per-job)

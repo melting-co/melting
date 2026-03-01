@@ -1,16 +1,30 @@
-# Message Sending Architecture (V2)
+# Outreach Architecture
 
-This document describes how email sending works in Melting V2, including Gmail threading, sequences, and one-off emails.
+How email sending, sequences, drafts, and conversations work in Melting.
 
 ---
 
 ## Overview
 
-Messages can be sent in two ways:
-1. **Sequence emails** - Automated multi-step outreach with drafts requiring approval
-2. **One-off emails** - Manual single emails sent directly
+All outreach logic lives in **`OutreachManager`** (`core/outreach_manager.py`), which owns the entire outreach lifecycle:
 
-Both support Gmail threading, allowing follow-up messages to appear in the same conversation.
+- **Sequence CRUD** - Create/manage multi-step outreach campaigns
+- **Enrollment state machine** - Enroll, pause, resume, advance, unenroll contacts
+- **Draft management** - Create, update, dedup drafts (both sequence and one-off)
+- **Sending** - Unified `send_message()` auto-routes based on enrollment state
+- **Inbox monitoring** - Scan Gmail for responses, record inbound messages
+- **Conversations** - Thread-grouped and flat-list views of message history
+- **Template preferences** - Per-step template customization
+
+### Manager Responsibilities
+
+| Manager | Owns |
+|---------|------|
+| **OutreachManager** | Sequences, enrollment, drafts, sending, inbox, conversations |
+| **ContactRelationshipManager** | Contact tracking CRUD, temperature, `mark_responded`, activity timeline |
+| **TemplateManager** | Template CRUD, rendering, placeholder validation |
+
+`ContactRelationshipManager` delegates to `OutreachManager` for outreach cleanup (e.g., `untrack_contact` calls `outreach_manager.unenroll_contact()`).
 
 ---
 
@@ -24,7 +38,7 @@ contact_tracking
 ├── sequence_id                 # Active sequence (if enrolled)
 ├── enrollment_status           # 'draft_pending', 'awaiting_response', 'paused'
 ├── current_step                # Which step in sequence (1-indexed)
-├── draft_message_id            # Pending draft awaiting approval
+├── draft_message_id            # Pending draft (sequence or one-off)
 └── times_contacted             # Count of emails sent
 
 outreach_messages
@@ -46,6 +60,49 @@ The `contact_tracking.gmail_thread_ids` array stores ALL Gmail thread IDs for co
 
 ---
 
+## Unified Send: `send_message()`
+
+The single entry point for all email sending. Auto-detects the correct path based on enrollment state:
+
+```
+outreach_manager.send_message(user_id, contact_id, subject?, body?, ...)
+    │
+    ├── Path 1: Enrolled with draft → _send_sequence_draft()
+    │   Contact has sequence enrollment + draft_message_id.
+    │   Sends the pending draft (with optional subject/body overrides).
+    │   Advances enrollment: draft_pending → awaiting_response.
+    │
+    ├── Path 2: Existing one-off draft → send existing draft
+    │   Not enrolled, but has a pending one-off draft.
+    │   Sends the draft (with optional subject/body overrides).
+    │
+    └── Path 3: No draft → send new message
+        Not enrolled, no draft. Subject + body required.
+        Creates and sends a new one-off email.
+
+All three paths converge on _send_and_record() for:
+  - Gmail API send (via gmail_client)
+  - Message record update (draft → sent)
+  - Activity logging
+  - Tracking update (times_contacted, gmail_thread_ids)
+```
+
+### REST Endpoint
+
+```
+POST /api/tracking/contacts/{contact_id}/send
+{
+    "subject": "...",          // Optional if sending existing draft
+    "body": "...",             // Optional if sending existing draft
+    "template_id": "...",      // Optional, for tracking which template was used
+    "attach_resume": false,    // Attach user's resume PDF
+    "gmail_thread_id": "...",  // To continue existing conversation
+    "links": [...]             // URL tracking links
+}
+```
+
+---
+
 ## Sequence Email Flow
 
 ### Step 1: Enrollment
@@ -54,54 +111,63 @@ The `contact_tracking.gmail_thread_ids` array stores ALL Gmail thread IDs for co
 Frontend                          Backend
    │                                 │
    │  POST /tracking/contacts/{id}/enroll
-   │  {sequence_id, subject, body}   │
+   │  {sequence_id}                  │
    │ ───────────────────────────────>│
    │                                 │
    │                    ┌────────────┴────────────┐
-   │                    │ 1. Create draft message │
-   │                    │ 2. Update contact_tracking:
-   │                    │    - sequence_id = X
-   │                    │    - enrollment_status = 'draft_pending'
-   │                    │    - current_step = 1
-   │                    │    - draft_message_id = Y
+   │                    │ outreach_manager         │
+   │                    │   .enroll_contact():     │
+   │                    │ 1. Render step 1 template│
+   │                    │ 2. Create draft message  │
+   │                    │ 3. Update contact_tracking:
+   │                    │    - sequence_id = X      │
+   │                    │    - enrollment_status =   │
+   │                    │      'draft_pending'       │
+   │                    │    - current_step = 1      │
+   │                    │    - draft_message_id = Y   │
    │                    └────────────┬────────────┘
    │                                 │
    │<─────────────────────────────── │
    │  {tracking data}                │
 ```
 
-### Step 2: Approve & Send (First Email)
+### Step 2: Send Draft (First Email)
 
 ```
 Frontend                          Backend                           Gmail
    │                                 │                                 │
-   │  POST /tracking/contacts/{id}/approve
-   │  {subject?, body?, attach_resume?}
+   │  POST /tracking/contacts/{id}/send
+   │  {subject?, body?}              │                                 │
    │ ───────────────────────────────>│                                 │
    │                                 │                                 │
    │                    ┌────────────┴────────────┐                    │
-   │                    │ 1. Get tracking record  │                    │
-   │                    │ 2. Check gmail_thread_ids[-1]                │
-   │                    │    (empty for step 1)   │                    │
+   │                    │ outreach_manager         │                    │
+   │                    │   .send_message():       │                    │
+   │                    │ Path 1: enrolled + draft  │                    │
+   │                    │ → _send_sequence_draft()  │                    │
+   │                    │                           │                    │
+   │                    │ _send_and_record():        │                    │
+   │                    │ 1. gmail_client.send_email│                    │
+   │                    │    (thread_id=None for     │                    │
+   │                    │     step 1)                │                    │
    │                    └────────────┬────────────┘                    │
-   │                                 │                                 │
-   │                                 │  send_email(thread_id=None)     │
    │                                 │ ───────────────────────────────>│
-   │                                 │                                 │
    │                                 │     Gmail creates new thread    │
    │                                 │<─────────────────────────────── │
-   │                                 │  {gmail_message_id, gmail_thread_id}
-   │                                 │                                 │
+   │                                 │  {gmail_message_id, thread_id}  │
    │                    ┌────────────┴────────────┐                    │
-   │                    │ 3. mark_sent():         │                    │
-   │                    │    - Append thread_id to gmail_thread_ids    │
-   │                    │    - enrollment_status = 'awaiting_response' │
-   │                    │    - times_contacted += 1                    │
-   │                    │    - next_step_at = now + delay_days         │
+   │                    │ 2. Update draft → sent    │                    │
+   │                    │ 3. mark_sent():           │                    │
+   │                    │    - Append thread_id to   │                    │
+   │                    │      gmail_thread_ids      │                    │
+   │                    │    - enrollment_status =    │                    │
+   │                    │      'awaiting_response'   │                    │
+   │                    │    - times_contacted += 1   │                    │
+   │                    │    - next_step_at =         │                    │
+   │                    │      now + delay_days       │                    │
+   │                    │ 4. Log activity             │                    │
    │                    └────────────┬────────────┘                    │
-   │                                 │                                 │
    │<─────────────────────────────── │                                 │
-   │  {updated tracking}             │                                 │
 ```
 
 ### Step 3: Advance to Next Step (Background Task)
@@ -112,163 +178,145 @@ When `next_step_at` passes:
 Background Task                   Backend
    │                                 │
    │  (scheduler triggers)           │
+   │  sequence_processing.py         │
    │ ───────────────────────────────>│
    │                    ┌────────────┴────────────┐
-   │                    │ 1. Find contacts where  │
-   │                    │    next_step_at < now   │
-   │                    │ 2. Create draft for step 2
-   │                    │ 3. Update contact_tracking:
-   │                    │    - enrollment_status = 'draft_pending'
-   │                    │    - current_step = 2
-   │                    │    - draft_message_id = Z
+   │                    │ outreach_manager         │
+   │                    │   .advance_step():       │
+   │                    │ 1. Render next step       │
+   │                    │    template               │
+   │                    │ 2. Create draft for step N │
+   │                    │ 3. Update contact_tracking:│
+   │                    │    - enrollment_status =    │
+   │                    │      'draft_pending'        │
+   │                    │    - current_step = N       │
+   │                    │    - draft_message_id = Z   │
    │                    └────────────┬────────────┘
 ```
 
-### Step 4: Approve & Send (Follow-up)
+### Step 4: Send Follow-up
+
+Same as Step 2, but:
+- `gmail_thread_ids[-1]` provides the existing thread ID
+- Gmail adds the message to the existing thread (recipient sees a reply)
+- `gmail_thread_ids` array is not appended (thread already tracked)
+
+### Sequence State Machine
 
 ```
-Frontend                          Backend                           Gmail
-   │                                 │                                 │
-   │  POST /tracking/contacts/{id}/approve
-   │ ───────────────────────────────>│                                 │
-   │                                 │                                 │
-   │                    ┌────────────┴────────────┐                    │
-   │                    │ 1. Get tracking record  │                    │
-   │                    │ 2. gmail_thread_ids[-1] │                    │
-   │                    │    = "abc123" (from step 1)                  │
-   │                    └────────────┬────────────┘                    │
-   │                                 │                                 │
-   │                                 │  send_email(thread_id="abc123") │
-   │                                 │ ───────────────────────────────>│
-   │                                 │                                 │
-   │                                 │   Gmail adds to existing thread │
-   │                                 │<─────────────────────────────── │
-   │                                 │  {gmail_thread_id: "abc123"}    │
-   │                                 │                                 │
-   │                    ┌────────────┴────────────┐                    │
-   │                    │ 3. mark_sent():         │                    │
-   │                    │    - thread_id already in array (no append)  │
-   │                    │    - enrollment_status = 'awaiting_response' │
-   │                    └────────────┬────────────┘                    │
+                enroll()
+NULL ──────────────────────> draft_pending
+                                 │
+                 send_message()  │  pause()
+                    │            │     │
+                    ▼            │     ▼
+            awaiting_response    │   paused
+                    │            │     │
+     advance_step() │            │     │ resume()
+                    ▼            │     │
+              draft_pending <────┘─────┘
+                    │
+     (last step     │    respond / unenroll
+      sent)         │         │
+                    ▼         ▼
+                  NULL      NULL
 ```
 
-**Result:** Both emails appear in the same Gmail thread for the recipient.
+Enrollment status values:
+- `draft_pending` - Draft created, waiting for user to review and send
+- `awaiting_response` - Email sent, waiting for contact to reply
+- `paused` - User paused the sequence
+- `NULL` - Not enrolled (exhausted, unenrolled, or responded)
 
 ---
 
 ## One-Off Email Flow
 
-### Option A: New Conversation
+### Save Draft (Optional)
 
 ```
-Frontend                          Backend                           Gmail
-   │                                 │                                 │
-   │  GET /tracking/contacts/{id}/threads
-   │ ───────────────────────────────>│                                 │
-   │<─────────────────────────────── │                                 │
-   │  [{gmail_thread_id, subject}, ...]                                │
-   │                                 │                                 │
-   │  (User selects "New conversation")                                │
-   │                                 │                                 │
-   │  POST /tracking/contacts/{id}/send
-   │  {subject, body, gmail_thread_id: null}
-   │ ───────────────────────────────>│                                 │
-   │                                 │  send_email(thread_id=None)     │
-   │                                 │ ───────────────────────────────>│
-   │                                 │<─────────────────────────────── │
-   │                                 │  {gmail_thread_id: "xyz789"}    │
-   │                                 │                                 │
-   │                    ┌────────────┴────────────┐                    │
-   │                    │ increment_times_contacted():                 │
-   │                    │ - Append "xyz789" to gmail_thread_ids        │
-   │                    │ - times_contacted += 1                       │
-   │                    └────────────┬────────────┘                    │
+POST /api/tracking/contacts/{id}/draft
+{subject, body, template_id?}
+    │
+    ▼
+outreach_manager.save_draft()
+    │
+    ├── If enrolled → updates sequence draft (subject/body override)
+    └── If not enrolled:
+        ├── Existing one-off draft → updates it (deduped)
+        └── No existing draft → creates new one
 ```
 
-### Option B: Continue Existing Conversation
+### Send (New Message, No Draft)
 
 ```
-Frontend                          Backend                           Gmail
-   │                                 │                                 │
-   │  GET /tracking/contacts/{id}/threads
-   │ ───────────────────────────────>│                                 │
-   │<─────────────────────────────── │                                 │
-   │  [{gmail_thread_id: "abc123", subject: "Re: Hello"}, ...]         │
-   │                                 │                                 │
-   │  (User selects "Continue: Re: Hello")                             │
-   │                                 │                                 │
-   │  POST /tracking/contacts/{id}/send
-   │  {subject, body, gmail_thread_id: "abc123"}
-   │ ───────────────────────────────>│                                 │
-   │                                 │  send_email(thread_id="abc123") │
-   │                                 │ ───────────────────────────────>│
-   │                                 │<─────────────────────────────── │
-   │                                 │  {gmail_thread_id: "abc123"}    │
-   │                                 │                                 │
-   │                    ┌────────────┴────────────┐                    │
-   │                    │ increment_times_contacted():                 │
-   │                    │ - "abc123" already in array (no append)      │
-   │                    │ - times_contacted += 1                       │
-   │                    └────────────┬────────────┘                    │
+POST /api/tracking/contacts/{id}/send
+{subject, body, gmail_thread_id?}
+    │
+    ▼
+outreach_manager.send_message()
+    │
+    └── Path 3: no enrollment, no draft
+        → Creates message, sends via Gmail, logs activity
 ```
+
+### Send (Existing Draft)
+
+```
+POST /api/tracking/contacts/{id}/send
+{}  // empty body OK — uses existing draft
+    │
+    ▼
+outreach_manager.send_message()
+    │
+    └── Path 2: not enrolled, has one-off draft
+        → Sends draft, logs activity
+```
+
+### Gmail Threading
+
+- `gmail_thread_id: null` → Gmail creates new thread
+- `gmail_thread_id: "abc123"` → Gmail adds to existing thread (appears as reply)
 
 ---
 
 ## Response Handling (Inbound Messages)
 
-When a contact replies to our email, Gmail automatically places their reply in the same thread. Our inbox monitoring detects and processes these responses.
-
 ### Inbox Monitoring Flow
 
 ```
-Gmail Inbox                       Backend
-   │                                 │
-   │  (Contact replies to our email) │
-   │  Reply lands in same thread     │
-   │                                 │
-   │                                 │  process_inbox_responses()
-   │                                 │  (triggered by user or scheduled task)
-   │                                 │
-   │                    ┌────────────┴────────────┐
-   │                    │ 1. Get enrolled contacts │
-   │                    │ 2. Get sent messages with thread_ids
-   │                    │ 3. Build lookup: {thread_id → contact}
-   │                    └────────────┬────────────┘
-   │                                 │
-   │  scan_inbox_for_responses()     │
-   │ <───────────────────────────────│
-   │                                 │
-   │  (Check Gmail for new messages  │
-   │   in tracked threads)           │
-   │ ────────────────────────────────>
-   │                                 │
-   │  For each reply found:          │
-   │                    ┌────────────┴────────────┐
-   │                    │ record_inbound_message(): │
-   │                    │   - direction = 'inbound' │
-   │                    │   - gmail_thread_id       │
-   │                    │   - gmail_message_id      │
-   │                    │   - subject, body         │
-   │                    │                           │
-   │                    │ mark_responded():         │
-   │                    │   - temperature → 'warm'  │
-   │                    │   - Clear enrollment      │
-   │                    │                           │
-   │                    │ Log activity              │
-   │                    └────────────┬────────────┘
+POST /api/tracking/contacts/scan-inbox
+    │
+    ▼
+outreach_manager.process_inbox_responses()
+    │
+    ├── Get enrolled contacts with sent messages
+    ├── Build lookup: {thread_id → contact}
+    ├── Scan Gmail for new messages in tracked threads
+    │
+    └── For each reply found:
+        ├── record_inbound_message()
+        │   → outreach_messages_dao.create_inbound()
+        │   → direction='inbound', gmail_thread_id
+        │
+        ├── contact_relationship_manager.mark_responded()
+        │   → temperature → 'warm'
+        │   → Delete pending draft (if any)
+        │   → Clear enrollment
+        │
+        └── Log activity
 ```
 
 ### Key Points
 
-1. **Thread ID comes from Gmail** - When the contact replies, Gmail automatically threads it. We get the same `gmail_thread_id` back that we used when sending.
+1. **Thread ID comes from Gmail** - When the contact replies, Gmail automatically threads it. We get the same `gmail_thread_id` back.
 
-2. **No need to update `gmail_thread_ids` array** - The thread was already added when we sent the original message. The reply is just another message IN that existing thread.
+2. **No need to update `gmail_thread_ids` array** - The thread was already added when we sent the original message.
 
-3. **Inbound message stored with thread ID** - The reply is saved to `outreach_messages` with `direction='inbound'` and the same `gmail_thread_id`, so conversation views show the full thread.
-
-4. **Contact state updates automatically**:
-   - `temperature` → `'warm'` (they engaged!)
-   - Enrollment cleared (sequence complete - they responded)
+3. **Contact state updates**:
+   - `temperature` → `'warm'` (they engaged)
+   - Enrollment cleared (sequence complete)
+   - Pending draft deleted (cleanup)
    - Activity logged for timeline
 
 ### Thread Lifecycle with Responses
@@ -280,23 +328,16 @@ Gmail Inbox                       Backend
 | **Contact replies** | **no change** | **inbound, thread=abc123** |
 | Get threads | returns abc123 | Shows all messages (out + in) |
 
-### Code Path
+---
 
-```
-POST /tracking/contacts/scan-inbox
-    │
-    ▼
-contact_relationship_manager.process_inbox_responses()
-    │
-    ├── Get enrolled contacts
-    ├── Get sent messages with thread_ids
-    ├── scan_inbox_for_responses() → Gmail API
-    │
-    └── For each response:
-        ├── record_inbound_message() → outreach_messages_dao.create_inbound()
-        ├── mark_responded() → contact_tracking_dao.clear_enrollment()
-        └── Log activity
-```
+## Conversations
+
+Two views of message history with different consumers:
+
+| Method | Returns | Used By |
+|--------|---------|---------|
+| `get_conversation()` | `{threads: [...], total_messages: N}` grouped by `gmail_thread_id` | MCP tools + resources |
+| `get_conversation_messages()` | `List[OutreachMessageResponse]` flat list | REST API / frontend |
 
 ---
 
@@ -305,26 +346,30 @@ contact_relationship_manager.process_inbox_responses()
 ### Backend
 
 ```
-API Routes (api/routes/tracking/contacts.py)
+API Routes
     │
-    ├── POST /{id}/enroll    → contact_relationship_manager.enroll_contact()
-    ├── POST /{id}/approve   → contact_relationship_manager.approve_draft()
-    ├── GET  /{id}/threads   → contact_relationship_manager.get_contact_threads()
-    └── POST /{id}/send      → contact_relationship_manager.send_one_off_email()
-                                        │
-                                        ▼
-                              email_operations.send_email()
-                                        │
-                                        ├── Render template variables
-                                        ├── Attach resume (if requested)
-                                        ▼
-                              gmail_client.send_email(thread_id=...)
-                                        │
-                                        ▼
-                              Gmail API (messages.send)
-                                        │
-                                        ▼
-                              Returns: {gmail_message_id, gmail_thread_id}
+    ├── tracking/contacts.py (enrollment + messaging)
+    │   ├── POST /{id}/enroll    → outreach_manager.enroll_contact()
+    │   ├── POST /{id}/unenroll  → outreach_manager.unenroll_contact()
+    │   ├── POST /{id}/pause     → outreach_manager.pause_enrollment()
+    │   ├── POST /{id}/resume    → outreach_manager.resume_enrollment()
+    │   ├── POST /{id}/advance   → outreach_manager.advance_step()
+    │   ├── POST /{id}/draft     → outreach_manager.save_draft()
+    │   ├── POST /{id}/send      → outreach_manager.send_message()
+    │   ├── GET  /{id}/threads   → outreach_manager.get_contact_draft()
+    │   ├── POST /{id}/responded → contact_relationship_manager.mark_responded()
+    │   └── POST /scan-inbox     → outreach_manager.process_inbox_responses()
+    │
+    ├── outreach.py (templates, drafts, conversations)
+    │   ├── GET/POST/PATCH/DELETE /templates/*
+    │   ├── GET/PATCH/DELETE /drafts/*
+    │   ├── GET /conversations?contact_id=...
+    │   └── GET/PUT /sequence-templates/*
+    │
+    └── sequences.py (sequence CRUD)
+        ├── GET    /company/{id}  → outreach_manager.get_sequence()
+        ├── POST   /company/{id}  → outreach_manager.create_sequence()
+        └── PATCH  /{id}          → outreach_manager.update_sequence()
 ```
 
 ### Frontend
@@ -332,18 +377,19 @@ API Routes (api/routes/tracking/contacts.py)
 ```
 useContactOutreach hook
     │
-    ├── fetchThreads()     → GET /tracking/contacts/{id}/threads
-    │                           Returns: ContactThread[]
-    │
-    └── sendEmail(data)    → POST /tracking/contacts/{id}/send
-                               Body: {subject, body, gmail_thread_id?}
+    ├── sendDraft(data)       → POST /tracking/contacts/{id}/send
+    ├── enrollContact(seqId)  → POST /tracking/contacts/{id}/enroll
+    ├── unenrollContact()     → POST /tracking/contacts/{id}/unenroll
+    ├── pauseSequence()       → POST /tracking/contacts/{id}/pause
+    ├── resumeSequence()      → POST /tracking/contacts/{id}/resume
+    └── skipStep()            → POST /tracking/contacts/{id}/advance
 ```
 
 ---
 
 ## Gmail Threading Mechanics
 
-Gmail uses the `threadId` parameter in the API to add messages to existing threads:
+Gmail uses the `threadId` parameter to add messages to existing threads:
 
 ```python
 # gmail_client.py
@@ -412,3 +458,14 @@ ORDER BY gmail_thread_id, COALESCE(sent_at, created_at) DESC
 | **Contact replies** | Gmail (same thread) | Inbound message stored, temp → warm |
 | Sequence ends | N/A | Array preserved for future use |
 | Re-enroll same contact | None (fresh start) | New thread created, appended to array |
+
+---
+
+## Cleanup Behavior
+
+| Action | Draft | Enrollment | Thread IDs |
+|--------|-------|------------|------------|
+| Unenroll contact | Deleted | Cleared (NULL) | Preserved |
+| Untrack contact | Deleted (via unenroll) | Cleared (NULL) | N/A (tracking deleted) |
+| Mark responded | Deleted | Cleared (NULL) | Preserved |
+| Sequence exhausted | N/A | Cleared (NULL) | Preserved |

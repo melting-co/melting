@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.sequence_manager import sequence_manager
+from melting.core.outreach_manager import outreach_manager
 
 router = APIRouter()
 
@@ -64,7 +64,7 @@ async def get_sequence_for_company(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get the sequence for a company (one per user+company)."""
-    sequence = await sequence_manager.get_sequence(
+    sequence = await outreach_manager.get_sequence(
         user_id=current_user.user_id,
         company_id=company_id,
     )
@@ -86,7 +86,7 @@ async def create_sequence_for_company(
     # Convert Pydantic models to dicts for storage
     steps_dicts = [step.model_dump() for step in request.steps]
 
-    sequence = await sequence_manager.create_sequence(
+    sequence = await outreach_manager.create_sequence(
         user_id=current_user.user_id,
         company_id=company_id,
         name=request.name,
@@ -113,7 +113,7 @@ async def get_sequence(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get a sequence by ID."""
-    sequence = await sequence_manager.get_sequence_by_id(
+    sequence = await outreach_manager.get_sequence_by_id(
         sequence_id=sequence_id,
         user_id=current_user.user_id,
     )
@@ -137,7 +137,7 @@ async def update_sequence(
     if request.steps is not None:
         steps_dicts = [step.model_dump() for step in request.steps]
 
-    sequence = await sequence_manager.update_sequence(
+    sequence = await outreach_manager.update_sequence(
         sequence_id=sequence_id,
         user_id=current_user.user_id,
         name=request.name,
@@ -158,7 +158,7 @@ async def delete_sequence(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Delete a sequence."""
-    deleted = await sequence_manager.delete_sequence(
+    deleted = await outreach_manager.delete_sequence(
         sequence_id=sequence_id,
         user_id=current_user.user_id,
     )
@@ -186,7 +186,7 @@ async def reset_step_template(
     This is sequence-scoped - does NOT affect user's global preferences.
     Re-links the step to the template from user's preferences (or creates from default).
     """
-    sequence = await sequence_manager.reset_step_template(
+    sequence = await outreach_manager.reset_step_template(
         user_id=current_user.user_id,
         sequence_id=sequence_id,
         step_number=step_number,
@@ -211,7 +211,7 @@ async def get_enrolled_contacts(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get all contacts enrolled in a sequence."""
-    contacts = await sequence_manager.get_enrolled_contacts(
+    contacts = await outreach_manager.get_enrolled_contacts(
         sequence_id=sequence_id,
         user_id=current_user.user_id,
     )

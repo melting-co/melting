@@ -1,38 +1,18 @@
 """
 ContactRelationshipManager - V2
 
-Manages user's relationships with contacts - tracking, notes, and outreach enrollment.
+Manages user's relationships with contacts: tracking, temperature, and activities.
 
-V2 Redesign - Separated Concerns:
-1. Relationship state (temperature: cold/warm/hot) - How well do we know this person?
-2. Enrollment state (enrollment_status: draft_pending/awaiting_response/paused/NULL) - Are they in a sequence?
-
-Note: Sequence CRUD (create, get, update, delete) is handled by SequenceManager.
-This manager handles enrollment operations that modify contact_tracking state.
-
-Key flows:
-- Track contact → set temperature manually or via response
-- Enroll in sequence → draft_pending → approve → awaiting_response → advance steps
-- One-off emails → send without enrollment, increment times_contacted
-- Response handling → set temperature to warm, clear enrollment, log activity
+Outreach operations (enrollment, messaging, inbox scanning, conversations)
+are handled by OutreachManager.
 """
 
-from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from melting.core.company_manager import company_manager
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.contact_tracking_dao import (
     CONTACT_TEMPERATURES,
     contact_tracking_dao,
-)
-from melting.core.dao.outreach_messages_dao import outreach_messages_dao
-from melting.core.email_operations import (
-    record_inbound_message,
-    save_draft,
-    scan_inbox_for_responses,
-    send_email,
-    update_draft,
 )
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.contacts import (
@@ -41,36 +21,20 @@ from melting.core.models.contacts import (
     TrackedContactListItem,
     TrackedContactWithDetails,
 )
-from melting.core.models.outreach import (
-    ContactThread,
-    InboxProcessingResult,
-    OutreachMessageResponse,
-    PendingDraft,
-)
-from melting.core.sequence_manager import sequence_manager
-from melting.core.template_manager import template_manager
-from melting.core.template_renderer import template_renderer
 from melting.infra.logging import app_logger
 
 
 class ContactRelationshipManager:
     """
-    Business logic for user-contact relationships and outreach.
+    Business logic for user-contact relationships.
 
     Handles:
     - Contact tracking (track, untrack, update, get)
     - Relationship metadata (notes, tags, starred, how_we_met)
-    - Enrollment workflow (enroll → draft → approve → send)
-    - Step advancement (threshold-based progression)
+    - Temperature management (cold/warm/hot)
+    - Response handling (mark_responded)
     - Activity logging
-
-    Note: Sequence CRUD is handled by SequenceManager. This manager handles
-    enrollment operations that modify contact_tracking state.
     """
-
-    # =========================================================================
-    # CONTACT TRACKING
-    # =========================================================================
 
     async def track_contact(
         self,
@@ -79,7 +43,6 @@ class ContactRelationshipManager:
         notes: Optional[str] = None,
     ) -> ContactTrackingResponse:
         """Track a contact for outreach."""
-        # Verify contact exists
         contact = await companies_dao.get_contact(contact_id)
         if not contact:
             raise ResourceNotFoundException("Contact not found")
@@ -99,7 +62,16 @@ class ContactRelationshipManager:
         user_id: str,
         contact_id: str,
     ) -> bool:
-        """Stop tracking a contact."""
+        """Stop tracking a contact. Cleans up enrollment and pending drafts first."""
+        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
+        if not tracking:
+            return False
+
+        if tracking.is_enrolled:
+            from melting.core.outreach_manager import outreach_manager
+
+            await outreach_manager.unenroll_contact(user_id, contact_id)
+
         result = await contact_tracking_dao.untrack_contact(user_id, contact_id)
 
         if result:
@@ -169,365 +141,13 @@ class ContactRelationshipManager:
 
         return [TrackedContactListItem.from_row(row) for row in rows]
 
-    # =========================================================================
-    # ENROLLMENT WORKFLOW
-    # =========================================================================
-
-    async def enroll_contact(
-        self,
-        user_id: str,
-        contact_id: str,
-        sequence_id: str,
-    ) -> ContactTrackingResponse:
-        """
-        Enroll contact in a sequence. Auto-generates draft from step 1 template.
-
-        Creates initial draft from the sequence's step 1 template and sets
-        status to draft_pending.
-        """
-        # Verify contact is tracked
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking:
-            raise ResourceNotFoundException("Contact not tracked")
-
-        # Get contact and auto-enrich if no email
-        contact = await companies_dao.get_contact(contact_id)
-        if not contact:
-            raise ResourceNotFoundException("Contact not found")
-
-        # Auto-enrich if no email (contact may have been enriched by another user)
-        if not contact.email:
-            contact = await company_manager.enrich_contact(contact_id, user_id)
-            if not contact.email:
-                raise ValidationException(
-                    "Could not find email for this contact. "
-                    "Try connecting with them on LinkedIn first."
-                )
-
-        # Verify sequence exists and has steps (via SequenceManager)
-        seq = await sequence_manager.get_sequence_by_id(sequence_id, user_id)
-        if not seq:
-            raise ResourceNotFoundException("Sequence not found")
-        if not seq.steps:
-            raise ValidationException("Sequence has no steps")
-
-        # Get template for step 1
-        template_id = seq.steps[0].get("template_id")
-        if not template_id:
-            raise ValidationException("Step 1 has no template")
-
-        # Render template with contact data
-        rendered = await template_manager.render_template(
-            user_id=user_id,
-            template_id=template_id,
-            contact_id=contact_id,
-        )
-
-        # Create draft with rendered content
-        draft = await save_draft(
-            user_id=user_id,
-            contact_id=contact_id,
-            subject=rendered["subject"],
-            body=rendered["body"],
-            template_id=template_id,
-        )
-
-        # Enroll in sequence
-        updated = await contact_tracking_dao.enroll_contact(
-            user_id=user_id,
-            contact_id=contact_id,
-            sequence_id=sequence_id,
-            draft_message_id=draft.id,
-        )
-
-        app_logger.info(f"Contact enrolled: {contact_id} in sequence {sequence_id}")
-
-        return ContactTrackingResponse.from_tracking(updated)
-
-    async def unenroll_contact(
-        self,
-        user_id: str,
-        contact_id: str,
-    ) -> ContactTrackingResponse:
-        """
-        Unenroll contact from sequence.
-
-        Effects:
-        1. Delete pending draft (if exists)
-        2. Clear enrollment fields (sequence_id, enrollment_status, etc.)
-        3. Log activity
-
-        Does NOT change temperature - that's relationship state.
-        """
-        # Check if enrolled
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking or not tracking.is_enrolled:
-            raise ValidationException("Contact is not enrolled in a sequence")
-
-        # Delete pending draft if exists
-        if tracking.draft_message_id:
-            await outreach_messages_dao.delete(tracking.draft_message_id, user_id)
-
-        # Clear enrollment fields
-        updated = await contact_tracking_dao.unenroll_contact(user_id, contact_id)
-
-        # Log activity
-        await contact_tracking_dao.create_activity(
-            user_id=user_id,
-            contact_id=contact_id,
-            activity_type="unenrolled",
-            title="Removed from sequence",
-        )
-
-        app_logger.info(f"Contact unenrolled: {contact_id}")
-
-        return ContactTrackingResponse.from_tracking(updated)
-
-    async def approve_draft(
-        self,
-        user_id: str,
-        contact_id: str,
-        edited_subject: Optional[str] = None,
-        edited_body: Optional[str] = None,
-        attach_resume: bool = False,
-    ) -> ContactTrackingResponse:
-        """
-        Approve pending draft and send email.
-
-        Sends the draft email and sets enrollment_status to awaiting_response.
-        Also increments times_contacted (handled by mark_sent in DAO).
-        """
-        # Get tracking record
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking or tracking.enrollment_status != "draft_pending":
-            raise ValidationException("No pending draft for this contact")
-
-        if not tracking.draft_message_id:
-            raise ValidationException("Draft message not found")
-
-        # Get sequence to calculate next step time (via SequenceManager)
-        seq = await sequence_manager.get_sequence_by_id(tracking.sequence_id, user_id)
-        current_step = tracking.current_step
-
-        # Calculate next_step_at based on sequence step delay
-        next_step_at = None
-        if seq and current_step < len(seq.steps):
-            next_step_config = seq.steps[current_step]  # 0-indexed, current_step is 1-indexed
-            delay_days = next_step_config["delay_days"]
-            next_step_at = datetime.now(timezone.utc) + timedelta(days=delay_days)
-
-        # Get existing thread ID for follow-ups (last thread in array, if any)
-        existing_thread_id = tracking.gmail_thread_ids[-1] if tracking.gmail_thread_ids else None
-
-        # Re-render placeholders in edited content (allows inserting {{contact.first_name}} etc.)
-        if edited_subject is not None or edited_body is not None:
-            # Get the draft to use as fallback for non-edited fields
-            draft = await outreach_messages_dao.get_by_id(tracking.draft_message_id)
-            rendered = await template_renderer.preview_template_content(
-                user_id=user_id,
-                subject_template=edited_subject if edited_subject is not None else (draft.subject or ""),
-                body_template=edited_body if edited_body is not None else draft.body,
-                contact_id=contact_id,
-            )
-            edited_subject = rendered["subject"]
-            edited_body = rendered["body"]
-
-        # Send email (with optional edits and resume attachment)
-        # Pass existing thread_id for follow-ups (step 2+), None for step 1
-        result = await send_email(
-            user_id=user_id,
-            draft_id=tracking.draft_message_id,
-            sequence_id=tracking.sequence_id,
-            sequence_step=current_step,
-            subject=edited_subject,
-            body=edited_body,
-            attach_resume=attach_resume,
-            gmail_thread_id=existing_thread_id,
-        )
-
-        # Mark as sent, appending thread_id (first message) or preserving (follow-ups)
-        updated = await contact_tracking_dao.mark_sent(
-            user_id=user_id,
-            contact_id=contact_id,
-            next_step_at=next_step_at or datetime.now(timezone.utc) + timedelta(days=3),
-            gmail_thread_id=result.gmail_thread_id,
-        )
-
-        # Log activity
-        await contact_tracking_dao.create_activity(
-            user_id=user_id,
-            contact_id=contact_id,
-            activity_type="email_sent",
-            title=f"Step {current_step} email sent",
-            message_id=tracking.draft_message_id,
-        )
-
-        app_logger.info(f"Draft approved and sent: {contact_id} step {current_step}")
-
-        return ContactTrackingResponse.from_tracking(updated)
-
-    async def get_pending_drafts(
-        self,
-        user_id: str,
-        company_id: Optional[str] = None,
-    ) -> List[PendingDraft]:
-        """
-        Get contacts with pending drafts for approval.
-
-        Args:
-            user_id: The user ID
-            company_id: Optional company ID to filter drafts by
-        """
-        rows = await contact_tracking_dao.get_pending_drafts(user_id, company_id)
-        return [PendingDraft.from_row(row) for row in rows]
-
-    async def pause_enrollment(
-        self,
-        user_id: str,
-        contact_id: str,
-    ) -> ContactTrackingResponse:
-        """
-        Pause contact's sequence enrollment.
-
-        Sets enrollment_status to 'paused'. The contact remains enrolled but
-        no further steps will be processed until resumed.
-        """
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking or not tracking.is_enrolled:
-            raise ValidationException("Contact is not enrolled in a sequence")
-
-        if tracking.enrollment_status == "paused":
-            raise ValidationException("Contact is already paused")
-
-        updated = await contact_tracking_dao.pause_enrollment(user_id, contact_id)
-
-        # Log activity
-        await contact_tracking_dao.create_activity(
-            user_id=user_id,
-            contact_id=contact_id,
-            activity_type="sequence_paused",
-            title="Sequence paused",
-        )
-
-        app_logger.info(f"Contact enrollment paused: {contact_id}")
-
-        return ContactTrackingResponse.from_tracking(updated)
-
-    async def resume_enrollment(
-        self,
-        user_id: str,
-        contact_id: str,
-    ) -> ContactTrackingResponse:
-        """
-        Resume contact's paused sequence enrollment.
-
-        Restores enrollment_status to appropriate state (draft_pending or awaiting_response).
-        """
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking or tracking.enrollment_status != "paused":
-            raise ValidationException("Contact is not paused")
-
-        updated = await contact_tracking_dao.resume_enrollment(user_id, contact_id)
-
-        # Log activity
-        await contact_tracking_dao.create_activity(
-            user_id=user_id,
-            contact_id=contact_id,
-            activity_type="sequence_resumed",
-            title="Sequence resumed",
-        )
-
-        app_logger.info(f"Contact enrollment resumed: {contact_id}")
-
-        return ContactTrackingResponse.from_tracking(updated)
-
-    # =========================================================================
-    # STEP ADVANCEMENT
-    # =========================================================================
-
-    async def advance_step(
-        self,
-        user_id: str,
-        contact_id: str,
-        next_step: int,
-    ) -> ContactTrackingResponse:
-        """
-        Advance contact to next sequence step. Auto-generates draft from step template.
-
-        If next_step exceeds sequence length, marks as exhausted.        
-        """
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking:
-            raise ResourceNotFoundException("Contact not tracked")
-
-        # Get sequence to check total steps (via SequenceManager)
-        seq = await sequence_manager.get_sequence_by_id(tracking.sequence_id, user_id)
-        if not seq:
-            raise ValidationException("Contact not enrolled in a sequence")
-
-        total_steps = len(seq.steps)
-
-        # If we've exceeded the sequence, mark as exhausted
-        if next_step > total_steps:
-            updated = await contact_tracking_dao.mark_exhausted(user_id, contact_id)
-            app_logger.info(f"Sequence exhausted for contact: {contact_id}")
-            return ContactTrackingResponse.from_tracking(updated)
-
-        # Get template for next step (0-indexed in array, 1-indexed step number)
-        step_config = seq.steps[next_step - 1]
-        template_id = step_config.get("template_id")
-        if not template_id:
-            raise ValidationException(f"Step {next_step} has no template")
-
-        # Render template with contact data
-        rendered = await template_manager.render_template(
-            user_id=user_id,
-            template_id=template_id,
-            contact_id=contact_id,
-        )
-
-        # Get last thread ID to continue conversation (if any)
-        last_thread_id = tracking.gmail_thread_ids[-1] if tracking.gmail_thread_ids else None
-
-        # Create draft for next step (in existing thread if available)
-        # Note: subject may be None for follow-ups (they continue same Gmail thread)
-        draft = await save_draft(
-            user_id=user_id,
-            contact_id=contact_id,
-            subject=rendered["subject"],
-            body=rendered["body"],
-            template_id=template_id,
-            gmail_thread_id=last_thread_id,
-        )
-
-        # Advance to next step
-        updated = await contact_tracking_dao.advance_step(
-            user_id=user_id,
-            contact_id=contact_id,
-            new_step=next_step,
-            draft_message_id=draft.id,
-        )
-
-        app_logger.info(f"Advanced to step {next_step} for contact: {contact_id}")
-
-        return ContactTrackingResponse.from_tracking(updated)
-
-    # =========================================================================
-    # TEMPERATURE & RESPONSE HANDLING
-    # =========================================================================
-
     async def set_temperature(
         self,
         user_id: str,
         contact_id: str,
         temperature: str,
     ) -> ContactTrackingResponse:
-        """
-        Set contact relationship temperature (cold/warm/hot).
-
-        Temperature is relationship state - how well do we know this person?
-        This is independent of enrollment state.
-        """
+        """Set contact relationship temperature (cold/warm/hot)."""
         if temperature not in CONTACT_TEMPERATURES:
             raise ValidationException(
                 f"Invalid temperature '{temperature}'. Valid: {', '.join(CONTACT_TEMPERATURES)}"
@@ -563,15 +183,15 @@ class ContactRelationshipManager:
         if not tracking:
             raise ResourceNotFoundException("Contact not tracked")
 
-        # Update response timestamp
         await contact_tracking_dao.update_response_timestamp(user_id, contact_id)
-
-        # Set temperature (response = they engaged with us)
         await contact_tracking_dao.update_temperature(user_id, contact_id, temperature)
 
-        # Clear enrollment if enrolled (they responded, sequence is done)
-        # Preserve 'responded' status so they show in Outreach completed section
         if tracking.is_enrolled:
+            if tracking.draft_message_id:
+                from melting.core.dao.outreach_messages_dao import outreach_messages_dao
+
+                await outreach_messages_dao.delete(tracking.draft_message_id, user_id)
+
             updated = await contact_tracking_dao.clear_enrollment(
                 user_id, contact_id, terminal_status="responded"
             )
@@ -581,152 +201,6 @@ class ContactRelationshipManager:
         app_logger.info(f"Contact marked as responded: {contact_id}, temp={temperature}")
 
         return ContactTrackingResponse.from_tracking(updated)
-
-    # =========================================================================
-    # ONE-OFF MESSAGING (without sequence enrollment)
-    # =========================================================================
-
-    async def create_one_off_draft(
-        self,
-        user_id: str,
-        contact_id: str,
-        subject: str,
-        body: str,
-        template_id: Optional[str] = None,
-    ) -> OutreachMessageResponse:
-        """
-        Create or update a draft email for a contact.
-
-        If the contact has a pending sequence draft (enrollment_status='draft_pending'),
-        this updates that existing draft. Otherwise, creates a new one-off draft.
-        """
-        # Verify contact is tracked
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking:
-            raise ResourceNotFoundException("Contact not tracked")
-
-        # If contact has a pending sequence draft, update it instead of creating new
-        if tracking.enrollment_status == "draft_pending" and tracking.draft_message_id:
-            draft = await update_draft(
-                user_id=user_id,
-                message_id=tracking.draft_message_id,
-                subject=subject,
-                body=body,
-            )
-
-            # Log activity
-            await contact_tracking_dao.create_activity(
-                user_id=user_id,
-                contact_id=contact_id,
-                activity_type="draft_updated",
-                title="Sequence draft updated",
-                message_id=draft.id,
-            )
-
-            app_logger.info(f"Sequence draft updated for contact: {contact_id}")
-
-            return draft
-
-        # Otherwise create a new one-off draft
-        draft = await save_draft(
-            user_id=user_id,
-            contact_id=contact_id,
-            subject=subject,
-            body=body,
-            template_id=template_id,
-        )
-
-        # Log activity
-        await contact_tracking_dao.create_activity(
-            user_id=user_id,
-            contact_id=contact_id,
-            activity_type="draft_created",
-            title="One-off email draft created",
-            message_id=draft.id,
-        )
-
-        app_logger.info(f"One-off draft created for contact: {contact_id}")
-
-        return draft
-
-    async def send_one_off_email(
-        self,
-        user_id: str,
-        contact_id: str,
-        subject: str,
-        body: str,
-        template_id: Optional[str] = None,
-        attach_resume: bool = False,
-        links: Optional[List[Dict[str, Any]]] = None,
-        gmail_thread_id: Optional[str] = None,
-    ) -> OutreachMessageResponse:
-        """
-        Send a one-off email without enrolling in a sequence.
-
-        Creates and immediately sends an email, incrementing times_contacted.
-        Does NOT create enrollment - just sends the message.
-        """
-        # Verify contact is tracked
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking:
-            raise ResourceNotFoundException("Contact not tracked")
-
-        # Create draft
-        draft = await save_draft(
-            user_id=user_id,
-            contact_id=contact_id,
-            subject=subject,
-            body=body,
-            template_id=template_id,
-        )
-
-        # Send immediately with attachments (and optional thread_id for continuing conversation)
-        result = await send_email(
-            user_id=user_id,
-            draft_id=draft.id,
-            attach_resume=attach_resume,
-            links=links,
-            gmail_thread_id=gmail_thread_id,
-        )
-
-        # Increment times_contacted and append thread_id to history
-        await contact_tracking_dao.increment_times_contacted(
-            user_id=user_id,
-            contact_id=contact_id,
-            gmail_thread_id=result.gmail_thread_id,
-        )
-
-        # Log activity
-        await contact_tracking_dao.create_activity(
-            user_id=user_id,
-            contact_id=contact_id,
-            activity_type="email_sent",
-            title="One-off email sent",
-            message_id=draft.id,
-        )
-
-        app_logger.info(f"One-off email sent to contact: {contact_id}")
-
-        # Return the sent message
-        return result
-
-    async def get_contact_threads(
-        self,
-        user_id: str,
-        contact_id: str,
-    ) -> List[ContactThread]:
-        """
-        Get Gmail threads for a contact (for thread picker UI).
-
-        Returns list of threads with subject and last activity, most recent first.
-        Used by frontend to show "New conversation" or "Continue conversation: [Subject]".
-        """
-        rows = await outreach_messages_dao.get_contact_threads(user_id, contact_id)
-        return [ContactThread(**row) for row in rows]
-
-    # =========================================================================
-    # ACTIVITY LOGGING
-    # =========================================================================
 
     async def log_activity(
         self,
@@ -776,398 +250,7 @@ class ContactRelationshipManager:
             user_id=user_id,
             limit=limit,
         )
-        # get_recent_activities returns dicts (joined query), use from_row
         return [ContactActivityResponse.from_row(a) for a in activities]
-
-    # =========================================================================
-    # INBOX MONITORING
-    # =========================================================================
-
-    async def process_inbox_responses(self, user_id: str) -> InboxProcessingResult:
-        """
-        Scan user's inbox for responses and process them.
-
-        This is the main entry point for inbox monitoring. It:
-        1. Gets enrolled contacts for the user
-        2. Finds sent messages with thread IDs
-        3. Scans Gmail inbox for responses in those threads
-        4. For each response: records message, updates status to engaged, logs activity
-        """
-        # Get enrolled contacts (active in sequences)
-        enrolled_contacts = await contact_tracking_dao.get_tracked_contacts(
-            user_id=user_id,
-            is_enrolled=True,
-            limit=500,
-        )
-
-        if not enrolled_contacts:
-            app_logger.info(f"User {user_id}: no enrolled contacts to monitor")
-            return InboxProcessingResult()
-
-        # Extract contact IDs
-        contact_ids = [c["contact_id"] for c in enrolled_contacts]
-
-        # Get sent messages with thread IDs for these contacts
-        sent_messages = await outreach_messages_dao.get_sent_messages_with_thread_ids(
-            user_id=user_id,
-            contact_ids=contact_ids,
-        )
-
-        if not sent_messages:
-            app_logger.info(f"User {user_id}: no sent messages with thread IDs")
-            return InboxProcessingResult()
-
-        # Build thread_id -> contact info lookup
-        thread_lookup: Dict[str, Dict[str, Any]] = {}
-        for msg in sent_messages:
-            thread_id = msg["gmail_thread_id"]
-            if thread_id and thread_id not in thread_lookup:
-                thread_lookup[thread_id] = {
-                    "contact_id": msg["contact_id"],
-                    "company_id": msg["company_id"],
-                    "first_name": msg["first_name"],
-                    "last_name": msg["last_name"],
-                    "company_name": msg["company_name"],
-                }
-
-        # Scan inbox for responses
-        responses = await scan_inbox_for_responses(
-            user_id=user_id,
-            thread_lookup=thread_lookup,
-        )
-
-        # Process each response
-        contacts_processed = []
-        for response in responses:
-            await self._handle_contact_response(user_id, response, thread_lookup)
-            contacts_processed.append(response["contact_id"])
-
-        app_logger.info(
-            f"User {user_id}: inbox scan complete, "
-            f"{len(responses)} responses detected"
-        )
-
-        return InboxProcessingResult(
-            responses_detected=len(responses),
-            contacts_processed=contacts_processed,
-        )
-
-    async def _handle_contact_response(
-        self,
-        user_id: str,
-        response: Dict[str, Any],
-        thread_lookup: Dict[str, Dict[str, Any]],
-    ) -> None:
-        """
-        Handle a single contact response.
-
-        Records the inbound message, marks contact as responded (sets temperature
-        to 'warm', clears enrollment), and logs an activity.
-        """
-        contact_id = response["contact_id"]
-        contact_info = thread_lookup[response["gmail_thread_id"]]
-
-        # Record the inbound message
-        message = await record_inbound_message(
-            user_id=user_id,
-            contact_id=contact_id,
-            gmail_message_id=response["gmail_message_id"],
-            gmail_thread_id=response["gmail_thread_id"],
-            from_email=response["from_email"],
-            subject=response["subject"],
-            body=response["body"],
-        )
-
-        # If message was already recorded (duplicate), skip update
-        if message is None:
-            return
-
-        # Mark contact as responded (sets temp='warm', clears enrollment)
-        await self.mark_responded(
-            user_id=user_id,
-            contact_id=contact_id,
-            temperature="warm",
-        )
-
-        # Log activity
-        contact_name = f"{contact_info['first_name']} {contact_info['last_name']}".strip()
-        await contact_tracking_dao.create_activity(
-            user_id=user_id,
-            contact_id=contact_id,
-            activity_type="email_replied",
-            title=f"Response received from {contact_name}",
-            message_id=message.id,
-            metadata={"from_email": response["from_email"]},
-        )
-
-        app_logger.info(
-            f"Contact {contact_id} responded, temperature set to warm"
-        )
-
-    # =========================================================================
-    # UNIFIED OUTREACH API (MCP-friendly)
-    # =========================================================================
-
-    async def save_message_draft(
-        self,
-        user_id: str,
-        contact_id: str,
-        subject: str,
-        body: str,
-        template_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        """
-        Save an email draft for any contact (unified API).
-
-        Automatically routes based on contact state:
-        - If contact has pending sequence step: updates that draft
-        - If contact not in sequence: creates/updates one-off draft
-        """
-        # Use existing create_one_off_draft which already handles routing
-        draft = await self.create_one_off_draft(
-            user_id=user_id,
-            contact_id=contact_id,
-            subject=subject,
-            body=body,
-            template_id=template_id,
-        )
-
-        # Get contact info for response
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        contact = await companies_dao.get_contact(contact_id)
-        contact_name = f"{contact.first_name} {contact.last_name}".strip() if contact else "Unknown"
-
-        # Determine draft type
-        draft_type = "sequence" if tracking and tracking.enrollment_status == "draft_pending" else "one_off"
-
-        return {
-            "draft_id": draft.id,
-            "draft_type": draft_type,
-            "contact_id": contact_id,
-            "contact_name": contact_name,
-            "subject": draft.subject,
-        }
-
-    async def send_message(
-        self,
-        user_id: str,
-        contact_id: str,
-        subject: Optional[str] = None,
-        body: Optional[str] = None,
-        template_id: Optional[str] = None,
-        attach_resume: bool = False,
-        gmail_thread_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        """
-        Send an email to any contact (unified API).
-
-        Automatically routes based on contact state:
-        - If contact has pending draft (sequence or one-off): sends that draft
-          (subject/body override the draft if provided)
-        - If no pending draft: sends new email with provided subject/body
-        """
-        # Check contact state
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking:
-            raise ResourceNotFoundException("Contact not tracked")
-
-        # Check for pending sequence draft
-        if tracking.enrollment_status == "draft_pending" and tracking.draft_message_id:
-            # Send sequence draft via approve_draft
-            result = await self.approve_draft(
-                user_id=user_id,
-                contact_id=contact_id,
-                edited_subject=subject,
-                edited_body=body,
-                attach_resume=attach_resume,
-            )
-            return {
-                "message_id": tracking.draft_message_id,
-                "gmail_message_id": result.gmail_thread_ids[-1] if result.gmail_thread_ids else None,
-                "sent_at": datetime.now(timezone.utc).isoformat(),
-                "message_type": "sequence",
-            }
-
-        # Check for pending one-off draft
-        drafts = await outreach_messages_dao.get_user_messages(
-            user_id=user_id,
-            contact_id=contact_id,
-            status="draft",
-            limit=1,
-        )
-
-        if drafts:
-            # Send the one-off draft
-            draft = drafts[0]
-            final_subject = subject or draft.subject
-            final_body = body or draft.body
-
-            result = await send_email(
-                user_id=user_id,
-                draft_id=draft.id,
-                subject=final_subject,
-                body=final_body,
-                attach_resume=attach_resume,
-                gmail_thread_id=gmail_thread_id,
-            )
-
-            # Update contact tracking
-            await contact_tracking_dao.increment_times_contacted(
-                user_id=user_id,
-                contact_id=contact_id,
-                gmail_thread_id=result.gmail_thread_id,
-            )
-
-            return {
-                "message_id": result.id,
-                "gmail_message_id": result.gmail_message_id,
-                "sent_at": result.sent_at.isoformat() if result.sent_at else None,
-                "message_type": "one_off",
-            }
-
-        # No pending draft - send new one-off email
-        if not subject or not body:
-            raise ValidationException("subject and body required when no pending draft exists")
-
-        result = await self.send_one_off_email(
-            user_id=user_id,
-            contact_id=contact_id,
-            subject=subject,
-            body=body,
-            template_id=template_id,
-            attach_resume=attach_resume,
-            gmail_thread_id=gmail_thread_id,
-        )
-
-        return {
-            "message_id": result.id,
-            "gmail_message_id": result.gmail_message_id,
-            "sent_at": result.sent_at.isoformat() if result.sent_at else None,
-            "message_type": "one_off",
-        }
-
-    async def get_outreach_inbox(self, user_id: str) -> Dict[str, Any]:
-        """Get outreach inbox - pending drafts and contacts who replied."""
-        # Get sequence drafts (enrollment_status='draft_pending')
-        sequence_drafts = await contact_tracking_dao.get_pending_drafts(user_id)
-
-        # Get one-off drafts (status='draft' in outreach_messages)
-        one_off_messages = await outreach_messages_dao.get_drafts_for_user(user_id)
-
-        # Format one-off drafts to match sequence draft structure
-        one_off_drafts = []
-        for msg in one_off_messages:
-            # Skip if this is a sequence draft (already in sequence_drafts)
-            # Sequence drafts have sequence_id set
-            if msg.sequence_id:
-                continue
-
-            # Get contact info
-            contact = await companies_dao.get_contact(msg.contact_id)
-            company_name = ""
-            if contact and contact.company_id:
-                company = await companies_dao.get_by_id(contact.company_id)
-                company_name = company.name if company else ""
-
-            one_off_drafts.append({
-                "id": msg.id,
-                "contact_id": msg.contact_id,
-                "contact": {
-                    "first_name": contact.first_name if contact else "",
-                    "last_name": contact.last_name if contact else "",
-                    "email": contact.email if contact else "",
-                    "title": contact.title if contact else None,
-                    "company_name": company_name,
-                },
-                "sequence": None,  # One-off, no sequence
-                "subject": msg.subject or "",
-                "body": msg.body,
-                "created_at": msg.created_at,
-                "draft_type": "one_off",
-            })
-
-        # Add draft_type to sequence drafts
-        for draft in sequence_drafts:
-            draft["draft_type"] = "sequence"
-
-        # Get contacts needing follow-up (they replied, we haven't)
-        contacts_needing_followup = await contact_tracking_dao.get_contacts_needing_followup(user_id)
-
-        # Format replies
-        # These are contacts who replied to us, so name/email must exist
-        new_replies = []
-        for contact in contacts_needing_followup:
-            new_replies.append({
-                "contact_id": contact["contact_id"],
-                "contact_name": f"{contact['first_name']} {contact['last_name']}".strip(),
-                "company_name": contact["company_name"],  # Can be NULL from LEFT JOIN
-                "email": contact["email"],
-                "last_response_at": contact["last_response_at"],
-            })
-
-        all_drafts = sequence_drafts + one_off_drafts
-
-        return {
-            "pending_drafts": all_drafts,
-            "new_replies": new_replies,
-            "draft_count": len(all_drafts),
-            "reply_count": len(new_replies),
-        }
-
-    async def get_conversation_with_threads(
-        self,
-        user_id: str,
-        contact_id: str,
-    ) -> Dict[str, Any]:
-        """
-        Get conversation history grouped by thread (unified API).
-
-        Returns messages grouped by Gmail thread, with thread IDs for replying.
-        """
-        # Get all messages for this contact
-        messages = await outreach_messages_dao.get_conversation_with_contact(user_id, contact_id)
-
-        # Group by gmail_thread_id
-        threads_map: Dict[str, Dict[str, Any]] = {}
-
-        for msg in messages:
-            thread_id = msg.gmail_thread_id or f"no_thread_{msg.id}"
-
-            if thread_id not in threads_map:
-                threads_map[thread_id] = {
-                    "gmail_thread_id": msg.gmail_thread_id,
-                    "subject": msg.subject or "(No subject)",
-                    "last_activity": msg.sent_at or msg.created_at,
-                    "messages": [],
-                }
-
-            threads_map[thread_id]["messages"].append({
-                "direction": msg.direction,
-                "body": msg.body,
-                "sent_at": (msg.sent_at or msg.created_at).isoformat() if (msg.sent_at or msg.created_at) else None,
-                "subject": msg.subject,
-            })
-
-            # Update last_activity if this message is newer
-            msg_time = msg.sent_at or msg.created_at
-            if msg_time and msg_time > threads_map[thread_id]["last_activity"]:
-                threads_map[thread_id]["last_activity"] = msg_time
-
-        # Convert to list and sort by last_activity (newest first)
-        threads = list(threads_map.values())
-        threads.sort(key=lambda t: t["last_activity"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
-
-        # Format last_activity as ISO string
-        for thread in threads:
-            if thread["last_activity"]:
-                thread["last_activity"] = thread["last_activity"].isoformat()
-
-        total_messages = sum(len(t["messages"]) for t in threads)
-
-        return {
-            "threads": threads,
-            "total_messages": total_messages,
-        }
 
 
 contact_relationship_manager = ContactRelationshipManager()

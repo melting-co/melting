@@ -196,21 +196,55 @@ Use `Depends(get_current_user_id)` in routes.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/tracking/contacts` | List tracked contacts |
+| GET | `/api/tracking/contacts` | List tracked contacts (filterable) |
 | POST | `/api/tracking/contacts` | Track contact |
-| PATCH | `/api/tracking/contacts/{id}` | Update temperature/notes |
+| GET | `/api/tracking/contacts/{id}` | Get tracking record |
+| PATCH | `/api/tracking/contacts/{id}` | Update notes/tags/starred |
 | DELETE | `/api/tracking/contacts/{id}` | Untrack contact |
+| POST | `/api/tracking/contacts/{id}/temperature` | Set temperature |
+| POST | `/api/tracking/contacts/{id}/enroll` | Enroll in sequence |
+| POST | `/api/tracking/contacts/{id}/unenroll` | Remove from sequence |
+| POST | `/api/tracking/contacts/{id}/pause` | Pause sequence |
+| POST | `/api/tracking/contacts/{id}/resume` | Resume sequence |
+| POST | `/api/tracking/contacts/{id}/advance` | Advance to next step |
+| POST | `/api/tracking/contacts/{id}/draft` | Save draft email |
+| POST | `/api/tracking/contacts/{id}/send` | Send email (unified) |
+| GET | `/api/tracking/contacts/{id}/threads` | Get draft + threads |
+| POST | `/api/tracking/contacts/{id}/responded` | Mark as responded |
+| GET | `/api/tracking/contacts/{id}/timeline` | Activity timeline |
+| POST | `/api/tracking/contacts/{id}/activity` | Log custom activity |
+| GET | `/api/tracking/contacts/drafts` | Pending drafts (filterable) |
+| GET | `/api/tracking/contacts/activities` | Recent activities |
+| POST | `/api/tracking/contacts/scan-inbox` | Scan Gmail for replies |
 
-### Outreach
+### Sequences
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/sequences/company/{id}` | Get sequence for company |
+| POST | `/api/sequences/company/{id}` | Create sequence |
+| PATCH | `/api/sequences/{id}` | Update sequence |
+| GET | `/api/sequences/{id}/enrollments` | List enrolled contacts |
+
+### Outreach (Templates, Drafts, Conversations)
 
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/outreach/templates` | List templates |
 | POST | `/api/outreach/templates` | Create template |
-| GET | `/api/outreach/inbox` | Get pending drafts, replies |
-| POST | `/api/outreach/drafts` | Save draft |
-| POST | `/api/outreach/send` | Send email |
-| GET | `/api/outreach/conversations/{contact_id}` | Get thread |
+| GET | `/api/outreach/templates/{id}` | Get template |
+| PATCH | `/api/outreach/templates/{id}` | Update template |
+| DELETE | `/api/outreach/templates/{id}` | Delete template |
+| POST | `/api/outreach/templates/{id}/preview` | Preview with variables |
+| POST | `/api/outreach/templates/{id}/duplicate` | Duplicate template |
+| GET | `/api/outreach/sequence-templates` | Get step template prefs |
+| PUT | `/api/outreach/sequence-templates/{step}` | Set step template pref |
+| GET | `/api/outreach/drafts` | List all drafts |
+| GET | `/api/outreach/drafts/{id}` | Get draft |
+| PATCH | `/api/outreach/drafts/{id}` | Edit draft |
+| DELETE | `/api/outreach/drafts/{id}` | Delete draft |
+| GET | `/api/outreach/conversations?contact_id=` | Message history (flat) |
+| GET | `/api/outreach/messages/{id}` | Get single message |
 
 ### Users
 
@@ -262,4 +296,8 @@ These are stored in the user's profile JSON and used by the MCP auto-apply tools
 
 ### Message Status
 
-`draft` → `pending` → `sent` / `failed`
+`draft` → `sent` / `failed`
+
+### Enrollment Status
+
+`draft_pending` → `awaiting_response` / `paused` → `NULL` (exhausted/unenrolled/responded)

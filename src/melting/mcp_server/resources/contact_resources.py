@@ -10,11 +10,11 @@ from fastmcp import Context
 from fastmcp.server.dependencies import CurrentContext
 
 from melting.core.contact_relationship_manager import contact_relationship_manager
-from melting.core.email_operations import get_conversation
+from melting.core.outreach_manager import outreach_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_user_id
 from melting.mcp_server.models.contact_responses import ContactDetail, ContactSummary
-from melting.mcp_server.models.outreach_responses import MessageSummary, ThreadSummary
+from melting.mcp_server.models.outreach_responses import ThreadSummary
 
 
 @mcp.resource("contacts://tracked")
@@ -64,10 +64,8 @@ async def get_contact_conversation_resource(
     Returns all sent and received messages, sorted by date (newest first).
     """
     user_id = get_user_id(ctx)
-    messages = await get_conversation(user_id, contact_id)
-    summaries = [MessageSummary.from_message_response(m).model_dump() for m in messages]
-
-    return json.dumps({"messages": summaries, "count": len(summaries)})
+    result = await outreach_manager.get_conversation(user_id, contact_id)
+    return json.dumps(result)
 
 
 @mcp.resource("contact://{contact_id}/threads")
@@ -82,7 +80,7 @@ async def get_contact_threads_resource(
     tool to reply in that conversation.
     """
     user_id = get_user_id(ctx)
-    threads = await contact_relationship_manager.get_contact_threads(user_id, contact_id)
+    threads = await outreach_manager.get_contact_threads(user_id, contact_id)
     summaries = [ThreadSummary.from_contact_thread(t).model_dump() for t in threads]
 
     return json.dumps({"threads": summaries, "count": len(summaries)})

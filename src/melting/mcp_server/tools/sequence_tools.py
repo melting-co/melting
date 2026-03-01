@@ -9,8 +9,7 @@ from typing import Annotated, List, Literal, Optional, Union
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
-from melting.core.contact_relationship_manager import contact_relationship_manager
-from melting.core.sequence_manager import sequence_manager
+from melting.core.outreach_manager import outreach_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.sequence_responses import (
@@ -40,9 +39,9 @@ async def get_sequence(
     and timing for automated outreach campaigns.
     """
     if sequence_id:
-        sequence = await sequence_manager.get_sequence_by_id(sequence_id, user_id)
+        sequence = await outreach_manager.get_sequence_by_id(sequence_id, user_id)
     elif company_id:
-        sequence = await sequence_manager.get_sequence(user_id, company_id)
+        sequence = await outreach_manager.get_sequence(user_id, company_id)
     else:
         return SequenceErrorResult(error="Must provide either sequence_id or company_id")
 
@@ -78,7 +77,7 @@ async def create_sequence(
             {"step_number": 3, "delay_days": 5, "description": "Final follow-up"}
         ]
     """
-    sequence = await sequence_manager.create_sequence(
+    sequence = await outreach_manager.create_sequence(
         user_id=user_id,
         company_id=company_id,
         name=name,
@@ -94,7 +93,7 @@ async def get_enrolled_contacts(
     user_id: str = Depends(get_current_user_id),
 ) -> EnrolledContactListResult:
     """Get all contacts enrolled in a sequence with their current step and enrollment status."""
-    contacts = await sequence_manager.get_enrolled_contacts(sequence_id, user_id)
+    contacts = await outreach_manager.get_enrolled_contacts(sequence_id, user_id)
     summaries = [EnrollmentSummary.from_enrolled_dict(c) for c in contacts]
     return EnrolledContactListResult(contacts=summaries, count=len(contacts))
 
@@ -119,20 +118,20 @@ async def update_enrollment(
     if action == "enroll":
         if not sequence_id:
             return SequenceErrorResult(error="sequence_id required for enroll action")
-        result = await contact_relationship_manager.enroll_contact(
+        result = await outreach_manager.enroll_contact(
             user_id=user_id,
             contact_id=contact_id,
             sequence_id=sequence_id,
         )
         message = "Contact enrolled in sequence"
     elif action == "unenroll":
-        result = await contact_relationship_manager.unenroll_contact(user_id, contact_id)
+        result = await outreach_manager.unenroll_contact(user_id, contact_id)
         message = "Contact unenrolled from sequence"
     elif action == "pause":
-        result = await contact_relationship_manager.pause_enrollment(user_id, contact_id)
+        result = await outreach_manager.pause_enrollment(user_id, contact_id)
         message = "Enrollment paused"
     elif action == "resume":
-        result = await contact_relationship_manager.resume_enrollment(user_id, contact_id)
+        result = await outreach_manager.resume_enrollment(user_id, contact_id)
         message = "Enrollment resumed"
     else:
         return SequenceErrorResult(error=f"Invalid action: {action}. Use enroll, unenroll, pause, or resume")

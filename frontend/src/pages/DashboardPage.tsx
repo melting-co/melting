@@ -208,7 +208,7 @@ export function DashboardPage() {
   // Handle conversation actions
   const handleSendDraft = useCallback(
     async (editedSubject?: string, editedBody?: string, attachResume?: boolean) => {
-      await contactOutreach.approveDraft(editedSubject, editedBody, attachResume);
+      await contactOutreach.sendDraft(editedSubject, editedBody, attachResume);
       setSelectedContact(null);
       setContactMessages([]);
       setContactDraft(null);

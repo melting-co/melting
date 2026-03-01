@@ -17,7 +17,6 @@ from pydantic import BaseModel
 
 from melting.core.models.outreach import (
     ContactThread,
-    OutreachMessageResponse,
     OutreachTemplateResponse,
     PendingDraft,
 )
@@ -63,124 +62,6 @@ class TemplateSummary(BaseModel):
             category=template.category,
             subject_preview=truncate(template.subject, 60),
             times_used=template.times_used,
-        )
-
-
-class TemplateDetail(BaseModel):
-    """
-    Full template details for single-template views.
-
-    Used by: get_template
-    """
-
-    template_id: str
-    name: str
-    channel: str
-    category: Optional[str] = None
-    subject: Optional[str] = None
-    body: str
-    variables: List[str] = []
-    attach_resume: bool = False
-    times_used: int = 0
-
-    @classmethod
-    def from_template_response(cls, template: OutreachTemplateResponse) -> "TemplateDetail":
-        """Create from OutreachTemplateResponse."""
-        return cls(
-            template_id=template.id,
-            name=template.name,
-            channel=template.channel,
-            category=template.category,
-            subject=template.subject,
-            body=template.body,
-            variables=template.variables,
-            attach_resume=template.attach_resume,
-            times_used=template.times_used,
-        )
-
-
-class MessageSummary(BaseModel):
-    """
-    Slim message for conversation list.
-
-    Used by: get_contact_conversation
-    """
-
-    message_id: str
-    subject: Optional[str] = None
-    direction: str  # "outbound" or "inbound"
-    status: str
-    sent_at: Optional[str] = None  # YYYY-MM-DD
-    snippet: Optional[str] = None  # First 100 chars of body
-
-    @classmethod
-    def from_message_response(cls, message: OutreachMessageResponse) -> "MessageSummary":
-        """Create from OutreachMessageResponse."""
-        return cls(
-            message_id=message.id,
-            subject=message.subject,
-            direction=message.direction,
-            status=message.status,
-            sent_at=format_date(message.sent_at),
-            snippet=truncate(message.body, 100),
-        )
-
-
-class DraftResult(BaseModel):
-    """
-    Result of draft creation.
-
-    Used by: draft_email
-    """
-
-    message_id: str
-    contact_id: str
-    subject: Optional[str] = None
-    status: str
-    message: str
-
-    @classmethod
-    def from_message_response(
-        cls,
-        msg: OutreachMessageResponse,
-        message: str = "Draft created",
-    ) -> "DraftResult":
-        """Create from OutreachMessageResponse."""
-        return cls(
-            message_id=msg.id,
-            contact_id=msg.contact_id,
-            subject=msg.subject,
-            status=msg.status,
-            message=message,
-        )
-
-
-class SendResult(BaseModel):
-    """
-    Result of send operations.
-
-    Used by: send_email, approve_draft
-    """
-
-    message_id: str
-    contact_id: str
-    subject: Optional[str] = None
-    status: str
-    message: str
-
-    @classmethod
-    def from_message_response(
-        cls,
-        msg: OutreachMessageResponse,
-        message: str = "Email sent",
-    ) -> "SendResult":
-        """Create from OutreachMessageResponse."""
-        return cls(
-            message_id=msg.id,
-            contact_id=msg.contact_id,
-            subject=msg.subject,
-            status=msg.status,
-            message=message,
         )
 
 
@@ -244,21 +125,11 @@ class ThreadSummary(BaseModel):
         )
 
 
-# =============================================================================
-# List/Collection Result Models (for LLM output schema visibility)
-# =============================================================================
-
-
 class TemplateListResult(BaseModel):
     """Result of listing templates."""
 
     templates: List[TemplateSummary]
     count: int
-
-
-# =============================================================================
-# Action Result Models
-# =============================================================================
 
 
 class DraftSaveResult(BaseModel):
@@ -280,33 +151,6 @@ class EmailSendResult(BaseModel):
     message_type: str  # "sequence" or "one_off"
 
 
-class InboxDraftItem(BaseModel):
-    """A pending draft in the outreach inbox."""
-
-    id: str
-    contact_id: str
-    contact_name: str
-    contact_email: Optional[str] = None
-    contact_title: Optional[str] = None
-    company_name: Optional[str] = None
-    subject: str
-    draft_type: str  # "sequence" or "one_off"
-    sequence_name: Optional[str] = None
-    step_number: Optional[int] = None
-    total_steps: Optional[int] = None
-
-
-class InboxReplyItem(BaseModel):
-    """A contact who replied and needs follow-up."""
-
-    contact_id: str
-    contact_name: str
-    contact_email: Optional[str] = None
-    company_name: Optional[str] = None
-    last_response_at: Optional[str] = None
-    gmail_thread_id: Optional[str] = None
-
-
 class OutreachInboxResult(BaseModel):
     """Result of getting the outreach inbox."""
 
@@ -314,26 +158,6 @@ class OutreachInboxResult(BaseModel):
     new_replies: List[Dict[str, Any]]
     draft_count: int
     reply_count: int
-
-
-class ConversationMessage(BaseModel):
-    """A message in a conversation thread."""
-
-    message_id: str
-    direction: str  # "outbound" or "inbound"
-    subject: Optional[str] = None
-    body: Optional[str] = None
-    sent_at: Optional[str] = None
-    status: str
-
-
-class ConversationThread(BaseModel):
-    """A conversation thread with messages."""
-
-    gmail_thread_id: Optional[str] = None
-    subject: str
-    last_activity: Optional[str] = None
-    messages: List[Dict[str, Any]]
 
 
 class ConversationResult(BaseModel):

@@ -34,11 +34,10 @@ src/melting/
 │   ├── company_manager.py           # Company CRUD, enrichment, search, research
 │   ├── company_tracking_manager.py  # User's tracked companies
 │   ├── job_tracking_manager.py      # User's tracked jobs + application workflow
-│   ├── contact_relationship_manager.py  # User's tracked contacts + outreach
-│   ├── sequence_manager.py          # Outreach sequences
+│   ├── contact_relationship_manager.py  # User's tracked contacts + relationships
+│   ├── outreach_manager.py          # Outreach lifecycle (sequences, drafts, sending, inbox)
 │   ├── template_manager.py          # Email templates CRUD
 │   ├── template_renderer.py         # Template variable rendering
-│   ├── email_operations.py          # Email sending via Gmail
 │   ├── user_manager.py              # User settings, resume, preferences
 │   ├── admin_manager.py             # Admin user management, platform stats
 │   └── exceptions.py                # Custom exception classes

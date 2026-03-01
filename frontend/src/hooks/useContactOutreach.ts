@@ -4,7 +4,7 @@
  * Handles:
  * - sendEmail: Send a manual email to the contact
  * - saveDraft: Save a draft for the contact
- * - approveDraft: Approve and send a pending sequence draft
+ * - sendDraft: Send a pending draft (sequence or one-off)
  * - discardDraft: Delete a draft
  * - skipContact: Unenroll contact from sequence (skip)
  * - pauseSequence: Pause sequence enrollment
@@ -38,7 +38,7 @@ interface UseContactOutreachResult {
 
   // Draft actions
   saveDraft: (data: SaveDraftRequest) => Promise<boolean>;
-  approveDraft: (editedSubject?: string, editedBody?: string, attachResume?: boolean) => Promise<boolean>;
+  sendDraft: (editedSubject?: string, editedBody?: string, attachResume?: boolean) => Promise<boolean>;
   discardDraft: (draftId: string) => Promise<boolean>;
   isSavingDraft: boolean;
 
@@ -173,9 +173,9 @@ export function useContactOutreach(
   );
 
   // ---------------------------------------------------------------------------
-  // Approve Draft (send pending sequence draft)
+  // Send Draft (send pending draft via /send endpoint)
   // ---------------------------------------------------------------------------
-  const approveDraft = useCallback(
+  const sendDraft = useCallback(
     async (editedSubject?: string, editedBody?: string, attachResume?: boolean): Promise<boolean> => {
       if (!contactId) return false;
 
@@ -189,7 +189,7 @@ export function useContactOutreach(
         if (attachResume !== undefined) body.attach_resume = attachResume;
 
         const response = await authenticatedFetch<ApiResponse<unknown>>(
-          API_ENDPOINTS.TRACKING_CONTACTS.APPROVE_DRAFT(contactId),
+          API_ENDPOINTS.TRACKING_CONTACTS.SEND_EMAIL(contactId),
           {
             method: 'POST',
             body: Object.keys(body).length > 0 ? body : undefined,
@@ -200,10 +200,10 @@ export function useContactOutreach(
           onSuccess?.();
           return true;
         }
-        setError(response.message ?? 'Failed to approve draft');
+        setError(response.message ?? 'Failed to send draft');
         return false;
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to approve draft';
+        const message = err instanceof Error ? err.message : 'Failed to send draft';
         setError(message);
         return false;
       } finally {
@@ -349,7 +349,7 @@ export function useContactOutreach(
     sendEmail,
     isSending,
     saveDraft,
-    approveDraft,
+    sendDraft,
     discardDraft,
     isSavingDraft,
     skipContact,

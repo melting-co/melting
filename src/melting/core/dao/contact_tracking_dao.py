@@ -403,7 +403,10 @@ class ContactTrackingDAO(BaseDAO):
         return await self._execute_query(query, "Failed to get contacts ready for next step")
 
     async def get_pending_drafts(
-        self, user_id: str, company_id: Optional[str] = None
+        self,
+        user_id: str,
+        company_id: Optional[str] = None,
+        contact_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """
         Get contacts with enrollment_status='draft_pending' for a user.
@@ -411,6 +414,7 @@ class ContactTrackingDAO(BaseDAO):
         Args:
             user_id: The user ID
             company_id: Optional company ID to filter drafts by
+            contact_id: Optional contact ID to filter to a single contact
 
         Returns structured data matching frontend PendingDraft type:
         {
@@ -423,65 +427,45 @@ class ContactTrackingDAO(BaseDAO):
         """
 
         async def query(conn):
+            conditions = ["ct.user_id = $1", "ct.enrollment_status = 'draft_pending'"]
+            params: list = [user_id]
+
             if company_id:
-                rows = await conn.fetch(
-                    """
-                    SELECT
-                        m.id,
-                        m.subject,
-                        m.body,
-                        m.created_at,
-                        ct.contact_id,
-                        ct.current_step,
-                        ct.sequence_id,
-                        c.first_name,
-                        c.last_name,
-                        c.email,
-                        c.title,
-                        co.name as company_name,
-                        s.name as sequence_name,
-                        s.steps as sequence_steps
-                    FROM contact_tracking ct
-                    JOIN contacts c ON c.id = ct.contact_id
-                    JOIN companies co ON co.id = c.company_id
-                    LEFT JOIN outreach_messages m ON m.id = ct.draft_message_id
-                    LEFT JOIN sequences s ON s.id = ct.sequence_id
-                    WHERE ct.user_id = $1
-                      AND ct.enrollment_status = 'draft_pending'
-                      AND c.company_id = $2
-                    ORDER BY ct.updated_at ASC
-                    """,
-                    user_id,
-                    company_id,
-                )
-            else:
-                rows = await conn.fetch(
-                    """
-                    SELECT
-                        m.id,
-                        m.subject,
-                        m.body,
-                        m.created_at,
-                        ct.contact_id,
-                        ct.current_step,
-                        ct.sequence_id,
-                        c.first_name,
-                        c.last_name,
-                        c.email,
-                        c.title,
-                        co.name as company_name,
-                        s.name as sequence_name,
-                        s.steps as sequence_steps
-                    FROM contact_tracking ct
-                    JOIN contacts c ON c.id = ct.contact_id
-                    JOIN companies co ON co.id = c.company_id
-                    LEFT JOIN outreach_messages m ON m.id = ct.draft_message_id
-                    LEFT JOIN sequences s ON s.id = ct.sequence_id
-                    WHERE ct.user_id = $1 AND ct.enrollment_status = 'draft_pending'
-                    ORDER BY ct.updated_at ASC
-                    """,
-                    user_id,
-                )
+                params.append(company_id)
+                conditions.append(f"c.company_id = ${len(params)}")
+            if contact_id:
+                params.append(contact_id)
+                conditions.append(f"ct.contact_id = ${len(params)}")
+
+            where_clause = " AND ".join(conditions)
+
+            rows = await conn.fetch(
+                f"""
+                SELECT
+                    m.id,
+                    m.subject,
+                    m.body,
+                    m.created_at,
+                    ct.contact_id,
+                    ct.current_step,
+                    ct.sequence_id,
+                    c.first_name,
+                    c.last_name,
+                    c.email,
+                    c.title,
+                    co.name as company_name,
+                    s.name as sequence_name,
+                    s.steps as sequence_steps
+                FROM contact_tracking ct
+                JOIN contacts c ON c.id = ct.contact_id
+                JOIN companies co ON co.id = c.company_id
+                LEFT JOIN outreach_messages m ON m.id = ct.draft_message_id
+                LEFT JOIN sequences s ON s.id = ct.sequence_id
+                WHERE {where_clause}
+                ORDER BY ct.updated_at ASC
+                """,
+                *params,
+            )
 
             # Transform to frontend-expected structure
             results = []
@@ -756,9 +740,9 @@ class ContactTrackingDAO(BaseDAO):
         contact_id: str,
     ) -> Optional[ContactTracking]:
         """
-        Unenroll contact from sequence (manual removal, no response).
+        Unenroll contact from sequence (manual removal).
 
-        Sets enrollment_status to 'exhausted' (sequence exhausted without response).
+        Sets enrollment_status to NULL (clean slate, no longer enrolled).
         Does NOT change temperature or gmail_thread_ids - those are relationship state.
         """
 
@@ -767,7 +751,7 @@ class ContactTrackingDAO(BaseDAO):
                 """
                 UPDATE contact_tracking
                 SET sequence_id = NULL,
-                    enrollment_status = 'exhausted',
+                    enrollment_status = NULL,
                     current_step = 0,
                     next_step_at = NULL,
                     draft_message_id = NULL,
@@ -826,10 +810,11 @@ class ContactTrackingDAO(BaseDAO):
         gmail_thread_id: Optional[str] = None,
     ) -> Optional[ContactTracking]:
         """
-        Mark draft as sent.
+        Mark current step as sent and advance to next.
 
-        Sets enrollment_status='awaiting_response', increments times_contacted,
-        updates last_contacted_at, sets next_step_at, clears draft_message_id.
+        Sets enrollment_status='awaiting_response', increments current_step
+        and times_contacted, updates last_contacted_at, sets next_step_at,
+        clears draft_message_id.
         If gmail_thread_id provided and not already in array, appends it.
         """
 
@@ -838,6 +823,7 @@ class ContactTrackingDAO(BaseDAO):
                 """
                 UPDATE contact_tracking
                 SET enrollment_status = 'awaiting_response',
+                    current_step = current_step + 1,
                     times_contacted = times_contacted + 1,
                     last_contacted_at = NOW(),
                     next_step_at = $3,
