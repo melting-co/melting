@@ -20,7 +20,7 @@ export function Footer() {
             <Sparkles className="h-3.5 w-3.5" />
             What's New
           </Link>
-          <Link to="/docs/mcp" className="text-muted-foreground hover:text-foreground transition-colors">
+          <Link to="/docs/ai-agent" className="text-muted-foreground hover:text-foreground transition-colors">
             Docs
           </Link>
           <Link to="/privacy" className="text-muted-foreground hover:text-foreground transition-colors">

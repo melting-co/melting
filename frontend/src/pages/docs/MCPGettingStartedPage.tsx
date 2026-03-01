@@ -271,10 +271,10 @@ export function MCPGettingStartedPage() {
       <motion.div variants={fade} initial="hidden" animate="show" custom={5}>
         <h2 className="text-xl font-bold text-foreground mb-4" style={{ fontFamily: "'Syne', sans-serif" }}>Next Steps</h2>
         <div className="grid sm:grid-cols-2 gap-4">
-          <NextStepCard to="/docs/mcp/workflows" title="Learn Workflows" description="Use slash commands for common tasks" />
-          <NextStepCard to="/docs/mcp/tools" title="Explore Tools" description="See all available MCP tools" />
-          <NextStepCard to="/docs/mcp/examples" title="See Examples" description="Example conversations to try" />
-          <NextStepCard to="/docs/mcp/setup" title="Detailed Setup" description="Troubleshooting and advanced config" />
+          <NextStepCard to="/docs/ai-agent/workflows" title="Learn Workflows" description="Use slash commands for common tasks" />
+          <NextStepCard to="/docs/ai-agent/tools" title="Explore Tools" description="See all available MCP tools" />
+          <NextStepCard to="/docs/ai-agent/examples" title="See Examples" description="Example conversations to try" />
+          <NextStepCard to="/docs/ai-agent/setup" title="Detailed Setup" description="Troubleshooting and advanced config" />
         </div>
       </motion.div>
     </div>

@@ -401,7 +401,7 @@ export function MCPSetupPage() {
               Gemini CLI Docs <ExternalLink className="h-3 w-3" />
             </a>
           </div>
-          <Link to="/docs/mcp/faq" className="text-sm text-primary hover:underline">
+          <Link to="/docs/ai-agent/faq" className="text-sm text-primary hover:underline">
             View FAQ →
           </Link>
         </div>

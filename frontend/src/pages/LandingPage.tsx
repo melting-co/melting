@@ -106,7 +106,7 @@ export function LandingPage() {
           <Link to="/changelog" className="hover:text-foreground transition-colors">
             Changelog
           </Link>
-          <Link to="/docs/mcp" className="hover:text-foreground transition-colors">
+          <Link to="/docs/ai-agent" className="hover:text-foreground transition-colors">
             Docs
           </Link>
         </div>
@@ -135,7 +135,7 @@ export function LandingPage() {
           className="flex flex-col items-center gap-8 max-w-3xl"
         >
           <Link
-            to="/docs/mcp"
+            to="/docs/ai-agent"
             className="inline-flex items-center gap-2 px-5 py-2 rounded-full border border-accent/30 bg-accent/5 text-accent text-base hover:bg-accent/10 transition-colors"
           >
             <Zap className="w-4 h-4" />
@@ -274,7 +274,7 @@ export function LandingPage() {
               Blog
             </Link>
             <Link
-              to="/docs/mcp"
+              to="/docs/ai-agent"
               className="text-muted-foreground hover:text-foreground transition-colors"
             >
               Docs

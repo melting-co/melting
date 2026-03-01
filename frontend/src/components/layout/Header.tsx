@@ -148,13 +148,13 @@ export function Header() {
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <a
-                href="/docs/mcp"
+                href="/docs/ai-agent"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2 cursor-pointer"
               >
                 <BookOpen className="w-4 h-4" />
-                MCP Documentation
+                AI Agent Documentation
               </a>
             </DropdownMenuItem>
             <DropdownMenuSeparator />

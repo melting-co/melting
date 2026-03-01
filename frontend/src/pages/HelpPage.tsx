@@ -59,7 +59,7 @@ export function HelpPage() {
           Need more detailed information?
         </p>
         <Button variant="secondary" asChild>
-          <Link to="/docs/mcp" target="_blank">
+          <Link to="/docs/ai-agent" target="_blank">
             View Full Documentation
             <ExternalLink className="h-3 w-3 ml-2" />
           </Link>
@@ -193,7 +193,7 @@ function QuickSetupTab() {
       {/* Troubleshooting link */}
       <div className="text-center">
         <Link
-          to="/docs/mcp/setup#troubleshooting"
+          to="/docs/ai-agent/setup#troubleshooting"
           className="text-sm text-primary hover:underline inline-flex items-center gap-1"
         >
           Having issues? View troubleshooting guide
@@ -327,7 +327,7 @@ function WorkflowsTab() {
 
       <div className="text-center pt-4">
         <Link
-          to="/docs/mcp/workflows"
+          to="/docs/ai-agent/workflows"
           className="text-sm text-primary hover:underline"
         >
           View full workflow documentation
@@ -346,7 +346,7 @@ function FAQTab() {
 
       <div className="text-center pt-4">
         <Link
-          to="/docs/mcp/faq"
+          to="/docs/ai-agent/faq"
           className="text-sm text-primary hover:underline inline-flex items-center gap-1"
         >
           View all FAQs

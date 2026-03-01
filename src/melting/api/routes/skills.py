@@ -67,14 +67,19 @@ def _zip_single_skill(skill_dir: Path) -> bytes:
 @router.get("/download")
 @handle_exceptions
 async def download_skills():
-    """Download all skills as a zip of individual skill zips."""
+    """Download all skills as a single zip with skill directories inside."""
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as outer_zf:
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for skill_dir in sorted(SKILLS_DIR.iterdir()):
             if not skill_dir.is_dir() or not (skill_dir / "SKILL.md").exists():
                 continue
-            skill_zip = _zip_single_skill(skill_dir)
-            outer_zf.writestr(f"melting-skills/{skill_dir.name}.zip", skill_zip)
+            name = skill_dir.name
+            zf.write(skill_dir / "SKILL.md", f"melting-skills/{name}/SKILL.md")
+            refs_dir = skill_dir / "references"
+            if refs_dir.is_dir():
+                for ref_file in sorted(refs_dir.iterdir()):
+                    if ref_file.is_file():
+                        zf.write(ref_file, f"melting-skills/{name}/references/{ref_file.name}")
     buf.seek(0)
     return Response(
         content=buf.getvalue(),

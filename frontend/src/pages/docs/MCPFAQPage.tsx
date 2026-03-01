@@ -69,13 +69,13 @@ export function MCPFAQPage() {
             Check out our other documentation pages for more detailed information:
           </p>
           <div className="flex flex-wrap gap-4">
-            <Link to="/docs/mcp/setup" className="text-sm text-primary hover:underline">
+            <Link to="/docs/ai-agent/setup" className="text-sm text-primary hover:underline">
               Setup Guide →
             </Link>
-            <Link to="/docs/mcp/tools" className="text-sm text-primary hover:underline">
+            <Link to="/docs/ai-agent/tools" className="text-sm text-primary hover:underline">
               Tools Reference →
             </Link>
-            <Link to="/docs/mcp/examples" className="text-sm text-primary hover:underline">
+            <Link to="/docs/ai-agent/examples" className="text-sm text-primary hover:underline">
               Example Conversations →
             </Link>
           </div>
