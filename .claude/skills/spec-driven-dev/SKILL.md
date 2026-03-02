@@ -7,9 +7,15 @@ description: Spec-driven development pipeline. Use when starting any new feature
 
 STARTER_CHARACTER = 📋
 
-When starting, announce: "📋 Using SPEC-DRIVEN-DEV skill — Phase 1: Requirements"
+When starting, announce: "📋 Using SPEC-DRIVEN-DEV skill"
 
 All spec documents go to `specs/<issue-name>/`. Create the directory if it doesn't exist.
+
+## Pre-check
+
+Before starting Phase 1, check if `requirements.md` already exists in the spec folder:
+- If it exists AND its Status is "Approved": Skip to Phase 2 (Design). Announce: "📋 Found Approved requirements.md — skipping to Phase 2: Design"
+- Otherwise: Proceed with Phase 1 as normal. Announce: "📋 Phase 1: Requirements"
 
 ## Pipeline
 

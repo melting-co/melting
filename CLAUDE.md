@@ -1,76 +1,109 @@
 # Melting
 
-Principal engineer working on Melting, a job search automation platform.
+Job search automation platform. FastAPI + PostgreSQL backend, React frontend, MCP server, Chrome extension, scraper service.
 
-## Architecture Overview
+## Workflow Orchestration
+
+### Rule 1. Plan Before Code
+
+- Enter plan mode for NON-trivial tasks (3+ files or architectural decisions)
+- Use `/brainstorm` for open-ended problems — discuss, explore codebase, evaluate
+- Use `/spec-driven-dev` for structured planning — requirements → design → tasks
+- Use plan mode for verification steps, not just building
+- One task per subagent for focused execution
+
+### Rule 2. Subagent Strategy
+
+- Use subagents liberally to keep main context window clean
+- Offload research, exploration, and parallel analysis to subagents
+- Main agent orchestrates — reads specs, delegates tasks, reviews results
+- `/save-history` at ~70% context to preserve session state
+- One task per subagent for focused execution
+- Custom agents in `.claude/agents/`:
+  - **spec-loader** — resuming work? Delegate to this instead of reading all spec files yourself
+  - **pre-commit-reviewer** — run before committing to catch anti-patterns hooks miss
+  - **pr-writer** — delegate PR description writing from specs + diff
+
+### Rule 3. TDD Always
+
+- Read `agent_docs/code-quality.md` before writing any code — it has the anti-patterns that cause bugs
+- Write tests first (`/tdd`), then implement, then refactor
+- After correction from the user: update `specs/{issue}/tasks.md` with the pattern
+- Materially iterate on these lessons until failure rate drops
+- Run tests, check logs, demonstrate correctness
+
+### Rule 4. Verification Before Move
+
+- Never mark a task complete without proving it works
+- Understand behavior and error cases before calling it done
+- Run tests, check logs, demonstrate correctness
+- `/qa` at the end — walk through acceptance criteria from requirements.md
+
+### Rule 5. Bounded Elegance
+
+- Pause and ask "is there a more elegant way?"
+- If a fix feels hacky, "knowing what I know now, implement the elegant solution"
+- But do NOT over-engineer. Refactor only if the code demands it
+- Log deviations from spec with `/deviation`
+
+### Rule 6. Bug Reporting
+
+- When given a bug report, just fix it. Don't ask for hand-holding
+- Root cause → fix → verify. Check existing tests, add missing coverage
+- Use `/fix` to debug and fix specific bugs
+- Go to failing CI tests without being told how
+
+### Rule 7. Task Preparation
+
+- Write `specs/{issue}/tasks.md` with checklists before starting implementation
+- Notify Planning — use `/review-requirements` and `/review-design` before building
+- Set up context: read relevant agent docs, check existing patterns
+- Update docs (`/update-docs`) after every code change
+
+### Rule 8. Context Discipline
+
+- **explicitChunks**: High-level summary at each step
+- **captureDecisions**: Log why, not just what
+- **storeSpecs**: Everything lives in `specs/{issue}/`
+- **saveSessions**: Save to `specs/{issue}/sessions/` after progress
+- **cleanWindow**: Subagents for research, main agent for orchestration
+
+## Workflow Pipeline
 
 ```
-┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│  React Frontend │────▶│  FastAPI Backend│────▶│   PostgreSQL    │
-│   (TypeScript)  │     │     (Python)    │     │                 │
-└─────────────────┘     └────────┬────────┘     └─────────────────┘
-                                 │
-        ┌────────────────────────┼────────────────────────┐
-        ▼                        ▼                        ▼
-┌───────────────┐      ┌─────────────────┐      ┌─────────────────┐
-│  MCP Server   │      │ Scraper Service │      │ Chrome Extension│
-│ (Claude tools)│      │ (GCE, webhooks) │      │  (auto-apply)   │
-└───────────────┘      └─────────────────┘      └─────────────────┘
+/new-issue → /brainstorm → /synthesize → /review-requirements
+  → /spec-driven-dev (design + tasks) → /review-design
+  → implement with /tdd → /deviation as needed
+  → /qa → /update-docs
+```
+
+## Simplicity First
+
+Make every change as simple as possible. Inspect minimal code.
+
+- **No temporary fixes.** Senior developer standards.
+- **No over-abstraction.** Three similar lines > premature helper.
+- **No speculative code.** Build for current requirements only.
+
+## Architecture
+
+```
+React Frontend → FastAPI Backend → PostgreSQL
+                      │
+        ┌─────────────┼─────────────┐
+        MCP Server   Scraper(GCE)  Chrome Extension
 ```
 
 **Backend layers:** Routes → Managers → DAOs → PostgreSQL (never skip layers)
-
-## Key Systems
 
 | System | Location | Purpose |
 |--------|----------|---------|
 | Backend API | `src/melting/api/` | FastAPI routes, REST endpoints |
 | Core Logic | `src/melting/core/` | Managers, DAOs, business logic |
 | MCP Server | `src/melting/mcp_server/` | Claude tools for job search |
-| Scraper | `services/scraper/` | Job discovery, runs on GCE VM |
-| Extension | `extension/` | Chrome extension for auto-apply |
+| Scraper | `services/scraper/` | Job discovery, GCE VM |
+| Extension | `extension/` | Chrome extension, auto-apply |
 | Frontend | `frontend/` | React + TypeScript UI |
-
-### Scraper Service
-
-Separate microservice on GCE. Communication flow:
-1. Backend calls `scraper_client.queue_job(company_id)`
-2. Scraper processes (Playwright + LLM extraction)
-3. Scraper POSTs results to `/api/internal/webhook/jobs`
-
-### MCP Server
-
-Provides tools for Claude to manage job search:
-- Company/job/contact CRUD
-- Outreach sequences and email
-- Auto-apply via Chrome extension (WebSocket)
-
-### Logging
-
-Always use `app_logger` from `melting.infra.logging`:
-
-```python
-from melting.infra.logging import app_logger
-app_logger.info(f"Company created: {company_id}")
-```
-
-Logs write to `logs/server.log` (dev) and `logs/test_server.log` (tests).
-
-## Quick Reference
-
-| Need | Action |
-|------|--------|
-| Start new work | `/new-issue {name}` |
-| Plan feature | `/spec-driven-dev` |
-| Write code | `/tdd` |
-| Debug issue | `/debugging` |
-| Save context | `/save-history` (at ~70% context) |
-
-## Documentation
-
-Reference docs in `agent_docs/`. Start with `index.md`.
-
-Key docs: `architecture.md`, `moving_pieces.md`, `database.md`, `api.md`, `backend-patterns.md`, `testing.md`, `mcp-extension.md`
 
 ## Core Principles
 
@@ -79,62 +112,107 @@ Key docs: `architecture.md`, `moving_pieces.md`, `database.md`, `api.md`, `backe
 3. **Async everywhere** — All I/O is async
 4. **Verify before coding** — Check methods exist before calling
 
-## Anti-Patterns (Blocked by Hooks)
+## Anti-Patterns
 
+**Hooks block these** (won't even let you commit):
 ```python
-# ❌ Routes importing DAOs
-from melting.core.dao.companies_dao import companies_dao
-
-# ❌ Fallback defaults
-value = config.get('key', 'default')
-
-# ❌ Exception swallowing
-except Exception: pass
-
-# ❌ SQL injection
-f"SELECT * FROM users WHERE id = '{user_id}'"
+from melting.core.dao.companies_dao import companies_dao  # ❌ Routes importing DAOs
+value = config.get('key', 'default')                      # ❌ Fallback defaults
+except Exception: pass                                     # ❌ Exception swallowing
+f"SELECT * FROM users WHERE id = '{user_id}'"             # ❌ SQL injection
 ```
 
-## Skills
+**You must catch these yourself** (hooks can't detect them):
+```python
+# ❌ Error dicts instead of exceptions
+return {"error": "something failed"}       # WRONG — raise an exception
+return {"status": "failed", "msg": "..."}  # WRONG — raise an exception
 
-Invoke with `/skill-name`. Located in `.claude/skills/`.
+# ❌ Fallback return values that mask failures
+except Exception:
+    return {}       # Caller thinks it worked
+    return None     # Caller gets silent None
+    return []       # Caller gets empty list, no error
+
+# ❌ isinstance/hasattr with else fallbacks
+if isinstance(config, dict):
+    return config['value']
+else:
+    return config   # Masks wrong type — just use config['value']
+
+# ❌ Multiple key attempts
+value = data.get('id') or data.get('_id') or data.get('ID')  # Pick ONE key
+
+# ❌ Business logic in routes — always delegate to managers
+```
+
+Full anti-pattern reference with examples: `agent_docs/code-quality.md`
+
+## Logging
+
+Always use `app_logger` from `melting.infra.logging`. Logs write to `logs/server.log` (dev) and `logs/test_server.log` (tests).
+
+## Documentation
+
+Detailed docs live in `agent_docs/`. **Only read the doc you need** — do not read all of them.
+
+| Doc | When to Read |
+|-----|--------------|
+| `agent_docs/architecture.md` | Starting new work, understanding system layout |
+| `agent_docs/moving_pieces.md` | Need to understand full system (all services, integrations) |
+| `agent_docs/database.md` | Writing DAOs, migrations, schema changes |
+| `agent_docs/api.md` | Creating/modifying routes, response contracts |
+| `agent_docs/backend-patterns.md` | Writing backend code (DAO, Manager, Route patterns) |
+| `agent_docs/testing.md` | Writing or debugging tests |
+| `agent_docs/mcp-extension.md` | MCP server, Chrome extension, auto-apply |
+| `agent_docs/document-generation.md` | Tailored resumes, cover letters, PDF rendering |
+| `agent_docs/code-quality.md` | **Read before writing any code.** Anti-patterns, layer rules, fail-fast patterns |
+
+**Key files:** Schema source of truth is `scripts/create_database.sql`. Test runner is `./tests/run_tests.sh`.
+
+## Skills Reference
 
 | Skill | Purpose |
 |-------|---------|
+| **Workflow** | |
+| `/new-issue` | Create spec folder for issue |
+| `/brainstorm` | Conversational brainstorming (discussion → exploration → evaluation) |
+| `/synthesize` | Convert brainstorm chunks to requirements.md |
+| `/review-requirements` | User walkthrough of requirements.md |
+| `/spec-driven-dev` | Requirements → Design → Tasks |
+| `/review-design` | User walkthrough of design.md |
+| `/deviation` | Log implementation deviations from spec |
+| `/qa` | Post-implementation validation against acceptance criteria |
+| **Implementation** | |
 | `/tdd` | Test-driven development |
 | `/fix` | Debug and fix specific bugs |
 | `/debugging` | Debug errors, check logs |
-| `/spec-driven-dev` | Requirements → Design → Tasks |
-| `/new-issue` | Create spec folder for issue |
+| `/refactoring` | Refactoring techniques |
+| **Patterns** | |
+| `/api-endpoints` | FastAPI route patterns |
+| `/dao-patterns` | Database access patterns |
+| `/exception-handling` | Which exception to use |
+| **Infrastructure** | |
 | `/migrations` | Database schema changes |
 | `/database-changes` | Schema change workflow |
 | `/gcp-debugging` | Debug Cloud Run, Cloud SQL |
 | `/scraper-service` | Work on scraper microservice |
 | `/content-cms` | Edit changelog, blog content |
-| `/dao-patterns` | Database access patterns |
-| `/api-endpoints` | FastAPI route patterns |
-| `/exception-handling` | Which exception to use |
-| `/code-quality` | Code quality anti-patterns |
-| `/refactoring` | Refactoring techniques |
 | `/progress-logging` | Session progress tracking |
 
-## Slash Commands
-
-| Command | Purpose |
-|---------|---------|
-| `/save-history` | Save session summary to specs/{issue}/sessions/ |
-| `/update-docs` | Update documentation after code changes |
-| `/review` | Multi-perspective code review |
-
 ## Shell
-## Shell
+
+**Always activate venv from the project root before running anything:**
 
 ```bash
+source venv/bin/activate                # NOT .venv — it's venv/
 ./scripts/run_dev_server.sh             # Start dev server
 ./tests/run_tests.sh                    # Run all tests
 ./tests/run_tests.sh --test test_name   # Specific test
 tail -100 logs/server.log               # Check logs
 ```
+
+Run all commands from the project root. If you need to work in a subdirectory, `cd` there after activating, then `cd` back.
 
 ## Current Work
 
