@@ -24,6 +24,8 @@ Examples:
 
 ```
 specs/{issue-name}/
+├── brainstorm/
+│   └── chunks/          # Ready for /brainstorm
 ├── requirements.md    # What we're building (from template)
 ├── design.md          # How we're building it (from template)
 ├── tasks.md           # Checklist of work (from template)
@@ -42,6 +44,7 @@ specs/{issue-name}/
 
 ```bash
 mkdir -p specs/{issue-name}/sessions
+mkdir -p specs/{issue-name}/brainstorm/chunks
 ```
 
 ### Step 3: Copy Templates
