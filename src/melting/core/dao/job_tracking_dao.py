@@ -123,7 +123,7 @@ class JobTrackingDAO(BaseDAO):
                 update_fields.append("interview_date = NULL")
 
             if offer is not None:
-                update_fields.append(f"offer = ${param_num}")
+                update_fields.append(f"offer = ${param_num}::jsonb")
                 values.append(dict_to_jsonb(offer))
                 param_num += 1
 
@@ -458,7 +458,7 @@ class JobTrackingDAO(BaseDAO):
 
         async def query(conn):
             update_fields = [
-                "application_draft = $3",
+                "application_draft = $3::jsonb",
                 "application_state = COALESCE(application_state, 'draft')",
             ]
             values = [user_id, job_id, dict_to_jsonb(draft_data)]

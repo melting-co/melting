@@ -144,7 +144,7 @@ function SignalCard({ signal, onTrackCompany }: SignalCardProps) {
             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
               {signal.data.amount && (
                 <span className="text-xs px-1.5 py-0.5 rounded bg-warning/20 text-warning font-medium">
-                  ${signal.data.amount}
+                  {String(signal.data.amount).startsWith('$') ? signal.data.amount : `$${signal.data.amount}`}
                 </span>
               )}
               {signal.data.round && (
@@ -250,21 +250,18 @@ export function SignalsPage() {
 
   // Calculate counts from totalCount (approximate for current filter)
   const counts = useMemo(() => {
-    // We only know the count for the current filter from the server
-    // For tab counts, we show the totalCount on the active tab
     const result = { all: 0, hiring: 0, funding: 0, news: 0 };
-    result[activeFilter] = totalCount;
-    // Count loaded signals for other tabs (approximate)
-    signals.forEach((signal) => {
-      if (signal.type !== activeFilter) {
-        result[signal.type]++;
-      }
-    });
     if (activeFilter === 'all') {
       result.all = totalCount;
-      // Update type counts from loaded signals
       signals.forEach((signal) => {
         result[signal.type]++;
+      });
+    } else {
+      result[activeFilter] = totalCount;
+      signals.forEach((signal) => {
+        if (signal.type !== activeFilter) {
+          result[signal.type]++;
+        }
       });
     }
     return result;

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.companies_dao import companies_dao
+from melting.core.dao.pending_signals_dao import pending_signals_dao
 from melting.core.dao.signals_dao import signals_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.infra.logging import app_logger
@@ -316,11 +317,15 @@ class SignalsManager:
         signal_type = type_mapping.get(signal.get("signal_type", ""), "news")
 
         # Extract description from data if available
-        # Handle both dict and JSON string formats
+        # Handle dict, JSON string, and double-encoded JSON string formats
         raw_data = signal.get("data")
         if isinstance(raw_data, str):
             try:
-                data = json.loads(raw_data)
+                parsed = json.loads(raw_data)
+                # Handle double-encoded JSONB (string stored as JSONB string)
+                if isinstance(parsed, str):
+                    parsed = json.loads(parsed)
+                data = parsed if isinstance(parsed, dict) else {}
             except (json.JSONDecodeError, TypeError):
                 data = {}
         else:
@@ -329,7 +334,8 @@ class SignalsManager:
         if signal_type == "funding":
             parts = []
             if data.get("amount"):
-                parts.append(f"${data['amount']}")
+                amount = data["amount"]
+                parts.append(amount if str(amount).startswith("$") else f"${amount}")
             if data.get("round"):
                 parts.append(data["round"])
             if data.get("lead_investor"):
@@ -496,6 +502,169 @@ class SignalsManager:
         Used by local signal scraper to build company cache.
         """
         return await companies_dao.get_all_for_export()
+
+    async def save_raw_signal(
+        self,
+        company_name: str,
+        category: str,
+        signal_type: str,
+        source: str,
+        source_url: str,
+        title: str,
+        company_domain: Optional[str] = None,
+        signal_date: Optional[str] = None,
+        data: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Save a raw extracted signal to pending_signals table.
+
+        Returns the inserted pending signal dict, or None if duplicate.
+        """
+        result = await pending_signals_dao.insert({
+            "company_name": company_name,
+            "company_domain": company_domain,
+            "category": category,
+            "signal_type": signal_type,
+            "source": source,
+            "source_url": source_url,
+            "title": title,
+            "signal_date": signal_date,
+            "data": data,
+        })
+
+        if result:
+            app_logger.info(
+                f"Saved raw signal: {source} - {title} ({company_name})"
+            )
+        else:
+            app_logger.info(
+                f"Duplicate raw signal skipped: {source} - {source_url}"
+            )
+
+        return result
+
+    async def resolve_pending_signal(
+        self,
+        pending_signal_id: str,
+        company_id: str,
+        resolution_method: str = "search",
+        promote: bool = True,
+        data: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Resolve a pending signal by linking to a company.
+
+        1. Updates pending_signals record with company_id, resolved_at, resolution_method
+        2. If promote=True: inserts into signals table (with company_id, marked as processed)
+        3. Returns resolve result with signal_id if promoted
+        """
+        pending = await pending_signals_dao.get_by_id(pending_signal_id)
+        if not pending:
+            raise ResourceNotFoundException("Pending signal not found")
+
+        # Verify company exists
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        # Resolve: update pending signal with company linkage
+        resolved = await pending_signals_dao.resolve(
+            pending_signal_id=pending_signal_id,
+            company_id=company_id,
+            resolution_method=resolution_method,
+            data_override=data,
+        )
+
+        if not resolved:
+            raise ResourceNotFoundException("Pending signal not found during resolve")
+
+        app_logger.info(
+            f"Resolved pending signal {pending_signal_id} -> "
+            f"company {company.name} ({company_id}) via {resolution_method}"
+        )
+
+        signal_id = None
+        if promote:
+            # Update company_name/domain from the actual company record
+            resolved["company_name"] = company.name
+            resolved["company_domain"] = company.domain
+            signal = await pending_signals_dao.promote_to_signals(resolved)
+            if signal:
+                signal_id = str(signal["id"])
+                app_logger.info(
+                    f"Promoted pending signal {pending_signal_id} -> signal {signal_id}"
+                )
+
+        return {
+            "resolved": True,
+            "signal_id": signal_id,
+            "pending_signal_id": pending_signal_id,
+            "company_id": company_id,
+            "promoted": signal_id is not None,
+        }
+
+    async def get_pending_signals(
+        self,
+        source: Optional[str] = None,
+        unresolved_only: bool = True,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """Get pending signals with optional filters."""
+        return await pending_signals_dao.get_pending(
+            source=source,
+            unresolved_only=unresolved_only,
+            limit=limit,
+        )
+
+    async def create_signal(
+        self,
+        company_id: str,
+        company_name: str,
+        category: str,
+        signal_type: str,
+        source: str,
+        source_url: str,
+        title: str,
+        signal_date: str,
+        data: Dict[str, Any],
+        company_domain: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Create a fully-resolved signal directly in the signals table.
+
+        Skips pending_signals — use when company_id is already known.
+        Returns the inserted signal dict, or None if duplicate.
+        """
+        # Verify company exists
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise ResourceNotFoundException("Company not found")
+
+        signal_data = {
+            "company_name": company_name,
+            "company_domain": company_domain,
+            "category": category,
+            "signal_type": signal_type,
+            "source": source,
+            "source_url": source_url,
+            "title": title,
+            "signal_date": signal_date,
+            "data": data,
+            "company_id": company_id,
+        }
+
+        result = await signals_dao.insert_signal(signal_data)
+        if result:
+            await signals_dao.mark_processed(result["id"], company_id)
+            app_logger.info(
+                f"Created signal: {source} - {title} for {company_name} ({company_id})"
+            )
+        else:
+            app_logger.info(
+                f"Duplicate signal skipped: {source} - {source_url}"
+            )
+
+        return result
 
 
 signals_manager = SignalsManager()
