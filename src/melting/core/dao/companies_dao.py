@@ -293,8 +293,9 @@ class CompaniesDAO(BaseDAO):
                 # Handle JSONB fields
                 if field in {"enrichment", "research_report", "signals"}:
                     value = dict_to_jsonb(value)
-
-                update_fields.append(f"{field} = ${param_num}")
+                    update_fields.append(f"{field} = ${param_num}::jsonb")
+                else:
+                    update_fields.append(f"{field} = ${param_num}")
                 values.append(value)
                 param_num += 1
 
@@ -475,8 +476,9 @@ class CompaniesDAO(BaseDAO):
 
                 if field == "enrichment":
                     value = dict_to_jsonb(value)
-
-                update_fields.append(f"{field} = ${param_num}")
+                    update_fields.append(f"{field} = ${param_num}::jsonb")
+                else:
+                    update_fields.append(f"{field} = ${param_num}")
                 values.append(value)
                 param_num += 1
 
@@ -664,7 +666,7 @@ class CompaniesDAO(BaseDAO):
                     title, department, seniority, apollo_id, enrichment,
                     enriched_at, source, discovered_at
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13)
                 RETURNING *
                 """,
                 data["company_id"],
@@ -781,8 +783,9 @@ class CompaniesDAO(BaseDAO):
 
                 if field == "enrichment":
                     value = dict_to_jsonb(value)
-
-                update_fields.append(f"{field} = ${param_num}")
+                    update_fields.append(f"{field} = ${param_num}::jsonb")
+                else:
+                    update_fields.append(f"{field} = ${param_num}")
                 values.append(value)
                 param_num += 1
 
@@ -839,7 +842,7 @@ class CompaniesDAO(BaseDAO):
                             title = COALESCE($6, title),
                             department = COALESCE($7, department),
                             seniority = COALESCE($8, seniority),
-                            enrichment = COALESCE($9, enrichment),
+                            enrichment = COALESCE($9::jsonb, enrichment),
                             enriched_at = COALESCE($10, enriched_at),
                             updated_at = NOW()
                         WHERE id = $1
@@ -864,7 +867,7 @@ class CompaniesDAO(BaseDAO):
                             title, department, seniority, apollo_id, enrichment,
                             enriched_at, source, discovered_at
                         )
-                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13)
                         """,
                         data["company_id"],
                         data.get("first_name"),

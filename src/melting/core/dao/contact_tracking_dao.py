@@ -558,7 +558,7 @@ class ContactTrackingDAO(BaseDAO):
             row = await conn.fetchrow(
                 """
                 INSERT INTO sequences (user_id, company_id, name, status, steps)
-                VALUES ($1, $2, $3, $4, $5)
+                VALUES ($1, $2, $3, $4, $5::jsonb)
                 RETURNING *
                 """,
                 user_id,
@@ -627,7 +627,7 @@ class ContactTrackingDAO(BaseDAO):
                 param_num += 1
 
             if steps is not None:
-                update_fields.append(f"steps = ${param_num}")
+                update_fields.append(f"steps = ${param_num}::jsonb")
                 values.append(dict_to_jsonb(steps))
                 param_num += 1
 
@@ -994,7 +994,7 @@ class ContactTrackingDAO(BaseDAO):
                     user_id, contact_id, message_id, activity_type,
                     title, notes, metadata, occurred_at
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, NOW()))
+                VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, COALESCE($8, NOW()))
                 RETURNING *
                 """,
                 user_id,

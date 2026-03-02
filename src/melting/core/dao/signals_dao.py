@@ -38,7 +38,7 @@ class SignalsDAO(BaseDAO):
                     company_name, company_domain, category, signal_type,
                     source, source_url, title, signal_date, data
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
                 ON CONFLICT (source, source_url) DO NOTHING
                 RETURNING *
                 """,
@@ -86,7 +86,7 @@ class SignalsDAO(BaseDAO):
                         source, source_url, title, signal_date, data,
                         company_id, processed_at
                     )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid,
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::uuid,
                             CASE WHEN $10 IS NOT NULL THEN NOW() ELSE NULL END)
                     ON CONFLICT (source, source_url) DO NOTHING
                     RETURNING id
@@ -534,7 +534,7 @@ class SignalsDAO(BaseDAO):
             row = await conn.fetchrow(
                 """
                 INSERT INTO scraper_runs (id, source, run_type, client_metadata)
-                VALUES ($1, $2, $3, $4)
+                VALUES ($1, $2, $3, $4::jsonb)
                 ON CONFLICT (id) DO NOTHING
                 RETURNING *
                 """,

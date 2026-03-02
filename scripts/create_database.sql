@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.9.0
--- Last Updated: 2026-02-01
+-- Schema Version: v2.10.0
+-- Last Updated: 2026-03-02
 --
 -- Version History:
+-- v2.10.0 - Add pending_signals table for raw-first signal extraction pipeline
 -- v2.9.0 - Consolidate job_board_url into career_page_url
 -- v2.8.0 - Add application automation fields to job_tracking
 -- v2.7.0 - Standardize hiring signal_type from 'new_jobs' to 'hiring'
@@ -401,6 +402,42 @@ CREATE INDEX idx_scraper_runs_source ON scraper_runs(source);
 CREATE INDEX idx_scraper_runs_status ON scraper_runs(status);
 CREATE INDEX idx_scraper_runs_started_at ON scraper_runs(started_at DESC);
 CREATE INDEX idx_scraper_runs_source_started ON scraper_runs(source, started_at DESC);
+
+-- ============================================
+-- PENDING SIGNALS (Raw extracted signals awaiting resolution)
+-- ============================================
+
+CREATE TABLE pending_signals (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    -- Signal data (mirrors signals table fields)
+    company_name VARCHAR(255) NOT NULL,
+    company_domain VARCHAR(255),
+    category VARCHAR(50) NOT NULL,        -- "company_funding" | "company_hiring"
+    signal_type VARCHAR(50) NOT NULL,     -- "funding" | "hiring" | "news"
+    source VARCHAR(50) NOT NULL,
+    source_url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    signal_date DATE,
+    data JSONB,
+
+    -- Resolution tracking
+    company_id UUID REFERENCES companies(id),  -- NULL until resolved
+    resolved_at TIMESTAMPTZ,
+    resolution_method VARCHAR(20),              -- 'search', 'apollo', 'manual'
+
+    -- Metadata
+    extracted_at TIMESTAMPTZ DEFAULT NOW(),
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+
+    -- Deduplication
+    UNIQUE(source, source_url)
+);
+
+-- Pending signals indexes
+CREATE INDEX idx_pending_signals_unresolved ON pending_signals(created_at)
+    WHERE company_id IS NULL;
+CREATE INDEX idx_pending_signals_source ON pending_signals(source);
 
 -- ============================================
 -- CONTACTS (Global - no user_id)
@@ -1028,7 +1065,7 @@ CREATE INDEX idx_api_usage_user_created ON api_usage(user_id, created_at DESC);
 
 -- Register current schema version
 INSERT INTO schema_migrations (version, description)
-VALUES ('2.9.0', 'Consolidate job_board_url into career_page_url')
+VALUES ('2.10.0', 'Add pending_signals table for raw-first signal extraction pipeline')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -1051,7 +1088,7 @@ WHERE schemaname = 'public'
     AND tablename IN (
         'users',
         'mcp_oauth_clients', 'mcp_oauth_authorization_codes', 'mcp_oauth_consents', 'mcp_oauth_tokens',
-        'companies', 'company_news', 'signals', 'scraper_runs', 'contacts', 'jobs',
+        'companies', 'company_news', 'signals', 'scraper_runs', 'pending_signals', 'contacts', 'jobs',
         'company_tracking', 'job_tracking', 'contact_tracking',
         'sequences', 'outreach_messages', 'outreach_templates',
         'job_activities', 'contact_activities',
