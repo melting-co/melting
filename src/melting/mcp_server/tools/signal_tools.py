@@ -11,7 +11,7 @@ from pydantic import Field
 
 from melting.core.signals_manager import signals_manager
 from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
+from melting.mcp_server.auth import get_current_user_id, require_admin_user_id
 from melting.mcp_server.models.signal_responses import (
     HotCompanyListResult,
     PendingSignalCreatedResult,
@@ -62,6 +62,7 @@ async def get_recent_signals(
 async def get_company_signals(
     company_id: Annotated[str, Field(description="UUID of the company")],
     limit: Annotated[int, Field(description="Max signals to return", ge=1, le=500)] = 50,
+    user_id: str = Depends(get_current_user_id),
 ) -> SignalListResult:
     """
     Get all signals for a specific company to prepare for outreach.
@@ -74,7 +75,7 @@ async def get_company_signals(
         limit=limit,
     )
 
-    formatted = [signals_manager._format_signal_for_frontend(s) for s in signals]
+    formatted = [signals_manager.format_signal_for_frontend(s) for s in signals]
     return SignalListResult(signals=formatted, count=len(formatted))
 
 
@@ -82,6 +83,7 @@ async def get_company_signals(
 async def get_hot_companies(
     days: Annotated[int, Field(description="Look back period in days", ge=1, le=90)] = 14,
     limit: Annotated[int, Field(description="Max companies to return", ge=1, le=100)] = 20,
+    user_id: str = Depends(get_current_user_id),
 ) -> HotCompanyListResult:
     """
     Get companies ranked by recent signal activity - best targets for outreach.
@@ -105,6 +107,7 @@ async def save_raw_signal(
     data: Annotated[dict, Field(description="Signal-specific data (amount, round, investors for funding; job_count for hiring)")],
     company_domain: Annotated[Optional[str], Field(description="Extracted domain if available")] = None,
     signal_date: Annotated[Optional[str], Field(description="ISO date YYYY-MM-DD")] = None,
+    user_id: str = Depends(require_admin_user_id),
 ) -> Union[PendingSignalCreatedResult, PendingSignalDuplicateResult]:
     """
     Save a raw extracted signal to pending_signals table.
@@ -142,6 +145,7 @@ async def resolve_pending_signal(
     resolution_method: Annotated[ResolutionMethod, Field(description="How company was resolved")] = "search",
     promote: Annotated[bool, Field(description="Move to signals table (default True)")] = True,
     data: Annotated[Optional[dict], Field(description="Override/merge data (e.g., add new_job_ids after job discovery)")] = None,
+    user_id: str = Depends(require_admin_user_id),
 ) -> ResolveResult:
     """
     Resolve a pending signal by linking to a company.
@@ -175,6 +179,7 @@ async def get_pending_signals(
     source: Annotated[Optional[str], Field(description="Filter by source")] = None,
     unresolved_only: Annotated[bool, Field(description="Only unresolved signals")] = True,
     limit: Annotated[int, Field(description="Max results", ge=1, le=500)] = 50,
+    user_id: str = Depends(require_admin_user_id),
 ) -> PendingSignalListResult:
     """
     List pending signals awaiting resolution.
@@ -201,6 +206,7 @@ async def create_signal(
     signal_date: Annotated[str, Field(description="Signal date in ISO format YYYY-MM-DD")],
     data: Annotated[dict, Field(description="Signal-specific data payload")],
     company_domain: Annotated[Optional[str], Field(description="Company domain")] = None,
+    user_id: str = Depends(require_admin_user_id),
 ) -> Union[SignalCreatedResult, SignalDuplicateResult]:
     """
     Create a signal directly in the signals table with automatic deduplication.

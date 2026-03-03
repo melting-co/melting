@@ -16,20 +16,12 @@ from melting.core.dao.pending_signals_dao import pending_signals_dao
 from melting.core.dao.signals_dao import signals_dao
 from melting.core.exceptions import ResourceNotFoundException
 from melting.core.signals_manager import signals_manager
-from melting.infra.database import acquire_connection, release_connection
 
 
 @pytest.fixture
 async def clean_pending_signals(clean_database):
-    """Clean pending_signals and signals tables."""
-    managed_conn = await acquire_connection()
-    try:
-        conn = managed_conn.connection
-        await conn.execute("TRUNCATE TABLE pending_signals CASCADE")
-        await conn.execute("TRUNCATE TABLE signals CASCADE")
-        yield
-    finally:
-        await release_connection(managed_conn)
+    """Ensure pending_signals and signals tables are clean (handled by clean_database)."""
+    yield
 
 
 @pytest.fixture
@@ -73,9 +65,10 @@ class TestSaveRawSignal:
         assert duplicate is None
 
     @pytest.mark.asyncio
-    async def test_different_urls_not_duplicate(
+    async def test_different_urls_not_duplicate_in_pending(
         self, clean_pending_signals, raw_signal_data
     ):
+        """Different URLs for same company are separate pending signals (staging dedup is per-URL)."""
         await signals_manager.save_raw_signal(**raw_signal_data)
 
         raw_signal_data["source_url"] = "https://techcrunch.com/acme-other-article"
@@ -290,6 +283,7 @@ class TestCreateSignal:
     async def test_returns_none_for_duplicate(
         self, clean_pending_signals, test_company
     ):
+        """Same company + type + date = duplicate, even with different source/URL."""
         kwargs = {
             "company_id": test_company.id,
             "company_name": test_company.name,
@@ -307,6 +301,34 @@ class TestCreateSignal:
         assert duplicate is None
 
     @pytest.mark.asyncio
+    async def test_different_source_same_event_is_duplicate(
+        self, clean_pending_signals, test_company
+    ):
+        """Different source reporting same event is still a duplicate."""
+        base = {
+            "company_id": test_company.id,
+            "company_name": test_company.name,
+            "category": "company_funding",
+            "signal_type": "funding",
+            "signal_date": str(date.today()),
+            "data": {"amount": "$50M"},
+        }
+        await signals_manager.create_signal(
+            **base,
+            source="techcrunch",
+            source_url="https://techcrunch.com/event",
+            title="Company raises $50M",
+        )
+        duplicate = await signals_manager.create_signal(
+            **base,
+            source="startups_gallery",
+            source_url="https://startups.gallery/event",
+            title="Company Announces $50M",
+        )
+
+        assert duplicate is None
+
+    @pytest.mark.asyncio
     async def test_raises_for_invalid_company(self, clean_pending_signals):
         with pytest.raises(ResourceNotFoundException):
             await signals_manager.create_signal(
@@ -320,3 +342,33 @@ class TestCreateSignal:
                 signal_date=str(date.today()),
                 data={},
             )
+
+    @pytest.mark.asyncio
+    async def test_null_signal_date_allows_both_inserts(
+        self, clean_pending_signals, test_company
+    ):
+        """Two signals with NULL signal_date for same company+type both insert (NULL != NULL in SQL)."""
+        base = {
+            "company_id": test_company.id,
+            "company_name": test_company.name,
+            "category": "company_hiring",
+            "signal_type": "hiring",
+            "signal_date": None,
+            "data": {},
+        }
+        first = await signals_manager.create_signal(
+            **base,
+            source="builtin_nyc",
+            source_url="https://builtin.com/hiring-1",
+            title="Company hiring engineers",
+        )
+        second = await signals_manager.create_signal(
+            **base,
+            source="venturefizz",
+            source_url="https://venturefizz.com/hiring-1",
+            title="Company hiring more engineers",
+        )
+
+        # Both insert because NULL signal_date means no dedup match
+        assert first is not None
+        assert second is not None

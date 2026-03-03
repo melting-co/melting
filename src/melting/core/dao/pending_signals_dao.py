@@ -134,7 +134,7 @@ class PendingSignalsDAO(BaseDAO):
         company_id: str,
         resolution_method: str = "search",
         data_override: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+    ) -> Optional[Dict[str, Any]]:
         """
         Resolve a pending signal by linking it to a company.
 
@@ -215,7 +215,7 @@ class PendingSignalsDAO(BaseDAO):
                     company_id, processed_at
                 )
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, NOW())
-                ON CONFLICT (source, source_url) DO NOTHING
+                ON CONFLICT (LOWER(company_name), signal_type, signal_date) DO NOTHING
                 RETURNING *
                 """,
                 pending_signal["company_name"],
@@ -234,6 +234,129 @@ class PendingSignalsDAO(BaseDAO):
         return await self._execute_query(
             query, "Failed to promote pending signal to signals"
         )
+
+
+    async def resolve_and_promote(
+        self,
+        pending_signal_id: str,
+        company_id: str,
+        company_name: str,
+        company_domain: Optional[str],
+        resolution_method: str = "search",
+        data_override: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Resolve a pending signal and promote to signals table in one transaction.
+
+        Atomically:
+        1. Updates pending_signals with company_id, resolved_at, resolution_method
+        2. Inserts into signals with company_id and processed_at set
+
+        Returns:
+            Dict with 'pending_signal' and 'signal' (None if dedup skipped)
+        """
+
+        async def transaction(conn):
+            # Step 1: Resolve the pending signal
+            if data_override:
+                pending_row = await conn.fetchrow(
+                    """
+                    UPDATE pending_signals
+                    SET company_id = $2,
+                        resolved_at = NOW(),
+                        resolution_method = $3,
+                        data = COALESCE(data, '{}'::jsonb) || $4::jsonb
+                    WHERE id = $1
+                    RETURNING *
+                    """,
+                    pending_signal_id,
+                    company_id,
+                    resolution_method,
+                    dict_to_jsonb(data_override),
+                )
+            else:
+                pending_row = await conn.fetchrow(
+                    """
+                    UPDATE pending_signals
+                    SET company_id = $2,
+                        resolved_at = NOW(),
+                        resolution_method = $3
+                    WHERE id = $1
+                    RETURNING *
+                    """,
+                    pending_signal_id,
+                    company_id,
+                    resolution_method,
+                )
+
+            if not pending_row:
+                return {"pending_signal": None, "signal": None}
+
+            pending = dict(pending_row)
+
+            # Step 2: Promote to signals table
+            signal_date = pending.get("signal_date")
+            if signal_date and isinstance(signal_date, str):
+                try:
+                    signal_date = datetime.strptime(signal_date[:10], "%Y-%m-%d").date()
+                except ValueError:
+                    signal_date = None
+
+            raw_data = pending.get("data")
+            data = raw_data if isinstance(raw_data, str) else dict_to_jsonb(raw_data)
+
+            signal_row = await conn.fetchrow(
+                """
+                INSERT INTO signals (
+                    company_name, company_domain, category, signal_type,
+                    source, source_url, title, signal_date, data,
+                    company_id, processed_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, NOW())
+                ON CONFLICT (LOWER(company_name), signal_type, signal_date) DO NOTHING
+                RETURNING *
+                """,
+                company_name,
+                company_domain,
+                pending["category"],
+                pending["signal_type"],
+                pending["source"],
+                pending["source_url"],
+                pending["title"],
+                signal_date,
+                data,
+                company_id,
+            )
+
+            return {
+                "pending_signal": pending,
+                "signal": dict(signal_row) if signal_row else None,
+            }
+
+        return await self._execute_in_transaction(
+            transaction, "Failed to resolve and promote pending signal"
+        )
+
+    async def record_error(
+        self,
+        pending_signal_id: str,
+        error_message: str,
+    ) -> None:
+        """Increment error_count and set last_error on a pending signal."""
+
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE pending_signals
+                SET error_count = error_count + 1,
+                    last_error = $2
+                WHERE id = $1
+                """,
+                pending_signal_id,
+                error_message,
+            )
+
+        await self._execute_query(query, "Failed to record pending signal error")
 
 
 pending_signals_dao = PendingSignalsDAO()

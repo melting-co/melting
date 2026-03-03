@@ -191,9 +191,6 @@ class SignalsManager:
                 errors.append(error_msg)
                 app_logger.error(error_msg)
 
-                # Still mark as processed to avoid retry loops
-                await signals_dao.mark_processed(signal["id"], company_id=None)
-
         app_logger.info(
             f"Processed {processed} signals: {linked} linked, {unlinked} unlinked, {failed} failed"
         )
@@ -298,9 +295,9 @@ class SignalsManager:
         )
 
         # Transform to frontend format
-        return [self._format_signal_for_frontend(s) for s in signals]
+        return [self.format_signal_for_frontend(s) for s in signals]
 
-    def _format_signal_for_frontend(self, signal: Dict[str, Any]) -> Dict[str, Any]:
+    def format_signal_for_frontend(self, signal: Dict[str, Any]) -> Dict[str, Any]:
         """
         Format a signal dict for frontend consumption.
 
@@ -395,7 +392,7 @@ class SignalsManager:
 
         signals, total_count = await asyncio.gather(signals_task, count_task)
 
-        formatted_signals = [self._format_signal_for_frontend(s) for s in signals]
+        formatted_signals = [self.format_signal_for_frontend(s) for s in signals]
 
         return PaginatedSignalsResult(
             signals=formatted_signals,
@@ -412,7 +409,7 @@ class SignalsManager:
     ) -> List[Dict[str, Any]]:
         """Get signals not linked to any company (general market intelligence)."""
         signals = await signals_dao.get_market_intelligence(days=days, limit=limit)
-        return [self._format_signal_for_frontend(s) for s in signals]
+        return [self.format_signal_for_frontend(s) for s in signals]
 
     async def get_hot_companies(
         self,
@@ -567,33 +564,39 @@ class SignalsManager:
         if not company:
             raise ResourceNotFoundException("Company not found")
 
-        # Resolve: update pending signal with company linkage
-        resolved = await pending_signals_dao.resolve(
-            pending_signal_id=pending_signal_id,
-            company_id=company_id,
-            resolution_method=resolution_method,
-            data_override=data,
-        )
-
-        if not resolved:
-            raise ResourceNotFoundException("Pending signal not found during resolve")
-
         app_logger.info(
-            f"Resolved pending signal {pending_signal_id} -> "
+            f"Resolving pending signal {pending_signal_id} -> "
             f"company {company.name} ({company_id}) via {resolution_method}"
         )
 
         signal_id = None
         if promote:
-            # Update company_name/domain from the actual company record
-            resolved["company_name"] = company.name
-            resolved["company_domain"] = company.domain
-            signal = await pending_signals_dao.promote_to_signals(resolved)
-            if signal:
-                signal_id = str(signal["id"])
+            # Atomic resolve + promote in one transaction
+            result = await pending_signals_dao.resolve_and_promote(
+                pending_signal_id=pending_signal_id,
+                company_id=company_id,
+                company_name=company.name,
+                company_domain=company.domain,
+                resolution_method=resolution_method,
+                data_override=data,
+            )
+            if not result["pending_signal"]:
+                raise ResourceNotFoundException("Pending signal not found during resolve")
+            if result["signal"]:
+                signal_id = str(result["signal"]["id"])
                 app_logger.info(
                     f"Promoted pending signal {pending_signal_id} -> signal {signal_id}"
                 )
+        else:
+            # Resolve only, no promotion
+            resolved = await pending_signals_dao.resolve(
+                pending_signal_id=pending_signal_id,
+                company_id=company_id,
+                resolution_method=resolution_method,
+                data_override=data,
+            )
+            if not resolved:
+                raise ResourceNotFoundException("Pending signal not found during resolve")
 
         return {
             "resolved": True,
@@ -640,7 +643,7 @@ class SignalsManager:
         if not company:
             raise ResourceNotFoundException("Company not found")
 
-        signal_data = {
+        result = await signals_dao.insert_resolved_signal({
             "company_name": company_name,
             "company_domain": company_domain,
             "category": category,
@@ -651,11 +654,9 @@ class SignalsManager:
             "signal_date": signal_date,
             "data": data,
             "company_id": company_id,
-        }
+        })
 
-        result = await signals_dao.insert_signal(signal_data)
         if result:
-            await signals_dao.mark_processed(result["id"], company_id)
             app_logger.info(
                 f"Created signal: {source} - {title} for {company_name} ({company_id})"
             )

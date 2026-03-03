@@ -292,6 +292,7 @@ CREATE TABLE companies (
 CREATE INDEX idx_companies_name ON companies(name);
 CREATE INDEX idx_companies_domain ON companies(domain);
 CREATE INDEX idx_companies_apollo_id ON companies(apollo_id);
+CREATE UNIQUE INDEX idx_companies_domain_lower ON companies(LOWER(domain)) WHERE domain IS NOT NULL;
 CREATE INDEX idx_companies_jobs_scrape_status ON companies(jobs_scrape_status);
 CREATE INDEX idx_companies_contact_search_status ON companies(contact_search_status)
     WHERE contact_search_status IS NOT NULL;
@@ -352,16 +353,15 @@ CREATE TABLE signals (
     processed_at TIMESTAMPTZ,         -- NULL = unprocessed
 
     -- Timestamps
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-
-    -- Unique constraint: one signal per source + URL
-    UNIQUE(source, source_url)
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Signals indexes
+CREATE UNIQUE INDEX idx_signals_dedup ON signals(LOWER(company_name), signal_type, signal_date);
 CREATE INDEX idx_signals_company_id ON signals(company_id) WHERE company_id IS NOT NULL;
 CREATE INDEX idx_signals_unprocessed ON signals(created_at) WHERE processed_at IS NULL;
 CREATE INDEX idx_signals_source ON signals(source);
+CREATE INDEX idx_signals_source_url ON signals(source_url);
 CREATE INDEX idx_signals_category ON signals(category);
 CREATE INDEX idx_signals_company_domain ON signals(company_domain) WHERE company_domain IS NOT NULL;
 
@@ -422,9 +422,13 @@ CREATE TABLE pending_signals (
     data JSONB,
 
     -- Resolution tracking
-    company_id UUID REFERENCES companies(id),  -- NULL until resolved
+    company_id UUID REFERENCES companies(id) ON DELETE SET NULL,
     resolved_at TIMESTAMPTZ,
     resolution_method VARCHAR(20),              -- 'search', 'apollo', 'manual'
+
+    -- Error tracking
+    error_count INT DEFAULT 0,
+    last_error TEXT,
 
     -- Metadata
     extracted_at TIMESTAMPTZ DEFAULT NOW(),

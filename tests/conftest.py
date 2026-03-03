@@ -75,6 +75,8 @@ async def clean_database():
         await conn.execute("""
             TRUNCATE TABLE
                 pending_signals,
+                signals,
+                scraper_runs,
                 job_activities,
                 contact_activities,
                 outreach_messages,

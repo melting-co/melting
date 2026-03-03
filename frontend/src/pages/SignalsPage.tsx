@@ -248,24 +248,16 @@ export function SignalsPage() {
     source: sourceFilter !== 'all' ? sourceFilter : undefined,
   });
 
-  // Calculate counts from totalCount (approximate for current filter)
+  // Calculate counts: only show server-side count for active tab
   const counts = useMemo(() => {
-    const result = { all: 0, hiring: 0, funding: 0, news: 0 };
+    const result: Record<string, number | null> = { all: null, hiring: null, funding: null, news: null };
     if (activeFilter === 'all') {
       result.all = totalCount;
-      signals.forEach((signal) => {
-        result[signal.type]++;
-      });
     } else {
       result[activeFilter] = totalCount;
-      signals.forEach((signal) => {
-        if (signal.type !== activeFilter) {
-          result[signal.type]++;
-        }
-      });
     }
     return result;
-  }, [signals, totalCount, activeFilter]);
+  }, [totalCount, activeFilter]);
 
   // Client-side search filtering (instant feedback)
   const filteredSignals = useMemo(() => {
@@ -324,9 +316,11 @@ export function SignalsPage() {
                 )}
               >
                 {tab.label}
-                <span className={cn('ml-1.5', isActive ? 'text-white/70' : 'text-muted-foreground/60')}>
-                  {counts[tab.key]}
-                </span>
+                {counts[tab.key] != null && (
+                  <span className={cn('ml-1.5', isActive ? 'text-white/70' : 'text-muted-foreground/60')}>
+                    {counts[tab.key]}
+                  </span>
+                )}
               </button>
             );
           })}

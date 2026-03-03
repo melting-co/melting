@@ -13,7 +13,8 @@ from typing import List
 from fastmcp import Context
 from fastmcp.server.dependencies import get_access_token
 
-from melting.core.exceptions import AuthenticationException
+from melting.core.exceptions import AuthenticationException, AuthorizationException
+from melting.core.user_manager import user_manager
 
 # Read-only tool name prefixes (tools that only read data)
 READ_ONLY_PREFIXES = ("get_", "list_", "search_", "find_")
@@ -47,6 +48,34 @@ def get_current_user_id() -> str:
     user_id = token.claims.get("sub")
     if not user_id:
         raise AuthenticationException("Not authenticated - no user_id in token")
+
+    return user_id
+
+
+async def require_admin_user_id() -> str:
+    """
+    Dependency for admin-only MCP tools.
+
+    Use with Depends() to restrict tools to admin users:
+        user_id: str = Depends(require_admin_user_id)
+
+    Looks up the user record via user_manager to verify is_admin flag.
+
+    Returns:
+        User ID if the user is an admin
+
+    Raises:
+        AuthenticationException: If not authenticated
+        AuthorizationException: If user is not an admin
+    """
+    user_id = get_current_user_id()
+
+    # In dev mode, skip admin check (MCP_USER_ID is trusted)
+    if _dev_user_id:
+        return user_id
+
+    if not await user_manager.is_admin(user_id):
+        raise AuthorizationException("Admin access required")
 
     return user_id
 

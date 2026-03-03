@@ -21,6 +21,8 @@ from fastmcp.server.middleware.rate_limiting import RateLimitError
 from melting.core.auth.auth_config import get_jwt_secret
 from melting.core.auth.user_context import clear_current_user, set_current_user_context
 from melting.core.exceptions import (
+    AuthenticationException,
+    AuthorizationException,
     ExternalServiceAuthException,
     SystemOperationException,
     ValidationException,
@@ -110,6 +112,12 @@ class MeltingErrorHandlingMiddleware(Middleware):
         except ToolError as e:
             app_logger.debug(f"[MCP ErrorHandler] ToolError in {tool_name}: {e}")
             raise
+        except AuthenticationException as e:
+            app_logger.warning(f"[MCP] Authentication error in {tool_name}: {e}")
+            raise ToolError(f"Authentication required: {e.detail}")
+        except AuthorizationException as e:
+            app_logger.warning(f"[MCP] Authorization error in {tool_name}: {e}")
+            raise ToolError(f"Access denied: {e.detail}")
         except ValidationException as e:
             app_logger.warning(f"[MCP] Validation error in {tool_name}: {e}")
             raise ToolError(str(e))
@@ -255,6 +263,12 @@ def _wrap_tool_function(func):
             return await func(*args, **kwargs)
         except ToolError:
             raise
+        except AuthenticationException as e:
+            app_logger.warning(f"[MCP] Authentication error in {func.__name__}: {e}")
+            raise ToolError(f"Authentication required: {e.detail}")
+        except AuthorizationException as e:
+            app_logger.warning(f"[MCP] Authorization error in {func.__name__}: {e}")
+            raise ToolError(f"Access denied: {e.detail}")
         except ValidationException as e:
             app_logger.warning(f"[MCP] Validation error in {func.__name__}: {e}")
             raise ToolError(str(e))

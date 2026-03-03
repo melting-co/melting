@@ -381,6 +381,13 @@ class UserManager:
         """Get full user context for AI features."""
         return await users_dao.get_user_context(user_id)
 
+    async def is_admin(self, user_id: str) -> bool:
+        """Check if a user has admin privileges."""
+        user = await users_dao.get_by_id(user_id)
+        if not user:
+            return False
+        return user.is_admin
+
     # =========================================================================
     # PROFILE STATUS (Onboarding)
     # =========================================================================
