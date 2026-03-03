@@ -71,6 +71,7 @@ export interface McpTool {
   parameters?: { name: string; type: string; required: boolean; description: string; validValues?: string[] }[];
   example?: string;
   returns?: string; // Brief description of what the tool returns
+  adminOnly?: boolean; // Tool requires admin privileges
 }
 
 export const MCP_TOOLS: McpTool[] = [
@@ -510,7 +511,7 @@ export const MCP_TOOLS: McpTool[] = [
   },
 
   // =========================================================================
-  // SIGNAL TOOLS (3) - Market Intelligence
+  // SIGNAL TOOLS (7) - Market Intelligence
   // =========================================================================
   {
     name: 'get_recent_signals',
@@ -546,6 +547,69 @@ export const MCP_TOOLS: McpTool[] = [
     ],
     example: '"Which companies are most active right now?"',
     returns: 'Companies ranked by signal count with funding_signals, hiring_signals, and news_signals counts',
+  },
+  {
+    name: 'save_raw_signal',
+    description: 'Save a raw extracted signal to pending_signals table. Used during signal scraping before company resolution.',
+    category: 'signals',
+    adminOnly: true,
+    parameters: [
+      { name: 'company_name', type: 'string', required: true, description: 'Extracted company name' },
+      { name: 'category', type: 'string', required: true, description: 'Signal category', validValues: ['company_funding', 'company_hiring'] },
+      { name: 'signal_type', type: 'string', required: true, description: 'Signal type', validValues: ['funding', 'hiring', 'news'] },
+      { name: 'source', type: 'string', required: true, description: 'Source identifier (e.g., "techcrunch")' },
+      { name: 'source_url', type: 'string', required: true, description: 'Full URL of the source article/page' },
+      { name: 'title', type: 'string', required: true, description: 'Signal headline' },
+      { name: 'data', type: 'object', required: true, description: 'Signal-specific data (amount, round, investors for funding; job_count for hiring)' },
+      { name: 'company_domain', type: 'string', required: false, description: 'Extracted domain if available' },
+      { name: 'signal_date', type: 'string', required: false, description: 'ISO date YYYY-MM-DD' },
+    ],
+    returns: 'Pending signal ID and company name, or duplicate indicator',
+  },
+  {
+    name: 'resolve_pending_signal',
+    description: 'Resolve a pending signal by linking to a company. Optionally promotes to the signals table.',
+    category: 'signals',
+    adminOnly: true,
+    parameters: [
+      { name: 'pending_signal_id', type: 'string', required: true, description: 'UUID of the pending signal' },
+      { name: 'company_id', type: 'string', required: true, description: 'UUID of the resolved company' },
+      { name: 'resolution_method', type: 'string', required: false, description: 'How company was resolved', validValues: ['search', 'apollo', 'manual'] },
+      { name: 'promote', type: 'boolean', required: false, description: 'Move to signals table (default true)' },
+      { name: 'data', type: 'object', required: false, description: 'Override/merge data (e.g., add new_job_ids after job discovery)' },
+    ],
+    returns: 'Resolution status with signal_id if promoted',
+  },
+  {
+    name: 'get_pending_signals',
+    description: 'List pending signals awaiting company resolution. Use to find signals that need manual linking.',
+    category: 'signals',
+    adminOnly: true,
+    parameters: [
+      { name: 'source', type: 'string', required: false, description: 'Filter by source' },
+      { name: 'unresolved_only', type: 'boolean', required: false, description: 'Only unresolved signals (default true)' },
+      { name: 'limit', type: 'number', required: false, description: 'Max results (1-500, default 50)' },
+    ],
+    returns: 'List of pending signals with company name, source, and resolution status',
+  },
+  {
+    name: 'create_signal',
+    description: 'Create a signal directly when company_id is already known. Skips the pending_signals staging step.',
+    category: 'signals',
+    adminOnly: true,
+    parameters: [
+      { name: 'company_id', type: 'string', required: true, description: 'UUID of the company' },
+      { name: 'company_name', type: 'string', required: true, description: 'Company name (stored on signal for display)' },
+      { name: 'category', type: 'string', required: true, description: 'Signal category', validValues: ['company_funding', 'company_hiring'] },
+      { name: 'signal_type', type: 'string', required: true, description: 'Signal type', validValues: ['funding', 'hiring', 'news'] },
+      { name: 'source', type: 'string', required: true, description: 'Source identifier' },
+      { name: 'source_url', type: 'string', required: true, description: 'Full URL of the source' },
+      { name: 'title', type: 'string', required: true, description: 'Signal headline' },
+      { name: 'signal_date', type: 'string', required: true, description: 'Signal date in ISO format YYYY-MM-DD' },
+      { name: 'data', type: 'object', required: true, description: 'Signal-specific data payload' },
+      { name: 'company_domain', type: 'string', required: false, description: 'Company domain' },
+    ],
+    returns: 'Signal ID and creation confirmation, or duplicate indicator',
   },
 
   // =========================================================================

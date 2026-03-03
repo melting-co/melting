@@ -106,8 +106,8 @@ class CompaniesDAO(BaseDAO):
         """
         Upsert company by domain - create if not exists, return existing if found.
 
-        Uses domain as the unique key. If apollo_id is provided and company exists
-        without one, updates the apollo_id and other missing fields.
+        Uses atomic INSERT ... ON CONFLICT on idx_companies_domain_lower.
+        COALESCE preserves existing non-NULL values on conflict.
 
         Args:
             data: Company data dict with at least 'name' and 'domain'
@@ -120,56 +120,6 @@ class CompaniesDAO(BaseDAO):
             raise ValueError("Domain is required for upsert")
 
         async def query(conn):
-            # First try to find existing by domain
-            existing = await conn.fetchrow(
-                """
-                SELECT * FROM companies
-                WHERE LOWER(domain) = LOWER($1)
-                """,
-                domain,
-            )
-
-            if existing:
-                company = Company(**dict(existing))
-                # Update missing fields from new data
-                updates = []
-                params = [company.id]
-                param_idx = 2
-
-                if data.get("apollo_id") and not company.apollo_id:
-                    updates.append(f"apollo_id = ${param_idx}")
-                    params.append(data["apollo_id"])
-                    param_idx += 1
-                if data.get("logo_url") and not company.logo_url:
-                    updates.append(f"logo_url = ${param_idx}")
-                    params.append(data["logo_url"])
-                    param_idx += 1
-                if data.get("industry") and not company.industry:
-                    updates.append(f"industry = ${param_idx}")
-                    params.append(data["industry"])
-                    param_idx += 1
-                if data.get("description") and not company.description:
-                    updates.append(f"description = ${param_idx}")
-                    params.append(data["description"])
-                    param_idx += 1
-                if data.get("website") and not company.website:
-                    updates.append(f"website = ${param_idx}")
-                    params.append(data["website"])
-                    param_idx += 1
-                # Update enrichment if new data has it and existing doesn't
-                if data.get("enrichment") and not company.enrichment:
-                    updates.append(f"enrichment = ${param_idx}::jsonb")
-                    params.append(json.dumps(data["enrichment"]))
-                    param_idx += 1
-                    updates.append("enriched_at = NOW()")
-
-                if updates:
-                    await conn.execute(
-                        f"UPDATE companies SET {', '.join(updates)} WHERE id = $1",
-                        *params,
-                    )
-                return company
-
             # Build location from city/state/country
             location_parts = []
             if data.get("city"):
@@ -199,14 +149,24 @@ class CompaniesDAO(BaseDAO):
             enrichment = data.get("enrichment")
             enrichment_json = json.dumps(enrichment) if enrichment else None
 
-            # Create new company with full Apollo data
             row = await conn.fetchrow(
                 """
                 INSERT INTO companies (
                     name, domain, logo_url, industry, company_size, location,
                     apollo_id, website, description, enrichment, enriched_at
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
+                ON CONFLICT (LOWER(domain)) WHERE domain IS NOT NULL
+                DO UPDATE SET
+                    apollo_id = COALESCE(companies.apollo_id, EXCLUDED.apollo_id),
+                    logo_url = COALESCE(companies.logo_url, EXCLUDED.logo_url),
+                    industry = COALESCE(companies.industry, EXCLUDED.industry),
+                    description = COALESCE(companies.description, EXCLUDED.description),
+                    website = COALESCE(companies.website, EXCLUDED.website),
+                    company_size = COALESCE(companies.company_size, EXCLUDED.company_size),
+                    location = COALESCE(companies.location, EXCLUDED.location),
+                    enrichment = COALESCE(companies.enrichment, EXCLUDED.enrichment),
+                    enriched_at = COALESCE(companies.enriched_at, EXCLUDED.enriched_at)
                 RETURNING *
                 """,
                 data["name"],
@@ -219,7 +179,6 @@ class CompaniesDAO(BaseDAO):
                 data.get("website"),
                 data.get("description"),
                 enrichment_json,
-                # Set enriched_at if we have enrichment data
                 datetime.now(timezone.utc) if enrichment_json else None,
             )
             return Company(**dict(row))

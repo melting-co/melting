@@ -15,9 +15,9 @@ from melting.core.utils.jsonb_utils import dict_to_jsonb
 class SignalsDAO(BaseDAO):
     """Data access for signals table."""
 
-    async def insert_signal(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def insert_signal(self, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """
-        Insert a new signal, skipping duplicates (same source + source_url).
+        Insert a new signal, skipping duplicates (same company + type + date).
 
         Returns:
             Dict with signal data if inserted, None if duplicate
@@ -39,7 +39,7 @@ class SignalsDAO(BaseDAO):
                     source, source_url, title, signal_date, data
                 )
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
-                ON CONFLICT (source, source_url) DO NOTHING
+                ON CONFLICT (LOWER(company_name), signal_type, signal_date) DO NOTHING
                 RETURNING *
                 """,
                 data["company_name"],
@@ -55,6 +55,50 @@ class SignalsDAO(BaseDAO):
             return dict(row) if row else None
 
         return await self._execute_query(query, "Failed to insert signal")
+
+    async def insert_resolved_signal(self, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """
+        Insert a signal with company_id and processed_at in a single INSERT.
+
+        Use when company_id is already known (skips separate mark_processed call).
+
+        Returns:
+            Dict with signal data if inserted, None if duplicate
+        """
+
+        async def query(conn):
+            signal_date = data.get("signal_date")
+            if signal_date and isinstance(signal_date, str):
+                try:
+                    signal_date = datetime.strptime(signal_date[:10], "%Y-%m-%d").date()
+                except ValueError:
+                    signal_date = None
+
+            row = await conn.fetchrow(
+                """
+                INSERT INTO signals (
+                    company_name, company_domain, category, signal_type,
+                    source, source_url, title, signal_date, data,
+                    company_id, processed_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, NOW())
+                ON CONFLICT (LOWER(company_name), signal_type, signal_date) DO NOTHING
+                RETURNING *
+                """,
+                data["company_name"],
+                data.get("company_domain"),
+                data["category"],
+                data["signal_type"],
+                data["source"],
+                data["source_url"],
+                data["title"],
+                signal_date,
+                dict_to_jsonb(data.get("data")),
+                data["company_id"],
+            )
+            return dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to insert resolved signal")
 
     async def bulk_insert_signals(
         self, signals: List[Dict[str, Any]]
@@ -88,7 +132,7 @@ class SignalsDAO(BaseDAO):
                     )
                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::uuid,
                             CASE WHEN $10 IS NOT NULL THEN NOW() ELSE NULL END)
-                    ON CONFLICT (source, source_url) DO NOTHING
+                    ON CONFLICT (LOWER(company_name), signal_type, signal_date) DO NOTHING
                     RETURNING id
                     """,
                     data["company_name"],

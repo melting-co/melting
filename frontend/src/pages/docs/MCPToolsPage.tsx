@@ -12,6 +12,7 @@ import {
   Zap,
   FileText,
   FileCheck,
+  Shield,
 } from 'lucide-react';
 import { MCP_TOOLS, TOOL_CATEGORIES, type McpTool } from '@/lib/mcp-content';
 import { Badge } from '@/components/ui/badge';
@@ -187,7 +188,15 @@ function ToolCard({ tool }: { tool: McpTool }) {
     <div className="rounded-xl border border-border bg-card/60 overflow-hidden">
       <button onClick={() => setExpanded(!expanded)} className="w-full flex items-center justify-between p-5 text-left cursor-pointer hover:bg-secondary/50 transition-all group">
         <div>
-          <code className="text-primary font-mono font-semibold">{tool.name}</code>
+          <div className="flex items-center gap-2">
+            <code className="text-primary font-mono font-semibold">{tool.name}</code>
+            {tool.adminOnly && (
+              <Badge variant="secondary" className="text-[10px] py-0 px-1.5 h-5 gap-1">
+                <Shield className="h-3 w-3" />
+                Admin
+              </Badge>
+            )}
+          </div>
           {!expanded && <p className="text-sm text-muted-foreground mt-1">{tool.description}</p>}
         </div>
         <ChevronDown className={cn("w-5 h-5 text-muted-foreground group-hover:text-foreground transition-all", expanded && "rotate-180")} />
