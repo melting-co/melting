@@ -93,7 +93,7 @@ Map your profile data to the form fields. Call `fill_form_fields(job_id=..., tab
 
 **For button_group fields**: Include `type="button_group"` in the field entry and use the button text as the value.
 
-**For combobox fields**: Include `type="combobox"` in the field entry and use the text to search/select.
+**For combobox fields**: Include `type="combobox"` in the field entry. If options are returned from `get_form_structure`, use the exact option text (e.g., `value="Female"` for Gender). For dynamic search fields without pre-extracted options (like Location), use a search term.
 
 **Always include the `label` field** from `get_form_structure` in each field entry for draft restoration.
 

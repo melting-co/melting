@@ -428,12 +428,12 @@ async function handleCheckAndFillDraft(url, tabId) {
   // Step 4: Process fields (resolve file URLs to base64)
   const processedFields = await processFieldsForContentScript(matchedFields);
 
-  // Step 5: Send fill command to content script
+  // Step 5: Send fill command to content script (target main frame)
   try {
     const fillResult = await chrome.tabs.sendMessage(tabId, {
       type: "fill_form",
       fields: processedFields,
-    });
+    }, { frameId: 0 });
 
     if (fillResult.success) {
       return {
@@ -903,7 +903,9 @@ async function sendMessageWithRetry(tabId, message, maxRetries = 3, delayMs = 50
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
-      const response = await chrome.tabs.sendMessage(tabId, message);
+      // Target main frame (frameId: 0) to avoid issues with all_frames: true
+      // sending messages to iframes that may not have forms
+      const response = await chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
       return response;
     } catch (error) {
       lastError = error;

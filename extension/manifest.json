@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Melting Auto-Apply",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Automate job applications with Melting",
   "permissions": [
     "cookies",
@@ -34,13 +34,15 @@
     {
       "matches": ["<all_urls>"],
       "js": ["content.js"],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "all_frames": true
     },
     {
       "matches": ["<all_urls>"],
       "js": ["content-main.js"],
       "run_at": "document_idle",
-      "world": "MAIN"
+      "world": "MAIN",
+      "all_frames": true
     }
   ],
   "action": {

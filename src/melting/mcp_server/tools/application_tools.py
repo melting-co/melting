@@ -95,7 +95,7 @@ class FormFieldValue(BaseModel):
     """A field to fill in the form."""
 
     selector: str = Field(description="CSS selector for the input element")
-    value: str = Field(default=None, description="Value to fill (for text/select/radio)")
+    value: str | list[str] = Field(default=None, description="Value to fill. String for text/select/radio, or array of strings for multi-select checkbox groups (e.g., ['US', 'UK'])")
     file_key: str = Field(default=None, description="File key: 'resume' to attach user's resume, or 'cover_letter' to attach generated cover letter PDF")
     label: str = Field(default=None, description="Field label (for draft restoration matching)")
     type: str = Field(default=None, description="Field type override for custom components (button_group, combobox). Required for non-standard fields that can't be detected from the DOM element alone.")
@@ -121,20 +121,31 @@ async def fill_form_fields(
       NOT arbitrary text. For example, if options are [{"value": "yes", "text": "Yes"},
       {"value": "no", "text": "No"}], use value="yes" (not "Yes" or "Y").
       Getting this wrong prevents conditional fields from appearing.
-    - Radio buttons: Use value= one of the option values from get_form_structure.
-      Radio options are returned as [{"value": "1", "text": "Yes"}, ...].
-      IMPORTANT: Use the exact `value` field, NOT the `text`. For example,
-      if options are [{"value": "1", "text": "Yes"}, {"value": "0", "text": "No"}],
-      use value="1" (not "Yes").
-    - Checkboxes: Use value="true" or value="false"
+    - Radio buttons: The `label` field is CRITICAL for radio matching.
+      The extension uses the field's `label` to find the correct radio option.
+      For value: If options have UNIQUE values, use the `value` field.
+      If all options have the SAME value (e.g., all "on" on Ashby forms), the
+      extension ignores `value` and matches by `label` instead.
+      ALWAYS set `label` to the exact text of the option you want to select.
+      Example: [{"value": "on", "text": "5-8 years"}, ...]
+        -> use value="on", label="5-8 years" (label does the matching)
+    - Checkboxes (single): Use value="true" or value="false"
+    - Checkboxes (multi-select group): Use an ARRAY of label texts to check.
+      Use the `text` field from options, NOT the `value` field (often numeric IDs).
+      Example: options=[{"value": "283743727", "text": "US"}, ...]
+        -> use value=["US", "UK", "Canada"] (the text labels, not numeric values)
+      The extension matches by label text case-insensitively.
     - File uploads: Use file_key="resume" (attaches user's uploaded resume)
     - Button groups (type="button_group"): Toggle buttons like Yes/No.
       Use value= the button text (e.g., "Yes" or "No"). MUST include
       type="button_group" so the extension knows to click the button.
-    - Comboboxes (type="combobox"): Searchable dropdowns.
-      Use value= the text to search/select (e.g., "San Francisco, CA").
-      MUST include type="combobox" so the extension types and selects
-      from the dropdown results.
+    - Comboboxes (type="combobox"): Searchable dropdowns with extracted options.
+      If options are returned from get_form_structure (e.g., Gender, Race/Ethnicity),
+      you MUST use the exact option text from the options array.
+      For example, if options are [{"value": "Female", "text": "Female"}, ...],
+      use value="Female" exactly. For location/city fields where options load
+      dynamically based on search, use a reasonable search term.
+      MUST include type="combobox" so the extension types and selects.
 
     COVER LETTER FIELDS:
     - For file upload fields (type="file"): Use file_key="cover_letter" to attach generated PDF
@@ -153,7 +164,8 @@ async def fill_form_fields(
         {"selector": "#resume", "file_key": "resume", "label": "Resume"},
         {"selector": "#cover_letter", "file_key": "cover_letter", "label": "Cover letter"},
         {"selector": "div.btn-group", "value": "Yes", "type": "button_group", "label": "Visa sponsorship"},
-        {"selector": "[role='combobox']", "value": "San Francisco", "type": "combobox", "label": "Location"}
+        {"selector": "[role='combobox']", "value": "San Francisco", "type": "combobox", "label": "Location"},
+        {"selector": "#countries", "value": ["US", "UK"], "label": "Work countries"}
     ]
     ```
 

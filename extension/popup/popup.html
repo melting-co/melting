@@ -7,6 +7,37 @@
 <body>
   <div class="container">
     <div class="header">
+      <svg class="header-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32">
+        <defs>
+          <linearGradient id="iceGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#a8e6ff"/>
+            <stop offset="50%" style="stop-color:#5bc0eb"/>
+            <stop offset="100%" style="stop-color:#3a9fc2"/>
+          </linearGradient>
+          <linearGradient id="highlight" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color:#ffffff;stop-opacity:0.6"/>
+            <stop offset="100%" style="stop-color:#ffffff;stop-opacity:0"/>
+          </linearGradient>
+          <linearGradient id="dripGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color:#5bc0eb"/>
+            <stop offset="100%" style="stop-color:#3a9fc2;stop-opacity:0.8"/>
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="10" fill="#1a1a2e"/>
+        <path d="M12 12 L12 42 L20 42 L20 24 L20 12 Z" fill="url(#iceGrad)" stroke="#7dd3f0" stroke-width="0.5"/>
+        <path d="M12 12 L16 14 L16 18 L12 16 Z" fill="url(#highlight)"/>
+        <path d="M20 12 L32 28 L44 12 L44 20 L32 36 L20 20 Z" fill="url(#iceGrad)" stroke="#7dd3f0" stroke-width="0.5"/>
+        <path d="M26 16 L32 24 L32 28 L26 20 Z" fill="url(#highlight)"/>
+        <path d="M44 12 L52 12 L52 42 L44 42 L44 24 Z" fill="url(#iceGrad)" stroke="#7dd3f0" stroke-width="0.5"/>
+        <path d="M44 12 L48 14 L48 18 L44 16 Z" fill="url(#highlight)"/>
+        <ellipse cx="14" cy="44" rx="2" ry="3" fill="url(#dripGrad)"/>
+        <path d="M14 47 Q14 54 14 52" stroke="url(#dripGrad)" stroke-width="3" stroke-linecap="round"/>
+        <ellipse cx="14" cy="54" rx="2" ry="2.5" fill="url(#dripGrad)"/>
+        <ellipse cx="32" cy="44" rx="2.5" ry="3" fill="url(#dripGrad)"/>
+        <path d="M32 47 Q32 56 32 58" stroke="url(#dripGrad)" stroke-width="3.5" stroke-linecap="round"/>
+        <ellipse cx="50" cy="44" rx="2" ry="2.5" fill="url(#dripGrad)"/>
+        <path d="M50 46 Q50 50 50 48" stroke="url(#dripGrad)" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
       <h1>Melting</h1>
     </div>
 
@@ -27,16 +58,6 @@
     <div id="error-message" class="error-message hidden">
       <p id="error-text"></p>
       <button id="retry-button" class="retry-button">Retry</button>
-    </div>
-
-    <div id="auto-fill-section" class="auto-fill-section hidden">
-      <button id="check-autofill-btn" class="action-btn">
-        Check & Auto-Fill
-      </button>
-      <button id="mark-applied-btn" class="action-btn hidden">
-        Mark as Applied
-      </button>
-      <div id="autofill-status"></div>
     </div>
 
     <div class="dev-settings">
