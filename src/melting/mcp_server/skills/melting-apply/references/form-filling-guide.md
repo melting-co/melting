@@ -25,11 +25,26 @@ Detailed reference for mapping user profile data to application form fields, han
 
 ## Special Field Types
 
-### Select / Radio Fields
+### Select Fields
 
 Use the exact `value` from the options returned by `get_form_structure`, NOT the display text. Match the user's profile value to the closest available option.
 
 Example: If options are `[{"value": "1", "text": "Yes"}, {"value": "0", "text": "No"}]`, use `value="1"` not `value="Yes"`.
+
+### Radio Buttons
+
+**IMPORTANT: The `label` field is critical for radio matching.**
+
+The extension uses the field's `label` to find the correct radio option. This is especially important for Ashby forms where all radio options have `value="on"`.
+
+- Always set `label` to the exact text of the option you want to select
+- The extension matches by `label` when values aren't unique
+
+Example: If options are `[{"value": "on", "text": "5-8 years"}, {"value": "on", "text": "9-14 years"}]`:
+```json
+{"selector": "#experience", "value": "on", "label": "5-8 years"}
+```
+The `label="5-8 years"` tells the extension which option to select.
 
 ### Button Group Fields
 
@@ -37,11 +52,33 @@ Include `type="button_group"` in the field entry and use the button text as the 
 
 Example: `{"selector": "div.btn-group", "value": "Yes", "type": "button_group", "label": "Visa sponsorship"}`
 
+### Checkbox Fields
+
+**Single checkbox** (standalone agreement, terms, etc.):
+- Use `value="true"` or `value="false"` (or `"yes"`/`"no"`)
+- Example: `{"selector": "#agree_terms", "value": "true", "label": "I agree to the terms"}`
+
+**Multi-select checkbox group** (multiple options can be selected):
+- Use an **array** of label texts to check: `value=["US", "UK", "Canada"]`
+- Use the `text` field from options (e.g., "US"), NOT the `value` field (which may be numeric IDs like "283743727")
+- The extension matches by label text, case-insensitively
+- Example: If options are `[{"value": "283743727", "text": "US"}, {"value": "283743726", "text": "UK"}]`:
+  ```json
+  {"selector": "#countries", "value": ["US", "UK"], "label": "Select countries"}
+  ```
+
+**How to identify multi-select checkbox groups**: The field has `type: "checkbox"` AND an `options` array with multiple entries. This is different from single checkboxes which have no options or just one.
+
 ### Combobox Fields
 
-Include `type="combobox"` in the field entry and use the text to search/select.
+Include `type="combobox"` in the field entry. Comboboxes now return pre-extracted options from `get_form_structure` (e.g., Gender, Race/Ethnicity dropdowns).
 
-Example: `{"selector": "[role='combobox']", "value": "San Francisco, CA", "type": "combobox", "label": "Location"}`
+**If options are returned**: Use the exact option text. For example, if options are `[{"value": "Female", "text": "Female"}, ...]`, use `value="Female"` exactly.
+
+**If no options** (dynamic search fields like Location): Use a reasonable search term.
+
+Example with options: `{"selector": "[role='combobox']", "value": "Female", "type": "combobox", "label": "Gender"}`
+Example without options: `{"selector": "[role='combobox']", "value": "San Francisco, CA", "type": "combobox", "label": "Location"}`
 
 ### File Upload Fields
 

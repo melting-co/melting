@@ -15,6 +15,10 @@ output/
 # Scraper state files
 *_state.json
 yc_scraper_state.json
+scraper_state/
+
+# Reports (generated during scrape runs)
+reports/
 
 # Temp files
 *.tmp
