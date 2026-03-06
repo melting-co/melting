@@ -50,6 +50,34 @@ class TestAtsDetection:
         match = registry.detect(url)
         assert match is None
 
+    def test_wttj_url_is_detected(self):
+        """WTTJ company URL is detected and returns correct ATS type."""
+        url = "https://www.welcometothejungle.com/en/companies/ubisoft"
+
+        match = registry.detect(url)
+
+        assert match is not None
+        assert match.ats_type == "wttj"
+        assert match.slug == "ubisoft"
+
+    def test_wttj_url_with_jobs_path_is_detected(self):
+        """WTTJ URL with /jobs suffix is detected."""
+        url = "https://www.welcometothejungle.com/fr/companies/ubisoft/jobs"
+
+        match = registry.detect(url)
+
+        assert match is not None
+        assert match.ats_type == "wttj"
+        assert match.slug == "ubisoft"
+
+    def test_wttj_url_without_companies_returns_none(self):
+        """WTTJ URL without /companies/ path returns None."""
+        url = "https://www.welcometothejungle.com/en/jobs"
+
+        match = registry.detect(url)
+
+        assert match is None
+
     def test_non_ats_url_returns_none(self):
         """Non-ATS URL returns None (no match)."""
         url = "https://example.com/careers"
@@ -100,6 +128,84 @@ class TestAtsClient:
         assert "jobs" in result
         assert "total_jobs" in result
         assert isinstance(result["jobs"], list)
+
+    @pytest.mark.asyncio
+    async def test_wttj_client_fetches_jobs(self):
+        """WTTJ URL is detected and jobs are fetched via Algolia API."""
+        from src.ats import wttj
+
+        url = "https://www.welcometothejungle.com/en/companies/thefork"
+
+        result = await wttj.client.fetch_jobs(url)
+
+        assert "jobs" in result
+        assert "total_jobs" in result
+        assert isinstance(result["jobs"], list)
+        assert result["total_jobs"] > 0
+
+        # Verify job structure from Algolia transform
+        job = result["jobs"][0]
+        assert "name" in job
+        assert "slug" in job
+        assert "office" in job
+        assert "department" in job
+
+    @pytest.mark.asyncio
+    async def test_wttj_normalize_maps_fields(self):
+        """WTTJ normalize converts raw jobs to standard format."""
+        from src.ats import wttj
+
+        raw_jobs = [
+            {
+                "name": "Software Engineer",
+                "slug": "software-engineer_paris",
+                "description": "Great job building things",
+                "contract_type": "full_time",
+                "department": {"name": "Engineering"},
+                "office": {"city": "Paris", "country": {"en": "France"}},
+                "remote": "punctual",
+                "salary_minimum": 50000,
+                "salary_maximum": 70000,
+                "salary_currency": "EUR",
+                "salary_period": "yearly",
+            }
+        ]
+
+        result = wttj.normalize(raw_jobs, "testcompany")
+
+        assert len(result) == 1
+        assert result[0]["title"] == "Software Engineer"
+        assert result[0]["location"] == "Paris, France"
+        assert result[0]["department"] == "Engineering"
+        assert result[0]["employment_type"] == "full_time"
+        assert result[0]["remote_status"] == "punctual"
+        assert "testcompany" in result[0]["application_url"]
+
+        # scraper_metadata captures salary + remote
+        metadata = result[0]["scraper_metadata"]
+        assert metadata["remote"] == "punctual"
+        assert metadata["salary_minimum"] == 50000
+        assert metadata["salary_maximum"] == 70000
+        assert metadata["salary_currency"] == "EUR"
+
+    @pytest.mark.asyncio
+    async def test_wttj_normalize_no_metadata_when_empty(self):
+        """WTTJ normalize returns None scraper_metadata when no extra fields."""
+        from src.ats import wttj
+
+        raw_jobs = [
+            {
+                "name": "Designer",
+                "slug": "designer_london",
+                "contract_type": "internship",
+            }
+        ]
+
+        result = wttj.normalize(raw_jobs, "testcompany")
+
+        assert result[0]["scraper_metadata"] is None
+        assert result[0]["remote_status"] is None
+        assert result[0]["location"] is None
 
     @pytest.mark.asyncio
     async def test_ats_client_returns_empty_for_no_jobs(self):
