@@ -1,6 +1,14 @@
 {
   "posts": [
     {
+      "slug": "march-2026-update",
+      "title": "March 2026 Update: Skills, Extension Improvements, and What's Next",
+      "date": "2026-03-06",
+      "author": "Davis Cohen",
+      "description": "AI skills and workflows, major extension improvements, dynamic documents, and a look at what's coming next.",
+      "tags": ["update", "product", "roadmap"]
+    },
+    {
       "slug": "the-future-of-job-hunting",
       "title": "The Future of Job Hunting — Melting",
       "date": "2026-01-19",

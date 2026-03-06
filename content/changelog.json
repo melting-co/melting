@@ -1,6 +1,189 @@
 {
   "entries": [
     {
+      "id": "2026-03-06-skills",
+      "date": "2026-03-06",
+      "title": "AI Skills & Workflows",
+      "subtitle": "Guided workflows for common job search tasks",
+      "type": "feature",
+      "tags": ["mcp", "skills", "ai", "workflows"],
+      "summary": "Your AI assistant now has access to structured skills — pre-defined workflows for tasks like your daily job search routine, researching companies, and managing outreach. Just ask, and the AI follows the right steps automatically.",
+      "highlights": [
+        "Daily routine workflow handles your entire morning job search",
+        "Pre-built workflows for common job search tasks",
+        "AI follows best practices without guidance",
+        "Works with Claude and other MCP-compatible assistants"
+      ],
+      "content": [
+        {
+          "type": "text",
+          "body": "Instead of figuring out the right sequence of steps, your AI assistant now knows the optimal workflow for common tasks. The daily routine skill is the most powerful — it handles your entire morning job search automatically."
+        },
+        {
+          "type": "image",
+          "src": "images/screenshots/daily-routine-1.png",
+          "alt": "Daily routine workflow in Claude - scanning signals and checking status",
+          "caption": "The AI scans for hiring signals and shows your daily check-in"
+        },
+        {
+          "type": "steps",
+          "title": "Daily Routine Workflow",
+          "items": [
+            "Checks for new hiring signals and opportunities",
+            "Reviews pending signals and adds relevant companies",
+            "Researches new companies and finds contacts",
+            "Prepares tailored resumes for priority applications",
+            "Sends outreach to warm contacts",
+            "Follows up on stale conversations"
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/screenshots/daily-routine-2.png",
+          "alt": "Daily routine workflow - discovering jobs and tracking companies",
+          "caption": "Discovering jobs at your tracked companies"
+        },
+        {
+          "type": "image",
+          "src": "images/screenshots/daily-routine-3.png",
+          "alt": "Daily routine workflow - summary with action items",
+          "caption": "Your daily summary with top priorities"
+        },
+        {
+          "type": "tip",
+          "body": "Try: \"Run my daily routine\" — the AI will handle your entire morning job search workflow automatically."
+        }
+      ],
+      "cta": {
+        "label": "Try It",
+        "route": "/"
+      }
+    },
+    {
+      "id": "2026-03-04-extension-improvements",
+      "date": "2026-03-04",
+      "title": "Smarter Extension Interactions",
+      "subtitle": "Reliable button clicking and form handling",
+      "type": "improvement",
+      "tags": ["extension", "auto-apply", "reliability"],
+      "summary": "Major improvements to how the Chrome extension interacts with application forms. Button clicks, dropdowns, and multi-step forms now work much more reliably.",
+      "highlights": [
+        "Improved button and link detection",
+        "Better handling of dynamic form elements",
+        "More reliable dropdown and select interactions",
+        "Smarter navigation through multi-step forms"
+      ],
+      "content": [
+        {
+          "type": "text",
+          "body": "We've significantly improved how the extension interacts with web pages. Clicking buttons, selecting dropdown options, and navigating through application flows is now much more reliable."
+        },
+        {
+          "type": "callout",
+          "body": "We're actively working on better support for multi-page applications and sites that require existing accounts. These improvements are coming soon.",
+          "variant": "info"
+        }
+      ],
+      "cta": {
+        "label": "Get Extension",
+        "route": "/docs/extension"
+      }
+    },
+    {
+      "id": "2026-03-01-dynamic-documents",
+      "date": "2026-03-01",
+      "title": "Dynamic Resumes & Cover Letters",
+      "subtitle": "AI-tailored documents for every application",
+      "type": "feature",
+      "tags": ["mcp", "documents", "ai", "resume", "cover-letter"],
+      "summary": "Your AI assistant now generates tailored resumes and cover letters for each job application. Documents are customized based on the job description, company context, and your profile — then saved directly to Melting.",
+      "highlights": [
+        "AI analyzes job descriptions to highlight relevant experience",
+        "Cover letters reference company-specific context and news",
+        "Documents saved to your job records for easy access",
+        "PDF generation with professional formatting"
+      ],
+      "content": [
+        {
+          "type": "text",
+          "body": "Generic resumes get filtered out. Tailored ones get interviews. Now your AI assistant can generate job-specific versions of your resume and cover letter that emphasize the experience most relevant to each role."
+        },
+        {
+          "type": "steps",
+          "title": "How it works",
+          "items": [
+            "Track a job you want to apply to",
+            "Ask your AI: \"Create a tailored resume for the PM role at Stripe\"",
+            "AI analyzes the job description and your profile",
+            "AI generates a customized resume highlighting relevant experience",
+            "Review, edit if needed, and save to Melting"
+          ]
+        },
+        {
+          "type": "tip",
+          "body": "Try: \"Write a cover letter for my Figma application that mentions their recent Config conference\""
+        }
+      ],
+      "cta": {
+        "label": "View Jobs",
+        "route": "/"
+      }
+    },
+    {
+      "id": "2026-02-20-signals-improvements",
+      "date": "2026-02-20",
+      "title": "Improved Signal Detection",
+      "subtitle": "Better job discovery from funding news and hiring signals",
+      "type": "improvement",
+      "tags": ["signals", "job-discovery", "ai"],
+      "summary": "We've improved how Melting detects hiring signals from funding announcements, news articles, and job boards. More relevant opportunities, less noise.",
+      "highlights": [
+        "Better filtering of relevant vs irrelevant signals",
+        "Improved detection of funding announcements",
+        "Smarter matching to your job preferences",
+        "Reduced duplicate signals"
+      ],
+      "content": [
+        {
+          "type": "text",
+          "body": "Our signal detection is getting smarter. We've improved the AI models that identify companies likely to be hiring based on funding news, expansion announcements, and other indicators. This means more relevant opportunities surfaced to you each day."
+        },
+        {
+          "type": "callout",
+          "body": "Job discovery is continuously improving. We're working on even better reliability and coverage across more sources.",
+          "variant": "info"
+        }
+      ],
+      "cta": {
+        "label": "View Signals",
+        "route": "/"
+      }
+    },
+    {
+      "id": "2026-02-15-ui-checklist",
+      "date": "2026-02-15",
+      "title": "Application Checklist",
+      "subtitle": "Track your progress on each application",
+      "type": "feature",
+      "tags": ["ui", "dashboard"],
+      "summary": "A new checklist view helps you track what's done and what's next for each job application. See at a glance whether you've researched the company, tailored your resume, reached out to contacts, and more.",
+      "highlights": [
+        "Visual progress tracking for each application",
+        "Checklist items update automatically as you complete tasks",
+        "Clear view of next steps for every job"
+      ],
+      "content": [
+        {
+          "type": "text",
+          "body": "When you're applying to dozens of jobs, it's easy to lose track of where you are with each one. The new checklist view shows your progress at a glance — which companies you've researched, which applications have tailored resumes, and what needs attention next."
+        }
+      ],
+      "cta": {
+        "label": "View Dashboard",
+        "route": "/"
+      }
+    },
+    {
       "id": "2026-02-03-auto-apply",
       "date": "2026-02-03",
       "title": "Auto-Apply with AI",

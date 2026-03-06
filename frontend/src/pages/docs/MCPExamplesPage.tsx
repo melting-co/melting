@@ -1,13 +1,41 @@
 import { motion } from 'framer-motion';
 import { CONVERSATION_EXAMPLES } from '@/lib/mcp-content';
-import { Bot, User } from 'lucide-react';
+import { Bot, User, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useState } from 'react';
 
 const fade = {
   hidden: { opacity: 0, y: 12 },
   show: (i: number) => ({ opacity: 1, y: 0, transition: { delay: i * 0.08, duration: 0.4 } }),
 };
 
+const CONTENT_BASE_URL = 'https://storage.googleapis.com/melting-io-content';
+
+const DAILY_ROUTINE_SCREENSHOTS = [
+  {
+    src: `${CONTENT_BASE_URL}/images/screenshots/daily-routine-1.png`,
+    caption: 'Start your day with "lets start my day w melting" — the AI scans for hiring signals and shows your status',
+  },
+  {
+    src: `${CONTENT_BASE_URL}/images/screenshots/daily-routine-2.png`,
+    caption: 'The AI discovers jobs at your tracked companies and reviews outreach drafts',
+  },
+  {
+    src: `${CONTENT_BASE_URL}/images/screenshots/daily-routine-3.png`,
+    caption: 'Get a daily summary with your top priorities and action items',
+  },
+];
+
 export function MCPExamplesPage() {
+  const [currentScreenshot, setCurrentScreenshot] = useState(0);
+
+  const nextScreenshot = () => {
+    setCurrentScreenshot((prev) => (prev + 1) % DAILY_ROUTINE_SCREENSHOTS.length);
+  };
+
+  const prevScreenshot = () => {
+    setCurrentScreenshot((prev) => (prev - 1 + DAILY_ROUTINE_SCREENSHOTS.length) % DAILY_ROUTINE_SCREENSHOTS.length);
+  };
+
   return (
     <div className="space-y-12">
       <motion.div variants={fade} initial="hidden" animate="show" custom={0} className="space-y-4">
@@ -17,6 +45,89 @@ export function MCPExamplesPage() {
         <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl">
           Real conversation examples showing what you can do with Melting + your AI assistant.
         </p>
+      </motion.div>
+
+      {/* Daily Routine Feature Section */}
+      <motion.div variants={fade} initial="hidden" animate="show" custom={0.5} className="space-y-6">
+        <div>
+          <h2 className="text-2xl font-bold text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>
+            Daily Routine Workflow
+          </h2>
+          <p className="text-muted-foreground mt-2">
+            Just say <span className="font-mono bg-secondary px-2 py-0.5 rounded">"start my day"</span> and watch the AI handle your entire morning job search.
+          </p>
+        </div>
+
+        {/* Screenshot Carousel */}
+        <div className="rounded-xl border border-border bg-card/40 overflow-hidden">
+          <div className="relative">
+            <img
+              src={DAILY_ROUTINE_SCREENSHOTS[currentScreenshot].src}
+              alt={`Daily routine screenshot ${currentScreenshot + 1}`}
+              className="w-full h-auto"
+            />
+            {/* Navigation arrows */}
+            <button
+              onClick={prevScreenshot}
+              className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-background/80 hover:bg-background border border-border shadow-sm transition-colors"
+              aria-label="Previous screenshot"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              onClick={nextScreenshot}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-background/80 hover:bg-background border border-border shadow-sm transition-colors"
+              aria-label="Next screenshot"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="p-4 border-t border-border bg-card/60">
+            <p className="text-sm text-muted-foreground text-center">
+              {DAILY_ROUTINE_SCREENSHOTS[currentScreenshot].caption}
+            </p>
+            {/* Dots indicator */}
+            <div className="flex justify-center gap-2 mt-3">
+              {DAILY_ROUTINE_SCREENSHOTS.map((_, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => setCurrentScreenshot(idx)}
+                  className={`w-2 h-2 rounded-full transition-colors ${
+                    idx === currentScreenshot ? 'bg-primary' : 'bg-muted-foreground/30'
+                  }`}
+                  aria-label={`Go to screenshot ${idx + 1}`}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* What it does */}
+        <div className="rounded-xl border border-border bg-card/60 p-5">
+          <h3 className="font-semibold text-foreground mb-3">What the daily routine does:</h3>
+          <ul className="space-y-2 text-muted-foreground text-sm">
+            <li className="flex items-start gap-2">
+              <span className="text-primary font-bold">1.</span>
+              <span>Scans for new hiring signals and funding news</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="text-primary font-bold">2.</span>
+              <span>Reviews pending signals and adds relevant companies to your pipeline</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="text-primary font-bold">3.</span>
+              <span>Discovers new jobs at your tracked companies</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="text-primary font-bold">4.</span>
+              <span>Reviews and refines your outreach drafts</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="text-primary font-bold">5.</span>
+              <span>Gives you a summary with top priorities for the day</span>
+            </li>
+          </ul>
+        </div>
       </motion.div>
 
       {/* Examples */}
