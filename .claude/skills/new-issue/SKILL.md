@@ -29,7 +29,8 @@ specs/{issue-name}/
 ├── requirements.md    # What we're building (from template)
 ├── design.md          # How we're building it (from template)
 ├── tasks.md           # Checklist of work (from template)
-└── sessions/          # Conversation history (empty, ready for saves)
+├── sessions/          # Conversation history (empty, ready for saves)
+└── qa_debug_sessions/ # QA and debugging sessions (empty, ready for saves)
 ```
 
 ## Workflow
@@ -44,6 +45,7 @@ specs/{issue-name}/
 
 ```bash
 mkdir -p specs/{issue-name}/sessions
+mkdir -p specs/{issue-name}/qa_debug_sessions
 mkdir -p specs/{issue-name}/brainstorm/chunks
 ```
 
@@ -76,6 +78,7 @@ Files created:
 - specs/{issue-name}/design.md
 - specs/{issue-name}/tasks.md
 - specs/{issue-name}/sessions/ (empty)
+- specs/{issue-name}/qa_debug_sessions/ (empty)
 
 Next steps:
 1. Fill in requirements.md with problem statement and acceptance criteria
