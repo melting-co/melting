@@ -26,7 +26,7 @@ def is_valid_slug(slug: str) -> bool:
 class AtsMatch:
     """Result of matching a URL to an ATS platform."""
 
-    ats_type: str  # "ashby", "lever", "greenhouse", "yc", "dover"
+    ats_type: str  # "ashby", "lever", "greenhouse", "yc", "dover", "wttj", "workday"
     slug: str  # company slug extracted from URL
     url: str  # canonical ATS URL
 

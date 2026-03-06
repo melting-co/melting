@@ -110,7 +110,8 @@ async def update_company(
     Career page URLs (for job discovery):
     - career_page_url: Primary URL. Prefer in order:
       1. ATS URLs: jobs.ashbyhq.com/*, boards.greenhouse.io/*, jobs.lever.co/*,
-         *.avature.net, *.myworkdayjobs.com, *.dover.com
+         *.avature.net, *.myworkdayjobs.com, *.dover.com,
+         welcometothejungle.com/en/companies/*
       2. Company subdomain: careers.company.com, jobs.company.com
       3. Company path: company.com/careers (often just a landing page)
     - alternative_sources: 1-2 fallback URLs if primary fails.

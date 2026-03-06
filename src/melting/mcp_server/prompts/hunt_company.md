@@ -50,7 +50,7 @@ Full company pursuit — research, discover jobs and contacts, apply to matching
 | `last_discovered_at` < 24 hours | Skip — jobs are fresh |
 
 When finding career pages via WebSearch:
-- Prefer ATS URLs as `career_page_url`: `boards.greenhouse.io/{slug}`, `jobs.lever.co/{slug}`, `jobs.ashbyhq.com/{slug}`
+- Prefer ATS URLs as `career_page_url`: `boards.greenhouse.io/{slug}`, `jobs.lever.co/{slug}`, `jobs.ashbyhq.com/{slug}`, `*.myworkdayjobs.com/{site}`, `welcometothejungle.com/en/companies/{slug}`
 - Set company's own `/careers` page as `alternative_sources`
 - Save: `update_company(company_id=..., action="update", career_page_url="...", alternative_sources=[...])`
 

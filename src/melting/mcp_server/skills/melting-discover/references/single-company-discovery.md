@@ -42,7 +42,7 @@ If only blacklisted URLs appear, WebFetch the company's website to find their ca
 
 | Priority | URL Type | Examples | Why |
 |----------|----------|----------|-----|
-| 1 | **ATS URLs** | `jobs.ashbyhq.com/company`, `boards.greenhouse.io/company`, `jobs.lever.co/company`, `company.dover.com`, `*.avature.net`, `*.myworkdayjobs.com` | Direct API access, most reliable |
+| 1 | **ATS URLs** | `jobs.ashbyhq.com/company`, `boards.greenhouse.io/company`, `jobs.lever.co/company`, `company.dover.com`, `*.avature.net`, `*.myworkdayjobs.com`, `welcometothejungle.com/en/companies/company` | Direct API access, most reliable |
 | 2 | **Company careers subdomain** | `careers.company.com`, `jobs.company.com` | Usually the real job board |
 | 3 | **Company careers path** | `company.com/careers`, `company.com/jobs` | May be landing page vs job listings |
 
