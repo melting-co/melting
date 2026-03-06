@@ -62,7 +62,7 @@ export function MCPExamplesPage() {
         <div className="rounded-xl border border-border bg-card/40 overflow-hidden">
           <div className="relative">
             <img
-              src={DAILY_ROUTINE_SCREENSHOTS[currentScreenshot].src}
+              src={DAILY_ROUTINE_SCREENSHOTS[currentScreenshot]!.src}
               alt={`Daily routine screenshot ${currentScreenshot + 1}`}
               className="w-full h-auto"
             />
@@ -84,7 +84,7 @@ export function MCPExamplesPage() {
           </div>
           <div className="p-4 border-t border-border bg-card/60">
             <p className="text-sm text-muted-foreground text-center">
-              {DAILY_ROUTINE_SCREENSHOTS[currentScreenshot].caption}
+              {DAILY_ROUTINE_SCREENSHOTS[currentScreenshot]!.caption}
             </p>
             {/* Dots indicator */}
             <div className="flex justify-center gap-2 mt-3">

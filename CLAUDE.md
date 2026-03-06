@@ -108,7 +108,7 @@ React Frontend → FastAPI Backend → PostgreSQL
 ## Core Principles
 
 1. **Fail fast** — No fallbacks, no silent defaults
-2. **No exception swallowing** — Convert to `SystemOperationException`
+2. **No exception swallowing** — Convert to Exceptions!
 3. **Async everywhere** — All I/O is async
 4. **Verify before coding** — Check methods exist before calling
 
@@ -151,6 +151,17 @@ Full anti-pattern reference with examples: `agent_docs/code-quality.md`
 ## Logging
 
 Always use `app_logger` from `melting.infra.logging`. Logs write to `logs/server.log` (dev) and `logs/test_server.log` (tests).
+
+## Response Pattern
+
+All routes use `@handle_exceptions` — exceptions auto-convert to HTTP responses:
+
+```python
+@router.get("/{id}")
+@handle_exceptions
+async def get_item(id: str, user_id: str = Depends(get_current_user_id)):
+    return ResponseHandler.success(await manager.get(id))
+```
 
 ## Documentation
 
@@ -217,14 +228,3 @@ Run all commands from the project root. If you need to work in a subdirectory, `
 ## Current Work
 
 Check `specs/` for active work. Read `specs/{issue}/sessions/` for context.
-
-## Response Pattern
-
-All routes use `@handle_exceptions` — exceptions auto-convert to HTTP responses:
-
-```python
-@router.get("/{id}")
-@handle_exceptions
-async def get_item(id: str, user_id: str = Depends(get_current_user_id)):
-    return ResponseHandler.success(await manager.get(id))
-```
