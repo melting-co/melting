@@ -52,7 +52,7 @@ def normalize(jobs: List[dict], slug: str) -> List[dict]:
         location = None
         if office:
             country = office.get("country")
-            location_parts = [office.get("city"), country["en"] if country else None]
+            location_parts = [office.get("city"), country.get("en") if country else None]
             location = ", ".join(p for p in location_parts if p) or None
 
         application_url = (
@@ -92,6 +92,7 @@ class WttjClient:
 
     ALGOLIA_URL = "https://csekhvms53-dsn.algolia.net/1/indexes/wttj_jobs_production_en/query"
     ALGOLIA_APP_ID = "CSEKHVMS53"
+    # NOTE: Public key embedded in WTTJ pages — could rotate without notice
     ALGOLIA_API_KEY = "4bd8f6215d0cc52b26430765769e65a0"
 
     def __init__(self):

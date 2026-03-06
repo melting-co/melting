@@ -9,10 +9,10 @@ from typing import Optional
 
 from src.logging_config import service_logger
 
-from . import ashby, dover, greenhouse, lever, wttj, yc
+from . import ashby, dover, greenhouse, lever, workday, wttj, yc
 from .base import AtsMatch
 
-_ATS_MODULES = [ashby, greenhouse, lever, yc, dover, wttj]
+_ATS_MODULES = [ashby, greenhouse, lever, yc, dover, wttj, workday]
 
 _ATS_BY_TYPE = {
     "ashby": ashby,
@@ -21,6 +21,7 @@ _ATS_BY_TYPE = {
     "yc": yc,
     "dover": dover,
     "wttj": wttj,
+    "workday": workday,
 }
 
 

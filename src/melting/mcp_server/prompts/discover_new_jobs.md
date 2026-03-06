@@ -38,6 +38,8 @@ For companies with no `career_page_url` OR `last_discovered_at` > 30 days:
    - `boards.greenhouse.io/{slug}` → set as `career_page_url`
    - `jobs.lever.co/{slug}` → set as `career_page_url`
    - `jobs.ashbyhq.com/{slug}` → set as `career_page_url`
+   - `*.myworkdayjobs.com/{site}` → set as `career_page_url`
+   - `welcometothejungle.com/en/companies/{slug}` → set as `career_page_url`
    - `{domain}/careers` → set as `alternative_sources`
 3. **Save URLs**:
    ```
