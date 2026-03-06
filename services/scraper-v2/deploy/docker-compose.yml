@@ -1,0 +1,36 @@
+# Local development docker-compose for scraper-v2
+# Usage: docker-compose -f deploy/docker-compose.yml up --build
+
+version: "3.8"
+
+services:
+  scraper:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    ports:
+      - "8081:8080"
+    environment:
+      - ENVIRONMENT=development
+      - LOG_LEVEL=INFO
+      - SCRAPER_AUTH_TOKEN=${SCRAPER_AUTH_TOKEN:-dev-token}
+      - WEBHOOK_SECRET=${WEBHOOK_SECRET:-dev-webhook-secret}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - LLM_MODEL=gpt-4o-mini
+      - LLM_MAX_CONCURRENT=5
+      - MAX_WORKERS=4
+      - MAX_BROWSERS=4
+      - BROWSER_TIMEOUT=30
+      - MAX_PAGINATION_PAGES=20
+      - WEBHOOK_TIMEOUT=30
+      - WEBHOOK_RETRIES=3
+      - BACKEND_URL=http://host.docker.internal:8000
+    volumes:
+      - ../logs:/app/logs
+    init: true
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s

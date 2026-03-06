@@ -11,44 +11,59 @@ Sweep all your tracked companies for new job listings. Triggers discovery for st
 
 ---
 
-## Phase 2: Identify Stale Companies
+## Phase 2: Categorize Companies
 
-For each tracked company:
+For each tracked company, call `get_company(company_id)` and `get_company_jobs(company_id)`:
 
-1. Call `get_company_jobs(company_id=...)` and check the `last_discovered_at` field in the response.
-2. If `last_discovered_at` is **more than 24 hours ago** (or null/missing), mark this company as **stale** and needing discovery.
-3. If `last_discovered_at` is within the last 24 hours, this company is **fresh** — skip discovery but still check jobs for matching in Phase 4.
+| Condition | Category | Action |
+|-----------|----------|--------|
+| No `career_page_url` | **needs_source** | Find career pages first (Phase 3) |
+| `last_discovered_at` > 30 days | **needs_refresh** | Re-search career pages, URLs may have changed (Phase 3) |
+| `last_discovered_at` > 24 hours | **needs_discovery** | Ready for discovery (Phase 4) |
+| `last_discovered_at` < 24 hours | **fresh** | Skip to matching (Phase 5) |
 
-Print an overview:
+Print:
 ```
-Checked N tracked companies: X need discovery (stale >24h), Y are fresh.
+Checked N tracked companies: X need career page search, Y need discovery, Z are fresh.
 ```
 
 ---
 
-## Phase 3: Batch Discovery
+## Phase 3: Find Career Pages
 
-Process stale companies in **batches of 4** (scraper concurrency limit).
+For companies with no `career_page_url` OR `last_discovered_at` > 30 days:
 
-**Batch 1** (companies 1-4):
-1. Call `discover_jobs(company_id=...)` for each of the first 4 stale companies.
-2. **Wait 30 seconds** for the scraper to process.
-3. Call `get_company_jobs(company_id=...)` for each of those 4 companies to collect results.
-4. Print: `[Batch 1/N] Discovered: CompanyA (5 jobs), CompanyB (3 jobs), CompanyC (0 jobs), CompanyD (2 jobs)`
-
-**Batch 2** (companies 5-8):
-1. Call `discover_jobs(company_id=...)` for the next 4 stale companies.
-2. **Wait 30 seconds.**
-3. Call `get_company_jobs(company_id=...)` for each.
-4. Print batch results.
-
-Continue this pattern until all stale companies have been processed.
-
-**Important**: You MUST wait 30 seconds between calling `discover_jobs` and calling `get_company_jobs`. The scraper is asynchronous and needs time to fetch results.
+1. **WebSearch**: `"{company_name} careers"` or `"{company_name} jobs"`
+2. **Pick best URL** — prefer ATS URLs:
+   - `boards.greenhouse.io/{slug}` → set as `career_page_url`
+   - `jobs.lever.co/{slug}` → set as `career_page_url`
+   - `jobs.ashbyhq.com/{slug}` → set as `career_page_url`
+   - `{domain}/careers` → set as `alternative_sources`
+3. **Save URLs**:
+   ```
+   update_company(company_id=..., action="update", career_page_url="...", alternative_sources=["..."])
+   ```
+4. Move company to **needs_discovery** list
 
 ---
 
-## Phase 4: Match & Track
+## Phase 4: Batch Discovery
+
+Process **needs_discovery** companies in **batches of 4** (scraper concurrency limit).
+
+For each batch:
+1. Call `discover_jobs(company_id=...)` for each company (up to 4)
+2. **Wait 30 seconds** for the scraper to process
+3. Call `get_company_jobs(company_id=...)` for each to collect results
+4. Print: `[Batch N/total] CompanyA (5 jobs), CompanyB (3 jobs), CompanyC (0 jobs)`
+
+Continue until all companies are processed.
+
+**Timing**: If no jobs appear after 30 seconds, they may still be processing. Large companies can take 10-20 minutes. Move on and check back later rather than polling.
+
+---
+
+## Phase 5: Match & Track
 
 Now process ALL tracked companies (both freshly discovered and already-fresh) to find matching jobs.
 
@@ -69,7 +84,7 @@ For each company, review its jobs from `get_company_jobs`:
 
 ---
 
-## Phase 5: Summary
+## Phase 6: Summary
 
 Print a summary table:
 
@@ -87,10 +102,20 @@ Print a summary table:
 
 - **Fully autonomous**: Process ALL companies and jobs without stopping. Never ask for per-item approval.
 - **Batch strictly**: Never call `discover_jobs` for more than 4 companies before waiting. This is a hard concurrency limit.
-- **Wait 30 seconds**: After each batch of `discover_jobs` calls, wait 30 seconds before checking results. Do not skip this wait.
+- **Wait for results**: After each batch, wait 30 seconds. If no jobs yet, they're still processing — check back later.
 - **Status updates**: Print one line per batch during discovery, one line per tracked job during matching.
 - **Resilient**: If discovery fails for a company or a job tracking call fails, log it and continue.
 - **Skip already-tracked jobs**: Don't re-track jobs that are already in the user's pipeline.
 - **Summary table**: Always end with a formatted results table and totals.
+
+---
+
+## DO NOT
+
+- **DO NOT use WebFetch** to read careers page content or extract jobs
+- **DO NOT call save_extracted_jobs** — the scraper saves jobs automatically via webhook
+- **DO NOT poll repeatedly** if no jobs appear — large companies take time, move on and check back later
+
+**WebSearch is OK** for finding career page URLs, but **not** for extracting job listings.
 
 Begin!

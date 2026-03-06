@@ -113,13 +113,13 @@ extension/                         # Chrome Extension
 ├── content.js                     # Form extraction/filling
 └── popup/
 
-services/scraper/                  # Scraper microservice
-├── app.py                         # FastAPI entry point
-├── worker.py                      # In-memory async job queue
-├── ats/                           # ATS HTTP clients (ashby, greenhouse, lever, dover, yc)
-├── browser/                       # Patchright + browserforge stealth browser
-├── jobs/                          # Discovery routing + detail fetching
-└── llm/                           # OpenAI-based job extraction
+services/scraper-v2/               # Scraper microservice
+├── src/app.py                     # FastAPI entry point
+├── src/queue/worker.py            # Async job queue + webhook delivery
+├── src/ats/                       # ATS HTTP clients (ashby, greenhouse, lever, dover, yc)
+├── src/browser/                   # Patchright + browserforge stealth browser
+├── src/discovery/                 # 2-path routing + job discovery
+└── src/llm/                       # OpenAI-based job extraction
 ```
 
 ## Domain Concepts

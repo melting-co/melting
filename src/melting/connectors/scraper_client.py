@@ -7,7 +7,7 @@ Handles career page scraping and job content fetching.
 
 import asyncio
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import httpx
 
@@ -135,9 +135,9 @@ class ScraperClient:
     async def queue_career_scrape(
         self,
         company_id: str,
-        domain: str,
         company_name: str,
-        career_page_url: Optional[str] = None,
+        career_page_url: str,
+        alternative_sources: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
         Queue a career scrape for async processing.
@@ -156,16 +156,20 @@ class ScraperClient:
 
         app_logger.info(f"Queueing career scrape for {company_name} ({company_id})")
 
+        payload: Dict[str, Any] = {
+            "company_id": company_id,
+            "company_name": company_name,
+            "career_page_url": career_page_url,
+            "webhook_url": webhook_url,
+        }
+
+        if alternative_sources is not None:
+            payload["alternative_sources"] = alternative_sources
+
         result = await self._request(
             "POST",
             "/queue/career",
-            json={
-                "company_id": company_id,
-                "domain": domain,
-                "company_name": company_name,
-                "career_page_url": career_page_url,
-                "webhook_url": webhook_url,
-            }
+            json=payload,
         )
 
         return {

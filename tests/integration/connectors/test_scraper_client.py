@@ -21,8 +21,8 @@ class TestScraperClientCareer:
 
         result = await client.queue_career_scrape(
             company_id="test-company-123",
-            domain="acme.com",
             company_name="Acme Corp",
+            career_page_url="https://acme.com/careers",
         )
 
         assert result["status"] == "queued"
@@ -35,8 +35,8 @@ class TestScraperClientCareer:
 
         result = await client.queue_career_scrape(
             company_id="test-company-123",
-            domain="__duplicate__.com",
             company_name="Duplicate Corp",
+            career_page_url="https://__duplicate__.com/careers",
         )
 
         assert result["is_duplicate"] is True
@@ -48,8 +48,8 @@ class TestScraperClientCareer:
         with pytest.raises(SystemOperationException) as exc_info:
             await client.queue_career_scrape(
                 company_id="test-company-123",
-                domain="__rate_limit__.com",
                 company_name="Rate Limited Corp",
+                career_page_url="https://__rate_limit__.com/careers",
             )
 
         assert "error" in str(exc_info.value).lower()
@@ -102,8 +102,8 @@ class TestScraperClientAuth:
             with pytest.raises(SystemOperationException) as exc_info:
                 await client.queue_career_scrape(
                     company_id="test",
-                    domain="test.com",
                     company_name="Test",
+                    career_page_url="https://test.com/careers",
                 )
             assert "not configured" in str(exc_info.value).lower()
         finally:

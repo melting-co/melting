@@ -1,12 +1,12 @@
 import { useState, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Briefcase, ExternalLink, Loader2, Check, Search, ChevronRight, MapPin, DollarSign, Clock, BarChart3, Send, Calendar, FileText, History, Circle, PlusCircle, ArrowRight, CheckCircle2, Award, XCircle, MessageSquare, Plus, Bot, MoreHorizontal, UserMinus } from 'lucide-react';
+import { Briefcase, ExternalLink, Loader2, Check, Search, ChevronRight, MapPin, DollarSign, Clock, BarChart3, Send, Calendar, FileText, History, Circle, PlusCircle, ArrowRight, CheckCircle2, Award, XCircle, MessageSquare, Plus, Bot, MoreHorizontal, UserMinus, Copy, Link2 } from 'lucide-react';
 import { Button, Input, Badge, Textarea } from '@/components/ui';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { CompanyJobsKanban } from './CompanyJobsKanban';
 import { JobDetailModal } from '@/components/pipeline';
 import { ScheduleInterviewModal, AddActivityModal, ApplyWorkflowModal } from '@/components/job/modals';
-import { useTrackJob, useDiscoverJobs, useTrackedJobIds, useJobTimeline, useJobNotes, useJobInterviews, useJobActivity } from '@/hooks';
+import { useTrackJob, useDiscoverJobs, useTrackedJobIds, useJobTimeline, useJobNotes, useJobInterviews, useJobActivity, useUpdateCareerPageUrl } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { Job, JobTrackingStatus, TrackedJob, JobActivity, ActivityType, ApplicationState } from '@/types';
 import type { TrackedJobRecord } from '@/hooks';
@@ -42,11 +42,15 @@ interface JobsTabProps {
   onRefresh?: () => void;
   /** When jobs were last scraped (for 24-hour cooldown) */
   lastJobsScrapeAt?: string;
+  /** Company's career page URL - discovery requires this */
+  careersPageUrl?: string;
+  /** Callback when career page URL is updated */
+  onCareerPageUpdated?: () => void;
 }
 
 type JobViewMode = 'all' | 'saved';
 
-export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, onRefresh, lastJobsScrapeAt }: JobsTabProps) {
+export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, onRefresh, lastJobsScrapeAt, careersPageUrl, onCareerPageUpdated }: JobsTabProps) {
   const [filter, setFilter] = useState('');
   const [viewMode, setViewMode] = useState<JobViewMode>('all');
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
@@ -61,6 +65,27 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   // Pass onRefresh to hook - it will be called when SSE receives job_scrape completion
   const { discoverJobs, isDiscovering, error: discoveryError } = useDiscoverJobs(onRefresh);
+
+  // Career page URL state (for when it's missing)
+  const [careerPageInput, setCareerPageInput] = useState('');
+  const [copied, setCopied] = useState(false);
+  const { updateCareerPageUrl, isLoading: isUpdatingCareerPage, error: careerPageError } = useUpdateCareerPageUrl();
+
+  const handleSaveCareerPageUrl = async () => {
+    if (!careerPageInput.trim()) return;
+    const result = await updateCareerPageUrl(companyId, careerPageInput.trim());
+    if (result) {
+      setCareerPageInput('');
+      onCareerPageUpdated?.();
+    }
+  };
+
+  const handleCopyPrompt = () => {
+    const prompt = `discover jobs for ${companyName}`;
+    navigator.clipboard.writeText(prompt);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   // Combine tracked IDs from API with optimistic updates
   const savedJobIds = useMemo(() => {
@@ -157,17 +182,100 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
   // Check cooldown status
   const inCooldown = isWithinCooldown(lastJobsScrapeAt);
 
-  // Empty state - differentiate between "never searched" and "searched but empty"
+  // Empty state - differentiate between "no career page", "never searched" and "searched but empty"
   if (jobs.length === 0) {
     const hasSearchedBefore = !!lastJobsScrapeAt;
 
+    // No career page URL configured - show setup UI
+    if (!careersPageUrl) {
+      return (
+        <div className="rounded-lg border border-border bg-surface p-8">
+          <div className="text-center mb-6">
+            <Link2 className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
+            <p className="text-foreground font-medium mb-2">Career page URL needed</p>
+            <p className="text-muted-foreground text-sm">
+              To discover jobs, we need the company's careers page URL.
+            </p>
+          </div>
+
+          <div className="max-w-md mx-auto space-y-4">
+            {/* Option 1: Enter URL manually */}
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-muted-foreground">Enter career page URL</label>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="https://company.com/careers"
+                  value={careerPageInput}
+                  onChange={(e) => setCareerPageInput(e.target.value)}
+                  className="flex-1"
+                />
+                <Button
+                  onClick={handleSaveCareerPageUrl}
+                  disabled={!careerPageInput.trim() || isUpdatingCareerPage}
+                >
+                  {isUpdatingCareerPage ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    'Save'
+                  )}
+                </Button>
+              </div>
+              {careerPageError && (
+                <p className="text-red-500 text-xs">{careerPageError}</p>
+              )}
+            </div>
+
+            {/* Divider */}
+            <div className="flex items-center gap-3">
+              <div className="flex-1 border-t border-border" />
+              <span className="text-xs text-muted-foreground">or</span>
+              <div className="flex-1 border-t border-border" />
+            </div>
+
+            {/* Option 2: Use Claude */}
+            <div className="text-center">
+              <p className="text-xs text-muted-foreground mb-2">
+                Ask Claude to find and set it for you
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCopyPrompt}
+                className="gap-2"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy: "discover jobs for {companyName}"
+                  </>
+                )}
+              </Button>
+            </div>
+
+            {/* Coming soon banner */}
+            <div className="mt-6 px-4 py-3 rounded-lg bg-accent/10 border border-accent/20">
+              <p className="text-xs text-center text-accent font-medium">
+                Coming soon: Auto-detect career pages with Google Search
+              </p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Has career page but no jobs found
     return (
       <div className="rounded-lg border border-border bg-surface p-12 text-center">
         <Briefcase className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
         {hasSearchedBefore ? (
           <>
             <p className="text-foreground font-medium mb-2">No jobs found</p>
-            <p className="text-muted-foreground-foreground text-sm mb-4">
+            <p className="text-muted-foreground text-sm mb-4">
               This company doesn't appear to have any open positions right now.
             </p>
             {lastJobsScrapeAt && (
@@ -179,7 +287,7 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
         ) : (
           <>
             <p className="text-foreground font-medium mb-2">No jobs found yet</p>
-            <p className="text-muted-foreground-foreground text-sm mb-4">
+            <p className="text-muted-foreground text-sm mb-4">
               Click "Find Jobs" to discover open positions.
             </p>
           </>

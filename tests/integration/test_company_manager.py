@@ -302,33 +302,35 @@ class TestJobDiscovery:
             mock_scraper.queue_career_scrape.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_trigger_job_discovery_no_domain(self, clean_database):
-        """Trigger job discovery without domain raises ValidationException."""
+    async def test_trigger_job_discovery_no_career_page(self, clean_database):
+        """Trigger job discovery without career_page_url raises ValidationException."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
 
-        # Create company without domain
+        # Create company without career_page_url
         company = await companies_dao.create({
-            "name": "No Domain Co",
+            "name": "No Career Page Co",
         })
 
         with pytest.raises(ValidationException) as exc_info:
             await company_manager.trigger_job_discovery(company.id)
 
-        assert "domain" in str(exc_info.value).lower()
+        assert "career page" in str(exc_info.value).lower()
 
     @pytest.mark.asyncio
-    async def test_trigger_job_discovery_within_24_hours_raises_validation_error(
+    async def test_trigger_job_discovery_limit_reached_raises_validation_error(
         self, test_company
     ):
-        """Job discovery within 24 hours of last run raises ValidationException."""
+        """Job discovery at limit (3 per day) raises ValidationException."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
         from datetime import timedelta
 
-        last_scrape = datetime.now(timezone.utc) - timedelta(hours=12)
+        # Set career_page_url and simulate 3 discoveries already made
         await companies_dao.update(test_company.id, {
-            "last_jobs_scrape_at": last_scrape,
+            "career_page_url": "https://testcompany.com/careers",
+            "jobs_discovery_count": 3,
+            "jobs_discovery_reset_at": datetime.now(timezone.utc) - timedelta(hours=1),
         })
 
         with patch("melting.core.company_manager.scraper_client") as mock_scraper:
@@ -337,19 +339,21 @@ class TestJobDiscovery:
             with pytest.raises(ValidationException) as exc_info:
                 await company_manager.trigger_job_discovery(test_company.id)
 
-        assert "24 hours" in str(exc_info.value)
-        assert "hour" in str(exc_info.value).lower()
+        assert "limit" in str(exc_info.value).lower()
+        assert "3" in str(exc_info.value)
 
     @pytest.mark.asyncio
-    async def test_trigger_job_discovery_after_24_hours_succeeds(self, test_company):
-        """Job discovery after 24 hours of last run succeeds."""
+    async def test_trigger_job_discovery_window_expired_resets_count(self, test_company):
+        """Job discovery succeeds when 24-hour window has expired (count resets)."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
         from datetime import timedelta
 
-        last_scrape = datetime.now(timezone.utc) - timedelta(hours=25)
+        # Set career_page_url and simulate expired window (3 discoveries 25 hours ago)
         await companies_dao.update(test_company.id, {
-            "last_jobs_scrape_at": last_scrape,
+            "career_page_url": "https://testcompany.com/careers",
+            "jobs_discovery_count": 3,
+            "jobs_discovery_reset_at": datetime.now(timezone.utc) - timedelta(hours=25),
         })
 
         with patch("melting.core.company_manager.scraper_client") as mock_scraper:

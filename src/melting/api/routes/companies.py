@@ -57,6 +57,12 @@ class ContactSearchRequest(BaseModel):
     title_keywords: Optional[List[str]] = None
 
 
+class UpdateCompanyRequest(BaseModel):
+    """Update company fields"""
+
+    career_page_url: Optional[str] = None
+
+
 # =============================================================================
 # JOBS (must be before /{company_id} to avoid route conflicts)
 # =============================================================================
@@ -192,6 +198,28 @@ async def create_company(request: CreateCompanyRequest) -> Dict[str, Any]:
 async def get_company(company_id: str) -> Dict[str, Any]:
     """Get company by ID with full details."""
     company = await company_manager.get(company_id)
+
+    return {
+        "status": "success",
+        "data": company,
+    }
+
+
+@router.patch("/{company_id}/career-page")
+@handle_exceptions
+async def update_company_career_page(
+    company_id: str,
+    request: UpdateCompanyRequest,
+) -> Dict[str, Any]:
+    """
+    Update company's career page URL.
+
+    URL is validated against blacklist (LinkedIn, Indeed, etc. are rejected).
+    """
+    company = await company_manager.update(
+        company_id,
+        career_page_url=request.career_page_url,
+    )
 
     return {
         "status": "success",

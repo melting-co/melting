@@ -5,7 +5,7 @@ Tools for searching, tracking, and managing companies.
 """
 
 from datetime import datetime
-from typing import Annotated, Any, Dict, Literal, Optional, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 from fastmcp.dependencies import Depends
 from pydantic import Field
@@ -89,6 +89,8 @@ async def update_company(
     action: Annotated[CompanyAction, Field(description="Operation to perform")],
     interest_level: Annotated[Optional[InterestLevel], Field(description="Interest level for track/update")] = None,
     notes: Annotated[Optional[str], Field(description="Notes about this company")] = None,
+    career_page_url: Annotated[Optional[str], Field(description="Primary careers page URL (must be HTTPS)")] = None,
+    alternative_sources: Annotated[Optional[List[str]], Field(description="Fallback URLs if primary fails")] = None,
     user_id: str = Depends(get_current_user_id),
 ) -> Union[CompanyTrackingResult, UntrackResult, CompanyErrorResult]:
     """
@@ -104,7 +106,24 @@ async def update_company(
     - priority: High priority target
     - paused: Temporarily not pursuing
     - not_interested: No longer interested
+
+    Career page URLs (for job discovery):
+    - career_page_url: Primary URL. Prefer in order:
+      1. ATS URLs: jobs.ashbyhq.com/*, boards.greenhouse.io/*, jobs.lever.co/*,
+         *.avature.net, *.myworkdayjobs.com, *.dover.com
+      2. Company subdomain: careers.company.com, jobs.company.com
+      3. Company path: company.com/careers (often just a landing page)
+    - alternative_sources: 1-2 fallback URLs if primary fails.
+    - Never use: LinkedIn, Indeed, Glassdoor, ZipRecruiter.
     """
+    # Update company data fields if provided
+    if career_page_url or alternative_sources:
+        updates: Dict[str, Any] = {}
+        if career_page_url:
+            updates["career_page_url"] = career_page_url
+        if alternative_sources:
+            updates["alternative_sources"] = alternative_sources
+        await company_manager.update(company_id, **updates)
 
     if action == "track":
         result = await company_tracking_manager.track_company(

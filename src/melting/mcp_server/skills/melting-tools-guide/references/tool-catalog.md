@@ -11,7 +11,7 @@ Complete reference for all Melting MCP tools, grouped by category.
 | `search_companies` | Search by name. Call with `include_apollo=False` first; only retry with `True` if no results. | `query`, `include_apollo` (default False) |
 | `get_company` | Get company details including enrichment data (funding, tech stack). | `company_id` |
 | `create_company` | Create by domain. Returns existing record if already exists. Auto-enriched via Apollo. | `domain` |
-| `update_company` | Track, update interest level/notes, or untrack. | `company_id`, `action` (track/update/untrack), `interest_level`, `notes` |
+| `update_company` | Track, update interest level/notes/career pages, or untrack. | `company_id`, `action` (track/update/untrack), `interest_level`, `notes`, `career_page_url`, `alternative_sources` |
 | `get_tracked_companies` | List tracked companies with details. | `interest_level` (filter), `limit` |
 | `get_pursuit_status` | Aggregated progress at a company — job counts by status, contact counts by temperature. | `company_id` |
 
@@ -32,11 +32,11 @@ Complete reference for all Melting MCP tools, grouped by category.
 | `get_tracked_jobs` | List tracked jobs with filters. | `status`, `company_id`, `limit` |
 | `get_job` | Get job details, status, activity timeline. | `job_id` |
 | `update_job` | Track, update status/notes, or untrack. | `job_id`, `action` (track/update/untrack), `status`, `notes` |
-| `get_company_jobs` | Get all discovered jobs at a company. Check `last_discovered_at` for staleness. | `company_id`, `department`, `active_only` |
-| `discover_jobs` | Trigger async job discovery via scraper. **Wait 30 seconds before checking results.** | `company_id` |
+| `get_company_jobs` | Get all discovered jobs at a company. Check `last_discovered_at` for staleness (>24h = stale, >30 days = re-search career pages). | `company_id`, `department`, `active_only` |
+| `discover_jobs` | Trigger async job discovery via scraper. **Wait 30+ seconds.** Large companies take 10-20 minutes. | `company_id` |
 | `fetch_job_posting` | Fetch job posting content for extraction. Auto-detects ATS type. **Must call `update_job_details` after.** | `url` |
 | `update_job_details` | Save extracted job data (description, requirements, salary, etc.). | `job_id`, `description` (required), plus optional fields |
-| `save_extracted_jobs` | Save manually extracted jobs (fallback when discovery fails). | `company_id`, `jobs` (list), `career_page_url` |
+| `save_extracted_jobs` | **DEPRECATED** — Do not use. Scraper handles all extraction automatically. | `company_id`, `jobs` (list), `career_page_url` |
 
 ## Application Tools
 

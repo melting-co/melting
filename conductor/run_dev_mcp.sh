@@ -93,7 +93,7 @@ echo "Restart Claude Desktop to pick up the new config."
 echo ""
 
 # Start scraper service
-SCRAPER_DIR="$(pwd)/services/scraper"
+SCRAPER_DIR="$(pwd)/services/scraper-v2"
 if [ -d "$SCRAPER_DIR" ]; then
     echo "Starting scraper service..."
     mkdir -p logs
@@ -121,13 +121,15 @@ if [ -d "$SCRAPER_DIR" ]; then
             export OPENAI_API_KEY=$(grep "^OPENAI_API_KEY=" "../../.env" | cut -d'=' -f2-)
         fi
 
-        # Activate scraper venv if it exists
-        if [ -d "venv" ]; then
+        # Activate scraper venv (try both uv and standard venv)
+        if [ -d ".venv" ]; then
+            source .venv/bin/activate
+        elif [ -d "venv" ]; then
             source venv/bin/activate
         fi
 
         export PORT=8001
-        uvicorn app:app --host 0.0.0.0 --port $PORT --reload
+        uvicorn src.app:app --host 0.0.0.0 --port $PORT --reload
     ) > logs/scraper.log 2>&1 &
     SCRAPER_PID=$!
 

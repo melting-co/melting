@@ -92,12 +92,13 @@ extension/                     # Chrome Extension (Manifest V3)
 └── popup/                     # Extension UI
 
 services/                      # Standalone microservices (GCE VMs)
-└── scraper/                   # Job & news discovery service
-    ├── main.py                # FastAPI application
-    ├── api/routes/            # Health, queue, scraping endpoints
-    ├── connectors/            # ATS API clients (Greenhouse, Lever, Ashby, Dover, YC)
-    ├── core/                  # Job queue, worker, smart routing
-    └── scrapers/              # Career page, startups.gallery, site crawl
+└── scraper-v2/                # Job discovery service
+    ├── src/app.py             # FastAPI application
+    ├── src/api/               # Health, queue endpoints
+    ├── src/ats/               # ATS API clients (Greenhouse, Lever, Ashby, Dover, YC)
+    ├── src/discovery/         # 2-path routing logic
+    ├── src/browser/           # Patchright stealth browser
+    └── src/queue/             # Worker pool + webhook delivery
 ```
 
 ### Key API Endpoints

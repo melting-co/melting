@@ -1,12 +1,23 @@
 # Save Session History
 
-Save conversation summary to `specs/{issue}/sessions/` for context in future sessions.
+Save conversation summary for context in future sessions.
 
 **When to use:** At ~70% context usage, before starting a new chat.
 
+## Session Types
+
+| Type | Folder | Use Case |
+|------|--------|----------|
+| `sessions/` | `specs/{issue}/sessions/` | Implementation work, spec-driven development |
+| `qa_debug_sessions/` | `specs/{issue}/qa_debug_sessions/` | QA testing, debugging, manual testing sessions |
+
+**How to choose:**
+- Use `sessions/` for normal implementation work following requirements/design/tasks
+- Use `qa_debug_sessions/` for debugging sessions, QA testing, production issues
+
 ## Workflow
 
-### Step 1: Identify Current Issue
+### Step 1: Identify Current Issue and Session Type
 
 1. Check current git branch:
    ```bash
@@ -15,24 +26,31 @@ Save conversation summary to `specs/{issue}/sessions/` for context in future ses
 
 2. Find matching `specs/{branch-name}/` folder
    - If exists, use that folder
-   - If no match, use `specs/_general/sessions/`
+   - If no match, use `specs/_general/`
+
+3. Determine session type:
+   - If argument contains `qa_debug` → use `qa_debug_sessions/`
+   - If session was QA/debugging focused → use `qa_debug_sessions/`
+   - Otherwise → use `sessions/`
 
 ### Step 2: Determine Session Number
 
 ```bash
-ls specs/{issue}/sessions/ 2>/dev/null | tail -1
+ls specs/{issue}/{session_type}/ 2>/dev/null | tail -1
 ```
 
 Next session = highest number + 1 (start at 001)
 
 ### Step 3: Create Session File
 
-Create `specs/{issue}/sessions/{NNN}_{summary}.md`:
+Create `specs/{issue}/{session_type}/{NNN}_{summary}.md`:
 
 - `{NNN}` = session number (001, 002, 003...)
 - `{summary}` = 3-5 word description (lowercase, hyphens)
 
-Example: `specs/add-oauth-login/sessions/002_implement-token-refresh.md`
+Examples:
+- `specs/add-oauth-login/sessions/002_implement-token-refresh.md`
+- `specs/scraper-v2/qa_debug_sessions/001_webhook-signature-fixes.md`
 
 ### Step 4: Write Summary
 

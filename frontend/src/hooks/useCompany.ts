@@ -418,3 +418,53 @@ export function useCompanyNews(companyId: string | undefined): UseCompanyNewsRes
     refetch: fetchNews,
   };
 }
+
+// =============================================================================
+// useUpdateCareerPageUrl Hook
+// =============================================================================
+
+interface UseUpdateCareerPageUrlResult {
+  updateCareerPageUrl: (companyId: string, url: string) => Promise<Company | null>;
+  isLoading: boolean;
+  error: string | null;
+}
+
+export function useUpdateCareerPageUrl(): UseUpdateCareerPageUrlResult {
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const updateCareerPageUrl = useCallback(async (companyId: string, url: string): Promise<Company | null> => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await authenticatedFetch<ApiResponse<BackendCompany>>(
+        API_ENDPOINTS.COMPANIES.UPDATE_CAREER_PAGE(companyId),
+        {
+          method: 'PATCH',
+          body: { career_page_url: url },
+        }
+      );
+
+      if (response.status === 'success' && response.data) {
+        return transformCompany(response.data);
+      } else {
+        setError(response.message ?? 'Failed to update career page URL');
+        return null;
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to update career page URL';
+      setError(message);
+      return null;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authenticatedFetch]);
+
+  return {
+    updateCareerPageUrl,
+    isLoading,
+    error,
+  };
+}

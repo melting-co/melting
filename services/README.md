@@ -10,11 +10,15 @@ Some functionality cannot run in Cloud Run's gVisor sandbox environment. Browser
 
 ## Services
 
-### `scraper/` - Job Discovery Service
+### `scraper-v2/` - Job Discovery Service
 
-A smart job discovery service with API-first routing. Uses ATS APIs (Greenhouse, Lever, Ashby, Dover, YC) when available, falls back to stealth browser + LLM extraction for custom career pages.
+Job discovery service with 2-path routing.
 
-**Browser stack:** Patchright (patched Playwright for CDP leak fixes) + browserforge (Bayesian fingerprint generation) + Xvfb (headed mode in Docker to bypass headless detection).
+**Key features:**
+- **2-path routing**: URL matches ATS → API client, else → browser + LLM
+- **Singleton LLM client** with `Semaphore(5)` for rate limiting
+- **Pagination limits** (max 20 pages) for cost control
+- **Alternative sources fallback** — tries backup URLs if primary fails
 
 **Runs on:** GCE VM (`scraper-service` in `us-central1-a`)
 **Internal IP:** `10.128.0.2:8080`
@@ -24,120 +28,119 @@ A smart job discovery service with API-first routing. Uses ATS APIs (Greenhouse,
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/health` | GET | Basic health check (public) |
-| `/health/status` | GET | Browser pool concurrency stats (public) |
-| `/health/browser` | GET | Deep check - launches Chrome (public) |
-| `/health/detailed` | GET | System health + queue stats (public) |
-| `/test-browser` | POST | Test browser launch and navigation |
-| `/queue/career` | POST | Queue career scrape (async, returns job_id) |
-| `/queue/job-detail` | POST | Queue job detail fetch (async) |
-| `/queue/stats` | GET | Job queue statistics |
-| `/scrape/job` | POST | Fetch single job content (synchronous) |
+| `/health` | GET | Basic health check |
+| `/health/status` | GET | Browser pool + worker stats |
+| `/queue/career` | POST | Queue career scrape (async) |
 
-**Smart Routing:** When `/queue/career` is called, the service uses 4-path routing:
-1. **Path 1:** Known ATS URL provided -> ATS HTTP client (no browser)
-2. **Path 2:** Known non-ATS URL -> browser scraping
-3. **Path 3:** No URL, ATS detected on page -> browser finds career page, hands off to ATS client
-4. **Path 4:** No URL, no ATS -> browser + paginate + LLM extraction (OpenAI gpt-4o-mini)
+#### 2-Path Routing
 
-If browser navigation is blocked by bot protection, brute-forces all 5 ATS URL patterns as fallback.
+When `/queue/career` is called:
+1. **ATS Path:** URL matches known ATS pattern → call ATS HTTP API directly (no browser)
+2. **Browser Path:** Custom career page → Patchright browser + pagination + LLM extraction
 
-#### Browser Concurrency
+Supported ATS clients: Ashby, Greenhouse, Lever, Dover, YC
 
-The service limits concurrent browser instances to prevent OOM errors:
-- **Max concurrent browsers:** 4 (configurable in `browser/pool.py`)
-- Only used for custom career pages (ATS APIs don't need browsers)
-- Requests queue automatically when limit is reached
+#### Architecture
 
-#### Worker Queue
+```
+services/scraper-v2/
+├── pyproject.toml         # Dependencies (patchright, browserforge, openai)
+├── .env.example           # Environment template
+│
+├── src/
+│   ├── app.py             # FastAPI entry point + lifespan
+│   ├── config.py          # Env vars + GCP Secret Manager fallback
+│   ├── exceptions.py      # ScraperException
+│   ├── logging_config.py  # Logging setup
+│   ├── rate_limiter.py    # Rate limiting utilities
+│   │
+│   ├── api/               # HTTP layer
+│   │   ├── models.py      # Request/response schemas
+│   │   └── routes.py      # FastAPI routes
+│   │
+│   ├── ats/               # ATS HTTP clients (no browser)
+│   │   ├── base.py        # AtsMatch + AtsClient protocol
+│   │   ├── registry.py    # detect() / get_client()
+│   │   ├── ashby.py       # jobs.ashbyhq.com
+│   │   ├── greenhouse.py  # greenhouse.io
+│   │   ├── lever.py       # lever.co
+│   │   ├── dover.py       # app.dover.com
+│   │   └── yc.py          # ycombinator.com
+│   │
+│   ├── browser/           # Patchright + browserforge stealth
+│   │   ├── pool.py        # BrowserPool — semaphore(4)
+│   │   ├── client.py      # PlaywrightBrowser lifecycle
+│   │   ├── fingerprint.py # Bayesian fingerprint generation
+│   │   ├── extractor.py   # Text/links extraction
+│   │   └── pagination.py  # Scroll/load-more/next (max 20 pages)
+│   │
+│   ├── discovery/         # Job discovery logic
+│   │   ├── models.py      # ExtractedJob, DiscoveryResult
+│   │   ├── router.py      # 2-path routing decision
+│   │   ├── browser.py     # Browser path orchestration
+│   │   └── guards.py      # URL filtering (individual job detection)
+│   │
+│   ├── llm/               # LLM extraction
+│   │   ├── client.py      # Singleton AsyncOpenAI + Semaphore(5)
+│   │   ├── extractor.py   # Chunked extraction (50 links/batch)
+│   │   └── models.py      # LLMUsage, LLMExtractionResult
+│   │
+│   └── queue/             # Async job queue
+│       ├── models.py      # QueuedJob, EnqueueResult
+│       ├── worker.py      # WorkerPool + graceful shutdown
+│       └── webhook.py     # HMAC signing + retry delivery
+│
+├── tests/                 # 30 integration tests
+│
+└── deploy/
+    ├── Dockerfile         # python:3.12-slim + Xvfb + Chrome
+    ├── entrypoint.sh      # Xvfb + uvicorn
+    ├── docker-compose.yml # Local testing
+    ├── cloudbuild.yaml    # CI/CD
+    └── deploy.sh          # Manual GCE deployment
+```
 
-In-memory async job queue (`worker.py`). Stateless — restarts clear the queue.
+#### Configuration
 
-| Setting | Value |
-|---------|-------|
-| Workers | 4 async tasks |
-| Career timeout | 180s |
-| Job detail timeout | 60s |
-| Dedup TTL | 10 min (same company/type) |
-| Webhook retries | 3 attempts (5s, 10s backoff) |
-
-**Flow:**
-1. Main app calls `POST /queue/career` with company details + webhook URL
-2. Job is enqueued (returns immediately with `job_id`)
-3. Background worker processes job (ATS API or Patchright browser)
-4. On completion, sends HMAC-signed webhook to main app at `/api/internal/scraper/jobs`
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `LLM_MAX_CONCURRENT` | 5 | Max concurrent OpenAI calls |
+| `MAX_WORKERS` | 4 | Worker pool size |
+| `MAX_BROWSERS` | 4 | Browser pool size |
+| `MAX_PAGINATION_PAGES` | 20 | Max pages before stopping |
+| `JOB_TIMEOUT` | 600s | Per-job timeout |
+| `WEBHOOK_RETRIES` | 3 | Webhook retry attempts |
 
 #### Deployment
 
 ```bash
-cd services/scraper
-./deploy.sh    # Build via Cloud Build -> push to GCR -> SSH to GCE -> pull + restart
+cd services/scraper-v2
+./deploy/deploy.sh    # Build → push to GCR → SSH to GCE → pull + restart
 ```
 
 #### Local Development
 
 ```bash
-cd services/scraper
+cd services/scraper-v2
 
-# One-time setup
+# Setup
 python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
+pip install -e ".[dev]"
 patchright install chrome
-cp .env.example .env  # Edit with your OPENAI_API_KEY
+cp .env.example .env  # Edit with OPENAI_API_KEY
 
-# Run the service
-./run_local.sh                  # Runs on port 8001 (default)
-./run_local.sh --debug-logs     # With debug logging
-```
+# Run
+uvicorn src.app:app --reload --port 8001
 
-#### Architecture
-
-```
-services/scraper/
-├── app.py                 # FastAPI entry point, auth middleware, lifespan
-├── config.py              # Env vars + GCP Secret Manager fallback
-├── worker.py              # In-memory async job queue + webhook delivery
-├── exceptions.py          # ScraperException
-├── health.py              # System health checks (cpu/mem/disk)
-├── logging_config.py      # Logging setup
-├── Dockerfile             # python:3.12-slim + Xvfb + Chrome
-├── deploy.sh              # GCE deployment script
-├── run_local.sh           # Local dev (uvicorn --reload, port 8001)
-│
-├── ats/                   # ATS HTTP clients (no browser needed)
-│   ├── base.py            # AtsMatch dataclass + AtsClient protocol
-│   ├── registry.py        # detect() / detect_on_page() / get_by_type()
-│   ├── ashby.py           # jobs.ashbyhq.com
-│   ├── greenhouse.py      # greenhouse.io
-│   ├── lever.py           # lever.co
-│   ├── yc.py              # ycombinator.com
-│   └── dover.py           # app.dover.com
-│
-├── browser/               # Patchright + browserforge stealth browser
-│   ├── pool.py            # BrowserPool — semaphore(4), lifecycle
-│   ├── browser.py         # PlaywrightBrowser — launch, nav, bot detection
-│   ├── fingerprint.py     # Fingerprint generation + CDP injection
-│   ├── extractor.py       # Text/links/metadata extraction
-│   └── pagination.py      # Infinite scroll / load-more / next button
-│
-├── jobs/                  # Job discovery and detail fetching
-│   ├── models.py          # ExtractedJob + DiscoveryResult (Pydantic)
-│   ├── discover.py        # discover_jobs() — 4-path routing
-│   └── detail.py          # fetch_job_content() — single job detail
-│
-├── llm/                   # LLM-based extraction
-│   └── job_parser.py      # OpenAI gpt-4o-mini structured output
-│
-└── tests/                 # Unit tests
+# Test
+pytest tests/ -v
 ```
 
 ---
 
-## Running Main App + Microservice Locally
+## Running Main App + Scraper Locally
 
-Two terminals with matching auth configuration.
-
-### Step 1: Configure Environment Variables
+### Step 1: Configure Environment
 
 **Main app `.env` (project root):**
 ```bash
@@ -146,24 +149,31 @@ SCRAPER_AUTH_TOKEN=dev-token
 SCRAPER_WEBHOOK_SECRET=dev-webhook-secret
 ```
 
-**Scraper service `.env` (services/scraper/):**
+**Scraper `.env` (services/scraper-v2/):**
 ```bash
 ENVIRONMENT=development
-SCRAPER_AUTH_TOKEN=dev-token           # Must match main app
-WEBHOOK_SECRET=dev-webhook-secret      # Must match SCRAPER_WEBHOOK_SECRET
-OPENAI_API_KEY=sk-your-key-here
-PORT=8001
+SCRAPER_AUTH_TOKEN=dev-token
+SCRAPER_WEBHOOK_SECRET=dev-webhook-secret
+OPENAI_API_KEY=sk-your-key
 ```
 
 ### Step 2: Start Both Services
 
-**Terminal 1 - Scraper:** `cd services/scraper && ./run_local.sh`
-**Terminal 2 - Main app:** `./scripts/run_dev_server.sh`
+```bash
+# Terminal 1 - Scraper
+cd services/scraper-v2
+source venv/bin/activate
+uvicorn src.app:app --reload --port 8001
+
+# Terminal 2 - Main app
+./scripts/run_dev_server.sh
+```
 
 ### Step 3: Verify
 
-1. `curl http://localhost:8001/health/status`
-2. Open `http://localhost:5173`, navigate to a company, click "Refresh Jobs"
+```bash
+curl http://localhost:8001/health
+```
 
 ### Data Flow
 
@@ -174,35 +184,15 @@ Browser (localhost:5173)
 Main App (localhost:8000)
   └── scraper_client.queue_career_scrape()
         ↓ POST /queue/career
-Scraper Service (localhost:8001)
-  └── Worker processes job (ATS API or Patchright browser)
+Scraper (localhost:8001)
+  └── Worker: ATS API or browser + LLM
         ↓ POST /api/internal/scraper/jobs (HMAC-signed)
-Main App (localhost:8000)
-  └── Receives webhook, updates database, publishes SSE
+Main App
+  └── Updates database, publishes SSE
         ↓
-Browser (localhost:5173)
-  └── UI refreshes with new jobs
+Browser
+  └── UI refreshes with jobs
 ```
-
----
-
-## Integration with Main App
-
-```python
-# src/melting/connectors/scraper_client.py
-result = await scraper_client.queue_career_scrape(
-    company_id="uuid",
-    domain="stripe.com",
-    company_name="Stripe",
-    career_page_url="https://stripe.com/jobs"  # optional
-)
-# Returns: {"job_id": "...", "status": "queued", "is_duplicate": False}
-```
-
-**Webhook Callback:** Scraper POSTs to `/api/internal/scraper/jobs` with:
-- `job_id`, `company_id`, `status` ("completed" or "failed")
-- `jobs` (list of discovered jobs), `career_page_url`, `ats_type`
-- `Authorization: Bearer {secret}` + `X-Webhook-Signature: sha256={hmac}`
 
 ---
 
@@ -212,20 +202,19 @@ result = await scraper_client.queue_career_scrape(
 # SSH to VM
 gcloud compute ssh scraper-service --zone=us-central1-a
 
-# Inside VM
-docker ps                                    # Container running?
-docker logs scraper --tail 50                # Recent logs
-curl http://localhost:8080/health/detailed   # Full status
+# Container status
+docker ps
+docker logs scraper --tail 50
+curl http://localhost:8080/health/status
 ```
 
 ---
 
 ## Troubleshooting
 
-**Service not responding:** `docker ps` -> `docker logs scraper --tail 50` -> `docker restart scraper`
-
-**Webhook signature failed:** Ensure `WEBHOOK_SECRET` in scraper matches `SCRAPER_WEBHOOK_SECRET` in main app.
-
-**Browser timeout:** Check concurrency via `/health/status`. If `queued` is high, requests are waiting for browser slots.
-
-**Browser not found:** Ensure `patchright install chrome` was run. In Docker, `PLAYWRIGHT_BROWSERS_PATH` must be set to a path accessible to the non-root user.
+| Issue | Solution |
+|-------|----------|
+| Service not responding | `docker logs scraper --tail 50` → `docker restart scraper` |
+| Webhook signature failed | Ensure `SCRAPER_WEBHOOK_SECRET` matches in both services |
+| Browser timeout | Check `/health/status` for queue depth |
+| LLM rate limited | Check `LLM_MAX_CONCURRENT` setting |

@@ -12,7 +12,7 @@ import json
 import os
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
@@ -47,7 +47,7 @@ class LLMUsagePayload(BaseModel):
 class ScrapeJobWebhookPayload(BaseModel):
     """Scraper service career scrape completion payload."""
 
-    webhook_api_version: str = "1.0"
+    webhook_api_version: str = "2.0"
     job_id: str
     company_id: str
     status: Literal["completed", "failed"]
@@ -61,9 +61,10 @@ class ScrapeJobWebhookPayload(BaseModel):
 class JobDetailWebhookPayload(BaseModel):
     """Scraper service job detail completion payload."""
 
-    webhook_api_version: str = "1.0"
+    webhook_api_version: str = "2.0"
     queue_job_id: str  # Scraper's internal queue ID
     job_id: str  # Melting job UUID
+    company_id: str  # Company UUID (from scraper-v2)
     status: Literal["completed", "failed"]
     raw_content: Optional[str] = None  # Raw job page content
     content_type: Optional[str] = None  # Content type (html, markdown, etc.)
@@ -148,14 +149,26 @@ def _verify_webhook_secret(authorization: str) -> None:
         raise HTTPException(status_code=401, detail="Invalid webhook secret")
 
 
-def _verify_signature(payload: dict, signature: Optional[str], secret: str) -> bool:
-    """Verify HMAC-SHA256 signature of webhook payload."""
+def _verify_signature_from_body(body: bytes, signature: Optional[str], secret: str) -> bool:
+    """
+    Verify HMAC-SHA256 signature against raw request body.
+
+    We must verify against the raw body bytes, not a re-serialized dict,
+    because Pydantic parsing can transform the payload (nested models,
+    exclude_unset, etc.) causing signature mismatch.
+    """
     if not signature or not signature.startswith("sha256="):
         return False
 
-    payload_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
-    expected = hmac.new(secret.encode(), payload_bytes, hashlib.sha256).hexdigest()
+    # The scraper signs: json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    # We need to normalize the raw body the same way
+    try:
+        payload_dict = json.loads(body)
+        normalized = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+    except json.JSONDecodeError:
+        return False
 
+    expected = hmac.new(secret.encode(), normalized, hashlib.sha256).hexdigest()
     return hmac.compare_digest(f"sha256={expected}", signature)
 
 
@@ -167,7 +180,7 @@ def _verify_signature(payload: dict, signature: Optional[str], secret: str) -> b
 @router.post("/scraper/jobs")
 @handle_exceptions
 async def handle_scraper_jobs_complete(
-    payload: ScrapeJobWebhookPayload,
+    request: Request,
     authorization: str = Header(...),
     x_webhook_signature: Optional[str] = Header(None, alias="X-Webhook-Signature"),
 ) -> Dict[str, Any]:
@@ -179,12 +192,23 @@ async def handle_scraper_jobs_complete(
     """
     _verify_webhook_secret(authorization)
 
+    # Get raw body for signature verification (before Pydantic transforms it)
+    body = await request.body()
     secret = _get_webhook_secret()
-    if not _verify_signature(payload.model_dump(exclude_unset=True), x_webhook_signature, secret):
-        app_logger.warning(
-            f"Invalid webhook signature for job {payload.job_id}, company {payload.company_id}"
-        )
+    if not _verify_signature_from_body(body, x_webhook_signature, secret):
+        # Parse just enough to log the job/company IDs
+        try:
+            data = json.loads(body)
+            app_logger.warning(
+                f"Invalid webhook signature for job {data.get('job_id')}, "
+                f"company {data.get('company_id')}"
+            )
+        except Exception:
+            app_logger.warning("Invalid webhook signature (could not parse body)")
         raise HTTPException(status_code=401, detail="Invalid webhook signature")
+
+    # Now parse into Pydantic model
+    payload = ScrapeJobWebhookPayload.model_validate_json(body)
 
     app_logger.info(
         f"Received scraper webhook: job_id={payload.job_id}, "
@@ -239,7 +263,7 @@ async def handle_scraper_jobs_complete(
 @router.post("/scraper/job-detail")
 @handle_exceptions
 async def handle_scraper_job_detail_complete(
-    payload: JobDetailWebhookPayload,
+    request: Request,
     authorization: str = Header(...),
     x_webhook_signature: Optional[str] = Header(None, alias="X-Webhook-Signature"),
 ) -> Dict[str, Any]:
@@ -251,13 +275,22 @@ async def handle_scraper_job_detail_complete(
     """
     _verify_webhook_secret(authorization)
 
+    # Get raw body for signature verification (before Pydantic transforms it)
+    body = await request.body()
     secret = _get_webhook_secret()
-    if not _verify_signature(payload.model_dump(exclude_unset=True), x_webhook_signature, secret):
-        app_logger.warning(
-            f"Invalid webhook signature for job detail {payload.queue_job_id}, "
-            f"job {payload.job_id}"
-        )
+    if not _verify_signature_from_body(body, x_webhook_signature, secret):
+        try:
+            data = json.loads(body)
+            app_logger.warning(
+                f"Invalid webhook signature for job detail {data.get('queue_job_id')}, "
+                f"job {data.get('job_id')}"
+            )
+        except Exception:
+            app_logger.warning("Invalid webhook signature (could not parse body)")
         raise HTTPException(status_code=401, detail="Invalid webhook signature")
+
+    # Now parse into Pydantic model
+    payload = JobDetailWebhookPayload.model_validate_json(body)
 
     app_logger.info(
         f"Received job detail webhook: queue_job_id={payload.queue_job_id}, "

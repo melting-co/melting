@@ -101,7 +101,7 @@ React Frontend → FastAPI Backend → PostgreSQL
 | Backend API | `src/melting/api/` | FastAPI routes, REST endpoints |
 | Core Logic | `src/melting/core/` | Managers, DAOs, business logic |
 | MCP Server | `src/melting/mcp_server/` | Claude tools for job search |
-| Scraper | `services/scraper/` | Job discovery, GCE VM |
+| Scraper | `services/scraper-v2/` | Job discovery, GCE VM |
 | Extension | `extension/` | Chrome extension, auto-apply |
 | Frontend | `frontend/` | React + TypeScript UI |
 

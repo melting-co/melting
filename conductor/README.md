@@ -163,7 +163,7 @@ The `archive_workspace.sh` script cleans up external resources when you archive 
 
 *Large directories (speeds up archive):*
 - `frontend/node_modules/` - Regeneratable with `npm install`
-- `venv/`, `services/scraper/venv/` - Python virtual environments
+- `venv/`, `services/scraper-v2/.venv/` - Python virtual environments
 - `logs/`, `plans/` - Workspace-specific files
 
 **Setup:** Already configured in `conductor.json`. If you have personal Repository Settings overriding it, either clear them or copy the script contents into the **Archive** field.
@@ -201,7 +201,8 @@ cp .env.example "$CONDUCTOR_ROOT_PATH/.env"
 # Edit with your actual API keys (OPENAI_API_KEY, etc.)
 
 # Also for scraper:
-cp services/scraper/.env.example "$CONDUCTOR_ROOT_PATH/services/scraper/.env"
+mkdir -p "$CONDUCTOR_ROOT_PATH/services/scraper-v2"
+cp services/scraper-v2/.env.example "$CONDUCTOR_ROOT_PATH/services/scraper-v2/.env"
 ```
 
 The setup script will automatically symlink to these files when creating new workspaces.
