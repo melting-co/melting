@@ -39,7 +39,9 @@ echo "Secrets will be loaded from GCP Secret Manager at runtime"
 echo ""
 echo "[1/3] Building image with Cloud Build..."
 cd "$SERVICE_DIR"
-gcloud builds submit --config=deploy/cloudbuild.yaml --project="${PROJECT_ID}" .
+TAG=$(git rev-parse --short HEAD 2>/dev/null || echo "manual")
+echo "  Tag: ${TAG}"
+gcloud builds submit --config=deploy/cloudbuild.yaml --substitutions=_TAG="${TAG}" --project="${PROJECT_ID}" .
 
 # Step 2: SSH to VM and pull/restart container
 echo ""

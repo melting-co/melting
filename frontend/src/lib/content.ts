@@ -185,7 +185,8 @@ export async function fetchChangelog(): Promise<ChangelogData> {
   const cached = getCached<ChangelogData>(cacheKey);
   if (cached) return cached;
 
-  const url = `${CONTENT_BASE_URL}/changelog.json`;
+  // Add cache-busting parameter to bypass GCS/CDN cache
+  const url = `${CONTENT_BASE_URL}/changelog.json?t=${Date.now()}`;
   const response = await fetch(url);
 
   if (!response.ok) {
@@ -210,7 +211,8 @@ export async function fetchBlogIndex(): Promise<BlogIndexData> {
   const cached = getCached<BlogIndexData>(cacheKey);
   if (cached) return cached;
 
-  const url = `${CONTENT_BASE_URL}/blog/index.json`;
+  // Add cache-busting parameter to bypass GCS/CDN cache
+  const url = `${CONTENT_BASE_URL}/blog/index.json?t=${Date.now()}`;
   const response = await fetch(url);
 
   if (!response.ok) {
