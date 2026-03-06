@@ -40,7 +40,8 @@ rm -rf frontend/node_modules/
 
 # Remove Python virtual environments (regeneratable)
 rm -rf venv/
-rm -rf services/scraper/venv/
+rm -rf services/scraper-v2/.venv/
+rm -rf services/scraper-v2/venv/
 
 # Remove logs and plans (workspace-specific, not committed)
 rm -rf logs/

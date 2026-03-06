@@ -77,7 +77,7 @@ Provides tools for Claude to:
 
 | Aspect | Detail |
 |--------|--------|
-| Location | `services/scraper/` |
+| Location | `services/scraper-v2/` |
 | Stack | FastAPI, Patchright, browserforge |
 | Deployment | GCE VM (Docker + Xvfb) |
 | Purpose | Job discovery |
@@ -179,7 +179,7 @@ Push to main → Vercel auto-deploys
 ### Scraper (GCE)
 
 ```
-./services/scraper/deploy.sh → Build → Push to GCR → SSH + restart
+./services/scraper-v2/deploy/deploy.sh → Build → Push to GCR → SSH + restart
 ```
 
 ## Ports (Local Dev)

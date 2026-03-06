@@ -33,7 +33,7 @@ export function CompanyPage() {
   };
 
   // Fetch company data from API
-  const { company, isLoading: companyLoading, error: companyError } = useCompany(companyId);
+  const { company, isLoading: companyLoading, error: companyError, refetch: refetchCompany } = useCompany(companyId);
   const { jobs, isLoading: jobsLoading, refetch: refetchJobs } = useCompanyJobs(companyId);
   const { contacts, isLoading: contactsLoading, refetch: refetchContacts } = useCompanyContacts(companyId);
   const companyOutreach = useCompanyOutreach(companyId!);
@@ -198,6 +198,8 @@ export function CompanyPage() {
               isLoading={jobsLoading}
               onRefresh={refetchJobs}
               lastJobsScrapeAt={company.last_jobs_scrape_at}
+              careersPageUrl={company.careers_page_url}
+              onCareerPageUpdated={refetchCompany}
             />
           </motion.div>
         </TabsContent>

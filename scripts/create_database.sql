@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.10.0
--- Last Updated: 2026-03-02
+-- Schema Version: v2.11.0
+-- Last Updated: 2026-03-05
 --
 -- Version History:
+-- v2.11.0 - Add alternative_sources column for fallback career page URLs
 -- v2.10.0 - Add pending_signals table for raw-first signal extraction pipeline
 -- v2.9.0 - Consolidate job_board_url into career_page_url
 -- v2.8.0 - Add application automation fields to job_tracking
@@ -238,6 +239,7 @@ CREATE TABLE companies (
     domain VARCHAR(255),
     website TEXT,
     career_page_url TEXT,
+    alternative_sources TEXT[],  -- Fallback URLs if primary career_page_url fails
     logo_url TEXT,
 
     -- Basic info
@@ -250,6 +252,8 @@ CREATE TABLE companies (
     jobs_scrape_status VARCHAR(20),  -- 'processing', 'complete', 'failed'
     jobs_scrape_error TEXT,
     last_jobs_scrape_at TIMESTAMPTZ,
+    jobs_discovery_count INT DEFAULT 0,  -- Attempts in current 24h window
+    jobs_discovery_reset_at TIMESTAMPTZ,  -- When the 24h window started
 
     -- Contact discovery status
     contact_search_status VARCHAR(20),  -- 'processing', 'complete', 'failed'

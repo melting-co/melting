@@ -11,7 +11,7 @@ export { useSignals, type SignalTypeFilter } from './useSignals';
 export { useTrackedContacts, type TrackedContactRecord } from './useTrackedContacts';
 export { useTrackedContactDetails } from './useTrackedContactDetails';
 export { useTrackedJobIds, type TrackedJobRecord, type ApplicationState, type ApplicationDraft } from './useTrackedJobs';
-export { useCompany, useCompanyJobs, useCompanyContacts, useCompanyNews } from './useCompany';
+export { useCompany, useCompanyJobs, useCompanyContacts, useCompanyNews, useUpdateCareerPageUrl } from './useCompany';
 
 // Mutation hooks (write operations)
 export { useTrackCompany } from './useTrackCompany';

@@ -96,7 +96,7 @@ For each resolved company, determine if they have NEW jobs:
    ```
    discover_jobs(company_id=<company_id>)
    ```
-   **Wait at least 30 seconds** for the scraper to complete.
+   **Wait at least 30 seconds** for the scraper to complete. Large companies may take longer (up to 10-20 minutes).
 
 3. **Check for new jobs:**
    ```
@@ -104,17 +104,14 @@ For each resolved company, determine if they have NEW jobs:
    ```
    Compare against the existing jobs from step 1.
 
-4. **If discover_jobs found nothing new, try manual extraction:**
-   - Use WebFetch to read the company's careers page
-   - Extract job listings (title, application URL, location, department)
-   - Call `save_extracted_jobs(company_id, jobs, career_page_url)` to save them
-
-5. **Calculate new jobs:**
+4. **Calculate new jobs:**
    ```
    new_jobs = current_jobs - existing_jobs  (compare by URL or title)
    ```
 
-6. **If zero new jobs:** Skip this company — do not promote the signal.
+5. **If zero new jobs:** Skip this company — do not promote the signal.
+
+**Note:** Do NOT use manual extraction via WebFetch. The scraper handles all job extraction automatically including ATS APIs, JavaScript rendering, and LLM extraction.
 
 ### Step 5: PERSIST SIGNALS
 
@@ -255,8 +252,7 @@ Requires authentication:
 | Empty page content | Try Playwright fallback | Yes |
 | 0 companies extracted | Log warning, report 0 found | Yes |
 | Company resolution fails | Leave signal unresolved | Yes |
-| `discover_jobs` timeout | Use manual extraction fallback | Yes |
-| `save_extracted_jobs` fails | Log error, skip company | Yes |
+| `discover_jobs` timeout | Log warning, skip company (scraper may still be processing) | Yes |
 | Rate limiting (429) | Wait 60s, retry once | Yes |
 
 ## Job Comparison Logic

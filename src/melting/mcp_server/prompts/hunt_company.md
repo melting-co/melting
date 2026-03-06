@@ -33,15 +33,30 @@ Full company pursuit — research, discover jobs and contacts, apply to matching
 
 ## Phase 3: Discovery
 
-1. **Discover contacts**: Call `get_company_contacts(company_id=...)` to check existing contacts.
-   - If count is 0: Call `discover_contacts(company_id=..., title_keywords=[...])` using keywords derived from {target_roles} (e.g., "engineering", "software", "cto" for engineering roles).
-   - Print: `Contacts — Discovered N contacts`
+### Contacts
+1. Call `get_company_contacts(company_id=...)` to check existing contacts.
+2. If count is 0: Call `discover_contacts(company_id=..., title_keywords=[...])` using keywords derived from {target_roles} (e.g., "engineering", "software", "cto" for engineering roles).
+3. Print: `Contacts — Discovered N contacts`
 
-2. **Discover jobs**: Call `get_company_jobs(company_id=...)` to check existing jobs.
-   - If count is 0 or `last_discovered_at` is stale (>24h): Call `discover_jobs(company_id=...)`.
-   - **Wait 30 seconds** for the scraper to process.
-   - Call `get_company_jobs(company_id=...)` again to get results.
-   - Print: `Jobs — Discovered N open positions`
+### Jobs
+1. Call `get_company(company_id=...)` to check `career_page_url`
+2. Call `get_company_jobs(company_id=...)` to check `last_discovered_at`
+
+| Condition | Action |
+|-----------|--------|
+| No `career_page_url` | WebSearch for career pages, save with `update_company`, then discover |
+| `last_discovered_at` > 30 days | Re-search for career pages (URLs may have changed), save with `update_company`, then discover |
+| `last_discovered_at` > 24 hours or null | Call `discover_jobs(company_id=...)` |
+| `last_discovered_at` < 24 hours | Skip — jobs are fresh |
+
+When finding career pages via WebSearch:
+- Prefer ATS URLs as `career_page_url`: `boards.greenhouse.io/{slug}`, `jobs.lever.co/{slug}`, `jobs.ashbyhq.com/{slug}`
+- Set company's own `/careers` page as `alternative_sources`
+- Save: `update_company(company_id=..., action="update", career_page_url="...", alternative_sources=[...])`
+
+3. If discovery triggered, **wait 30 seconds** then check `get_company_jobs(company_id=...)`
+4. If no jobs yet, they're still processing — continue with other phases, check back later
+5. Print: `Jobs — Discovered N open positions`
 
 ---
 
@@ -131,5 +146,15 @@ Print a comprehensive summary:
 - **Auto-apply is optional**: If the Chrome extension isn't connected, track jobs but skip auto-apply gracefully.
 - **Outreach setup**: Create sequences and enroll contacts automatically. Drafts are saved for user review.
 - **Summary table**: Always end with a comprehensive summary covering all phases.
+
+---
+
+## DO NOT
+
+- **DO NOT use WebFetch** to read careers page content or extract jobs
+- **DO NOT call save_extracted_jobs** — the scraper saves jobs automatically via webhook
+- **DO NOT poll repeatedly** if no jobs appear — large companies can take 10-20 minutes, move on and check back
+
+**WebSearch is OK** for finding career page URLs, but **not** for extracting job listings.
 
 Begin!

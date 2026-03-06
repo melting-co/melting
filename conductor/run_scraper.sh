@@ -1,11 +1,11 @@
 #!/bin/bash
-# Run Scraper Service Locally
+# Run Scraper Service v2 Locally
 # URL: http://localhost:8001
 
 set -e
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRAPER_DIR="$PROJECT_ROOT/services/scraper"
+SCRAPER_DIR="$PROJECT_ROOT/services/scraper-v2"
 
 # Source main .env (has OPENAI_API_KEY, DB creds, etc.)
 if [ -f "$PROJECT_ROOT/.env" ]; then
@@ -28,12 +28,17 @@ fi
 
 cd "$SCRAPER_DIR"
 
-# Activate venv
-if [ -d "venv" ]; then
+# Activate venv (try both uv and standard venv)
+if [ -d ".venv" ]; then
+    source .venv/bin/activate
+elif [ -d "venv" ]; then
     source venv/bin/activate
+else
+    echo "No venv found. Run: uv venv && uv sync"
+    exit 1
 fi
 
 export PORT=${PORT:-8001}
 
-echo "Starting Scraper Service on http://localhost:$PORT"
-exec uvicorn api.servers.main:app --host 0.0.0.0 --port $PORT --reload
+echo "Starting Scraper Service v2 on http://localhost:$PORT"
+exec uvicorn src.app:app --host 0.0.0.0 --port $PORT --reload

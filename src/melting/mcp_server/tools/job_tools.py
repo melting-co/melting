@@ -151,9 +151,11 @@ async def get_company_jobs(
     - If last_discovered_at is over 24 hours ago, call discover_jobs to refresh
     - If jobs exist and are fresh, do NOT call discover_jobs
 
-    AFTER CALLING discover_jobs: Discovery is async and takes time to scrape.
-    You MUST wait at least 30 seconds before calling get_company_jobs again
-    to check for results. Do NOT call this immediately after discover_jobs.
+    AFTER CALLING discover_jobs:
+    Discovery is async. Wait at least 30 seconds before checking results.
+    If no jobs appear, they may still be processing - large companies with
+    custom career pages can take up to 10-20 minutes. Check back later rather
+    than polling repeatedly.
     """
     # Get company name for the response
     company = await company_manager.get(company_id)
@@ -188,6 +190,10 @@ async def discover_jobs(
     """
     Trigger job discovery for a company.
 
+    PREREQUISITE: The company MUST have a career_page_url set. If not, this tool
+    will return an error. Use WebSearch to find the career page URL first, then
+    call update_company to save it before calling this tool.
+
     IMPORTANT - Only call this tool when:
     1. get_company_jobs returned count=0 (no jobs exist), OR
     2. get_company_jobs.last_discovered_at is over 24 hours ago
@@ -198,19 +204,43 @@ async def discover_jobs(
     Initiates scraping of the company's career page to find job listings.
     This is an ASYNC operation - jobs will appear once scraping completes.
 
-    IMPORTANT - WAIT BEFORE CHECKING RESULTS:
-    After calling this tool, you MUST wait at least 30 seconds before calling
-    get_company_jobs to check for results. The scraper needs time to visit the
-    career page and extract job listings. Do NOT poll immediately.
+    The scraper automatically handles:
+    - ATS job boards (Ashby, Greenhouse, Lever, Dover, YC) via direct API
+    - Custom career pages via browser rendering + LLM extraction
+    - Pagination (up to 20 pages)
 
-    FALLBACK - If discovery returns no jobs after waiting:
-    1. Use WebSearch to find the company's careers page (e.g., "CompanyName careers")
-    2. Use WebFetch to read the careers page content
-    3. Extract job listings (title, application URL, location, etc.)
-    4. Call save_extracted_jobs to save them manually
-    Do NOT use Chrome or browser automation to find jobs - use WebSearch and
-    WebFetch instead.
+    TIMING EXPECTATIONS:
+    - ATS companies (Greenhouse, Lever, etc.): ~5-10 seconds
+    - Custom career pages: 30 seconds to 2 minutes
+    - Large companies (100+ jobs, pagination): up to 10-20 minutes
+
+    Wait at least 30 seconds before checking results with get_company_jobs.
+    If no jobs appear after 30 seconds, they are likely still being processed.
+    For large companies, check back after a few minutes rather than polling.
+
+    DO NOT attempt manual job extraction via WebSearch, WebFetch, or browser
+    automation. The scraper handles all discovery paths automatically.
     """
+    # Validate company has career_page_url before triggering discovery
+    company = await company_manager.get(company_id)
+    if not company:
+        return DiscoveryStatusResult(
+            status="error",
+            company_id=company_id,
+            message=f"Company not found: {company_id}",
+        )
+
+    if not company.career_page_url:
+        return DiscoveryStatusResult(
+            status="error",
+            company_id=company_id,
+            message=(
+                f"No career page URL set for {company.name}. "
+                f"Use WebSearch to find their careers page (e.g., \"{company.name} careers\"), "
+                f"then call update_company(company_id, career_page_url=...) before discovering jobs."
+            ),
+        )
+
     status = await company_manager.trigger_job_discovery(company_id)
     return DiscoveryStatusResult(
         status=status.status,
@@ -351,30 +381,15 @@ async def save_extracted_jobs(
     career_page_url: Annotated[Optional[str], Field(description="URL of the careers page where jobs were found")] = None,
 ) -> Union[SaveExtractedJobsResult, JobErrorResult]:
     """
-    Save jobs manually extracted from a company's careers page.
+    DEPRECATED — DO NOT USE. The scraper handles all job extraction automatically.
 
-    Use this when the automated job discovery (discover_jobs) fails but you
-    can find jobs by browsing the company's careers page directly.
+    This tool exists for rare admin edge cases only. For normal job discovery:
+    1. Find career page URLs via WebSearch
+    2. Save them with update_company(career_page_url=..., alternative_sources=[...])
+    3. Call discover_jobs(company_id) — the scraper extracts and saves jobs via webhook
 
-    WORKFLOW:
-    1. Call get_company_jobs or discover_jobs first
-    2. If no jobs found, use WebSearch to find the company's careers page
-    3. Use WebFetch to read the careers page content
-    4. Extract job listings into structured format
-    5. Call this tool to save them (include the career_page_url!)
-
-    Each job in the list must have:
-    - title: Job title (required)
-    - application_url: Full URL to apply (required)
-
-    Optional fields:
-    - location: Job location (e.g., "San Francisco, CA")
-    - department: Department name (e.g., "Engineering")
-    - seniority: Level (e.g., "senior", "staff", "manager")
-    - employment_type: Type (e.g., "full_time", "contract")
-    - remote_policy: Policy (e.g., "remote", "hybrid", "onsite")
-    - salary_min: Minimum salary as integer (e.g., 150000)
-    - salary_max: Maximum salary as integer (e.g., 200000)
+    The scraper handles ATS APIs, JavaScript rendering, pagination, and LLM extraction.
+    Manual extraction is not needed and produces lower quality results.
     """
     result = await company_manager.save_manually_extracted_jobs(
         company_id=company_id,

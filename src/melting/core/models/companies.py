@@ -12,7 +12,7 @@ Models for company-related operations including:
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, field_validator
@@ -73,6 +73,7 @@ class Company(BaseModel):
     domain: Optional[str] = None
     website: Optional[str] = None
     career_page_url: Optional[str] = None
+    alternative_sources: Optional[List[str]] = None  # Fallback URLs if primary career_page_url fails
     logo_url: Optional[str] = None
 
     # Basic info
@@ -85,6 +86,8 @@ class Company(BaseModel):
     jobs_scrape_status: Optional[str] = None
     jobs_scrape_error: Optional[str] = None
     last_jobs_scrape_at: Optional[datetime] = None
+    jobs_discovery_count: int = 0  # Attempts in current 24h window
+    jobs_discovery_reset_at: Optional[datetime] = None  # When the 24h window started
 
     # Contact discovery status
     contact_search_status: Optional[str] = None

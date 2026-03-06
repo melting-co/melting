@@ -7,6 +7,10 @@ description: Full company pursuit using Melting MCP tools — research, discover
 
 Full company pursuit — research, discover jobs and contacts, apply to matching jobs, and set up outreach sequences. One confirmation checkpoint, then fully autonomous.
 
+## References
+
+- [Single Company Discovery](../melting-discover/references/single-company-discovery.md) — How to find and save career page URLs
+
 ## Phase 1: Company Setup
 
 1. **Search**: Call `search_companies(query="<company_name>")`
@@ -32,15 +36,25 @@ Full company pursuit — research, discover jobs and contacts, apply to matching
 
 ## Phase 3: Discovery
 
-1. **Contacts**: Call `get_company_contacts(company_id)`
-   - If count is 0: call `discover_contacts(company_id, title_keywords=[...])` using keywords derived from target roles (e.g., "engineering", "software", "cto" for engineering roles)
-   - Print: `Contacts — Discovered N contacts`
+### Contacts
+1. Call `get_company_contacts(company_id)`
+2. If count is 0: call `discover_contacts(company_id, title_keywords=[...])` using keywords derived from target roles (e.g., "engineering", "software", "cto" for engineering roles)
+3. Print: `Contacts — Discovered N contacts`
 
-2. **Jobs**: Call `get_company_jobs(company_id)`
-   - If count is 0 or `last_discovered_at` is stale (>24h): call `discover_jobs(company_id)`
-   - **Wait 30 seconds** for the scraper
-   - Call `get_company_jobs(company_id)` again to get results
-   - Print: `Jobs — Discovered N open positions`
+### Jobs
+1. Call `get_company(company_id)` to check `career_page_url`
+2. Call `get_company_jobs(company_id)` to check `last_discovered_at`
+
+| Condition | Action |
+|-----------|--------|
+| No `career_page_url` | Find career pages via WebSearch (see [reference](../melting-discover/references/single-company-discovery.md)), save with `update_company`, then discover |
+| `last_discovered_at` > 30 days | Re-search for career pages (URLs may have changed), save with `update_company`, then discover |
+| `last_discovered_at` > 24 hours or null | Call `discover_jobs(company_id)` |
+| `last_discovered_at` < 24 hours | Skip — jobs are fresh |
+
+3. If discovery triggered, **wait 30 seconds** then check `get_company_jobs(company_id)`
+4. If no jobs yet, they're still processing — continue with other phases, check back later
+5. Print: `Jobs — Discovered N open positions`
 
 ## Phase 4: Job Matching & Auto-Apply
 
@@ -120,3 +134,11 @@ Print a comprehensive summary:
 - **Auto-apply is optional**: If the Chrome extension isn't connected, track jobs but skip auto-apply gracefully.
 - **Outreach setup**: Create sequences and enroll contacts automatically. Drafts are saved for user review.
 - **Summary table**: Always end with a comprehensive summary covering all phases.
+
+## DO NOT
+
+- **DO NOT use WebFetch** to read careers page content or extract jobs
+- **DO NOT call save_extracted_jobs** — the scraper saves jobs automatically via webhook
+- **DO NOT poll repeatedly** if no jobs appear — large companies can take 10-20 minutes, move on and check back
+
+**WebSearch is OK** for finding career page URLs, but **not** for extracting job listings.

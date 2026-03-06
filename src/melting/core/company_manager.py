@@ -27,15 +27,56 @@ from melting.core.models.contacts import Contact
 from melting.core.models.jobs import Job
 from melting.infra.logging import app_logger
 
-DISCOVERY_COOLDOWN_HOURS = 24
+MAX_DISCOVERIES_PER_DAY = 3
+DISCOVERY_WINDOW_HOURS = 24
+
+# Career page URL blacklist - sites we can't scrape
+CAREER_PAGE_BLACKLIST = ["linkedin.com", "indeed.com", "glassdoor.com", "ziprecruiter.com"]
+
+
+def _validate_career_page_url(url: str) -> None:
+    """Raise ValidationException if URL is from a blacklisted domain."""
+    url_lower = url.lower()
+    for domain in CAREER_PAGE_BLACKLIST:
+        if domain in url_lower:
+            raise ValidationException(
+                f"Cannot use {domain} as career page — we can't scrape it. "
+                f"Use the company's careers page or an ATS URL (greenhouse, lever, ashby, etc.)"
+            )
+
+
+def _check_discovery_limit(company: "Company") -> None:
+    """
+    Check if company has exceeded discovery limit (3 per 24 hours).
+
+    Raises ValidationException if limit reached.
+    """
+    now = datetime.now(timezone.utc)
+
+    # If no reset time or window expired, count resets to 0 (allowed)
+    if not company.jobs_discovery_reset_at:
+        return
+
+    window_end = company.jobs_discovery_reset_at + timedelta(hours=DISCOVERY_WINDOW_HOURS)
+    if now >= window_end:
+        # Window expired, count resets
+        return
+
+    # Within window - check count
+    if company.jobs_discovery_count >= MAX_DISCOVERIES_PER_DAY:
+        hours_remaining = int((window_end - now).total_seconds() / 3600) + 1
+        raise ValidationException(
+            f"Discovery limit reached ({MAX_DISCOVERIES_PER_DAY} per day). "
+            f"Try again in {hours_remaining} hour{'s' if hours_remaining != 1 else ''}."
+        )
 
 
 def _check_cooldown(last_run_at: Optional[datetime], operation_name: str) -> None:
-    """Raise ValidationException if operation was run within the cooldown period."""
+    """Raise ValidationException if operation was run within 24 hours."""
     if not last_run_at:
         return
 
-    cooldown_end = last_run_at + timedelta(hours=DISCOVERY_COOLDOWN_HOURS)
+    cooldown_end = last_run_at + timedelta(hours=24)
     now = datetime.now(timezone.utc)
     if now < cooldown_end:
         hours_remaining = int((cooldown_end - now).total_seconds() / 3600) + 1
@@ -156,6 +197,13 @@ class CompanyManager:
         **updates: Any,
     ) -> Company:
         """Update company fields."""
+        # Validate career page URLs against blacklist
+        if "career_page_url" in updates and updates["career_page_url"]:
+            _validate_career_page_url(updates["career_page_url"])
+        if "alternative_sources" in updates and updates["alternative_sources"]:
+            for url in updates["alternative_sources"]:
+                _validate_career_page_url(url)
+
         company = await companies_dao.update(company_id, updates)
         if not company:
             raise ResourceNotFoundException("Company not found")
@@ -209,14 +257,18 @@ class CompanyManager:
         if not company:
             raise ResourceNotFoundException("Company not found")
 
-        if not company.domain:
+        if not company.career_page_url:
             raise ValidationException(
-                "Company does not have a domain configured. "
-                "Please set domain first."
+                "Company does not have a career page URL configured. "
+                "Please set career_page_url first."
             )
 
-        # Check if job discovery already in progress
-        if company.jobs_scrape_status in ("queued", "processing"):
+        # Check discovery limit first
+        _check_discovery_limit(company)
+
+        # Atomically set status to "queued" (fails if already queued/processing)
+        status_set = await companies_dao.set_jobs_scrape_status(company_id, "queued")
+        if not status_set:
             app_logger.info(
                 f"Job discovery already in progress for {company.name} (ID: {company_id})"
             )
@@ -226,17 +278,15 @@ class CompanyManager:
                 message="Job discovery already in progress. Results will appear shortly.",
             )
 
-        _check_cooldown(company.last_jobs_scrape_at, "Job discovery")
+        # Increment discovery count
+        await companies_dao.increment_discovery_count(company_id)
 
-        # Queue scrape job (career_page_url is optional - scraper will find it)
         queue_result = await scraper_client.queue_career_scrape(
             company_id=company_id,
-            domain=company.domain,
             company_name=company.name,
             career_page_url=company.career_page_url,
+            alternative_sources=company.alternative_sources,
         )
-
-        await companies_dao.set_jobs_scrape_status(company_id, "queued")
 
         app_logger.info(f"Queued job discovery for company: {company_id}")
 

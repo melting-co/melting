@@ -220,6 +220,7 @@ class CompaniesDAO(BaseDAO):
                 "domain",
                 "website",
                 "career_page_url",
+                "alternative_sources",
                 "logo_url",
                 "description",
                 "industry",
@@ -228,6 +229,8 @@ class CompaniesDAO(BaseDAO):
                 "jobs_scrape_status",
                 "jobs_scrape_error",
                 "last_jobs_scrape_at",
+                "jobs_discovery_count",
+                "jobs_discovery_reset_at",
                 "contact_search_status",
                 "contact_search_error",
                 "last_contact_search_at",
@@ -1097,8 +1100,13 @@ class CompaniesDAO(BaseDAO):
         company_id: str,
         status: str,
         error: Optional[str] = None,
-    ) -> None:
-        """Update jobs scrape status on company."""
+    ) -> bool:
+        """
+        Update jobs scrape status on company.
+
+        Returns True if status was set, False if blocked (e.g., already queued/processing).
+        When setting to "queued", atomically checks that status isn't already queued/processing.
+        """
 
         async def query(conn):
             if status == "complete":
@@ -1113,6 +1121,23 @@ class CompaniesDAO(BaseDAO):
                     company_id,
                     status,
                 )
+                return True
+            elif status == "queued":
+                # Atomic check: only queue if not already queued/processing
+                result = await conn.execute(
+                    """
+                    UPDATE companies
+                    SET jobs_scrape_status = $2,
+                        jobs_scrape_error = NULL
+                    WHERE id = $1
+                      AND (jobs_scrape_status IS NULL
+                           OR jobs_scrape_status NOT IN ('queued', 'processing'))
+                    """,
+                    company_id,
+                    status,
+                )
+                # Returns "UPDATE N" - check if N > 0
+                return result == "UPDATE 1"
             else:
                 await conn.execute(
                     """
@@ -1125,8 +1150,42 @@ class CompaniesDAO(BaseDAO):
                     status,
                     error,
                 )
+                return True
 
-        await self._execute_query(query, "Failed to update jobs scrape status")
+        return await self._execute_query(query, "Failed to update jobs scrape status")
+
+    async def increment_discovery_count(self, company_id: str) -> None:
+        """
+        Increment the discovery count for rate limiting.
+
+        If the 24-hour window has expired, resets count to 1 and starts a new window.
+        Otherwise, increments the existing count.
+        """
+
+        async def query(conn):
+            # Atomic increment with window reset if expired
+            await conn.execute(
+                """
+                UPDATE companies
+                SET
+                    jobs_discovery_count = CASE
+                        WHEN jobs_discovery_reset_at IS NULL
+                             OR jobs_discovery_reset_at < NOW() - INTERVAL '24 hours'
+                        THEN 1
+                        ELSE jobs_discovery_count + 1
+                    END,
+                    jobs_discovery_reset_at = CASE
+                        WHEN jobs_discovery_reset_at IS NULL
+                             OR jobs_discovery_reset_at < NOW() - INTERVAL '24 hours'
+                        THEN NOW()
+                        ELSE jobs_discovery_reset_at
+                    END
+                WHERE id = $1
+                """,
+                company_id,
+            )
+
+        await self._execute_query(query, "Failed to increment discovery count")
 
     async def set_contact_search_status(
         self,

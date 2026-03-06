@@ -1,9 +1,9 @@
 """
 Mock Scraper microservice endpoints for testing.
 
-Matches the real scraper service API at services/scraper/.
+Matches the real scraper service API at services/scraper-v2/.
 
-Magic triggers for error scenarios (put in domain or URL fields):
+Magic triggers for error scenarios (put in career_page_url or application_url fields):
 - "__rate_limit__" → returns 429
 - "__timeout__" → delays 60s
 - "__error__" → returns 500
@@ -63,22 +63,22 @@ async def queue_career_scrape(
 
     # Required fields from ScraperClient.queue_career_scrape
     company_id = body["company_id"]
-    domain = body["domain"]
     company_name = body["company_name"]
+    career_page_url = body["career_page_url"]
     webhook_url = body["webhook_url"]
 
-    # Check magic triggers in domain
-    check_magic_triggers(domain)
-    await check_timeout_trigger(domain)
+    # Check magic triggers in career_page_url
+    check_magic_triggers(career_page_url)
+    await check_timeout_trigger(career_page_url)
 
     # Check for duplicate
-    is_duplicate = "__duplicate__" in domain
+    is_duplicate = "__duplicate__" in career_page_url
 
     job_id = str(uuid.uuid4())
     job = {
         "job_id": job_id,
         "company_id": company_id,
-        "domain": domain,
+        "career_page_url": career_page_url,
         "company_name": company_name,
         "type": "career",
         "status": "queued",

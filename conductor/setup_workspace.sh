@@ -154,16 +154,16 @@ else
 fi
 
 # Scraper .env - prefer symlinking from CONDUCTOR_ROOT_PATH if available
-if [ ! -f "services/scraper/.env" ] && [ ! -L "services/scraper/.env" ]; then
-    if [ -n "$CONDUCTOR_ROOT_PATH" ] && [ -f "$CONDUCTOR_ROOT_PATH/services/scraper/.env" ]; then
-        ln -s "$CONDUCTOR_ROOT_PATH/services/scraper/.env" services/scraper/.env
-        echo "   Symlinked services/scraper/.env from root"
+if [ ! -f "services/scraper-v2/.env" ] && [ ! -L "services/scraper-v2/.env" ]; then
+    if [ -n "$CONDUCTOR_ROOT_PATH" ] && [ -f "$CONDUCTOR_ROOT_PATH/services/scraper-v2/.env" ]; then
+        ln -s "$CONDUCTOR_ROOT_PATH/services/scraper-v2/.env" services/scraper-v2/.env
+        echo "   Symlinked services/scraper-v2/.env from root"
     else
-        cp services/scraper/.env.example services/scraper/.env
-        echo "   Created services/scraper/.env (edit with your secrets)"
+        cp services/scraper-v2/.env.example services/scraper-v2/.env
+        echo "   Created services/scraper-v2/.env (edit with your secrets)"
     fi
 else
-    echo "   services/scraper/.env already exists"
+    echo "   services/scraper-v2/.env already exists"
 fi
 
 # 3. Main app venv
@@ -179,18 +179,25 @@ source venv/bin/activate
 pip install -q -r requirements.txt
 echo "   Dependencies installed"
 
-# 4. Scraper venv
+# 4. Scraper venv (using uv for scraper-v2)
 echo ""
 echo "4. Setting up scraper Python environment..."
 
-if [ ! -d "services/scraper/venv" ]; then
-    python3 -m venv services/scraper/venv
-    echo "   Created services/scraper/venv"
+cd "$PROJECT_ROOT/services/scraper-v2"
+if [ ! -d ".venv" ]; then
+    if command -v uv &> /dev/null; then
+        uv venv && uv sync
+        echo "   Created scraper-v2 venv with uv"
+    else
+        python3 -m venv .venv
+        source .venv/bin/activate
+        pip install -q -e ".[dev]"
+        echo "   Created scraper-v2 venv with pip"
+    fi
+else
+    echo "   scraper-v2 venv already exists"
 fi
-
-source services/scraper/venv/bin/activate
-pip install -q -r services/scraper/requirements.txt
-echo "   Scraper dependencies installed"
+cd "$PROJECT_ROOT"
 
 # 5. Frontend dependencies
 echo ""
@@ -237,5 +244,5 @@ echo "=== Setup Complete ==="
 echo ""
 echo "Next steps:"
 echo "  1. Edit .env with your API keys (OPENAI_API_KEY, etc.)"
-echo "  2. Edit services/scraper/.env with matching secrets"
+echo "  2. Edit services/scraper-v2/.env with matching secrets"
 echo "  3. Run: ./conductor/run_dev_mcp.sh"
