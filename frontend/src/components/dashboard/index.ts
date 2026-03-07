@@ -5,6 +5,5 @@ export * from './PipelineSummary';
 export * from './DashboardGreeting';
 export * from './QuickStats';
 export * from './SignalCompanyModal';
-export * from './ChecklistItem';
 export * from './TodaysChecklist';
 export * from './ApplicationReviewModal';

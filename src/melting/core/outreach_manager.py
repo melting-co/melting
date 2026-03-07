@@ -33,6 +33,7 @@ from melting.core.models.outreach import (
     SendResult,
 )
 from melting.core.models.sequences import SequenceResponse
+from melting.core.task_manager import task_manager
 from melting.core.template_manager import template_manager
 from melting.infra.logging import app_logger
 
@@ -661,6 +662,19 @@ class OutreachManager:
         contact = await companies_dao.get_contact(contact_id)
         contact_name = f"{contact.first_name} {contact.last_name}".strip() if contact else "Unknown"
 
+        # Task hook: create email task
+        try:
+            await task_manager.create_system_task(
+                user_id=user_id,
+                title=f"Send email to {contact_name}",
+                type="email",
+                company_id=contact.company_id if contact else None,
+                contact_id=contact_id,
+                source_id=draft.id,
+            )
+        except Exception as e:
+            app_logger.error(f"Task hook failed (save_draft): {e}")
+
         return DraftResult(
             draft_id=draft.id,
             draft_type=draft_type,
@@ -885,7 +899,16 @@ class OutreachManager:
 
     async def delete_draft(self, user_id: str, message_id: str) -> bool:
         """Delete a draft message."""
-        return await outreach_messages_dao.delete(message_id, user_id)
+        result = await outreach_messages_dao.delete(message_id, user_id)
+
+        # Task hook: delete email task by source_id
+        if result:
+            try:
+                await task_manager.delete_tasks_by_source(user_id=user_id, source_id=message_id)
+            except Exception as e:
+                app_logger.error(f"Task hook failed (delete_draft): {e}")
+
+        return result
 
     async def get_conversation_messages(
         self,
@@ -984,6 +1007,17 @@ class OutreachManager:
             title=f"Step {sequence_step} email sent" if sequence_step else "Email sent",
             message_id=draft_id,
         )
+
+        # Task hooks: complete email task by source_id, and respond task by contact_id
+        try:
+            await task_manager.complete_task_by_entity(
+                user_id=user_id, type="email", source_id=draft_id,
+            )
+            await task_manager.complete_task_by_entity(
+                user_id=user_id, type="respond", contact_id=contact_id,
+            )
+        except Exception as e:
+            app_logger.error(f"Task hook failed (send_message): {e}")
 
         return result
 

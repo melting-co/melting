@@ -33,6 +33,7 @@ from melting.core.models.companies import (
     TrackedCompanyWithStats,
     TrackingCounts,
 )
+from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
 
@@ -90,6 +91,11 @@ class CompanyTrackingManager:
         result = await company_tracking_dao.untrack_company(user_id, company_id)
         if result:
             app_logger.info(f"Company untracked: {company_id} for user {user_id}")
+            # Task hook: delete all tasks for this company
+            try:
+                await task_manager.delete_tasks_by_entity(user_id=user_id, company_id=company_id)
+            except Exception as e:
+                app_logger.error(f"Task hook failed (untrack_company): {e}")
 
         return result
 

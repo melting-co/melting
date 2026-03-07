@@ -1,139 +1,62 @@
 /**
- * Today's Checklist section for the dashboard.
+ * Today's Tasks section for the dashboard.
  *
- * Displays aggregated actionable items with:
- * - Collapsible/expandable section
- * - Shows top 5 items by default
- * - Progress indicator
- * - Local storage for checked state (daily reset)
- * - Loading skeleton
- * - Empty state
+ * Uses the unified task system (replaces old checklist):
+ * - Server-side completion state (no localStorage)
+ * - Shows top 5 pending tasks by priority
+ * - Collapsed completed section
+ * - Inline add task form
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Clock, CheckCircle2, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
-import { useChecklist } from '@/hooks/useChecklist';
-import { useTrackJob, useTrackContact } from '@/hooks';
-import { useToast } from '@/contexts/ToastContext';
-import { ChecklistItem } from './ChecklistItem';
-import type { ChecklistItem as ChecklistItemType, ChecklistItemType as ItemType } from '@/hooks/useChecklist';
-
-// =============================================================================
-// Constants
-// =============================================================================
+import { Clock, CheckCircle2, Loader2, ChevronDown, ChevronUp, Plus, AlertCircle } from 'lucide-react';
+import { useTasks } from '@/hooks/useTasks';
+import { TaskItem } from '@/components/tasks/TaskItem';
+import { AddTaskForm } from '@/components/tasks/AddTaskForm';
+import type { Task } from '@/types/task';
 
 const MAX_VISIBLE_ITEMS = 5;
 
-// =============================================================================
-// Utils
-// =============================================================================
-
-function getTodayKey(): string {
-  return `melting_checklist_${new Date().toISOString().split('T')[0]}`;
-}
-
-function getStoredChecked(): string[] {
-  try {
-    const stored = localStorage.getItem(getTodayKey());
-    return stored ? JSON.parse(stored) : [];
-  } catch {
-    return [];
-  }
-}
-
-function setStoredChecked(checked: string[]): void {
-  localStorage.setItem(getTodayKey(), JSON.stringify(checked));
-}
-
-function getStoredExpanded(): boolean {
-  try {
-    const stored = localStorage.getItem('melting_checklist_expanded');
-    return stored ? JSON.parse(stored) : true;
-  } catch {
-    return true;
-  }
-}
-
-function setStoredExpanded(expanded: boolean): void {
-  localStorage.setItem('melting_checklist_expanded', JSON.stringify(expanded));
-}
-
-// =============================================================================
-// Props
-// =============================================================================
-
 interface TodaysChecklistProps {
-  onItemClick: (item: ChecklistItemType) => void;
+  onTaskAction?: (task: Task) => void;
 }
 
-// =============================================================================
-// Component
-// =============================================================================
+export function TodaysChecklist({ onTaskAction }: TodaysChecklistProps) {
+  const { tasks, summary, isLoading, error, refetch, completeTask, reopenTask, updateTask, deleteTask } = useTasks({
+    include_completed: true,
+  });
 
-export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
-  const { items, isLoading, refetch } = useChecklist();
-  const [checked, setChecked] = useState<string[]>(getStoredChecked);
-  const [isExpanded, setIsExpanded] = useState(getStoredExpanded);
+  const [isExpanded, setIsExpanded] = useState(true);
   const [showAll, setShowAll] = useState(false);
-
-  const { untrackJob } = useTrackJob();
-  const { untrackContact } = useTrackContact();
-  const { toast } = useToast();
-
-  const handleRemove = useCallback(async (item: ChecklistItemType) => {
-    const type = item.type as ItemType;
-
-    if (type === 'apply' || type === 'review' || type === 'interview') {
-      const jobId = item.metadata.job_id as string;
-      const success = await untrackJob(jobId);
-      if (success) await refetch();
-      else toast({ title: 'Failed to untrack job', variant: 'error' });
-    } else if (type === 'respond' || type === 'email') {
-      const contactId = item.metadata.contact_id as string;
-      const success = await untrackContact(contactId);
-      if (success) await refetch();
-      else toast({ title: 'Failed to untrack contact', variant: 'error' });
-    }
-  }, [untrackJob, untrackContact, refetch, toast]);
-
-  // Sync checked state to localStorage
-  useEffect(() => {
-    setStoredChecked(checked);
-  }, [checked]);
-
-  // Sync expanded state to localStorage
-  useEffect(() => {
-    setStoredExpanded(isExpanded);
-  }, [isExpanded]);
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
   // Expose refetch for parent components
   useEffect(() => {
-    (window as unknown as { refetchChecklist?: () => Promise<void> }).refetchChecklist = refetch;
+    (window as unknown as { refetchTasks?: () => Promise<void> }).refetchTasks = refetch;
     return () => {
-      delete (window as unknown as { refetchChecklist?: () => Promise<void> }).refetchChecklist;
+      delete (window as unknown as { refetchTasks?: () => Promise<void> }).refetchTasks;
     };
   }, [refetch]);
 
-  const handleToggle = (itemId: string) => {
-    setChecked((prev) =>
-      prev.includes(itemId)
-        ? prev.filter((id) => id !== itemId)
-        : [...prev, itemId]
-    );
+  const pendingTasks = tasks.filter((t) => t.status !== 'completed' && t.status !== 'skipped');
+  const completedTasks = tasks.filter((t) => t.status === 'completed' || t.status === 'skipped');
+
+  const handleToggle = async (task: Task) => {
+    if (task.status === 'completed' || task.status === 'skipped') {
+      await reopenTask(task.id);
+    } else {
+      await completeTask(task.id);
+    }
   };
 
-  const toggleExpanded = () => {
-    setIsExpanded((prev) => !prev);
-  };
+  const hasMoreItems = pendingTasks.length > MAX_VISIBLE_ITEMS;
+  const visibleTasks = showAll ? pendingTasks : pendingTasks.slice(0, MAX_VISIBLE_ITEMS);
+  const hiddenCount = pendingTasks.length - MAX_VISIBLE_ITEMS;
+  const completedCount = summary?.completed ?? completedTasks.length;
 
-  const checkedCount = items.filter((item) => checked.includes(item.id)).length;
-  const totalCount = items.length;
-  const hasMoreItems = totalCount > MAX_VISIBLE_ITEMS;
-  const visibleItems = showAll ? items : items.slice(0, MAX_VISIBLE_ITEMS);
-  const hiddenCount = totalCount - MAX_VISIBLE_ITEMS;
-
-  // Loading state
   if (isLoading) {
     return (
       <motion.section
@@ -145,24 +68,20 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-muted-foreground" />
-            <h2 className="text-sm font-semibold text-foreground">Today's Checklist</h2>
+            <h2 className="text-sm font-semibold text-foreground">Today's Tasks</h2>
           </div>
           <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
         </div>
         <div className="space-y-2">
           {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="glass-card p-3 h-16 animate-pulse bg-elevated/50"
-            />
+            <div key={i} className="glass-card p-3 h-16 animate-pulse bg-elevated/50" />
           ))}
         </div>
       </motion.section>
     );
   }
 
-  // Empty state
-  if (items.length === 0) {
+  if (error) {
     return (
       <motion.section
         initial={{ opacity: 0, y: 8 }}
@@ -172,15 +91,55 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
       >
         <div className="flex items-center gap-2 mb-3">
           <Clock className="w-4 h-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold text-foreground">Today's Checklist</h2>
+          <h2 className="text-sm font-semibold text-foreground">Today's Tasks</h2>
+        </div>
+        <div className="glass-card p-6 flex flex-col items-center justify-center text-center">
+          <AlertCircle className="w-8 h-8 text-red-400 mb-2" />
+          <p className="text-sm text-muted-foreground">{error}</p>
+          <button
+            onClick={() => refetch()}
+            className="mt-2 text-xs text-accent hover:underline"
+          >
+            Try again
+          </button>
+        </div>
+      </motion.section>
+    );
+  }
+
+  if (pendingTasks.length === 0 && completedTasks.length === 0) {
+    return (
+      <motion.section
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.1 }}
+        className="mb-6"
+      >
+        <div className="flex items-center gap-2 mb-3">
+          <Clock className="w-4 h-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold text-foreground">Today's Tasks</h2>
         </div>
         <div className="glass-card p-6 flex flex-col items-center justify-center text-center">
           <CheckCircle2 className="w-8 h-8 text-success mb-2" />
           <p className="text-sm font-medium text-foreground">You're all caught up!</p>
-          <p className="text-xs text-muted-foreground mt-1">
-            No pending actions for today
-          </p>
+          <p className="text-xs text-muted-foreground mt-1">No pending tasks</p>
         </div>
+        {showAddForm ? (
+          <div className="mt-2">
+            <AddTaskForm
+              onTaskCreated={refetch}
+              onCancel={() => setShowAddForm(false)}
+            />
+          </div>
+        ) : (
+          <button
+            onClick={() => setShowAddForm(true)}
+            className="mt-2 w-full py-2 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 cursor-pointer"
+          >
+            <Plus className="w-3 h-3" />
+            Add task
+          </button>
+        )}
       </motion.section>
     );
   }
@@ -192,16 +151,16 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
       transition={{ delay: 0.1 }}
       className="mb-6"
     >
-      {/* Header - clickable to collapse/expand */}
+      {/* Header */}
       <button
-        onClick={toggleExpanded}
+        onClick={() => setIsExpanded((prev) => !prev)}
         className="w-full flex items-center justify-between mb-3 group cursor-pointer"
       >
         <div className="flex items-center gap-2">
           <Clock className="w-4 h-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold text-foreground">Today's Checklist</h2>
+          <h2 className="text-sm font-semibold text-foreground">Today's Tasks</h2>
           <span className="text-xs text-muted-foreground">
-            {checkedCount}/{totalCount} done
+            {completedCount}/{(summary?.total ?? tasks.length)} done
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -213,7 +172,6 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
         </div>
       </button>
 
-      {/* Collapsible content */}
       <AnimatePresence>
         {isExpanded && (
           <motion.div
@@ -223,22 +181,24 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
             transition={{ duration: 0.2 }}
             className="overflow-hidden"
           >
-            {/* Items */}
+            {/* Pending tasks */}
             <div className="space-y-2">
-              {visibleItems.map((item, index) => (
-                <ChecklistItem
-                  key={item.id}
-                  item={item}
-                  isChecked={checked.includes(item.id)}
-                  onToggle={() => handleToggle(item.id)}
-                  onClick={() => onItemClick(item)}
-                  onRemove={() => handleRemove(item)}
+              {visibleTasks.map((task, index) => (
+                <TaskItem
+                  key={task.id}
+                  task={task}
+                  onToggle={() => handleToggle(task)}
+                  isExpanded={expandedTaskId === task.id}
+                  onExpand={() => setExpandedTaskId(prev => prev === task.id ? null : task.id)}
+                  onUpdate={updateTask}
+                  onDelete={deleteTask}
+                  onAction={onTaskAction}
                   index={index}
                 />
               ))}
             </div>
 
-            {/* Show more/less button */}
+            {/* Show more/less */}
             {hasMoreItems && (
               <button
                 onClick={() => setShowAll((prev) => !prev)}
@@ -256,6 +216,65 @@ export function TodaysChecklist({ onItemClick }: TodaysChecklistProps) {
                   </>
                 )}
               </button>
+            )}
+
+            {/* Add task */}
+            {showAddForm ? (
+              <div className="mt-2">
+                <AddTaskForm
+                  onTaskCreated={refetch}
+                  onCancel={() => setShowAddForm(false)}
+                />
+              </div>
+            ) : (
+              <button
+                onClick={() => setShowAddForm(true)}
+                className="w-full mt-2 py-2 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                Add task
+              </button>
+            )}
+
+            {/* Completed section */}
+            {completedTasks.length > 0 && (
+              <div className="mt-3">
+                <button
+                  onClick={() => setShowCompleted((prev) => !prev)}
+                  className="w-full py-2 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 cursor-pointer"
+                >
+                  {showCompleted ? (
+                    <ChevronUp className="w-3 h-3" />
+                  ) : (
+                    <ChevronDown className="w-3 h-3" />
+                  )}
+                  Completed ({completedTasks.length})
+                </button>
+                <AnimatePresence>
+                  {showCompleted && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.15 }}
+                      className="space-y-2 overflow-hidden"
+                    >
+                      {completedTasks.map((task, index) => (
+                        <TaskItem
+                          key={task.id}
+                          task={task}
+                          onToggle={() => handleToggle(task)}
+                          isExpanded={expandedTaskId === task.id}
+                          onExpand={() => setExpandedTaskId(prev => prev === task.id ? null : task.id)}
+                          onUpdate={updateTask}
+                          onDelete={deleteTask}
+                          index={index}
+                        />
+                      ))}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             )}
           </motion.div>
         )}

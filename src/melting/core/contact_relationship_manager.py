@@ -21,6 +21,7 @@ from melting.core.models.contacts import (
     TrackedContactListItem,
     TrackedContactWithDetails,
 )
+from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
 
@@ -76,6 +77,11 @@ class ContactRelationshipManager:
 
         if result:
             app_logger.info(f"Contact untracked: {contact_id} by user {user_id}")
+            # Task hook: delete all tasks for this contact
+            try:
+                await task_manager.delete_tasks_by_entity(user_id=user_id, contact_id=contact_id)
+            except Exception as e:
+                app_logger.error(f"Task hook failed (untrack_contact): {e}")
 
         return result
 
@@ -199,6 +205,21 @@ class ContactRelationshipManager:
             updated = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
 
         app_logger.info(f"Contact marked as responded: {contact_id}, temp={temperature}")
+
+        # Task hook: create respond task
+        try:
+            contact = await companies_dao.get_contact(contact_id)
+            contact_name = f"{contact.first_name} {contact.last_name}".strip() if contact else "Unknown"
+            await task_manager.create_system_task(
+                user_id=user_id,
+                title=f"Reply to {contact_name}",
+                type="respond",
+                priority="high",
+                company_id=contact.company_id if contact else None,
+                contact_id=contact_id,
+            )
+        except Exception as e:
+            app_logger.error(f"Task hook failed (mark_responded): {e}")
 
         return ContactTrackingResponse.from_tracking(updated)
 

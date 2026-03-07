@@ -352,10 +352,8 @@ from melting.api.routes import (
     sequences,
     signals,
     skills,
+    tasks,
     users,
-)
-from melting.api.routes.tracking import (
-    checklist as tracking_checklist,
 )
 from melting.api.routes.tracking import (
     companies as tracking_companies,
@@ -388,15 +386,15 @@ app.include_router(skills.router, prefix="/api/skills", tags=["skills"])
 
 # Tracking (user pipeline)
 app.include_router(
-    tracking_checklist.router, prefix="/api/tracking/checklist", tags=["tracking"]
-)
-app.include_router(
     tracking_companies.router, prefix="/api/tracking/companies", tags=["tracking"]
 )
 app.include_router(tracking_jobs.router, prefix="/api/tracking/jobs", tags=["tracking"])
 app.include_router(
     tracking_contacts.router, prefix="/api/tracking/contacts", tags=["tracking"]
 )
+
+# Tasks
+app.include_router(tasks.router, prefix="/api/tasks", tags=["tasks"])
 
 # Sequences
 app.include_router(sequences.router, prefix="/api/sequences", tags=["sequences"])

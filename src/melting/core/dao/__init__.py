@@ -12,6 +12,7 @@ from melting.core.dao.contact_tracking_dao import contact_tracking_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.dao.outreach_messages_dao import outreach_messages_dao
 from melting.core.dao.outreach_templates_dao import outreach_templates_dao
+from melting.core.dao.tasks_dao import tasks_dao
 from melting.core.dao.users_dao import users_dao
 
 __all__ = [
@@ -23,5 +24,6 @@ __all__ = [
     "job_tracking_dao",
     "outreach_messages_dao",
     "outreach_templates_dao",
+    "tasks_dao",
     "users_dao",
 ]

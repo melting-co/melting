@@ -20,6 +20,7 @@ from melting.core.models.jobs import (
     JobActivityResponse,
     JobTrackingResponse,
 )
+from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
 
@@ -69,6 +70,20 @@ class JobTrackingManager:
 
         app_logger.info(f"Job tracked: {job_id} for user {user_id}")
 
+        # Task hook: create application task
+        try:
+            company = await companies_dao.get_by_id(job.company_id)
+            company_name = company.name if company else "Unknown"
+            await task_manager.create_system_task(
+                user_id=user_id,
+                title=f"Apply to {job.title} at {company_name}",
+                type="application",
+                company_id=job.company_id,
+                job_id=job_id,
+            )
+        except Exception as e:
+            app_logger.error(f"Task hook failed (track_job): {e}")
+
         return JobTrackingResponse.from_tracking(tracking)
 
     async def untrack_job(
@@ -81,6 +96,11 @@ class JobTrackingManager:
 
         if result:
             app_logger.info(f"Job untracked: {job_id} for user {user_id}")
+            # Task hook: delete all tasks for this job
+            try:
+                await task_manager.delete_tasks_by_entity(user_id=user_id, job_id=job_id)
+            except Exception as e:
+                app_logger.error(f"Task hook failed (untrack_job): {e}")
 
         return result
 
@@ -162,6 +182,15 @@ class JobTrackingManager:
 
         app_logger.info(f"Job status updated: {job_id} {old_status} -> {status}")
 
+        # Task hook: auto-complete application task when applied
+        if status == "applied":
+            try:
+                await task_manager.complete_task_by_entity(
+                    user_id=user_id, type="application", job_id=job_id,
+                )
+            except Exception as e:
+                app_logger.error(f"Task hook failed (update_status): {e}")
+
         return JobTrackingResponse.from_tracking(tracking)
 
     async def update_notes(
@@ -222,6 +251,23 @@ class JobTrackingManager:
 
         app_logger.info(f"Interview scheduled: {job_id} for {interview_date}")
 
+        # Task hook: create interview task
+        try:
+            job = await companies_dao.get_job(job_id)
+            company = await companies_dao.get_by_id(job.company_id) if job else None
+            company_name = company.name if company else "Unknown"
+            await task_manager.create_system_task(
+                user_id=user_id,
+                title=f"Prepare for interview at {company_name}",
+                type="interview",
+                priority="high",
+                due_date=interview_date,
+                company_id=job.company_id if job else None,
+                job_id=job_id,
+            )
+        except Exception as e:
+            app_logger.error(f"Task hook failed (schedule_interview): {e}")
+
         return JobTrackingResponse.from_tracking(tracking)
 
     async def clear_interview(
@@ -250,6 +296,14 @@ class JobTrackingManager:
 
         app_logger.info(f"Interview cleared: {job_id}")
 
+        # Task hook: delete interview task
+        try:
+            await task_manager.delete_tasks_by_entity(
+                user_id=user_id, type="interview", job_id=job_id,
+            )
+        except Exception as e:
+            app_logger.error(f"Task hook failed (clear_interview): {e}")
+
         return JobTrackingResponse.from_tracking(tracking)
 
     async def complete_interview(
@@ -270,6 +324,14 @@ class JobTrackingManager:
         )
 
         app_logger.info(f"Interview completed: {job_id} outcome={outcome}")
+
+        # Task hook: auto-complete interview task
+        try:
+            await task_manager.complete_task_by_entity(
+                user_id=user_id, type="interview", job_id=job_id,
+            )
+        except Exception as e:
+            app_logger.error(f"Task hook failed (complete_interview): {e}")
 
     async def get_upcoming_interviews(
         self,

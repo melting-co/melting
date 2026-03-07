@@ -14,7 +14,7 @@ import {
 
 const baseNavItems = [
   { label: 'Dashboard', path: '/dashboard' },
-  { label: 'Checklist', path: '/checklist' },
+  { label: 'Tasks', path: '/checklist' },
   { label: 'Applications', path: '/applications' },
   { label: 'Hiring & Funding News', path: '/signals' },
 ];
