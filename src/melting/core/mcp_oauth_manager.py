@@ -10,6 +10,7 @@ Handles OAuth 2.1 authentication flows for MCP server:
 
 import base64
 import hashlib
+import os
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -519,6 +520,14 @@ class McpOAuthManager:
             "scope": scope or "",
         }
 
+    def _get_api_base_url(self) -> str:
+        """Get the main API base URL for JWT issuer claim."""
+        if "BASE_URL" in os.environ:
+            return os.environ["BASE_URL"]
+        if "SERVER_PORT" in os.environ:
+            return f"http://localhost:{os.environ['SERVER_PORT']}"
+        return "http://localhost:8000"
+
     def _create_access_token_jwt(
         self,
         user_id: str,
@@ -539,10 +548,9 @@ class McpOAuthManager:
             "iat": int(now.timestamp()),
             "exp": int(expires_at.timestamp()),
             "token_type": "mcp_oauth",  # Distinguish from session JWTs
+            "iss": self._get_api_base_url(),
+            "aud": "melting",
         }
-
-        if resource:
-            payload["aud"] = resource
 
         return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
 

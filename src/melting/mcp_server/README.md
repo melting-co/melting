@@ -100,7 +100,7 @@ Tools extract user identity using FastMCP's `get_access_token()`:
 ```python
 from fastmcp.server.dependencies import get_access_token
 
-def get_user_id(ctx: Context) -> str:
+def get_current_user_id() -> str:
     token = get_access_token()
     return token.claims.get("sub")  # user_id from JWT
 ```
@@ -239,7 +239,7 @@ mcp_server/
 ├── README.md           # This file
 ├── __init__.py
 ├── app.py              # FastMCP instance with RemoteAuthProvider
-├── auth.py             # get_user_id(), get_scopes() helpers
+├── auth.py             # get_current_user_id(), require_admin_user_id() helpers
 ├── models/
 │   └── application_responses.py  # Response models for application tools
 └── tools/
@@ -281,22 +281,21 @@ Then connect with MCP Inspector or similar tools without authentication.
 1. Create a new file in `tools/` or add to an existing one
 2. Import the `mcp` instance from `app.py`
 3. Decorate your async function with `@mcp.tool`
-4. Use `get_user_id(ctx)` to get the authenticated user
+4. Use `Depends(get_current_user_id)` to inject the authenticated user
 
 ```python
-from fastmcp import Context
-from fastmcp.server.dependencies import CurrentContext
+from fastmcp.dependencies import Depends
 
 from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.auth import get_current_user_id
 
 @mcp.tool
 async def my_new_tool(
     param: str,
-    ctx: Context = CurrentContext(),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict:
     """Tool description shown to AI."""
-    user_id = get_user_id(ctx)
+    # user_id is injected via Depends and hidden from LLM tool schema
     # ... implementation
     return {"result": "..."}
 ```

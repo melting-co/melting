@@ -11,7 +11,7 @@ from fastmcp.server.dependencies import CurrentContext
 
 from melting.core.outreach_manager import outreach_manager
 from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.outreach_responses import PendingDraftSummary
 
 
@@ -25,7 +25,7 @@ async def get_pending_drafts_resource(
     These are drafts from sequence enrollments that need review before sending.
     Use the send_email tool to send them.
     """
-    user_id = get_user_id(ctx)
+    user_id = get_current_user_id()
     drafts = await outreach_manager.get_pending_drafts(user_id)
     summaries = [PendingDraftSummary.from_pending_draft(d).model_dump() for d in drafts]
 
