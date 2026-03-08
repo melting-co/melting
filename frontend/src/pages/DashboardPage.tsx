@@ -9,6 +9,7 @@ import {
   ApplicationReviewModal,
 } from '@/components/dashboard';
 import { ProfileNudge } from '@/components/onboarding/ProfileNudge';
+import { DailyActivityTracker } from '@/components/signals';
 import { JobDetailModal } from '@/components/pipeline';
 import { ConversationView } from '@/components/messaging';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
@@ -227,7 +228,8 @@ export function DashboardPage() {
       {/* Greeting */}
       <DashboardGreeting firstName={userContext?.first_name} />
 
-      {/* Quick Stats */}
+      <DailyActivityTracker />
+
       <QuickStats {...stats} />
 
       {/* Profile completion nudge */}
@@ -238,7 +240,7 @@ export function DashboardPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
         {/* Left column: Hiring & Funding News */}
-        <div className="lg:col-span-2 space-y-4">
+        <div className="lg:col-span-2 flex flex-col">
           {signalsLoading ? (
             <div className="h-64 flex items-center justify-center">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />

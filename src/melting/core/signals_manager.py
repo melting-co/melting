@@ -8,6 +8,7 @@ Responsibilities:
 """
 
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.companies_dao import companies_dao
@@ -261,6 +262,67 @@ class SignalsManager:
     async def get_stats(self) -> Dict[str, Any]:
         """Get signal processing statistics."""
         return await signals_dao.get_stats()
+
+    async def get_daily_activity(
+        self,
+        user_id: str,
+        days: int = 7,
+    ) -> Dict[str, Any]:
+        """
+        Get daily activity summary for the activity tracker.
+
+        Returns dict with today's breakdown, streak count, and per-day history.
+        """
+        rows = await signals_dao.get_daily_activity(user_id=user_id, days=days)
+
+        # Build per-day breakdown
+        day_map: Dict[str, Dict[str, int]] = {}
+        for row in rows:
+            d = str(row["activity_date"])
+            if d not in day_map:
+                day_map[d] = {}
+            day_map[d][row["action_type"]] = row["count"]
+
+        # Fill zero-activity days
+        today = date.today()
+        day_list = []
+        for i in range(days - 1, -1, -1):
+            d = today - timedelta(days=i)
+            d_str = str(d)
+            breakdown = day_map.get(d_str, {})
+            total = sum(breakdown.values())
+            day_list.append({
+                "date": d_str,
+                "total": total,
+                "breakdown": breakdown,
+            })
+
+        # Compute streak (consecutive days with >= 1 action, from today backward)
+        streak = 0
+        for entry in reversed(day_list):
+            if entry["total"] > 0:
+                streak += 1
+            else:
+                break
+
+        today_entry = day_list[-1] if day_list else {"total": 0, "breakdown": {}}
+
+        return {
+            "today": {
+                "total": today_entry["total"],
+                "breakdown": today_entry["breakdown"],
+            },
+            "streak": streak,
+            "days": day_list,
+        }
+
+    async def get_source_stats(
+        self,
+        user_id: str,
+        days: int = 30,
+    ) -> List[Dict[str, Any]]:
+        """Get signal counts grouped by source."""
+        return await signals_dao.get_source_stats(days=days, user_id=user_id)
 
     async def get_signal(self, signal_id: str) -> Dict[str, Any]:
         """Get signal by ID."""

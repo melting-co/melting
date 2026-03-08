@@ -329,8 +329,12 @@ class SignalsDAO(BaseDAO):
                 param_idx += 1
 
             if source:
-                where_clauses.append(f"LOWER(s.source) = LOWER(${param_idx})")
-                params.append(source)
+                if source.lower() == "builtin":
+                    where_clauses.append(f"LOWER(s.source) LIKE ${param_idx}")
+                    params.append("builtin%")
+                else:
+                    where_clauses.append(f"LOWER(s.source) = LOWER(${param_idx})")
+                    params.append(source)
                 param_idx += 1
 
             where_sql = " AND ".join(where_clauses)
@@ -411,8 +415,12 @@ class SignalsDAO(BaseDAO):
                 param_idx += 1
 
             if source:
-                where_clauses.append(f"LOWER(s.source) = LOWER(${param_idx})")
-                params.append(source)
+                if source.lower() == "builtin":
+                    where_clauses.append(f"LOWER(s.source) LIKE ${param_idx}")
+                    params.append("builtin%")
+                else:
+                    where_clauses.append(f"LOWER(s.source) = LOWER(${param_idx})")
+                    params.append(source)
                 param_idx += 1
 
             where_sql = " AND ".join(where_clauses)
@@ -550,9 +558,96 @@ class SignalsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get signal stats")
 
-    # =========================================================================
+    async def get_source_stats(
+        self,
+        days: int = 30,
+        user_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get signal counts grouped by source.
+
+        Returns:
+            List of dicts with source, total, new_count (today), match_count (tracked)
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT s.source, COUNT(*) as total,
+                  COUNT(CASE WHEN s.signal_date >= CURRENT_DATE THEN 1 END) as new_count,
+                  COUNT(CASE WHEN ct.user_id IS NOT NULL THEN 1 END) as match_count
+                FROM signals s
+                LEFT JOIN company_tracking ct ON s.company_id = ct.company_id AND ct.user_id = $2
+                WHERE s.signal_date >= CURRENT_DATE - INTERVAL '1 day' * $1
+                  AND s.source IS NOT NULL
+                GROUP BY s.source ORDER BY total DESC
+                """,
+                days,
+                user_id,
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get source stats")
+
+    async def get_daily_activity(
+        self,
+        user_id: str,
+        days: int = 7,
+    ) -> List[Dict[str, Any]]:
+        """
+        Get daily activity counts across job applications, emails, tasks, and contacts.
+
+        Returns:
+            List of dicts with activity_date, action_type, count
+        """
+
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT activity_date, action_type, COUNT(*)::int as count
+                FROM (
+                    SELECT applied_at::date AS activity_date, 'application' AS action_type
+                    FROM job_tracking
+                    WHERE user_id = $1
+                      AND applied_at IS NOT NULL
+                      AND applied_at >= CURRENT_DATE - INTERVAL '1 day' * $2
+
+                    UNION ALL
+
+                    SELECT sent_at::date AS activity_date, 'email' AS action_type
+                    FROM outreach_messages
+                    WHERE user_id = $1
+                      AND direction = 'outbound'
+                      AND sent_at IS NOT NULL
+                      AND sent_at >= CURRENT_DATE - INTERVAL '1 day' * $2
+
+                    UNION ALL
+
+                    SELECT completed_at::date AS activity_date, 'task' AS action_type
+                    FROM tasks
+                    WHERE user_id = $1
+                      AND status = 'completed'
+                      AND completed_at IS NOT NULL
+                      AND completed_at >= CURRENT_DATE - INTERVAL '1 day' * $2
+
+                    UNION ALL
+
+                    SELECT created_at::date AS activity_date, 'contact' AS action_type
+                    FROM contact_tracking
+                    WHERE user_id = $1
+                      AND created_at >= CURRENT_DATE - INTERVAL '1 day' * $2
+                ) activity
+                GROUP BY activity_date, action_type
+                ORDER BY activity_date
+                """,
+                user_id,
+                days,
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch daily activity")
+
     # SCRAPER RUN TRACKING
-    # =========================================================================
 
     async def create_scraper_run(
         self,
