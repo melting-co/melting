@@ -12,7 +12,7 @@ from fastmcp.server.dependencies import CurrentContext
 from melting.core.contact_relationship_manager import contact_relationship_manager
 from melting.core.outreach_manager import outreach_manager
 from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.contact_responses import ContactDetail, ContactSummary
 from melting.mcp_server.models.outreach_responses import ThreadSummary
 
@@ -26,7 +26,7 @@ async def get_tracked_contacts_resource(
 
     Returns all contacts the user is tracking with temperature, tags, and outreach status.
     """
-    user_id = get_user_id(ctx)
+    user_id = get_current_user_id()
     contacts = await contact_relationship_manager.get_tracked_contacts(
         user_id=user_id,
         limit=100,
@@ -46,7 +46,7 @@ async def get_contact_resource(
 
     Includes contact details, company info, tracking status, and relationship data.
     """
-    user_id = get_user_id(ctx)
+    user_id = get_current_user_id()
     contact = await contact_relationship_manager.get_tracked_contact(user_id, contact_id)
     result = ContactDetail.from_tracked_with_details(contact)
 
@@ -63,7 +63,7 @@ async def get_contact_conversation_resource(
 
     Returns all sent and received messages, sorted by date (newest first).
     """
-    user_id = get_user_id(ctx)
+    user_id = get_current_user_id()
     result = await outreach_manager.get_conversation(user_id, contact_id)
     return json.dumps(result)
 
@@ -79,7 +79,7 @@ async def get_contact_threads_resource(
     Shows existing email conversations. Thread IDs can be used with send_email
     tool to reply in that conversation.
     """
-    user_id = get_user_id(ctx)
+    user_id = get_current_user_id()
     threads = await outreach_manager.get_contact_threads(user_id, contact_id)
     summaries = [ThreadSummary.from_contact_thread(t).model_dump() for t in threads]
 

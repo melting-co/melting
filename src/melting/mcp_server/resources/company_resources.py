@@ -12,7 +12,7 @@ from fastmcp.server.dependencies import CurrentContext
 from melting.core.company_manager import company_manager
 from melting.core.company_tracking_manager import company_tracking_manager
 from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.company_responses import (
     CompanyDetail,
     PursuitSummary,
@@ -106,7 +106,7 @@ async def get_company_pursuit_resource(
     Aggregates data from tracked jobs and contacts to show overall progress.
     Includes job counts by status and contact counts by temperature.
     """
-    user_id = get_user_id(ctx)
+    user_id = get_current_user_id()
     status = await company_tracking_manager.get_pursuit_status(user_id, company_id)
     result = PursuitSummary.from_pursuit_status(status)
 
@@ -122,7 +122,7 @@ async def get_tracked_companies_resource(
 
     Returns all companies the user is tracking with interest level, notes, and stats.
     """
-    user_id = get_user_id(ctx)
+    user_id = get_current_user_id()
     companies = await company_tracking_manager.get_tracked_companies_with_stats(
         user_id, limit=100
     )

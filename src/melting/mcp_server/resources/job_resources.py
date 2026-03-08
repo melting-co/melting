@@ -11,7 +11,7 @@ from fastmcp.server.dependencies import CurrentContext
 
 from melting.core.job_tracking_manager import job_tracking_manager
 from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_user_id
+from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.job_responses import JobDetail, JobSummary
 
 
@@ -24,7 +24,7 @@ async def get_tracked_jobs_resource(
 
     Returns all jobs the user is tracking with status, company info, and tracking data.
     """
-    user_id = get_user_id(ctx)
+    user_id = get_current_user_id()
     jobs = await job_tracking_manager.get_tracked_jobs(
         user_id=user_id,
         limit=100,
@@ -45,7 +45,7 @@ async def get_job_resource(
     Includes job details, tracking status, company info, and requirements.
     Returns error in response if job not found or not tracked.
     """
-    user_id = get_user_id(ctx)
+    user_id = get_current_user_id()
     job = await job_tracking_manager.get_tracked_job(user_id, job_id)
 
     if not job:

@@ -99,6 +99,25 @@ class MeltingRateLimitingMiddleware(Middleware):
             )
 
 
+class ScopeEnforcementMiddleware(Middleware):
+    """Enforce mcp:read vs mcp:write scopes per tool."""
+
+    READ_PREFIXES = ("get_", "list_", "search_", "find_")
+
+    async def on_call_tool(self, context: MiddlewareContext, call_next):
+        from fastmcp.server.dependencies import get_access_token
+
+        token = get_access_token()
+        if token and token.scopes is not None:
+            if "mcp:write" not in token.scopes:
+                if not context.message.name.startswith(self.READ_PREFIXES):
+                    raise ToolError(
+                        f"Insufficient scope for {context.message.name}. "
+                        f"Required: mcp:write"
+                    )
+        return await call_next(context)
+
+
 class MeltingErrorHandlingMiddleware(Middleware):
     """Convert Melting exceptions to LLM-friendly ToolError."""
 
@@ -204,15 +223,18 @@ if _dev_mode:
     )
 else:
     # Production: OAuth 2.1 with JWT tokens
+    api_base_url = _get_api_base_url()  # Main API (authorization server + metadata)
+
     jwt_verifier = JWTVerifier(
         public_key=get_jwt_secret(),  # For HS256, this is the shared secret
         algorithm="HS256",
+        issuer=api_base_url,
+        audience="melting",
     )
 
     # Create RemoteAuthProvider that points clients to our OAuth server
     # base_url is where the well-known metadata is served (main API, not /mcp)
     # The resource field in the metadata already points to /mcp
-    api_base_url = _get_api_base_url()  # Main API (authorization server + metadata)
     remote_auth = RemoteAuthProvider(
         token_verifier=jwt_verifier,
         authorization_servers=[api_base_url],
@@ -233,10 +255,12 @@ else:
 # Add middleware (order matters: first added = outermost/runs first)
 # 1. Rate limiting: reject before any processing
 # 2. Logging: capture full request lifecycle including errors
-# 3. Error handling: convert exceptions to user-safe ToolError (closest to tool)
+# 3. Error handling: convert exceptions to user-safe ToolError
+# 4. Scope enforcement: check mcp:read vs mcp:write (closest to tool)
 mcp.add_middleware(MeltingRateLimitingMiddleware(max_requests_per_second=50.0, burst_capacity=50))
 mcp.add_middleware(MCPLoggingMiddleware())
 mcp.add_middleware(MeltingErrorHandlingMiddleware())
+mcp.add_middleware(ScopeEnforcementMiddleware())
 
 
 # =============================================================================

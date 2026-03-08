@@ -445,7 +445,7 @@ class MCPRoutingMiddleware:
             # Strip /mcp prefix for the MCP app (it expects requests at /)
             scope = dict(scope)
             scope["path"] = scope["path"][4:] or "/"  # Remove "/mcp" prefix
-            if scope.get("root_path"):
+            if "root_path" in scope:
                 scope["root_path"] = scope["root_path"] + "/mcp"
             await mcp_app(scope, receive, send)
         else:
