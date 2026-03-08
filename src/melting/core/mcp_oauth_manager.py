@@ -524,8 +524,9 @@ class McpOAuthManager:
         """Get the main API base URL for JWT issuer claim."""
         if "BASE_URL" in os.environ:
             return os.environ["BASE_URL"]
-        port = os.environ.get("SERVER_PORT", "8000")
-        return f"http://localhost:{port}"
+        if "SERVER_PORT" in os.environ:
+            return f"http://localhost:{os.environ['SERVER_PORT']}"
+        return "http://localhost:8000"
 
     def _create_access_token_jwt(
         self,
