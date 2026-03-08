@@ -20,12 +20,10 @@ import {
   useProfile,
   useContactOutreach,
 } from '@/hooks';
-import type { ChecklistItem } from '@/hooks';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { Loader2, AlertCircle } from 'lucide-react';
-import type { Signal, TrackedJob, TrackedContact, PendingDraft } from '@/types';
+import type { Signal, TrackedJob, TrackedContact, PendingDraft, Task } from '@/types';
 
-// Message format for ConversationView
 interface ConversationMessage {
   id: string;
   direction: 'sent' | 'received';
@@ -43,19 +41,19 @@ export function DashboardPage() {
   const { userContext } = useProfile();
   const authenticatedFetch = useAuthenticatedFetch();
 
-  // Modal state
+  // Signal modal state
   const [selectedSignal, setSelectedSignal] = useState<Signal | null>(null);
+
+  // Task action modal state
   const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
   const [selectedContact, setSelectedContact] = useState<TrackedContact | null>(null);
-  const [selectedReviewItem, setSelectedReviewItem] = useState<ChecklistItem | null>(null);
+  const [selectedReviewItem, setSelectedReviewItem] = useState<Task | null>(null);
   const [contactMessages, setContactMessages] = useState<ConversationMessage[]>([]);
   const [contactDraft, setContactDraft] = useState<PendingDraft | null>(null);
   const [isLoadingModal, setIsLoadingModal] = useState(false);
 
-  // Contact outreach actions (for conversation modal)
   const contactOutreach = useContactOutreach(selectedContact?.id ?? '', () => {
-    // Refetch checklist after actions
-    const refetchFn = (window as unknown as { refetchChecklist?: () => Promise<void> }).refetchChecklist;
+    const refetchFn = (window as unknown as { refetchTasks?: () => Promise<void> }).refetchTasks;
     if (refetchFn) refetchFn();
   });
 
@@ -116,7 +114,7 @@ export function DashboardPage() {
     [handleTrackCompany]
   );
 
-  // Fetch job data and open modal
+  // Task action handlers — open modals from expanded task panel
   const openJobModal = useCallback(
     async (jobId: string) => {
       setIsLoadingModal(true);
@@ -136,20 +134,15 @@ export function DashboardPage() {
     [authenticatedFetch]
   );
 
-  // Fetch contact data and open conversation modal
   const openConversationModal = useCallback(
     async (contactId: string) => {
       setIsLoadingModal(true);
       try {
-        // Fetch contact details
         const contactResponse = await authenticatedFetch<{ status: string; data: TrackedContact }>(
           API_ENDPOINTS.TRACKING_CONTACTS.GET(contactId)
         );
-
         if (contactResponse.status === 'success' && contactResponse.data) {
           setSelectedContact(contactResponse.data);
-
-          // Fetch conversation threads
           try {
             const threadsResponse = await authenticatedFetch<{ status: string; data: { messages: ConversationMessage[]; draft: PendingDraft | null } }>(
               API_ENDPOINTS.TRACKING_CONTACTS.THREADS(contactId)
@@ -159,7 +152,6 @@ export function DashboardPage() {
               setContactDraft(threadsResponse.data.draft ?? null);
             }
           } catch {
-            // Threads endpoint may not exist or return empty
             setContactMessages([]);
             setContactDraft(null);
           }
@@ -173,39 +165,24 @@ export function DashboardPage() {
     [authenticatedFetch]
   );
 
-  // Checklist item click handler
-  const handleChecklistItemClick = useCallback(
-    async (item: ChecklistItem) => {
-      const jobId = item.metadata?.job_id as string | undefined;
-      const contactId = item.metadata?.contact_id as string | undefined;
-
-      switch (item.type) {
+  const handleTaskAction = useCallback(
+    async (task: Task) => {
+      switch (task.type) {
         case 'respond':
         case 'email':
-          // Open conversation modal for contact
-          if (contactId) {
-            await openConversationModal(contactId);
-          }
+          if (task.contact_id) await openConversationModal(task.contact_id);
           break;
-
-        case 'review':
-          // Open application review modal for draft applications
-          setSelectedReviewItem(item);
+        case 'application':
+          if (task.job_id) setSelectedReviewItem(task);
           break;
-
         case 'interview':
-        case 'apply':
-          // Open job detail modal
-          if (jobId) {
-            await openJobModal(jobId);
-          }
+          if (task.job_id) await openJobModal(task.job_id);
           break;
       }
     },
     [openJobModal, openConversationModal]
   );
 
-  // Handle conversation actions
   const handleSendDraft = useCallback(
     async (editedSubject?: string, editedBody?: string, attachResume?: boolean) => {
       await contactOutreach.sendDraft(editedSubject, editedBody, attachResume);
@@ -229,7 +206,6 @@ export function DashboardPage() {
   const handleSaveDraft = useCallback(
     async (subject: string, body: string) => {
       await contactOutreach.saveDraft({ subject, body });
-      // Refresh the draft data after saving
       if (selectedContact) {
         try {
           const threadsResponse = await authenticatedFetch<{ status: string; data: { messages: ConversationMessage[]; draft: PendingDraft | null } }>(
@@ -258,7 +234,7 @@ export function DashboardPage() {
       <ProfileNudge />
 
       {/* Today's Checklist */}
-      <TodaysChecklist onItemClick={handleChecklistItemClick} />
+      <TodaysChecklist onTaskAction={handleTaskAction} />
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
         {/* Left column: Hiring & Funding News */}

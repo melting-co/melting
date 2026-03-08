@@ -1068,12 +1068,58 @@ CREATE INDEX idx_api_usage_service_created ON api_usage(service_type, created_at
 CREATE INDEX idx_api_usage_user_created ON api_usage(user_id, created_at DESC);
 
 -- ============================================
+-- TASKS TABLE
+-- ============================================
+
+CREATE TABLE tasks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+
+    -- Content
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+
+    -- Classification
+    type VARCHAR(50) NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'pending',
+    priority VARCHAR(20) NOT NULL DEFAULT 'medium',
+
+    -- Scheduling
+    due_date TIMESTAMPTZ,
+
+    -- Entity links
+    company_id UUID REFERENCES companies(id) ON DELETE CASCADE,
+    job_id UUID REFERENCES jobs(id) ON DELETE CASCADE,
+    contact_id UUID REFERENCES contacts(id) ON DELETE CASCADE,
+
+    -- Source reference (for dedup + auto-completion)
+    source_id UUID,
+
+    -- Timestamps
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_tasks_user_status ON tasks(user_id, status);
+CREATE INDEX idx_tasks_user_type ON tasks(user_id, type);
+CREATE INDEX idx_tasks_user_company ON tasks(user_id, company_id) WHERE company_id IS NOT NULL;
+CREATE INDEX idx_tasks_user_due_date ON tasks(user_id, due_date) WHERE due_date IS NOT NULL;
+CREATE INDEX idx_tasks_source ON tasks(user_id, type, source_id) WHERE source_id IS NOT NULL;
+CREATE INDEX idx_tasks_user_job ON tasks(user_id, type, job_id) WHERE job_id IS NOT NULL;
+CREATE INDEX idx_tasks_user_contact ON tasks(user_id, type, contact_id) WHERE contact_id IS NOT NULL;
+
+CREATE TRIGGER update_tasks_updated_at
+    BEFORE UPDATE ON tasks
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- ============================================
 -- SCHEMA VERSION REGISTRATION
 -- ============================================
 
 -- Register current schema version
 INSERT INTO schema_migrations (version, description)
-VALUES ('2.10.0', 'Add pending_signals table for raw-first signal extraction pipeline')
+VALUES ('2.12.0', 'Create tasks table for unified task system')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -1100,6 +1146,6 @@ WHERE schemaname = 'public'
         'company_tracking', 'job_tracking', 'contact_tracking',
         'sequences', 'outreach_messages', 'outreach_templates',
         'job_activities', 'contact_activities',
-        'applications', 'api_usage', 'schema_migrations'
+        'applications', 'api_usage', 'tasks', 'schema_migrations'
     )
 ORDER BY tablename;

@@ -97,10 +97,5 @@ export { useMcpOAuthConsents, type McpOAuthConsent } from './useMcpOAuth';
 // UI utility hooks
 export { useHorizontalScroll } from './useHorizontalScroll';
 
-// Dashboard hooks
-export {
-  useChecklist,
-  type ChecklistItem,
-  type ChecklistItemType,
-  type ChecklistSummary,
-} from './useChecklist';
+// Task hooks
+export { useTasks } from './useTasks';

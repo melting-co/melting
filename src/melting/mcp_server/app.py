@@ -332,6 +332,7 @@ def get_mcp_http_app():
         outreach_tools,
         sequence_tools,
         signal_tools,
+        task_tools,
         user_tools,
     )
 

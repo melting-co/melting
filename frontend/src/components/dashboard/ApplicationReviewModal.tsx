@@ -12,8 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useAuthenticatedFetch } from '@/hooks';
 import { API_ENDPOINTS } from '@/lib/constants';
-import type { ChecklistItem } from '@/hooks/useChecklist';
 import type { ApplicationDraft } from '@/hooks/useTrackedJobs';
+import type { Task } from '@/types/task';
 
 // =============================================================================
 // Types
@@ -58,7 +58,7 @@ interface OpenAndFillResult {
 interface ApplicationReviewModalProps {
   open: boolean;
   onClose: () => void;
-  item: ChecklistItem | null;
+  item: Task | null;
 }
 
 // =============================================================================
@@ -80,8 +80,7 @@ export function ApplicationReviewModal({
   const [isMarking, setIsMarking] = useState(false);
   const [marked, setMarked] = useState(false);
 
-  const jobId = item?.metadata?.job_id as string | undefined;
-  const metadataFormUrl = item?.metadata?.form_url as string | undefined;
+  const jobId = item?.job_id ?? undefined;
 
   // Fetch application draft details
   useEffect(() => {
@@ -135,8 +134,6 @@ export function ApplicationReviewModal({
     fetchDraft();
   }, [open, jobId, authenticatedFetch]);
 
-  const effectiveFormUrl = formUrl || metadataFormUrl;
-
   const handleOpenAndFill = useCallback(async () => {
     if (!jobId) return;
 
@@ -165,8 +162,8 @@ export function ApplicationReviewModal({
   }, [jobId, authenticatedFetch]);
 
   const handleOpenInBrowser = () => {
-    if (effectiveFormUrl) {
-      window.open(effectiveFormUrl, '_blank', 'noopener,noreferrer');
+    if (formUrl) {
+      window.open(formUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -179,7 +176,7 @@ export function ApplicationReviewModal({
         API_ENDPOINTS.TRACKING_JOBS.UPDATE_STATUS(jobId),
         {
           method: 'PATCH',
-          body: JSON.stringify({ status: 'applied' }),
+          body: { status: 'applied' },
         }
       );
       if (response.status === 'success') {
@@ -198,11 +195,13 @@ export function ApplicationReviewModal({
     <Dialog open={open} onClose={onClose}>
       <DialogHeader onClose={onClose}>
         <div className="flex items-center gap-2 mb-1">
-          <Badge variant="outline">{item.tag}</Badge>
-          <span className="text-xs text-muted-foreground">{item.company}</span>
+          <Badge variant="outline">Review</Badge>
+          {item.company_name && (
+            <span className="text-xs text-muted-foreground">{item.company_name}</span>
+          )}
         </div>
         <DialogTitle>Review Application</DialogTitle>
-        <DialogDescription>{item.detail}</DialogDescription>
+        <DialogDescription>{item.title}</DialogDescription>
       </DialogHeader>
 
       <DialogContent>
@@ -262,9 +261,9 @@ export function ApplicationReviewModal({
               </div>
             )}
 
-            {!fillResult && effectiveFormUrl && (
+            {!fillResult && formUrl && (
               <a
-                href={effectiveFormUrl}
+                href={formUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2 text-sm text-primary hover:underline justify-center"
@@ -283,7 +282,7 @@ export function ApplicationReviewModal({
         </Button>
         {fillResult?.success ? (
           <>
-            <Button variant="ghost" onClick={handleOpenInBrowser} disabled={!effectiveFormUrl}>
+            <Button variant="ghost" onClick={handleOpenInBrowser} disabled={!formUrl}>
               <ExternalLink className="w-4 h-4 mr-2" />
               Open in Browser
             </Button>
@@ -307,7 +306,7 @@ export function ApplicationReviewModal({
           </>
         ) : (
           <>
-            {effectiveFormUrl && !summary?.fieldCount && (
+            {formUrl && !summary?.fieldCount && (
               <Button variant="ghost" onClick={handleOpenInBrowser}>
                 <ExternalLink className="w-4 h-4 mr-2" />
                 Open in Browser
