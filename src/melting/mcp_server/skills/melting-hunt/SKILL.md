@@ -27,12 +27,35 @@ Full company pursuit — research, discover jobs and contacts, apply to matching
 ## Phase 2: Research
 
 1. Call `get_company_report(company_id)` to check for an existing report
-2. **If no report exists**:
+2. **If report exists**: Print: `Research — Existing report found` and move on
+3. **If no report exists** — generate one:
    - Call `get_company_report_prompt(company_id)` to get the research prompt
-   - Execute the prompt: search the web for company info, analyze findings
+   - **Search the web** for current information about the company (use multiple searches: company overview, funding, leadership, recent news, culture/glassdoor)
+   - Structure findings as JSON:
+
+```json
+{
+  "executive_summary": "2-3 paragraph overview",
+  "key_facts": {
+    "founded": "Year",
+    "headquarters": "Location",
+    "employees": "Approximate count",
+    "funding_total": "Total funding",
+    "revenue": "Revenue or ARR if known"
+  },
+  "leadership": "Key executives and founders with backgrounds",
+  "products_technology": "Products, tech stack, technical differentiators",
+  "funding_investors": "Funding history, key investors, recent rounds",
+  "customers_use_cases": "Notable customers and target market",
+  "market_competition": "Competitive landscape and market position",
+  "culture": "Company culture, values, perks, work environment",
+  "strategic_outlook": "Recent news, strategic direction, growth trajectory",
+  "sources": ["URLs used for research"]
+}
+```
+
    - Call `save_company_report(company_id, report)` to save
-   - Print: `Research — Report generated and saved`
-3. **If report exists**: Print: `Research — Existing report found`
+   - Print a brief summary: `Research — Report generated` followed by key facts (HQ, size, funding, 1-line what-they-do)
 
 ## Phase 3: Discovery
 
