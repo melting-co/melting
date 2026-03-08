@@ -99,3 +99,7 @@ export { useHorizontalScroll } from './useHorizontalScroll';
 
 // Task hooks
 export { useTasks } from './useTasks';
+
+// Signal hooks
+export { useSourceStats, type SourceStat } from './useSourceStats';
+export { useDailyActivity, type DailyActivityData, type DayActivity } from './useDailyActivity';

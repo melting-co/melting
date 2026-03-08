@@ -40,7 +40,8 @@ export const API_ENDPOINTS = {
   // SIGNALS (/api/signals) - Funding and hiring news
   // ==========================================================================
   SIGNALS: {
-    RECENT: '/api/signals', // GET with ?days=14&limit=50
+    RECENT: '/api/signals',
+    DAILY_ACTIVITY: '/api/signals/daily-activity',
   },
 
   // ==========================================================================
