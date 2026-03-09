@@ -776,13 +776,16 @@ class ContactTrackingDAO(BaseDAO):
         self,
         user_id: str,
         contact_id: str,
+        message_id: str,
     ) -> None:
         """
-        Clear draft_pending state when a draft is deleted.
+        Clear draft_pending state when a sequence draft is deleted.
 
-        Only clears if currently in draft_pending state.
-        Sets enrollment_status to NULL and draft_message_id to NULL.
-        Keeps sequence_id so the contact can be re-enrolled if desired.
+        Only clears if:
+        - Currently in draft_pending state
+        - The message_id matches draft_message_id (this is the sequence draft)
+
+        If deleting an ad-hoc draft (not linked to enrollment), this is a no-op.
         """
 
         async def query(conn):
@@ -796,9 +799,11 @@ class ContactTrackingDAO(BaseDAO):
                 WHERE user_id = $1
                   AND contact_id = $2
                   AND enrollment_status = 'draft_pending'
+                  AND draft_message_id = $3
                 """,
                 user_id,
                 contact_id,
+                message_id,
             )
 
         await self._execute_query(query, "Failed to clear draft pending state")

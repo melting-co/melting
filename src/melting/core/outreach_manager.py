@@ -918,9 +918,15 @@ class OutreachManager:
         if not deleted:
             return False
 
-        # Clear the enrollment state if this was a sequence draft
-        # (FK ON DELETE SET NULL handles draft_message_id, we need to clear enrollment_status)
-        await contact_tracking_dao.clear_draft_pending_state(user_id, draft.contact_id)
+        # Clear the enrollment state if this was the sequence draft
+        # (Only clears if message_id matches contact_tracking.draft_message_id)
+        await contact_tracking_dao.clear_draft_pending_state(user_id, draft.contact_id, message_id)
+
+        # Delete any associated task (one-off drafts have tasks created via save_draft)
+        try:
+            await task_manager.delete_tasks_by_source(user_id=user_id, source_id=message_id)
+        except Exception as e:
+            app_logger.error(f"Task hook failed (delete_draft): {e}")
 
         return True
 
