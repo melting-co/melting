@@ -35,9 +35,11 @@ class UsersDAO(BaseDAO):
         return await self._execute_query(query, "Failed to fetch user")
 
     async def get_by_email(self, email: str) -> Optional[User]:
-        """Get user by email (primary identifier in V2)."""
+        """Get user by email (primary identifier in V2). Case-insensitive lookup."""
         async def query(conn):
-            row = await conn.fetchrow("SELECT * FROM users WHERE email = $1", email)
+            row = await conn.fetchrow(
+                "SELECT * FROM users WHERE LOWER(email) = LOWER($1)", email
+            )
             return User(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to fetch user by email")
