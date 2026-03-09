@@ -17,6 +17,7 @@ import {
   Brain,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
+import { VideoEmbed } from '@/components/ui/video-embed';
 import { DiscordIcon } from '@/components/icons';
 import { SignUpModal } from '@/components/SignUpModal';
 
@@ -163,6 +164,23 @@ export function LandingPage() {
               <Link to="/login">Log In</Link>
             </Button>
           </div>
+        </motion.div>
+
+        {/* Hero Video */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.2 }}
+          className="max-w-4xl mt-16 w-full"
+        >
+          <p className="text-sm font-medium text-muted-foreground mb-4">
+            See vibe job-hunting in action
+          </p>
+          <VideoEmbed
+            videoId="AmimbRH5gXv"
+            title="Vibe Job Hunting with Melting"
+            className="shadow-2xl shadow-primary/10"
+          />
         </motion.div>
 
         {/* How it works */}

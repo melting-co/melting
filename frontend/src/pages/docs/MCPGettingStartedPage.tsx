@@ -1,9 +1,20 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ArrowRight, ExternalLink } from 'lucide-react';
+import { CheckCircle2, ArrowRight, ExternalLink, Play } from 'lucide-react';
 import { MCP_SERVER_URL, MCP_PLATFORMS, type McpPlatform } from '@/lib/mcp-content';
+import { VideoEmbed } from '@/components/ui/video-embed';
 import { cn } from '@/lib/utils';
+
+// Video IDs for each platform
+const SETUP_VIDEOS = {
+  claude: {
+    web: { id: '8edPFN5ZqQM', title: 'Claude.ai (Web) Setup' },
+    desktop: { id: 'EE8FblfZxCe', title: 'Claude Desktop Setup' },
+  },
+  chatgpt: { id: 'Pux5xYUYQk8', title: 'ChatGPT Setup' },
+  gemini: null, // No video yet
+} as const;
 
 const fade = {
   hidden: { opacity: 0, y: 12 },
@@ -48,6 +59,36 @@ export function MCPGettingStartedPage() {
         </div>
         <p className="text-sm text-muted-foreground">Desktop app, Web, and Claude Code</p>
       </motion.div>
+
+      {/* Video Walkthrough */}
+      {selectedPlatform === 'claude' && (
+        <motion.div variants={fade} initial="hidden" animate="show" custom={2} className="space-y-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Play className="w-4 h-4" />
+            <span>Watch the setup walkthrough</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">Claude.ai (Web)</p>
+              <VideoEmbed videoId={SETUP_VIDEOS.claude.web.id} title={SETUP_VIDEOS.claude.web.title} />
+            </div>
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">Claude Desktop</p>
+              <VideoEmbed videoId={SETUP_VIDEOS.claude.desktop.id} title={SETUP_VIDEOS.claude.desktop.title} />
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {selectedPlatform === 'chatgpt' && SETUP_VIDEOS.chatgpt && (
+        <motion.div variants={fade} initial="hidden" animate="show" custom={2} className="space-y-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Play className="w-4 h-4" />
+            <span>Watch the setup walkthrough</span>
+          </div>
+          <VideoEmbed videoId={SETUP_VIDEOS.chatgpt.id} title={SETUP_VIDEOS.chatgpt.title} />
+        </motion.div>
+      )}
 
       {/* Prerequisites */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={2} className="space-y-4">
