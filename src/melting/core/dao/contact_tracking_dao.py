@@ -427,7 +427,11 @@ class ContactTrackingDAO(BaseDAO):
         """
 
         async def query(conn):
-            conditions = ["ct.user_id = $1", "ct.enrollment_status = 'draft_pending'"]
+            conditions = [
+                "ct.user_id = $1",
+                "ct.enrollment_status = 'draft_pending'",
+                "ct.draft_message_id IS NOT NULL",  # Exclude orphaned rows where draft was deleted
+            ]
             params: list = [user_id]
 
             if company_id:
@@ -767,6 +771,42 @@ class ContactTrackingDAO(BaseDAO):
             return ContactTracking(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to unenroll contact")
+
+    async def clear_draft_pending_state(
+        self,
+        user_id: str,
+        contact_id: str,
+        message_id: str,
+    ) -> None:
+        """
+        Clear draft_pending state when a sequence draft is deleted.
+
+        Only clears if:
+        - Currently in draft_pending state
+        - The message_id matches draft_message_id (this is the sequence draft)
+
+        If deleting an ad-hoc draft (not linked to enrollment), this is a no-op.
+        """
+
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE contact_tracking
+                SET
+                    enrollment_status = NULL,
+                    draft_message_id = NULL,
+                    updated_at = NOW()
+                WHERE user_id = $1
+                  AND contact_id = $2
+                  AND enrollment_status = 'draft_pending'
+                  AND draft_message_id = $3
+                """,
+                user_id,
+                contact_id,
+                message_id,
+            )
+
+        await self._execute_query(query, "Failed to clear draft pending state")
 
     async def advance_step(
         self,

@@ -17,6 +17,7 @@ import {
   Save,
   Check,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Dialog, DialogContent, Button, Badge, Input, Textarea } from '@/components/ui';
@@ -34,6 +35,7 @@ interface Message {
   timestamp: string;
   sequenceStep?: number;
   isDraft?: boolean;
+  status?: string;
 }
 
 interface ConversationViewProps {
@@ -44,6 +46,7 @@ interface ConversationViewProps {
   pendingDraft?: PendingDraft | null;
   onSendDraft?: (editedSubject?: string, editedBody?: string, attachResume?: boolean) => void | Promise<void>;
   onSaveDraft?: (subject: string, body: string) => void | Promise<void>;
+  onDeleteDraft?: (draftId: string) => void | Promise<void>;
   onSkip?: () => void | Promise<void>;
   onPause?: () => void | Promise<void>;
   onResume?: () => void | Promise<void>;
@@ -52,6 +55,7 @@ interface ConversationViewProps {
   isSkipping?: boolean;
   isPausing?: boolean;
   isResuming?: boolean;
+  deletingDraftId?: string | null;
   error?: string | null;
 }
 
@@ -102,6 +106,7 @@ export function ConversationView({
   pendingDraft,
   onSendDraft,
   onSaveDraft,
+  onDeleteDraft,
   onSkip,
   onPause,
   onResume,
@@ -110,6 +115,7 @@ export function ConversationView({
   isSkipping = false,
   isPausing = false,
   isResuming = false,
+  deletingDraftId = null,
   error,
 }: ConversationViewProps) {
   // Modal state
@@ -198,7 +204,7 @@ export function ConversationView({
     ...messages,
   ];
 
-  const isLoading = isSending || isSaving || isSkipping || isPausing || isResuming || isPreviewing;
+  const isLoading = isSending || isSaving || isSkipping || isPausing || isResuming || isPreviewing || !!deletingDraftId;
   const isPaused = contact.tracking?.status === 'paused';
 
   // Handlers
@@ -529,10 +535,27 @@ export function ConversationView({
                           </Badge>
                         )}
                       </div>
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        {message.isDraft ? 'Ready to send' : formatDate(message.timestamp)}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {message.isDraft ? 'Ready to send' : formatDate(message.timestamp)}
+                        </span>
+                        {/* Delete button for non-pending drafts */}
+                        {message.isDraft && message.id !== 'draft' && onDeleteDraft && (
+                          <button
+                            onClick={() => onDeleteDraft(message.id)}
+                            disabled={isLoading}
+                            className="p-1 rounded hover:bg-error/10 text-muted-foreground hover:text-error transition-colors disabled:opacity-50"
+                            title="Delete draft"
+                          >
+                            {deletingDraftId === message.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-3 h-3" />
+                            )}
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* Message body - inline editing for drafts */}

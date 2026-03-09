@@ -36,6 +36,8 @@ interface ConversationMessage {
   body: string;
   timestamp: string;
   sequenceStep?: number;
+  status?: string;
+  isDraft?: boolean;
 }
 
 function groupTasks(tasks: Task[], groupBy: GroupBy): { label: string; tasks: Task[] }[] {

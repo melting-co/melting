@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -38,6 +38,8 @@ interface ConversationMessage {
   sequenceStep?: number;
   handled?: boolean;
   gmail_thread_id?: string;
+  status?: string;
+  isDraft?: boolean;
 }
 
 interface OutreachTabProps {
@@ -132,6 +134,9 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
 
   // Get authenticated fetch for direct API calls
   const authenticatedFetch = useAuthenticatedFetch();
+  // Use ref to prevent useEffect re-runs when authenticatedFetch reference changes
+  const authenticatedFetchRef = useRef(authenticatedFetch);
+  authenticatedFetchRef.current = authenticatedFetch;
 
   // All enrolled contacts (active + completed)
   const enrolledContacts = useMemo(
@@ -213,6 +218,27 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
     [contactOutreach]
   );
 
+  // Handle delete draft
+  const [deletingDraftId, setDeletingDraftId] = useState<string | null>(null);
+  const handleDeleteDraft = useCallback(
+    async (draftId: string) => {
+      setDeletingDraftId(draftId);
+      try {
+        await authenticatedFetch(API_ENDPOINTS.OUTREACH.DELETE_DRAFT(draftId), {
+          method: 'DELETE',
+        });
+        // Remove from local state and refetch to update pendingDrafts
+        setConversationMessages((prev) => prev.filter((m) => m.id !== draftId));
+        refetch();
+      } catch (err) {
+        console.error('Failed to delete draft:', err);
+      } finally {
+        setDeletingDraftId(null);
+      }
+    },
+    [authenticatedFetch, refetch]
+  );
+
   // Fetch messages for conversation view
   const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([]);
   const [_isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -226,7 +252,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
     const fetchMessages = async () => {
       setIsLoadingMessages(true);
       try {
-        const response = await authenticatedFetch<{ status: string; data?: any[] }>(
+        const response = await authenticatedFetchRef.current<{ status: string; data?: any[] }>(
           `${API_ENDPOINTS.OUTREACH.CONVERSATIONS}?contact_id=${conversationContact.id}`
         );
 
@@ -241,6 +267,8 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
               sequenceStep: m.sequence_step,
               handled: !!m.replied_at,
               gmail_thread_id: m.gmail_thread_id,
+              status: m.status,
+              isDraft: m.status === 'draft',
             })
           );
           messages.sort(
@@ -256,7 +284,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
     };
 
     fetchMessages();
-  }, [conversationContact, authenticatedFetch]);
+  }, [conversationContact]);
 
   // Loading state
   if (isLoading) {
@@ -585,27 +613,40 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
       </div>
 
       {/* Conversation View */}
-      <ConversationView
-        open={conversationContact !== null}
-        onClose={() => {
-          setConversationContact(null);
-          setSelectedContactId(null);
-        }}
-        contact={conversationContact}
-        messages={conversationMessages}
-        pendingDraft={conversationContact ? pendingDrafts.find(d => d.contact_id === conversationContact.id) : null}
-        onSendDraft={handleSend}
-        onSaveDraft={handleSaveDraft}
-        onSkip={handleSkip}
-        onPause={handlePause}
-        onResume={handleResume}
-        isSending={contactOutreach.isSending}
-        isSaving={contactOutreach.isSavingDraft}
-        isSkipping={contactOutreach.isUpdatingSequence}
-        isPausing={contactOutreach.isUpdatingSequence}
-        isResuming={contactOutreach.isUpdatingSequence}
-        error={contactOutreach.error}
-      />
+      {(() => {
+        const currentPendingDraft = conversationContact
+          ? pendingDrafts.find(d => d.contact_id === conversationContact.id)
+          : null;
+        // Filter out the pendingDraft from messages to avoid showing it twice
+        const filteredMessages = currentPendingDraft
+          ? conversationMessages.filter(m => m.id !== currentPendingDraft.id)
+          : conversationMessages;
+        return (
+          <ConversationView
+            open={conversationContact !== null}
+            onClose={() => {
+              setConversationContact(null);
+              setSelectedContactId(null);
+            }}
+            contact={conversationContact}
+            messages={filteredMessages}
+            pendingDraft={currentPendingDraft}
+            onSendDraft={handleSend}
+            onSaveDraft={handleSaveDraft}
+            onDeleteDraft={handleDeleteDraft}
+            onSkip={handleSkip}
+            onPause={handlePause}
+            onResume={handleResume}
+            isSending={contactOutreach.isSending}
+            isSaving={contactOutreach.isSavingDraft}
+            isSkipping={contactOutreach.isUpdatingSequence}
+            isPausing={contactOutreach.isUpdatingSequence}
+            isResuming={contactOutreach.isUpdatingSequence}
+            deletingDraftId={deletingDraftId}
+            error={contactOutreach.error}
+          />
+        );
+      })()}
 
       {/* Gmail Required Modal */}
       <GmailRequiredModal
