@@ -757,10 +757,15 @@ class OutreachManager:
                 }
 
             threads_map[thread_id]["messages"].append({
+                "id": str(msg.id),
                 "direction": msg.direction,
-                "body": msg.body,
-                "sent_at": (msg.sent_at or msg.created_at).isoformat() if (msg.sent_at or msg.created_at) else None,
                 "subject": msg.subject,
+                "body": msg.body,
+                "status": msg.status,
+                "sequence_id": str(msg.sequence_id) if msg.sequence_id else None,
+                "sequence_step": msg.sequence_step,
+                "sent_at": msg.sent_at.isoformat() if msg.sent_at else None,
+                "created_at": msg.created_at.isoformat() if msg.created_at else None,
             })
 
             # Update last_activity if this message is newer
@@ -898,17 +903,26 @@ class OutreachManager:
         return OutreachMessageResponse.from_message(message)
 
     async def delete_draft(self, user_id: str, message_id: str) -> bool:
-        """Delete a draft message."""
-        result = await outreach_messages_dao.delete(message_id, user_id)
+        """Delete a draft message.
 
-        # Task hook: delete email task by source_id
-        if result:
-            try:
-                await task_manager.delete_tasks_by_source(user_id=user_id, source_id=message_id)
-            except Exception as e:
-                app_logger.error(f"Task hook failed (delete_draft): {e}")
+        If this is a sequence draft (linked via contact_tracking.draft_message_id),
+        also clears the enrollment state so the contact is no longer in draft_pending.
+        """
+        # Get the draft first to find the contact_id
+        draft = await outreach_messages_dao.get_by_id_and_user(message_id, user_id)
+        if not draft or draft.status != "draft":
+            return False
 
-        return result
+        # Delete the draft
+        deleted = await outreach_messages_dao.delete(message_id, user_id)
+        if not deleted:
+            return False
+
+        # Clear the enrollment state if this was a sequence draft
+        # (FK ON DELETE SET NULL handles draft_message_id, we need to clear enrollment_status)
+        await contact_tracking_dao.clear_draft_pending_state(user_id, draft.contact_id)
+
+        return True
 
     async def get_conversation_messages(
         self,

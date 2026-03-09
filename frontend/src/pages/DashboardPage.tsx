@@ -32,6 +32,8 @@ interface ConversationMessage {
   body: string;
   timestamp: string;
   sequenceStep?: number;
+  status?: string;
+  isDraft?: boolean;
 }
 
 export function DashboardPage() {

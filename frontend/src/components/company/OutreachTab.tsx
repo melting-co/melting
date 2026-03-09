@@ -38,6 +38,8 @@ interface ConversationMessage {
   sequenceStep?: number;
   handled?: boolean;
   gmail_thread_id?: string;
+  status?: string;
+  isDraft?: boolean;
 }
 
 interface OutreachTabProps {
@@ -213,6 +215,26 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
     [contactOutreach]
   );
 
+  // Handle delete draft
+  const [deletingDraftId, setDeletingDraftId] = useState<string | null>(null);
+  const handleDeleteDraft = useCallback(
+    async (draftId: string) => {
+      setDeletingDraftId(draftId);
+      try {
+        await authenticatedFetch(API_ENDPOINTS.OUTREACH.DELETE_DRAFT(draftId), {
+          method: 'DELETE',
+        });
+        // Remove from local state
+        setConversationMessages((prev) => prev.filter((m) => m.id !== draftId));
+      } catch (err) {
+        console.error('Failed to delete draft:', err);
+      } finally {
+        setDeletingDraftId(null);
+      }
+    },
+    [authenticatedFetch]
+  );
+
   // Fetch messages for conversation view
   const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([]);
   const [_isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -241,6 +263,8 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
               sequenceStep: m.sequence_step,
               handled: !!m.replied_at,
               gmail_thread_id: m.gmail_thread_id,
+              status: m.status,
+              isDraft: m.status === 'draft',
             })
           );
           messages.sort(
@@ -596,6 +620,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
         pendingDraft={conversationContact ? pendingDrafts.find(d => d.contact_id === conversationContact.id) : null}
         onSendDraft={handleSend}
         onSaveDraft={handleSaveDraft}
+        onDeleteDraft={handleDeleteDraft}
         onSkip={handleSkip}
         onPause={handlePause}
         onResume={handleResume}
@@ -604,6 +629,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
         isSkipping={contactOutreach.isUpdatingSequence}
         isPausing={contactOutreach.isUpdatingSequence}
         isResuming={contactOutreach.isUpdatingSequence}
+        deletingDraftId={deletingDraftId}
         error={contactOutreach.error}
       />
 

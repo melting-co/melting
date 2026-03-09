@@ -168,6 +168,11 @@ async def get_contact_conversation(
 
     Returns all messages grouped by thread, with thread IDs for replying.
     Pass gmail_thread_id to send_email to continue a conversation in the same thread.
+
+    Each message includes:
+    - status: "draft" (not sent), "sent", "delivered", "opened", "replied", "bounced", "failed"
+    - sent_at: null for drafts, timestamp for sent messages
+    - sequence_id/sequence_step: if part of a sequence
     """
     result = await outreach_manager.get_conversation(user_id, contact_id)
     return ConversationResult(
