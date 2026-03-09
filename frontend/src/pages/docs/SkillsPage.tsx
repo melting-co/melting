@@ -6,9 +6,11 @@ import {
   Bot,
   ArrowRight,
   Sparkles,
+  Play,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui';
+import { VideoEmbed } from '@/components/ui/video-embed';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 
@@ -147,6 +149,16 @@ export function SkillsPage() {
         <h2 className="text-2xl font-bold text-foreground mb-4" style={{ fontFamily: "'Syne', sans-serif" }}>
           How to add Skills
         </h2>
+
+        {/* Video Walkthrough */}
+        <div className="space-y-3 mb-6">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Play className="w-4 h-4" />
+            <span>Watch the setup walkthrough</span>
+          </div>
+          <VideoEmbed videoId="VZXmkNbSJ1Z" title="Setting up Melting Skills in Claude" />
+        </div>
+
         <div className="space-y-4">
           {/* Step 1 - shared */}
           <div className="rounded-xl border border-primary/20 bg-primary/5 p-6">
