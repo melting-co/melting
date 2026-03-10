@@ -16,10 +16,6 @@ from melting.infra.extension_websocket import (
 )
 
 
-# =============================================================================
-# TOKEN EXTRACTION TESTS
-# =============================================================================
-
 
 class TestTokenExtraction:
     """Tests for _extract_session_token function."""
@@ -94,10 +90,6 @@ class TestTokenExtraction:
 
         assert token is None
 
-
-# =============================================================================
-# CONNECTION MANAGER TESTS
-# =============================================================================
 
 
 class TestConnectionManager:
@@ -178,10 +170,6 @@ class TestConnectionManager:
 
         assert future.cancelled()
 
-
-# =============================================================================
-# COMMAND / CORRELATION ID TESTS
-# =============================================================================
 
 
 class TestSendCommand:
@@ -289,3 +277,71 @@ class TestSendCommand:
         result = manager.handle_response("unknown-user", "some-corr-id", {"success": True})
 
         assert result is False
+
+
+
+class TestHandlerRegistration:
+    """Tests for message handler registration and dispatch."""
+
+    def test_register_handler_stores_handler(self):
+        """register_handler() should store the handler for the given message type."""
+        manager = ExtensionConnectionManager()
+
+        async def my_handler(user_id, data):
+            return {"ok": True}
+
+        manager.register_handler("check_draft", my_handler)
+
+        assert manager._message_handlers["check_draft"] is my_handler
+
+    def test_register_handler_overwrites_existing(self):
+        """Registering a handler for an existing type should overwrite it."""
+        manager = ExtensionConnectionManager()
+
+        async def handler_a(user_id, data):
+            pass
+
+        async def handler_b(user_id, data):
+            pass
+
+        manager.register_handler("check_draft", handler_a)
+        manager.register_handler("check_draft", handler_b)
+
+        assert manager._message_handlers["check_draft"] is handler_b
+
+    @pytest.mark.asyncio
+    async def test_dispatch_message_calls_registered_handler(self):
+        """_dispatch_message() should call the registered handler and return its result."""
+        manager = ExtensionConnectionManager()
+
+        async def my_handler(user_id, data):
+            return {"type": "draft_result", "user": user_id, "url": data["url"]}
+
+        manager.register_handler("check_draft", my_handler)
+
+        result = await manager._dispatch_message("user-123", "check_draft", {"url": "http://example.com"})
+
+        assert result == {"type": "draft_result", "user": "user-123", "url": "http://example.com"}
+
+    @pytest.mark.asyncio
+    async def test_dispatch_message_returns_none_for_unregistered_type(self):
+        """_dispatch_message() should return None if no handler registered."""
+        manager = ExtensionConnectionManager()
+
+        result = await manager._dispatch_message("user-123", "unknown_type", {})
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_dispatch_message_handler_returning_none(self):
+        """_dispatch_message() should return None when handler returns None."""
+        manager = ExtensionConnectionManager()
+
+        async def my_handler(user_id, data):
+            return None
+
+        manager.register_handler("form_submitted", my_handler)
+
+        result = await manager._dispatch_message("user-123", "form_submitted", {"job_id": "j1"})
+
+        assert result is None
