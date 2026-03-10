@@ -64,11 +64,11 @@ const typeIcons: Record<TaskType, LucideIcon> = {
 };
 
 const typeColors: Record<TaskType, string> = {
-  respond: 'text-amber-400',
-  interview: 'text-violet-400',
-  application: 'text-emerald-400',
+  respond: 'text-amber-600',
+  interview: 'text-violet-600',
+  application: 'text-emerald-600',
   email: 'text-accent',
-  misc: 'text-slate-400',
+  misc: 'text-slate-500',
 };
 
 const priorityConfig: { value: TaskPriority; label: string; dot: string }[] = [

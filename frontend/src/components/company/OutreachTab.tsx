@@ -299,7 +299,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
   // Error state
   if (error) {
     return (
-      <div className="glass-card border-error/20 bg-error/5 p-12 text-center">
+      <div className="glass-card border-error/30 bg-error/10 p-12 text-center">
         <AlertCircle className="h-6 w-6 mx-auto text-error mb-2" />
         <p className="text-error font-medium mb-2">Failed to load outreach</p>
         <p className="text-secondary-foreground text-sm mb-4">{error}</p>
@@ -363,7 +363,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
       {/* Sequence header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center">
             <Mail className="w-5 h-5 text-primary" />
           </div>
           <div>
@@ -598,7 +598,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
       )}
 
       {/* AI tip */}
-      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-5 flex items-start gap-3">
         <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
         <div>
           <p className="text-base text-foreground font-medium">Let Melting handle outreach</p>

@@ -12,9 +12,11 @@ export { OnboardingModal } from './OnboardingModal';
 export { ProfileWizard } from './ProfileWizard';
 export { OnboardingContextProvider, useOnboardingContext } from './context';
 export {
+  WelcomeStep,
   UploadResumeStep,
   ReviewProfileStep,
   ConnectMCPStep,
+  AppTourStep,
 } from './steps';
 export { ProgressIndicator, StepNavigation } from './shared';
 export {

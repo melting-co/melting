@@ -18,6 +18,8 @@ import {
   Sparkles,
   ClipboardList,
   Download,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { Button, Input, Badge } from '@/components/ui';
@@ -38,6 +40,7 @@ import type { SequenceStepTemplate } from '@/hooks';
 import type { Template, TemplateCategory, CreateTemplateRequest, UpdateTemplateRequest } from '@/types';
 import { cn } from '@/lib/utils';
 import { MCP_SERVER_URL } from '@/lib/mcp-content';
+import { useTheme } from '@/contexts/ThemeContext';
 
 export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -79,8 +82,8 @@ export function SettingsPage() {
         <div
           className={`mb-4 p-3 rounded-lg flex items-center gap-2 ${
             gmailNotification === 'connected'
-              ? 'bg-success/10 border border-success/20'
-              : 'bg-error/10 border border-error/20'
+              ? 'bg-success/20 border border-success/30'
+              : 'bg-error/20 border border-error/30'
           }`}
         >
           {gmailNotification === 'connected' ? (
@@ -108,6 +111,7 @@ export function SettingsPage() {
           <TabsTrigger value="connectors"><Zap className="w-4 h-4 mr-1.5" /> Connectors</TabsTrigger>
           <TabsTrigger value="templates"><FileText className="w-4 h-4 mr-1.5" /> Templates</TabsTrigger>
           <TabsTrigger value="application-defaults"><ClipboardList className="w-4 h-4 mr-1.5" /> Application Defaults</TabsTrigger>
+          <TabsTrigger value="appearance"><Sun className="w-4 h-4 mr-1.5" /> Appearance</TabsTrigger>
         </TabsList>
 
         <TabsContent value="connectors">
@@ -120,6 +124,10 @@ export function SettingsPage() {
 
         <TabsContent value="application-defaults">
           <ApplicationDefaultsTab />
+        </TabsContent>
+
+        <TabsContent value="appearance">
+          <AppearanceTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -170,7 +178,7 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
               <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-auto" />
             ) : isConnected ? (
               <div className="flex items-center gap-2 ml-auto">
-                <Badge className="bg-success/15 text-success border-success/20 text-xs">Connected</Badge>
+                <Badge className="bg-success/15 text-success border-success/30 text-xs">Connected</Badge>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -190,7 +198,7 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
           </div>
 
           {/* Gmail early access notice */}
-          <div className="rounded-lg bg-primary/5 border border-primary/20 px-4 py-3 flex items-start gap-3">
+          <div className="rounded-lg bg-primary/10 border border-primary/20 px-4 py-3 flex items-start gap-3">
             <Sparkles className="w-4 h-4 text-primary shrink-0 mt-0.5" />
             <p className="text-xs text-muted-foreground">
               <span className="text-foreground font-medium">Early access:</span> The first 100 users get full Gmail integration. You're in!
@@ -201,7 +209,7 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
           <div className="glass-card p-4 flex items-center justify-between hover:border-primary/30 transition-all">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-lg bg-secondary flex items-center justify-center">
-                <Globe className="w-4 h-4 text-amber-400" />
+                <Globe className="w-4 h-4 text-amber-500" />
               </div>
               <div>
                 <p className="text-sm font-medium text-foreground">Chrome Extension</p>
@@ -332,7 +340,7 @@ function ApplicationDefaultsTab() {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-5 flex items-start gap-3">
         <ClipboardList className="w-5 h-5 text-primary shrink-0 mt-0.5" />
         <div>
           <p className="text-base text-foreground font-medium">Auto-fill job applications</p>
@@ -472,6 +480,54 @@ function ApplicationDefaultsTab() {
   );
 }
 
+function AppearanceTab() {
+  const { theme, setTheme } = useTheme();
+
+  const options: { value: 'dark' | 'light'; label: string; icon: typeof Moon; description: string }[] = [
+    { value: 'dark', label: 'Dark', icon: Moon, description: 'Easy on the eyes' },
+    { value: 'light', label: 'Light', icon: Sun, description: 'Classic bright look' },
+  ];
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+      <div className="glass-card p-6">
+        <h3 className="text-sm font-medium text-foreground mb-4">Theme</h3>
+        <div className="grid grid-cols-2 gap-3">
+          {options.map((opt) => {
+            const Icon = opt.icon;
+            const isActive = theme === opt.value;
+            return (
+              <button
+                key={opt.value}
+                onClick={() => setTheme(opt.value)}
+                className={cn(
+                  'flex items-center gap-3 p-4 rounded-lg border-2 transition-all text-left',
+                  isActive
+                    ? 'border-primary bg-primary/10'
+                    : 'border-border hover:border-muted-foreground/30'
+                )}
+              >
+                <div className={cn(
+                  'w-10 h-10 rounded-lg flex items-center justify-center',
+                  isActive ? 'bg-primary/20' : 'bg-secondary'
+                )}>
+                  <Icon className={cn('w-5 h-5', isActive ? 'text-primary' : 'text-muted-foreground')} />
+                </div>
+                <div>
+                  <p className={cn('text-sm font-medium', isActive ? 'text-foreground' : 'text-muted-foreground')}>
+                    {opt.label}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{opt.description}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
 function AiAssistantIntegrationCard() {
   const { consents, isLoading, error, revokeConsent, isRevoking } = useMcpOAuthConsents();
 
@@ -507,7 +563,7 @@ function AiAssistantIntegrationCard() {
         {isLoading ? (
           <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-auto" />
         ) : hasConnectedClients ? (
-          <Badge className="bg-success/15 text-success border-success/20 text-xs ml-auto">Connected</Badge>
+          <Badge className="bg-success/15 text-success border-success/30 text-xs ml-auto">Connected</Badge>
         ) : (
           <Badge className="bg-muted text-muted-foreground border-border text-xs ml-auto">Not connected</Badge>
         )}
@@ -543,7 +599,7 @@ function AiAssistantIntegrationCard() {
 
       {/* Error State */}
       {error && (
-        <div className="mt-3 p-2 rounded bg-error/10 border border-error/20 text-xs text-error">
+        <div className="mt-3 p-2 rounded bg-error/20 border border-error/30 text-xs text-error">
           {error}
         </div>
       )}
@@ -666,7 +722,7 @@ function AiAssistantsMcpSection() {
           </div>
 
           {/* Security note */}
-          <div className="p-3 rounded-lg bg-primary/5 border border-primary/20 ml-9">
+          <div className="p-3 rounded-lg bg-primary/10 border border-primary/20 ml-9">
             <p className="text-xs text-muted-foreground">
               <strong className="text-foreground">Secure OAuth 2.1</strong> — Your credentials stay in your browser. Revoke access anytime from this page.
             </p>
@@ -805,7 +861,7 @@ function TemplatesTab() {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       {/* AI tip */}
-      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-5 flex items-start gap-3">
         <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
         <div>
           <p className="text-base text-foreground font-medium">Generate templates with AI</p>
@@ -854,7 +910,7 @@ function TemplatesTab() {
               onClick={() => setExpandedSequence(!expandedSequence)}
             >
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center">
                   <FileText className="w-4 h-4 text-primary" />
                 </div>
                 <div className="text-left">
@@ -862,7 +918,7 @@ function TemplatesTab() {
                     <h4 className="text-sm font-medium text-foreground">
                       Default Outreach
                     </h4>
-                    <Badge className="bg-success/15 text-success border-success/20 text-[10px]">Active</Badge>
+                    <Badge className="bg-success/15 text-success border-success/30 text-[10px]">Active</Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">{stepTemplates.length} steps</p>
                 </div>
@@ -994,7 +1050,7 @@ function TemplateCard({
   return (
     <div className="glass-card p-4 flex items-center justify-between hover:border-primary/30 transition-all group">
       <div className="flex items-center gap-3 flex-1 min-w-0">
-        <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+        <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center shrink-0">
           <FileText className="w-4 h-4 text-primary" />
         </div>
         <div className="min-w-0">
@@ -1006,7 +1062,7 @@ function TemplateCard({
               </span>
             )}
             {template.attach_resume && (
-              <span className="px-1.5 py-0.5 text-xs bg-primary/10 rounded text-primary shrink-0">
+              <span className="px-1.5 py-0.5 text-xs bg-primary/20 rounded text-primary shrink-0">
                 + Resume
               </span>
             )}
@@ -1295,12 +1351,12 @@ function SequenceStepCard({
               Default
             </span>
           ) : (
-            <span className="px-1.5 py-0.5 text-xs bg-accent/10 rounded text-accent">
+            <span className="px-1.5 py-0.5 text-xs bg-accent/20 rounded text-accent">
               Customized
             </span>
           )}
           {(step.template?.attach_resume ?? step.attach_resume) && (
-            <span className="px-1.5 py-0.5 text-xs bg-accent/10 rounded text-accent">
+            <span className="px-1.5 py-0.5 text-xs bg-accent/20 rounded text-accent">
               + Resume
             </span>
           )}

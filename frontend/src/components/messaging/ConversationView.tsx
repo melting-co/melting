@@ -80,7 +80,7 @@ function StepProgress({
               className={cn(
                 'w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-medium',
                 isComplete && 'bg-primary text-primary-foreground',
-                isCurrent && 'border-2 border-primary text-primary bg-primary/10',
+                isCurrent && 'border-2 border-primary text-primary bg-primary/20',
                 !isComplete && !isCurrent && 'border border-border text-muted-foreground'
               )}
             >
@@ -511,9 +511,9 @@ export function ConversationView({
                     className={cn(
                       'rounded-lg border p-4',
                       message.isDraft
-                        ? 'border-primary/30 bg-primary/5'
+                        ? 'border-primary/30 bg-primary/10'
                         : message.direction === 'received'
-                          ? 'border-success/30 bg-success/5'
+                          ? 'border-success/30 bg-success/10'
                           : 'border-border bg-muted/20'
                     )}
                   >
@@ -530,7 +530,7 @@ export function ConversationView({
                           </Badge>
                         )}
                         {message.direction === 'received' && (
-                          <Badge className="bg-success/15 text-success border-success/20 text-[10px]">
+                          <Badge className="bg-success/15 text-success border-success/30 text-[10px]">
                             Received
                           </Badge>
                         )}
@@ -633,7 +633,7 @@ export function ConversationView({
 
         {/* Error message */}
         {error && (
-          <div className="mx-6 mb-4 p-3 rounded-lg bg-error/10 border border-error/20 flex items-center gap-2">
+          <div className="mx-6 mb-4 p-3 rounded-lg bg-error/20 border border-error/30 flex items-center gap-2">
             <AlertCircle className="h-4 w-4 text-error flex-shrink-0" />
             <p className="text-sm text-error">{error}</p>
           </div>

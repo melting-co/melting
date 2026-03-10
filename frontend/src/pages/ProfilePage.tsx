@@ -290,7 +290,7 @@ function AboutTab({
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       {/* AI enhancement prompt */}
-      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start justify-between gap-4">
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-5 flex items-start justify-between gap-4">
         <div className="flex items-start gap-3">
           <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
           <div>
@@ -549,7 +549,7 @@ function DocumentsTab({
         />
 
         {resumeError && (
-          <div className="mb-4 p-3 rounded-lg bg-error/10 border border-error/20 flex items-center gap-2">
+          <div className="mb-4 p-3 rounded-lg bg-error/20 border border-error/30 flex items-center gap-2">
             <AlertCircle className="h-4 w-4 text-error" />
             <span className="text-sm text-error">{resumeError}</span>
           </div>
@@ -562,7 +562,7 @@ function DocumentsTab({
         ) : resume ? (
           <div className="flex items-center justify-between p-4 rounded-lg bg-elevated">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-lg bg-accent/20 flex items-center justify-center">
                 <FileText className="h-5 w-5 text-accent" />
               </div>
               <div>
@@ -740,7 +740,7 @@ function CoverLetterList({ coverLetters, formatDate, isLoadingMore, hasMore, onL
               {cl.company_logo_url ? (
                 <img src={cl.company_logo_url} alt="" className="w-10 h-10 rounded-lg object-contain bg-white p-1" />
               ) : (
-                <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-lg bg-accent/20 flex items-center justify-center shrink-0">
                   <Building2 className="h-5 w-5 text-accent" />
                 </div>
               )}
@@ -851,7 +851,7 @@ function TailoredResumeList({ resumes, formatDate, isLoadingMore, hasMore, onLoa
               {r.company_logo_url ? (
                 <img src={r.company_logo_url} alt="" className="w-10 h-10 rounded-lg object-contain bg-white p-1" />
               ) : (
-                <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-lg bg-accent/20 flex items-center justify-center shrink-0">
                   <Building2 className="h-5 w-5 text-accent" />
                 </div>
               )}
@@ -993,7 +993,7 @@ function PreferencesTab({ userContext, isLoading, error, onUpdate, isUpdating, o
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       {/* AI tip */}
-      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-5 flex items-start gap-3">
         <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
         <div>
           <p className="text-base text-foreground font-medium">Let AI find your perfect fit</p>
@@ -1176,7 +1176,7 @@ function OutreachTab({ userContext, isLoading, error, onUpdate, isUpdating, onRe
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       {/* AI tip */}
-      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-5 flex items-start gap-3">
         <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
         <div>
           <p className="text-base text-foreground font-medium">Refine your outreach voice</p>
@@ -1298,7 +1298,7 @@ function MotivationTab({ userContext, isLoading, error, onUpdate, isUpdating, on
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       {/* AI tip */}
-      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-5 flex items-start gap-3">
         <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
         <div>
           <p className="text-base text-foreground font-medium">Your motivation powers better matches</p>

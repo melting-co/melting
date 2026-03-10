@@ -9,15 +9,19 @@ import type { ResumeInfo } from '@/hooks/useResume';
 
 /** Unique identifier for each onboarding step. */
 export type StepId =
+  | 'welcome'
   | 'upload_resume'
   | 'review_profile'
-  | 'connect_mcp';
+  | 'connect_mcp'
+  | 'app_tour';
 
 /** Ordered list of step IDs for the onboarding flow. */
 export const ONBOARDING_STEPS: readonly StepId[] = [
+  'welcome',
   'upload_resume',
   'review_profile',
   'connect_mcp',
+  'app_tour',
 ] as const;
 
 
@@ -140,4 +144,6 @@ export interface StepOverride {
    * Navigation (goNext / close) is always handled by OnboardingModal.
    */
   onNext: () => Promise<boolean>;
+  /** Custom label for the Next button (overrides default "Next"/"Done"). */
+  nextLabel?: string;
 }

@@ -94,7 +94,7 @@ export function TodaysChecklist({ onTaskAction }: TodaysChecklistProps) {
           <h2 className="text-sm font-semibold text-foreground">Today's Tasks</h2>
         </div>
         <div className="glass-card p-6 flex flex-col items-center justify-center text-center">
-          <AlertCircle className="w-8 h-8 text-red-400 mb-2" />
+          <AlertCircle className="w-8 h-8 text-red-500 mb-2" />
           <p className="text-sm text-muted-foreground">{error}</p>
           <button
             onClick={() => refetch()}

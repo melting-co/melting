@@ -4,19 +4,22 @@ import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { ProfileStatusProvider } from '@/contexts/ProfileStatusContext';
+import { ThemeProvider } from '@/contexts/ThemeContext';
 import { App } from '@/app/App';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <AuthProvider>
-        <ProfileStatusProvider>
-          <ToastProvider>
-            <App />
-          </ToastProvider>
-        </ProfileStatusProvider>
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <ProfileStatusProvider>
+            <ToastProvider>
+              <App />
+            </ToastProvider>
+          </ProfileStatusProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </BrowserRouter>
   </StrictMode>
 );

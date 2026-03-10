@@ -173,6 +173,8 @@ export function OnboardingContextProvider({
   // ---------------------------------------------------------------------------
   const validateStep = useCallback((): string | null => {
     switch (currentStep) {
+      case 'welcome':
+        return null;
       case 'upload_resume':
         if (resume) return null;
         if (data.resume?.uploaded) return null;
@@ -180,6 +182,8 @@ export function OnboardingContextProvider({
       case 'review_profile':
         return null; // No hard validation; user can proceed after review
       case 'connect_mcp':
+        return null;
+      case 'app_tour':
         return null;
       default:
         return null;

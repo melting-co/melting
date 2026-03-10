@@ -8,11 +8,11 @@ interface PipelineStatsProps {
 }
 
 const statConfig = [
-  { key: 'total', label: 'Total Jobs', icon: Briefcase, color: 'text-accent', bgColor: 'bg-accent/10' },
-  { key: 'active', label: 'Active', icon: TrendingUp, color: 'text-emerald-400', bgColor: 'bg-emerald-500/10' },
-  { key: 'interviews', label: 'Interviews', icon: Calendar, color: 'text-amber-400', bgColor: 'bg-amber-500/10' },
-  { key: 'offers', label: 'Offers', icon: Target, color: 'text-violet-400', bgColor: 'bg-violet-500/10' },
-  { key: 'rejected', label: 'Rejected', icon: XCircle, color: 'text-red-400', bgColor: 'bg-red-500/10' },
+  { key: 'total', label: 'Total Jobs', icon: Briefcase, color: 'text-accent', bgColor: 'bg-accent/20' },
+  { key: 'active', label: 'Active', icon: TrendingUp, color: 'text-emerald-600', bgColor: 'bg-emerald-500/20' },
+  { key: 'interviews', label: 'Interviews', icon: Calendar, color: 'text-amber-600', bgColor: 'bg-amber-500/20' },
+  { key: 'offers', label: 'Offers', icon: Target, color: 'text-violet-600', bgColor: 'bg-violet-500/20' },
+  { key: 'rejected', label: 'Rejected', icon: XCircle, color: 'text-red-600', bgColor: 'bg-red-500/20' },
 ] as const;
 
 function computeStats(stats: PipelineSummary | null) {

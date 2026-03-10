@@ -92,8 +92,8 @@ function QuickSetupTab() {
               className={cn(
                 'rounded-lg border p-3 text-left transition-all cursor-pointer',
                 selectedPlatform === key
-                  ? 'border-primary bg-primary/5'
-                  : 'border-border bg-surface hover:border-primary/50 hover:bg-primary/5'
+                  ? 'border-primary bg-primary/10'
+                  : 'border-border bg-surface hover:border-primary/50 hover:bg-primary/10'
               )}
             >
               <p className="font-medium text-foreground text-sm">{platform.name}</p>
@@ -257,7 +257,7 @@ function ConnectorFields({ urlCopied, onCopyUrl }: { urlCopied: boolean; onCopyU
 
 function OAuthNote() {
   return (
-    <div className="p-3 rounded-lg bg-primary/5 border border-primary/20">
+    <div className="p-3 rounded-lg bg-primary/10 border border-primary/20">
       <p className="text-xs text-muted-foreground">
         <strong className="text-foreground">Secure OAuth 2.1</strong> - Your credentials stay in your browser.
         You can revoke access anytime from Settings → Connectors.
@@ -299,7 +299,7 @@ function WorkflowsTab() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-4">
         <p className="text-sm text-muted-foreground">
           Ask your AI assistant these prompts to trigger guided workflows.
           Just type naturally — no special commands needed.
@@ -310,7 +310,7 @@ function WorkflowsTab() {
         {prompts.map((prompt) => (
           <div
             key={prompt.name}
-            className="rounded-lg border border-border bg-surface p-4 transition-all hover:border-primary/30 hover:bg-primary/5"
+            className="rounded-lg border border-border bg-surface p-4 transition-all hover:border-primary/30 hover:bg-primary/10"
           >
             <div className="flex-1 min-w-0">
               <h4 className="font-medium text-foreground mb-1">{prompt.display_name}</h4>
@@ -364,7 +364,7 @@ function FAQItem({ question, answer }: { question: string; answer: string }) {
     <div className="rounded-lg border border-border bg-surface overflow-hidden transition-all hover:border-primary/30">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-start justify-between p-4 text-left cursor-pointer hover:bg-primary/5 transition-all group"
+        className="w-full flex items-start justify-between p-4 text-left cursor-pointer hover:bg-primary/10 transition-all group"
       >
         <span className="font-medium text-foreground pr-4 group-hover:text-primary transition-colors">{question}</span>
         <ChevronDown

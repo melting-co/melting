@@ -150,7 +150,7 @@ export function OAuthConsentPage() {
       <div className="w-full max-w-md">
         {/* Header */}
         <div className="flex flex-col items-center gap-4 mb-8">
-          <div className="p-3 bg-primary/10 rounded-full">
+          <div className="p-3 bg-primary/20 rounded-full">
             <Shield className="h-8 w-8 text-foreground" />
           </div>
           <h1 className="text-2xl font-semibold text-center">Authorization Request</h1>

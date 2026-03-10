@@ -225,7 +225,7 @@ export function ApplicationReviewModal({
             {/* Summary card */}
             <div className="rounded-lg border border-border bg-elevated/30 p-4">
               <div className="flex items-center gap-3 mb-3">
-                <div className="w-10 h-10 rounded-full bg-success/10 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-full bg-success/20 flex items-center justify-center">
                   <CheckCircle2 className="w-5 h-5 text-success" />
                 </div>
                 <div>
@@ -247,8 +247,8 @@ export function ApplicationReviewModal({
             {fillResult && (
               <div className={`rounded-lg border p-3 text-sm ${
                 fillResult.success
-                  ? 'border-success/30 bg-success/5 text-success'
-                  : 'border-error/30 bg-error/5 text-error'
+                  ? 'border-success/30 bg-success/10 text-success'
+                  : 'border-error/30 bg-error/10 text-error'
               }`}>
                 {fillResult.success ? (
                   <p>

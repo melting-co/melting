@@ -46,7 +46,7 @@ export function PlatformCard({ platform, className }: PlatformCardProps) {
       <div className="space-y-3">
         {config.steps.map((step, i) => (
           <div key={i} className="flex gap-3">
-            <span className="flex-shrink-0 w-5 h-5 rounded-full text-xs font-semibold flex items-center justify-center mt-0.5 text-accent bg-accent/10">
+            <span className="flex-shrink-0 w-5 h-5 rounded-full text-xs font-semibold flex items-center justify-center mt-0.5 text-accent bg-accent/20">
               {i + 1}
             </span>
             <p className="text-sm text-muted-foreground leading-snug">{step}</p>

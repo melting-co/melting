@@ -12,14 +12,14 @@ interface CompanyCardProps {
 /** Generate a consistent color for a company based on its name */
 function getAvatarColor(name: string): string {
   const colors = [
-    'bg-emerald-500/20 text-emerald-400',
-    'bg-orange-500/20 text-orange-400',
-    'bg-violet-500/20 text-violet-400',
-    'bg-sky-500/20 text-sky-400',
-    'bg-rose-500/20 text-rose-400',
-    'bg-amber-500/20 text-amber-400',
-    'bg-teal-500/20 text-teal-400',
-    'bg-indigo-500/20 text-indigo-400',
+    'bg-emerald-500/30 text-emerald-600',
+    'bg-orange-500/30 text-orange-600',
+    'bg-violet-500/30 text-violet-600',
+    'bg-sky-500/30 text-sky-600',
+    'bg-rose-500/30 text-rose-600',
+    'bg-amber-500/30 text-amber-600',
+    'bg-teal-500/30 text-teal-600',
+    'bg-indigo-500/30 text-indigo-600',
   ];
 
   // Simple hash based on name
@@ -28,7 +28,7 @@ function getAvatarColor(name: string): string {
     hash = name.charCodeAt(i) + ((hash << 5) - hash);
   }
 
-  return colors[Math.abs(hash) % colors.length] ?? 'bg-slate-500/20 text-slate-400';
+  return colors[Math.abs(hash) % colors.length] ?? 'bg-slate-500/30 text-slate-500';
 }
 
 export function CompanyCard({ company, onUntrack }: CompanyCardProps) {

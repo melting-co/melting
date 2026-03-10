@@ -48,7 +48,7 @@ export function SignUpModal({ open, onClose }: SignUpModalProps) {
   const chipClass = (selected: boolean) =>
     `px-4 py-3 rounded-lg border text-sm text-left transition-all cursor-pointer ${
       selected
-        ? 'border-accent bg-accent/10 text-foreground'
+        ? 'border-accent bg-accent/20 text-foreground'
         : 'border-border bg-muted/30 text-muted-foreground hover:border-muted-foreground/50'
     }`;
 

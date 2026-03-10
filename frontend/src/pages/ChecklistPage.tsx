@@ -264,7 +264,7 @@ export function ChecklistPage() {
           <h1 className="text-xl font-semibold text-foreground">Tasks</h1>
         </div>
         <div className="glass-card p-12 flex flex-col items-center justify-center text-center">
-          <AlertCircle className="w-12 h-12 text-red-400 mb-4" />
+          <AlertCircle className="w-12 h-12 text-red-500 mb-4" />
           <p className="text-sm text-muted-foreground">{error}</p>
           <button
             onClick={() => refetch()}
@@ -359,7 +359,7 @@ export function ChecklistPage() {
               <span className="text-xs text-muted-foreground">Filtered:</span>
               <button
                 onClick={() => setFilter({})}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/10 text-accent text-xs hover:bg-accent/20 transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/20 text-accent text-xs hover:bg-accent/30 transition-colors"
               >
                 {filterLabel(filter)}
                 <X className="w-3 h-3" />

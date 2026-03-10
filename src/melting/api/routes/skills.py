@@ -67,7 +67,7 @@ def _zip_single_skill(skill_dir: Path) -> bytes:
 @router.get("/download")
 @handle_exceptions
 async def download_skills():
-    """Download all skills as a single zip with skill directories inside."""
+    """Download all skills as a flat zip archive."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for skill_dir in sorted(SKILLS_DIR.iterdir()):
