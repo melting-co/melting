@@ -41,7 +41,6 @@ class ApplicationManager:
     """
 
     async def get_extension_status(self, user_id: str) -> Dict[str, Any]:
-        """Check if browser extension is connected for this user."""
         connected = extension_connection_manager.is_connected(user_id)
 
         if connected:
@@ -62,21 +61,7 @@ class ApplicationManager:
         timeout_seconds: int = 60,
         url_override: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """
-        Open job application page and extract form structure.
-
-        Flow:
-        1. Look up job's application_url from database (or use url_override)
-        2. Send extract_form command to extension
-        3. Wait for form_structure response
-        4. Persist final_url as form_url if navigation occurred
-        5. Return form fields
-
-        Args:
-            url_override: If provided, use this URL instead of the stored
-                application_url. The job's stored URL will be updated to match.
-        """
-        # Get job and its application URL
+        """Open job application page and extract form fields via extension."""
         job = await companies_dao.get_job(job_id)
         if not job:
             raise ResourceNotFoundException(f"Job not found: {job_id}")
@@ -162,17 +147,7 @@ class ApplicationManager:
         _job_title: Optional[str] = None,
         _company_name: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """
-        Fill form fields in an existing tab.
-
-        Flow:
-        1. Verify user is tracking the job
-        2. For file fields, generate signed GCS URL for resume
-        3. Send fill_form command to extension
-        4. Wait for fill_result response
-        5. Save draft to database
-        """
-        # Verify user is tracking this job
+        """Fill form fields in an existing tab and save draft."""
         tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
         if not tracking:
             raise ValidationException("Job not tracked by user")
@@ -242,11 +217,6 @@ class ApplicationManager:
         }
 
     async def get_draft_for_url(self, user_id: str, url: str) -> Optional[Dict[str, Any]]:
-        """
-        Check if there's a saved draft for this URL.
-
-        Called by extension when user clicks "Check & Auto-Fill".
-        """
         result = await job_tracking_dao.get_draft_by_form_url(user_id, url)
 
         if not result:
@@ -270,17 +240,7 @@ class ApplicationManager:
         job_id: str,
         timeout_seconds: int = 60,
     ) -> Dict[str, Any]:
-        """
-        Open job application page and auto-fill saved draft fields.
-
-        Orchestrates the full flow:
-        1. Extract form structure (opens tab in browser)
-        2. Load saved draft from database
-        3. Match draft fields to current form by label
-        4. Fill matched fields via extension
-
-        Returns summary of fill results for the frontend.
-        """
+        """Open job application page and auto-fill saved draft fields."""
         deadline = time.monotonic() + timeout_seconds
         extract_timeout = max(timeout_seconds // 2, 10)
 
@@ -353,12 +313,6 @@ class ApplicationManager:
         user_id: str,
         job_id: str,
     ) -> None:
-        """
-        Mark a job as submitted via the extension popup button.
-
-        Called when user clicks "Mark as Applied" in the popup.
-        Silently ignores untracked or already-applied jobs.
-        """
         tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
         if not tracking:
             app_logger.debug(f"mark_submitted_from_extension: job {job_id} not tracked by user {user_id}")
@@ -381,18 +335,7 @@ class ApplicationManager:
         tab_id: int,
         timeout_seconds: int = 60,
     ) -> Dict[str, Any]:
-        """
-        Submit a filled application form.
-
-        Flow:
-        1. Verify user is tracking the job
-        2. Check not already submitted (duplicate prevention)
-        3. Send submit_form command to extension
-        4. Wait for submit_result response
-        5. On success: mark application submitted
-        6. On failure: mark application failed (preserves draft)
-        """
-        # Verify user is tracking this job
+        """Submit a filled application form via extension."""
         tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
         if not tracking:
             raise ValidationException("Job not tracked by user")
@@ -454,13 +397,7 @@ class ApplicationManager:
         fields: List[Dict[str, Any]],
         job_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        """
-        Process fields before sending to extension.
-
-        Resolves file_key references to signed GCS URLs:
-        - file_key="resume" -> user's uploaded resume
-        - file_key="cover_letter" -> generated cover letter PDF (requires job_id)
-        """
+        """Resolve file_key references to signed GCS URLs."""
         processed = []
 
         for field in fields:
@@ -513,8 +450,6 @@ class ApplicationManager:
         expires_in_seconds: int = 900,  # 15 minutes
         job_id: Optional[str] = None,
     ) -> Optional[Dict[str, str]]:
-        """Get signed URL for user's resume, preferring tailored version if available."""
-        # Try tailored resume first when job_id is provided
         if job_id:
             try:
                 return await resume_generator_manager.get_resume_pdf_url(user_id, job_id)
@@ -538,12 +473,7 @@ class ApplicationManager:
 
     @staticmethod
     def _normalize_label(label: str) -> str:
-        """
-        Normalize a label for matching.
-
-        Mirrors extension's normalizeLabel(): lowercase, collapse whitespace,
-        remove common markers (*, :, ?).
-        """
+        """Lowercase, collapse whitespace, remove markers (*, :, ?)."""
         normalized = label.lower()
         normalized = re.sub(r"\s+", " ", normalized)
         normalized = re.sub(r"[*:?]", "", normalized)
@@ -554,18 +484,7 @@ class ApplicationManager:
         draft_fields: List[Dict[str, Any]],
         form_inputs: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
-        """
-        Match draft fields to current form fields by label.
-
-        Draft fields have: {selector (stale), value, label?, file_key?}
-        Current form fields have: {selector (current), label, type, ...}
-
-        Strategy:
-        1. Match by normalized label (most reliable across sessions)
-        2. Fallback: Match file inputs by type uniqueness
-
-        Returns list of fields with current selectors and draft values.
-        """
+        """Match draft fields to current form fields by normalized label."""
         matched = []
         matched_current_selectors: set = set()
 
@@ -642,12 +561,7 @@ class ApplicationManager:
         existing_fields: List[Dict[str, Any]],
         new_fields: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
-        """
-        Merge new fields with existing fields, using normalized label as the key.
-
-        New fields overwrite existing fields with the same normalized label.
-        Fields without labels are matched by selector as fallback.
-        """
+        """Merge new fields into existing, keyed by normalized label."""
         fields_by_key: Dict[str, Dict[str, Any]] = {}
         for field in existing_fields:
             label = field.get("label")
