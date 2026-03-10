@@ -28,7 +28,7 @@ export function SignalsSection({ signals, onTrackCompany, onFindCompany, onSigna
     <div className="h-full flex flex-col">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase">
-          Hiring & Funding News
+          Discover Companies
           {signals.length > 0 && (
             <span className="ml-2 text-foreground">{signals.length}</span>
           )}

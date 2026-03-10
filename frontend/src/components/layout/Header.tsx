@@ -16,7 +16,7 @@ const baseNavItems = [
   { label: 'Dashboard', path: '/dashboard' },
   { label: 'Tasks', path: '/checklist' },
   { label: 'Applications', path: '/applications' },
-  { label: 'Hiring & Funding News', path: '/signals' },
+  { label: 'Discover Companies', path: '/signals' },
 ];
 
 export function Header() {
@@ -52,7 +52,7 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background px-6 py-3 flex items-center justify-between">
+    <header className="sticky top-0 z-50 border-b border-border bg-background px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
       {/* Left: Logo + Nav */}
       <div className="flex items-center gap-6">
         {/* Mobile menu button */}

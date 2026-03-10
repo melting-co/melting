@@ -13,7 +13,7 @@ export const PLATFORMS: Record<
 > = {
   claude: {
     label: 'Claude',
-    planNote: 'All plans (Free: 1 connector · Pro/Max: unlimited)',
+    planNote: 'Requires Pro or Max plan',
     steps: [
       'Go to claude.ai and sign in',
       'Open Settings → Connectors',

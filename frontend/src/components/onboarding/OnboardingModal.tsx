@@ -19,9 +19,11 @@ import {
 } from '@/components/ui';
 import { OnboardingContextProvider, useOnboardingContext } from './context';
 import {
+  WelcomeStep,
   UploadResumeStep,
   ReviewProfileStep,
   ConnectMCPStep,
+  AppTourStep,
 } from './steps';
 import { ProgressIndicator, StepNavigation } from './shared';
 import { ONBOARDING_STEPS } from './types';
@@ -70,7 +72,7 @@ function OnboardingModalContent() {
     if (isLastStep) {
       await refetchProfileStatus();
       close();
-      navigate('/checklist');
+      navigate('/dashboard');
     } else {
       goNext();
     }
@@ -78,12 +80,16 @@ function OnboardingModalContent() {
 
   const renderStep = () => {
     switch (currentStep) {
+      case 'welcome':
+        return <WelcomeStep />;
       case 'upload_resume':
         return <UploadResumeStep />;
       case 'review_profile':
         return <ReviewProfileStep />;
       case 'connect_mcp':
         return <ConnectMCPStep />;
+      case 'app_tour':
+        return <AppTourStep />;
       default:
         return null;
     }
@@ -175,6 +181,7 @@ function OnboardingModalContent() {
           onBack={goBack}
           onNext={handleNext}
           isLoading={isSaving}
+          nextLabel={stepOverride?.nextLabel}
           className="w-full"
         />
       </DialogFooter>

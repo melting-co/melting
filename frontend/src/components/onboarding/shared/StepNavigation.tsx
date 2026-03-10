@@ -22,6 +22,8 @@ export interface StepNavigationProps {
   onNext: () => void;
   /** Optional loading state for Next (e.g. during save). */
   isLoading?: boolean;
+  /** Custom label for the Next button (overrides default "Next"/"Done"). */
+  nextLabel?: string;
   /** Optional class name for styling. */
   className?: string;
 }
@@ -33,6 +35,7 @@ export function StepNavigation({
   onBack,
   onNext,
   isLoading = false,
+  nextLabel,
   className,
 }: StepNavigationProps) {
   return (
@@ -68,6 +71,8 @@ export function StepNavigation({
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
               Saving…
             </>
+          ) : nextLabel ? (
+            nextLabel
           ) : isLastStep ? (
             'Done'
           ) : (

@@ -11,9 +11,11 @@ import { cn } from '@/lib/utils';
 import type { StepId } from '../types';
 
 const STEP_LABELS: Record<StepId, string> = {
+  welcome: 'Welcome',
   upload_resume: 'Upload',
-  review_profile: 'Review',
+  review_profile: 'Profile',
   connect_mcp: 'Connect',
+  app_tour: 'Tour',
 };
 
 export interface ProgressIndicatorProps {

@@ -122,9 +122,9 @@ export function SignalsPage() {
   }, []);
 
   return (
-    <div className="min-h-[calc(100vh-64px)] max-w-5xl mx-auto px-6 py-6">
+    <div className="min-h-[calc(100vh-64px)] max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       <div className="flex items-center gap-4 mb-6">
-        <h1 className="text-xl font-semibold text-foreground">Hiring & Funding News</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Discover Companies</h1>
       </div>
 
       <DailyActivityTracker showStreak={false} />
