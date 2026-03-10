@@ -54,6 +54,10 @@ async def search_companies(
 
     Apollo searches consume API credits, so only use when the company isn't
     already in our database. Most companies the user mentions will already exist.
+
+    Apollo results have source="apollo" and include a domain field. To track an
+    Apollo result, pass the domain to update_company(domain=..., action="track")
+    which auto-creates the company.
     """
     results = await company_manager.search(query, limit=20, include_apollo=include_apollo)
     summaries = [CompanySummary.from_search_result(r) for r in results]

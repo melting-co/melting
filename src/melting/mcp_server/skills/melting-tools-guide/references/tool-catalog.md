@@ -8,10 +8,10 @@ Complete reference for all Melting MCP tools, grouped by category.
 
 | Tool | Purpose | Key Parameters |
 |------|---------|----------------|
-| `search_companies` | Search by name. Call with `include_apollo=False` first; only retry with `True` if no results. | `query`, `include_apollo` (default False) |
+| `search_companies` | Search by name. Call with `include_apollo=False` first; only retry with `True` if no results. Apollo results include `domain` — pass to `update_company(domain=...)` to auto-create. | `query`, `include_apollo` (default False) |
 | `get_company` | Get company details including enrichment data (funding, tech stack). | `company_id` |
 | `create_company` | Create by domain. Returns existing record if already exists. Auto-enriched via Apollo. | `domain` |
-| `update_company` | Track, update interest level/notes/career pages, or untrack. | `company_id`, `action` (track/update/untrack), `interest_level`, `notes`, `career_page_url`, `alternative_sources` |
+| `update_company` | Track, update interest level/notes/career pages, or untrack. Accepts `domain` instead of `company_id` for Apollo results (auto-creates company). | `company_id` or `domain`, `action` (track/update/untrack), `interest_level`, `notes`, `career_page_url`, `alternative_sources` |
 | `get_tracked_companies` | List tracked companies with details. | `interest_level` (filter), `limit` |
 | `get_pursuit_status` | Aggregated progress at a company — job counts by status, contact counts by temperature. | `company_id` |
 
