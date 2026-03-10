@@ -101,7 +101,7 @@ export function ProfileNudge({ onStartChat }: ProfileNudgeProps) {
   }
 
   return (
-    <div className="mb-4 p-4 rounded-lg border border-accent/30 bg-accent/5 flex items-center justify-between gap-4">
+    <div className="mb-4 p-4 rounded-lg border border-accent/30 bg-accent/10 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3">
         <Sparkles className="h-5 w-5 text-accent flex-shrink-0" />
         <div>

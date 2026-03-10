@@ -147,7 +147,7 @@ export function UploadResumeStep() {
       {saveError && saveError.step === 'upload_resume' && (
         <div
           role="alert"
-          className="flex items-start gap-3 p-4 rounded-lg bg-error/10 border border-error/20"
+          className="flex items-start gap-3 p-4 rounded-lg bg-error/20 border border-error/30"
         >
           <AlertCircle className="h-5 w-5 text-error shrink-0 mt-0.5" />
           <div>
@@ -163,7 +163,7 @@ export function UploadResumeStep() {
       {validationError && (
         <div
           role="alert"
-          className="flex items-start gap-3 p-4 rounded-lg bg-error/10 border border-error/20"
+          className="flex items-start gap-3 p-4 rounded-lg bg-error/20 border border-error/30"
         >
           <AlertCircle className="h-5 w-5 text-error shrink-0 mt-0.5" />
           <p className="text-sm font-medium text-error">{validationError}</p>
@@ -175,7 +175,7 @@ export function UploadResumeStep() {
         <div className="space-y-4">
           <div className="flex items-center justify-between p-4 rounded-lg bg-elevated border border-border">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-lg bg-accent/20 flex items-center justify-center">
                 <FileText className="h-5 w-5 text-accent" />
               </div>
               <div>
@@ -221,7 +221,7 @@ export function UploadResumeStep() {
           </div>
 
           {data.resume?.uploaded && (
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-primary/5 border border-primary/20 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-primary/10 border border-primary/20 text-sm text-muted-foreground">
               <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
               <span>Resume uploaded. Click Next to review your profile.</span>
             </div>
@@ -256,8 +256,8 @@ export function UploadResumeStep() {
             border-2 border-dashed rounded-xl p-10 text-center transition-all cursor-pointer
             focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2
             ${isResumeUploading
-              ? 'border-accent/50 bg-accent/5 cursor-wait'
-              : 'border-border hover:border-accent/50 hover:bg-accent/5'
+              ? 'border-accent/50 bg-accent/10 cursor-wait'
+              : 'border-border hover:border-accent/50 hover:bg-accent/10'
             }
           `}
           aria-label="Upload resume (PDF or DOCX, max 10MB)"

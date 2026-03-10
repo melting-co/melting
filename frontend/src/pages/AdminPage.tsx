@@ -176,7 +176,7 @@ function ApplicationsTab() {
 
       {/* Temp password modal */}
       {tempPassword && (
-        <div className="p-4 rounded-lg bg-success/10 border border-success/20">
+        <div className="p-4 rounded-lg bg-success/20 border border-success/30">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-success">User account created!</p>
@@ -245,9 +245,9 @@ function ApplicationCard({
   const [notes, setNotes] = useState(application.admin_notes ?? '');
 
   const statusColors = {
-    pending: 'bg-warning/10 text-warning border-warning/20',
-    approved: 'bg-success/10 text-success border-success/20',
-    rejected: 'bg-error/10 text-error border-error/20',
+    pending: 'bg-warning/20 text-warning border-warning/30',
+    approved: 'bg-success/20 text-success border-success/30',
+    rejected: 'bg-error/20 text-error border-error/30',
   };
 
   const formatDate = (dateStr: string) => {
@@ -437,7 +437,7 @@ function UsersTab() {
     <div className="space-y-4">
       {/* Temp password modal */}
       {tempPassword && (
-        <div className="p-4 rounded-lg bg-accent/10 border border-accent/20">
+        <div className="p-4 rounded-lg bg-accent/20 border border-accent/30">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-accent">Password reset!</p>
@@ -500,12 +500,12 @@ function UsersTab() {
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-2">
                     {user.is_admin && (
-                      <Badge className="bg-accent/10 text-accent border-accent/20">Admin</Badge>
+                      <Badge className="bg-accent/20 text-accent border-accent/30">Admin</Badge>
                     )}
                     {user.is_active ? (
-                      <Badge className="bg-success/10 text-success border-success/20">Active</Badge>
+                      <Badge className="bg-success/20 text-success border-success/30">Active</Badge>
                     ) : (
-                      <Badge className="bg-error/10 text-error border-error/20">Inactive</Badge>
+                      <Badge className="bg-error/20 text-error border-error/30">Inactive</Badge>
                     )}
                     {user.id === currentUser?.id && (
                       <Badge className="bg-muted/10 text-muted-foreground border-muted/20">You</Badge>
@@ -686,9 +686,9 @@ function StatCard({
       className={cn(
         'rounded-lg border p-4',
         highlight && isNegative
-          ? 'border-error/20 bg-error/5'
+          ? 'border-error/30 bg-error/10'
           : highlight
-          ? 'border-warning/20 bg-warning/5'
+          ? 'border-warning/30 bg-warning/10'
           : 'border-border bg-surface'
       )}
     >
@@ -1070,7 +1070,7 @@ function ExtensionTab() {
       <div className="rounded-lg border border-border bg-surface p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="font-medium text-foreground">Extension Review Status</h3>
-          <Badge className={isActive ? 'bg-warning/10 text-warning border-warning/20' : 'bg-success/10 text-success border-success/20'}>
+          <Badge className={isActive ? 'bg-warning/20 text-warning border-warning/30' : 'bg-success/20 text-success border-success/30'}>
             {isActive ? 'In Review' : 'Approved'}
           </Badge>
         </div>
@@ -1110,7 +1110,7 @@ function ExtensionTab() {
       {isActive && version && (
         <div className="rounded-lg border border-border bg-surface p-6 space-y-3">
           <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">Banner Preview</h3>
-          <div className="bg-warning/10 border border-warning/20 rounded-lg px-4 py-2.5 flex items-center gap-3">
+          <div className="bg-warning/20 border border-warning/30 rounded-lg px-4 py-2.5 flex items-center gap-3">
             <AlertCircle className="w-4 h-4 text-warning flex-shrink-0" />
             <p className="text-sm text-foreground">
               Extension <strong>{version}</strong> is pending Web Store review.{' '}

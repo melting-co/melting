@@ -123,7 +123,7 @@ function OnboardingModalContent() {
       {saveError && (
         <div
           role="alert"
-          className="flex-shrink-0 mx-6 mt-4 p-4 rounded-lg border border-error/50 bg-error/10 text-error"
+          className="flex-shrink-0 mx-6 mt-4 p-4 rounded-lg border border-error/50 bg-error/20 text-error"
         >
           <div className="flex items-start gap-3">
             <AlertCircle className="h-5 w-5 flex-shrink-0 mt-0.5" aria-hidden />

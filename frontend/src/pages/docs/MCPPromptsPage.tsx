@@ -183,7 +183,7 @@ export function MCPPromptsPage() {
             custom={catIdx + 2}
           >
             <div className="flex items-center gap-3 mb-6">
-              <div className="p-2 rounded-lg bg-primary/10 text-primary">
+              <div className="p-2 rounded-lg bg-primary/20 text-primary">
                 <FileText className="h-5 w-5" />
               </div>
               <div>
@@ -203,7 +203,7 @@ export function MCPPromptsPage() {
                   >
                     <div className="p-5">
                       <div className="flex items-start gap-4">
-                        <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                        <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center text-primary shrink-0">
                           <Icon className="h-5 w-5" />
                         </div>
                         <div className="flex-1 min-w-0">
@@ -288,7 +288,7 @@ export function MCPPromptsPage() {
 
       {/* Using Claude? */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={6}>
-        <div className="rounded-xl border border-primary/20 bg-primary/5 p-6">
+        <div className="rounded-xl border border-primary/30 bg-primary/10 p-6">
           <h3 className="font-semibold text-foreground mb-2">Using Claude?</h3>
           <p className="text-sm text-muted-foreground leading-relaxed mb-3">
             Claude Skills run these same workflows automatically — no copying or pasting needed.

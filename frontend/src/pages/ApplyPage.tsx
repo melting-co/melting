@@ -71,7 +71,7 @@ function RadioGroup<T extends string>({
               className={`
                 relative flex items-center justify-between px-4 py-3 rounded-lg border-2 cursor-pointer transition-all
                 ${isSelected
-                  ? 'border-accent bg-accent/5'
+                  ? 'border-accent bg-accent/10'
                   : 'border-border hover:border-muted'
                 }
                 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}

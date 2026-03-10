@@ -16,15 +16,15 @@ interface SignalCompanyModalProps {
 const signalTypeConfig = {
   hiring: {
     label: 'HIRING',
-    badgeClass: 'bg-success/15 text-success border-success/20',
+    badgeClass: 'bg-success/15 text-success border-success/30',
   },
   funding: {
     label: 'FUNDING',
-    badgeClass: 'bg-warning/15 text-warning border-warning/20',
+    badgeClass: 'bg-warning/15 text-warning border-warning/30',
   },
   news: {
     label: 'NEWS',
-    badgeClass: 'bg-accent/15 text-accent border-accent/20',
+    badgeClass: 'bg-accent/15 text-accent border-accent/30',
   },
 };
 
@@ -123,7 +123,7 @@ export function SignalCompanyModal({
 
         {/* Matching roles hint */}
         {signal.matchingRoles && signal.matchingRoles > 0 && (
-          <div className="flex items-center gap-2 text-sm mb-4 p-2 rounded-lg bg-success/10 border border-success/20">
+          <div className="flex items-center gap-2 text-sm mb-4 p-2 rounded-lg bg-success/20 border border-success/30">
             <Briefcase className="h-4 w-4 text-success" />
             <span className="text-success">{signal.matchingRoles} roles match your profile</span>
           </div>

@@ -131,7 +131,7 @@ export function CreateSequenceModal({
                 >
                   <div className="flex items-center gap-2 pt-2">
                     <GripVertical className="h-4 w-4 text-muted-foreground" />
-                    <span className="w-6 h-6 rounded-full bg-accent/10 flex items-center justify-center text-xs font-medium text-accent">
+                    <span className="w-6 h-6 rounded-full bg-accent/20 flex items-center justify-center text-xs font-medium text-accent">
                       {index + 1}
                     </span>
                   </div>

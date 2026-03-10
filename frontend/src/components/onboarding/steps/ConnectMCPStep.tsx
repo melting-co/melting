@@ -69,7 +69,7 @@ export function ConnectMCPStep() {
       </div>
 
       {/* AI profile fill tip */}
-      <div className="flex gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
+      <div className="flex gap-3 rounded-lg border border-primary/20 bg-primary/10 p-4">
         <Sparkles className="w-4 h-4 text-primary mt-0.5 shrink-0" />
         <div className="space-y-1">
           <p className="text-sm font-medium text-foreground">
@@ -95,7 +95,7 @@ export function ConnectMCPStep() {
             className={cn(
               'flex-1 px-4 py-3 rounded-lg border text-sm font-medium transition-colors',
               platform === p
-                ? 'border-accent bg-accent/10 text-accent'
+                ? 'border-accent bg-accent/20 text-accent'
                 : 'border-border bg-elevated text-muted-foreground hover:text-foreground hover:border-foreground/20'
             )}
           >

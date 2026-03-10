@@ -92,7 +92,7 @@ export function MCPOverviewPage() {
     <div className="space-y-16">
       {/* Hero */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={0} className="space-y-5">
-        <Badge variant="secondary" className="text-primary border-primary/20 bg-primary/10">Beta</Badge>
+        <Badge variant="secondary" className="text-primary border-primary/30 bg-primary/20">Beta</Badge>
         <h1 className="text-4xl font-bold tracking-tight text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>
           Your AI Job Search Agent
         </h1>
@@ -135,7 +135,7 @@ export function MCPOverviewPage() {
               className="rounded-xl border border-border bg-card/40 p-5 space-y-3 hover:border-primary/30 transition-colors"
             >
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center">
                   <cap.icon className="w-4 h-4 text-primary" />
                 </div>
                 <h3 className="font-semibold text-foreground">{cap.title}</h3>
@@ -160,14 +160,14 @@ export function MCPOverviewPage() {
               key={method.label}
               className={`rounded-xl border p-6 space-y-4 ${
                 method.recommended
-                  ? 'border-primary/40 bg-primary/5'
+                  ? 'border-primary/40 bg-primary/10'
                   : 'border-border bg-card/40'
               }`}
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
-                    method.recommended ? 'bg-primary/20' : 'bg-primary/10'
+                    method.recommended ? 'bg-primary/20' : 'bg-primary/20'
                   }`}>
                     <method.icon className="w-4 h-4 text-primary" />
                   </div>
@@ -177,7 +177,7 @@ export function MCPOverviewPage() {
                   </div>
                 </div>
                 {method.recommended && (
-                  <Badge className="bg-primary/10 text-primary border-primary/20 text-[10px]">
+                  <Badge className="bg-primary/20 text-primary border-primary/30 text-[10px]">
                     Recommended
                   </Badge>
                 )}
@@ -221,7 +221,7 @@ export function MCPOverviewPage() {
             },
           ].map((item) => (
             <div key={item.step} className="flex gap-4">
-              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary/10 text-primary text-sm font-bold shrink-0">
+              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary/20 text-primary text-sm font-bold shrink-0">
                 {item.step}
               </div>
               <div>
@@ -299,7 +299,7 @@ export function MCPOverviewPage() {
 
       {/* CTA */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={9}>
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-6">
+        <div className="rounded-xl border border-primary/30 bg-primary/10 p-6">
           <h2 className="text-lg font-semibold text-foreground mb-2">Ready to get started?</h2>
           <p className="text-muted-foreground leading-relaxed mb-4">
             Set up in about 5 minutes. You'll need a Claude or ChatGPT subscription

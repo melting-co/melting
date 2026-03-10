@@ -84,7 +84,7 @@ export function MCPFAQPage() {
 
       {/* Feedback */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={3}>
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 text-center">
+        <div className="rounded-xl border border-primary/30 bg-primary/10 p-6 text-center">
           <h3 className="font-semibold text-foreground mb-2">Help us improve</h3>
           <p className="text-sm text-muted-foreground mb-4">
             Have a question that's not answered here?{' '}

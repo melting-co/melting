@@ -132,7 +132,7 @@ export function ReviewProfileStep() {
       </div>
 
       {/* Info tip */}
-      <div className="flex gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-4">
+      <div className="flex gap-3 rounded-lg border border-amber-500/20 bg-amber-500/10 p-4">
         <Lightbulb className="w-4 h-4 text-amber-500 mt-0.5 shrink-0" />
         <p className="text-xs text-muted-foreground">
           After setup, Claude will help you fill out your full profile — skills,

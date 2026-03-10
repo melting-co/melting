@@ -151,8 +151,8 @@ export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
           {/* Quick stats */}
           <div className="grid grid-cols-3 gap-3">
             {[
-              { icon: DollarSign, label: 'Salary', value: salary, color: 'text-emerald-400' },
-              { icon: MapPin, label: 'Location', value: locationDisplay, color: 'text-amber-400' },
+              { icon: DollarSign, label: 'Salary', value: salary, color: 'text-emerald-600' },
+              { icon: MapPin, label: 'Location', value: locationDisplay, color: 'text-amber-600' },
               { icon: Briefcase, label: 'Type', value: job.employment_type?.replace('_', ' ') ?? 'Full-time', color: 'text-primary' },
             ].map((s, i) => (
               <div key={i} className="flex items-center gap-2.5 p-2.5 rounded-lg bg-secondary/50">
@@ -194,7 +194,7 @@ export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
 
           {/* Next action */}
           {nextAction && (
-            <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+            <div className="rounded-lg border border-primary/30 bg-primary/10 p-3">
               <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Next Action</p>
               <p className="text-sm text-primary font-medium">{nextAction.action}</p>
               <p className="text-xs text-muted-foreground mt-0.5">Due {nextAction.date}</p>

@@ -82,10 +82,10 @@ export function AppTourStep() {
 
   // Placeholder colors for fallback
   const PLACEHOLDER_COLORS = [
-    'bg-blue-500/10',
-    'bg-emerald-500/10',
-    'bg-purple-500/10',
-    'bg-orange-500/10',
+    'bg-blue-500/20',
+    'bg-emerald-500/20',
+    'bg-purple-500/20',
+    'bg-orange-500/20',
     'bg-pink-500/10',
   ];
 

@@ -107,8 +107,8 @@ export function TaskInsights({ tasks, onTaskAction }: TaskInsightsProps) {
       {overdue.length > 0 && (
         <div className="glass-card p-3 border-red-500/20">
           <div className="flex items-center gap-1.5 mb-2">
-            <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
-            <h3 className="text-xs font-semibold text-red-400 uppercase tracking-wide">
+            <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
+            <h3 className="text-xs font-semibold text-red-500 uppercase tracking-wide">
               Overdue ({overdue.length})
             </h3>
           </div>
@@ -120,7 +120,7 @@ export function TaskInsights({ tasks, onTaskAction }: TaskInsightsProps) {
                 className="w-full text-left px-2 py-1.5 rounded-md hover:bg-elevated/50 transition-colors cursor-pointer"
               >
                 <p className="text-xs text-foreground truncate">{task.title}</p>
-                <p className="text-[10px] text-red-400">
+                <p className="text-[10px] text-red-500">
                   {formatRelative(daysDiff(task.due_date!), task.due_date!)}
                   {task.company_name && ` · ${task.company_name}`}
                 </p>
@@ -134,7 +134,7 @@ export function TaskInsights({ tasks, onTaskAction }: TaskInsightsProps) {
       {dueSoon.length > 0 && (
         <div className="glass-card p-3">
           <div className="flex items-center gap-1.5 mb-2">
-            <Clock className="w-3.5 h-3.5 text-amber-400" />
+            <Clock className="w-3.5 h-3.5 text-amber-500" />
             <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
               Due Soon
             </h3>
@@ -151,7 +151,7 @@ export function TaskInsights({ tasks, onTaskAction }: TaskInsightsProps) {
                   <p className="text-xs text-foreground truncate">{task.title}</p>
                   <p className={cn(
                     'text-[10px]',
-                    diff === 0 ? 'text-amber-400' : 'text-muted-foreground'
+                    diff === 0 ? 'text-amber-500' : 'text-muted-foreground'
                   )}>
                     {formatRelative(diff, task.due_date!)}
                     {task.company_name && ` · ${task.company_name}`}
@@ -167,7 +167,7 @@ export function TaskInsights({ tasks, onTaskAction }: TaskInsightsProps) {
       {staleTasks.length > 0 && (
         <div className="glass-card p-3 border-orange-500/20">
           <div className="flex items-center gap-1.5 mb-2">
-            <Hourglass className="w-3.5 h-3.5 text-orange-400" />
+            <Hourglass className="w-3.5 h-3.5 text-orange-500" />
             <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
               Stale Tasks
             </h3>
@@ -182,7 +182,7 @@ export function TaskInsights({ tasks, onTaskAction }: TaskInsightsProps) {
                   className="w-full text-left px-2 py-1.5 rounded-md hover:bg-elevated/50 transition-colors cursor-pointer"
                 >
                   <p className="text-xs text-foreground truncate">{task.title}</p>
-                  <p className="text-[10px] text-orange-400">
+                  <p className="text-[10px] text-orange-500">
                     Created {age}d ago
                     {task.company_name && ` · ${task.company_name}`}
                   </p>

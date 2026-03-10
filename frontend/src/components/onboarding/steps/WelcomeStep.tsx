@@ -67,7 +67,7 @@ export function WelcomeStep() {
         <div className="space-y-4">
           {CHECKLIST_ITEMS.map((item) => (
             <div key={item.title} className="flex items-start gap-4">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent/10 text-accent shrink-0 mt-0.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent/20 text-accent shrink-0 mt-0.5">
                 <item.icon className="h-4 w-4" />
               </div>
               <div>

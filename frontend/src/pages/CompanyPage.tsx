@@ -9,17 +9,17 @@ import { JobsTab, ContactsTab, OutreachTab, ResearchTab, NewsTab } from '@/compo
 // Generate a consistent color for company avatar based on name
 function getAvatarColor(name: string): string {
   const colors = [
-    'bg-emerald-500/15 text-emerald-400',
-    'bg-orange-500/15 text-orange-400',
-    'bg-blue-500/15 text-blue-400',
-    'bg-purple-500/15 text-purple-400',
-    'bg-pink-500/15 text-pink-400',
-    'bg-cyan-500/15 text-cyan-400',
-    'bg-amber-500/15 text-amber-400',
-    'bg-rose-500/15 text-rose-400',
+    'bg-emerald-500/25 text-emerald-600',
+    'bg-orange-500/25 text-orange-600',
+    'bg-blue-500/25 text-blue-600',
+    'bg-purple-500/25 text-purple-600',
+    'bg-pink-500/25 text-pink-600',
+    'bg-cyan-500/25 text-cyan-600',
+    'bg-amber-500/25 text-amber-600',
+    'bg-rose-500/25 text-rose-600',
   ];
   const index = name.charCodeAt(0) % colors.length;
-  return colors[index] ?? 'bg-slate-500/15 text-slate-400';
+  return colors[index] ?? 'bg-slate-500/25 text-slate-500';
 }
 
 export function CompanyPage() {

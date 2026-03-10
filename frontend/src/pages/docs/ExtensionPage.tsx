@@ -51,7 +51,7 @@ export function ExtensionPage() {
       </motion.div>
 
       {reviewVersion && (
-        <div className="rounded-xl border border-warning/30 bg-warning/10 p-4 flex items-start gap-3">
+        <div className="rounded-xl border border-warning/30 bg-warning/20 p-4 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
           <div className="text-sm text-foreground">
             <strong>{reviewVersion}</strong> is pending Chrome Web Store review. The store version may be outdated.{' '}
@@ -98,7 +98,7 @@ export function ExtensionPage() {
               <p className="text-muted-foreground">
                 You should see "Melting Auto-Apply" in your extensions list. Pin it to your toolbar for easy access.
               </p>
-              <div className="rounded-lg bg-success/10 border border-success/20 px-4 py-3 flex items-center gap-3">
+              <div className="rounded-lg bg-success/20 border border-success/30 px-4 py-3 flex items-center gap-3">
                 <CheckCircle2 className="w-5 h-5 text-success flex-shrink-0" />
                 <span className="text-sm text-foreground">Extension should show as "Melting Auto-Apply" with an orange icon</span>
               </div>
@@ -160,7 +160,7 @@ export function ExtensionPage() {
               </div>
             </div>
 
-            <div className="rounded-lg bg-warning/10 border border-warning/20 px-4 py-3 flex items-start gap-3">
+            <div className="rounded-lg bg-warning/20 border border-warning/30 px-4 py-3 flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
               <span className="text-sm text-foreground">
                 Chrome may show a warning on startup about developer mode extensions. This is normal for manually installed extensions.
@@ -192,7 +192,7 @@ export function ExtensionPage() {
               </div>
             ))}
           </div>
-          <div className="rounded-lg bg-success/10 border border-success/20 px-4 py-3 flex items-center gap-3">
+          <div className="rounded-lg bg-success/20 border border-success/30 px-4 py-3 flex items-center gap-3">
             <CheckCircle2 className="w-5 h-5 text-success flex-shrink-0" />
             <span className="text-sm text-foreground font-medium">You're ready to auto-apply!</span>
           </div>
@@ -217,7 +217,7 @@ export function ExtensionPage() {
 
       {/* Next Steps */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={5}>
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-6">
+        <div className="rounded-xl border border-primary/30 bg-primary/10 p-6">
           <h2 className="text-lg font-semibold text-foreground mb-2">Extension installed?</h2>
           <p className="text-muted-foreground leading-relaxed mb-4">
             Learn how to use Auto-Apply to fill out job applications with your AI assistant.

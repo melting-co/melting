@@ -249,7 +249,7 @@ export function CompleteInterviewModal({
                     onClick={() => setOutcome(o.value)}
                     className={`w-full flex items-center gap-3 p-3 rounded-lg border transition-colors text-left ${
                       outcome === o.value
-                        ? 'bg-accent/10 border-accent'
+                        ? 'bg-accent/20 border-accent'
                         : 'bg-surface border-border hover:border-accent/50'
                     }`}
                   >
@@ -760,7 +760,7 @@ export function ApplyWorkflowModal({
 
           {/* Already submitted */}
           {wasSubmitted && (
-            <div className="flex items-start gap-3 p-4 bg-success/10 border border-success/20 rounded-lg">
+            <div className="flex items-start gap-3 p-4 bg-success/20 border border-success/30 rounded-lg">
               <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" />
               <div>
                 <p className="text-sm font-medium text-foreground">Application submitted</p>
@@ -773,7 +773,7 @@ export function ApplyWorkflowModal({
 
           {/* Draft ready - can submit */}
           {hasDraft && !wasSubmitted && (
-            <div className="flex items-start gap-3 p-4 bg-accent/10 border border-accent/20 rounded-lg">
+            <div className="flex items-start gap-3 p-4 bg-accent/20 border border-accent/30 rounded-lg">
               <FileCheck className="w-5 h-5 text-accent shrink-0 mt-0.5" />
               <div>
                 <p className="text-sm font-medium text-foreground">Form filled - ready to submit</p>
@@ -787,7 +787,7 @@ export function ApplyWorkflowModal({
 
           {/* Error state */}
           {hasFailed && (
-            <div className="flex items-start gap-3 p-4 bg-error/10 border border-error/20 rounded-lg">
+            <div className="flex items-start gap-3 p-4 bg-error/20 border border-error/30 rounded-lg">
               <div className="w-5 h-5 rounded-full bg-error/20 flex items-center justify-center shrink-0 mt-0.5">
                 <span className="text-error text-xs">!</span>
               </div>
@@ -813,7 +813,7 @@ export function ApplyWorkflowModal({
                     key={index}
                     className="flex items-start gap-3 p-3 bg-secondary/30 rounded-lg"
                   >
-                    <div className="w-8 h-8 rounded-full bg-accent/10 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center shrink-0">
                       <step.icon className="w-4 h-4 text-accent" />
                     </div>
                     <div className="flex-1 min-w-0">

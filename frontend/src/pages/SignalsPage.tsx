@@ -173,7 +173,7 @@ export function SignalsPage() {
               className={cn(
                 'min-w-[80px] px-3 py-2.5 rounded-lg border transition-all cursor-pointer text-left shrink-0',
                 selectedSource === null
-                  ? 'bg-accent/10 border-accent/30 text-accent'
+                  ? 'bg-accent/20 border-accent/30 text-accent'
                   : 'glass-card hover:bg-elevated/30'
               )}
             >

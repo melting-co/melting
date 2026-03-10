@@ -137,7 +137,7 @@ export function LandingPage() {
         >
           <Link
             to="/docs/ai-agent"
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-full border border-accent/30 bg-accent/5 text-accent text-base hover:bg-accent/10 transition-colors"
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-full border border-accent/30 bg-accent/10 text-accent text-base hover:bg-accent/20 transition-colors"
           >
             <Zap className="w-4 h-4" />
             Works inside Claude, ChatGPT & Gemini
@@ -198,7 +198,7 @@ export function LandingPage() {
             {HOW_IT_WORKS.map((f, i) => (
               <div key={i} className="bg-card p-6 text-left flex flex-col gap-3">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg bg-accent/20 flex items-center justify-center">
                     <f.icon className="w-4 h-4 text-accent" />
                   </div>
                   <span className="text-xs text-muted-foreground font-mono">Step {f.step}</span>
@@ -227,14 +227,14 @@ export function LandingPage() {
           <div className="flex flex-col gap-16">
             {PILLARS.map((pillar, i) => (
               <div key={i} className="flex flex-col md:flex-row gap-8 items-start">
-                <div className="flex-shrink-0 w-14 h-14 rounded-2xl bg-accent/10 flex items-center justify-center">
+                <div className="flex-shrink-0 w-14 h-14 rounded-2xl bg-accent/20 flex items-center justify-center">
                   <pillar.icon className="w-7 h-7 text-accent" />
                 </div>
                 <div className="text-left">
                   <h3 className="text-2xl font-bold text-foreground mb-3">
                     {pillar.title}
                     {pillar.comingSoon && (
-                      <span className="ml-3 text-[10px] font-semibold tracking-wide uppercase px-2 py-0.5 rounded-full bg-accent/10 text-accent border border-accent/20 align-middle">
+                      <span className="ml-3 text-[10px] font-semibold tracking-wide uppercase px-2 py-0.5 rounded-full bg-accent/20 text-accent border border-accent/30 align-middle">
                         Coming Soon
                       </span>
                     )}

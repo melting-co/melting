@@ -26,11 +26,11 @@ export const COLUMN_LABELS: Record<JobTrackingStatus, string> = {
 
 export const COLUMN_COLORS: Record<JobTrackingStatus, string> = {
   saved: 'bg-muted text-muted-foreground',
-  applied: 'bg-blue-500/15 text-blue-400',
-  interviewing: 'bg-amber-500/15 text-amber-400',
-  offer: 'bg-emerald-500/15 text-emerald-400',
-  rejected: 'bg-red-500/15 text-red-400',
-  withdrawn: 'bg-gray-500/15 text-gray-400',
+  applied: 'bg-blue-500/25 text-blue-600',
+  interviewing: 'bg-amber-500/25 text-amber-600',
+  offer: 'bg-emerald-500/25 text-emerald-600',
+  rejected: 'bg-red-500/25 text-red-600',
+  withdrawn: 'bg-gray-500/25 text-gray-500',
 };
 
 export const COLUMN_BORDER_COLORS: Record<JobTrackingStatus, string> = {
@@ -80,7 +80,7 @@ export function PriorityIcon({ status, className }: PriorityIconProps) {
     return <Flame className={cn('w-3.5 h-3.5 text-red-500', className)} />;
   }
   if (priority === 'warm') {
-    return <Thermometer className={cn('w-3.5 h-3.5 text-amber-400', className)} />;
+    return <Thermometer className={cn('w-3.5 h-3.5 text-amber-500', className)} />;
   }
   return <Snowflake className={cn('w-3.5 h-3.5 text-blue-500', className)} />;
 }
@@ -151,7 +151,7 @@ export function DroppableColumn({ status, children }: DroppableColumnProps) {
       ref={setNodeRef}
       className={cn(
         'flex flex-col rounded-lg transition-colors',
-        isOver && 'bg-accent/5 ring-2 ring-accent/20'
+        isOver && 'bg-accent/10 ring-2 ring-accent/20'
       )}
     >
       {children}
@@ -305,7 +305,7 @@ export function PipelineCard({ job, onClick, isDragging, dragHandleProps, showCo
 
       {/* Next action callout */}
       {nextAction && (
-        <div className="mt-1.5 px-2 py-1 rounded bg-accent/5 border border-accent/10">
+        <div className="mt-1.5 px-2 py-1 rounded bg-accent/10 border border-accent/20">
           <p className="text-[10px] text-accent font-medium truncate">
             {nextAction.text}
           </p>

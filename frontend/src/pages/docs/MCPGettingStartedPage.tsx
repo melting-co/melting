@@ -48,7 +48,7 @@ export function MCPGettingStartedPage() {
               className={cn(
                 'rounded-xl border p-4 text-left transition-all',
                 selectedPlatform === key
-                  ? 'border-primary bg-primary/5'
+                  ? 'border-primary bg-primary/10'
                   : 'border-border bg-card/40 hover:border-muted-foreground/30'
               )}
             >
@@ -294,7 +294,7 @@ export function MCPGettingStartedPage() {
 
       {/* Success */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={4}>
-        <div className="rounded-xl border border-success/30 bg-success/5 p-6">
+        <div className="rounded-xl border border-success/30 bg-success/10 p-6">
           <div className="flex items-start gap-3">
             <CheckCircle2 className="h-5 w-5 text-success mt-0.5 flex-shrink-0" />
             <div>

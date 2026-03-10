@@ -54,10 +54,42 @@
   --radius: 0.625rem;
 }
 
+/* Light mode overrides */
+[data-theme="light"] {
+  --color-background: hsl(220 20% 98%);
+  --color-surface: hsl(220 14% 95%);
+  --color-elevated: hsl(220 14% 93%);
+  --color-border: hsl(220 13% 80%);
+  --color-card: hsl(0 0% 100%);
+  --color-secondary: hsl(220 14% 94%);
+  --color-primary: hsl(213 94% 48%);
+  --color-primary-foreground: hsl(0 0% 100%);
+  --color-foreground: hsl(224 15% 12%);
+  --color-muted: hsl(220 14% 94%);
+  --color-muted-foreground: hsl(220 9% 40%);
+  --color-secondary-foreground: hsl(224 12% 30%);
+  --color-accent: hsl(213 94% 48%);
+  --color-accent-foreground: hsl(0 0% 100%);
+  --color-success: hsl(142 71% 35%);
+  --color-error: hsl(0 72% 45%);
+  --color-warning: hsl(38 92% 40%);
+  --color-hot: hsl(0 72% 45%);
+  --color-destructive: hsl(0 72% 45%);
+  --color-destructive-foreground: hsl(0 0% 100%);
+  --color-ring: hsl(213 94% 48%);
+  --color-input: hsl(220 13% 80%);
+  --color-popover: hsl(0 0% 100%);
+  --color-popover-foreground: hsl(224 15% 15%);
+}
+
 /* Base styles */
 html {
   color-scheme: dark;
   font-size: 17px; /* Bump from default 16px for better readability */
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
 }
 
 body {
@@ -123,6 +155,10 @@ button, [role="button"], a, summary, [tabindex]:not([tabindex="-1"]) {
 /* Glass card styling (Lovable parity) */
 .glass-card {
   @apply bg-card/80 backdrop-blur-sm border border-border/60 rounded-lg;
+}
+
+[data-theme="light"] .glass-card {
+  @apply bg-card border-border/80 shadow-sm;
 }
 
 /* Primary glow effect */

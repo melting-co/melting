@@ -98,7 +98,7 @@ export function MCPToolsPage() {
             return (
               <section key={categoryKey}>
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="p-2 rounded-md bg-accent/10 text-accent">
+                  <div className="p-2 rounded-md bg-accent/20 text-accent">
                     <Icon className="h-5 w-5" />
                   </div>
                   <div>

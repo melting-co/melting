@@ -27,7 +27,7 @@ export function GmailRequiredModal({ open, onClose }: GmailRequiredModalProps) {
 
       <DialogContent>
         <div className="text-center py-4">
-          <div className="w-12 h-12 rounded-full bg-warning/10 flex items-center justify-center mx-auto mb-4">
+          <div className="w-12 h-12 rounded-full bg-warning/20 flex items-center justify-center mx-auto mb-4">
             <AlertTriangle className="h-6 w-6 text-warning" />
           </div>
 

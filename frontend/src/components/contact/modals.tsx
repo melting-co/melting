@@ -161,7 +161,7 @@ export function UpdateWarmthModal({
                 key={option.value}
                 className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
                   warmth === option.value
-                    ? 'border-accent bg-accent/5'
+                    ? 'border-accent bg-accent/10'
                     : 'border-border hover:border-accent/50'
                 }`}
               >
@@ -406,7 +406,7 @@ export function EnrollSequenceModal({
 
           {/* Error state */}
           {sequenceError && (
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-error/10 text-error">
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-error/20 text-error">
               <AlertCircle className="h-4 w-4" />
               <span className="text-sm">{sequenceError}</span>
             </div>
@@ -463,7 +463,7 @@ export function EnrollSequenceModal({
                       key={index}
                       className="flex items-center gap-2 p-2 rounded-lg border border-border bg-surface"
                     >
-                      <span className="w-5 h-5 rounded-full bg-accent/10 flex items-center justify-center text-xs font-medium text-accent shrink-0">
+                      <span className="w-5 h-5 rounded-full bg-accent/20 flex items-center justify-center text-xs font-medium text-accent shrink-0">
                         {index + 1}
                       </span>
                       <Input
@@ -534,7 +534,7 @@ export function EnrollSequenceModal({
               </p>
 
               {/* Sequence info */}
-              <div className="p-3 rounded-lg border border-accent/30 bg-accent/5">
+              <div className="p-3 rounded-lg border border-accent/30 bg-accent/10">
                 <div className="flex items-center justify-between">
                   <span className="font-medium text-foreground">{sequence.name}</span>
                   <span className="text-sm text-muted-foreground">{sequence.steps.length} steps</span>
@@ -550,7 +550,7 @@ export function EnrollSequenceModal({
 
               {/* Enrollment error */}
               {enrollError && (
-                <div className="flex items-center gap-2 p-3 rounded-lg bg-error/10 text-error">
+                <div className="flex items-center gap-2 p-3 rounded-lg bg-error/20 text-error">
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span className="text-sm">{enrollError}</span>
                 </div>

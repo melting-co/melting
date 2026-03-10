@@ -402,7 +402,7 @@ export function ResearchTab({ companyId, companyName }: ResearchTabProps) {
       )}
 
       {/* AI Tip Card */}
-      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-5 flex items-start gap-3">
         <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
         <div>
           <p className="text-base font-medium text-foreground">Keep your research fresh</p>
