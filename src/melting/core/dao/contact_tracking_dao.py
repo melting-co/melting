@@ -430,7 +430,7 @@ class ContactTrackingDAO(BaseDAO):
             conditions = [
                 "ct.user_id = $1",
                 "ct.enrollment_status = 'draft_pending'",
-                "ct.draft_message_id IS NOT NULL",  # Exclude orphaned rows where draft was deleted
+                "m.id IS NOT NULL"  # Ensure draft message exists
             ]
             params: list = [user_id]
 
