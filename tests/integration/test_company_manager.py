@@ -882,12 +882,13 @@ class TestResearchReports:
 # =============================================================================
 
 
-class TestCareerScrapeProcessing:
-    """Tests for processing career scrape webhooks."""
+
+class TestCareerScrapeWebhook:
+    """Tests for consolidated process_career_scrape_webhook method."""
 
     @pytest.mark.asyncio
-    async def test_process_career_scrape_result_success(self, test_company):
-        """Process successful career scrape with jobs."""
+    async def test_career_scrape_webhook_success_with_jobs(self, test_company):
+        """success=True with jobs, ATS type, career page URL → jobs upserted, status complete."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
 
@@ -904,8 +905,9 @@ class TestCareerScrapeProcessing:
             },
         ]
 
-        result = await company_manager.process_career_scrape_result(
+        result = await company_manager.process_career_scrape_webhook(
             company_id=test_company.id,
+            success=True,
             jobs=jobs,
             ats_type="greenhouse",
             career_page_url="https://boards.greenhouse.io/testcompany",
@@ -914,14 +916,13 @@ class TestCareerScrapeProcessing:
         assert result.status == "success"
         assert result.job_count == 2
 
-        # Check company was updated
         company = await companies_dao.get_by_id(test_company.id)
         assert company.jobs_scrape_status == "complete"
         assert company.career_page_url == "https://boards.greenhouse.io/testcompany"
 
     @pytest.mark.asyncio
-    async def test_process_career_scrape_result_no_ats(self, test_company):
-        """Process career scrape without ATS detection stores career_page_url."""
+    async def test_career_scrape_webhook_success_no_ats(self, test_company):
+        """success=True without ATS detection still works."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
 
@@ -932,10 +933,10 @@ class TestCareerScrapeProcessing:
             },
         ]
 
-        result = await company_manager.process_career_scrape_result(
+        result = await company_manager.process_career_scrape_webhook(
             company_id=test_company.id,
+            success=True,
             jobs=jobs,
-            ats_type=None,
             career_page_url="https://testcompany.com/careers",
         )
 
@@ -946,12 +947,13 @@ class TestCareerScrapeProcessing:
         assert company.career_page_url == "https://testcompany.com/careers"
 
     @pytest.mark.asyncio
-    async def test_process_career_scrape_result_empty_jobs(self, test_company):
-        """Process career scrape with no jobs found."""
+    async def test_career_scrape_webhook_success_empty_jobs(self, test_company):
+        """success=True with empty jobs list → status complete, zero job count."""
         from melting.core.company_manager import company_manager
 
-        result = await company_manager.process_career_scrape_result(
+        result = await company_manager.process_career_scrape_webhook(
             company_id=test_company.id,
+            success=True,
             jobs=[],
         )
 
@@ -959,25 +961,8 @@ class TestCareerScrapeProcessing:
         assert result.job_count == 0
 
     @pytest.mark.asyncio
-    async def test_process_career_scrape_failure(self, test_company):
-        """Process failed career scrape."""
-        from melting.core.company_manager import company_manager
-        from melting.core.dao.companies_dao import companies_dao
-
-        result = await company_manager.process_career_scrape_failure(
-            company_id=test_company.id,
-            error="Connection timeout",
-        )
-
-        assert result.status == "failed"
-        assert result.error == "Connection timeout"
-
-        company = await companies_dao.get_by_id(test_company.id)
-        assert company.jobs_scrape_status == "failed"
-
-    @pytest.mark.asyncio
-    async def test_process_career_scrape_deletes_untracked_missing_jobs(self, test_company):
-        """Jobs not tracked by any user get deleted when removed from career page."""
+    async def test_career_scrape_webhook_success_deletes_untracked_missing_jobs(self, test_company):
+        """success=True removes untracked missing jobs on re-scrape."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
 
@@ -992,118 +977,126 @@ class TestCareerScrapeProcessing:
                 "application_url": f"https://{test_company.domain}/jobs/b",
             },
         ]
-        await company_manager.process_career_scrape_result(
+        await company_manager.process_career_scrape_webhook(
             company_id=test_company.id,
+            success=True,
             jobs=initial_jobs,
         )
 
-        # Verify both jobs exist
         jobs = await companies_dao.get_jobs(test_company.id)
         assert len(jobs) == 2
 
-        # Second scrape: only Job A remains (Job B removed from career page)
-        updated_jobs = [
-            {
-                "title": "Job A",
-                "application_url": f"https://{test_company.domain}/jobs/a",
-            },
-        ]
-        await company_manager.process_career_scrape_result(
+        # Second scrape: only Job A remains
+        await company_manager.process_career_scrape_webhook(
             company_id=test_company.id,
-            jobs=updated_jobs,
+            success=True,
+            jobs=[initial_jobs[0]],
         )
 
-        # Job B should be deleted (not tracked by any user)
         jobs = await companies_dao.get_jobs(test_company.id)
         assert len(jobs) == 1
         assert jobs[0].title == "Job A"
 
     @pytest.mark.asyncio
-    async def test_process_career_scrape_preserves_tracked_missing_jobs(
+    async def test_career_scrape_webhook_success_preserves_tracked_missing_jobs(
         self, test_user, test_company
     ):
-        """Jobs tracked by users get listing_removed_at set instead of deleted."""
+        """success=True preserves tracked missing jobs (marks listing_removed_at)."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
         from melting.core.dao.job_tracking_dao import job_tracking_dao
 
-        # First scrape: insert a job
-        initial_jobs = [
-            {
+        # Insert a job
+        await company_manager.process_career_scrape_webhook(
+            company_id=test_company.id,
+            success=True,
+            jobs=[{
                 "title": "Tracked Job",
                 "application_url": f"https://{test_company.domain}/jobs/tracked",
-            },
-        ]
-        await company_manager.process_career_scrape_result(
-            company_id=test_company.id,
-            jobs=initial_jobs,
+            }],
         )
 
-        # Get the job and have user track it
+        # Track it
         jobs = await companies_dao.get_jobs(test_company.id)
-        tracked_job = jobs[0]
         await job_tracking_dao.track_job(
             user_id=test_user.id,
-            job_id=tracked_job.id,
+            job_id=jobs[0].id,
             status="saved",
         )
 
-        # Second scrape: job removed from career page (empty list)
-        await company_manager.process_career_scrape_result(
+        # Second scrape: job removed
+        await company_manager.process_career_scrape_webhook(
             company_id=test_company.id,
+            success=True,
             jobs=[],
         )
 
-        # Job should still exist but have listing_removed_at set
-        job = await companies_dao.get_job(tracked_job.id)
+        job = await companies_dao.get_job(jobs[0].id)
         assert job is not None, "Tracked job should not be deleted"
-        assert job.listing_removed_at is not None, "listing_removed_at should be set"
+        assert job.listing_removed_at is not None
 
     @pytest.mark.asyncio
-    async def test_process_career_scrape_clears_listing_removed_when_job_reappears(
+    async def test_career_scrape_webhook_success_clears_listing_removed_on_reappear(
         self, test_user, test_company
     ):
-        """Jobs that reappear on career page have listing_removed_at cleared."""
+        """success=True clears listing_removed_at when job reappears."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
         from melting.core.dao.job_tracking_dao import job_tracking_dao
 
         job_url = f"https://{test_company.domain}/jobs/reappearing"
+        job_data = [{"title": "Reappearing Job", "application_url": job_url}]
 
-        # First scrape: insert job
-        await company_manager.process_career_scrape_result(
+        # First scrape
+        await company_manager.process_career_scrape_webhook(
             company_id=test_company.id,
-            jobs=[{"title": "Reappearing Job", "application_url": job_url}],
+            success=True,
+            jobs=job_data,
         )
 
         # Track the job
         jobs = await companies_dao.get_jobs(test_company.id)
-        job = jobs[0]
         await job_tracking_dao.track_job(
             user_id=test_user.id,
-            job_id=job.id,
+            job_id=jobs[0].id,
             status="applied",
         )
 
-        # Second scrape: job removed (listing_removed_at gets set)
-        await company_manager.process_career_scrape_result(
+        # Second scrape: removed
+        await company_manager.process_career_scrape_webhook(
             company_id=test_company.id,
+            success=True,
             jobs=[],
         )
-
-        # Verify listing_removed_at is set
-        job = await companies_dao.get_job(job.id)
+        job = await companies_dao.get_job(jobs[0].id)
         assert job.listing_removed_at is not None
 
-        # Third scrape: job reappears
-        await company_manager.process_career_scrape_result(
+        # Third scrape: reappears
+        await company_manager.process_career_scrape_webhook(
             company_id=test_company.id,
-            jobs=[{"title": "Reappearing Job", "application_url": job_url}],
+            success=True,
+            jobs=job_data,
+        )
+        job = await companies_dao.get_job(jobs[0].id)
+        assert job.listing_removed_at is None
+
+    @pytest.mark.asyncio
+    async def test_career_scrape_webhook_failure(self, test_company):
+        """success=False with error → status failed, error stored."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+
+        result = await company_manager.process_career_scrape_webhook(
+            company_id=test_company.id,
+            success=False,
+            error="Connection timeout",
         )
 
-        # listing_removed_at should be cleared
-        job = await companies_dao.get_job(job.id)
-        assert job.listing_removed_at is None, "listing_removed_at should be cleared when job reappears"
+        assert result.status == "failed"
+        assert result.error == "Connection timeout"
+
+        company = await companies_dao.get_by_id(test_company.id)
+        assert company.jobs_scrape_status == "failed"
 
 
 class TestJobEnrichmentProcessing:

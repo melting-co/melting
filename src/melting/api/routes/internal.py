@@ -215,23 +215,24 @@ async def handle_scraper_jobs_complete(
         f"company_id={payload.company_id}, status={payload.status}"
     )
 
-    if payload.status == "completed":
-        result = await company_manager.process_career_scrape_result(
-            company_id=payload.company_id,
-            jobs=payload.jobs,
-            ats_type=payload.ats_type,
-            career_page_url=payload.career_page_url,
-        )
+    success = payload.status == "completed"
+    result = await company_manager.process_career_scrape_webhook(
+        company_id=payload.company_id,
+        success=success,
+        jobs=payload.jobs,
+        ats_type=payload.ats_type,
+        career_page_url=payload.career_page_url,
+        error=payload.error,
+    )
+
+    if success:
         app_logger.info(
             f"Career scrape completed for company {payload.company_id}: "
             f"{len(payload.jobs or [])} jobs"
         )
-
         if payload.llm_usage:
             from melting.core.admin_manager import admin_manager
             await admin_manager.record_scraper_llm_usage(payload.llm_usage.model_dump())
-
-        # Publish SSE event for frontend
         await publish_job_scrape_event(
             payload.company_id,
             {
@@ -241,14 +242,9 @@ async def handle_scraper_jobs_complete(
             },
         )
     else:
-        result = await company_manager.process_career_scrape_failure(
-            company_id=payload.company_id,
-            error=payload.error,
-        )
         app_logger.warning(
             f"Career scrape failed for company {payload.company_id}: {payload.error}"
         )
-        # Publish SSE failure event for frontend
         await publish_job_scrape_event(
             payload.company_id,
             {
