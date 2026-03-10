@@ -293,41 +293,36 @@ async def handle_scraper_job_detail_complete(
         f"job_id={payload.job_id}, status={payload.status}"
     )
 
-    if payload.status == "completed":
-        # Validate content size
-        if payload.raw_content and len(payload.raw_content) > MAX_JOB_CONTENT_SIZE:
-            app_logger.warning(
-                f"Job detail content too large for job {payload.job_id}: "
-                f"{len(payload.raw_content)} bytes"
-            )
-            result = await company_manager.process_job_enrichment_failure(
-                job_id=payload.job_id,
-                error="Job content too large to process",
-            )
-            await publish_job_enrich_event(
-                payload.job_id,
-                {"status": "failed", "error": "Job content too large to process"},
-            )
-        else:
-            result = await company_manager.process_job_enrichment_result(
-                job_id=payload.job_id,
-                raw_content=payload.raw_content or "",
-                scraper_source=payload.scraper_source,
-            )
-            app_logger.info(f"Job detail enrichment completed for job {payload.job_id}")
-            # result already contains {status, job} - pass it directly
-            await publish_job_enrich_event(payload.job_id, result)
-    else:
-        result = await company_manager.process_job_enrichment_failure(
-            job_id=payload.job_id,
-            error=payload.error,
-        )
+    # Content size check — treat oversized content as failure
+    success = payload.status == "completed"
+    error = payload.error
+    raw_content = payload.raw_content
+    if success and raw_content and len(raw_content) > MAX_JOB_CONTENT_SIZE:
         app_logger.warning(
-            f"Job detail scrape failed for job {payload.job_id}: {payload.error}"
+            f"Job detail content too large for job {payload.job_id}: "
+            f"{len(raw_content)} bytes"
+        )
+        success = False
+        error = "Job content too large to process"
+
+    result = await company_manager.process_job_enrichment_webhook(
+        job_id=payload.job_id,
+        success=success,
+        raw_content=raw_content,
+        scraper_source=payload.scraper_source,
+        error=error,
+    )
+
+    if success:
+        app_logger.info(f"Job detail enrichment completed for job {payload.job_id}")
+        await publish_job_enrich_event(payload.job_id, result)
+    else:
+        app_logger.warning(
+            f"Job detail scrape failed for job {payload.job_id}: {error}"
         )
         await publish_job_enrich_event(
             payload.job_id,
-            {"status": "failed", "error": payload.error or "Job enrichment failed"},
+            {"status": "failed", "error": error or "Job enrichment failed"},
         )
 
     return {"status": "success", "data": result}

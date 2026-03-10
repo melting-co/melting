@@ -676,27 +676,33 @@ class CompanyManager:
         app_logger.info(f"Processed career scrape for company {company_id}: {job_count} jobs")
         return WebhookProcessingResult(status="success", job_count=job_count)
 
-    async def process_job_enrichment_result(
+    async def process_job_enrichment_webhook(
         self,
         job_id: str,
-        raw_content: str,
+        success: bool,
+        raw_content: Optional[str] = None,
         scraper_source: Optional[str] = None,
+        error: Optional[str] = None,
     ) -> WebhookProcessingResult:
-        """
-        Process successful job detail scrape from scraper microservice.
+        """Process job enrichment webhook from scraper microservice."""
+        if not success:
+            error_msg = error or "Scraper failed to fetch job content"
+            await companies_dao.update_job(job_id, {
+                "enrichment_status": "failed",
+                "enrichment_error": error_msg,
+            })
+            app_logger.warning(f"Job detail scrape failed for job {job_id}: {error}")
+            return WebhookProcessingResult(status="failed", error=error_msg)
 
-        Extracts structured data via LLM and updates job.
-        """
+        # Success path — extract structured data via LLM
         from melting.core.job_extractor import extract_job_details
 
         try:
-            # Extract structured data via LLM
             job_details = await extract_job_details(
-                raw_content=raw_content,
+                raw_content=raw_content or "",
                 scraper_source=scraper_source,
             )
 
-            # Update job with extracted details
             updated_job = await companies_dao.update_job(job_id, {
                 "enrichment": job_details.model_dump(),
                 "enrichment_status": "complete",
@@ -705,50 +711,18 @@ class CompanyManager:
             })
 
             app_logger.info(f"Job enrichment complete for job {job_id}")
-
-            return WebhookProcessingResult(
-                status="success",
-                job=updated_job,
-            )
+            return WebhookProcessingResult(status="success", job=updated_job)
 
         except Exception as e:
             app_logger.error(f"Job enrichment failed for job {job_id}: {e}")
-
             await companies_dao.update_job(job_id, {
                 "enrichment_status": "failed",
                 "enrichment_error": "Failed to extract job details",
             })
-
             return WebhookProcessingResult(
                 status="failed",
                 error="Failed to extract job details",
             )
-
-    async def process_job_enrichment_failure(
-        self,
-        job_id: str,
-        error: Optional[str] = None,
-    ) -> WebhookProcessingResult:
-        """
-        Process failed job detail scrape from scraper microservice.
-
-        Args:
-            job_id: Job UUID
-            error: Error message from scraper
-
-        Returns:
-            WebhookProcessingResult for SSE
-        """
-        error_msg = error or "Scraper failed to fetch job content"
-
-        await companies_dao.update_job(job_id, {
-            "enrichment_status": "failed",
-            "enrichment_error": error_msg,
-        })
-
-        app_logger.warning(f"Job detail scrape failed for job {job_id}: {error}")
-
-        return WebhookProcessingResult(status="failed", error=error_msg)
 
     # =========================================================================
     # JOB ENRICHMENT TRIGGER

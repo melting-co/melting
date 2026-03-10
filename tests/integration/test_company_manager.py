@@ -1099,12 +1099,12 @@ class TestCareerScrapeWebhook:
         assert company.jobs_scrape_status == "failed"
 
 
-class TestJobEnrichmentProcessing:
-    """Tests for processing job enrichment webhooks."""
+class TestJobEnrichmentWebhook:
+    """Tests for consolidated process_job_enrichment_webhook method."""
 
     @pytest.mark.asyncio
-    async def test_process_job_enrichment_result_success(self, test_job):
-        """Process successful job enrichment."""
+    async def test_job_enrichment_webhook_success(self, test_job):
+        """success=True with raw_content → LLM extraction, job enriched, status complete."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
         from melting.core.models.jobs import (
@@ -1124,8 +1124,9 @@ class TestJobEnrichmentProcessing:
         with patch("melting.core.job_extractor.extract_job_details") as mock_extract:
             mock_extract.return_value = mock_extraction
 
-            result = await company_manager.process_job_enrichment_result(
+            result = await company_manager.process_job_enrichment_webhook(
                 job_id=test_job.id,
+                success=True,
                 raw_content="<html>Job description content...</html>",
                 scraper_source="greenhouse",
             )
@@ -1134,15 +1135,14 @@ class TestJobEnrichmentProcessing:
             assert result.job is not None
             mock_extract.assert_called_once()
 
-        # Verify job was updated
         job = await companies_dao.get_job(test_job.id)
         assert job.enrichment_status == "complete"
         assert job.enrichment is not None
         assert job.enrichment["description"] == "A great job opportunity"
 
     @pytest.mark.asyncio
-    async def test_process_job_enrichment_result_extraction_fails(self, test_job):
-        """Process job enrichment when extraction fails."""
+    async def test_job_enrichment_webhook_success_extraction_fails(self, test_job):
+        """success=True but LLM extraction fails → status failed, error stored."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
         from melting.core.exceptions import SystemOperationException
@@ -1150,26 +1150,27 @@ class TestJobEnrichmentProcessing:
         with patch("melting.core.job_extractor.extract_job_details") as mock_extract:
             mock_extract.side_effect = SystemOperationException("LLM failed")
 
-            result = await company_manager.process_job_enrichment_result(
+            result = await company_manager.process_job_enrichment_webhook(
                 job_id=test_job.id,
+                success=True,
                 raw_content="<html>Bad content...</html>",
             )
 
             assert result.status == "failed"
             assert "extract" in result.error.lower()
 
-        # Verify job status was updated to failed
         job = await companies_dao.get_job(test_job.id)
         assert job.enrichment_status == "failed"
 
     @pytest.mark.asyncio
-    async def test_process_job_enrichment_failure(self, test_job):
-        """Process failed job enrichment from scraper."""
+    async def test_job_enrichment_webhook_failure(self, test_job):
+        """success=False with error → status failed, error stored."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
 
-        result = await company_manager.process_job_enrichment_failure(
+        result = await company_manager.process_job_enrichment_webhook(
             job_id=test_job.id,
+            success=False,
             error="Page not found",
         )
 
