@@ -85,8 +85,9 @@ async def create_company(
 
 @mcp.tool
 async def update_company(
-    company_id: Annotated[str, Field(description="UUID of the company")],
-    action: Annotated[CompanyAction, Field(description="Operation to perform")],
+    company_id: Annotated[Optional[str], Field(description="UUID of the company (use for existing companies)")] = None,
+    domain: Annotated[Optional[str], Field(description="Company domain for auto-create (use for Apollo search results)")] = None,
+    action: Annotated[CompanyAction, Field(description="Operation to perform")] = "track",
     interest_level: Annotated[Optional[InterestLevel], Field(description="Interest level for track/update")] = None,
     notes: Annotated[Optional[str], Field(description="Notes about this company")] = None,
     career_page_url: Annotated[Optional[str], Field(description="Primary careers page URL (must be HTTPS)")] = None,
@@ -95,6 +96,11 @@ async def update_company(
 ) -> Union[CompanyTrackingResult, UntrackResult, CompanyErrorResult]:
     """
     Track, update, or untrack a company.
+
+    Company resolution:
+    - company_id: Use for companies already in the database (from local search results)
+    - domain: Use for Apollo search results — auto-creates the company if needed
+    - If both provided, company_id takes precedence
 
     Actions:
     - track: Add company to tracked list (interest_level defaults to "interested")
@@ -117,7 +123,14 @@ async def update_company(
     - alternative_sources: 1-2 fallback URLs if primary fails.
     - Never use: LinkedIn, Indeed, Glassdoor, ZipRecruiter.
     """
-    # Update company data fields if provided
+    if company_id:
+        pass
+    elif domain:
+        company = await company_manager.create(domain)
+        company_id = company.id
+    else:
+        raise ValidationException("Either company_id or domain is required")
+
     if career_page_url or alternative_sources:
         updates: Dict[str, Any] = {}
         if career_page_url:

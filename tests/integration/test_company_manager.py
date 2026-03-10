@@ -1212,3 +1212,76 @@ class TestTriggerJobEnrichment:
 
         with pytest.raises(ResourceNotFoundException):
             await company_manager.trigger_job_enrichment(str(uuid.uuid4()))
+
+
+class TestUpdateCompanyDomainParam:
+    """Tests for update_company MCP tool domain parameter."""
+
+    @pytest.mark.asyncio
+    async def test_update_company_domain_only_creates_and_tracks(self, test_user, clean_database):
+        """domain only → company created via company_manager.create(), then tracked."""
+        from melting.mcp_server.tools.company_tools import update_company
+
+        mock_apollo_response = {
+            "organization": {
+                "id": "apollo_new",
+                "name": "Domain Corp",
+                "website_url": "https://domaincorp.com",
+                "industry": "Technology",
+                "short_description": "A tech company",
+                "estimated_num_employees": 100,
+            }
+        }
+
+        with patch("melting.core.company_manager.apollo_client") as mock_apollo:
+            mock_apollo.enrich_organization = AsyncMock(return_value=mock_apollo_response)
+
+            result = await update_company.fn(
+                domain="domaincorp.com",
+                action="track",
+                user_id=test_user.id,
+            )
+
+        assert result.company_id is not None
+        assert result.interest_level == "interested"
+
+    @pytest.mark.asyncio
+    async def test_update_company_company_id_only_existing_behavior(self, test_user, test_company):
+        """company_id only → existing behavior unchanged."""
+        from melting.mcp_server.tools.company_tools import update_company
+
+        result = await update_company.fn(
+            company_id=test_company.id,
+            action="track",
+            user_id=test_user.id,
+        )
+
+        assert result.company_id == test_company.id
+
+    @pytest.mark.asyncio
+    async def test_update_company_both_company_id_takes_precedence(self, test_user, test_company):
+        """Both company_id and domain → company_id takes precedence."""
+        from melting.mcp_server.tools.company_tools import update_company
+
+        result = await update_company.fn(
+            company_id=test_company.id,
+            domain="ignored.com",
+            action="track",
+            user_id=test_user.id,
+        )
+
+        assert result.company_id == test_company.id
+
+    @pytest.mark.asyncio
+    async def test_update_company_neither_raises_error(self, test_user, clean_database):
+        """Neither company_id nor domain → ToolError with validation message."""
+        from fastmcp.exceptions import ToolError
+        from melting.mcp_server.tools.company_tools import update_company
+
+        with pytest.raises(ToolError) as exc_info:
+            await update_company.fn(
+                action="track",
+                user_id=test_user.id,
+            )
+
+        assert "company_id" in str(exc_info.value).lower() or "domain" in str(exc_info.value).lower()
