@@ -691,3 +691,35 @@ class ApplicationManager:
 
 
 application_manager = ApplicationManager()
+
+
+async def _handle_check_draft(user_id: str, data: Dict) -> Dict:
+    url = data.get("url")
+    original_url = data.get("original_url")
+    draft = await application_manager.get_draft_for_url(user_id, url)
+    if not draft and original_url:
+        draft = await application_manager.get_draft_for_url(user_id, original_url)
+    return {
+        "type": "draft_result",
+        "correlation_id": data.get("correlation_id"),
+        "has_draft": draft is not None,
+        "draft": draft,
+    }
+
+
+async def _handle_form_submitted(user_id: str, data: Dict) -> Optional[Dict]:
+    job_id = data.get("job_id")
+    if job_id:
+        await application_manager.mark_submitted_from_extension(user_id, job_id)
+    correlation_id = data.get("correlation_id")
+    if correlation_id:
+        return {
+            "type": "form_submitted_result",
+            "correlation_id": correlation_id,
+            "success": True,
+        }
+    return None
+
+
+extension_connection_manager.register_handler("check_draft", _handle_check_draft)
+extension_connection_manager.register_handler("form_submitted", _handle_form_submitted)
