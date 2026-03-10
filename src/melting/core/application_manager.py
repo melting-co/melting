@@ -105,19 +105,9 @@ class ApplicationManager:
         try:
             response = await extension_connection_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
-            app_logger.warning(f"Form extraction timed out for job {job_id}")
-            return {
-                "found": False,
-                "error": "Form extraction timed out. Please try again.",
-                "initial_url": application_url,
-            }
+            raise ValidationException("Form extraction timed out. Please try again.")
         except asyncio.CancelledError:
-            app_logger.warning(f"Form extraction cancelled for job {job_id}")
-            return {
-                "found": False,
-                "error": "Form extraction was cancelled",
-                "initial_url": application_url,
-            }
+            raise ValidationException("Form extraction was cancelled")
 
         # Handle extraction failure
         if not response["found"]:
@@ -211,17 +201,9 @@ class ApplicationManager:
         try:
             response = await extension_connection_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
-            app_logger.warning(f"Form fill timed out for job {job_id}")
-            return {
-                "success": False,
-                "error": "Form fill timed out. Please try again.",
-            }
+            raise ValidationException("Form fill timed out. Please try again.")
         except asyncio.CancelledError:
-            app_logger.warning(f"Form fill cancelled for job {job_id}")
-            return {
-                "success": False,
-                "error": "Form fill was cancelled",
-            }
+            raise ValidationException("Form fill was cancelled")
 
         draft_saved = False
         if response.get("success") and not _skip_draft_save:
@@ -434,18 +416,11 @@ class ApplicationManager:
         try:
             response = await extension_connection_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
-            app_logger.warning(f"Submit timed out for job {job_id}")
-            # Don't mark as failed on timeout - user should check manually
-            return {
-                "success": False,
-                "error": "Submission timed out. Please check the browser to verify if application was submitted.",
-            }
+            raise ValidationException(
+                "Submission timed out. Please check the browser to verify if application was submitted."
+            )
         except asyncio.CancelledError:
-            app_logger.warning(f"Submit cancelled for job {job_id}")
-            return {
-                "success": False,
-                "error": "Submission was cancelled",
-            }
+            raise ValidationException("Submission was cancelled")
 
         # Handle result
         if response.get("success"):

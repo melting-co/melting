@@ -307,3 +307,369 @@ class TestGetDraftForUrl:
         result = await manager.get_draft_for_url("user-1", "https://example.com/apply")
 
         assert result is None
+
+
+class TestExtractFormStructureExceptions:
+    """Timeout/cancel should raise ValidationException, not return error dicts."""
+
+    @pytest.mark.asyncio
+    async def test_timeout_raises_validation_exception(self, mock_deps, manager, mock_job, mock_tracking):
+        from melting.core.exceptions import ValidationException
+
+        mock_deps["companies"].get_job = AsyncMock(return_value=mock_job)
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(side_effect=asyncio.TimeoutError)
+
+        with pytest.raises(ValidationException, match="timed out"):
+            await manager.extract_form_structure("user-1", "job-1")
+
+    @pytest.mark.asyncio
+    async def test_cancelled_raises_validation_exception(self, mock_deps, manager, mock_job, mock_tracking):
+        from melting.core.exceptions import ValidationException
+
+        mock_deps["companies"].get_job = AsyncMock(return_value=mock_job)
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(side_effect=asyncio.CancelledError)
+
+        with pytest.raises(ValidationException, match="cancelled"):
+            await manager.extract_form_structure("user-1", "job-1")
+
+
+class TestFillFormFields:
+
+    @pytest.mark.asyncio
+    async def test_success(self, mock_deps, manager, mock_tracking):
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(return_value={
+            "success": True,
+            "results": [{"selector": "#name", "success": True}],
+        })
+        mock_deps["jt_dao"].get_application_draft = AsyncMock(return_value=None)
+        mock_deps["jt_dao"].save_application_draft = AsyncMock()
+
+        fields = [{"selector": "#name", "value": "John", "label": "Name"}]
+        result = await manager.fill_form_fields("user-1", "job-1", 42, fields)
+
+        assert result["success"] is True
+        assert result["draft_saved"] is True
+
+    @pytest.mark.asyncio
+    async def test_with_resume(self, mock_deps, manager, mock_tracking):
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["resume"].get_resume_pdf_url = AsyncMock(return_value={
+            "url": "https://gcs.example.com/resume.pdf",
+            "filename": "resume.pdf",
+        })
+        mock_deps["ext"].send_message_and_wait = AsyncMock(return_value={
+            "success": True,
+            "results": [{"selector": "#resume", "success": True}],
+        })
+        mock_deps["jt_dao"].get_application_draft = AsyncMock(return_value=None)
+        mock_deps["jt_dao"].save_application_draft = AsyncMock()
+
+        fields = [{"selector": "#resume", "file_key": "resume", "label": "Resume"}]
+        result = await manager.fill_form_fields("user-1", "job-1", 42, fields)
+
+        assert result["success"] is True
+
+    @pytest.mark.asyncio
+    async def test_with_cover_letter(self, mock_deps, manager, mock_tracking):
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["cl"].get_cover_letter_pdf_url = AsyncMock(return_value={
+            "url": "https://gcs.example.com/cover_letter.pdf",
+            "filename": "cover_letter.pdf",
+        })
+        mock_deps["ext"].send_message_and_wait = AsyncMock(return_value={
+            "success": True,
+            "results": [{"selector": "#cl", "success": True}],
+        })
+        mock_deps["jt_dao"].get_application_draft = AsyncMock(return_value=None)
+        mock_deps["jt_dao"].save_application_draft = AsyncMock()
+
+        fields = [{"selector": "#cl", "file_key": "cover_letter", "label": "Cover Letter"}]
+        result = await manager.fill_form_fields("user-1", "job-1", 42, fields)
+
+        assert result["success"] is True
+
+    @pytest.mark.asyncio
+    async def test_timeout_raises_validation_exception(self, mock_deps, manager, mock_tracking):
+        from melting.core.exceptions import ValidationException
+
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(side_effect=asyncio.TimeoutError)
+
+        with pytest.raises(ValidationException, match="timed out"):
+            await manager.fill_form_fields("user-1", "job-1", 42, [])
+
+    @pytest.mark.asyncio
+    async def test_cancelled_raises_validation_exception(self, mock_deps, manager, mock_tracking):
+        from melting.core.exceptions import ValidationException
+
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(side_effect=asyncio.CancelledError)
+
+        with pytest.raises(ValidationException, match="cancelled"):
+            await manager.fill_form_fields("user-1", "job-1", 42, [])
+
+    @pytest.mark.asyncio
+    async def test_draft_saving_merges_fields(self, mock_deps, manager, mock_tracking):
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(return_value={
+            "success": True,
+            "results": [],
+        })
+        mock_deps["jt_dao"].get_application_draft = AsyncMock(return_value={
+            "fields": [{"selector": "#old", "value": "old", "label": "Old"}],
+        })
+        mock_deps["jt_dao"].save_application_draft = AsyncMock()
+
+        new_fields = [{"selector": "#new", "value": "new", "label": "New"}]
+        await manager.fill_form_fields("user-1", "job-1", 42, new_fields)
+
+        saved_draft = mock_deps["jt_dao"].save_application_draft.call_args[0][2]
+        assert len(saved_draft["fields"]) == 2
+
+
+class TestSubmitApplication:
+
+    @pytest.mark.asyncio
+    async def test_success(self, mock_deps, manager, mock_tracking):
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(return_value={
+            "success": True,
+            "confirmation_url": "https://example.com/thanks",
+        })
+        mock_deps["jtm"].update_status = AsyncMock()
+
+        result = await manager.submit_application("user-1", "job-1", 42)
+
+        assert result["success"] is True
+        assert result["confirmation_url"] == "https://example.com/thanks"
+        mock_deps["jtm"].update_status.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_already_applied(self, mock_deps, manager):
+        from melting.core.exceptions import ValidationException
+
+        tracking = MagicMock(status="applied", application_state="submitted")
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=tracking)
+
+        with pytest.raises(ValidationException, match="Already applied"):
+            await manager.submit_application("user-1", "job-1", 42)
+
+    @pytest.mark.asyncio
+    async def test_timeout_raises_validation_exception(self, mock_deps, manager, mock_tracking):
+        from melting.core.exceptions import ValidationException
+
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(side_effect=asyncio.TimeoutError)
+
+        with pytest.raises(ValidationException, match="timed out"):
+            await manager.submit_application("user-1", "job-1", 42)
+
+    @pytest.mark.asyncio
+    async def test_cancelled_raises_validation_exception(self, mock_deps, manager, mock_tracking):
+        from melting.core.exceptions import ValidationException
+
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(side_effect=asyncio.CancelledError)
+
+        with pytest.raises(ValidationException, match="cancelled"):
+            await manager.submit_application("user-1", "job-1", 42)
+
+    @pytest.mark.asyncio
+    async def test_failure_marks_failed(self, mock_deps, manager, mock_tracking):
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(return_value={
+            "success": False,
+            "error": "Submit button not found",
+        })
+        mock_deps["jt_dao"].mark_application_failed = AsyncMock()
+
+        result = await manager.submit_application("user-1", "job-1", 42)
+
+        assert result["success"] is False
+        mock_deps["jt_dao"].mark_application_failed.assert_called_once()
+
+
+class TestOpenAndFillDraft:
+
+    @pytest.mark.asyncio
+    async def test_happy_path(self, mock_deps, manager, mock_job, mock_tracking):
+        mock_deps["companies"].get_job = AsyncMock(return_value=mock_job)
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+
+        mock_deps["ext"].send_message_and_wait = AsyncMock(side_effect=[
+            {
+                "found": True, "navigated": True, "tab_id": 42,
+                "final_url": "https://example.com/apply",
+                "inputs": [{"selector": "#name", "label": "Name", "type": "text"}],
+                "submit_button": {"selector": "#submit", "text": "Submit"},
+            },
+            {
+                "success": True,
+                "results": [{"selector": "#name", "success": True}],
+            },
+        ])
+        mock_deps["jt_dao"].get_application_draft = AsyncMock(return_value={
+            "fields": [{"selector": "#old", "value": "John", "label": "Name"}],
+        })
+        mock_deps["users"].get_resume = AsyncMock(return_value=None)
+        company = MagicMock()
+        company.name = "Acme"
+        mock_deps["companies"].get_by_id = AsyncMock(return_value=company)
+
+        result = await manager.open_and_fill_draft("user-1", "job-1")
+
+        assert result["success"] is True
+        assert result["fields_matched"] == 1
+
+    @pytest.mark.asyncio
+    async def test_no_draft(self, mock_deps, manager, mock_job, mock_tracking):
+        mock_deps["companies"].get_job = AsyncMock(return_value=mock_job)
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(return_value={
+            "found": True, "navigated": True, "tab_id": 42,
+            "final_url": "https://example.com/apply",
+            "inputs": [{"selector": "#name", "label": "Name", "type": "text"}],
+            "submit_button": None,
+        })
+        mock_deps["jt_dao"].get_application_draft = AsyncMock(return_value=None)
+
+        result = await manager.open_and_fill_draft("user-1", "job-1")
+
+        assert result["success"] is False
+        assert "No saved draft" in result["error"]
+
+    @pytest.mark.asyncio
+    async def test_form_not_found(self, mock_deps, manager, mock_job, mock_tracking):
+        mock_deps["companies"].get_job = AsyncMock(return_value=mock_job)
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=mock_tracking)
+        mock_deps["ext"].is_connected.return_value = True
+        mock_deps["ext"].send_message_and_wait = AsyncMock(return_value={
+            "found": False,
+            "error": "No form found",
+            "final_url": "https://example.com/apply",
+        })
+
+        result = await manager.open_and_fill_draft("user-1", "job-1")
+
+        assert result["success"] is False
+
+
+class TestMatchFieldsByLabel:
+
+    def test_exact_match(self, manager):
+        draft = [{"selector": "#old", "value": "John", "label": "First Name"}]
+        form = [{"selector": "#new", "label": "First Name", "type": "text"}]
+
+        result = manager._match_fields_by_label(draft, form)
+
+        assert len(result) == 1
+        assert result[0]["selector"] == "#new"
+        assert result[0]["value"] == "John"
+
+    def test_normalized_match(self, manager):
+        draft = [{"selector": "#old", "value": "John", "label": "First Name *"}]
+        form = [{"selector": "#new", "label": "first name", "type": "text"}]
+
+        result = manager._match_fields_by_label(draft, form)
+
+        assert len(result) == 1
+        assert result[0]["selector"] == "#new"
+
+    def test_fuzzy_match(self, manager):
+        draft = [{"selector": "#old", "value": "John", "label": "Your First Name"}]
+        form = [{"selector": "#new", "label": "Your First Names", "type": "text"}]
+
+        result = manager._match_fields_by_label(draft, form)
+
+        assert len(result) == 1
+
+    def test_file_fallback(self, manager):
+        draft = [{"selector": "#old", "file_key": "resume"}]
+        form = [{"selector": "#new_file", "label": "Resume Upload", "type": "file"}]
+
+        result = manager._match_fields_by_label(draft, form)
+
+        assert len(result) == 1
+        assert result[0]["selector"] == "#new_file"
+        assert result[0]["file_key"] == "resume"
+
+
+class TestNormalizeLabel:
+
+    def test_basic(self, manager):
+        assert manager._normalize_label("First Name *") == "first name"
+
+    def test_collapses_whitespace(self, manager):
+        assert manager._normalize_label("  First   Name  ") == "first name"
+
+    def test_removes_markers(self, manager):
+        assert manager._normalize_label("Email:*?") == "email"
+
+
+class TestMergeFields:
+
+    def test_new_overwrites_existing(self, manager):
+        existing = [{"selector": "#a", "value": "old", "label": "Name"}]
+        new = [{"selector": "#b", "value": "new", "label": "Name"}]
+
+        result = manager._merge_fields(existing, new)
+
+        assert len(result) == 1
+        assert result[0]["value"] == "new"
+
+    def test_preserves_different_labels(self, manager):
+        existing = [{"selector": "#a", "value": "old", "label": "First"}]
+        new = [{"selector": "#b", "value": "new", "label": "Last"}]
+
+        result = manager._merge_fields(existing, new)
+
+        assert len(result) == 2
+
+
+class TestMarkSubmittedFromExtension:
+
+    @pytest.mark.asyncio
+    async def test_marks_submitted(self, mock_deps, manager):
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=MagicMock(
+            status="saved", application_state="draft",
+        ))
+        mock_deps["jt_dao"].mark_application_submitted = AsyncMock()
+
+        await manager.mark_submitted_from_extension("user-1", "job-1")
+
+        mock_deps["jt_dao"].mark_application_submitted.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_ignores_untracked(self, mock_deps, manager):
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=None)
+
+        await manager.mark_submitted_from_extension("user-1", "job-1")
+
+        mock_deps["jt_dao"].mark_application_submitted.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_ignores_already_applied(self, mock_deps, manager):
+        mock_deps["jt_dao"].get_tracked_job = AsyncMock(return_value=MagicMock(
+            status="applied", application_state="submitted",
+        ))
+
+        await manager.mark_submitted_from_extension("user-1", "job-1")
+
+        mock_deps["jt_dao"].mark_application_submitted.assert_not_called()
