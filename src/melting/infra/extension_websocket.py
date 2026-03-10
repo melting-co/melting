@@ -6,7 +6,7 @@ and receive commands from the backend. Authentication uses the same session
 cookie as the web app (no separate login required).
 
 Architecture:
-    MCP Tool → auto_apply_manager → extension_websocket → Extension
+    MCP Tool → application_manager → extension_websocket → Extension
 
 Protocol:
     Extension → Backend: { "type": "ready" }, { "type": "pong" }, { "type": "response", "correlation_id": "...", ... }
