@@ -249,7 +249,7 @@ class ExtensionConnectionManager:
 
 
 # Global connection manager instance
-extension_manager = ExtensionConnectionManager()
+extension_connection_manager = ExtensionConnectionManager()
 
 
 def _extract_session_token(websocket: WebSocket) -> Optional[str]:
@@ -382,7 +382,7 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
     await websocket.accept()
 
     # Register connection
-    await extension_manager.connect(user_id, user_email, websocket)
+    await extension_connection_manager.connect(user_id, user_email, websocket)
 
     # Send authenticated message
     await websocket.send_json({
@@ -414,15 +414,15 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
             elif msg_type == "response":
                 # Response to a command we sent
                 if "correlation_id" in data:
-                    extension_manager.handle_response(user_id, data["correlation_id"], data)
+                    extension_connection_manager.handle_response(user_id, data["correlation_id"], data)
 
             elif msg_type in ("form_structure", "fill_result", "submit_result"):
                 # Auto-apply response — route via correlation ID
                 if correlation_id := data.get("correlation_id"):
-                    extension_manager.handle_response(user_id, correlation_id, data)
+                    extension_connection_manager.handle_response(user_id, correlation_id, data)
 
-            elif msg_type in extension_manager._message_handlers:
-                response = await extension_manager._dispatch_message(user_id, msg_type, data)
+            elif msg_type in extension_connection_manager._message_handlers:
+                response = await extension_connection_manager._dispatch_message(user_id, msg_type, data)
                 if response:
                     await websocket.send_json(response)
 
@@ -437,13 +437,13 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
 
     finally:
         ping_task.cancel()
-        await extension_manager.disconnect(user_id)
+        await extension_connection_manager.disconnect(user_id)
 
 
 # Convenience functions for external use
 def is_connected(user_id: str) -> bool:
     """Check if a user has an active extension connection."""
-    return extension_manager.is_connected(user_id)
+    return extension_connection_manager.is_connected(user_id)
 
 
 async def send_command(
@@ -469,4 +469,4 @@ async def send_command(
         TimeoutError: If extension doesn't respond in time
         RuntimeError: If extension returns an error
     """
-    return await extension_manager.send_command(user_id, command_type, payload, timeout_seconds)
+    return await extension_connection_manager.send_command(user_id, command_type, payload, timeout_seconds)
