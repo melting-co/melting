@@ -20,7 +20,7 @@ Close Codes:
 import asyncio
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 import jwt
 from fastapi import WebSocket, WebSocketDisconnect
@@ -69,7 +69,17 @@ class ExtensionConnectionManager:
 
     def __init__(self):
         self._connections: Dict[str, ExtensionConnection] = {}
+        self._message_handlers: Dict[str, Callable] = {}
         self._lock = asyncio.Lock()
+
+    def register_handler(self, msg_type: str, handler: Callable) -> None:
+        self._message_handlers[msg_type] = handler
+
+    async def _dispatch_message(self, user_id: str, msg_type: str, data: Dict) -> Optional[Dict]:
+        handler = self._message_handlers.get(msg_type)
+        if handler:
+            return await handler(user_id, data)
+        return None
 
     async def connect(self, user_id: str, user_email: str, websocket: WebSocket) -> ExtensionConnection:
         """Register a new extension connection."""
@@ -411,44 +421,10 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
                 if correlation_id := data.get("correlation_id"):
                     extension_manager.handle_response(user_id, correlation_id, data)
 
-            elif msg_type == "form_submitted":
-                from melting.core.auto_apply_manager import auto_apply_manager
-
-                job_id = data.get("job_id")
-                correlation_id = data.get("correlation_id")
-                if job_id:
-                    await auto_apply_manager.mark_submitted_from_extension(
-                        user_id=user_id,
-                        job_id=job_id,
-                    )
-                    app_logger.info(f"Manual mark-as-applied for job {job_id} by user {user_email}")
-                if correlation_id:
-                    await websocket.send_json({
-                        "type": "form_submitted_result",
-                        "correlation_id": correlation_id,
-                        "success": True,
-                    })
-
-            elif msg_type == "check_draft":
-                # Extension checking for saved draft at a URL
-                # Import here to avoid circular imports
-                from melting.core.auto_apply_manager import auto_apply_manager
-
-                url = data.get("url")
-                original_url = data.get("original_url")
-                correlation_id = data.get("correlation_id")
-
-                draft = await auto_apply_manager.get_draft_for_url(user_id, url)
-                # Fallback: try original URL if redirect changed the URL
-                if not draft and original_url:
-                    draft = await auto_apply_manager.get_draft_for_url(user_id, original_url)
-
-                await websocket.send_json({
-                    "type": "draft_result",
-                    "correlation_id": correlation_id,
-                    "has_draft": draft is not None,
-                    "draft": draft,
-                })
+            elif msg_type in extension_manager._message_handlers:
+                response = await extension_manager._dispatch_message(user_id, msg_type, data)
+                if response:
+                    await websocket.send_json(response)
 
             else:
                 app_logger.debug(f"Extension sent unknown message type: {msg_type}")
