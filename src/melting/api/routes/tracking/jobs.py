@@ -14,9 +14,9 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
+from melting.core.application_manager import application_manager
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.application_manager import application_manager
 from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.job_tracking_manager import job_tracking_manager
 from melting.core.resume_generator_manager import resume_generator_manager
