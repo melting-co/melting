@@ -1,5 +1,5 @@
 """
-AutoApplyManager - Orchestrates form extraction and filling via browser extension.
+ApplicationManager - Orchestrates form extraction and filling via browser extension.
 
 Provides the backend logic for auto-apply features:
 - Checking extension connection status
@@ -8,7 +8,7 @@ Provides the backend logic for auto-apply features:
 - Managing request/response correlation with the extension
 
 Architecture:
-    MCP Tool / API Route → AutoApplyManager → extension_websocket → Extension
+    MCP Tool / API Route → ApplicationManager → extension_websocket → Extension
 """
 
 import asyncio
@@ -28,11 +28,11 @@ from melting.core.exceptions import ResourceNotFoundException, ValidationExcepti
 from melting.core.job_tracking_manager import job_tracking_manager
 from melting.core.resume_generator_manager import resume_generator_manager
 from melting.core.task_manager import task_manager
-from melting.infra.extension_websocket import extension_manager
+from melting.infra.extension_websocket import extension_connection_manager
 from melting.infra.logging import app_logger
 
 
-class AutoApplyManager:
+class ApplicationManager:
     """
     Manages auto-apply operations with the browser extension.
 
@@ -42,7 +42,7 @@ class AutoApplyManager:
 
     async def get_extension_status(self, user_id: str) -> Dict[str, Any]:
         """Check if browser extension is connected for this user."""
-        connected = extension_manager.is_connected(user_id)
+        connected = extension_connection_manager.is_connected(user_id)
 
         if connected:
             return {"connected": True}
@@ -103,7 +103,7 @@ class AutoApplyManager:
         }
 
         try:
-            response = await extension_manager.send_message_and_wait(user_id, command, timeout_seconds)
+            response = await extension_connection_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
             app_logger.warning(f"Form extraction timed out for job {job_id}")
             return {
@@ -209,7 +209,7 @@ class AutoApplyManager:
             command["company_name"] = _company_name
 
         try:
-            response = await extension_manager.send_message_and_wait(user_id, command, timeout_seconds)
+            response = await extension_connection_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
             app_logger.warning(f"Form fill timed out for job {job_id}")
             return {
@@ -432,7 +432,7 @@ class AutoApplyManager:
         }
 
         try:
-            response = await extension_manager.send_message_and_wait(user_id, command, timeout_seconds)
+            response = await extension_connection_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
             app_logger.warning(f"Submit timed out for job {job_id}")
             # Don't mark as failed on timeout - user should check manually
@@ -600,7 +600,7 @@ class AutoApplyManager:
 
         for field in form_inputs:
             if field.get("label"):
-                normalized = AutoApplyManager._normalize_label(field["label"])
+                normalized = ApplicationManager._normalize_label(field["label"])
                 label_to_current[normalized] = field
 
             field_type = field.get("type") or "text"
@@ -611,14 +611,14 @@ class AutoApplyManager:
 
             # Strategy 1: Exact match by normalized label
             if draft_field.get("label"):
-                normalized = AutoApplyManager._normalize_label(draft_field["label"])
+                normalized = ApplicationManager._normalize_label(draft_field["label"])
                 current_field = label_to_current.get(normalized)
                 if current_field and current_field["selector"] not in matched_current_selectors:
                     matched_field = current_field
 
             # Strategy 2: Fuzzy match by label (threshold 0.8, single candidate only)
             if not matched_field and draft_field.get("label"):
-                normalized = AutoApplyManager._normalize_label(draft_field["label"])
+                normalized = ApplicationManager._normalize_label(draft_field["label"])
                 candidates = []
                 for form_label, form_field in label_to_current.items():
                     if form_field["selector"] in matched_current_selectors:
@@ -690,4 +690,4 @@ class AutoApplyManager:
 
 
 
-auto_apply_manager = AutoApplyManager()
+application_manager = ApplicationManager()
