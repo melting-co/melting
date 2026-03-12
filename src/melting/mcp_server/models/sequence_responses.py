@@ -128,7 +128,6 @@ class EnrollmentResult(BaseModel):
     current_step: int
     next_step_at: Optional[datetime] = None
     draft_message_id: Optional[str] = None
-    gmail_thread_ids: List[str]
     created_at: datetime
     updated_at: datetime
     message: str
@@ -157,7 +156,6 @@ class EnrollmentResult(BaseModel):
             current_step=tracking.current_step,
             next_step_at=tracking.next_step_at,
             draft_message_id=tracking.draft_message_id,
-            gmail_thread_ids=tracking.gmail_thread_ids,
             created_at=tracking.created_at,
             updated_at=tracking.updated_at,
             message=message,

@@ -204,7 +204,7 @@ class TemplateManager:
         Fetches the template and substitutes {{variable}} placeholders
         with real data from contact/company/job.
         """
-        from melting.core.template_renderer import template_renderer
+        from melting.core.outreach.template_renderer import template_renderer
 
         template = await outreach_templates_dao.get_by_id(template_id)
         if not template or template.user_id != user_id:
@@ -241,7 +241,7 @@ class TemplateManager:
         use_sample_data: bool = False,
     ) -> Dict[str, str]:
         """Preview template content without saving."""
-        from melting.core.template_renderer import template_renderer
+        from melting.core.outreach.template_renderer import template_renderer
 
         return await template_renderer.preview_template_content(
             user_id=user_id,
@@ -259,7 +259,7 @@ class TemplateManager:
         body_template: str,
     ) -> Dict[str, Any]:
         """Validate placeholders in template content."""
-        from melting.core.template_renderer import template_renderer
+        from melting.core.outreach.template_renderer import template_renderer
 
         return template_renderer.validate_template_placeholders(
             subject_template=subject_template,
@@ -268,7 +268,7 @@ class TemplateManager:
 
     def get_available_placeholders(self) -> List[Dict[str, str]]:
         """Get list of available placeholders for UI."""
-        from melting.core.template_renderer import template_renderer
+        from melting.core.outreach.template_renderer import template_renderer
 
         return template_renderer.get_available_placeholders()
 

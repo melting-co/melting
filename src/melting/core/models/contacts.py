@@ -116,7 +116,7 @@ class ContactTracking(BaseModel):
             return v
         return convert_uuid(v)
 
-    @field_validator('tags', 'gmail_thread_ids', mode='before')
+    @field_validator('tags', mode='before')
     @classmethod
     def convert_list_fields(cls, v):
         """Convert NULL from database to empty list."""
@@ -159,7 +159,6 @@ class ContactTracking(BaseModel):
     current_step: int = 0
     next_step_at: Optional[datetime] = None
     draft_message_id: Optional[str] = None
-    gmail_thread_ids: List[str] = []  # All Gmail thread IDs with this contact
 
     # Error tracking
     error_message: Optional[str] = None
@@ -240,7 +239,6 @@ class ContactTrackingResponse(BaseModel):
     current_step: int
     next_step_at: Optional[datetime] = None
     draft_message_id: Optional[str] = None
-    gmail_thread_ids: List[str]
     error_message: Optional[str] = None
     error_count: int
     # Timestamps
@@ -268,7 +266,6 @@ class ContactTrackingResponse(BaseModel):
             current_step=tracking.current_step,
             next_step_at=tracking.next_step_at,
             draft_message_id=tracking.draft_message_id,
-            gmail_thread_ids=tracking.gmail_thread_ids,
             error_message=tracking.error_message,
             error_count=tracking.error_count,
             created_at=tracking.created_at,

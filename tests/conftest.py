@@ -430,22 +430,46 @@ async def sent_message(user_with_gmail, contact_with_email):
         channel="email",
         direction="outbound",
         status="sent",
-        gmail_message_id="msg_sent123",
-        gmail_thread_id="thread_sent456",
+        external_message_id="msg_sent123",
+        external_thread_id="thread_sent456",
     )
     # Mark as sent with timestamp
     await outreach_messages_dao.mark_sent(
         message_id=message.id,
         user_id=user_with_gmail.id,
-        gmail_message_id="msg_sent123",
-        gmail_thread_id="thread_sent456",
+        external_message_id="msg_sent123",
+        external_thread_id="thread_sent456",
     )
     return message
 
 
-# =============================================================================
-# HTTP CLIENT FIXTURES
-# =============================================================================
+@pytest.fixture
+def mock_channel_auth():
+    """Mock EmailChannelHandler's auth check for integration tests."""
+    from unittest.mock import AsyncMock, patch
+
+    with patch("melting.core.outreach.channels.email_handler.user_manager") as mock_um:
+        mock_um.get_valid_gmail_credentials = AsyncMock(
+            return_value=("test_access_token", "testuser@gmail.com")
+        )
+        yield mock_um
+
+
+@pytest.fixture
+def mock_channel_send():
+    """Mock EmailChannelHandler's dependencies for sending in integration tests."""
+    from unittest.mock import AsyncMock, patch
+
+    with patch("melting.core.outreach.channels.email_handler.gmail_client") as mock_gmail, \
+         patch("melting.core.outreach.channels.email_handler.user_manager") as mock_um:
+        mock_um.get_valid_gmail_credentials = AsyncMock(
+            return_value=("test_access_token", "testuser@gmail.com")
+        )
+        mock_gmail.send_email = AsyncMock(return_value={
+            "gmail_message_id": "msg_abc123",
+            "gmail_thread_id": "thread_xyz789",
+        })
+        yield {"gmail": mock_gmail, "user_manager": mock_um}
 
 
 @pytest.fixture

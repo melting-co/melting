@@ -79,9 +79,9 @@ Complete reference for all Melting MCP tools, grouped by category.
 |------|---------|----------------|
 | `get_templates` | List email templates with `{{variable}}` placeholders. | `category`, `channel`, `search` |
 | `save_message_draft` | Save email draft for a contact. Works for sequence steps and one-offs. | `contact_id`, `subject`, `body`, `template_id` |
-| `send_email` | Send email to contact. Sends pending draft if exists, or new email. | `contact_id`, `subject`, `body`, `gmail_thread_id`, `attach_resume` |
+| `send_email` | Send email to contact. Sends pending draft if exists, or new email. | `contact_id`, `subject`, `body`, `external_thread_id`, `attach_resume` |
 | `get_outreach_inbox` | Get pending drafts and new replies. | None |
-| `get_contact_conversation` | Full email thread history. Returns `gmail_thread_id` for replying. | `contact_id` |
+| `get_contact_conversation` | Full email thread history. Returns `external_thread_id` for replying. | `contact_id` |
 
 ## Sequence Tools
 

@@ -37,7 +37,7 @@ interface ConversationMessage {
   timestamp: string;
   sequenceStep?: number;
   handled?: boolean;
-  gmail_thread_id?: string;
+  external_thread_id?: string;
   status?: string;
   isDraft?: boolean;
 }
@@ -266,7 +266,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
               timestamp: m.sent_at ?? m.created_at,
               sequenceStep: m.sequence_step,
               handled: !!m.replied_at,
-              gmail_thread_id: m.gmail_thread_id,
+              external_thread_id: m.external_thread_id,
               status: m.status,
               isDraft: m.status === 'draft',
             })

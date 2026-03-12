@@ -170,7 +170,7 @@ User's tracking relationship with contacts, sequence management, and contact tim
 | `enroll_contact(user_id, contact_id, sequence_id, draft_message_id)` | Start contact in sequence |
 | `unenroll_contact(user_id, contact_id, new_status)` | Remove from sequence |
 | `advance_step(user_id, contact_id, next_step, next_step_at, draft_message_id)` | Move to next step |
-| `mark_sent(user_id, contact_id, next_step_at, gmail_thread_id)` | Record message sent, append thread ID |
+| `mark_sent(user_id, contact_id, next_step_at)` | Record message sent, update next step time |
 | `mark_exhausted(user_id, contact_id)` | Mark sequence complete |
 | `get_enrolled_contacts(sequence_id, user_id)` | Get contacts in sequence (validates ownership) |
 
@@ -194,13 +194,13 @@ Outreach message storage and lifecycle.
 |--------|-------------|
 | `get_by_id(message_id)` | Fetch message by UUID |
 | `get_by_id_and_user(message_id, user_id)` | Fetch with user ownership check |
-| `get_by_gmail_message_id(gmail_message_id)` | Find by Gmail ID |
-| `get_thread_messages(gmail_thread_id)` | Get all messages in Gmail thread |
+| `get_by_external_message_id(external_message_id)` | Find by external message ID |
+| `get_thread_messages(external_thread_id)` | Get all messages in a thread |
 | `get_conversation_with_contact(user_id, contact_id)` | Get message history with contact |
 | `get_user_messages(user_id, status, channel, direction, contact_id, limit, offset)` | List with filters |
 | `get_drafts_for_user(user_id)` | Get pending drafts |
 | `get_bounced_messages(user_id)` | Get bounced messages |
-| `has_message_by_gmail_id(user_id, gmail_message_id)` | Check if message exists |
+| `has_message_by_external_id(user_id, external_message_id)` | Check if message exists |
 | `get_sent_messages_with_thread_ids(user_id, since)` | Get sent messages for inbox monitoring |
 | `get_messages_for_sequence(sequence_id)` | Get messages for sequence |
 | `count_by_status(user_id)` | Count by status |
@@ -218,7 +218,7 @@ Outreach message storage and lifecycle.
 | Method | Description |
 |--------|-------------|
 | `mark_queued(message_id, user_id)` | Mark as queued for sending |
-| `mark_sent(message_id, gmail_message_id, gmail_thread_id)` | Mark as sent |
+| `mark_sent(message_id, external_message_id, external_thread_id)` | Mark as sent |
 | `mark_delivered(message_id)` | Mark as delivered |
 | `mark_opened(message_id)` | Mark as opened |
 | `mark_replied(message_id)` | Mark as replied |

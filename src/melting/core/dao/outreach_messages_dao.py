@@ -53,34 +53,35 @@ class OutreachMessagesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch message")
 
-    async def get_by_gmail_message_id(
+    async def get_by_external_message_id(
         self,
-        gmail_message_id: str
+        external_message_id: str,
+        user_id: str
     ) -> Optional[OutreachMessage]:
-        """Get message by Gmail message ID (for deduplication)."""
+        """Get message by external message ID (for deduplication)."""
         async def query(conn):
             row = await conn.fetchrow(
-                "SELECT * FROM outreach_messages WHERE gmail_message_id = $1",
-                gmail_message_id
+                "SELECT * FROM outreach_messages WHERE external_message_id = $1 AND user_id = $2",
+                external_message_id, user_id
             )
             return OutreachMessage(**dict(row)) if row else None
 
-        return await self._execute_query(query, "Failed to fetch message by Gmail ID")
+        return await self._execute_query(query, "Failed to fetch message by external message ID")
 
     async def get_thread_messages(
         self,
         user_id: str,
-        gmail_thread_id: str
+        external_thread_id: str
     ) -> List[OutreachMessage]:
-        """Get all messages in a Gmail thread."""
+        """Get all messages in a external thread."""
         async def query(conn):
             rows = await conn.fetch(
                 """
                 SELECT * FROM outreach_messages
-                WHERE user_id = $1 AND gmail_thread_id = $2
+                WHERE user_id = $1 AND external_thread_id = $2
                 ORDER BY COALESCE(sent_at, created_at) ASC
                 """,
-                user_id, gmail_thread_id
+                user_id, external_thread_id
             )
             return [OutreachMessage(**dict(row)) for row in rows]
 
@@ -111,7 +112,7 @@ class OutreachMessagesDAO(BaseDAO):
         contact_id: str
     ) -> List[Dict[str, Any]]:
         """
-        Get distinct Gmail threads for a contact (for thread picker UI).
+        Get distinct external threads for a contact (for thread picker UI).
 
         Returns list of threads with subject and last activity, sorted by most recent first.
         Only includes threads that have at least one sent message (excludes draft-only threads).
@@ -119,23 +120,23 @@ class OutreachMessagesDAO(BaseDAO):
         async def query(conn):
             rows = await conn.fetch(
                 """
-                SELECT DISTINCT ON (gmail_thread_id)
-                    gmail_thread_id,
+                SELECT DISTINCT ON (external_thread_id)
+                    external_thread_id,
                     subject,
                     COALESCE(sent_at, created_at) as last_message_at
                 FROM outreach_messages
                 WHERE user_id = $1
                   AND contact_id = $2
-                  AND gmail_thread_id IS NOT NULL
+                  AND external_thread_id IS NOT NULL
                   AND status = 'sent'
-                ORDER BY gmail_thread_id, COALESCE(sent_at, created_at) DESC
+                ORDER BY external_thread_id, COALESCE(sent_at, created_at) DESC
                 """,
                 user_id, contact_id
             )
             # Re-sort by most recent thread first
             results = [
                 {
-                    "gmail_thread_id": row["gmail_thread_id"],
+                    "external_thread_id": row["external_thread_id"],
                     "subject": row["subject"],
                     "last_message_at": row["last_message_at"],
                 }
@@ -144,6 +145,39 @@ class OutreachMessagesDAO(BaseDAO):
             return sorted(results, key=lambda x: x["last_message_at"] or "", reverse=True)
 
         return await self._execute_query(query, "Failed to fetch contact threads")
+
+    async def get_threads_for_contact(
+        self,
+        user_id: str,
+        contact_id: str,
+    ) -> List[Dict[str, Any]]:
+        """Get distinct threads for a contact (replaces dropped gmail_thread_ids column).
+
+        Returns channel + external_thread_id pairs sorted by most recent activity.
+        """
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT channel, external_thread_id,
+                       MAX(COALESCE(sent_at, created_at)) as last_activity
+                FROM outreach_messages
+                WHERE user_id = $1
+                  AND contact_id = $2
+                  AND external_thread_id IS NOT NULL
+                GROUP BY channel, external_thread_id
+                ORDER BY last_activity DESC
+                """,
+                user_id, contact_id
+            )
+            return [
+                {
+                    "channel": row["channel"],
+                    "external_thread_id": row["external_thread_id"],
+                }
+                for row in rows
+            ]
+
+        return await self._execute_query(query, "Failed to fetch threads for contact")
 
     async def get_user_messages(  # noqa: DAOStringCheck
         self,
@@ -228,10 +262,10 @@ class OutreachMessagesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch bounced messages")
 
-    async def has_message_by_gmail_id(
+    async def has_message_by_external_id(
         self,
         user_id: str,
-        gmail_message_id: str
+        external_message_id: str
     ) -> bool:
         """Check if a Gmail message is already recorded (for deduplication)."""
         async def query(conn):
@@ -239,10 +273,10 @@ class OutreachMessagesDAO(BaseDAO):
                 """
                 SELECT EXISTS(
                     SELECT 1 FROM outreach_messages
-                    WHERE user_id = $1 AND gmail_message_id = $2
+                    WHERE user_id = $1 AND external_message_id = $2
                 )
                 """,
-                user_id, gmail_message_id
+                user_id, external_message_id
             )
             return result
 
@@ -265,8 +299,8 @@ class OutreachMessagesDAO(BaseDAO):
         template_id: Optional[str] = None,
         sequence_step: Optional[int] = None,
         status: str = "draft",
-        gmail_message_id: Optional[str] = None,
-        gmail_thread_id: Optional[str] = None,
+        external_message_id: Optional[str] = None,
+        external_thread_id: Optional[str] = None,
     ) -> OutreachMessage:
         """Create a new outreach message."""
         message_id = str(uuid.uuid4())
@@ -278,14 +312,14 @@ class OutreachMessagesDAO(BaseDAO):
                 INSERT INTO outreach_messages (
                     id, user_id, contact_id, sequence_id, template_id,
                     channel, direction, subject, body, attachments,
-                    gmail_message_id, gmail_thread_id, sequence_step, status
+                    external_message_id, external_thread_id, sequence_step, status
                 )
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                 RETURNING *
                 """,
                 message_id, user_id, contact_id, sequence_id, template_id,
                 channel, direction, subject, body, attachments_json,
-                gmail_message_id, gmail_thread_id, sequence_step, status
+                external_message_id, external_thread_id, sequence_step, status
             )
             return OutreachMessage(**dict(row))
 
@@ -297,8 +331,8 @@ class OutreachMessagesDAO(BaseDAO):
         contact_id: str,
         body: str,
         subject: Optional[str] = None,
-        gmail_message_id: Optional[str] = None,
-        gmail_thread_id: Optional[str] = None,
+        external_message_id: Optional[str] = None,
+        external_thread_id: Optional[str] = None,
     ) -> OutreachMessage:
         """Create an inbound message record (contact reply detected by inbox monitoring)."""
         message_id = str(uuid.uuid4())
@@ -308,13 +342,13 @@ class OutreachMessagesDAO(BaseDAO):
                 """
                 INSERT INTO outreach_messages (
                     id, user_id, contact_id, channel, direction,
-                    subject, body, gmail_message_id, gmail_thread_id, status
+                    subject, body, external_message_id, external_thread_id, status
                 )
                 VALUES ($1, $2, $3, 'email', 'inbound', $4, $5, $6, $7, 'replied')
                 RETURNING *
                 """,
                 message_id, user_id, contact_id, subject, body,
-                gmail_message_id, gmail_thread_id
+                external_message_id, external_thread_id
             )
             return OutreachMessage(**dict(row))
 
@@ -381,14 +415,30 @@ class OutreachMessagesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to mark message as queued")
 
+    async def revert_to_draft(self, message_id: str, user_id: str) -> Optional[OutreachMessage]:
+        """Revert a queued message back to draft (on send failure)."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE outreach_messages
+                SET status = 'draft', updated_at = NOW()
+                WHERE id = $1 AND user_id = $2 AND status = 'queued'
+                RETURNING *
+                """,
+                message_id, user_id
+            )
+            return OutreachMessage(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to revert message to draft")
+
     async def mark_sent(
         self,
         message_id: str,
         user_id: str,
-        gmail_message_id: Optional[str] = None,
-        gmail_thread_id: Optional[str] = None
+        external_message_id: Optional[str] = None,
+        external_thread_id: Optional[str] = None
     ) -> Optional[OutreachMessage]:
-        """Mark message as sent with Gmail tracking info."""
+        """Mark message as sent with external tracking IDs."""
         async def query(conn):
             row = await conn.fetchrow(
                 """
@@ -396,60 +446,60 @@ class OutreachMessagesDAO(BaseDAO):
                 SET status = 'sent',
                     sent_at = NOW(),
                     updated_at = NOW(),
-                    gmail_message_id = COALESCE($3, gmail_message_id),
-                    gmail_thread_id = COALESCE($4, gmail_thread_id)
-                WHERE id = $1 AND user_id = $2
+                    external_message_id = COALESCE($3, external_message_id),
+                    external_thread_id = COALESCE($4, external_thread_id)
+                WHERE id = $1 AND user_id = $2 AND status IN ('draft', 'queued')
                 RETURNING *
                 """,
-                message_id, user_id, gmail_message_id, gmail_thread_id
+                message_id, user_id, external_message_id, external_thread_id
             )
             return OutreachMessage(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to mark message as sent")
 
-    async def mark_delivered(self, message_id: str) -> Optional[OutreachMessage]:
+    async def mark_delivered(self, message_id: str, user_id: str) -> Optional[OutreachMessage]:
         """Mark message as delivered (from email tracking)."""
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE outreach_messages
                 SET status = 'delivered', delivered_at = NOW(), updated_at = NOW()
-                WHERE id = $1 AND status IN ('sent', 'queued')
+                WHERE id = $1 AND user_id = $2 AND status IN ('sent', 'queued')
                 RETURNING *
                 """,
-                message_id
+                message_id, user_id
             )
             return OutreachMessage(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to mark message as delivered")
 
-    async def mark_opened(self, message_id: str) -> Optional[OutreachMessage]:
+    async def mark_opened(self, message_id: str, user_id: str) -> Optional[OutreachMessage]:
         """Mark message as opened (from tracking pixel)."""
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE outreach_messages
                 SET status = 'opened', opened_at = NOW(), updated_at = NOW()
-                WHERE id = $1 AND status IN ('sent', 'delivered')
+                WHERE id = $1 AND user_id = $2 AND status IN ('sent', 'delivered')
                 RETURNING *
                 """,
-                message_id
+                message_id, user_id
             )
             return OutreachMessage(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to mark message as opened")
 
-    async def mark_replied(self, message_id: str) -> Optional[OutreachMessage]:
+    async def mark_replied(self, message_id: str, user_id: str) -> Optional[OutreachMessage]:
         """Mark message as replied (response detected)."""
         async def query(conn):
             row = await conn.fetchrow(
                 """
                 UPDATE outreach_messages
                 SET status = 'replied', replied_at = NOW(), updated_at = NOW()
-                WHERE id = $1
+                WHERE id = $1 AND user_id = $2
                 RETURNING *
                 """,
-                message_id
+                message_id, user_id
             )
             return OutreachMessage(**dict(row)) if row else None
 
@@ -458,6 +508,7 @@ class OutreachMessagesDAO(BaseDAO):
     async def mark_bounced(
         self,
         message_id: str,
+        user_id: str,
         bounce_type: str,
         error_message: Optional[str] = None
     ) -> Optional[OutreachMessage]:
@@ -467,10 +518,10 @@ class OutreachMessagesDAO(BaseDAO):
                 """
                 UPDATE outreach_messages
                 SET status = 'bounced', bounce_type = $2, error_message = $3, updated_at = NOW()
-                WHERE id = $1
+                WHERE id = $1 AND user_id = $4
                 RETURNING *
                 """,
-                message_id, bounce_type, error_message
+                message_id, bounce_type, error_message, user_id
             )
             return OutreachMessage(**dict(row)) if row else None
 
@@ -479,6 +530,7 @@ class OutreachMessagesDAO(BaseDAO):
     async def mark_failed(
         self,
         message_id: str,
+        user_id: str,
         error_message: str
     ) -> Optional[OutreachMessage]:
         """Mark message as failed (send error)."""
@@ -487,10 +539,10 @@ class OutreachMessagesDAO(BaseDAO):
                 """
                 UPDATE outreach_messages
                 SET status = 'failed', error_message = $2, updated_at = NOW()
-                WHERE id = $1
+                WHERE id = $1 AND user_id = $3
                 RETURNING *
                 """,
-                message_id, error_message
+                message_id, error_message, user_id
             )
             return OutreachMessage(**dict(row)) if row else None
 
@@ -523,12 +575,12 @@ class OutreachMessagesDAO(BaseDAO):
         user_id: str,
         contact_ids: List[str]
     ) -> List[Dict[str, Any]]:
-        """Get sent messages with gmail_thread_id for inbox monitoring."""
+        """Get sent messages with external_thread_id for inbox monitoring."""
         async def query(conn):
             rows = await conn.fetch(
                 """
                 SELECT om.id, om.contact_id, om.subject,
-                       om.gmail_thread_id, om.gmail_message_id, om.sent_at,
+                       om.external_thread_id, om.external_message_id, om.sent_at,
                        c.first_name, c.last_name, c.email as contact_email,
                        comp.name as company_name, c.company_id
                 FROM outreach_messages om
@@ -537,7 +589,7 @@ class OutreachMessagesDAO(BaseDAO):
                 WHERE om.user_id = $1
                   AND om.direction = 'outbound'
                   AND om.status IN ('sent', 'delivered', 'opened')
-                  AND om.gmail_thread_id IS NOT NULL
+                  AND om.external_thread_id IS NOT NULL
                   AND om.contact_id = ANY($2)
                 ORDER BY om.sent_at DESC
                 """,
@@ -580,16 +632,16 @@ class OutreachMessagesDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch one-off drafts with contacts")
 
-    async def get_messages_for_sequence(self, sequence_id: str) -> List[OutreachMessage]:
+    async def get_messages_for_sequence(self, sequence_id: str, user_id: str) -> List[OutreachMessage]:
         """Get all messages for a sequence."""
         async def query(conn):
             rows = await conn.fetch(
                 """
                 SELECT * FROM outreach_messages
-                WHERE sequence_id = $1
+                WHERE sequence_id = $1 AND user_id = $2
                 ORDER BY created_at ASC
                 """,
-                sequence_id
+                sequence_id, user_id
             )
             return [OutreachMessage(**dict(row)) for row in rows]
 

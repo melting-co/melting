@@ -3,10 +3,11 @@
 -- Run this script to initialize a fresh database
 --
 -- Schema Version: v2.13.0
--- Last Updated: 2026-03-10
+-- Last Updated: 2026-03-11
 --
 -- Version History:
 -- v2.13.0 - Create interviews table for first-class interview tracking
+-- v2.12.0 - Rename gmail_* columns to external_* for multi-channel support, drop gmail_thread_ids
 -- v2.11.0 - Add alternative_sources column for fallback career page URLs
 -- v2.10.0 - Add pending_signals table for raw-first signal extraction pipeline
 -- v2.9.0 - Consolidate job_board_url into career_page_url
@@ -732,9 +733,9 @@ CREATE TABLE outreach_messages (
     body TEXT NOT NULL,
     attachments JSONB,                -- File attachments [{filename, gcs_key, size_bytes, mime_type}]
 
-    -- Email-specific (NULL for other channels)
-    gmail_message_id VARCHAR(255),
-    gmail_thread_id VARCHAR(255),
+    -- Channel-specific external IDs (NULL for other channels)
+    external_message_id VARCHAR(255),
+    external_thread_id VARCHAR(255),
 
     -- Sequence context (which step generated this)
     sequence_step INT,
@@ -763,8 +764,8 @@ CREATE INDEX idx_outreach_messages_sequence_id ON outreach_messages(sequence_id)
 CREATE INDEX idx_outreach_messages_template_id ON outreach_messages(template_id)
     WHERE template_id IS NOT NULL;
 CREATE INDEX idx_outreach_messages_status ON outreach_messages(user_id, status);
-CREATE INDEX idx_outreach_messages_gmail_thread ON outreach_messages(gmail_thread_id)
-    WHERE gmail_thread_id IS NOT NULL;
+CREATE INDEX idx_outreach_messages_external_thread ON outreach_messages(external_thread_id)
+    WHERE external_thread_id IS NOT NULL;
 CREATE INDEX idx_outreach_messages_sent_at ON outreach_messages(user_id, sent_at)
     WHERE sent_at IS NOT NULL;
 
@@ -820,7 +821,6 @@ CREATE TABLE contact_tracking (
     current_step INT DEFAULT 0,
     next_step_at TIMESTAMPTZ,
     draft_message_id UUID REFERENCES outreach_messages(id) ON DELETE SET NULL,
-    gmail_thread_ids TEXT[],        -- All Gmail thread IDs with this contact (for thread picker + sequence continuity)
 
     -- Error tracking
     error_message TEXT,
