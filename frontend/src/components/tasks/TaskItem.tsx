@@ -298,7 +298,7 @@ export function TaskItem({ task, onToggle, isExpanded, onExpand, onUpdate, onDel
                   onChange={(e) => setEditDescription(e.target.value)}
                   onBlur={handleDescriptionBlur}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full bg-transparent text-xs text-muted-foreground border border-border/30 rounded-md p-2 outline-none focus:border-accent/40 resize-none min-h-[60px]"
+                  className="w-full bg-transparent text-xs text-muted-foreground border border-transparent rounded-md p-2 outline-none focus:border-border/60 resize-none min-h-[60px]"
                   placeholder="Add a description..."
                   rows={3}
                 />
@@ -340,7 +340,7 @@ export function TaskItem({ task, onToggle, isExpanded, onExpand, onUpdate, onDel
                     handleDueDateChange(e.target.value);
                   }}
                   onClick={(e) => e.stopPropagation()}
-                  className="bg-transparent text-xs text-muted-foreground border border-border/30 rounded-md px-2 py-1 outline-none focus:border-accent/40"
+                  className="bg-transparent text-xs text-muted-foreground border border-transparent rounded-md px-2 py-1 outline-none focus:border-border/60"
                 />
               </div>
 
