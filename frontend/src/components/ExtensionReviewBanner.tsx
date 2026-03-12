@@ -23,7 +23,7 @@ export function ExtensionReviewBanner() {
   if (!status?.is_active || dismissed) return null;
 
   return (
-    <div className="bg-warning/10 border-b border-warning/20 px-4 py-2.5 flex items-center justify-between gap-4">
+    <div className="bg-warning/20 border-b border-warning/30 px-4 py-2.5 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3 min-w-0">
         <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0" />
         <p className="text-sm text-foreground truncate">

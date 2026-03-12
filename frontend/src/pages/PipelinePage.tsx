@@ -213,7 +213,7 @@ export function PipelinePage() {
 
       {/* Pending Applications Banner */}
       {pendingApplications.length > 0 && (
-        <div className="px-4 md:px-6 py-3 border-b border-amber-500/20 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent">
+        <div className="px-4 md:px-6 py-3 border-b border-amber-500/20 bg-gradient-to-r from-amber-500/20 via-amber-500/5 to-transparent">
           <div className="max-w-7xl mx-auto">
             <button
               onClick={() => setIsPendingExpanded(!isPendingExpanded)}
@@ -241,7 +241,7 @@ export function PipelinePage() {
                 {pendingApplications.map((app) => (
                   <div
                     key={app.job_id}
-                    className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-elevated border border-border hover:border-amber-500/30 transition-colors"
+                    className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-card border border-border shadow-sm hover:border-amber-500/30 transition-colors"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-foreground truncate">
@@ -256,7 +256,7 @@ export function PipelinePage() {
                         href={app.form_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 transition-colors flex-shrink-0"
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-amber-500/20 text-amber-500 hover:bg-amber-500/20 transition-colors flex-shrink-0"
                       >
                         <span>Open</span>
                         <ExternalLink className="h-3 w-3" />
@@ -353,6 +353,15 @@ export function PipelinePage() {
         job={selectedJob}
         open={selectedJob !== null}
         onClose={() => setSelectedJob(null)}
+        onDataChanged={() => {
+          if (selectedJob?.tracking?.status) {
+            setRefetchKeys((prev) => ({
+              ...prev,
+              [selectedJob.tracking.status]: prev[selectedJob.tracking.status] + 1,
+            }));
+          }
+          refetchStats();
+        }}
       />
     </div>
   );
@@ -433,7 +442,7 @@ function PipelineColumn({
 
         {/* Column content */}
         <div className={cn(
-          'flex-1 space-y-3 overflow-y-auto p-2 rounded-lg border border-dashed border-border',
+          'flex-1 space-y-3 overflow-y-auto p-2 rounded-lg border border-dashed border-border bg-surface/30',
           COLUMN_BORDER_COLORS[status],
           'border-t-2'
         )}>
@@ -448,7 +457,7 @@ function PipelineColumn({
           ) : filteredJobs.length === 0 ? (
             <div className={cn(
               'rounded-lg border border-dashed border-border p-6 text-center transition-colors',
-              isDragging && 'border-accent/50 bg-accent/5'
+              isDragging && 'border-accent/50 bg-accent/10'
             )}>
               <p className="text-sm text-muted-foreground">
                 {isDragging ? 'Drop here' : (searchQuery || priorityFilter !== 'all') ? 'No matches' : 'No jobs'}

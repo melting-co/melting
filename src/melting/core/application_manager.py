@@ -1,5 +1,5 @@
 """
-AutoApplyManager - Orchestrates form extraction and filling via browser extension.
+ApplicationManager - Orchestrates form extraction and filling via browser extension.
 
 Provides the backend logic for auto-apply features:
 - Checking extension connection status
@@ -8,7 +8,7 @@ Provides the backend logic for auto-apply features:
 - Managing request/response correlation with the extension
 
 Architecture:
-    MCP Tool / API Route → AutoApplyManager → extension_websocket → Extension
+    MCP Tool / API Route → ApplicationManager → extension_websocket → Extension
 """
 
 import asyncio
@@ -28,11 +28,11 @@ from melting.core.exceptions import ResourceNotFoundException, ValidationExcepti
 from melting.core.job_tracking_manager import job_tracking_manager
 from melting.core.resume_generator_manager import resume_generator_manager
 from melting.core.task_manager import task_manager
-from melting.infra.extension_websocket import extension_manager
+from melting.infra.extension_websocket import extension_connection_manager
 from melting.infra.logging import app_logger
 
 
-class AutoApplyManager:
+class ApplicationManager:
     """
     Manages auto-apply operations with the browser extension.
 
@@ -41,8 +41,7 @@ class AutoApplyManager:
     """
 
     async def get_extension_status(self, user_id: str) -> Dict[str, Any]:
-        """Check if browser extension is connected for this user."""
-        connected = extension_manager.is_connected(user_id)
+        connected = extension_connection_manager.is_connected(user_id)
 
         if connected:
             return {"connected": True}
@@ -62,21 +61,7 @@ class AutoApplyManager:
         timeout_seconds: int = 60,
         url_override: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """
-        Open job application page and extract form structure.
-
-        Flow:
-        1. Look up job's application_url from database (or use url_override)
-        2. Send extract_form command to extension
-        3. Wait for form_structure response
-        4. Persist final_url as form_url if navigation occurred
-        5. Return form fields
-
-        Args:
-            url_override: If provided, use this URL instead of the stored
-                application_url. The job's stored URL will be updated to match.
-        """
-        # Get job and its application URL
+        """Open job application page and extract form fields via extension."""
         job = await companies_dao.get_job(job_id)
         if not job:
             raise ResourceNotFoundException(f"Job not found: {job_id}")
@@ -103,21 +88,11 @@ class AutoApplyManager:
         }
 
         try:
-            response = await extension_manager.send_message_and_wait(user_id, command, timeout_seconds)
+            response = await extension_connection_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
-            app_logger.warning(f"Form extraction timed out for job {job_id}")
-            return {
-                "found": False,
-                "error": "Form extraction timed out. Please try again.",
-                "initial_url": application_url,
-            }
+            raise ValidationException("Form extraction timed out. Please try again.")
         except asyncio.CancelledError:
-            app_logger.warning(f"Form extraction cancelled for job {job_id}")
-            return {
-                "found": False,
-                "error": "Form extraction was cancelled",
-                "initial_url": application_url,
-            }
+            raise ValidationException("Form extraction was cancelled")
 
         # Handle extraction failure
         if not response["found"]:
@@ -172,17 +147,7 @@ class AutoApplyManager:
         _job_title: Optional[str] = None,
         _company_name: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """
-        Fill form fields in an existing tab.
-
-        Flow:
-        1. Verify user is tracking the job
-        2. For file fields, generate signed GCS URL for resume
-        3. Send fill_form command to extension
-        4. Wait for fill_result response
-        5. Save draft to database
-        """
-        # Verify user is tracking this job
+        """Fill form fields in an existing tab and save draft."""
         tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
         if not tracking:
             raise ValidationException("Job not tracked by user")
@@ -209,19 +174,11 @@ class AutoApplyManager:
             command["company_name"] = _company_name
 
         try:
-            response = await extension_manager.send_message_and_wait(user_id, command, timeout_seconds)
+            response = await extension_connection_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
-            app_logger.warning(f"Form fill timed out for job {job_id}")
-            return {
-                "success": False,
-                "error": "Form fill timed out. Please try again.",
-            }
+            raise ValidationException("Form fill timed out. Please try again.")
         except asyncio.CancelledError:
-            app_logger.warning(f"Form fill cancelled for job {job_id}")
-            return {
-                "success": False,
-                "error": "Form fill was cancelled",
-            }
+            raise ValidationException("Form fill was cancelled")
 
         draft_saved = False
         if response.get("success") and not _skip_draft_save:
@@ -260,11 +217,6 @@ class AutoApplyManager:
         }
 
     async def get_draft_for_url(self, user_id: str, url: str) -> Optional[Dict[str, Any]]:
-        """
-        Check if there's a saved draft for this URL.
-
-        Called by extension when user clicks "Check & Auto-Fill".
-        """
         result = await job_tracking_dao.get_draft_by_form_url(user_id, url)
 
         if not result:
@@ -288,17 +240,7 @@ class AutoApplyManager:
         job_id: str,
         timeout_seconds: int = 60,
     ) -> Dict[str, Any]:
-        """
-        Open job application page and auto-fill saved draft fields.
-
-        Orchestrates the full flow:
-        1. Extract form structure (opens tab in browser)
-        2. Load saved draft from database
-        3. Match draft fields to current form by label
-        4. Fill matched fields via extension
-
-        Returns summary of fill results for the frontend.
-        """
+        """Open job application page and auto-fill saved draft fields."""
         deadline = time.monotonic() + timeout_seconds
         extract_timeout = max(timeout_seconds // 2, 10)
 
@@ -371,12 +313,6 @@ class AutoApplyManager:
         user_id: str,
         job_id: str,
     ) -> None:
-        """
-        Mark a job as submitted via the extension popup button.
-
-        Called when user clicks "Mark as Applied" in the popup.
-        Silently ignores untracked or already-applied jobs.
-        """
         tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
         if not tracking:
             app_logger.debug(f"mark_submitted_from_extension: job {job_id} not tracked by user {user_id}")
@@ -399,18 +335,7 @@ class AutoApplyManager:
         tab_id: int,
         timeout_seconds: int = 60,
     ) -> Dict[str, Any]:
-        """
-        Submit a filled application form.
-
-        Flow:
-        1. Verify user is tracking the job
-        2. Check not already submitted (duplicate prevention)
-        3. Send submit_form command to extension
-        4. Wait for submit_result response
-        5. On success: mark application submitted
-        6. On failure: mark application failed (preserves draft)
-        """
-        # Verify user is tracking this job
+        """Submit a filled application form via extension."""
         tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
         if not tracking:
             raise ValidationException("Job not tracked by user")
@@ -432,25 +357,18 @@ class AutoApplyManager:
         }
 
         try:
-            response = await extension_manager.send_message_and_wait(user_id, command, timeout_seconds)
+            response = await extension_connection_manager.send_message_and_wait(user_id, command, timeout_seconds)
         except asyncio.TimeoutError:
-            app_logger.warning(f"Submit timed out for job {job_id}")
-            # Don't mark as failed on timeout - user should check manually
-            return {
-                "success": False,
-                "error": "Submission timed out. Please check the browser to verify if application was submitted.",
-            }
+            raise ValidationException(
+                "Submission timed out. Please check the browser to verify if application was submitted."
+            )
         except asyncio.CancelledError:
-            app_logger.warning(f"Submit cancelled for job {job_id}")
-            return {
-                "success": False,
-                "error": "Submission was cancelled",
-            }
+            raise ValidationException("Submission was cancelled")
 
         # Handle result
         if response.get("success"):
             confirmation_url = response.get("confirmation_url")
-            await job_tracking_manager.update_status(
+            await job_tracking_manager.update_tracking(
                 user_id=user_id,
                 job_id=job_id,
                 status="applied",
@@ -479,13 +397,7 @@ class AutoApplyManager:
         fields: List[Dict[str, Any]],
         job_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        """
-        Process fields before sending to extension.
-
-        Resolves file_key references to signed GCS URLs:
-        - file_key="resume" -> user's uploaded resume
-        - file_key="cover_letter" -> generated cover letter PDF (requires job_id)
-        """
+        """Resolve file_key references to signed GCS URLs."""
         processed = []
 
         for field in fields:
@@ -538,8 +450,6 @@ class AutoApplyManager:
         expires_in_seconds: int = 900,  # 15 minutes
         job_id: Optional[str] = None,
     ) -> Optional[Dict[str, str]]:
-        """Get signed URL for user's resume, preferring tailored version if available."""
-        # Try tailored resume first when job_id is provided
         if job_id:
             try:
                 return await resume_generator_manager.get_resume_pdf_url(user_id, job_id)
@@ -563,12 +473,7 @@ class AutoApplyManager:
 
     @staticmethod
     def _normalize_label(label: str) -> str:
-        """
-        Normalize a label for matching.
-
-        Mirrors extension's normalizeLabel(): lowercase, collapse whitespace,
-        remove common markers (*, :, ?).
-        """
+        """Lowercase, collapse whitespace, remove markers (*, :, ?)."""
         normalized = label.lower()
         normalized = re.sub(r"\s+", " ", normalized)
         normalized = re.sub(r"[*:?]", "", normalized)
@@ -579,18 +484,7 @@ class AutoApplyManager:
         draft_fields: List[Dict[str, Any]],
         form_inputs: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
-        """
-        Match draft fields to current form fields by label.
-
-        Draft fields have: {selector (stale), value, label?, file_key?}
-        Current form fields have: {selector (current), label, type, ...}
-
-        Strategy:
-        1. Match by normalized label (most reliable across sessions)
-        2. Fallback: Match file inputs by type uniqueness
-
-        Returns list of fields with current selectors and draft values.
-        """
+        """Match draft fields to current form fields by normalized label."""
         matched = []
         matched_current_selectors: set = set()
 
@@ -600,7 +494,7 @@ class AutoApplyManager:
 
         for field in form_inputs:
             if field.get("label"):
-                normalized = AutoApplyManager._normalize_label(field["label"])
+                normalized = ApplicationManager._normalize_label(field["label"])
                 label_to_current[normalized] = field
 
             field_type = field.get("type") or "text"
@@ -611,14 +505,14 @@ class AutoApplyManager:
 
             # Strategy 1: Exact match by normalized label
             if draft_field.get("label"):
-                normalized = AutoApplyManager._normalize_label(draft_field["label"])
+                normalized = ApplicationManager._normalize_label(draft_field["label"])
                 current_field = label_to_current.get(normalized)
                 if current_field and current_field["selector"] not in matched_current_selectors:
                     matched_field = current_field
 
             # Strategy 2: Fuzzy match by label (threshold 0.8, single candidate only)
             if not matched_field and draft_field.get("label"):
-                normalized = AutoApplyManager._normalize_label(draft_field["label"])
+                normalized = ApplicationManager._normalize_label(draft_field["label"])
                 candidates = []
                 for form_label, form_field in label_to_current.items():
                     if form_field["selector"] in matched_current_selectors:
@@ -667,12 +561,7 @@ class AutoApplyManager:
         existing_fields: List[Dict[str, Any]],
         new_fields: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
-        """
-        Merge new fields with existing fields, using normalized label as the key.
-
-        New fields overwrite existing fields with the same normalized label.
-        Fields without labels are matched by selector as fallback.
-        """
+        """Merge new fields into existing, keyed by normalized label."""
         fields_by_key: Dict[str, Dict[str, Any]] = {}
         for field in existing_fields:
             label = field.get("label")
@@ -690,4 +579,36 @@ class AutoApplyManager:
 
 
 
-auto_apply_manager = AutoApplyManager()
+application_manager = ApplicationManager()
+
+
+async def _handle_check_draft(user_id: str, data: Dict) -> Dict:
+    url = data.get("url")
+    original_url = data.get("original_url")
+    draft = await application_manager.get_draft_for_url(user_id, url)
+    if not draft and original_url:
+        draft = await application_manager.get_draft_for_url(user_id, original_url)
+    return {
+        "type": "draft_result",
+        "correlation_id": data.get("correlation_id"),
+        "has_draft": draft is not None,
+        "draft": draft,
+    }
+
+
+async def _handle_form_submitted(user_id: str, data: Dict) -> Optional[Dict]:
+    job_id = data.get("job_id")
+    if job_id:
+        await application_manager.mark_submitted_from_extension(user_id, job_id)
+    correlation_id = data.get("correlation_id")
+    if correlation_id:
+        return {
+            "type": "form_submitted_result",
+            "correlation_id": correlation_id,
+            "success": True,
+        }
+    return None
+
+
+extension_connection_manager.register_handler("check_draft", _handle_check_draft)
+extension_connection_manager.register_handler("form_submitted", _handle_form_submitted)

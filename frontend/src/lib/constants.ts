@@ -120,10 +120,6 @@ export const API_ENDPOINTS = {
     UNTRACK: (jobId: string) => `/api/tracking/jobs/${jobId}`,
     UPDATE_STATUS: (jobId: string) => `/api/tracking/jobs/${jobId}/status`,
     UPDATE_NOTES: (jobId: string) => `/api/tracking/jobs/${jobId}/notes`,
-    // Interviews
-    SCHEDULE_INTERVIEW: (jobId: string) => `/api/tracking/jobs/${jobId}/interview`,
-    CLEAR_INTERVIEW: (jobId: string) => `/api/tracking/jobs/${jobId}/interview`,
-    COMPLETE_INTERVIEW: (jobId: string) => `/api/tracking/jobs/${jobId}/interview/complete`,
     // Offers
     RECORD_OFFER: (jobId: string) => `/api/tracking/jobs/${jobId}/offer`,
     ACCEPT_OFFER: (jobId: string) => `/api/tracking/jobs/${jobId}/offer/accept`,
@@ -138,6 +134,20 @@ export const API_ENDPOINTS = {
   },
 
   // ==========================================================================
+  // INTERVIEWS (/api/tracking/interviews) - Dedicated interview tracking
+  // ==========================================================================
+  INTERVIEWS: {
+    LIST: '/api/tracking/interviews',
+    UPCOMING: '/api/tracking/interviews/upcoming',
+    SCHEDULE: '/api/tracking/interviews',
+    GET: (id: string) => `/api/tracking/interviews/${id}`,
+    UPDATE: (id: string) => `/api/tracking/interviews/${id}`,
+    COMPLETE: (id: string) => `/api/tracking/interviews/${id}/complete`,
+    CANCEL: (id: string) => `/api/tracking/interviews/${id}/cancel`,
+    UPDATE_NOTES: (id: string) => `/api/tracking/interviews/${id}/notes`,
+  },
+
+  // ==========================================================================
   // TRACKING - CONTACTS (/api/tracking/contacts) - User's contact relationships
   // ==========================================================================
   TRACKING_CONTACTS: {
@@ -149,6 +159,7 @@ export const API_ENDPOINTS = {
     GET: (contactId: string) => `/api/tracking/contacts/${contactId}`,
     UNTRACK: (contactId: string) => `/api/tracking/contacts/${contactId}`,
     UPDATE: (contactId: string) => `/api/tracking/contacts/${contactId}`,
+    UPDATE_NOTES: (contactId: string) => `/api/tracking/contacts/${contactId}/notes`,
     // Temperature
     SET_TEMPERATURE: (contactId: string) => `/api/tracking/contacts/${contactId}/temperature`,
     // Enrollment

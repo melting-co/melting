@@ -7,7 +7,7 @@ template preferences, sending, drafts, inbox scanning, conversations.
 Absorbs logic from:
 - sequence_manager.py (sequence CRUD, template preferences)
 - email_operations.py (gmail plumbing, inbox scanning)
-- contact_relationship_manager.py (enrollment, messaging, inbox monitoring)
+- contact_tracking_manager.py (enrollment, messaging, inbox monitoring)
 """
 
 from datetime import datetime, timedelta, timezone
@@ -757,10 +757,15 @@ class OutreachManager:
                 }
 
             threads_map[thread_id]["messages"].append({
+                "id": str(msg.id),
                 "direction": msg.direction,
-                "body": msg.body,
-                "sent_at": (msg.sent_at or msg.created_at).isoformat() if (msg.sent_at or msg.created_at) else None,
                 "subject": msg.subject,
+                "body": msg.body,
+                "status": msg.status,
+                "sequence_id": str(msg.sequence_id) if msg.sequence_id else None,
+                "sequence_step": msg.sequence_step,
+                "sent_at": msg.sent_at.isoformat() if msg.sent_at else None,
+                "created_at": msg.created_at.isoformat() if msg.created_at else None,
             })
 
             # Update last_activity if this message is newer
@@ -898,17 +903,32 @@ class OutreachManager:
         return OutreachMessageResponse.from_message(message)
 
     async def delete_draft(self, user_id: str, message_id: str) -> bool:
-        """Delete a draft message."""
-        result = await outreach_messages_dao.delete(message_id, user_id)
+        """Delete a draft message.
 
-        # Task hook: delete email task by source_id
-        if result:
-            try:
-                await task_manager.delete_tasks_by_source(user_id=user_id, source_id=message_id)
-            except Exception as e:
-                app_logger.error(f"Task hook failed (delete_draft): {e}")
+        If this is a sequence draft (linked via contact_tracking.draft_message_id),
+        also clears the enrollment state so the contact is no longer in draft_pending.
+        """
+        # Get the draft first to find the contact_id
+        draft = await outreach_messages_dao.get_by_id_and_user(message_id, user_id)
+        if not draft or draft.status != "draft":
+            return False
 
-        return result
+        # Delete the draft
+        deleted = await outreach_messages_dao.delete(message_id, user_id)
+        if not deleted:
+            return False
+
+        # Clear the enrollment state if this was the sequence draft
+        # (Only clears if message_id matches contact_tracking.draft_message_id)
+        await contact_tracking_dao.clear_draft_pending_state(user_id, draft.contact_id, message_id)
+
+        # Delete any associated task (one-off drafts have tasks created via save_draft)
+        try:
+            await task_manager.delete_tasks_by_source(user_id=user_id, source_id=message_id)
+        except Exception as e:
+            app_logger.error(f"Task hook failed (delete_draft): {e}")
+
+        return True
 
     async def get_conversation_messages(
         self,
@@ -1223,10 +1243,10 @@ class OutreachManager:
         if message is None:
             return
 
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
-        await contact_relationship_manager.mark_responded(
+        await contact_tracking_manager.mark_responded(
             user_id=user_id,
             contact_id=contact_id,
             temperature="warm",

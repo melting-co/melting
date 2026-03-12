@@ -1,9 +1,10 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Plus, User, LogOut, HelpCircle, BookOpen, Menu, X, Settings } from 'lucide-react';
+import { Plus, User, LogOut, HelpCircle, BookOpen, Menu, X, Settings, Sun, Moon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useState, useMemo } from 'react';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,7 +17,7 @@ const baseNavItems = [
   { label: 'Dashboard', path: '/dashboard' },
   { label: 'Tasks', path: '/checklist' },
   { label: 'Applications', path: '/applications' },
-  { label: 'Hiring & Funding News', path: '/signals' },
+  { label: 'Discover Companies', path: '/signals' },
 ];
 
 export function Header() {
@@ -25,6 +26,7 @@ export function Header() {
   const { user, logout, isAdmin } = useAuth();
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const { open: openCommandPalette } = useCommandPalette();
+  const { theme, toggleTheme } = useTheme();
 
   // Build nav items - include Admin link for admin users
   const navItems = useMemo(() => {
@@ -52,7 +54,7 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background px-6 py-3 flex items-center justify-between">
+    <header className="sticky top-0 z-50 border-b border-border bg-background px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
       {/* Left: Logo + Nav */}
       <div className="flex items-center gap-6">
         {/* Mobile menu button */}
@@ -98,11 +100,11 @@ export function Header() {
         {/* Find New Companies Button */}
         <button
           onClick={() => openCommandPalette()}
-          className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-md bg-primary/10 border border-primary/20 text-primary text-sm font-medium hover:bg-primary/15 transition-colors cursor-pointer"
+          className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-md bg-primary/15 border border-primary/30 text-primary text-sm font-medium hover:bg-primary/20 transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           Find New Companies
-          <kbd className="ml-2 text-[10px] bg-primary/10 px-1.5 py-0.5 rounded text-primary">⌘K</kbd>
+          <kbd className="ml-2 text-[10px] bg-primary/15 px-1.5 py-0.5 rounded text-primary">⌘K</kbd>
         </button>
 
         {/* Mobile Search Button */}
@@ -115,10 +117,20 @@ export function Header() {
           <Plus className="h-5 w-5" />
         </button>
 
+        {/* Theme Toggle */}
+        <button
+          onClick={toggleTheme}
+          className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </button>
+
         {/* User Dropdown Menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="w-8 h-8 rounded-full bg-primary/20 text-primary flex items-center justify-center text-sm font-medium hover:bg-primary/30 transition-colors cursor-pointer">
+            <button className="w-8 h-8 rounded-full bg-primary/30 text-primary flex items-center justify-center text-sm font-medium hover:bg-primary/40 transition-colors cursor-pointer">
               {displayInitial}
             </button>
           </DropdownMenuTrigger>

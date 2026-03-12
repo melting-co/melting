@@ -4,12 +4,12 @@
  */
 
 import { useState, useEffect } from 'react';
-import { Building2, MapPin, DollarSign, Clock, Briefcase, ChevronRight, ExternalLink, Send, Flame, Thermometer, Snowflake, X, Bot, Eye, FileText, Download, Loader2 } from 'lucide-react';
-import { Button, Badge, Dialog } from '@/components/ui';
-import { ApplyWorkflowModal } from '@/components/job/modals';
+import { Building2, MapPin, DollarSign, Clock, Briefcase, ChevronRight, ExternalLink, Send, Flame, Thermometer, Snowflake, X, Bot, Eye, FileText, Download, Loader2, CalendarPlus } from 'lucide-react';
+import { Button, Badge, Dialog, Textarea } from '@/components/ui';
+import { ApplyWorkflowModal, ScheduleInterviewModal } from '@/components/job/modals';
 import { ApplicationSnapshotModal } from './ApplicationSnapshotModal';
 import { COLUMN_COLORS, COLUMN_LABELS } from './KanbanComponents';
-import { useJobDocuments } from '@/hooks';
+import { useJobDocuments, useJobNotes, useInterviews } from '@/hooks';
 import type { TrackedJob, JobTrackingStatus } from '@/types';
 
 // =============================================================================
@@ -20,6 +20,7 @@ interface JobDetailModalProps {
   job: TrackedJob | null;
   open: boolean;
   onClose: () => void;
+  onDataChanged?: () => void;
 }
 
 // =============================================================================
@@ -87,16 +88,39 @@ function getNextAction(job: TrackedJob): { action: string; date: string } | null
 // Component
 // =============================================================================
 
-export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
+export function JobDetailModal({ job, open, onClose, onDataChanged }: JobDetailModalProps) {
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [showSnapshotModal, setShowSnapshotModal] = useState(false);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
   const { resume: tailoredResume, coverLetter: coverLetterDoc, isLoading: docsLoading, fetch: fetchDocs } = useJobDocuments(job?.id);
 
+  // Notes state
+  const [editingNotes, setEditingNotes] = useState(job?.tracking?.notes ?? '');
+  const [notesHasChanges, setNotesHasChanges] = useState(false);
+  const { updateNotes, isLoading: isSavingNotes } = useJobNotes(job?.id ?? '', () => {
+    setNotesHasChanges(false);
+    onDataChanged?.();
+  });
+
+  // Interview scheduling
+  const { scheduleInterview, isLoading: isScheduling } = useInterviews(() => {
+    setShowScheduleModal(false);
+    onDataChanged?.();
+  });
+
+  // Reset notes state when switching jobs
   useEffect(() => {
-    if (open && job?.id) {
+    setEditingNotes(job?.tracking?.notes ?? '');
+    setNotesHasChanges(false);
+  }, [job?.id]);
+
+  // Only fetch documents for jobs that have been applied to (avoids 404s for saved jobs)
+  const hasApplied = job?.tracking?.status && !['saved'].includes(job.tracking.status);
+  useEffect(() => {
+    if (open && job?.id && hasApplied) {
       fetchDocs();
     }
-  }, [open, job?.id, fetchDocs]);
+  }, [open, job?.id, hasApplied, fetchDocs]);
 
   if (!job) return null;
 
@@ -151,8 +175,8 @@ export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
           {/* Quick stats */}
           <div className="grid grid-cols-3 gap-3">
             {[
-              { icon: DollarSign, label: 'Salary', value: salary, color: 'text-emerald-400' },
-              { icon: MapPin, label: 'Location', value: locationDisplay, color: 'text-amber-400' },
+              { icon: DollarSign, label: 'Salary', value: salary, color: 'text-emerald-600' },
+              { icon: MapPin, label: 'Location', value: locationDisplay, color: 'text-amber-600' },
               { icon: Briefcase, label: 'Type', value: job.employment_type?.replace('_', ' ') ?? 'Full-time', color: 'text-primary' },
             ].map((s, i) => (
               <div key={i} className="flex items-center gap-2.5 p-2.5 rounded-lg bg-secondary/50">
@@ -194,12 +218,52 @@ export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
 
           {/* Next action */}
           {nextAction && (
-            <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+            <div className="rounded-lg border border-primary/30 bg-primary/10 p-3">
               <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Next Action</p>
               <p className="text-sm text-primary font-medium">{nextAction.action}</p>
               <p className="text-xs text-muted-foreground mt-0.5">Due {nextAction.date}</p>
             </div>
           )}
+
+          {/* Notes */}
+          <div>
+            <h4 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-2">Notes</h4>
+            <Textarea
+              value={editingNotes}
+              onChange={(e) => {
+                setEditingNotes(e.target.value);
+                setNotesHasChanges(e.target.value !== (job.tracking?.notes ?? ''));
+              }}
+              placeholder="Add notes about this application..."
+              rows={3}
+              className="text-sm resize-none"
+            />
+            {notesHasChanges && (
+              <div className="flex items-center justify-end gap-2 mt-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => { setEditingNotes(job.tracking?.notes ?? ''); setNotesHasChanges(false); }}
+                  disabled={isSavingNotes}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => updateNotes(editingNotes)}
+                  disabled={isSavingNotes}
+                >
+                  {isSavingNotes ? (
+                    <><Loader2 className="h-3 w-3 mr-1 animate-spin" /> Saving...</>
+                  ) : (
+                    'Save Notes'
+                  )}
+                </Button>
+              </div>
+            )}
+          </div>
 
           {/* Tags */}
           {skills.length > 0 && (
@@ -259,6 +323,16 @@ export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
                 )}
               </Button>
             )}
+            {(status === 'applied' || status === 'interviewing') && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs"
+                onClick={() => setShowScheduleModal(true)}
+              >
+                <CalendarPlus className="w-3.5 h-3.5 mr-1.5" /> Schedule Interview
+              </Button>
+            )}
             {(applicationState === 'submitted' || applicationState === 'draft') && status !== 'saved' && (
               <Button
                 size="sm"
@@ -293,6 +367,19 @@ export function JobDetailModal({ job, open, onClose }: JobDetailModalProps) {
             jobId={job.id}
             open={showSnapshotModal}
             onClose={() => setShowSnapshotModal(false)}
+          />
+
+          <ScheduleInterviewModal
+            open={showScheduleModal}
+            onClose={() => setShowScheduleModal(false)}
+            onSubmit={async (data) => {
+              await scheduleInterview({
+                company_id: job.company_id,
+                job_id: job.id,
+                ...data,
+              });
+            }}
+            isLoading={isScheduling}
           />
 
           {/* Meta */}

@@ -379,6 +379,21 @@ class ContactTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch tracked contacts")
 
+    async def get_temperature_counts(self, user_id: str) -> Dict[str, int]:
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT temperature, COUNT(*) as count
+                FROM contact_tracking
+                WHERE user_id = $1
+                GROUP BY temperature
+                """,
+                user_id,
+            )
+            return {row["temperature"]: row["count"] for row in rows}
+
+        return await self._execute_query(query, "Failed to get temperature counts")
+
     async def get_contacts_ready_for_next_step(self) -> List[Dict[str, Any]]:
         """Get contacts where enrollment_status='awaiting_response' and next_step_at <= NOW()."""
 
@@ -427,7 +442,11 @@ class ContactTrackingDAO(BaseDAO):
         """
 
         async def query(conn):
-            conditions = ["ct.user_id = $1", "ct.enrollment_status = 'draft_pending'"]
+            conditions = [
+                "ct.user_id = $1",
+                "ct.enrollment_status = 'draft_pending'",
+                "m.id IS NOT NULL"  # Ensure draft message exists
+            ]
             params: list = [user_id]
 
             if company_id:
@@ -767,6 +786,42 @@ class ContactTrackingDAO(BaseDAO):
             return ContactTracking(**dict(row)) if row else None
 
         return await self._execute_query(query, "Failed to unenroll contact")
+
+    async def clear_draft_pending_state(
+        self,
+        user_id: str,
+        contact_id: str,
+        message_id: str,
+    ) -> None:
+        """
+        Clear draft_pending state when a sequence draft is deleted.
+
+        Only clears if:
+        - Currently in draft_pending state
+        - The message_id matches draft_message_id (this is the sequence draft)
+
+        If deleting an ad-hoc draft (not linked to enrollment), this is a no-op.
+        """
+
+        async def query(conn):
+            await conn.execute(
+                """
+                UPDATE contact_tracking
+                SET
+                    enrollment_status = NULL,
+                    draft_message_id = NULL,
+                    updated_at = NOW()
+                WHERE user_id = $1
+                  AND contact_id = $2
+                  AND enrollment_status = 'draft_pending'
+                  AND draft_message_id = $3
+                """,
+                user_id,
+                contact_id,
+                message_id,
+            )
+
+        await self._execute_query(query, "Failed to clear draft pending state")
 
     async def advance_step(
         self,

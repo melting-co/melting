@@ -3,10 +3,10 @@ import { useDailyActivity } from '@/hooks';
 import { Flame, Send, CheckSquare, UserPlus, FileText } from 'lucide-react';
 
 const ACTION_CONFIG = {
-  application: { label: 'Applied', icon: FileText, color: 'text-blue-400', activeBg: 'bg-blue-400/15 border-blue-400/30' },
-  email: { label: 'Emails', icon: Send, color: 'text-purple-400', activeBg: 'bg-purple-400/15 border-purple-400/30' },
-  task: { label: 'Tasks', icon: CheckSquare, color: 'text-success', activeBg: 'bg-success/15 border-success/30' },
-  contact: { label: 'Contacts', icon: UserPlus, color: 'text-warning', activeBg: 'bg-warning/15 border-warning/30' },
+  application: { label: 'Applied', icon: FileText, color: 'text-blue-500', activeBg: 'bg-blue-500/25 border-blue-500/40' },
+  email: { label: 'Emails', icon: Send, color: 'text-purple-500', activeBg: 'bg-purple-500/25 border-purple-500/40' },
+  task: { label: 'Tasks', icon: CheckSquare, color: 'text-success', activeBg: 'bg-success/25 border-success/40' },
+  contact: { label: 'Contacts', icon: UserPlus, color: 'text-warning', activeBg: 'bg-warning/25 border-warning/40' },
 } as const;
 
 function getDayLabel(dateStr: string): string {
@@ -44,7 +44,7 @@ export function DailyActivityTracker({ showStreak = true }: DailyActivityTracker
                 </span>
               </>
             ) : (
-              <span className="text-base font-medium text-foreground/60">
+              <span className="text-base font-medium text-muted-foreground">
                 Start your streak!
               </span>
             )}
@@ -56,7 +56,7 @@ export function DailyActivityTracker({ showStreak = true }: DailyActivityTracker
           'text-base font-semibold tabular-nums',
           hasActivity ? 'text-foreground' : 'text-muted-foreground'
         )}>
-          {today.total} <span className="font-normal text-sm text-foreground/60">{today.total === 1 ? 'action' : 'actions'}</span>
+          {today.total} <span className="font-normal text-sm text-muted-foreground">{today.total === 1 ? 'action' : 'actions'}</span>
         </span>
       </div>
 
@@ -75,10 +75,10 @@ export function DailyActivityTracker({ showStreak = true }: DailyActivityTracker
                       isToday && hasActions
                         ? 'bg-accent ring-2 ring-accent/30'
                         : isToday
-                          ? 'bg-border ring-2 ring-border/50'
+                          ? 'bg-muted-foreground/30 ring-2 ring-muted-foreground/20'
                           : hasActions
                             ? 'bg-accent/70'
-                            : 'bg-border/60'
+                            : 'bg-muted-foreground/20'
                     )}
                   />
                   {hasActions && (
@@ -89,7 +89,7 @@ export function DailyActivityTracker({ showStreak = true }: DailyActivityTracker
                 </div>
                 <span className={cn(
                   'text-xs',
-                  isToday ? 'text-foreground font-semibold' : 'text-foreground/50'
+                  isToday ? 'text-foreground font-semibold' : 'text-muted-foreground'
                 )}>
                   {getDayLabel(day.date)}
                 </span>
@@ -112,10 +112,10 @@ export function DailyActivityTracker({ showStreak = true }: DailyActivityTracker
                   'inline-flex items-center gap-1.5 text-sm px-2.5 py-1 rounded-md border font-medium',
                   count > 0
                     ? cn(cfg.activeBg, cfg.color)
-                    : 'bg-transparent border-border/60 text-foreground/30'
+                    : 'bg-transparent border-border/60 text-muted-foreground'
                 )}
               >
-                <Icon className={cn('h-3.5 w-3.5', count > 0 ? cfg.color : 'text-foreground/30')} />
+                <Icon className={cn('h-3.5 w-3.5', count > 0 ? cfg.color : 'text-muted-foreground')} />
                 {cfg.label}: {count}
               </span>
             );

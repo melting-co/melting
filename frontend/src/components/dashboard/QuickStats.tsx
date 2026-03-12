@@ -17,10 +17,10 @@ interface StatConfig {
 }
 
 const statConfigs: StatConfig[] = [
-  { key: 'activeJobs', icon: Briefcase, label: 'Active Jobs', color: 'text-accent', bgColor: 'bg-elevated' },
-  { key: 'contacts', icon: Users, label: 'Contacts', color: 'text-emerald-400', bgColor: 'bg-elevated' },
-  { key: 'draftsReady', icon: FileEdit, label: 'Drafts Ready', color: 'text-amber-400', bgColor: 'bg-elevated' },
-  { key: 'signalsToday', icon: TrendingUp, label: 'News Today', color: 'text-violet-400', bgColor: 'bg-elevated' },
+  { key: 'activeJobs', icon: Briefcase, label: 'Active Jobs', color: 'text-accent', bgColor: 'bg-accent/20' },
+  { key: 'contacts', icon: Users, label: 'Contacts', color: 'text-emerald-600', bgColor: 'bg-emerald-500/20' },
+  { key: 'draftsReady', icon: FileEdit, label: 'Drafts Ready', color: 'text-amber-600', bgColor: 'bg-amber-500/20' },
+  { key: 'signalsToday', icon: TrendingUp, label: 'News Today', color: 'text-violet-600', bgColor: 'bg-violet-500/20' },
 ];
 
 export function QuickStats(props: QuickStatsProps) {

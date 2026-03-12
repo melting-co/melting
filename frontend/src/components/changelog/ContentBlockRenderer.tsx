@@ -48,7 +48,7 @@ export function ContentBlockRenderer({ block }: ContentBlockRendererProps) {
 
 function TextBlockRenderer({ body }: { body: string }) {
   return (
-    <div className="prose prose-invert max-w-none">
+    <div className="prose max-w-none">
       <ReactMarkdown
         components={{
           p: ({ children }: { children?: ReactNode }) => (
@@ -187,7 +187,7 @@ function VideoBlockRenderer({
 
 function TipBlockRenderer({ body }: { body: string }) {
   return (
-    <div className="my-4 flex gap-3 p-4 rounded-lg bg-accent/10 border border-accent/20">
+    <div className="my-4 flex gap-3 p-4 rounded-lg bg-accent/15 border border-accent/30">
       <Lightbulb className="h-5 w-5 text-accent flex-shrink-0 mt-0.5" />
       <div className="text-sm text-foreground/90">
         <ReactMarkdown
@@ -218,7 +218,7 @@ function StepsBlockRenderer({ title, items }: { title: string; items: string[] }
       <ol className="space-y-2">
         {items.map((item, index) => (
           <li key={index} className="flex gap-3">
-            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-accent/20 text-accent text-xs font-medium flex items-center justify-center">
+            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-accent/30 text-accent text-xs font-medium flex items-center justify-center">
               {index + 1}
             </span>
             <span className="text-sm text-foreground/80 pt-0.5">{item}</span>
@@ -259,18 +259,18 @@ function CalloutBlockRenderer({
 }) {
   const variantStyles = {
     info: {
-      bg: 'bg-blue-500/10',
-      border: 'border-blue-500/20',
-      icon: <Info className="h-5 w-5 text-blue-400" />,
+      bg: 'bg-blue-500/20',
+      border: 'border-blue-500/30',
+      icon: <Info className="h-5 w-5 text-blue-500" />,
     },
     warning: {
-      bg: 'bg-warning/10',
-      border: 'border-warning/20',
+      bg: 'bg-warning/20',
+      border: 'border-warning/30',
       icon: <AlertTriangle className="h-5 w-5 text-warning" />,
     },
     success: {
-      bg: 'bg-success/10',
-      border: 'border-success/20',
+      bg: 'bg-success/20',
+      border: 'border-success/30',
       icon: <CheckCircle className="h-5 w-5 text-success" />,
     },
   };

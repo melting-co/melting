@@ -352,6 +352,7 @@ def get_mcp_http_app():
         application_tools,
         company_tools,
         contact_tools,
+        interview_tools,
         job_tools,
         outreach_tools,
         sequence_tools,

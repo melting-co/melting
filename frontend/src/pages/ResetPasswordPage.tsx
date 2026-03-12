@@ -99,7 +99,7 @@ export function ResetPasswordPage() {
         {isSuccess ? (
           /* Success State */
           <div className="text-center">
-            <div className="w-12 h-12 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-4">
+            <div className="w-12 h-12 rounded-full bg-success/20 flex items-center justify-center mx-auto mb-4">
               <CheckCircle className="h-6 w-6 text-success" />
             </div>
             <h2 className="text-lg font-medium text-foreground mb-2">Password reset!</h2>

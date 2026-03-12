@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.contact_relationship_manager import contact_relationship_manager
+from melting.core.contact_tracking_manager import contact_tracking_manager
 from melting.core.outreach_manager import outreach_manager
 
 router = APIRouter()
@@ -45,6 +45,12 @@ class UpdateTrackingRequest(BaseModel):
     is_starred: Optional[bool] = None
     how_we_met: Optional[str] = None
     can_refer_me: Optional[bool] = None
+
+
+class UpdateNotesRequest(BaseModel):
+    """Update contact notes request"""
+
+    notes: str
 
 
 class SetTemperatureRequest(BaseModel):
@@ -118,7 +124,7 @@ async def track_contact(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Track a contact for outreach."""
-    tracking = await contact_relationship_manager.track_contact(
+    tracking = await contact_tracking_manager.track_contact(
         user_id=current_user.user_id,
         contact_id=request.contact_id,
         notes=request.notes,
@@ -138,7 +144,7 @@ async def untrack_contact(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Stop tracking a contact."""
-    removed = await contact_relationship_manager.untrack_contact(
+    removed = await contact_tracking_manager.untrack_contact(
         user_id=current_user.user_id,
         contact_id=contact_id,
     )
@@ -160,7 +166,7 @@ async def get_tracked_contacts(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """List user's tracked contacts with optional filters."""
-    contacts = await contact_relationship_manager.get_tracked_contacts(
+    result = await contact_tracking_manager.get_tracked_contacts(
         user_id=current_user.user_id,
         company_id=company_id,
         temperature=temperature,
@@ -171,7 +177,7 @@ async def get_tracked_contacts(
 
     return {
         "status": "success",
-        "data": contacts,
+        "data": result.model_dump(),
     }
 
 
@@ -200,7 +206,7 @@ async def get_recent_activities(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get recent activities across all tracked contacts."""
-    activities = await contact_relationship_manager.get_recent_activities(
+    activities = await contact_tracking_manager.get_recent_activities(
         user_id=current_user.user_id,
         limit=limit,
     )
@@ -235,7 +241,7 @@ async def get_tracked_contact(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get tracking record for a specific contact."""
-    tracking = await contact_relationship_manager.get_tracked_contact(
+    tracking = await contact_tracking_manager.get_tracked_contact(
         user_id=current_user.user_id,
         contact_id=contact_id,
     )
@@ -254,7 +260,7 @@ async def update_tracking(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Update contact tracking fields (notes, tags, starred, etc.)."""
-    tracking = await contact_relationship_manager.update_tracking(
+    tracking = await contact_tracking_manager.update_tracking(
         user_id=current_user.user_id,
         contact_id=contact_id,
         notes=request.notes,
@@ -262,6 +268,26 @@ async def update_tracking(
         is_starred=request.is_starred,
         how_we_met=request.how_we_met,
         can_refer_me=request.can_refer_me,
+    )
+
+    return {
+        "status": "success",
+        "data": tracking,
+    }
+
+
+@router.patch("/{contact_id}/notes")
+@handle_exceptions
+async def update_notes(
+    contact_id: str,
+    request: UpdateNotesRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Update notes about a tracked contact."""
+    tracking = await contact_tracking_manager.update_tracking(
+        user_id=current_user.user_id,
+        contact_id=contact_id,
+        notes=request.notes,
     )
 
     return {
@@ -283,7 +309,7 @@ async def set_temperature(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Set contact relationship temperature (cold/warm/hot)."""
-    tracking = await contact_relationship_manager.set_temperature(
+    tracking = await contact_tracking_manager.set_temperature(
         user_id=current_user.user_id,
         contact_id=contact_id,
         temperature=request.temperature,
@@ -488,7 +514,7 @@ async def mark_responded(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Mark contact as having responded (sets temperature, clears enrollment)."""
-    tracking = await contact_relationship_manager.mark_responded(
+    tracking = await contact_tracking_manager.mark_responded(
         user_id=current_user.user_id,
         contact_id=contact_id,
         temperature=request.temperature,
@@ -514,7 +540,7 @@ async def get_timeline(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get activity timeline for a contact."""
-    activities = await contact_relationship_manager.get_activities(
+    activities = await contact_tracking_manager.get_timeline(
         user_id=current_user.user_id,
         contact_id=contact_id,
         limit=limit,
@@ -534,7 +560,7 @@ async def log_activity(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Log a custom activity for a contact."""
-    activity = await contact_relationship_manager.log_activity(
+    activity = await contact_tracking_manager.log_activity(
         user_id=current_user.user_id,
         contact_id=contact_id,
         activity_type=request.activity_type,

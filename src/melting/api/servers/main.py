@@ -362,6 +362,9 @@ from melting.api.routes.tracking import (
     contacts as tracking_contacts,
 )
 from melting.api.routes.tracking import (
+    interviews as tracking_interviews,
+)
+from melting.api.routes.tracking import (
     jobs as tracking_jobs,
 )
 
@@ -391,6 +394,9 @@ app.include_router(
 app.include_router(tracking_jobs.router, prefix="/api/tracking/jobs", tags=["tracking"])
 app.include_router(
     tracking_contacts.router, prefix="/api/tracking/contacts", tags=["tracking"]
+)
+app.include_router(
+    tracking_interviews.router, prefix="/api/tracking/interviews", tags=["tracking"]
 )
 
 # Tasks

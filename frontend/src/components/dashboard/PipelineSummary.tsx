@@ -71,7 +71,7 @@ export function PipelineSummary({ summary }: PipelineSummaryProps) {
         {/* Next event */}
         {summary.next_event && (
           <div className="mt-4 pt-4 border-t border-border flex items-center gap-3">
-            <div className="p-2 rounded-md bg-accent/10 text-accent">
+            <div className="p-2 rounded-md bg-accent/20 text-accent">
               <Calendar className="h-4 w-4" />
             </div>
             <div>

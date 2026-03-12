@@ -34,7 +34,7 @@ export function OverviewTab({ company, companyId, jobs = [], contacts = [], pend
             className="group p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors"
           >
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-accent/20 flex items-center justify-center">
                 <Briefcase className="w-4 h-4 text-foreground" />
               </div>
               <div>
@@ -50,7 +50,7 @@ export function OverviewTab({ company, companyId, jobs = [], contacts = [], pend
             className="group p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors"
           >
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center">
                 <Users className="w-4 h-4 text-emerald-500" />
               </div>
               <div>
@@ -67,7 +67,7 @@ export function OverviewTab({ company, companyId, jobs = [], contacts = [], pend
           >
             <div className="flex items-center gap-3">
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                draftCount > 0 ? 'bg-amber-500/10' : 'bg-secondary/50'
+                draftCount > 0 ? 'bg-amber-500/20' : 'bg-secondary/50'
               }`}>
                 <FileEdit className={`w-4 h-4 ${draftCount > 0 ? 'text-amber-500' : 'text-muted-foreground'}`} />
               </div>
@@ -114,7 +114,7 @@ export function OverviewTab({ company, companyId, jobs = [], contacts = [], pend
       )}
 
       {/* AI Tip */}
-      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-5 flex items-start gap-3">
         <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
         <div>
           <p className="text-base text-foreground font-medium">Get the full picture</p>

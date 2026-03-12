@@ -331,7 +331,7 @@ function KanbanColumn({
             <div
               className={cn(
                 'rounded-lg border border-dashed border-border p-6 text-center transition-colors',
-                isDragging && 'border-accent/50 bg-accent/5'
+                isDragging && 'border-accent/50 bg-accent/10'
               )}
             >
               <p className="text-sm text-muted-foreground">

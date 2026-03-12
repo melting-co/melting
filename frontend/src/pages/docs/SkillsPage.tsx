@@ -6,9 +6,11 @@ import {
   Bot,
   ArrowRight,
   Sparkles,
+  Play,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui';
+import { VideoEmbed } from '@/components/ui/video-embed';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 
@@ -61,7 +63,7 @@ export function SkillsPage() {
     <div className="space-y-12">
       {/* Hero */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={0} className="space-y-4">
-        <Badge variant="secondary" className="text-primary border-primary/20 bg-primary/10">Claude Only</Badge>
+        <Badge variant="secondary" className="text-primary border-primary/30 bg-primary/20">Claude Only</Badge>
         <h1 className="text-4xl font-bold tracking-tight text-foreground" style={{ fontFamily: "'Syne', sans-serif" }}>
           Skills
         </h1>
@@ -118,7 +120,7 @@ export function SkillsPage() {
               </li>
             </ul>
           </div>
-          <div className="rounded-xl border border-primary/30 bg-primary/5 p-5 space-y-3">
+          <div className="rounded-xl border border-primary/30 bg-primary/10 p-5 space-y-3">
             <h3 className="font-semibold text-foreground">With Skills</h3>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li className="flex items-start gap-2">
@@ -147,11 +149,21 @@ export function SkillsPage() {
         <h2 className="text-2xl font-bold text-foreground mb-4" style={{ fontFamily: "'Syne', sans-serif" }}>
           How to add Skills
         </h2>
+
+        {/* Video Walkthrough */}
+        <div className="space-y-3 mb-6">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Play className="w-4 h-4" />
+            <span>Watch the setup walkthrough</span>
+          </div>
+          <VideoEmbed videoId="VZXmkNbSJ1Z" title="Setting up Melting Skills in Claude" />
+        </div>
+
         <div className="space-y-4">
           {/* Step 1 - shared */}
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-6">
+          <div className="rounded-xl border border-primary/30 bg-primary/10 p-6">
             <div className="flex items-start gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
                 1
               </span>
               <p className="text-sm text-muted-foreground">
@@ -162,10 +174,10 @@ export function SkillsPage() {
 
           {/* Steps 2-3 - platform-specific */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-6 space-y-4">
+            <div className="rounded-xl border border-primary/30 bg-primary/10 p-6 space-y-4">
               <p className="text-xs font-semibold text-primary uppercase tracking-wide">Claude Desktop</p>
               <div className="flex items-start gap-3">
-                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
                   2
                 </span>
                 <p className="text-sm text-muted-foreground">
@@ -173,7 +185,7 @@ export function SkillsPage() {
                 </p>
               </div>
               <div className="flex items-start gap-3">
-                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
                   3
                 </span>
                 <p className="text-sm text-muted-foreground">
@@ -181,10 +193,10 @@ export function SkillsPage() {
                 </p>
               </div>
             </div>
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-6 space-y-4">
+            <div className="rounded-xl border border-primary/30 bg-primary/10 p-6 space-y-4">
               <p className="text-xs font-semibold text-primary uppercase tracking-wide">Claude.ai (Web)</p>
               <div className="flex items-start gap-3">
-                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
                   2
                 </span>
                 <p className="text-sm text-muted-foreground">
@@ -192,7 +204,7 @@ export function SkillsPage() {
                 </p>
               </div>
               <div className="flex items-start gap-3">
-                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
                   3
                 </span>
                 <p className="text-sm text-muted-foreground">
@@ -203,9 +215,9 @@ export function SkillsPage() {
           </div>
 
           {/* Steps 4-5 - shared */}
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-6 space-y-4">
+          <div className="rounded-xl border border-primary/30 bg-primary/10 p-6 space-y-4">
             <div className="flex items-start gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
                 4
               </span>
               <p className="text-sm text-muted-foreground">
@@ -213,7 +225,7 @@ export function SkillsPage() {
               </p>
             </div>
             <div className="flex items-start gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
                 5
               </span>
               <p className="text-sm text-muted-foreground">
@@ -250,7 +262,7 @@ export function SkillsPage() {
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3 flex-1 min-w-0">
-                    <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0 mt-0.5">
+                    <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center text-primary shrink-0 mt-0.5">
                       <Bot className="h-4 w-4" />
                     </div>
                     <div className="flex-1 min-w-0">

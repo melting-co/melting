@@ -40,7 +40,7 @@ export function useContactNotes(
       setIsUpdating(true);
       try {
         const response = await authenticatedFetch<ApiResponse<unknown>>(
-          API_ENDPOINTS.TRACKING_CONTACTS.UPDATE(contactId),
+          API_ENDPOINTS.TRACKING_CONTACTS.UPDATE_NOTES(contactId),
           {
             method: 'PATCH',
             body: { notes },

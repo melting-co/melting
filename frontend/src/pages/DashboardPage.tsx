@@ -32,6 +32,8 @@ interface ConversationMessage {
   body: string;
   timestamp: string;
   sequenceStep?: number;
+  status?: string;
+  isDraft?: boolean;
 }
 
 export function DashboardPage() {
@@ -239,7 +241,7 @@ export function DashboardPage() {
       <TodaysChecklist onTaskAction={handleTaskAction} />
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
-        {/* Left column: Hiring & Funding News */}
+        {/* Left column: Discover Companies */}
         <div className="lg:col-span-2 flex flex-col">
           {signalsLoading ? (
             <div className="h-64 flex items-center justify-center">

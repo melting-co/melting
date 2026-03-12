@@ -1,5 +1,5 @@
 """
-ContactRelationshipManager - V2
+ContactTrackingManager - V2
 
 Manages user's relationships with contacts: tracking, temperature, and activities.
 
@@ -19,13 +19,14 @@ from melting.core.models.contacts import (
     ContactActivityResponse,
     ContactTrackingResponse,
     TrackedContactListItem,
+    TrackedContactsResponse,
     TrackedContactWithDetails,
 )
 from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
 
-class ContactRelationshipManager:
+class ContactTrackingManager:
     """
     Business logic for user-contact relationships.
 
@@ -134,8 +135,7 @@ class ContactRelationshipManager:
         is_enrolled: Optional[bool] = None,
         is_starred: Optional[bool] = None,
         limit: int = 100,
-    ) -> List[TrackedContactListItem]:
-        """Get tracked contacts with optional filters."""
+    ) -> TrackedContactsResponse:
         rows = await contact_tracking_dao.get_tracked_contacts(
             user_id=user_id,
             company_id=company_id,
@@ -144,8 +144,14 @@ class ContactRelationshipManager:
             is_starred=is_starred,
             limit=limit,
         )
+        contacts = [TrackedContactListItem.from_row(row) for row in rows]
+        temperature_counts = await contact_tracking_dao.get_temperature_counts(user_id)
 
-        return [TrackedContactListItem.from_row(row) for row in rows]
+        return TrackedContactsResponse(
+            contacts=contacts,
+            total_count=len(contacts),
+            temperature_counts=temperature_counts,
+        )
 
     async def set_temperature(
         self,
@@ -246,19 +252,17 @@ class ContactRelationshipManager:
 
         return ContactActivityResponse.from_activity(activity)
 
-    async def get_activities(
+    async def get_timeline(
         self,
         user_id: str,
         contact_id: str,
         limit: int = 50,
     ) -> List[ContactActivityResponse]:
-        """Get activity timeline for a contact."""
         activities = await contact_tracking_dao.get_activities(
             user_id=user_id,
             contact_id=contact_id,
             limit=limit,
         )
-
         return [ContactActivityResponse.from_activity(a) for a in activities]
 
     async def get_recent_activities(
@@ -266,7 +270,7 @@ class ContactRelationshipManager:
         user_id: str,
         limit: int = 20,
     ) -> List[ContactActivityResponse]:
-        """Get recent activities across all contacts."""
+        """Get recent activities across all tracked contacts."""
         activities = await contact_tracking_dao.get_recent_activities(
             user_id=user_id,
             limit=limit,
@@ -274,4 +278,4 @@ class ContactRelationshipManager:
         return [ContactActivityResponse.from_row(a) for a in activities]
 
 
-contact_relationship_manager = ContactRelationshipManager()
+contact_tracking_manager = ContactTrackingManager()

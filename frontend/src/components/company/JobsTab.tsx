@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { CompanyJobsKanban } from './CompanyJobsKanban';
 import { JobDetailModal } from '@/components/pipeline';
 import { ScheduleInterviewModal, AddActivityModal, ApplyWorkflowModal } from '@/components/job/modals';
-import { useTrackJob, useDiscoverJobs, useTrackedJobIds, useJobTimeline, useJobNotes, useJobInterviews, useJobActivity, useUpdateCareerPageUrl } from '@/hooks';
+import { useTrackJob, useDiscoverJobs, useTrackedJobIds, useJobTimeline, useJobNotes, useInterviews, useJobActivity, useUpdateCareerPageUrl } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { Job, JobTrackingStatus, TrackedJob, JobActivity, ActivityType, ApplicationState } from '@/types';
 import type { TrackedJobRecord } from '@/hooks';
@@ -258,7 +258,7 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
             </div>
 
             {/* Coming soon banner */}
-            <div className="mt-6 px-4 py-3 rounded-lg bg-accent/10 border border-accent/20">
+            <div className="mt-6 px-4 py-3 rounded-lg bg-accent/15 border border-accent/30">
               <p className="text-xs text-center text-accent font-medium">
                 Coming soon: Auto-detect career pages with Google Search
               </p>
@@ -406,6 +406,7 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
         job={selectedJob}
         open={selectedJob !== null}
         onClose={() => setSelectedJob(null)}
+        onDataChanged={refetchTrackedJobs}
       />
     </div>
   );
@@ -431,7 +432,7 @@ function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSav
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [showActivityModal, setShowActivityModal] = useState(false);
   // Hooks for tracked jobs (only active when job is tracked)
-  const { scheduleInterview, isLoading: isScheduling } = useJobInterviews(job.id, () => {
+  const { scheduleInterview, isLoading: isScheduling } = useInterviews(() => {
     setShowScheduleModal(false);
     onRefreshTracking?.();
   });
@@ -505,7 +506,7 @@ function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSav
         </div>
         <div className="flex items-center gap-3">
           {isSaved ? (
-            <Badge className="bg-success/15 text-success border-success/20 text-xs">
+            <Badge className="bg-success/25 text-success border-success/30 text-xs">
               <Check className="w-3 h-3 mr-1" />
               Saved
             </Badge>
@@ -655,7 +656,11 @@ function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSav
             open={showScheduleModal}
             onClose={() => setShowScheduleModal(false)}
             onSubmit={async (data) => {
-              await scheduleInterview(data);
+              await scheduleInterview({
+                company_id: job.company_id,
+                job_id: job.id,
+                ...data,
+              });
             }}
             isLoading={isScheduling}
           />
@@ -712,14 +717,14 @@ function JobOverviewContent({ job, salary, locationCity, description, requiremen
           </div>
         </div>
         <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-secondary/50">
-          <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
+          <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
           <div>
             <p className="text-xs font-medium text-foreground">{salary || '—'}</p>
             <p className="text-[10px] text-muted-foreground">Salary</p>
           </div>
         </div>
         <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-secondary/50">
-          <MapPin className="w-3.5 h-3.5 text-amber-400" />
+          <MapPin className="w-3.5 h-3.5 text-amber-600" />
           <div>
             <p className="text-xs font-medium text-foreground">
               {locationCity || job.location || '—'}
@@ -729,7 +734,7 @@ function JobOverviewContent({ job, salary, locationCity, description, requiremen
           </div>
         </div>
         <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-secondary/50">
-          <BarChart3 className="w-3.5 h-3.5 text-violet-400" />
+          <BarChart3 className="w-3.5 h-3.5 text-violet-600" />
           <div>
             <p className="text-xs font-medium text-foreground">—</p>
             <p className="text-[10px] text-muted-foreground">Match</p>
@@ -848,47 +853,47 @@ const ACTIVITY_CONFIG: Record<
   tracked: {
     icon: PlusCircle,
     color: 'text-blue-600',
-    bgColor: 'bg-blue-100 dark:bg-blue-900/30',
+    bgColor: 'bg-blue-500/20',
   },
   status_change: {
     icon: ArrowRight,
     color: 'text-purple-600',
-    bgColor: 'bg-purple-100 dark:bg-purple-900/30',
+    bgColor: 'bg-purple-500/20',
   },
   interview_scheduled: {
     icon: Calendar,
     color: 'text-accent',
-    bgColor: 'bg-accent/10',
+    bgColor: 'bg-accent/20',
   },
   interview_completed: {
     icon: CheckCircle2,
     color: 'text-green-600',
-    bgColor: 'bg-green-100 dark:bg-green-900/30',
+    bgColor: 'bg-green-500/20',
   },
   offer_received: {
     icon: Award,
     color: 'text-amber-600',
-    bgColor: 'bg-amber-100 dark:bg-amber-900/30',
+    bgColor: 'bg-amber-500/20',
   },
   offer_accepted: {
     icon: CheckCircle2,
     color: 'text-green-600',
-    bgColor: 'bg-green-100 dark:bg-green-900/30',
+    bgColor: 'bg-green-500/20',
   },
   offer_declined: {
     icon: XCircle,
     color: 'text-red-600',
-    bgColor: 'bg-red-100 dark:bg-red-900/30',
+    bgColor: 'bg-red-500/20',
   },
   note_added: {
     icon: MessageSquare,
     color: 'text-gray-600',
-    bgColor: 'bg-gray-100 dark:bg-gray-800',
+    bgColor: 'bg-gray-500/20',
   },
   custom: {
     icon: Circle,
     color: 'text-gray-600',
-    bgColor: 'bg-gray-100 dark:bg-gray-800',
+    bgColor: 'bg-gray-500/20',
   },
 };
 

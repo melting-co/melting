@@ -25,13 +25,13 @@ async def get_tracked_jobs_resource(
     Returns all jobs the user is tracking with status, company info, and tracking data.
     """
     user_id = get_current_user_id()
-    jobs = await job_tracking_manager.get_tracked_jobs(
+    result = await job_tracking_manager.get_tracked_jobs(
         user_id=user_id,
         limit=100,
     )
-    summaries = [JobSummary.from_tracked_dict(j).model_dump() for j in jobs]
+    summaries = [JobSummary.from_tracked_dict(j).model_dump() for j in result.jobs]
 
-    return json.dumps({"jobs": summaries, "count": len(summaries)})
+    return json.dumps({"jobs": summaries, "count": result.total_count})
 
 
 @mcp.resource("job://{job_id}")

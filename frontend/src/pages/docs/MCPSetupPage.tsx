@@ -42,7 +42,7 @@ export function MCPSetupPage() {
               className={cn(
                 'rounded-xl border p-4 text-left transition-all',
                 selectedPlatform === key
-                  ? 'border-primary bg-primary/5'
+                  ? 'border-primary bg-primary/10'
                   : 'border-border bg-card/40 hover:border-muted-foreground/30'
               )}
             >
@@ -183,7 +183,7 @@ export function MCPSetupPage() {
               <p className="text-muted-foreground mb-3">
                 Go to <strong>Settings → Apps</strong>, then turn on the <strong>Developer mode</strong> toggle.
               </p>
-              <div className="rounded-lg border border-warning/30 bg-warning/5 p-4">
+              <div className="rounded-lg border border-warning/30 bg-warning/10 p-4">
                 <p className="text-sm text-muted-foreground">
                   <strong>Note:</strong> Developer Mode requires a ChatGPT Pro or Plus subscription (~$20/month).
                   If you don't see this option, upgrade your account first.

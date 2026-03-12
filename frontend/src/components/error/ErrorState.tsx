@@ -53,7 +53,7 @@ export function ErrorState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center text-center rounded-lg border border-error/20 bg-error/5',
+        'flex flex-col items-center justify-center text-center rounded-lg border border-error/30 bg-error/10',
         compact ? 'py-6 px-4' : 'py-12 px-6',
         className
       )}
@@ -126,7 +126,7 @@ export function GmailDisconnectedBanner({ onReconnect, className }: GmailDisconn
   return (
     <div
       className={cn(
-        'flex items-center justify-between p-4 rounded-lg border border-warning/20 bg-warning/5',
+        'flex items-center justify-between p-4 rounded-lg border border-warning/30 bg-warning/10',
         className
       )}
     >
@@ -156,7 +156,7 @@ export function ErrorBanner({ message, onDismiss, onRetry, className }: ErrorBan
   return (
     <div
       className={cn(
-        'flex items-center justify-between p-3 rounded-lg bg-error/10 border border-error/20',
+        'flex items-center justify-between p-3 rounded-lg bg-error/20 border border-error/30',
         className
       )}
     >

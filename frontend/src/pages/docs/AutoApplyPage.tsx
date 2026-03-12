@@ -63,7 +63,7 @@ export function AutoApplyPage() {
             {requirements.map((req) => (
               <div key={req.title} className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center flex-shrink-0 mt-0.5">
                     <req.icon className="w-4 h-4 text-primary" />
                   </div>
                   <div>
@@ -202,7 +202,7 @@ export function AutoApplyPage() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-warning/20 bg-warning/5 p-5">
+        <div className="rounded-xl border border-warning/30 bg-warning/10 p-5">
           <h4 className="font-medium text-foreground mb-2">Submissions are final</h4>
           <p className="text-sm text-muted-foreground">
             Once you tell your AI to submit, the application is sent. There's no undo.
@@ -210,7 +210,7 @@ export function AutoApplyPage() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-primary/20 bg-primary/5 p-5">
+        <div className="rounded-xl border border-primary/30 bg-primary/10 p-5">
           <h4 className="font-medium text-foreground mb-2">Work in progress</h4>
           <p className="text-sm text-muted-foreground">
             Auto-apply is still being improved. Some conditional fields (fields that appear after
@@ -222,7 +222,7 @@ export function AutoApplyPage() {
 
       {/* Next Steps */}
       <motion.div variants={fade} initial="hidden" animate="show" custom={5}>
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-6">
+        <div className="rounded-xl border border-primary/30 bg-primary/10 p-6">
           <h2 className="text-lg font-semibold text-foreground mb-2">Ready to start?</h2>
           <p className="text-muted-foreground leading-relaxed mb-4">
             Make sure you have the extension installed and your AI assistant connected.

@@ -279,17 +279,18 @@ async def get_user_stats(
     from melting.core.company_tracking_manager import company_tracking_manager
     from melting.core.job_tracking_manager import job_tracking_manager
 
-    # Get company tracking counts
-    company_counts = await company_tracking_manager.get_tracking_counts(current_user.user_id)
-
-    # Get job tracking counts
-    job_counts = await job_tracking_manager.get_status_counts(current_user.user_id)
+    company_result = await company_tracking_manager.get_tracked_companies(
+        user_id=current_user.user_id,
+    )
+    job_result = await job_tracking_manager.get_tracked_jobs(
+        user_id=current_user.user_id,
+    )
 
     return {
         "status": "success",
         "data": {
-            "companies": company_counts,
-            "jobs": job_counts,
+            "companies": company_result.interest_counts,
+            "jobs": job_result.status_counts,
         },
     }
 

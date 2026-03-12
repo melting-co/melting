@@ -321,7 +321,7 @@ export function ContactsTab({ companyId, contacts = [], isLoading = false, onRef
       )}
 
       {/* AI tip */}
-      <div className="rounded-lg border border-primary/20 bg-primary/5 p-5 flex items-start gap-3">
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-5 flex items-start gap-3">
         <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
         <div>
           <p className="text-base text-foreground font-medium">Find the right people faster</p>
@@ -414,7 +414,7 @@ function ExpandableContactCard({
                 </span>
               )}
               {isTracked && (
-                <span className="text-[10px] h-5 px-2 py-0.5 rounded-full border border-success/20 bg-success/15 text-success">
+                <span className="text-[10px] h-5 px-2 py-0.5 rounded-full border border-success/30 bg-success/15 text-success">
                   Tracked
                 </span>
               )}
@@ -722,7 +722,7 @@ const CONTACT_ACTIVITY_CONFIG: Record<
   email_sent: {
     icon: Mail,
     color: 'text-accent',
-    bgColor: 'bg-accent/10',
+    bgColor: 'bg-accent/20',
   },
   email_received: {
     icon: MailOpen,
@@ -752,12 +752,12 @@ const CONTACT_ACTIVITY_CONFIG: Record<
   sequence_enrolled: {
     icon: Zap,
     color: 'text-accent',
-    bgColor: 'bg-accent/10',
+    bgColor: 'bg-accent/20',
   },
   sequence_step: {
     icon: Mail,
     color: 'text-accent',
-    bgColor: 'bg-accent/10',
+    bgColor: 'bg-accent/20',
   },
   sequence_completed: {
     icon: CheckCircle2,

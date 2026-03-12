@@ -12,7 +12,7 @@ from fastmcp.utilities.types import Image
 from mcp.types import TextContent
 from pydantic import BaseModel, Field
 
-from melting.core.auto_apply_manager import auto_apply_manager
+from melting.core.application_manager import application_manager
 from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.resume_generator_manager import resume_generator_manager
 from melting.mcp_server.app import mcp
@@ -43,7 +43,7 @@ async def get_extension_status(
         connected: Whether extension is connected
         error: Helpful message if not connected
     """
-    result = await auto_apply_manager.get_extension_status(user_id)
+    result = await application_manager.get_extension_status(user_id)
     return ExtensionStatusResult(
         connected=result["connected"],
         error=result["error"] if "error" in result else None,
@@ -87,7 +87,7 @@ async def get_form_structure(
         final_url: The actual form URL (may differ from job listing URL)
         draft_restored: Whether an existing draft was auto-filled
     """
-    result = await auto_apply_manager.extract_form_structure(user_id, job_id, url_override=url)
+    result = await application_manager.extract_form_structure(user_id, job_id, url_override=url)
     return FormExtractionResult.from_manager_result(result)
 
 
@@ -189,7 +189,7 @@ async def fill_form_fields(
     # Convert Pydantic models to dicts
     fields_data = [f.model_dump(exclude_none=True) for f in fields]
 
-    result = await auto_apply_manager.fill_form_fields(
+    result = await application_manager.fill_form_fields(
         user_id=user_id,
         job_id=job_id,
         tab_id=tab_id,
@@ -443,7 +443,7 @@ async def submit_application(
         confirmation_url: URL of confirmation page if submission succeeded
         error: Error message if submission failed
     """
-    result = await auto_apply_manager.submit_application(
+    result = await application_manager.submit_application(
         user_id=user_id,
         job_id=job_id,
         tab_id=tab_id,

@@ -97,7 +97,7 @@ async def get_tracked_companies(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """List user's tracked companies with optional interest filter."""
-    companies = await company_tracking_manager.get_tracked_companies(
+    result = await company_tracking_manager.get_tracked_companies(
         user_id=current_user.user_id,
         interest_level=interest_level,
         limit=limit,
@@ -106,7 +106,7 @@ async def get_tracked_companies(
 
     return {
         "status": "success",
-        "data": companies,
+        "data": result.model_dump(),
     }
 
 
@@ -150,11 +150,13 @@ async def get_tracking_counts(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get counts of tracked companies by interest level."""
-    counts = await company_tracking_manager.get_tracking_counts(current_user.user_id)
+    result = await company_tracking_manager.get_tracked_companies(
+        user_id=current_user.user_id,
+    )
 
     return {
         "status": "success",
-        "data": counts,
+        "data": result.interest_counts,
     }
 
 
@@ -189,7 +191,7 @@ async def update_interest_level(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Change interest level (interested, priority, paused, not_interested)."""
-    tracking = await company_tracking_manager.update_interest_level(
+    tracking = await company_tracking_manager.update_tracking(
         user_id=current_user.user_id,
         company_id=company_id,
         interest_level=request.interest_level,
@@ -209,7 +211,7 @@ async def update_notes(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Update notes about a tracked company."""
-    tracking = await company_tracking_manager.update_notes(
+    tracking = await company_tracking_manager.update_tracking(
         user_id=current_user.user_id,
         company_id=company_id,
         notes=request.notes,
@@ -260,7 +262,7 @@ async def get_company_timeline(
 
     Merges job and contact activities, sorted by date.
     """
-    timeline = await company_tracking_manager.get_company_timeline(
+    timeline = await company_tracking_manager.get_timeline(
         user_id=current_user.user_id,
         company_id=company_id,
         limit=limit,

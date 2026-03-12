@@ -20,15 +20,27 @@ interface ApiResponse<T> {
 }
 
 interface ScheduleInterviewParams {
+  company_id: string;
+  job_id?: string;
   scheduled_at: string;
   interview_type: InterviewType;
-  interviewer_name?: string;
-  notes?: string;
+  contact_id?: string;
+  duration_minutes?: number;
+  location?: string;
+  round_number?: number;
+  prep_notes?: string;
 }
 
 interface CompleteInterviewParams {
+  interview_id: string;
   outcome: InterviewOutcome;
+  outcome_notes?: string;
   notes?: string;
+}
+
+interface CancelInterviewParams {
+  interview_id: string;
+  reason?: string;
 }
 
 interface AddActivityParams {
@@ -83,10 +95,10 @@ export function useJobTimeline(jobId: string | undefined) {
 }
 
 // =============================================================================
-// useJobInterviews - Mutation hooks for interviews
+// useInterviews - Mutation hooks for the dedicated interview API
 // =============================================================================
 
-export function useJobInterviews(jobId: string, onSuccess?: () => void) {
+export function useInterviews(onSuccess?: () => void) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,19 +110,21 @@ export function useJobInterviews(jobId: string, onSuccess?: () => void) {
       setError(null);
 
       try {
-        // Map frontend field names to backend API field names
-        const backendPayload = {
-          interview_date: params.scheduled_at,
-          interview_type: params.interview_type,
-          interviewer: params.interviewer_name,
-          notes: params.notes,
-        };
-
         const response = await authenticatedFetch<ApiResponse<Interview>>(
-          API_ENDPOINTS.TRACKING_JOBS.SCHEDULE_INTERVIEW(jobId),
+          API_ENDPOINTS.INTERVIEWS.SCHEDULE,
           {
             method: 'POST',
-            body: backendPayload,
+            body: {
+              company_id: params.company_id,
+              job_id: params.job_id,
+              scheduled_at: params.scheduled_at,
+              interview_type: params.interview_type,
+              contact_id: params.contact_id,
+              duration_minutes: params.duration_minutes ?? 60,
+              location: params.location,
+              round_number: params.round_number ?? 1,
+              prep_notes: params.prep_notes,
+            },
           }
         );
 
@@ -128,7 +142,7 @@ export function useJobInterviews(jobId: string, onSuccess?: () => void) {
         setIsLoading(false);
       }
     },
-    [jobId, authenticatedFetch, onSuccess]
+    [authenticatedFetch, onSuccess]
   );
 
   const completeInterview = useCallback(
@@ -138,10 +152,14 @@ export function useJobInterviews(jobId: string, onSuccess?: () => void) {
 
       try {
         const response = await authenticatedFetch<ApiResponse<Interview>>(
-          API_ENDPOINTS.TRACKING_JOBS.COMPLETE_INTERVIEW(jobId),
+          API_ENDPOINTS.INTERVIEWS.COMPLETE(params.interview_id),
           {
             method: 'POST',
-            body: params,
+            body: {
+              outcome: params.outcome,
+              outcome_notes: params.outcome_notes,
+              notes: params.notes,
+            },
           }
         );
 
@@ -159,38 +177,41 @@ export function useJobInterviews(jobId: string, onSuccess?: () => void) {
         setIsLoading(false);
       }
     },
-    [jobId, authenticatedFetch, onSuccess]
+    [authenticatedFetch, onSuccess]
   );
 
-  const clearInterview = useCallback(
-    async (): Promise<boolean> => {
+  const cancelInterview = useCallback(
+    async (params: CancelInterviewParams): Promise<boolean> => {
       setIsLoading(true);
       setError(null);
 
       try {
         const response = await authenticatedFetch<ApiResponse<void>>(
-          API_ENDPOINTS.TRACKING_JOBS.CLEAR_INTERVIEW(jobId),
-          { method: 'DELETE' }
+          API_ENDPOINTS.INTERVIEWS.CANCEL(params.interview_id),
+          {
+            method: 'POST',
+            body: { reason: params.reason },
+          }
         );
 
         if (response.status === 'success') {
           onSuccess?.();
           return true;
         } else {
-          setError(response.message ?? 'Failed to clear interview');
+          setError(response.message ?? 'Failed to cancel interview');
           return false;
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to clear interview');
+        setError(err instanceof Error ? err.message : 'Failed to cancel interview');
         return false;
       } finally {
         setIsLoading(false);
       }
     },
-    [jobId, authenticatedFetch, onSuccess]
+    [authenticatedFetch, onSuccess]
   );
 
-  return { scheduleInterview, completeInterview, clearInterview, isLoading, error };
+  return { scheduleInterview, completeInterview, cancelInterview, isLoading, error };
 }
 
 // =============================================================================

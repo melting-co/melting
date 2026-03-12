@@ -1,16 +1,22 @@
 /**
  * ConnectMCPStep
  *
- * Final step in the onboarding flow. Display-only MCP connection page:
- * copyable MCP URL, Claude and ChatGPT setup cards with external links,
- * and "set up later" messaging. Completion is handled by the modal footer's
- * Done button (no Next button on this step). No actual connection required.
+ * Step 4 in the onboarding flow. Shows platform tab selector (Claude/ChatGPT),
+ * tutorial video embed for the selected platform, written setup steps as fallback,
+ * copyable MCP Name + URL, and "set up later" messaging.
  */
 
 import { useState } from 'react';
 import { Check, Copy, Sparkles } from 'lucide-react';
-import { CopyableURL, PlatformCard, MCP_URL, MCP_NAME } from '@/components/connect-mcp';
-import { copyToClipboard } from '@/lib/utils';
+import { CopyableURL, PlatformCard, MCP_URL, MCP_NAME, PLATFORMS } from '@/components/connect-mcp';
+import type { Platform } from '@/components/connect-mcp';
+import { VideoEmbed } from '@/components/ui/video-embed';
+import { copyToClipboard, cn } from '@/lib/utils';
+
+const VIDEO_IDS: Record<Platform, string> = {
+  claude: 'EE8FblfZxCe',
+  chatgpt: 'Pux5xYUYQk8',
+};
 
 function CopyableNameRow({ name }: { name: string }) {
   const [copied, setCopied] = useState(false);
@@ -47,22 +53,23 @@ function CopyableNameRow({ name }: { name: string }) {
 }
 
 export function ConnectMCPStep() {
+  const [platform, setPlatform] = useState<Platform>('claude');
+
   return (
     <div data-step="connect_mcp" className="space-y-6">
       {/* Heading */}
       <div>
         <h2 className="text-lg font-semibold text-foreground mb-1">
-          Connect your AI assistant
+          Connect Your AI Assistant
         </h2>
         <p className="text-sm text-muted-foreground">
-          Use Claude or ChatGPT to search jobs, track companies, and draft
-          outreach — all through conversation. Your AI assistant becomes your
-          job search copilot.
+          Melting works best with an AI assistant. Connect to get job matching,
+          outreach, and auto-apply.
         </p>
       </div>
 
-      {/* Resume tip */}
-      <div className="flex gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
+      {/* AI profile fill tip */}
+      <div className="flex gap-3 rounded-lg border border-primary/20 bg-primary/10 p-4">
         <Sparkles className="w-4 h-4 text-primary mt-0.5 shrink-0" />
         <div className="space-y-1">
           <p className="text-sm font-medium text-foreground">
@@ -78,17 +85,48 @@ export function ConnectMCPStep() {
         </div>
       </div>
 
-      {/* Connection details: Name + URL in a single centered card */}
-      <div className="max-w-sm mx-auto bg-elevated border border-border rounded-lg overflow-hidden">
+      {/* Platform tab selector */}
+      <div className="flex gap-2">
+        {(['claude', 'chatgpt'] as const).map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => setPlatform(p)}
+            className={cn(
+              'flex-1 px-4 py-3 rounded-lg border text-sm font-medium transition-colors',
+              platform === p
+                ? 'border-accent bg-accent/20 text-accent'
+                : 'border-border bg-elevated text-muted-foreground hover:text-foreground hover:border-foreground/20'
+            )}
+          >
+            {PLATFORMS[p].label}
+          </button>
+        ))}
+      </div>
+
+      {/* Platform-specific setup card */}
+      <PlatformCard platform={platform} />
+
+      {/* Connection details: Name + URL */}
+      <div className="bg-elevated border border-border rounded-lg overflow-hidden">
+        <div className="px-4 py-3 border-b border-border">
+          <p className="text-sm font-medium text-foreground">Your connector details</p>
+          <p className="text-xs text-muted-foreground">Copy and paste these when prompted</p>
+        </div>
         <CopyableNameRow name={MCP_NAME} />
         <div className="border-t border-border" />
         <CopyableURL url={MCP_URL} inlineLabel="URL" />
       </div>
 
-      {/* Platform cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <PlatformCard platform="claude" />
-        <PlatformCard platform="chatgpt" />
+      {/* Tutorial video */}
+      <div className="space-y-2">
+        <p className="text-sm text-muted-foreground font-medium">
+          Or watch the video walkthrough:
+        </p>
+        <VideoEmbed
+          videoId={VIDEO_IDS[platform]}
+          title={`Setting up Melting with ${PLATFORMS[platform].label}`}
+        />
       </div>
 
       {/* Set up later messaging */}

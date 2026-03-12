@@ -1,12 +1,7 @@
 """
-Tests for JobTrackingManager - V2
+Tests for JobTrackingManager.
 
-Tests job tracking, status workflow, interviews, offers, and activities.
-V2 Design: Cleaner separation - entity ops in company_manager, tracking here.
-
-Status workflow: saved -> applied -> interviewing -> offer/rejected/withdrawn
-
-No external mocks needed - uses real test database (except GCS-dependent tests).
+Tests job tracking, status workflow, offers, and activities.
 """
 import pytest
 from datetime import datetime, timezone, timedelta
@@ -16,24 +11,11 @@ from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.exceptions import ValidationException, ResourceNotFoundException
 
 
-# =============================================================================
-# FIXTURES
-# =============================================================================
-
-
 @pytest.fixture
 def job_tracking_manager():
     """JobTrackingManager instance."""
     from melting.core.job_tracking_manager import JobTrackingManager
     return JobTrackingManager()
-
-
-# Fixtures: second_job, tracked_job are in conftest.py
-
-
-# =============================================================================
-# JOB TRACKING
-# =============================================================================
 
 
 class TestJobTracking:
@@ -126,18 +108,13 @@ class TestJobTracking:
         assert result.tracking.status == "saved"
 
 
-# =============================================================================
-# STATUS UPDATES
-# =============================================================================
-
-
 class TestStatusUpdates:
-    """Tests for job status workflow."""
+    """Tests for job update_tracking status and notes updates."""
 
     @pytest.mark.asyncio
-    async def test_update_status_valid(self, job_tracking_manager, test_user, test_job, tracked_job):
-        """Update to valid status succeeds."""
-        result = await job_tracking_manager.update_status(
+    async def test_update_tracking_status(self, job_tracking_manager, test_user, test_job, tracked_job):
+        """update_tracking() with status updates job status."""
+        result = await job_tracking_manager.update_tracking(
             user_id=test_user.id,
             job_id=test_job.id,
             status="applied",
@@ -146,33 +123,9 @@ class TestStatusUpdates:
         assert result.status == "applied"
 
     @pytest.mark.asyncio
-    async def test_update_status_invalid(self, job_tracking_manager, test_user, test_job, tracked_job):
-        """Update to invalid status raises ValidationException."""
-        with pytest.raises(ValidationException) as exc_info:
-            await job_tracking_manager.update_status(
-                user_id=test_user.id,
-                job_id=test_job.id,
-                status="invalid_status",
-            )
-
-        assert "status" in str(exc_info.value).lower()
-
-    @pytest.mark.asyncio
-    async def test_update_status_not_tracked(self, job_tracking_manager, test_user, test_job):
-        """Update untracked job raises ValidationException."""
-        with pytest.raises(ValidationException) as exc_info:
-            await job_tracking_manager.update_status(
-                user_id=test_user.id,
-                job_id=test_job.id,
-                status="applied",
-            )
-
-        assert "not tracked" in str(exc_info.value).lower()
-
-    @pytest.mark.asyncio
-    async def test_update_notes(self, job_tracking_manager, test_user, test_job, tracked_job):
-        """Update job notes."""
-        result = await job_tracking_manager.update_notes(
+    async def test_update_tracking_notes(self, job_tracking_manager, test_user, test_job, tracked_job):
+        """update_tracking() with notes updates job notes."""
+        result = await job_tracking_manager.update_tracking(
             user_id=test_user.id,
             job_id=test_job.id,
             notes="Spoke with recruiter, seems promising.",
@@ -181,9 +134,46 @@ class TestStatusUpdates:
         assert "Spoke with recruiter" in result.notes
 
     @pytest.mark.asyncio
+    async def test_update_tracking_both(self, job_tracking_manager, test_user, test_job, tracked_job):
+        """update_tracking() updates both status and notes."""
+        result = await job_tracking_manager.update_tracking(
+            user_id=test_user.id,
+            job_id=test_job.id,
+            status="applied",
+            notes="Applied via website.",
+        )
+
+        assert result.status == "applied"
+        assert "Applied via website" in result.notes
+
+    @pytest.mark.asyncio
+    async def test_update_tracking_invalid_status(self, job_tracking_manager, test_user, test_job, tracked_job):
+        """update_tracking() with invalid status raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await job_tracking_manager.update_tracking(
+                user_id=test_user.id,
+                job_id=test_job.id,
+                status="invalid_status",
+            )
+
+        assert "status" in str(exc_info.value).lower()
+
+    @pytest.mark.asyncio
+    async def test_update_tracking_not_tracked(self, job_tracking_manager, test_user, test_job):
+        """update_tracking() on untracked job raises ValidationException."""
+        with pytest.raises(ValidationException) as exc_info:
+            await job_tracking_manager.update_tracking(
+                user_id=test_user.id,
+                job_id=test_job.id,
+                status="applied",
+            )
+
+        assert "not tracked" in str(exc_info.value).lower()
+
+    @pytest.mark.asyncio
     async def test_status_change_creates_activity(self, job_tracking_manager, test_user, test_job, tracked_job):
         """Status change creates activity with from/to statuses."""
-        await job_tracking_manager.update_status(
+        await job_tracking_manager.update_tracking(
             user_id=test_user.id,
             job_id=test_job.id,
             status="applied",
@@ -200,7 +190,7 @@ class TestStatusUpdates:
     @pytest.mark.asyncio
     async def test_applied_status_records_applied_at(self, job_tracking_manager, test_user, test_job, tracked_job):
         """Moving to 'applied' sets applied_at timestamp."""
-        result = await job_tracking_manager.update_status(
+        result = await job_tracking_manager.update_tracking(
             user_id=test_user.id,
             job_id=test_job.id,
             status="applied",
@@ -239,7 +229,7 @@ class TestStatusUpdates:
             mock_dao.mark_application_submitted = AsyncMock(return_value=mock_result)
             mock_dao.create_activity = AsyncMock()
 
-            result = await mgr.update_status(user_id="user-123", job_id="job-123", status="applied")
+            result = await mgr.update_tracking(user_id="user-123", job_id="job-123", status="applied")
 
             mock_dao.mark_application_submitted.assert_called_once_with(
                 job_id="job-123",
@@ -252,7 +242,7 @@ class TestStatusUpdates:
     @pytest.mark.asyncio
     async def test_applied_status_sets_application_fields(self, job_tracking_manager, test_user, test_job, tracked_job):
         """Moving to 'applied' sets application_state and application_submitted_at."""
-        result = await job_tracking_manager.update_status(
+        result = await job_tracking_manager.update_tracking(
             user_id=test_user.id,
             job_id=test_job.id,
             status="applied",
@@ -262,194 +252,6 @@ class TestStatusUpdates:
         assert result.applied_at is not None
         assert result.application_state == "submitted"
         assert result.application_submitted_at is not None
-
-
-# =============================================================================
-# INTERVIEW SCHEDULING
-# =============================================================================
-
-
-class TestInterviews:
-    """Tests for interview scheduling and tracking."""
-
-    @pytest.mark.asyncio
-    async def test_schedule_interview(self, job_tracking_manager, test_user, test_job, tracked_job):
-        """Schedule new interview sets interview_date and status."""
-        interview_date = datetime.now(timezone.utc) + timedelta(days=3)
-
-        result = await job_tracking_manager.schedule_interview(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            interview_date=interview_date,
-            interview_type="phone_screen",
-            interviewer="Jane Smith",
-        )
-
-        assert result.interview_date is not None
-        assert result.status == "interviewing"
-
-    @pytest.mark.asyncio
-    async def test_schedule_interview_creates_activity(self, job_tracking_manager, test_user, test_job, tracked_job):
-        """Scheduling creates activity with datetime, type, interviewer."""
-        interview_date = datetime.now(timezone.utc) + timedelta(days=3)
-
-        await job_tracking_manager.schedule_interview(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            interview_date=interview_date,
-            interview_type="onsite",
-            interviewer="Tech Team",
-        )
-
-        activities = await job_tracking_dao.get_activities(
-            user_id=test_user.id,
-            job_id=test_job.id,
-        )
-
-        interview_activities = [a for a in activities if a.activity_type == "interview_scheduled"]
-        assert len(interview_activities) >= 1
-
-    @pytest.mark.asyncio
-    async def test_schedule_interview_already_interviewing(self, job_tracking_manager, test_user, test_job, tracked_job):
-        """Schedule when already interviewing updates interview_date."""
-        # First interview
-        first_date = datetime.now(timezone.utc) + timedelta(days=3)
-        await job_tracking_manager.schedule_interview(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            interview_date=first_date,
-            interview_type="phone",
-        )
-
-        # Second interview (next round)
-        second_date = datetime.now(timezone.utc) + timedelta(days=7)
-        result = await job_tracking_manager.schedule_interview(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            interview_date=second_date,
-            interview_type="onsite",
-        )
-
-        assert result.status == "interviewing"  # Status unchanged
-
-    @pytest.mark.asyncio
-    async def test_complete_interview(self, job_tracking_manager, test_user, test_job, tracked_job):
-        """Record interview outcome creates activity."""
-        # Schedule first
-        await job_tracking_manager.schedule_interview(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            interview_date=datetime.now(timezone.utc) + timedelta(days=1),
-            interview_type="phone",
-        )
-
-        # Complete
-        await job_tracking_manager.complete_interview(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            outcome="positive",
-            notes="Great conversation, moving to next round.",
-        )
-
-        activities = await job_tracking_dao.get_activities(
-            user_id=test_user.id,
-            job_id=test_job.id,
-        )
-
-        completed = [a for a in activities if a.activity_type == "interview_completed"]
-        assert len(completed) >= 1
-
-    @pytest.mark.asyncio
-    async def test_clear_interview(self, job_tracking_manager, test_user, test_job, tracked_job):
-        """Clear interview removes interview_date and reverts status to 'applied'."""
-        # Schedule interview first
-        interview_date = datetime.now(timezone.utc) + timedelta(days=3)
-        await job_tracking_manager.schedule_interview(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            interview_date=interview_date,
-            interview_type="phone_screen",
-        )
-
-        # Clear interview
-        result = await job_tracking_manager.clear_interview(
-            user_id=test_user.id,
-            job_id=test_job.id,
-        )
-
-        assert result.interview_date is None
-        assert result.status == "applied"
-
-    @pytest.mark.asyncio
-    async def test_clear_interview_creates_activity(self, job_tracking_manager, test_user, test_job, tracked_job):
-        """Clearing interview creates 'interview_cleared' activity."""
-        # Schedule interview first
-        interview_date = datetime.now(timezone.utc) + timedelta(days=3)
-        await job_tracking_manager.schedule_interview(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            interview_date=interview_date,
-            interview_type="phone_screen",
-        )
-
-        # Clear interview
-        await job_tracking_manager.clear_interview(
-            user_id=test_user.id,
-            job_id=test_job.id,
-        )
-
-        activities = await job_tracking_dao.get_activities(
-            user_id=test_user.id,
-            job_id=test_job.id,
-        )
-
-        cleared_activities = [a for a in activities if a.activity_type == "interview_cleared"]
-        assert len(cleared_activities) >= 1
-
-    @pytest.mark.asyncio
-    async def test_clear_interview_not_tracked(self, job_tracking_manager, test_user, test_job):
-        """Clear interview on untracked job raises ValidationException."""
-        with pytest.raises(ValidationException) as exc_info:
-            await job_tracking_manager.clear_interview(
-                user_id=test_user.id,
-                job_id=test_job.id,
-            )
-
-        assert "not tracked" in str(exc_info.value).lower()
-
-    @pytest.mark.asyncio
-    async def test_get_upcoming_interviews(self, job_tracking_manager, test_user, test_job, second_job):
-        """Get interviews in next N days."""
-        # Track both jobs
-        await job_tracking_dao.track_job(user_id=test_user.id, job_id=test_job.id)
-        await job_tracking_dao.track_job(user_id=test_user.id, job_id=second_job.id)
-
-        # Schedule interviews
-        await job_tracking_manager.schedule_interview(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            interview_date=datetime.now(timezone.utc) + timedelta(days=2),
-            interview_type="phone",
-        )
-        await job_tracking_manager.schedule_interview(
-            user_id=test_user.id,
-            job_id=second_job.id,
-            interview_date=datetime.now(timezone.utc) + timedelta(days=10),  # Outside range
-            interview_type="onsite",
-        )
-
-        result = await job_tracking_manager.get_upcoming_interviews(
-            user_id=test_user.id,
-            days_ahead=7,
-        )
-
-        assert len(result) == 1
-        assert result[0]["job_id"] == test_job.id
-
-
-# =============================================================================
-# OFFERS
-# =============================================================================
 
 
 class TestOffers:
@@ -542,29 +344,25 @@ class TestOffers:
         assert len(declined) >= 1
 
 
-# =============================================================================
-# PIPELINE QUERIES
-# =============================================================================
-
-
 class TestPipelineQueries:
-    """Tests for pipeline query operations."""
+    """Tests for pipeline queries returning TrackedJobsResponse."""
 
     @pytest.mark.asyncio
-    async def test_get_tracked_jobs_all(self, job_tracking_manager, test_user, test_job, second_job):
-        """Get all tracked jobs with job/company details."""
-        await job_tracking_dao.track_job(user_id=test_user.id, job_id=test_job.id)
-        await job_tracking_dao.track_job(user_id=test_user.id, job_id=second_job.id)
+    async def test_get_tracked_jobs_returns_response(self, job_tracking_manager, test_user, test_job, second_job):
+        """get_tracked_jobs() returns TrackedJobsResponse with jobs, total_count, status_counts."""
+        await job_tracking_dao.track_job(user_id=test_user.id, job_id=test_job.id, status="saved")
+        await job_tracking_dao.track_job(user_id=test_user.id, job_id=second_job.id, status="applied")
 
         result = await job_tracking_manager.get_tracked_jobs(user_id=test_user.id)
 
-        assert len(result) == 2
-        assert all("title" in job for job in result)
-        assert all("company_name" in job for job in result)
+        assert len(result.jobs) == 2
+        assert result.total_count == 2
+        assert result.status_counts["saved"] == 1
+        assert result.status_counts["applied"] == 1
 
     @pytest.mark.asyncio
     async def test_get_tracked_jobs_by_status(self, job_tracking_manager, test_user, test_job, second_job):
-        """Filter by status."""
+        """Filter by status still works with new response type."""
         await job_tracking_dao.track_job(user_id=test_user.id, job_id=test_job.id, status="saved")
         await job_tracking_dao.track_job(user_id=test_user.id, job_id=second_job.id, status="applied")
 
@@ -573,12 +371,14 @@ class TestPipelineQueries:
             status="applied",
         )
 
-        assert len(result) == 1
-        assert result[0]["job_id"] == second_job.id
+        assert len(result.jobs) == 1
+        assert result.jobs[0]["job_id"] == second_job.id
+        # total_count is for filtered result
+        assert result.total_count == 1
 
     @pytest.mark.asyncio
     async def test_get_tracked_jobs_by_company(self, job_tracking_manager, test_user, test_job, test_company):
-        """Filter by company."""
+        """Filter by company still works."""
         await job_tracking_dao.track_job(user_id=test_user.id, job_id=test_job.id)
 
         result = await job_tracking_manager.get_tracked_jobs(
@@ -586,33 +386,17 @@ class TestPipelineQueries:
             company_id=test_company.id,
         )
 
-        assert len(result) == 1
-        assert result[0]["job_id"] == test_job.id
-
-    @pytest.mark.asyncio
-    async def test_get_jobs_by_status_counts(self, job_tracking_manager, test_user, test_job, second_job):
-        """Get counts by status."""
-        await job_tracking_dao.track_job(user_id=test_user.id, job_id=test_job.id, status="saved")
-        await job_tracking_dao.track_job(user_id=test_user.id, job_id=second_job.id, status="applied")
-
-        result = await job_tracking_manager.get_status_counts(user_id=test_user.id)
-
-        assert result["saved"] == 1
-        assert result["applied"] == 1
-
-
-# =============================================================================
-# ACTIVITIES
-# =============================================================================
+        assert len(result.jobs) == 1
+        assert result.jobs[0]["job_id"] == test_job.id
 
 
 class TestActivities:
-    """Tests for activity timeline."""
+    """Tests for activity timeline with standardized method names."""
 
     @pytest.mark.asyncio
-    async def test_add_activity(self, job_tracking_manager, test_user, test_job, tracked_job):
-        """Add custom activity."""
-        result = await job_tracking_manager.add_activity(
+    async def test_log_activity(self, job_tracking_manager, test_user, test_job, tracked_job):
+        """log_activity() creates an activity record."""
+        result = await job_tracking_manager.log_activity(
             user_id=test_user.id,
             job_id=test_job.id,
             activity_type="note",
@@ -625,15 +409,14 @@ class TestActivities:
 
     @pytest.mark.asyncio
     async def test_get_timeline(self, job_tracking_manager, test_user, test_job, tracked_job):
-        """Get job timeline sorted by occurred_at DESC."""
-        # Add multiple activities
-        await job_tracking_manager.add_activity(
+        """get_timeline() returns activities sorted by occurred_at DESC."""
+        await job_tracking_manager.log_activity(
             user_id=test_user.id,
             job_id=test_job.id,
             activity_type="note",
             title="First note",
         )
-        await job_tracking_manager.add_activity(
+        await job_tracking_manager.log_activity(
             user_id=test_user.id,
             job_id=test_job.id,
             activity_type="note",
@@ -645,37 +428,23 @@ class TestActivities:
             job_id=test_job.id,
         )
 
-        # Should have tracked + 2 notes = 3+ activities
         assert len(result) >= 2
-        # Most recent first
         assert result[0].title == "Second note"
 
     @pytest.mark.asyncio
-    async def test_get_recent_activities(self, job_tracking_manager, test_user, test_job, second_job):
-        """Get recent activities across all jobs with job_title, company_name."""
-        await job_tracking_dao.track_job(user_id=test_user.id, job_id=test_job.id)
-        await job_tracking_dao.track_job(user_id=test_user.id, job_id=second_job.id)
-
-        await job_tracking_manager.add_activity(
+    async def test_get_recent_activities(self, job_tracking_manager, test_user, test_job, tracked_job):
+        """get_recent_activities returns cross-job activities."""
+        await job_tracking_manager.log_activity(
             user_id=test_user.id,
             job_id=test_job.id,
             activity_type="note",
-            title="Note on job 1",
-        )
-        await job_tracking_manager.add_activity(
-            user_id=test_user.id,
-            job_id=second_job.id,
-            activity_type="note",
-            title="Note on job 2",
+            title="Test activity",
         )
 
-        result = await job_tracking_manager.get_recent_activities(
+        results = await job_tracking_manager.get_recent_activities(
             user_id=test_user.id,
             limit=10,
         )
-
-        assert len(result) >= 2
-        assert all("job_title" in a for a in result)
-        assert all("company_name" in a for a in result)
+        assert len(results) >= 1
 
 

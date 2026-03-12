@@ -39,7 +39,7 @@ function CompactCard({
       className={cn(
         'glass-card transition-all duration-200',
         isExpanded && 'bg-elevated/50',
-        signal.source === 'linkedin' && 'bg-blue-500/5 border-blue-500/20'
+        signal.source === 'linkedin' && 'bg-blue-500/10 border-blue-500/30'
       )}
     >
       <button
@@ -50,10 +50,10 @@ function CompactCard({
           <img
             src={signal.logo_url}
             alt={signal.company_name}
-            className="w-9 h-9 rounded object-contain bg-white shrink-0"
+            className="w-9 h-9 rounded object-contain bg-white border border-border/40 shrink-0"
           />
         ) : (
-          <div className="w-9 h-9 rounded bg-accent/20 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded bg-accent/30 flex items-center justify-center shrink-0">
             <span className="text-xs font-medium text-accent">
               {signal.company_name.slice(0, 2).toUpperCase()}
             </span>
@@ -61,16 +61,23 @@ function CompactCard({
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <span
+              role="button"
+              tabIndex={0}
               onClick={(e) => {
                 e.stopPropagation();
                 onSignalClick?.(signal);
               }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.stopPropagation();
+                  onSignalClick?.(signal);
+                }
+              }}
               className="text-sm text-foreground font-medium hover:text-accent transition-colors text-left cursor-pointer"
             >
               {signal.company_name}
-            </button>
+            </span>
             {signal.isTracked && (
               <span className="text-xs text-muted-foreground">Tracked</span>
             )}
@@ -83,7 +90,7 @@ function CompactCard({
           {signal.type === 'funding' && signal.data && (
             <div className="flex items-center gap-2 mt-1 flex-wrap">
               {signal.data.amount && (
-                <span className="text-xs px-1.5 py-0.5 rounded bg-warning/20 text-warning font-medium">
+                <span className="text-xs px-1.5 py-0.5 rounded bg-warning/30 text-warning font-medium">
                   {String(signal.data.amount).startsWith('$') ? signal.data.amount : `$${signal.data.amount}`}
                 </span>
               )}
@@ -99,12 +106,12 @@ function CompactCard({
           {signal.type === 'hiring' && signal.data && (
             <div className="flex items-center gap-2 mt-1 flex-wrap">
               {signal.data.job_count && Number(signal.data.job_count) > 0 && (
-                <span className="text-xs px-1.5 py-0.5 rounded bg-success/20 text-success font-medium">
+                <span className="text-xs px-1.5 py-0.5 rounded bg-success/30 text-success font-medium">
                   {signal.data.job_count} open {Number(signal.data.job_count) === 1 ? 'role' : 'roles'}
                 </span>
               )}
               {signal.data.yc_batch && (
-                <span className="text-xs px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-500 font-medium">
+                <span className="text-xs px-1.5 py-0.5 rounded bg-orange-500/30 text-orange-600 font-medium">
                   YC {String(signal.data.yc_batch)}
                 </span>
               )}
@@ -188,7 +195,7 @@ function FullCard({ signal, onTrackCompany }: SignalCardProps) {
     <div
       className={cn(
         'rounded-lg border border-border bg-surface p-3',
-        signal.source === 'linkedin' && 'bg-blue-500/5 border-blue-500/20'
+        signal.source === 'linkedin' && 'bg-blue-500/10 border-blue-500/30'
       )}
     >
       <div className="flex items-start gap-3">
@@ -196,10 +203,10 @@ function FullCard({ signal, onTrackCompany }: SignalCardProps) {
           <img
             src={signal.logo_url}
             alt={signal.company_name}
-            className="w-10 h-10 rounded object-contain bg-white shrink-0"
+            className="w-10 h-10 rounded object-contain bg-white border border-border/40 shrink-0"
           />
         ) : (
-          <div className="w-10 h-10 rounded bg-accent/20 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded bg-accent/30 flex items-center justify-center shrink-0">
             <span className="text-sm font-medium text-accent">
               {signal.company_name.slice(0, 2).toUpperCase()}
             </span>
@@ -223,7 +230,7 @@ function FullCard({ signal, onTrackCompany }: SignalCardProps) {
           {signal.type === 'funding' && signal.data && (
             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
               {signal.data.amount && (
-                <span className="text-xs px-1.5 py-0.5 rounded bg-warning/20 text-warning font-medium">
+                <span className="text-xs px-1.5 py-0.5 rounded bg-warning/30 text-warning font-medium">
                   {String(signal.data.amount).startsWith('$') ? signal.data.amount : `$${signal.data.amount}`}
                 </span>
               )}
@@ -239,12 +246,12 @@ function FullCard({ signal, onTrackCompany }: SignalCardProps) {
           {signal.type === 'hiring' && signal.data && (
             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
               {signal.data.job_count && Number(signal.data.job_count) > 0 && (
-                <span className="text-xs px-1.5 py-0.5 rounded bg-success/20 text-success font-medium">
+                <span className="text-xs px-1.5 py-0.5 rounded bg-success/30 text-success font-medium">
                   {signal.data.job_count} open {Number(signal.data.job_count) === 1 ? 'role' : 'roles'}
                 </span>
               )}
               {signal.data.yc_batch && (
-                <span className="text-xs px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-500 font-medium">
+                <span className="text-xs px-1.5 py-0.5 rounded bg-orange-500/30 text-orange-600 font-medium">
                   YC {String(signal.data.yc_batch)}
                 </span>
               )}

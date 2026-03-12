@@ -12,23 +12,23 @@ export const signalConfig: Record<'hiring' | 'funding' | 'news', SignalTypeConfi
   hiring: {
     icon: Briefcase,
     label: 'HIRING',
-    bgColor: 'bg-success/10',
+    bgColor: 'bg-success/20',
     textColor: 'text-success',
-    badgeColor: 'bg-success/20 text-success',
+    badgeColor: 'bg-success/30 text-success',
   },
   funding: {
     icon: Rocket,
     label: 'FUNDING',
-    bgColor: 'bg-warning/10',
+    bgColor: 'bg-warning/20',
     textColor: 'text-warning',
-    badgeColor: 'bg-warning/20 text-warning',
+    badgeColor: 'bg-warning/30 text-warning',
   },
   news: {
     icon: Newspaper,
     label: 'NEWS',
-    bgColor: 'bg-accent/10',
+    bgColor: 'bg-accent/20',
     textColor: 'text-accent',
-    badgeColor: 'bg-accent/20 text-accent',
+    badgeColor: 'bg-accent/30 text-accent',
   },
 };
 

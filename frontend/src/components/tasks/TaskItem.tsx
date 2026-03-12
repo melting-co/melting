@@ -42,32 +42,32 @@ interface TypeConfig {
 const typeConfigs: Record<TaskType, TypeConfig> = {
   respond: {
     icon: MessageSquare,
-    tagColor: 'text-amber-400',
-    tagBg: 'bg-amber-400/10',
+    tagColor: 'text-amber-600',
+    tagBg: 'bg-amber-500/20',
     label: 'Respond',
   },
   interview: {
     icon: Calendar,
-    tagColor: 'text-violet-400',
-    tagBg: 'bg-violet-400/10',
+    tagColor: 'text-violet-600',
+    tagBg: 'bg-violet-500/20',
     label: 'Interview',
   },
   application: {
     icon: Eye,
-    tagColor: 'text-emerald-400',
-    tagBg: 'bg-emerald-400/10',
+    tagColor: 'text-emerald-600',
+    tagBg: 'bg-emerald-500/20',
     label: 'Apply',
   },
   email: {
     icon: Send,
     tagColor: 'text-accent',
-    tagBg: 'bg-accent/10',
+    tagBg: 'bg-accent/20',
     label: 'Email',
   },
   misc: {
     icon: ListTodo,
-    tagColor: 'text-slate-400',
-    tagBg: 'bg-slate-400/10',
+    tagColor: 'text-slate-500',
+    tagBg: 'bg-slate-500/20',
     label: 'Task',
   },
 };
@@ -245,7 +245,7 @@ export function TaskItem({ task, onToggle, isExpanded, onExpand, onUpdate, onDel
             {task.due_date && (
               <span className={cn(
                 'ml-1',
-                formatDueDate(task.due_date) === 'Overdue' && task.status === 'pending' && 'text-red-400'
+                formatDueDate(task.due_date) === 'Overdue' && task.status === 'pending' && 'text-red-500'
               )}>
                 {(task.company_name || task.contact_name) ? ' · ' : ''}
                 {formatDueDate(task.due_date)}
@@ -298,7 +298,7 @@ export function TaskItem({ task, onToggle, isExpanded, onExpand, onUpdate, onDel
                   onChange={(e) => setEditDescription(e.target.value)}
                   onBlur={handleDescriptionBlur}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full bg-transparent text-xs text-muted-foreground border border-border/30 rounded-md p-2 outline-none focus:border-accent/40 resize-none min-h-[60px]"
+                  className="w-full bg-transparent text-xs text-muted-foreground border border-transparent rounded-md p-2 outline-none focus:border-border/60 resize-none min-h-[60px]"
                   placeholder="Add a description..."
                   rows={3}
                 />
@@ -340,7 +340,7 @@ export function TaskItem({ task, onToggle, isExpanded, onExpand, onUpdate, onDel
                     handleDueDateChange(e.target.value);
                   }}
                   onClick={(e) => e.stopPropagation()}
-                  className="bg-transparent text-xs text-muted-foreground border border-border/30 rounded-md px-2 py-1 outline-none focus:border-accent/40"
+                  className="bg-transparent text-xs text-muted-foreground border border-transparent rounded-md px-2 py-1 outline-none focus:border-border/60"
                 />
               </div>
 
@@ -368,8 +368,8 @@ export function TaskItem({ task, onToggle, isExpanded, onExpand, onUpdate, onDel
                     className={cn(
                       'flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors',
                       confirmDelete
-                        ? 'bg-red-500/10 text-red-400'
-                        : 'text-muted-foreground hover:text-red-400'
+                        ? 'bg-red-500/20 text-red-500'
+                        : 'text-muted-foreground hover:text-red-500'
                     )}
                   >
                     <Trash2 className="w-3 h-3" />
