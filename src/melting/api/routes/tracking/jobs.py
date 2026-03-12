@@ -14,9 +14,9 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
+from melting.core.application_manager import application_manager
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.auto_apply_manager import auto_apply_manager
 from melting.core.company_manager import company_manager
 from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.exceptions import ValidationException
@@ -380,7 +380,7 @@ async def open_and_fill(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Open job application in browser and auto-fill saved draft fields."""
-    result = await auto_apply_manager.open_and_fill_draft(
+    result = await application_manager.open_and_fill_draft(
         user_id=current_user.user_id,
         job_id=job_id,
     )

@@ -6,7 +6,7 @@ and receive commands from the backend. Authentication uses the same session
 cookie as the web app (no separate login required).
 
 Architecture:
-    MCP Tool → auto_apply_manager → extension_websocket → Extension
+    MCP Tool → application_manager → extension_websocket → Extension
 
 Protocol:
     Extension → Backend: { "type": "ready" }, { "type": "pong" }, { "type": "response", "correlation_id": "...", ... }
@@ -20,7 +20,7 @@ Close Codes:
 import asyncio
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 import jwt
 from fastapi import WebSocket, WebSocketDisconnect
@@ -40,8 +40,6 @@ PING_INTERVAL_SECONDS = 30
 
 @dataclass
 class PendingRequest:
-    """Tracks a pending request waiting for extension response."""
-
     correlation_id: str
     future: asyncio.Future = field(default_factory=lambda: asyncio.get_event_loop().create_future())
     created_at: float = field(default_factory=lambda: asyncio.get_event_loop().time())
@@ -49,8 +47,6 @@ class PendingRequest:
 
 @dataclass
 class ExtensionConnection:
-    """Represents a connected extension instance."""
-
     user_id: str
     user_email: str
     websocket: WebSocket
@@ -69,10 +65,19 @@ class ExtensionConnectionManager:
 
     def __init__(self):
         self._connections: Dict[str, ExtensionConnection] = {}
+        self._message_handlers: Dict[str, Callable] = {}
         self._lock = asyncio.Lock()
 
+    def register_handler(self, msg_type: str, handler: Callable) -> None:
+        self._message_handlers[msg_type] = handler
+
+    async def _dispatch_message(self, user_id: str, msg_type: str, data: Dict) -> Optional[Dict]:
+        handler = self._message_handlers.get(msg_type)
+        if handler:
+            return await handler(user_id, data)
+        return None
+
     async def connect(self, user_id: str, user_email: str, websocket: WebSocket) -> ExtensionConnection:
-        """Register a new extension connection."""
         async with self._lock:
             # Close existing connection if any (only one extension per user)
             if user_id in self._connections:
@@ -93,7 +98,6 @@ class ExtensionConnectionManager:
             return conn
 
     async def disconnect(self, user_id: str) -> None:
-        """Remove an extension connection."""
         async with self._lock:
             if user_id in self._connections:
                 conn = self._connections.pop(user_id)
@@ -104,11 +108,9 @@ class ExtensionConnectionManager:
                 app_logger.info(f"Extension disconnected for user {conn.user_email}")
 
     def is_connected(self, user_id: str) -> bool:
-        """Check if a user has an active extension connection."""
         return user_id in self._connections
 
     def get_connection(self, user_id: str) -> Optional[ExtensionConnection]:
-        """Get connection for a user if exists."""
         if user_id not in self._connections:
             return None
         return self._connections[user_id]
@@ -120,23 +122,7 @@ class ExtensionConnectionManager:
         payload: Dict[str, Any],
         timeout_seconds: float = COMMAND_TIMEOUT_SECONDS,
     ) -> Dict[str, Any]:
-        """
-        Send a command to the extension and wait for response.
-
-        Args:
-            user_id: Target user's ID
-            command_type: Command type (e.g., "navigate", "fill_form")
-            payload: Command payload
-            timeout_seconds: Response timeout in seconds
-
-        Returns:
-            Response payload from extension
-
-        Raises:
-            ValueError: If user is not connected
-            TimeoutError: If extension doesn't respond in time
-            RuntimeError: If extension returns an error
-        """
+        """Send a command to the extension and wait for correlated response."""
         conn = self.get_connection(user_id)
         if not conn:
             raise ValueError(f"No extension connected for user {user_id}")
@@ -181,25 +167,7 @@ class ExtensionConnectionManager:
         message: Dict[str, Any],
         timeout_seconds: float = COMMAND_TIMEOUT_SECONDS,
     ) -> Dict[str, Any]:
-        """
-        Send a raw message to the extension and wait for response.
-
-        Unlike send_command(), this sends the message dict as-is (no envelope wrapping).
-        Reads correlation_id from the message dict and returns the raw response
-        without raising on success: False.
-
-        Args:
-            user_id: Target user's ID
-            message: Message dict (must include correlation_id)
-            timeout_seconds: Response timeout in seconds
-
-        Returns:
-            Raw response dict from extension
-
-        Raises:
-            ValueError: If user is not connected
-            asyncio.TimeoutError: If extension doesn't respond in time
-        """
+        """Send raw message as-is and wait for correlated response."""
         conn = self.get_connection(user_id)
         if not conn:
             raise ValueError(f"No extension connected for user {user_id}")
@@ -219,11 +187,6 @@ class ExtensionConnectionManager:
             conn.pending_requests.pop(correlation_id, None)
 
     def handle_response(self, user_id: str, correlation_id: str, response: Dict[str, Any]) -> bool:
-        """
-        Handle a response from the extension.
-
-        Returns True if the response was matched to a pending request.
-        """
         conn = self.get_connection(user_id)
         if not conn:
             return False
@@ -239,17 +202,11 @@ class ExtensionConnectionManager:
 
 
 # Global connection manager instance
-extension_manager = ExtensionConnectionManager()
+extension_connection_manager = ExtensionConnectionManager()
 
 
 def _extract_session_token(websocket: WebSocket) -> Optional[str]:
-    """
-    Extract session token from WebSocket request.
-
-    Checks in order:
-    1. Query parameter 'token' (for Chrome extension which can't send cookies)
-    2. Cookie 'session_id' (for direct browser connections)
-    """
+    """Extract session token from query param or cookie."""
     from urllib.parse import unquote
 
     # Check query parameter first (extension uses this)
@@ -284,11 +241,6 @@ def _extract_session_token(websocket: WebSocket) -> Optional[str]:
 
 
 async def _validate_session(token: str) -> Optional[Dict[str, Any]]:
-    """
-    Validate session token and return user info.
-
-    Returns dict with user_id, email on success, None on failure.
-    """
     try:
         # Validate JWT structure
         if not token or len(token.split(".")) != 3:
@@ -325,7 +277,6 @@ async def _validate_session(token: str) -> Optional[Dict[str, Any]]:
 
 
 async def _run_ping_loop(websocket: WebSocket, user_id: str) -> None:
-    """Send periodic ping messages to keep connection alive."""
     try:
         while True:
             await asyncio.sleep(PING_INTERVAL_SECONDS)
@@ -339,19 +290,6 @@ async def _run_ping_loop(websocket: WebSocket, user_id: str) -> None:
 
 
 async def extension_websocket_handler(websocket: WebSocket) -> None:
-    """
-    WebSocket endpoint handler for browser extension connections.
-
-    Authentication flow:
-    1. Extract session cookie from request headers
-    2. Validate JWT (same as web app auth)
-    3. Accept connection, send { type: "authenticated", user_email }
-    4. Handle messages and ping/pong
-
-    Close codes:
-    - 4001: Not authenticated
-    - 4002: Session expired
-    """
     # Extract session token (from query param or cookie)
     token = _extract_session_token(websocket)
     if not token:
@@ -372,7 +310,7 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
     await websocket.accept()
 
     # Register connection
-    await extension_manager.connect(user_id, user_email, websocket)
+    await extension_connection_manager.connect(user_id, user_email, websocket)
 
     # Send authenticated message
     await websocket.send_json({
@@ -404,51 +342,17 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
             elif msg_type == "response":
                 # Response to a command we sent
                 if "correlation_id" in data:
-                    extension_manager.handle_response(user_id, data["correlation_id"], data)
+                    extension_connection_manager.handle_response(user_id, data["correlation_id"], data)
 
             elif msg_type in ("form_structure", "fill_result", "submit_result"):
                 # Auto-apply response — route via correlation ID
                 if correlation_id := data.get("correlation_id"):
-                    extension_manager.handle_response(user_id, correlation_id, data)
+                    extension_connection_manager.handle_response(user_id, correlation_id, data)
 
-            elif msg_type == "form_submitted":
-                from melting.core.auto_apply_manager import auto_apply_manager
-
-                job_id = data.get("job_id")
-                correlation_id = data.get("correlation_id")
-                if job_id:
-                    await auto_apply_manager.mark_submitted_from_extension(
-                        user_id=user_id,
-                        job_id=job_id,
-                    )
-                    app_logger.info(f"Manual mark-as-applied for job {job_id} by user {user_email}")
-                if correlation_id:
-                    await websocket.send_json({
-                        "type": "form_submitted_result",
-                        "correlation_id": correlation_id,
-                        "success": True,
-                    })
-
-            elif msg_type == "check_draft":
-                # Extension checking for saved draft at a URL
-                # Import here to avoid circular imports
-                from melting.core.auto_apply_manager import auto_apply_manager
-
-                url = data.get("url")
-                original_url = data.get("original_url")
-                correlation_id = data.get("correlation_id")
-
-                draft = await auto_apply_manager.get_draft_for_url(user_id, url)
-                # Fallback: try original URL if redirect changed the URL
-                if not draft and original_url:
-                    draft = await auto_apply_manager.get_draft_for_url(user_id, original_url)
-
-                await websocket.send_json({
-                    "type": "draft_result",
-                    "correlation_id": correlation_id,
-                    "has_draft": draft is not None,
-                    "draft": draft,
-                })
+            elif msg_type in extension_connection_manager._message_handlers:
+                response = await extension_connection_manager._dispatch_message(user_id, msg_type, data)
+                if response:
+                    await websocket.send_json(response)
 
             else:
                 app_logger.debug(f"Extension sent unknown message type: {msg_type}")
@@ -461,13 +365,11 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
 
     finally:
         ping_task.cancel()
-        await extension_manager.disconnect(user_id)
+        await extension_connection_manager.disconnect(user_id)
 
 
-# Convenience functions for external use
 def is_connected(user_id: str) -> bool:
-    """Check if a user has an active extension connection."""
-    return extension_manager.is_connected(user_id)
+    return extension_connection_manager.is_connected(user_id)
 
 
 async def send_command(
@@ -476,21 +378,4 @@ async def send_command(
     payload: Dict[str, Any],
     timeout_seconds: float = COMMAND_TIMEOUT_SECONDS,
 ) -> Dict[str, Any]:
-    """
-    Send a command to the user's extension and wait for response.
-
-    Args:
-        user_id: Target user's ID
-        command_type: Command type (e.g., "navigate", "fill_form")
-        payload: Command payload
-        timeout_seconds: Response timeout in seconds
-
-    Returns:
-        Response payload from extension
-
-    Raises:
-        ValueError: If user is not connected
-        TimeoutError: If extension doesn't respond in time
-        RuntimeError: If extension returns an error
-    """
-    return await extension_manager.send_command(user_id, command_type, payload, timeout_seconds)
+    return await extension_connection_manager.send_command(user_id, command_type, payload, timeout_seconds)
