@@ -15,6 +15,9 @@ import {
   Sunrise,
   Crosshair,
   Brain,
+  Clock,
+  CheckCircle2,
+  MessageSquare,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { VideoEmbed } from '@/components/ui/video-embed';
@@ -25,64 +28,83 @@ const HOW_IT_WORKS = [
   {
     icon: BriefcaseBusiness,
     step: '1',
-    title: 'Pick a company',
-    desc: 'Melting surfaces hiring & funding signals daily, or you add any company you\'re targeting.',
+    title: 'Tell it where you want to work',
+    desc: '"I\'m interested in Stripe" — that\'s all it takes. Melting finds open roles, hiring managers, and their contact info.',
   },
   {
     icon: Users,
     step: '2',
-    title: 'It finds everything',
-    desc: 'Jobs, contacts, hiring managers—scraped and organized automatically so you don\'t have to.',
+    title: 'It builds your target list',
+    desc: 'Jobs, contacts, recruiters — scraped and organized so you never have to dig through LinkedIn again.',
   },
   {
     icon: Send,
     step: '3',
-    title: 'It reaches out for you',
-    desc: 'AI-drafted email sequences sent to decision-makers. Follow-ups handled automatically.',
+    title: 'It writes and sends outreach',
+    desc: 'Personalized emails to decision-makers, drafted and sent on your behalf. Follow-ups handled automatically.',
   },
   {
     icon: MousePointerClick,
     step: '4',
-    title: 'It applies for you',
-    desc: 'The Chrome extension opens applications and fills them out on your behalf, right from your AI chat.',
+    title: 'It fills out your applications',
+    desc: 'A Chrome extension opens each application form and fills it out for you — tailored resume and all.',
   },
 ];
 
 const PILLARS = [
   {
     icon: Sunrise,
-    title: 'Daily Discovery',
+    title: 'Never miss an opportunity',
     description:
-      'Every morning, Melting scrapes funding rounds, job boards, and hiring signals across the web — and delivers a briefing so you know exactly who to target today.',
+      'Every morning, Melting scans funding rounds, job boards, and hiring signals across the web — then tells you exactly which companies to target today.',
     features: [
-      { icon: Zap, text: 'Funding & hiring signals scraped daily from dozens of sources' },
-      { icon: BriefcaseBusiness, text: 'Surfaces companies that match your goals before anyone else finds them' },
-      { icon: Bot, text: 'Delivered through your AI assistant — just ask "what\'s new today?"' },
+      { icon: Zap, text: 'Fresh hiring and funding signals delivered daily from dozens of sources' },
+      { icon: BriefcaseBusiness, text: 'Finds companies that match your goals before anyone else spots them' },
+      { icon: Bot, text: 'Just ask "what\'s new today?" and get a personalized briefing' },
     ],
   },
   {
     icon: Crosshair,
-    title: 'End-to-End Pursuit',
+    title: 'Go from interested to applied in one conversation',
     description:
-      'Pick a company and Melting takes over. It finds matching jobs, identifies contacts, fills out applications, drafts outreach, and handles follow-ups — all from one conversation.',
+      'Pick a company and Melting handles the rest — finding matching jobs, identifying contacts, submitting applications, and following up — all from one chat.',
     features: [
       { icon: Users, text: 'Finds hiring managers, recruiters, and mutual connections automatically' },
-      { icon: FileText, text: 'Chrome extension fills out applications on your behalf' },
-      { icon: Send, text: 'AI-drafted email sequences with automated follow-ups' },
-      { icon: MousePointerClick, text: 'Works via MCP inside Claude, ChatGPT & Gemini' },
+      { icon: FileText, text: 'Fills out application forms on your behalf with a tailored resume' },
+      { icon: Send, text: 'Writes and sends email sequences with automated follow-ups' },
+      { icon: MessageSquare, text: 'Works through ChatGPT, Claude, or Gemini — whichever you prefer' },
     ],
   },
   {
     icon: Brain,
-    title: 'Intelligence & Prep',
+    title: 'Show up to every interview prepared',
     description:
-      'Melting researches companies deeply — leadership changes, product launches, culture signals — to personalize every application and message you send.',
+      'Melting researches companies deeply — leadership changes, product launches, culture signals — to personalize every application and prep you for conversations.',
     comingSoon: true,
     features: [
-      { icon: Zap, text: 'Company intel feeds into outreach for hyper-personalized messaging' },
-      { icon: GraduationCap, text: 'AI-generated interview prep with company-specific talking points' },
-      { icon: Database, text: 'Everything lives in your Job Search CRM — one source of truth' },
+      { icon: Zap, text: 'Company research feeds into your outreach for hyper-personalized messaging' },
+      { icon: GraduationCap, text: 'Interview prep with company-specific talking points and questions' },
+      { icon: Database, text: 'Everything lives in one place — your personal job search CRM' },
     ],
+  },
+];
+
+const BEFORE_AFTER = [
+  {
+    before: 'Spend 3+ hours/day searching and applying',
+    after: '15 minutes reviewing what Melting did for you',
+  },
+  {
+    before: 'Copy-paste the same cover letter everywhere',
+    after: 'Every application tailored to the role automatically',
+  },
+  {
+    before: 'Forget to follow up with contacts',
+    after: 'Automated follow-up sequences that run on schedule',
+  },
+  {
+    before: 'Miss great roles because you didn\'t see them in time',
+    after: 'Daily alerts on new jobs and funding signals',
   },
 ];
 
@@ -139,30 +161,35 @@ export function LandingPage() {
             to="/docs/ai-agent"
             className="inline-flex items-center gap-2 px-5 py-2 rounded-full border border-accent/30 bg-accent/10 text-accent text-base hover:bg-accent/20 transition-colors"
           >
-            <Zap className="w-4 h-4" />
-            Works inside Claude, ChatGPT & Gemini
+            <MessageSquare className="w-4 h-4" />
+            Just chat to job search — works with ChatGPT, Claude & Gemini
             <ArrowRight className="w-4 h-4" />
           </Link>
 
           <h1 className="text-5xl md:text-7xl font-bold tracking-tight text-foreground leading-tight">
-            Your AI Job Search Agent
+            Land more interviews,
+            <br />
+            <span className="text-accent">without the grind</span>
           </h1>
 
           <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl leading-relaxed">
-            Melting doesn't just find jobs—it{' '}
-            <span className="text-foreground font-medium">applies for you</span>, drafts outreach to
-            hiring managers, and{' '}
-            <span className="text-foreground font-medium">sends messages on your behalf</span>. All
-            through conversation with your favorite AI assistant.
+            Melting finds jobs you'd love, reaches out to hiring managers, and submits
+            applications —{' '}
+            <span className="text-foreground font-medium">
+              so you can focus on prepping for interviews, not filling out forms
+            </span>.
           </p>
 
-          <div className="flex items-center gap-4 mt-4">
-            <Button size="lg" className="glow-primary px-8" onClick={() => setSignUpOpen(true)}>
-              Sign Up
-            </Button>
-            <Button variant="outline" size="lg" asChild>
-              <Link to="/login">Log In</Link>
-            </Button>
+          <div className="flex flex-col items-center gap-3 mt-4">
+            <div className="flex items-center gap-4">
+              <Button size="lg" className="glow-primary px-8" onClick={() => setSignUpOpen(true)}>
+                Get Started Free
+              </Button>
+              <Button variant="outline" size="lg" asChild>
+                <Link to="/login">Log In</Link>
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground">No credit card required</p>
           </div>
         </motion.div>
 
@@ -174,13 +201,58 @@ export function LandingPage() {
           className="max-w-4xl mt-16 w-full"
         >
           <p className="text-sm font-medium text-muted-foreground mb-4">
-            See vibe job-hunting in action
+            Watch: apply to 5 jobs in under 10 minutes
           </p>
           <VideoEmbed
             videoId="AmimbRH5gXv"
-            title="Vibe Job Hunting with Melting"
+            title="Job search on autopilot with Melting"
             className="shadow-2xl shadow-primary/10"
           />
+        </motion.div>
+
+        {/* Before / After */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.2 }}
+          className="max-w-4xl mt-28 w-full"
+        >
+          <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase mb-2">
+            The difference
+          </h2>
+          <p className="text-2xl md:text-3xl font-bold text-foreground mb-10">
+            What your job search looks like with Melting
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-border rounded-xl overflow-hidden">
+            <div className="bg-card p-6">
+              <div className="flex items-center gap-2 mb-5">
+                <Clock className="w-5 h-5 text-error" />
+                <span className="text-base font-semibold text-error">Without Melting</span>
+              </div>
+              <ul className="space-y-4">
+                {BEFORE_AFTER.map((item, i) => (
+                  <li key={i} className="flex items-start gap-3 text-base text-muted-foreground">
+                    <span className="text-error mt-0.5">✕</span>
+                    {item.before}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="bg-card p-6">
+              <div className="flex items-center gap-2 mb-5">
+                <CheckCircle2 className="w-5 h-5 text-success" />
+                <span className="text-base font-semibold text-success">With Melting</span>
+              </div>
+              <ul className="space-y-4">
+                {BEFORE_AFTER.map((item, i) => (
+                  <li key={i} className="flex items-start gap-3 text-base text-muted-foreground">
+                    <CheckCircle2 className="w-4 h-4 text-success mt-0.5 flex-shrink-0" />
+                    {item.after}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         </motion.div>
 
         {/* How it works */}
@@ -191,9 +263,12 @@ export function LandingPage() {
           className="max-w-4xl mt-28 w-full"
           id="how-it-works"
         >
-          <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase mb-8">
-            How Melting works for you
+          <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase mb-2">
+            How it works
           </h2>
+          <p className="text-2xl md:text-3xl font-bold text-foreground mb-10">
+            Four steps. One conversation. Done.
+          </p>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-px bg-border rounded-xl overflow-hidden">
             {HOW_IT_WORKS.map((f, i) => (
               <div key={i} className="bg-card p-6 text-left flex flex-col gap-3">
@@ -218,10 +293,10 @@ export function LandingPage() {
           className="max-w-5xl mt-24 w-full"
         >
           <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase mb-2">
-            What's under the hood
+            What you get
           </h2>
           <p className="text-2xl md:text-3xl font-bold text-foreground mb-14">
-            Three engines powering your job search.
+            Three ways Melting works for you.
           </p>
 
           <div className="flex flex-col gap-16">
@@ -256,6 +331,46 @@ export function LandingPage() {
           </div>
         </motion.div>
 
+        {/* FAQ */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.5 }}
+          className="max-w-3xl mt-24 w-full"
+        >
+          <h2 className="text-sm font-semibold tracking-widest text-muted-foreground uppercase mb-2">
+            Common questions
+          </h2>
+          <p className="text-2xl md:text-3xl font-bold text-foreground mb-10">
+            Everything you need to know
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-left">
+            {[
+              {
+                q: 'Is it free?',
+                a: 'Yes — Melting is free to get started. Sign up and start your first application today.',
+              },
+              {
+                q: 'Do I need to know anything about AI?',
+                a: 'Not at all. If you can type a message, you can use Melting. It works through a simple chat interface.',
+              },
+              {
+                q: 'Will companies know I used this?',
+                a: 'No. Your applications and outreach look completely natural — written and personalized to each company.',
+              },
+              {
+                q: 'What AI tools does it work with?',
+                a: 'Melting works inside ChatGPT, Claude, and Gemini. Use whichever one you already have.',
+              },
+            ].map((faq, i) => (
+              <div key={i} className="bg-card border border-border rounded-xl p-5">
+                <h3 className="text-base font-semibold text-foreground mb-2">{faq.q}</h3>
+                <p className="text-base text-muted-foreground leading-relaxed">{faq.a}</p>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+
         {/* Bottom CTA */}
         <motion.div
           initial={{ opacity: 0 }}
@@ -263,11 +378,14 @@ export function LandingPage() {
           transition={{ delay: 0.6 }}
           className="mt-24 mb-12 text-center"
         >
-          <p className="text-muted-foreground text-lg mb-4">
-            Stop searching. Start telling your AI to do it for you.
+          <p className="text-2xl font-bold text-foreground mb-2">
+            Ready to stop grinding and start landing?
+          </p>
+          <p className="text-muted-foreground text-lg mb-6">
+            Start your first application in under 5 minutes.
           </p>
           <Button size="lg" className="glow-primary px-8" onClick={() => setSignUpOpen(true)}>
-            Sign Up
+            Get Started Free
           </Button>
         </motion.div>
       </main>
