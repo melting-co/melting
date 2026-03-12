@@ -7,7 +7,7 @@ template preferences, sending, drafts, inbox scanning, conversations.
 Absorbs logic from:
 - sequence_manager.py (sequence CRUD, template preferences)
 - email_operations.py (gmail plumbing, inbox scanning)
-- contact_relationship_manager.py (enrollment, messaging, inbox monitoring)
+- contact_tracking_manager.py (enrollment, messaging, inbox monitoring)
 """
 
 from datetime import datetime, timedelta, timezone
@@ -1243,10 +1243,10 @@ class OutreachManager:
         if message is None:
             return
 
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
-        await contact_relationship_manager.mark_responded(
+        await contact_tracking_manager.mark_responded(
             user_id=user_id,
             contact_id=contact_id,
             temperature="warm",

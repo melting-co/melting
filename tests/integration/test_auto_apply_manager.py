@@ -968,7 +968,7 @@ class TestSubmitApplication:
 
     @pytest.mark.asyncio
     async def test_successful_submission(self, auto_apply_manager, mock_tracking):
-        """Marks application as submitted on success via update_status."""
+        """Marks application as submitted on success via update_tracking."""
         extension_response = {
             "success": True,
             "confirmation_url": "https://example.com/thank-you",
@@ -980,7 +980,7 @@ class TestSubmitApplication:
             patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
         ):
             mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
-            mock_tracking_mgr.update_status = AsyncMock()
+            mock_tracking_mgr.update_tracking = AsyncMock()
             mock_ext.is_connected.return_value = True
             mock_ext.send_message_and_wait = AsyncMock(return_value=extension_response)
 
@@ -993,7 +993,7 @@ class TestSubmitApplication:
             assert result["success"] is True
             assert result["confirmation_url"] == "https://example.com/thank-you"
 
-            mock_tracking_mgr.update_status.assert_called_once_with(
+            mock_tracking_mgr.update_tracking.assert_called_once_with(
                 user_id="user-123",
                 job_id="job-123",
                 status="applied",
@@ -1041,7 +1041,7 @@ class TestSubmitApplication:
             patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
         ):
             mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
-            mock_tracking_mgr.update_status = AsyncMock()
+            mock_tracking_mgr.update_tracking = AsyncMock()
             mock_tracking_dao.mark_application_failed = AsyncMock()
             mock_ext.is_connected.return_value = True
             mock_ext.send_message_and_wait = AsyncMock(side_effect=asyncio.TimeoutError())
@@ -1056,7 +1056,7 @@ class TestSubmitApplication:
             assert result["success"] is False
             assert "timed out" in result["error"]
 
-            mock_tracking_mgr.update_status.assert_not_called()
+            mock_tracking_mgr.update_tracking.assert_not_called()
             mock_tracking_dao.mark_application_failed.assert_not_called()
 
     @pytest.mark.asyncio
@@ -1073,7 +1073,7 @@ class TestSubmitApplication:
             patch("melting.core.auto_apply_manager.extension_manager") as mock_ext,
         ):
             mock_tracking_dao.get_tracked_job = AsyncMock(return_value=mock_tracking)
-            mock_tracking_mgr.update_status = AsyncMock()
+            mock_tracking_mgr.update_tracking = AsyncMock()
             mock_ext.is_connected.return_value = True
             mock_ext.send_message_and_wait = AsyncMock(return_value=extension_response)
 

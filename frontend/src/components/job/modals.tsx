@@ -22,8 +22,10 @@ interface ScheduleInterviewModalProps {
   onSubmit: (data: {
     scheduled_at: string;
     interview_type: InterviewType;
-    interviewer_name?: string;
-    notes?: string;
+    duration_minutes?: number;
+    location?: string;
+    round_number?: number;
+    prep_notes?: string;
   }) => Promise<void>;
   isLoading: boolean;
 }
@@ -33,6 +35,7 @@ const INTERVIEW_TYPES: { value: InterviewType; label: string }[] = [
   { value: 'technical', label: 'Technical' },
   { value: 'behavioral', label: 'Behavioral' },
   { value: 'onsite', label: 'Onsite' },
+  { value: 'informational', label: 'Informational' },
   { value: 'final', label: 'Final Round' },
   { value: 'other', label: 'Other' },
 ];
@@ -46,8 +49,10 @@ export function ScheduleInterviewModal({
   const [interviewType, setInterviewType] = useState<InterviewType>('phone_screen');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
-  const [interviewerName, setInterviewerName] = useState('');
-  const [notes, setNotes] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState('60');
+  const [location, setLocation] = useState('');
+  const [roundNumber, setRoundNumber] = useState('1');
+  const [prepNotes, setPrepNotes] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,8 +62,10 @@ export function ScheduleInterviewModal({
     await onSubmit({
       scheduled_at,
       interview_type: interviewType,
-      interviewer_name: interviewerName || undefined,
-      notes: notes || undefined,
+      duration_minutes: parseInt(durationMinutes, 10) || 60,
+      location: location || undefined,
+      round_number: parseInt(roundNumber, 10) || 1,
+      prep_notes: prepNotes || undefined,
     });
   };
 
@@ -66,8 +73,10 @@ export function ScheduleInterviewModal({
     setInterviewType('phone_screen');
     setDate('');
     setTime('');
-    setInterviewerName('');
-    setNotes('');
+    setDurationMinutes('60');
+    setLocation('');
+    setRoundNumber('1');
+    setPrepNotes('');
     onClose();
   };
 
@@ -126,26 +135,54 @@ export function ScheduleInterviewModal({
               </div>
             </div>
 
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1.5">
+                  Duration (minutes)
+                </label>
+                <Input
+                  type="number"
+                  value={durationMinutes}
+                  onChange={(e) => setDurationMinutes(e.target.value)}
+                  min="15"
+                  max="480"
+                  step="15"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1.5">
+                  Round
+                </label>
+                <Input
+                  type="number"
+                  value={roundNumber}
+                  onChange={(e) => setRoundNumber(e.target.value)}
+                  min="1"
+                  max="20"
+                />
+              </div>
+            </div>
+
             <div>
               <label className="block text-sm font-medium text-foreground mb-1.5">
-                Interviewer Name
+                Location
               </label>
               <Input
                 type="text"
-                value={interviewerName}
-                onChange={(e) => setInterviewerName(e.target.value)}
-                placeholder="e.g., Sarah Chen"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="e.g., Zoom, Office - 123 Main St"
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-foreground mb-1.5">
-                Notes
+                Prep Notes
               </label>
               <Textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Preparation notes, topics to review..."
+                value={prepNotes}
+                onChange={(e) => setPrepNotes(e.target.value)}
+                placeholder="Topics to review, questions to ask..."
                 rows={3}
               />
             </div>
@@ -179,14 +216,15 @@ interface CompleteInterviewModalProps {
   open: boolean;
   onClose: () => void;
   interview: Interview | null;
-  onSubmit: (data: { outcome: InterviewOutcome; notes?: string }) => Promise<void>;
+  onSubmit: (data: { outcome: InterviewOutcome; outcome_notes?: string; notes?: string }) => Promise<void>;
   isLoading: boolean;
 }
 
 const OUTCOMES: { value: InterviewOutcome; label: string; description: string }[] = [
-  { value: 'positive', label: 'Positive', description: 'Went well, likely advancing' },
-  { value: 'neutral', label: 'Neutral', description: 'Uncertain, waiting to hear back' },
-  { value: 'negative', label: 'Negative', description: "Didn't go well" },
+  { value: 'passed', label: 'Passed', description: 'Went well, advancing to next stage' },
+  { value: 'moved_forward', label: 'Moved Forward', description: 'Advancing but with caveats' },
+  { value: 'pending', label: 'Pending', description: 'Waiting to hear back' },
+  { value: 'failed', label: 'Failed', description: "Didn't pass this round" },
 ];
 
 export function CompleteInterviewModal({
@@ -196,19 +234,22 @@ export function CompleteInterviewModal({
   onSubmit,
   isLoading,
 }: CompleteInterviewModalProps) {
-  const [outcome, setOutcome] = useState<InterviewOutcome>('positive');
+  const [outcome, setOutcome] = useState<InterviewOutcome>('passed');
+  const [outcomeNotes, setOutcomeNotes] = useState('');
   const [notes, setNotes] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSubmit({
       outcome,
+      outcome_notes: outcomeNotes || undefined,
       notes: notes || undefined,
     });
   };
 
   const handleClose = () => {
-    setOutcome('positive');
+    setOutcome('passed');
+    setOutcomeNotes('');
     setNotes('');
     onClose();
   };
@@ -224,8 +265,8 @@ export function CompleteInterviewModal({
         <DialogContent>
           <div className="space-y-4">
             <div className="p-3 bg-surface rounded-lg border border-border">
-              <p className="text-sm font-medium text-foreground">
-                {interview.interview_type.replace('_', ' ')}
+              <p className="text-sm font-medium text-foreground capitalize">
+                {interview.interview_type.replace('_', ' ')} — Round {interview.round_number}
               </p>
               <p className="text-sm text-muted-foreground">
                 {new Date(interview.scheduled_at).toLocaleDateString('en-US', {
@@ -233,7 +274,7 @@ export function CompleteInterviewModal({
                   month: 'long',
                   day: 'numeric',
                 })}
-                {interview.interviewer_name && ` with ${interview.interviewer_name}`}
+                {interview.location && ` · ${interview.location}`}
               </p>
             </div>
 
@@ -275,13 +316,25 @@ export function CompleteInterviewModal({
 
             <div>
               <label className="block text-sm font-medium text-foreground mb-1.5">
-                Notes
+                Outcome Notes
+              </label>
+              <Textarea
+                value={outcomeNotes}
+                onChange={(e) => setOutcomeNotes(e.target.value)}
+                placeholder="Feedback received, areas of concern..."
+                rows={2}
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-foreground mb-1.5">
+                General Notes
               </label>
               <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Key takeaways, follow-up items..."
-                rows={3}
+                rows={2}
               />
             </div>
           </div>

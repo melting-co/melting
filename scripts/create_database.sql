@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.11.0
--- Last Updated: 2026-03-05
+-- Schema Version: v2.13.0
+-- Last Updated: 2026-03-10
 --
 -- Version History:
+-- v2.13.0 - Create interviews table for first-class interview tracking
 -- v2.11.0 - Add alternative_sources column for fallback career page URLs
 -- v2.10.0 - Add pending_signals table for raw-first signal extraction pipeline
 -- v2.9.0 - Consolidate job_board_url into career_page_url
@@ -1114,12 +1115,56 @@ CREATE TRIGGER update_tasks_updated_at
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================
+-- INTERVIEWS (First-class interview tracking)
+-- ============================================
+
+CREATE TABLE interviews (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    job_id UUID REFERENCES jobs(id) ON DELETE SET NULL,
+    company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    contact_id UUID REFERENCES contacts(id) ON DELETE SET NULL,
+
+    -- Scheduling
+    scheduled_at TIMESTAMPTZ NOT NULL,
+    duration_minutes INT DEFAULT 60,
+    location TEXT,
+
+    -- Type and status
+    interview_type VARCHAR(30) NOT NULL,
+    round_number INT DEFAULT 1,
+    status VARCHAR(20) DEFAULT 'scheduled',
+
+    -- Outcome (after completion)
+    outcome VARCHAR(20),
+    outcome_notes TEXT,
+
+    -- User notes
+    prep_notes TEXT,
+    notes TEXT,
+
+    -- Timestamps
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_interviews_user_id ON interviews(user_id);
+CREATE INDEX idx_interviews_job_id ON interviews(job_id);
+CREATE INDEX idx_interviews_company_id ON interviews(company_id);
+CREATE INDEX idx_interviews_scheduled_at ON interviews(scheduled_at);
+CREATE INDEX idx_interviews_status ON interviews(status);
+
+CREATE TRIGGER update_interviews_updated_at
+    BEFORE UPDATE ON interviews
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- ============================================
 -- SCHEMA VERSION REGISTRATION
 -- ============================================
 
 -- Register current schema version
 INSERT INTO schema_migrations (version, description)
-VALUES ('2.12.0', 'Create tasks table for unified task system')
+VALUES ('2.13.0', 'Create interviews table for first-class interview tracking')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -1146,6 +1191,6 @@ WHERE schemaname = 'public'
         'company_tracking', 'job_tracking', 'contact_tracking',
         'sequences', 'outreach_messages', 'outreach_templates',
         'job_activities', 'contact_activities',
-        'applications', 'api_usage', 'tasks', 'schema_migrations'
+        'applications', 'api_usage', 'tasks', 'interviews', 'schema_migrations'
     )
 ORDER BY tablename;

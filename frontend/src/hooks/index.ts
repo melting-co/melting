@@ -24,7 +24,7 @@ export { useUpdateContactTracking } from './useUpdateContactTracking';
 // Job tracking hooks (used by company/JobsTab)
 export {
   useJobTimeline,
-  useJobInterviews,
+  useInterviews,
   useJobActivity,
   useJobNotes,
 } from './useJobTracking';

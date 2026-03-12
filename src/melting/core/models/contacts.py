@@ -322,6 +322,13 @@ class ContactActivityResponse(BaseModel):
         )
 
 
+class TrackedContactsResponse(BaseModel):
+    """Response for paginated tracked contacts list with counts."""
+    contacts: List[Any]
+    total_count: int
+    temperature_counts: Dict[str, int]
+
+
 class ContactTrackingInfo(BaseModel):
     """Nested tracking info for TrackedContactWithDetails."""
     id: str

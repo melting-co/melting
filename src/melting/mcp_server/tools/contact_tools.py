@@ -10,7 +10,7 @@ from fastmcp.dependencies import Depends
 from pydantic import Field
 
 from melting.core.company_manager import company_manager
-from melting.core.contact_relationship_manager import contact_relationship_manager
+from melting.core.contact_tracking_manager import contact_tracking_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.contact_responses import (
@@ -38,7 +38,7 @@ async def get_tracked_contacts(
     user_id: str = Depends(get_current_user_id),
 ) -> ContactListResult:
     """List your tracked contacts with optional filters."""
-    contacts = await contact_relationship_manager.get_tracked_contacts(
+    result = await contact_tracking_manager.get_tracked_contacts(
         user_id=user_id,
         company_id=company_id,
         temperature=temperature,
@@ -46,8 +46,8 @@ async def get_tracked_contacts(
         is_starred=is_starred,
         limit=limit,
     )
-    summaries = [ContactSummary.from_tracked_list_item(c) for c in contacts]
-    return ContactListResult(contacts=summaries, count=len(contacts))
+    summaries = [ContactSummary.from_tracked_list_item(c) for c in result.contacts]
+    return ContactListResult(contacts=summaries, count=result.total_count)
 
 
 @mcp.tool
@@ -56,7 +56,7 @@ async def get_contact(
     user_id: str = Depends(get_current_user_id),
 ) -> ContactDetail:
     """Get detailed information about a tracked contact including company info, tracking status, and relationship data."""
-    contact = await contact_relationship_manager.get_tracked_contact(user_id, contact_id)
+    contact = await contact_tracking_manager.get_tracked_contact(user_id, contact_id)
     return ContactDetail.from_tracked_with_details(contact)
 
 
@@ -81,7 +81,7 @@ async def update_contact(
     - untrack: Remove contact from tracked list
     """
     if action == "track":
-        tracking = await contact_relationship_manager.track_contact(
+        tracking = await contact_tracking_manager.track_contact(
             user_id=user_id,
             contact_id=contact_id,
             notes=notes,
@@ -90,13 +90,13 @@ async def update_contact(
     elif action == "update":
         # Update temperature if provided
         if temperature:
-            await contact_relationship_manager.set_temperature(
+            await contact_tracking_manager.set_temperature(
                 user_id=user_id,
                 contact_id=contact_id,
                 temperature=temperature,
             )
         # Update other fields
-        tracking = await contact_relationship_manager.update_tracking(
+        tracking = await contact_tracking_manager.update_tracking(
             user_id=user_id,
             contact_id=contact_id,
             notes=notes,
@@ -107,7 +107,7 @@ async def update_contact(
         )
         message = "Contact tracking updated"
     elif action == "untrack":
-        removed = await contact_relationship_manager.untrack_contact(user_id, contact_id)
+        removed = await contact_tracking_manager.untrack_contact(user_id, contact_id)
         return UntrackResult(
             success=removed,
             message="Contact untracked" if removed else "Contact was not tracked",

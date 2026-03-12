@@ -450,7 +450,7 @@ class AutoApplyManager:
         # Handle result
         if response.get("success"):
             confirmation_url = response.get("confirmation_url")
-            await job_tracking_manager.update_status(
+            await job_tracking_manager.update_tracking(
                 user_id=user_id,
                 job_id=job_id,
                 status="applied",

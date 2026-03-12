@@ -13,12 +13,14 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.companies_dao import companies_dao
+from melting.core.dao.interview_dao import interview_dao
 from melting.core.dao.job_tracking_dao import JOB_STATUSES, job_tracking_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.jobs import (
     FullTrackedJob,
     JobActivityResponse,
     JobTrackingResponse,
+    TrackedJobsResponse,
 )
 from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
@@ -137,210 +139,91 @@ class JobTrackingManager:
     # STATUS UPDATES
     # =========================================================================
 
-    async def update_status(
+    async def update_tracking(
         self,
         user_id: str,
         job_id: str,
-        status: str,
-    ) -> JobTrackingResponse:
-        """Update job status with validation.
-
-        When transitioning to 'applied', uses mark_application_submitted DAO
-        to atomically set all application fields (status, applied_at,
-        application_state, application_submitted_at).
-        """
-        if status not in JOB_STATUSES:
-            raise ValidationException(
-                f"Invalid status '{status}'. Valid: {', '.join(sorted(JOB_STATUSES))}"
-            )
-
-        current = await job_tracking_dao.get_tracked_job(user_id, job_id)
-        if not current:
-            raise ValidationException("Job not tracked")
-
-        old_status = current.status
-
-        if status == "applied" and old_status != "applied":
-            tracking = await job_tracking_dao.mark_application_submitted(
-                job_id=job_id,
-                user_id=user_id,
-            )
-        else:
-            tracking = await job_tracking_dao.update_tracking(
-                user_id=user_id,
-                job_id=job_id,
-                status=status,
-            )
-
-        await job_tracking_dao.create_activity(
-            user_id=user_id,
-            job_id=job_id,
-            activity_type="status_change",
-            title=f"Status changed to {status}",
-            metadata={"from_status": old_status, "to_status": status},
-        )
-
-        app_logger.info(f"Job status updated: {job_id} {old_status} -> {status}")
-
-        # Task hook: auto-complete application task when applied
-        if status == "applied":
-            try:
-                await task_manager.complete_task_by_entity(
-                    user_id=user_id, type="application", job_id=job_id,
-                )
-            except Exception as e:
-                app_logger.error(f"Task hook failed (update_status): {e}")
-
-        return JobTrackingResponse.from_tracking(tracking)
-
-    async def update_notes(
-        self,
-        user_id: str,
-        job_id: str,
-        notes: str,
-    ) -> JobTrackingResponse:
-        """Update job notes."""
-        tracking = await job_tracking_dao.update_tracking(
-            user_id=user_id,
-            job_id=job_id,
-            notes=notes,
-        )
-
-        if not tracking:
-            raise ValidationException("Job not tracked")
-
-        return JobTrackingResponse.from_tracking(tracking)
-
-    # =========================================================================
-    # INTERVIEWS
-    # =========================================================================
-
-    async def schedule_interview(
-        self,
-        user_id: str,
-        job_id: str,
-        interview_date: datetime,
-        interview_type: Optional[str] = None,
-        interviewer: Optional[str] = None,
-    ) -> JobTrackingResponse:
-        """Schedule interview and set status to 'interviewing'."""
-        # Update tracking
-        tracking = await job_tracking_dao.update_tracking(
-            user_id=user_id,
-            job_id=job_id,
-            status="interviewing",
-            interview_date=interview_date,
-        )
-
-        if not tracking:
-            raise ValidationException("Job not tracked")
-
-        # Create activity
-        await job_tracking_dao.create_activity(
-            user_id=user_id,
-            job_id=job_id,
-            activity_type="interview_scheduled",
-            title=f"Interview scheduled: {interview_type or 'Interview'}",
-            occurred_at=interview_date,
-            metadata={
-                "interview_type": interview_type,
-                "interviewer": interviewer,
-                "scheduled_for": interview_date.isoformat(),
-            },
-        )
-
-        app_logger.info(f"Interview scheduled: {job_id} for {interview_date}")
-
-        # Task hook: create interview task
-        try:
-            job = await companies_dao.get_job(job_id)
-            company = await companies_dao.get_by_id(job.company_id) if job else None
-            company_name = company.name if company else "Unknown"
-            await task_manager.create_system_task(
-                user_id=user_id,
-                title=f"Prepare for interview at {company_name}",
-                type="interview",
-                priority="high",
-                due_date=interview_date,
-                company_id=job.company_id if job else None,
-                job_id=job_id,
-            )
-        except Exception as e:
-            app_logger.error(f"Task hook failed (schedule_interview): {e}")
-
-        return JobTrackingResponse.from_tracking(tracking)
-
-    async def clear_interview(
-        self,
-        user_id: str,
-        job_id: str,
-    ) -> JobTrackingResponse:
-        """Clear scheduled interview and revert status to 'applied'."""
-        tracking = await job_tracking_dao.update_tracking(
-            user_id=user_id,
-            job_id=job_id,
-            status="applied",
-            clear_interview_date=True,
-        )
-
-        if not tracking:
-            raise ValidationException("Job not tracked")
-
-        # Create activity
-        await job_tracking_dao.create_activity(
-            user_id=user_id,
-            job_id=job_id,
-            activity_type="interview_cleared",
-            title="Interview cleared",
-        )
-
-        app_logger.info(f"Interview cleared: {job_id}")
-
-        # Task hook: delete interview task
-        try:
-            await task_manager.delete_tasks_by_entity(
-                user_id=user_id, type="interview", job_id=job_id,
-            )
-        except Exception as e:
-            app_logger.error(f"Task hook failed (clear_interview): {e}")
-
-        return JobTrackingResponse.from_tracking(tracking)
-
-    async def complete_interview(
-        self,
-        user_id: str,
-        job_id: str,
-        outcome: str,
+        status: Optional[str] = None,
         notes: Optional[str] = None,
-    ) -> None:
-        """Record interview outcome."""
-        await job_tracking_dao.create_activity(
+    ) -> JobTrackingResponse:
+        if status is None and notes is None:
+            raise ValidationException("At least one of status or notes must be provided")
+
+        if status is not None:
+            if status not in JOB_STATUSES:
+                raise ValidationException(
+                    f"Invalid status '{status}'. Valid: {', '.join(sorted(JOB_STATUSES))}"
+                )
+
+            current = await job_tracking_dao.get_tracked_job(user_id, job_id)
+            if not current:
+                raise ValidationException("Job not tracked")
+
+            old_status = current.status
+
+            if status == "applied" and old_status != "applied":
+                tracking = await job_tracking_dao.mark_application_submitted(
+                    job_id=job_id,
+                    user_id=user_id,
+                )
+                # Also update notes if provided
+                if notes is not None:
+                    tracking = await job_tracking_dao.update_tracking(
+                        user_id=user_id,
+                        job_id=job_id,
+                        notes=notes,
+                    )
+            else:
+                tracking = await job_tracking_dao.update_tracking(
+                    user_id=user_id,
+                    job_id=job_id,
+                    status=status,
+                    notes=notes,
+                )
+
+            await job_tracking_dao.create_activity(
+                user_id=user_id,
+                job_id=job_id,
+                activity_type="status_change",
+                title=f"Status changed to {status}",
+                metadata={"from_status": old_status, "to_status": status},
+            )
+
+            app_logger.info(f"Job status updated: {job_id} {old_status} -> {status}")
+
+            if status == "applied":
+                try:
+                    await task_manager.complete_task_by_entity(
+                        user_id=user_id, type="application", job_id=job_id,
+                    )
+                except Exception as e:
+                    app_logger.error(f"Task hook failed (update_tracking): {e}")
+
+            if status in ("rejected", "withdrawn", "saved"):
+                try:
+                    interviews = await interview_dao.get_by_job(user_id, job_id)
+                    for interview in interviews:
+                        if interview.status in ("scheduled", "rescheduled"):
+                            await interview_dao.update(user_id, interview.id, status="cancelled")
+                    await task_manager.delete_tasks_by_entity(
+                        user_id=user_id, type="interview", job_id=job_id,
+                    )
+                except Exception as e:
+                    app_logger.error(f"Task hook failed (cancel interviews on status change): {e}")
+
+            return JobTrackingResponse.from_tracking(tracking)
+
+        # Notes-only update
+        tracking = await job_tracking_dao.update_tracking(
             user_id=user_id,
             job_id=job_id,
-            activity_type="interview_completed",
-            title=f"Interview completed: {outcome}",
             notes=notes,
-            metadata={"outcome": outcome},
         )
 
-        app_logger.info(f"Interview completed: {job_id} outcome={outcome}")
+        if not tracking:
+            raise ValidationException("Job not tracked")
 
-        # Task hook: auto-complete interview task
-        try:
-            await task_manager.complete_task_by_entity(
-                user_id=user_id, type="interview", job_id=job_id,
-            )
-        except Exception as e:
-            app_logger.error(f"Task hook failed (complete_interview): {e}")
-
-    async def get_upcoming_interviews(
-        self,
-        user_id: str,
-        days_ahead: int = 7,
-    ) -> List[Dict[str, Any]]:
-        """Get interviews scheduled in next N days."""
-        rows = await job_tracking_dao.get_upcoming_interviews(user_id, days_ahead)
-        return rows
+        return JobTrackingResponse.from_tracking(tracking)
 
     # =========================================================================
     # OFFERS
@@ -446,25 +329,23 @@ class JobTrackingManager:
         status: Optional[str] = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> List[Dict[str, Any]]:
-        """Get tracked jobs with job/company details."""
-        return await job_tracking_dao.get_tracked_jobs(
+    ) -> TrackedJobsResponse:
+        jobs = await job_tracking_dao.get_tracked_jobs(
             user_id=user_id,
             company_id=company_id,
             status=status,
             limit=limit,
             offset=offset,
         )
+        status_counts = await job_tracking_dao.get_tracked_jobs_count_by_status(user_id)
 
-    async def get_status_counts(self, user_id: str) -> Dict[str, int]:
-        """Get counts by status."""
-        return await job_tracking_dao.get_tracked_jobs_count_by_status(user_id)
+        return TrackedJobsResponse(
+            jobs=jobs,
+            total_count=len(jobs),
+            status_counts=status_counts,
+        )
 
-    # =========================================================================
-    # ACTIVITIES
-    # =========================================================================
-
-    async def add_activity(
+    async def log_activity(
         self,
         user_id: str,
         job_id: str,
@@ -474,7 +355,6 @@ class JobTrackingManager:
         contact_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
     ) -> JobActivityResponse:
-        """Add custom activity to job timeline."""
         activity = await job_tracking_dao.create_activity(
             user_id=user_id,
             job_id=job_id,
@@ -502,7 +382,7 @@ class JobTrackingManager:
         user_id: str,
         limit: int = 20,
     ) -> List[Dict[str, Any]]:
-        """Get recent activities across all jobs with job_title, company_name."""
+        """Get recent activities across all tracked jobs."""
         return await job_tracking_dao.get_recent_activities(user_id, limit)
 
     async def get_application_snapshot(

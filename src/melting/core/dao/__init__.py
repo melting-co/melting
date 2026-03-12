@@ -9,6 +9,7 @@ from melting.core.dao.api_usage_dao import api_usage_dao
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.company_tracking_dao import company_tracking_dao
 from melting.core.dao.contact_tracking_dao import contact_tracking_dao
+from melting.core.dao.interview_dao import interview_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.dao.outreach_messages_dao import outreach_messages_dao
 from melting.core.dao.outreach_templates_dao import outreach_templates_dao
@@ -21,6 +22,7 @@ __all__ = [
     "companies_dao",
     "company_tracking_dao",
     "contact_tracking_dao",
+    "interview_dao",
     "job_tracking_dao",
     "outreach_messages_dao",
     "outreach_templates_dao",

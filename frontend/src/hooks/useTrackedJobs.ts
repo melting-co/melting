@@ -96,13 +96,14 @@ export function useTrackedJobIds(companyId?: string): UseTrackedJobIdsResult {
     setError(null);
 
     try {
-      const response = await authenticatedFetch<ApiResponse<TrackedJobRecord[]>>(
+      const response = await authenticatedFetch<ApiResponse<TrackedJobRecord[] | { jobs: TrackedJobRecord[] }>>(
         `${API_ENDPOINTS.TRACKING_JOBS.LIST}?company_id=${companyId}`
       );
 
       if (response.status === 'success' && response.data) {
-        const ids = new Set(response.data.map((job) => job.job_id));
-        const dataMap = new Map(response.data.map((job) => [job.job_id, job]));
+        const jobs: TrackedJobRecord[] = Array.isArray(response.data) ? response.data : response.data.jobs;
+        const ids = new Set(jobs.map((job: TrackedJobRecord) => job.job_id));
+        const dataMap = new Map(jobs.map((job: TrackedJobRecord) => [job.job_id, job]));
         setTrackedJobIds(ids);
         setTrackingData(dataMap);
       } else {

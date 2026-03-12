@@ -7,7 +7,7 @@ Domain models organized by entity type. These replace the old monolithic `dao/mo
 | File | Entity Models | Response/Enum Models |
 |------|---------------|---------------------|
 | `users.py` | `User` | - |
-| `companies.py` | `Company`, `CompanyTracking` | `CompanyInterestLevel`, `CompanySearchResult`, `CompanyTrackingResponse`, `TrackedCompanyWithDetails`, `TrackedCompanyWithStats`, `TrackingCounts`, `PursuitStatus`, `JobStats`, `ContactStats`, `TimelineActivity`, `NewsArticle`, `ResearchReport` |
+| `companies.py` | `Company`, `CompanyTracking` | `CompanyInterestLevel`, `CompanySearchResult`, `CompanyTrackingResponse`, `TrackedCompaniesResponse`, `TrackedCompanyWithDetails`, `TrackedCompanyWithStats`, `PursuitStatus`, `JobStats`, `ContactStats`, `TimelineActivity`, `NewsArticle`, `ResearchReport` |
 | `jobs.py` | `Job`, `JobTracking`, `JobActivity` | `JobTrackingStatus` |
 | `contacts.py` | `Contact`, `ContactTracking`, `ContactActivity` | `ContactTemperature` |
 | `sequences.py` | `Sequence` | `SequenceStatus`, `EnrollmentStatus` |

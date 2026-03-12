@@ -61,16 +61,23 @@ function CompactCard({
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <span
+              role="button"
+              tabIndex={0}
               onClick={(e) => {
                 e.stopPropagation();
                 onSignalClick?.(signal);
               }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.stopPropagation();
+                  onSignalClick?.(signal);
+                }
+              }}
               className="text-sm text-foreground font-medium hover:text-accent transition-colors text-left cursor-pointer"
             >
               {signal.company_name}
-            </button>
+            </span>
             {signal.isTracked && (
               <span className="text-xs text-muted-foreground">Tracked</span>
             )}

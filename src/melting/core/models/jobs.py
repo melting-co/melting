@@ -298,6 +298,13 @@ class JobActivityResponse(BaseModel):
         )
 
 
+class TrackedJobsResponse(BaseModel):
+    """Response for paginated tracked jobs list with counts."""
+    jobs: List[Dict[str, Any]]
+    total_count: int
+    status_counts: Dict[str, int]
+
+
 class JobTrackingDetails(BaseModel):
     """Nested tracking details for FullTrackedJob."""
     status: str

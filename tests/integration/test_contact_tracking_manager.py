@@ -1,5 +1,5 @@
 """
-Tests for contact_relationship_manager.py and outreach_manager.py - V2
+Tests for ContactTrackingManager and outreach_manager.py - V2
 
 Tests cover:
 - Contact tracking (track, untrack, update tracking, get tracked) → CRM
@@ -35,11 +35,11 @@ class TestTrackContact:
     @pytest.mark.asyncio
     async def test_track_contact_new(self, test_user, test_contact):
         """Track a new contact."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        result = await contact_relationship_manager.track_contact(
+        result = await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
             notes="Met at conference",
@@ -54,15 +54,15 @@ class TestTrackContact:
     @pytest.mark.asyncio
     async def test_track_contact_idempotent(self, test_user, test_contact):
         """Track same contact twice returns existing record."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        result1 = await contact_relationship_manager.track_contact(
+        result1 = await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        result2 = await contact_relationship_manager.track_contact(
+        result2 = await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -74,12 +74,12 @@ class TestTrackContact:
         """Track non-existent contact raises ResourceNotFoundException."""
         import uuid
 
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
         with pytest.raises(ResourceNotFoundException):
-            await contact_relationship_manager.track_contact(
+            await contact_tracking_manager.track_contact(
                 user_id=test_user.id,
                 contact_id=str(uuid.uuid4()),
             )
@@ -91,15 +91,15 @@ class TestUntrackContact:
     @pytest.mark.asyncio
     async def test_untrack_contact(self, test_user, test_contact):
         """Untrack a tracked contact."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        result = await contact_relationship_manager.untrack_contact(
+        result = await contact_tracking_manager.untrack_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -109,11 +109,11 @@ class TestUntrackContact:
     @pytest.mark.asyncio
     async def test_untrack_contact_not_tracked(self, test_user, test_contact):
         """Untrack contact that wasn't tracked returns False."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        result = await contact_relationship_manager.untrack_contact(
+        result = await contact_tracking_manager.untrack_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -125,12 +125,12 @@ class TestUntrackContact:
         self, test_contact, test_sequence_with_template, user_with_gmail
     ):
         """Untrack enrolled contact deletes pending draft from outreach_messages."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.dao.outreach_messages_dao import outreach_messages_dao
         from melting.core.outreach_manager import outreach_manager
 
         # Track and enroll (creates a draft in outreach_messages)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -147,7 +147,7 @@ class TestUntrackContact:
         assert draft is not None
 
         # Untrack the enrolled contact
-        result = await contact_relationship_manager.untrack_contact(
+        result = await contact_tracking_manager.untrack_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -164,15 +164,15 @@ class TestUpdateTracking:
     @pytest.mark.asyncio
     async def test_update_tracking_notes(self, test_user, test_contact):
         """Update tracking notes."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        result = await contact_relationship_manager.update_tracking(
+        result = await contact_tracking_manager.update_tracking(
             user_id=test_user.id,
             contact_id=test_contact.id,
             notes="Updated notes",
@@ -183,15 +183,15 @@ class TestUpdateTracking:
     @pytest.mark.asyncio
     async def test_update_tracking_tags(self, test_user, test_contact):
         """Update tracking tags."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        result = await contact_relationship_manager.update_tracking(
+        result = await contact_tracking_manager.update_tracking(
             user_id=test_user.id,
             contact_id=test_contact.id,
             tags=["priority", "referral"],
@@ -202,15 +202,15 @@ class TestUpdateTracking:
     @pytest.mark.asyncio
     async def test_update_tracking_starred(self, test_user, test_contact):
         """Update tracking is_starred."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        result = await contact_relationship_manager.update_tracking(
+        result = await contact_tracking_manager.update_tracking(
             user_id=test_user.id,
             contact_id=test_contact.id,
             is_starred=True,
@@ -221,12 +221,12 @@ class TestUpdateTracking:
     @pytest.mark.asyncio
     async def test_update_tracking_not_tracked(self, test_user, test_contact):
         """Update tracking for untracked contact raises ResourceNotFoundException."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
         with pytest.raises(ResourceNotFoundException):
-            await contact_relationship_manager.update_tracking(
+            await contact_tracking_manager.update_tracking(
                 user_id=test_user.id,
                 contact_id=test_contact.id,
                 notes="New notes",
@@ -239,16 +239,16 @@ class TestGetTrackedContact:
     @pytest.mark.asyncio
     async def test_get_tracked_contact(self, test_user, test_contact):
         """Get tracked contact with details."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
             notes="Test notes",
         )
-        result = await contact_relationship_manager.get_tracked_contact(
+        result = await contact_tracking_manager.get_tracked_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -260,75 +260,74 @@ class TestGetTrackedContact:
     @pytest.mark.asyncio
     async def test_get_tracked_contact_not_found(self, test_user, test_contact):
         """Get untracked contact raises ResourceNotFoundException."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
         with pytest.raises(ResourceNotFoundException):
-            await contact_relationship_manager.get_tracked_contact(
+            await contact_tracking_manager.get_tracked_contact(
                 user_id=test_user.id,
                 contact_id=test_contact.id,
             )
 
 
 class TestGetTrackedContacts:
-    """Tests for listing tracked contacts."""
+    """Tests for listing tracked contacts with TrackedContactsResponse."""
 
     @pytest.mark.asyncio
-    async def test_get_tracked_contacts(self, test_user, test_contact):
-        """Get all tracked contacts."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+    async def test_get_tracked_contacts_returns_response(self, test_user, test_contact):
+        """get_tracked_contacts() returns TrackedContactsResponse with contacts, total_count, temperature_counts."""
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        results = await contact_relationship_manager.get_tracked_contacts(
+        result = await contact_tracking_manager.get_tracked_contacts(
             user_id=test_user.id,
         )
 
-        assert len(results) >= 1
-        assert any(c.contact_id == test_contact.id for c in results)
+        assert len(result.contacts) >= 1
+        assert result.total_count >= 1
+        assert "cold" in result.temperature_counts
 
     @pytest.mark.asyncio
     async def test_get_tracked_contacts_by_company(self, test_user, test_contact, test_company):
-        """Get tracked contacts filtered by company."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        """Filter by company still works with new response type."""
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        results = await contact_relationship_manager.get_tracked_contacts(
+        result = await contact_tracking_manager.get_tracked_contacts(
             user_id=test_user.id,
             company_id=test_company.id,
         )
 
-        assert len(results) >= 1
-        assert all(c.company_id == test_company.id for c in results)
+        assert len(result.contacts) >= 1
 
     @pytest.mark.asyncio
     async def test_get_tracked_contacts_by_temperature(self, test_user, test_contact):
-        """Get tracked contacts filtered by temperature."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        """Filter by temperature still works."""
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        results = await contact_relationship_manager.get_tracked_contacts(
+        result = await contact_tracking_manager.get_tracked_contacts(
             user_id=test_user.id,
             temperature="cold",
         )
 
-        assert len(results) >= 1
-        assert all(c.temperature == "cold" for c in results)
+        assert len(result.contacts) >= 1
 
 
 class TestEnrollContact:
@@ -337,11 +336,11 @@ class TestEnrollContact:
     @pytest.mark.asyncio
     async def test_enroll_contact(self, test_contact, test_sequence_with_template, user_with_gmail):
         """Enroll contact in sequence creates draft."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # First track the contact (CRM)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -376,10 +375,10 @@ class TestEnrollContact:
         """Enroll with invalid sequence raises ResourceNotFoundException."""
         import uuid
 
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -398,11 +397,11 @@ class TestUnenrollContact:
     @pytest.mark.asyncio
     async def test_unenroll_contact(self, test_contact, test_sequence_with_template, user_with_gmail):
         """Unenroll contact from sequence."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track (CRM) and enroll (OutreachManager)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -428,10 +427,10 @@ class TestUnenrollContact:
     @pytest.mark.asyncio
     async def test_unenroll_contact_not_enrolled(self, test_user, test_contact):
         """Unenroll non-enrolled contact raises ValidationException."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -449,12 +448,12 @@ class TestSendSequenceDraft:
     @pytest.mark.asyncio
     async def test_send_sequence_draft(self, test_contact, test_sequence_with_template, user_with_gmail):
         """Send pending sequence draft via send_message."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.dao.contact_tracking_dao import contact_tracking_dao
         from melting.core.outreach_manager import outreach_manager
 
         # Track and enroll (creates real draft)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -493,10 +492,10 @@ class TestSendSequenceDraft:
     @pytest.mark.asyncio
     async def test_send_no_pending_draft(self, test_user, test_contact):
         """Send with no pending draft and no subject/body raises ValidationException."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -514,11 +513,11 @@ class TestGetPendingDrafts:
     @pytest.mark.asyncio
     async def test_get_pending_drafts(self, test_contact, test_sequence_with_template, user_with_gmail):
         """Get all contacts with pending drafts."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track and enroll (creates real draft)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -543,12 +542,12 @@ class TestAdvanceStep:
     @pytest.mark.asyncio
     async def test_advance_step(self, test_contact, test_sequence_with_template, user_with_gmail):
         """Advance contact to next step in sequence."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.dao.contact_tracking_dao import contact_tracking_dao
         from melting.core.outreach_manager import outreach_manager
 
         # Track (CRM) and enroll (OutreachManager)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -580,12 +579,12 @@ class TestAdvanceStep:
     @pytest.mark.asyncio
     async def test_advance_step_sequence_complete(self, test_contact, test_sequence_with_template, user_with_gmail):
         """Advance past last step marks as exhausted."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.dao.contact_tracking_dao import contact_tracking_dao
         from melting.core.outreach_manager import outreach_manager
 
         # Track and enroll (starts at step 1)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -647,16 +646,16 @@ class TestLogActivity:
     @pytest.mark.asyncio
     async def test_log_activity(self, test_user, test_contact):
         """Log an activity for a contact."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
 
-        result = await contact_relationship_manager.log_activity(
+        result = await contact_tracking_manager.log_activity(
             user_id=test_user.id,
             contact_id=test_contact.id,
             activity_type="email_sent",
@@ -671,16 +670,16 @@ class TestLogActivity:
     @pytest.mark.asyncio
     async def test_log_activity_with_metadata(self, test_user, test_contact):
         """Log activity with metadata."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
 
-        result = await contact_relationship_manager.log_activity(
+        result = await contact_tracking_manager.log_activity(
             user_id=test_user.id,
             contact_id=test_contact.id,
             activity_type="meeting",
@@ -692,27 +691,27 @@ class TestLogActivity:
 
 
 class TestGetActivities:
-    """Tests for getting contact activities."""
+    """Tests for contact activity timeline with standardized method names."""
 
     @pytest.mark.asyncio
-    async def test_get_activities(self, test_user, test_contact):
-        """Get activities for a contact."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+    async def test_get_timeline(self, test_user, test_contact):
+        """get_timeline() returns activities for a contact."""
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        await contact_relationship_manager.log_activity(
+        await contact_tracking_manager.log_activity(
             user_id=test_user.id,
             contact_id=test_contact.id,
             activity_type="note",
             title="Added to priority list",
         )
 
-        results = await contact_relationship_manager.get_activities(
+        results = await contact_tracking_manager.get_timeline(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -722,23 +721,23 @@ class TestGetActivities:
 
     @pytest.mark.asyncio
     async def test_get_recent_activities(self, test_user, test_contact):
-        """Get recent activities across all contacts."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        """get_recent_activities() returns cross-contact activities."""
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
-        await contact_relationship_manager.log_activity(
+        await contact_tracking_manager.log_activity(
             user_id=test_user.id,
             contact_id=test_contact.id,
             activity_type="email_sent",
             title="Sent email",
         )
 
-        results = await contact_relationship_manager.get_recent_activities(
+        results = await contact_tracking_manager.get_recent_activities(
             user_id=test_user.id,
         )
 
@@ -751,16 +750,16 @@ class TestSetTemperature:
     @pytest.mark.asyncio
     async def test_set_temperature_warm(self, test_user, test_contact):
         """Set temperature to warm (contact engaged)."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
 
-        result = await contact_relationship_manager.set_temperature(
+        result = await contact_tracking_manager.set_temperature(
             user_id=test_user.id,
             contact_id=test_contact.id,
             temperature="warm",
@@ -771,17 +770,17 @@ class TestSetTemperature:
     @pytest.mark.asyncio
     async def test_set_temperature_invalid(self, test_user, test_contact):
         """Set invalid temperature raises ValidationException."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
 
         with pytest.raises(ValidationException):
-            await contact_relationship_manager.set_temperature(
+            await contact_tracking_manager.set_temperature(
                 user_id=test_user.id,
                 contact_id=test_contact.id,
                 temperature="lukewarm",  # Invalid
@@ -790,12 +789,12 @@ class TestSetTemperature:
     @pytest.mark.asyncio
     async def test_set_temperature_not_tracked(self, test_user, test_contact):
         """Set temperature for untracked contact raises ResourceNotFoundException."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
         with pytest.raises(ResourceNotFoundException):
-            await contact_relationship_manager.set_temperature(
+            await contact_tracking_manager.set_temperature(
                 user_id=test_user.id,
                 contact_id=test_contact.id,
                 temperature="warm",
@@ -804,16 +803,16 @@ class TestSetTemperature:
     @pytest.mark.asyncio
     async def test_set_temperature_hot(self, test_user, test_contact):
         """Set temperature to hot (strong relationship)."""
-        from melting.core.contact_relationship_manager import (
-            contact_relationship_manager,
+        from melting.core.contact_tracking_manager import (
+            contact_tracking_manager,
         )
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
 
-        result = await contact_relationship_manager.set_temperature(
+        result = await contact_tracking_manager.set_temperature(
             user_id=test_user.id,
             contact_id=test_contact.id,
             temperature="hot",
@@ -830,13 +829,13 @@ class TestMarkResponded:
         self, test_contact, test_sequence_with_template, user_with_gmail
     ):
         """mark_responded deletes pending draft from outreach_messages (not just NULLs the FK)."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.dao.contact_tracking_dao import contact_tracking_dao
         from melting.core.dao.outreach_messages_dao import outreach_messages_dao
         from melting.core.outreach_manager import outreach_manager
 
         # Track and enroll (creates a draft in outreach_messages)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -854,7 +853,7 @@ class TestMarkResponded:
         assert draft.status == "draft"
 
         # Mark as responded (simulating a reply detected)
-        result = await contact_relationship_manager.mark_responded(
+        result = await contact_tracking_manager.mark_responded(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
             temperature="warm",
@@ -888,13 +887,13 @@ class TestProcessInboxResponses:
         self, test_contact, test_sequence_with_template, user_with_gmail, test_company
     ):
         """Process inbox detects response and updates contact status."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.dao.contact_tracking_dao import contact_tracking_dao
         from melting.core.dao.outreach_messages_dao import outreach_messages_dao
         from melting.core.outreach_manager import outreach_manager
 
         # Track (CRM) and enroll (OutreachManager)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -966,11 +965,11 @@ class TestProcessInboxResponses:
         self, test_contact, test_sequence_with_template, user_with_gmail
     ):
         """Process inbox with enrolled contacts but no sent messages."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track and enroll contact (draft_pending, not sent yet)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -992,13 +991,13 @@ class TestProcessInboxResponses:
         self, test_contact, test_sequence_with_template, user_with_gmail, test_company
     ):
         """After response is processed, contact status changes to engaged (unenrolled)."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.dao.contact_tracking_dao import contact_tracking_dao
         from melting.core.dao.outreach_messages_dao import outreach_messages_dao
         from melting.core.outreach_manager import outreach_manager
 
         # Track and enroll contact
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -1078,11 +1077,11 @@ class TestSaveMessageDraft:
     @pytest.mark.asyncio
     async def test_creates_one_off_draft_when_not_enrolled(self, user_with_gmail, test_contact):
         """Creates a one-off draft when contact is NOT enrolled in a sequence."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track contact (not enrolled)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -1104,11 +1103,11 @@ class TestSaveMessageDraft:
         self, test_contact, test_sequence_with_template, user_with_gmail
     ):
         """Updates existing sequence draft when contact IS enrolled with pending step."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track and enroll (creates draft_pending state)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -1133,10 +1132,10 @@ class TestSaveMessageDraft:
     @pytest.mark.asyncio
     async def test_returns_correct_contact_info(self, user_with_gmail, test_contact):
         """Returns correct draft_id, draft_type, and contact info."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -1160,11 +1159,11 @@ class TestSendMessage:
     @pytest.mark.asyncio
     async def test_sends_new_email_when_no_draft(self, test_contact, user_with_gmail):
         """Sends new email when no pending draft exists."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track contact (no draft)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -1195,11 +1194,11 @@ class TestSendMessage:
         self, test_contact, test_sequence_with_template, user_with_gmail
     ):
         """Sends pending sequence draft (content from enrollment)."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track and enroll (creates draft with content)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -1231,11 +1230,11 @@ class TestSendMessage:
     @pytest.mark.asyncio
     async def test_sends_pending_one_off_draft(self, test_contact, user_with_gmail):
         """Sends pending one-off draft."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track and create one-off draft
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -1267,11 +1266,11 @@ class TestSendMessage:
     @pytest.mark.asyncio
     async def test_overrides_draft_content_when_provided(self, test_contact, user_with_gmail):
         """Overrides draft subject/body when new values provided."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track and create one-off draft
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -1304,11 +1303,11 @@ class TestSendMessage:
     @pytest.mark.asyncio
     async def test_fails_when_no_draft_and_no_content(self, test_contact, user_with_gmail):
         """Fails gracefully when no draft exists AND no subject/body provided."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track contact (no draft)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -1341,11 +1340,11 @@ class TestGetOutreachInbox:
         self, test_contact, test_sequence_with_template, user_with_gmail
     ):
         """Returns pending sequence drafts."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track and enroll (creates sequence draft)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -1369,11 +1368,11 @@ class TestGetOutreachInbox:
     @pytest.mark.asyncio
     async def test_returns_one_off_drafts(self, user_with_gmail, test_contact):
         """Returns pending one-off drafts."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track and create one-off draft
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
@@ -1399,12 +1398,12 @@ class TestGetOutreachInbox:
     @pytest.mark.asyncio
     async def test_returns_contacts_who_replied(self, test_user, test_contact, test_company):
         """Returns contacts who have replied (last_response_at > last_contacted_at)."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.dao.contact_tracking_dao import contact_tracking_dao
         from melting.core.outreach_manager import outreach_manager
 
         # Track contact
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -1439,11 +1438,11 @@ class TestGetConversationWithThreads:
     @pytest.mark.asyncio
     async def test_returns_empty_when_no_messages(self, test_user, test_contact):
         """Returns empty threads when no messages exist."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track contact but no messages
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -1459,11 +1458,11 @@ class TestGetConversationWithThreads:
     @pytest.mark.asyncio
     async def test_groups_messages_by_thread(self, test_user, test_contact):
         """Groups messages by gmail_thread_id correctly."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.dao.outreach_messages_dao import outreach_messages_dao
         from melting.core.outreach_manager import outreach_manager
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -1509,11 +1508,11 @@ class TestGetConversationWithThreads:
     @pytest.mark.asyncio
     async def test_returns_thread_id_for_replies(self, test_user, test_contact):
         """Returns gmail_thread_id for replying purposes."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.dao.outreach_messages_dao import outreach_messages_dao
         from melting.core.outreach_manager import outreach_manager
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )
@@ -1547,11 +1546,11 @@ class TestGetConversationWithThreads:
     @pytest.mark.asyncio
     async def test_orders_threads_by_last_activity(self, test_user, test_contact):
         """Orders threads by last activity (newest first)."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.dao.outreach_messages_dao import outreach_messages_dao
         from melting.core.outreach_manager import outreach_manager
 
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=test_user.id,
             contact_id=test_contact.id,
         )

@@ -149,13 +149,11 @@ async def update_company(
         )
         message = "Company now tracked"
     elif action == "update":
-        if interest_level:
-            result = await company_tracking_manager.update_interest_level(
-                user_id, company_id, interest_level
+        if interest_level or notes is not None:
+            result = await company_tracking_manager.update_tracking(
+                user_id, company_id, interest_level=interest_level, notes=notes
             )
-        if notes is not None:
-            result = await company_tracking_manager.update_notes(user_id, company_id, notes)
-        if not interest_level and notes is None:
+        else:
             result = await company_tracking_manager.get_tracked_company(user_id, company_id)
         message = "Company tracking updated"
     elif action == "untrack":
