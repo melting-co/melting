@@ -442,7 +442,7 @@ function PipelineColumn({
 
         {/* Column content */}
         <div className={cn(
-          'flex-1 space-y-3 overflow-y-auto p-2 rounded-lg border border-dashed border-border',
+          'flex-1 space-y-3 overflow-y-auto p-2 rounded-lg border border-dashed border-border bg-surface/30',
           COLUMN_BORDER_COLORS[status],
           'border-t-2'
         )}>
