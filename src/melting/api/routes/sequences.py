@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
-from melting.core.outreach_manager import outreach_manager
+from melting.core.outreach.outreach_manager import outreach_manager
 
 router = APIRouter()
 

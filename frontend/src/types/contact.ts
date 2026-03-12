@@ -46,7 +46,6 @@ export interface ContactTracking {
   current_step?: number;
   next_step_at?: string | null;
   draft_message_id?: string | null;
-  gmail_thread_ids?: string[];
   error_message?: string | null;
   error_count?: number;
 
@@ -154,7 +153,7 @@ export interface ContactMessage {
   opened_at?: string;
   replied_at?: string;
   sequence_step?: number;
-  gmail_thread_id?: string;
+  external_thread_id?: string;
 }
 
 /** Sequence enrollment for a contact */
@@ -191,7 +190,7 @@ export interface SendEmailRequest {
   subject: string;
   body: string;
   attach_resume?: boolean;
-  gmail_thread_id?: string; // For continuing existing conversation thread
+  external_thread_id?: string; // For continuing existing conversation thread
 }
 
 /** Request to save a draft for a contact */
@@ -201,9 +200,9 @@ export interface SaveDraftRequest {
   template_id?: string;
 }
 
-/** Gmail thread for thread picker UI */
+/** Thread for thread picker UI */
 export interface ContactThread {
-  gmail_thread_id: string;
+  external_thread_id: string;
   subject: string;
   last_message_at: string;
 }

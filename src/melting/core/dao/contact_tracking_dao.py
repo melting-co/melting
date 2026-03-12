@@ -174,12 +174,8 @@ class ContactTrackingDAO(BaseDAO):
         self,
         user_id: str,
         contact_id: str,
-        gmail_thread_id: Optional[str] = None,
     ) -> Optional[ContactTracking]:
-        """
-        Atomically increment times_contacted and update last_contacted_at.
-        If gmail_thread_id provided and not already in array, appends it.
-        """
+        """Atomically increment times_contacted and update last_contacted_at."""
 
         async def query(conn):
             row = await conn.fetchrow(
@@ -187,18 +183,12 @@ class ContactTrackingDAO(BaseDAO):
                 UPDATE contact_tracking
                 SET times_contacted = times_contacted + 1,
                     last_contacted_at = NOW(),
-                    gmail_thread_ids = CASE
-                        WHEN $3::text IS NULL THEN gmail_thread_ids
-                        WHEN $3 = ANY(COALESCE(gmail_thread_ids, '{}')) THEN gmail_thread_ids
-                        ELSE array_append(COALESCE(gmail_thread_ids, '{}'), $3)
-                    END,
                     updated_at = NOW()
                 WHERE user_id = $1 AND contact_id = $2
                 RETURNING *
                 """,
                 user_id,
                 contact_id,
-                gmail_thread_id,
             )
             return ContactTracking(**dict(row)) if row else None
 
@@ -762,7 +752,7 @@ class ContactTrackingDAO(BaseDAO):
         Unenroll contact from sequence (manual removal).
 
         Sets enrollment_status to NULL (clean slate, no longer enrolled).
-        Does NOT change temperature or gmail_thread_ids - those are relationship state.
+        Does NOT change temperature - that's relationship state.
         """
 
         async def query(conn):
@@ -862,15 +852,12 @@ class ContactTrackingDAO(BaseDAO):
         user_id: str,
         contact_id: str,
         next_step_at: datetime,
-        gmail_thread_id: Optional[str] = None,
     ) -> Optional[ContactTracking]:
-        """
-        Mark current step as sent and advance to next.
+        """Mark current step as sent and advance to next.
 
         Sets enrollment_status='awaiting_response', increments current_step
         and times_contacted, updates last_contacted_at, sets next_step_at,
         clears draft_message_id.
-        If gmail_thread_id provided and not already in array, appends it.
         """
 
         async def query(conn):
@@ -883,11 +870,6 @@ class ContactTrackingDAO(BaseDAO):
                     last_contacted_at = NOW(),
                     next_step_at = $3,
                     draft_message_id = NULL,
-                    gmail_thread_ids = CASE
-                        WHEN $4::text IS NULL THEN gmail_thread_ids
-                        WHEN $4 = ANY(COALESCE(gmail_thread_ids, '{}')) THEN gmail_thread_ids
-                        ELSE array_append(COALESCE(gmail_thread_ids, '{}'), $4)
-                    END,
                     updated_at = NOW()
                 WHERE user_id = $1 AND contact_id = $2
                 RETURNING *
@@ -895,7 +877,6 @@ class ContactTrackingDAO(BaseDAO):
                 user_id,
                 contact_id,
                 next_step_at,
-                gmail_thread_id,
             )
             return ContactTracking(**dict(row)) if row else None
 
@@ -910,7 +891,6 @@ class ContactTrackingDAO(BaseDAO):
         Mark contact as exhausted (sequence complete, no response).
 
         Clears all enrollment fields. Temperature stays cold (they never engaged).
-        Does NOT clear gmail_thread_ids - that's conversation history.
         """
 
         async def query(conn):

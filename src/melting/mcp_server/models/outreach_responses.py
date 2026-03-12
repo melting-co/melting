@@ -2,7 +2,7 @@
 MCP Response Models for Outreach Tools
 
 Slim response models that expose only essential fields to the agent.
-Hide internal system fields, Gmail IDs (except where needed for replies),
+Hide internal system fields, external IDs (except where needed for replies),
 and internal timestamps.
 
 These models serve dual purposes:
@@ -103,15 +103,15 @@ class PendingDraftSummary(BaseModel):
 
 class ThreadSummary(BaseModel):
     """
-    Gmail thread for reply selection.
+    Thread for reply selection.
 
     Used by: get_contact_threads
 
-    NOTE: gmail_thread_id is intentionally included here because
+    NOTE: external_thread_id is included here because
     the agent needs it to reply to existing conversations via send_email.
     """
 
-    gmail_thread_id: str  # Required for send_email replies
+    external_thread_id: str  # Required for send_email replies
     subject: Optional[str] = None
     last_message_at: str  # YYYY-MM-DD
 
@@ -119,7 +119,7 @@ class ThreadSummary(BaseModel):
     def from_contact_thread(cls, thread: ContactThread) -> "ThreadSummary":
         """Create from ContactThread."""
         return cls(
-            gmail_thread_id=thread.gmail_thread_id,
+            external_thread_id=thread.external_thread_id,
             subject=thread.subject,
             last_message_at=format_date(thread.last_message_at),
         )
@@ -146,7 +146,7 @@ class EmailSendResult(BaseModel):
     """Result of sending an email."""
 
     message_id: str
-    gmail_message_id: Optional[str] = None
+    external_message_id: Optional[str] = None
     sent_at: Optional[str] = None
     message_type: str  # "sequence" or "one_off"
 

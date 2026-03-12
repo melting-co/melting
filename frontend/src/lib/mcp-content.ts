@@ -411,10 +411,10 @@ export const MCP_TOOLS: McpTool[] = [
       { name: 'body', type: 'string', required: false, description: 'Email body (optional if pending draft exists)' },
       { name: 'template_id', type: 'string', required: false, description: 'Template ID used' },
       { name: 'attach_resume', type: 'boolean', required: false, description: 'Whether to attach your resume' },
-      { name: 'gmail_thread_id', type: 'string', required: false, description: 'Thread ID to reply in existing conversation' },
+      { name: 'external_thread_id', type: 'string', required: false, description: 'Thread ID to reply in existing conversation' },
     ],
     example: '"Send the email to Sarah" or "Approve Mike\'s draft"',
-    returns: 'Send confirmation with message_id, gmail_message_id, sent_at timestamp, and message_type',
+    returns: 'Send confirmation with message_id, external_message_id, sent_at timestamp, and message_type',
   },
   {
     name: 'get_outreach_inbox',
@@ -430,7 +430,7 @@ export const MCP_TOOLS: McpTool[] = [
     parameters: [
       { name: 'contact_id', type: 'string', required: true, description: 'UUID of the contact' },
     ],
-    returns: 'Conversation threads with messages and gmail_thread_id for replying',
+    returns: 'Conversation threads with messages and external_thread_id for replying',
   },
 
   // =========================================================================

@@ -4,7 +4,7 @@ Template Renderer - Variable substitution, validation, preview
 Handles rendering templates with {{variable.name}} placeholders.
 
 Usage:
-    from melting.core.template_renderer import template_renderer
+    from melting.core.outreach.template_renderer import template_renderer
 
     # Render with real data
     result = await template_renderer.preview_template_content(

@@ -79,13 +79,13 @@ class TestMessageCreation:
             contact_id=test_contact.id,
             body="Thanks for reaching out! I'd love to chat.",
             subject="Re: Quick question",
-            gmail_message_id="gmail-msg-123",
-            gmail_thread_id="gmail-thread-456",
+            external_message_id="gmail-msg-123",
+            external_thread_id="gmail-thread-456",
         )
 
         assert message.direction == "inbound"
         assert message.status == "replied"
-        assert message.gmail_message_id == "gmail-msg-123"
+        assert message.external_message_id == "gmail-msg-123"
 
 
 class TestMessageQueries:
@@ -129,21 +129,22 @@ class TestMessageQueries:
         assert message is None
 
     @pytest.mark.asyncio
-    async def test_get_by_gmail_message_id(self, test_user, test_contact):
+    async def test_get_by_external_message_id(self, test_user, test_contact):
         """Fetch message by Gmail ID for deduplication."""
         await outreach_messages_dao.create(
             user_id=test_user.id,
             contact_id=test_contact.id,
             body="Test message",
-            gmail_message_id="unique-gmail-id-123",
+            external_message_id="unique-gmail-id-123",
         )
 
-        message = await outreach_messages_dao.get_by_gmail_message_id(
-            gmail_message_id="unique-gmail-id-123"
+        message = await outreach_messages_dao.get_by_external_message_id(
+            external_message_id="unique-gmail-id-123",
+            user_id=test_user.id,
         )
 
         assert message is not None
-        assert message.gmail_message_id == "unique-gmail-id-123"
+        assert message.external_message_id == "unique-gmail-id-123"
 
     @pytest.mark.asyncio
     async def test_get_conversation_with_contact(self, test_user, test_contact):
@@ -226,12 +227,12 @@ class TestMessageQueries:
         assert len(drafts) == 2
 
     @pytest.mark.asyncio
-    async def test_has_message_by_gmail_id(self, test_user, test_contact):
+    async def test_has_message_by_external_id(self, test_user, test_contact):
         """Check for existing Gmail message (deduplication)."""
         # Before creation
-        exists = await outreach_messages_dao.has_message_by_gmail_id(
+        exists = await outreach_messages_dao.has_message_by_external_id(
             user_id=test_user.id,
-            gmail_message_id="new-gmail-id",
+            external_message_id="new-gmail-id",
         )
         assert exists is False
 
@@ -240,12 +241,12 @@ class TestMessageQueries:
             user_id=test_user.id,
             contact_id=test_contact.id,
             body="Test",
-            gmail_message_id="new-gmail-id",
+            external_message_id="new-gmail-id",
         )
 
-        exists = await outreach_messages_dao.has_message_by_gmail_id(
+        exists = await outreach_messages_dao.has_message_by_external_id(
             user_id=test_user.id,
-            gmail_message_id="new-gmail-id",
+            external_message_id="new-gmail-id",
         )
         assert exists is True
 
@@ -323,13 +324,13 @@ class TestMessageUpdates:
         updated = await outreach_messages_dao.mark_sent(
             message_id=message.id,
             user_id=test_user.id,
-            gmail_message_id="gmail-sent-123",
-            gmail_thread_id="gmail-thread-456",
+            external_message_id="gmail-sent-123",
+            external_thread_id="gmail-thread-456",
         )
 
         assert updated.status == "sent"
         assert updated.sent_at is not None
-        assert updated.gmail_message_id == "gmail-sent-123"
+        assert updated.external_message_id == "gmail-sent-123"
 
     @pytest.mark.asyncio
     async def test_mark_delivered(self, test_user, test_contact):
@@ -341,7 +342,7 @@ class TestMessageUpdates:
             status="sent",
         )
 
-        updated = await outreach_messages_dao.mark_delivered(message.id)
+        updated = await outreach_messages_dao.mark_delivered(message.id, test_user.id)
 
         assert updated.status == "delivered"
         assert updated.delivered_at is not None
@@ -356,7 +357,7 @@ class TestMessageUpdates:
             status="delivered",
         )
 
-        updated = await outreach_messages_dao.mark_opened(message.id)
+        updated = await outreach_messages_dao.mark_opened(message.id, test_user.id)
 
         assert updated.status == "opened"
         assert updated.opened_at is not None
@@ -371,7 +372,7 @@ class TestMessageUpdates:
             status="sent",
         )
 
-        updated = await outreach_messages_dao.mark_replied(message.id)
+        updated = await outreach_messages_dao.mark_replied(message.id, test_user.id)
 
         assert updated.status == "replied"
         assert updated.replied_at is not None
@@ -388,6 +389,7 @@ class TestMessageUpdates:
 
         updated = await outreach_messages_dao.mark_bounced(
             message_id=message.id,
+            user_id=test_user.id,
             bounce_type="hard",
             error_message="User not found",
         )
@@ -408,6 +410,7 @@ class TestMessageUpdates:
 
         updated = await outreach_messages_dao.mark_failed(
             message_id=message.id,
+            user_id=test_user.id,
             error_message="SMTP connection refused",
         )
 
@@ -523,28 +526,88 @@ class TestThreadQueries:
             user_id=test_user.id,
             contact_id=test_contact.id,
             body="First in thread",
-            gmail_thread_id="thread-123",
+            external_thread_id="thread-123",
         )
         await outreach_messages_dao.create(
             user_id=test_user.id,
             contact_id=test_contact.id,
             body="Second in thread",
-            gmail_thread_id="thread-123",
+            external_thread_id="thread-123",
         )
         # Different thread
         await outreach_messages_dao.create(
             user_id=test_user.id,
             contact_id=test_contact.id,
             body="Different thread",
-            gmail_thread_id="thread-456",
+            external_thread_id="thread-456",
         )
 
         messages = await outreach_messages_dao.get_thread_messages(
             user_id=test_user.id,
-            gmail_thread_id="thread-123",
+            external_thread_id="thread-123",
         )
 
         assert len(messages) == 2
+
+    @pytest.mark.asyncio
+    async def test_get_threads_for_contact(self, test_user, test_contact):
+        """Get distinct threads for a contact, replacing dropped gmail_thread_ids column."""
+        # Create sent messages in two threads
+        msg1 = await outreach_messages_dao.create(
+            user_id=test_user.id,
+            contact_id=test_contact.id,
+            body="First thread msg",
+            external_thread_id="thread-abc",
+            status="draft",
+        )
+        await outreach_messages_dao.mark_sent(
+            msg1.id, test_user.id,
+            external_message_id="ext-msg-1",
+            external_thread_id="thread-abc",
+        )
+
+        msg2 = await outreach_messages_dao.create(
+            user_id=test_user.id,
+            contact_id=test_contact.id,
+            body="Second thread msg",
+            external_thread_id="thread-def",
+            status="draft",
+        )
+        await outreach_messages_dao.mark_sent(
+            msg2.id, test_user.id,
+            external_message_id="ext-msg-2",
+            external_thread_id="thread-def",
+        )
+
+        # Draft-only message (no thread ID) should be excluded
+        await outreach_messages_dao.create(
+            user_id=test_user.id,
+            contact_id=test_contact.id,
+            body="Draft only",
+        )
+
+        threads = await outreach_messages_dao.get_threads_for_contact(
+            user_id=test_user.id,
+            contact_id=test_contact.id,
+        )
+
+        assert len(threads) == 2
+        # Should include channel and external_thread_id
+        assert threads[0]["external_thread_id"] in ["thread-abc", "thread-def"]
+        assert threads[0]["channel"] == "email"
+        # Should be sorted by most recent first
+        thread_ids = [t["external_thread_id"] for t in threads]
+        assert "thread-abc" in thread_ids
+        assert "thread-def" in thread_ids
+
+    @pytest.mark.asyncio
+    async def test_get_threads_for_contact_empty(self, test_user, test_contact):
+        """Returns empty list when no threads exist."""
+        threads = await outreach_messages_dao.get_threads_for_contact(
+            user_id=test_user.id,
+            contact_id=test_contact.id,
+        )
+        assert threads == []
 
     @pytest.mark.asyncio
     async def test_get_messages_for_sequence(
@@ -568,6 +631,7 @@ class TestThreadQueries:
 
         messages = await outreach_messages_dao.get_messages_for_sequence(
             sequence_id=test_sequence.id,
+            user_id=test_user.id,
         )
 
         assert len(messages) == 2

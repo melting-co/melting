@@ -22,6 +22,7 @@ from melting.core.models.contacts import (
     TrackedContactsResponse,
     TrackedContactWithDetails,
 )
+from melting.core.outreach.sequence_manager import sequence_manager
 from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
@@ -70,9 +71,7 @@ class ContactTrackingManager:
             return False
 
         if tracking.is_enrolled:
-            from melting.core.outreach_manager import outreach_manager
-
-            await outreach_manager.unenroll_contact(user_id, contact_id)
+            await sequence_manager.unenroll_contact(user_id, contact_id)
 
         result = await contact_tracking_dao.untrack_contact(user_id, contact_id)
 

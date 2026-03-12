@@ -93,9 +93,9 @@ class OutreachMessage(BaseModel):
             return None
         return jsonb_to_dict(v) if v else None
 
-    # Email-specific
-    gmail_message_id: Optional[str] = None
-    gmail_thread_id: Optional[str] = None
+    # Channel-specific external IDs
+    external_message_id: Optional[str] = None
+    external_thread_id: Optional[str] = None
 
     # Sequence context
     sequence_step: Optional[int] = None
@@ -182,8 +182,8 @@ class OutreachMessageResponse(BaseModel):
     subject: Optional[str] = None
     body: str
     attachments: Optional[List[Dict[str, Any]]] = None
-    gmail_message_id: Optional[str] = None
-    gmail_thread_id: Optional[str] = None
+    external_message_id: Optional[str] = None
+    external_thread_id: Optional[str] = None
     sequence_step: Optional[int] = None
     status: str
     sent_at: Optional[datetime] = None
@@ -209,8 +209,8 @@ class OutreachMessageResponse(BaseModel):
             subject=message.subject,
             body=message.body,
             attachments=message.attachments,
-            gmail_message_id=message.gmail_message_id,
-            gmail_thread_id=message.gmail_thread_id,
+            external_message_id=message.external_message_id,
+            external_thread_id=message.external_thread_id,
             sequence_step=message.sequence_step,
             status=message.status,
             sent_at=message.sent_at,
@@ -327,7 +327,7 @@ class ContactThread(BaseModel):
 
     Returned by: get_contact_threads
     """
-    gmail_thread_id: str
+    external_thread_id: str
     subject: Optional[str] = None
     last_message_at: datetime
 
@@ -345,7 +345,7 @@ class InboxProcessingResult(BaseModel):
 class SendResult(BaseModel):
     """Returned by outreach_manager.send_message()."""
     message_id: str
-    gmail_message_id: Optional[str] = None
+    external_message_id: Optional[str] = None
     sent_at: Optional[datetime] = None
     message_type: str  # "sequence" | "one_off"
 
@@ -386,7 +386,7 @@ class ConversationMessage(BaseModel):
 
 class ConversationThread(BaseModel):
     """A Gmail thread in a conversation."""
-    gmail_thread_id: Optional[str] = None
+    external_thread_id: Optional[str] = None
     subject: str
     last_activity: Optional[str] = None
     messages: List[ConversationMessage]
