@@ -343,22 +343,6 @@ class SignalsManager:
         """Get signals linked to a company."""
         return await signals_dao.get_signals_for_company(company_id, limit=limit)
 
-    async def get_recent_signals(
-        self,
-        user_id: str,
-        days: int = 14,
-        limit: int = 50,
-    ) -> List[Dict[str, Any]]:
-        """Get recent signals for the dashboard."""
-        signals = await signals_dao.get_recent_signals(
-            days=days,
-            limit=limit,
-            user_id=user_id,
-        )
-
-        # Transform to frontend format
-        return [self.format_signal_for_frontend(s) for s in signals]
-
     def format_signal_for_frontend(self, signal: Dict[str, Any]) -> Dict[str, Any]:
         """
         Format a signal dict for frontend consumption.
@@ -464,15 +448,6 @@ class SignalsManager:
             has_more=(offset + len(signals)) < total_count,
         )
 
-    async def get_market_intelligence(
-        self,
-        days: int = 14,
-        limit: int = 30,
-    ) -> List[Dict[str, Any]]:
-        """Get signals not linked to any company (general market intelligence)."""
-        signals = await signals_dao.get_market_intelligence(days=days, limit=limit)
-        return [self.format_signal_for_frontend(s) for s in signals]
-
     async def get_hot_companies(
         self,
         days: int = 14,
@@ -496,36 +471,6 @@ class SignalsManager:
             }
             for c in companies
         ]
-
-    # =========================================================================
-    # SCRAPER RUN TRACKING
-    # =========================================================================
-
-    async def get_scraper_runs(
-        self,
-        source: Optional[str] = None,
-        status: Optional[str] = None,
-        days: int = 7,
-        limit: int = 50,
-    ) -> List[Dict[str, Any]]:
-        """Get scraper runs with optional filters."""
-        return await signals_dao.get_scraper_runs(
-            source=source,
-            status=status,
-            days=days,
-            limit=limit,
-        )
-
-    async def get_scraper_run(self, run_id: str) -> Dict[str, Any]:
-        """Get scraper run by ID."""
-        run = await signals_dao.get_scraper_run_by_id(run_id)
-        if not run:
-            raise ResourceNotFoundException("Scraper run not found")
-        return run
-
-    async def get_scraper_run_stats(self, days: int = 30) -> Dict[str, Any]:
-        """Get aggregate statistics for scraper runs."""
-        return await signals_dao.get_scraper_run_stats(days=days)
 
     async def bulk_upsert_companies(
         self, companies: List[Dict[str, Any]]
