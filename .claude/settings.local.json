@@ -1,7 +1,11 @@
 {
   "permissions": {
     "allow": [
-      "Bash(source venv/bin/activate && pip install jinja2 2>&1 | tail -5)"
+      "Bash(source venv/bin/activate && pip install jinja2 2>&1 | tail -5)",
+      "Bash(grep -r \"recommended\\\\|Recommended\" /Users/saikamara/code/startup/melting/frontend/src/components --include=\"*.tsx\" -l 2>/dev/null | head -10)",
+      "Bash(ls -la /Users/saikamara/code/startup/melting/frontend/src/pages/ | grep -i -E \"\\\\.tsx$\")",
+      "Bash(cd /Users/saikamara/code/startup/melting && source venv/bin/activate && python -c \"from melting.api.routes.companies import router; print\\('Route import OK'\\)\")",
+      "Bash(cd /Users/saikamara/code/startup/melting && source venv/bin/activate && PYTHONPATH=src python -c \"from melting.api.routes.companies import router; print\\('Route import OK'\\)\")"
     ]
   }
 }

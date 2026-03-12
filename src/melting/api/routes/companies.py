@@ -68,6 +68,24 @@ class UpdateCompanyRequest(BaseModel):
 # =============================================================================
 
 
+@router.get("/jobs/recommended")
+@handle_exceptions
+async def get_recommended_jobs(
+    current_user: RequestContext = Depends(get_current_user),
+    limit: int = Query(200, ge=1, le=500),
+) -> Dict[str, Any]:
+    """Get jobs from all companies the user is tracking."""
+    jobs = await company_manager.get_recommended_jobs(
+        user_id=current_user.user_id,
+        limit=limit,
+    )
+
+    return {
+        "status": "success",
+        "data": jobs,
+    }
+
+
 @router.get("/jobs/{job_id}")
 @handle_exceptions
 async def get_job(job_id: str) -> Dict[str, Any]:

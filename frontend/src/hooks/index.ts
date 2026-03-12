@@ -100,6 +100,9 @@ export { useHorizontalScroll } from './useHorizontalScroll';
 // Task hooks
 export { useTasks } from './useTasks';
 
+// Recommended jobs hooks
+export { useRecommendedJobs } from './useRecommendedJobs';
+
 // Signal hooks
 export { useSourceStats, type SourceStat } from './useSourceStats';
 export { useDailyActivity, type DailyActivityData, type DayActivity } from './useDailyActivity';

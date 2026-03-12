@@ -246,6 +246,18 @@ class CompanyManager:
             limit=limit,
         )
 
+    async def get_recommended_jobs(
+        self,
+        user_id: str,
+        limit: int = 200,
+    ) -> List[Dict[str, Any]]:
+        """Get jobs from all companies the user is tracking."""
+        return await companies_dao.get_jobs_for_tracked_companies(
+            user_id=user_id,
+            active_only=True,
+            limit=limit,
+        )
+
     async def trigger_job_discovery(self, company_id: str) -> AsyncOperationStatus:
         """
         Trigger job discovery for company via scraper microservice.
