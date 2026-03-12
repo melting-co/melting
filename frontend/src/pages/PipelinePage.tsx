@@ -353,6 +353,15 @@ export function PipelinePage() {
         job={selectedJob}
         open={selectedJob !== null}
         onClose={() => setSelectedJob(null)}
+        onDataChanged={() => {
+          if (selectedJob?.tracking?.status) {
+            setRefetchKeys((prev) => ({
+              ...prev,
+              [selectedJob.tracking.status]: prev[selectedJob.tracking.status] + 1,
+            }));
+          }
+          refetchStats();
+        }}
       />
     </div>
   );

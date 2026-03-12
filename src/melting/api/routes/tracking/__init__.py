@@ -1,5 +1,5 @@
-"""Tracking routes - company, job, and contact tracking endpoints."""
+"""Tracking routes - company, job, contact, and interview tracking endpoints."""
 
-from melting.api.routes.tracking import companies, contacts, jobs
+from melting.api.routes.tracking import companies, contacts, interviews, jobs
 
-__all__ = ["companies", "contacts", "jobs"]
+__all__ = ["companies", "contacts", "interviews", "jobs"]

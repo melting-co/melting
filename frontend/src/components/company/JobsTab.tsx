@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { CompanyJobsKanban } from './CompanyJobsKanban';
 import { JobDetailModal } from '@/components/pipeline';
 import { ScheduleInterviewModal, AddActivityModal, ApplyWorkflowModal } from '@/components/job/modals';
-import { useTrackJob, useDiscoverJobs, useTrackedJobIds, useJobTimeline, useJobNotes, useJobInterviews, useJobActivity, useUpdateCareerPageUrl } from '@/hooks';
+import { useTrackJob, useDiscoverJobs, useTrackedJobIds, useJobTimeline, useJobNotes, useInterviews, useJobActivity, useUpdateCareerPageUrl } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { Job, JobTrackingStatus, TrackedJob, JobActivity, ActivityType, ApplicationState } from '@/types';
 import type { TrackedJobRecord } from '@/hooks';
@@ -406,6 +406,7 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
         job={selectedJob}
         open={selectedJob !== null}
         onClose={() => setSelectedJob(null)}
+        onDataChanged={refetchTrackedJobs}
       />
     </div>
   );
@@ -431,7 +432,7 @@ function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSav
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [showActivityModal, setShowActivityModal] = useState(false);
   // Hooks for tracked jobs (only active when job is tracked)
-  const { scheduleInterview, isLoading: isScheduling } = useJobInterviews(job.id, () => {
+  const { scheduleInterview, isLoading: isScheduling } = useInterviews(() => {
     setShowScheduleModal(false);
     onRefreshTracking?.();
   });
@@ -655,7 +656,11 @@ function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSav
             open={showScheduleModal}
             onClose={() => setShowScheduleModal(false)}
             onSubmit={async (data) => {
-              await scheduleInterview(data);
+              await scheduleInterview({
+                company_id: job.company_id,
+                job_id: job.id,
+                ...data,
+              });
             }}
             isLoading={isScheduling}
           />

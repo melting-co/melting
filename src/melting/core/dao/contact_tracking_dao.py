@@ -379,6 +379,21 @@ class ContactTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch tracked contacts")
 
+    async def get_temperature_counts(self, user_id: str) -> Dict[str, int]:
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT temperature, COUNT(*) as count
+                FROM contact_tracking
+                WHERE user_id = $1
+                GROUP BY temperature
+                """,
+                user_id,
+            )
+            return {row["temperature"]: row["count"] for row in rows}
+
+        return await self._execute_query(query, "Failed to get temperature counts")
+
     async def get_contacts_ready_for_next_step(self) -> List[Dict[str, Any]]:
         """Get contacts where enrollment_status='awaiting_response' and next_step_at <= NOW()."""
 

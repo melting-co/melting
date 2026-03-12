@@ -74,6 +74,7 @@ async def clean_database():
         # Truncate all tables in a single statement (CASCADE handles FKs)
         await conn.execute("""
             TRUNCATE TABLE
+                interviews,
                 pending_signals,
                 signals,
                 scraper_runs,

@@ -246,11 +246,11 @@ class TestGetEnrolledContacts:
     @pytest.mark.asyncio
     async def test_get_enrolled_contacts(self, test_contact, test_sequence_with_template, user_with_gmail):
         """Get contacts enrolled in a sequence."""
-        from melting.core.contact_relationship_manager import contact_relationship_manager
+        from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach_manager import outreach_manager
 
         # Track and enroll (creates real draft from step 1 template)
-        await contact_relationship_manager.track_contact(
+        await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )

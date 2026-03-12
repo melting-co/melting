@@ -17,7 +17,10 @@ from melting.api.response_handler import handle_exceptions
 from melting.core.application_manager import application_manager
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
+from melting.core.company_manager import company_manager
 from melting.core.cover_letter_manager import cover_letter_manager
+from melting.core.exceptions import ValidationException
+from melting.core.interview_manager import interview_manager
 from melting.core.job_tracking_manager import job_tracking_manager
 from melting.core.resume_generator_manager import resume_generator_manager
 
@@ -147,7 +150,7 @@ async def get_tracked_jobs(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """List user's tracked jobs with optional filters."""
-    jobs = await job_tracking_manager.get_tracked_jobs(
+    result = await job_tracking_manager.get_tracked_jobs(
         user_id=current_user.user_id,
         company_id=company_id,
         status=status,
@@ -157,7 +160,7 @@ async def get_tracked_jobs(
 
     return {
         "status": "success",
-        "data": jobs,
+        "data": result.model_dump(),
     }
 
 
@@ -167,11 +170,11 @@ async def get_status_counts(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get counts of tracked jobs by status."""
-    counts = await job_tracking_manager.get_status_counts(current_user.user_id)
+    result = await job_tracking_manager.get_tracked_jobs(user_id=current_user.user_id)
 
     return {
         "status": "success",
-        "data": counts,
+        "data": result.status_counts,
     }
 
 
@@ -182,14 +185,14 @@ async def get_upcoming_interviews(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get interviews scheduled in the next N days."""
-    interviews = await job_tracking_manager.get_upcoming_interviews(
+    interviews = await interview_manager.get_upcoming(
         user_id=current_user.user_id,
-        days_ahead=days_ahead,
+        days=days_ahead,
     )
 
     return {
         "status": "success",
-        "data": interviews,
+        "data": [i.model_dump() for i in interviews],
     }
 
 
@@ -338,7 +341,7 @@ async def update_status(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Update job status (saved/applied/interviewing/offer/rejected/withdrawn)."""
-    tracking = await job_tracking_manager.update_status(
+    tracking = await job_tracking_manager.update_tracking(
         user_id=current_user.user_id,
         job_id=job_id,
         status=request.status,
@@ -358,7 +361,7 @@ async def update_notes(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Update job notes."""
-    tracking = await job_tracking_manager.update_notes(
+    tracking = await job_tracking_manager.update_tracking(
         user_id=current_user.user_id,
         job_id=job_id,
         notes=request.notes,
@@ -419,18 +422,20 @@ async def schedule_interview(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Schedule an interview for a job."""
-    tracking = await job_tracking_manager.schedule_interview(
+    job = await company_manager.get_job(job_id)
+
+    result = await interview_manager.schedule(
         user_id=current_user.user_id,
+        company_id=job.company_id,
+        scheduled_at=request.interview_date,
+        interview_type=request.interview_type or "other",
         job_id=job_id,
-        interview_date=request.interview_date,
-        interview_type=request.interview_type,
-        interviewer=request.interviewer,
     )
 
     return {
         "status": "success",
         "message": "Interview scheduled",
-        "data": tracking,
+        "data": result.model_dump(),
     }
 
 
@@ -441,15 +446,20 @@ async def clear_interview(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Clear scheduled interview without untracking the job."""
-    tracking = await job_tracking_manager.clear_interview(
+    interviews = await interview_manager.get_by_job(
         user_id=current_user.user_id,
         job_id=job_id,
     )
+    scheduled = [i for i in interviews if i.status in ("scheduled", "rescheduled")]
+    for i in scheduled:
+        await interview_manager.cancel(
+            user_id=current_user.user_id,
+            interview_id=i.id,
+        )
 
     return {
         "status": "success",
         "message": "Interview cleared",
-        "data": tracking,
     }
 
 
@@ -461,9 +471,17 @@ async def complete_interview(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Record interview outcome."""
-    await job_tracking_manager.complete_interview(
+    interviews = await interview_manager.get_by_job(
         user_id=current_user.user_id,
         job_id=job_id,
+    )
+    scheduled = [i for i in interviews if i.status in ("scheduled", "rescheduled")]
+    if not scheduled:
+        raise ValidationException("No active interview found for this job")
+
+    await interview_manager.complete(
+        user_id=current_user.user_id,
+        interview_id=scheduled[0].id,
         outcome=request.outcome,
         notes=request.notes,
     )
@@ -577,7 +595,7 @@ async def add_activity(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Add a custom activity to job timeline."""
-    activity = await job_tracking_manager.add_activity(
+    activity = await job_tracking_manager.log_activity(
         user_id=current_user.user_id,
         job_id=job_id,
         activity_type=request.activity_type,

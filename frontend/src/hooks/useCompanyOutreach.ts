@@ -132,12 +132,12 @@ export function useCompanyOutreach(companyId: string | undefined): UseCompanyOut
 
     try {
       // Fetch tracked contacts for the company
-      const contactsResponse = await authenticatedFetch<ApiResponse<ApiTrackedContact[]>>(
+      const contactsResponse = await authenticatedFetch<ApiResponse<ApiTrackedContact[] | { contacts: ApiTrackedContact[] }>>(
         `${API_ENDPOINTS.TRACKING_CONTACTS.LIST}?company_id=${companyId}`
       );
 
       if (contactsResponse.status === 'success' && contactsResponse.data) {
-        const contacts = contactsResponse.data;
+        const contacts: ApiTrackedContact[] = Array.isArray(contactsResponse.data) ? contactsResponse.data : contactsResponse.data.contacts;
 
         // Derive status from enrollment_status, last_response_at, or default to 'identified'
         const getStatus = (c: ApiTrackedContact): string => {

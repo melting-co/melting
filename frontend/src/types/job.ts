@@ -212,20 +212,31 @@ export type InterviewType =
   | 'onsite'
   | 'behavioral'
   | 'final'
+  | 'informational'
   | 'other';
 
-export type InterviewOutcome = 'positive' | 'negative' | 'neutral';
+export type InterviewOutcome = 'passed' | 'failed' | 'pending' | 'moved_forward';
+
+export type InterviewStatus = 'scheduled' | 'completed' | 'cancelled' | 'rescheduled';
 
 export interface Interview {
   id: string;
-  job_id: string;
+  user_id: string;
+  job_id?: string;
+  company_id: string;
+  contact_id?: string;
   scheduled_at: string;
+  duration_minutes: number;
+  location?: string;
   interview_type: InterviewType;
-  interviewer_name?: string;
-  notes?: string;
+  round_number: number;
+  status: InterviewStatus;
   outcome?: InterviewOutcome;
-  completed_at?: string;
+  outcome_notes?: string;
+  prep_notes?: string;
+  notes?: string;
   created_at: string;
+  updated_at: string;
 }
 
 // =============================================================================

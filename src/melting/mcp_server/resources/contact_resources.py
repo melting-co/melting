@@ -9,7 +9,7 @@ import json
 from fastmcp import Context
 from fastmcp.server.dependencies import CurrentContext
 
-from melting.core.contact_relationship_manager import contact_relationship_manager
+from melting.core.contact_tracking_manager import contact_tracking_manager
 from melting.core.outreach_manager import outreach_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
@@ -27,13 +27,13 @@ async def get_tracked_contacts_resource(
     Returns all contacts the user is tracking with temperature, tags, and outreach status.
     """
     user_id = get_current_user_id()
-    contacts = await contact_relationship_manager.get_tracked_contacts(
+    result = await contact_tracking_manager.get_tracked_contacts(
         user_id=user_id,
         limit=100,
     )
-    summaries = [ContactSummary.from_tracked_list_item(c).model_dump() for c in contacts]
+    summaries = [ContactSummary.from_tracked_list_item(c).model_dump() for c in result.contacts]
 
-    return json.dumps({"contacts": summaries, "count": len(summaries)})
+    return json.dumps({"contacts": summaries, "count": result.total_count})
 
 
 @mcp.resource("contact://{contact_id}")
@@ -47,7 +47,7 @@ async def get_contact_resource(
     Includes contact details, company info, tracking status, and relationship data.
     """
     user_id = get_current_user_id()
-    contact = await contact_relationship_manager.get_tracked_contact(user_id, contact_id)
+    contact = await contact_tracking_manager.get_tracked_contact(user_id, contact_id)
     result = ContactDetail.from_tracked_with_details(contact)
 
     return json.dumps(result.model_dump())

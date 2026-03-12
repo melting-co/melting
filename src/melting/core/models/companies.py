@@ -269,6 +269,13 @@ class CompanyTrackingResponse(BaseModel):
         from_attributes = True
 
 
+class TrackedCompaniesResponse(BaseModel):
+    """Response for paginated tracked companies list with counts."""
+    companies: List[Dict[str, Any]]
+    total_count: int
+    interest_counts: Dict[str, int]
+
+
 class TrackedCompanyWithDetails(BaseModel):
     """
     Tracked company with full company details joined.
@@ -353,38 +360,6 @@ class TrackedCompanyWithStats(BaseModel):
 
     class Config:
         from_attributes = True
-
-
-class TrackingCounts(BaseModel):
-    """
-    Counts of tracked companies by interest level.
-
-    Returned by: get_tracking_counts
-    """
-
-    interested: int = 0
-    priority: int = 0
-    paused: int = 0
-    not_interested: int = 0
-
-    @classmethod
-    def from_dict(cls, counts: Dict[str, int]) -> "TrackingCounts":
-        """
-        Create from a {interest_level: count} dict.
-
-        Missing keys indicate 0 count (no companies in that interest level).
-        """
-        return cls(
-            interested=counts["interested"] if "interested" in counts else 0,
-            priority=counts["priority"] if "priority" in counts else 0,
-            paused=counts["paused"] if "paused" in counts else 0,
-            not_interested=counts["not_interested"] if "not_interested" in counts else 0,
-        )
-
-
-# =============================================================================
-# Pursuit Status (Aggregation)
-# =============================================================================
 
 
 class JobStats(BaseModel):

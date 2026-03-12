@@ -13,7 +13,7 @@ V2 Design:
 """
 
 from collections import Counter
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.company_tracking_dao import (
@@ -29,9 +29,9 @@ from melting.core.models.companies import (
     JobStats,
     PursuitStatus,
     TimelineActivity,
+    TrackedCompaniesResponse,
     TrackedCompanyWithDetails,
     TrackedCompanyWithStats,
-    TrackingCounts,
 )
 from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
@@ -99,50 +99,41 @@ class CompanyTrackingManager:
 
         return result
 
-    async def update_interest_level(
+    async def update_tracking(
         self,
         user_id: str,
         company_id: str,
-        interest_level: str,
+        interest_level: Optional[str] = None,
+        notes: Optional[str] = None,
     ) -> CompanyTrackingResponse:
-        """Update interest level for a company -- (interested/priority/paused/not_interested)"""
-        # Validate interest level
-        if interest_level not in INTEREST_LEVELS:
+        if interest_level is None and notes is None:
+            raise ValidationException("At least one of interest_level or notes must be provided")
+
+        if interest_level is not None and interest_level not in INTEREST_LEVELS:
             raise ValidationException(
                 f"Invalid interest level '{interest_level}'. "
                 f"Valid: {', '.join(sorted(INTEREST_LEVELS))}"
             )
 
+        kwargs: Dict[str, Any] = {}
+        if interest_level is not None:
+            kwargs["interest_level"] = interest_level
+        if notes is not None:
+            kwargs["notes"] = notes
+
         tracking = await company_tracking_dao.update_tracking(
             user_id=user_id,
             company_id=company_id,
-            interest_level=interest_level,
+            **kwargs,
         )
 
         if not tracking:
             raise ValidationException("Company not tracked")
 
-        app_logger.info(
-            f"Company interest level updated: {company_id} -> {interest_level}"
-        )
-
-        return CompanyTrackingResponse.from_tracking(tracking)
-
-    async def update_notes(
-        self,
-        user_id: str,
-        company_id: str,
-        notes: str,
-    ) -> CompanyTrackingResponse:
-        """Update notes about a company."""
-        tracking = await company_tracking_dao.update_tracking(
-            user_id=user_id,
-            company_id=company_id,
-            notes=notes,
-        )
-
-        if not tracking:
-            raise ValidationException("Company not tracked")
+        if interest_level is not None:
+            app_logger.info(
+                f"Company interest level updated: {company_id} -> {interest_level}"
+            )
 
         return CompanyTrackingResponse.from_tracking(tracking)
 
@@ -184,12 +175,15 @@ class CompanyTrackingManager:
             limit=limit,
             offset=offset,
         )
-        return [TrackedCompanyWithDetails.from_row(row) for row in rows]
+        companies = [TrackedCompanyWithDetails.from_row(row) for row in rows]
+        interest_counts = await company_tracking_dao.get_tracked_companies_count(user_id)
 
-    async def get_tracking_counts(self, user_id: str) -> TrackingCounts:
-        """Get counts by interest level."""
-        counts = await company_tracking_dao.get_tracked_companies_count(user_id)
-        return TrackingCounts.from_dict(counts)
+        return TrackedCompaniesResponse(
+            companies=[c.model_dump() for c in companies],
+            total_count=len(companies),
+            interest_counts=interest_counts,
+        )
+
 
     async def get_tracked_companies_with_stats(
         self,
@@ -283,40 +277,30 @@ class CompanyTrackingManager:
     # UNIFIED TIMELINE (merges job + contact activities)
     # =========================================================================
 
-    async def get_company_timeline(
+    async def get_timeline(
         self,
         user_id: str,
         company_id: str,
         limit: int = 50,
     ) -> List[TimelineActivity]:
-        """
-        Get unified timeline for company.
-
-        Merges job_activities + contact_activities for jobs/contacts at this company,
-        sorted by occurred_at DESC.
-        """
-        # Get job activities for this company
         job_activities = await job_tracking_dao.get_activities_for_company(
             user_id=user_id,
             company_id=company_id,
             limit=limit,
         )
 
-        # Get contact activities for this company
         contact_activities = await contact_tracking_dao.get_activities_for_company(
             user_id=user_id,
             company_id=company_id,
             limit=limit,
         )
 
-        # Convert to TimelineActivity models with source attribution
         all_activities: List[TimelineActivity] = []
         for activity in job_activities:
             all_activities.append(TimelineActivity.from_row(activity, source="job"))
         for activity in contact_activities:
             all_activities.append(TimelineActivity.from_row(activity, source="contact"))
 
-        # Sort by occurred_at DESC and return top N
         all_activities.sort(key=lambda a: a.occurred_at, reverse=True)
         return all_activities[:limit]
 

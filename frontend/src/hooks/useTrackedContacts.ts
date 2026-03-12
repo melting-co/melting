@@ -30,7 +30,7 @@ export interface TrackedContactRecord {
 
 interface ApiResponse {
   status: 'success' | 'failed';
-  data?: TrackedContactRecord[];
+  data?: TrackedContactRecord[] | { contacts: TrackedContactRecord[] };
   message?: string;
 }
 
@@ -64,8 +64,9 @@ export function useTrackedContacts(companyId: string | undefined): UseTrackedCon
       );
 
       if (response.status === 'success' && response.data) {
-        const ids = new Set(response.data.map((record) => record.contact_id));
-        const dataMap = new Map(response.data.map((record) => [record.contact_id, record]));
+        const records: TrackedContactRecord[] = Array.isArray(response.data) ? response.data : response.data.contacts;
+        const ids = new Set(records.map((record: TrackedContactRecord) => record.contact_id));
+        const dataMap = new Map(records.map((record: TrackedContactRecord) => [record.contact_id, record]));
         setTrackedContactIds(ids);
         setTrackingData(dataMap);
       } else {

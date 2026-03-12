@@ -196,10 +196,11 @@ export function useColumnJobs(params: UseColumnJobsParams): UseColumnJobsResult 
         });
 
         const url = `${API_ENDPOINTS.TRACKING_JOBS.LIST}?${queryParams}`;
-        const response = await authenticatedFetch<ApiResponse<BackendTrackedJob[]>>(url);
+        const response = await authenticatedFetch<ApiResponse<BackendTrackedJob[] | { jobs: BackendTrackedJob[] }>>(url);
 
         if (response.status === 'success' && response.data) {
-          const transformed = response.data.map(transformJob);
+          const jobs = Array.isArray(response.data) ? response.data : response.data.jobs;
+          const transformed = jobs.map(transformJob);
           if (append) {
             setJobs((prev) => [...prev, ...transformed]);
           } else {

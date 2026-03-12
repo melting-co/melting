@@ -448,13 +448,13 @@ class TestSubmitApplication:
             "success": True,
             "confirmation_url": "https://example.com/thanks",
         })
-        mock_deps["jtm"].update_status = AsyncMock()
+        mock_deps["jtm"].update_tracking = AsyncMock()
 
         result = await manager.submit_application("user-1", "job-1", 42)
 
         assert result["success"] is True
         assert result["confirmation_url"] == "https://example.com/thanks"
-        mock_deps["jtm"].update_status.assert_called_once()
+        mock_deps["jtm"].update_tracking.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_already_applied(self, mock_deps, manager):

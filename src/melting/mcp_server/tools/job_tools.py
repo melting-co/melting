@@ -41,14 +41,14 @@ async def get_tracked_jobs(
     user_id: str = Depends(get_current_user_id),
 ) -> JobListResult:
     """List your tracked jobs with optional filters."""
-    jobs = await job_tracking_manager.get_tracked_jobs(
+    result = await job_tracking_manager.get_tracked_jobs(
         user_id=user_id,
         company_id=company_id,
         status=status,
         limit=limit,
     )
-    summaries = [JobSummary.from_tracked_dict(j) for j in jobs]
-    return JobListResult(jobs=summaries, count=len(jobs))
+    summaries = [JobSummary.from_tracked_dict(j) for j in result.jobs]
+    return JobListResult(jobs=summaries, count=result.total_count)
 
 
 @mcp.tool
@@ -100,25 +100,14 @@ async def update_job(
         )
 
     elif action == "update":
-        if status:
-            tracking = await job_tracking_manager.update_status(
-                user_id=user_id,
-                job_id=job_id,
-                status=status,
-            )
-            return JobTrackingResult.from_tracking_response(
-                tracking, message=f"Status updated to {status}"
-            )
-        else:
-            # Update notes only
-            tracking = await job_tracking_manager.update_notes(
-                user_id=user_id,
-                job_id=job_id,
-                notes=notes,
-            )
-            return JobTrackingResult.from_tracking_response(
-                tracking, message="Notes updated"
-            )
+        tracking = await job_tracking_manager.update_tracking(
+            user_id=user_id,
+            job_id=job_id,
+            status=status,
+            notes=notes,
+        )
+        message = f"Status updated to {status}" if status else "Notes updated"
+        return JobTrackingResult.from_tracking_response(tracking, message=message)
 
     elif action == "untrack":
         removed = await job_tracking_manager.untrack_job(user_id, job_id)
