@@ -7,7 +7,7 @@ Uses both unit tests (no DB) and integration tests (with DB for preview).
 import pytest
 from unittest.mock import MagicMock
 
-from melting.core.template_renderer import template_renderer, TemplateRenderer
+from melting.core.outreach.template_renderer import template_renderer, TemplateRenderer
 
 
 # =============================================================================

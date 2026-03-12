@@ -10,7 +10,7 @@ from fastmcp import Context
 from fastmcp.server.dependencies import CurrentContext
 
 from melting.core.contact_tracking_manager import contact_tracking_manager
-from melting.core.outreach_manager import outreach_manager
+from melting.core.outreach.outreach_manager import outreach_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.contact_responses import ContactDetail, ContactSummary

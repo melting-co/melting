@@ -10,7 +10,7 @@ Runs every 3 hours via APScheduler.
 
 from typing import Any, Dict
 
-from melting.core.outreach_manager import outreach_manager
+from melting.core.outreach.outreach_manager import outreach_manager
 from melting.infra.logging import app_logger
 
 
@@ -36,7 +36,7 @@ async def run_sequence_processing() -> Dict[str, Any]:
 
 async def _scan_all_inboxes() -> Dict[str, Any]:
     """Scan inboxes for all users with Gmail connected."""
-    users = await outreach_manager.get_users_with_gmail_connected()
+    users = await outreach_manager.get_users_with_email_connected()
     app_logger.info(f"Scanning inboxes for {len(users)} users with Gmail")
 
     users_scanned = 0

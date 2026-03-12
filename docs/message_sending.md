@@ -6,7 +6,7 @@ How email sending, sequences, drafts, and conversations work in Melting.
 
 ## Overview
 
-All outreach logic lives in **`OutreachManager`** (`core/outreach_manager.py`), which owns the entire outreach lifecycle:
+All outreach logic lives in **`OutreachManager`** (`core/outreach/outreach_manager.py`), which owns the entire outreach lifecycle:
 
 - **Sequence CRUD** - Create/manage multi-step outreach campaigns
 - **Enrollment state machine** - Enroll, pause, resume, advance, unenroll contacts
@@ -34,7 +34,6 @@ All outreach logic lives in **`OutreachManager`** (`core/outreach_manager.py`), 
 
 ```
 contact_tracking
-├── gmail_thread_ids TEXT[]     # All Gmail thread IDs with this contact
 ├── sequence_id                 # Active sequence (if enrolled)
 ├── enrollment_status           # 'draft_pending', 'awaiting_response', 'paused'
 ├── current_step                # Which step in sequence (1-indexed)
@@ -42,21 +41,19 @@ contact_tracking
 └── times_contacted             # Count of emails sent
 
 outreach_messages
-├── gmail_message_id            # Gmail's message ID
-├── gmail_thread_id             # Gmail's thread ID
+├── external_message_id         # Channel message ID (e.g., Gmail message ID)
+├── external_thread_id          # Channel thread ID (e.g., Gmail thread ID)
 ├── sequence_id                 # Which sequence (if any)
 ├── sequence_step               # Which step (if sequence)
-├── status                      # 'draft', 'sent', 'replied', etc.
+├── status                      # 'draft', 'queued', 'sent', 'replied', etc.
 └── direction                   # 'outbound' or 'inbound'
 ```
 
-### Key Concept: `gmail_thread_ids` Array
+### Key Concept: Thread Tracking
 
-The `contact_tracking.gmail_thread_ids` array stores ALL Gmail thread IDs for conversations with a contact:
-- Never cleared (preserves conversation history)
-- Appended when a new thread is created
-- Used for thread picker UI ("New conversation" vs "Continue conversation")
-- For sequences, the last thread ID is used for follow-ups
+Thread IDs are stored on individual `outreach_messages` rows (not on `contact_tracking`).
+Use `outreach_messages_dao.get_contact_threads()` to get all threads for a contact.
+For sequences, the most recent thread ID is used for follow-ups.
 
 ---
 
@@ -84,7 +81,7 @@ All three paths converge on _send_and_record() for:
   - Gmail API send (via gmail_client)
   - Message record update (draft → sent)
   - Activity logging
-  - Tracking update (times_contacted, gmail_thread_ids)
+  - Tracking update (times_contacted)
 ```
 
 ### REST Endpoint
@@ -96,7 +93,7 @@ POST /api/tracking/contacts/{contact_id}/send
     "body": "...",             // Optional if sending existing draft
     "template_id": "...",      // Optional, for tracking which template was used
     "attach_resume": false,    // Attach user's resume PDF
-    "gmail_thread_id": "...",  // To continue existing conversation
+    "external_thread_id": "...",  // To continue existing conversation
     "links": [...]             // URL tracking links
 }
 ```
@@ -154,12 +151,10 @@ Frontend                          Backend                           Gmail
    │                                 │ ───────────────────────────────>│
    │                                 │     Gmail creates new thread    │
    │                                 │<─────────────────────────────── │
-   │                                 │  {gmail_message_id, thread_id}  │
+   │                                 │  {external_message_id, thread_id}  │
    │                    ┌────────────┴────────────┐                    │
    │                    │ 2. Update draft → sent    │                    │
    │                    │ 3. mark_sent():           │                    │
-   │                    │    - Append thread_id to   │                    │
-   │                    │      gmail_thread_ids      │                    │
    │                    │    - enrollment_status =    │                    │
    │                    │      'awaiting_response'   │                    │
    │                    │    - times_contacted += 1   │                    │
@@ -197,9 +192,8 @@ Background Task                   Backend
 ### Step 4: Send Follow-up
 
 Same as Step 2, but:
-- `gmail_thread_ids[-1]` provides the existing thread ID
+- Most recent thread ID from `outreach_messages_dao.get_contact_threads()` provides the existing thread ID
 - Gmail adds the message to the existing thread (recipient sees a reply)
-- `gmail_thread_ids` array is not appended (thread already tracked)
 
 ### Sequence State Machine
 
@@ -251,7 +245,7 @@ outreach_manager.save_draft()
 
 ```
 POST /api/tracking/contacts/{id}/send
-{subject, body, gmail_thread_id?}
+{subject, body, external_thread_id?}
     │
     ▼
 outreach_manager.send_message()
@@ -275,8 +269,8 @@ outreach_manager.send_message()
 
 ### Gmail Threading
 
-- `gmail_thread_id: null` → Gmail creates new thread
-- `gmail_thread_id: "abc123"` → Gmail adds to existing thread (appears as reply)
+- `external_thread_id: null` → Gmail creates new thread
+- `external_thread_id: "abc123"` → Gmail adds to existing thread (appears as reply)
 
 ---
 
@@ -297,7 +291,7 @@ outreach_manager.process_inbox_responses()
     └── For each reply found:
         ├── record_inbound_message()
         │   → outreach_messages_dao.create_inbound()
-        │   → direction='inbound', gmail_thread_id
+        │   → direction='inbound', external_thread_id
         │
         ├── contact_relationship_manager.mark_responded()
         │   → temperature → 'warm'
@@ -309,9 +303,9 @@ outreach_manager.process_inbox_responses()
 
 ### Key Points
 
-1. **Thread ID comes from Gmail** - When the contact replies, Gmail automatically threads it. We get the same `gmail_thread_id` back.
+1. **Thread ID comes from Gmail** - When the contact replies, Gmail automatically threads it. We get the same `external_thread_id` back.
 
-2. **No need to update `gmail_thread_ids` array** - The thread was already added when we sent the original message.
+2. **Thread ID already stored** - The thread ID is on the outreach_messages rows, no separate tracking needed.
 
 3. **Contact state updates**:
    - `temperature` → `'warm'` (they engaged)
@@ -321,12 +315,12 @@ outreach_manager.process_inbox_responses()
 
 ### Thread Lifecycle with Responses
 
-| Action | `gmail_thread_ids` | `outreach_messages` |
-|--------|-------------------|---------------------|
-| Send step 1 | `["abc123"]` appended | outbound, thread=abc123 |
-| Send step 2 | no change | outbound, thread=abc123 |
-| **Contact replies** | **no change** | **inbound, thread=abc123** |
-| Get threads | returns abc123 | Shows all messages (out + in) |
+| Action | `outreach_messages` |
+|--------|---------------------|
+| Send step 1 | outbound, external_thread_id=abc123 |
+| Send step 2 | outbound, external_thread_id=abc123 |
+| **Contact replies** | **inbound, external_thread_id=abc123** |
+| Get threads | `get_contact_threads()` returns abc123 |
 
 ---
 
@@ -336,7 +330,7 @@ Two views of message history with different consumers:
 
 | Method | Returns | Used By |
 |--------|---------|---------|
-| `get_conversation()` | `{threads: [...], total_messages: N}` grouped by `gmail_thread_id` | MCP tools + resources |
+| `get_conversation()` | `{threads: [...], total_messages: N}` grouped by `external_thread_id` | MCP tools + resources |
 | `get_conversation_messages()` | `List[OutreachMessageResponse]` flat list | REST API / frontend |
 
 ---
@@ -414,35 +408,19 @@ When `threadId` is NOT provided:
 
 ## Database Operations
 
-### Appending Thread ID (Deduped)
-
-```sql
--- In mark_sent() and increment_times_contacted()
-gmail_thread_ids = CASE
-    WHEN $4::text IS NULL THEN gmail_thread_ids
-    WHEN $4 = ANY(COALESCE(gmail_thread_ids, '{}')) THEN gmail_thread_ids
-    ELSE array_append(COALESCE(gmail_thread_ids, '{}'), $4)
-END
-```
-
-This SQL:
-1. If thread_id is NULL → keep existing array
-2. If thread_id already in array → keep existing array (no duplicate)
-3. Otherwise → append to array
-
 ### Getting Threads for Picker
 
 ```sql
 -- In outreach_messages_dao.get_contact_threads()
-SELECT DISTINCT ON (gmail_thread_id)
-    gmail_thread_id,
+SELECT DISTINCT ON (external_thread_id)
+    external_thread_id,
     subject,
     COALESCE(sent_at, created_at) as last_message_at
 FROM outreach_messages
 WHERE user_id = $1
   AND contact_id = $2
-  AND gmail_thread_id IS NOT NULL
-ORDER BY gmail_thread_id, COALESCE(sent_at, created_at) DESC
+  AND external_thread_id IS NOT NULL
+ORDER BY external_thread_id, COALESCE(sent_at, created_at) DESC
 ```
 
 ---
@@ -451,21 +429,21 @@ ORDER BY gmail_thread_id, COALESCE(sent_at, created_at) DESC
 
 | Scenario | Thread ID Source | Result |
 |----------|-----------------|--------|
-| Sequence Step 1 | None | Gmail creates new thread, stored in array |
-| Sequence Step 2+ | `gmail_thread_ids[-1]` | Added to existing thread |
-| One-off (new) | None (user choice) | Gmail creates new thread, stored in array |
+| Sequence Step 1 | None | Gmail creates new thread, stored on message row |
+| Sequence Step 2+ | Most recent thread from `get_contact_threads()` | Added to existing thread |
+| One-off (new) | None (user choice) | Gmail creates new thread, stored on message row |
 | One-off (continue) | User selects from picker | Added to existing thread |
 | **Contact replies** | Gmail (same thread) | Inbound message stored, temp → warm |
-| Sequence ends | N/A | Array preserved for future use |
-| Re-enroll same contact | None (fresh start) | New thread created, appended to array |
+| Sequence ends | N/A | Messages preserved for future reference |
+| Re-enroll same contact | None (fresh start) | New thread created, stored on message row |
 
 ---
 
 ## Cleanup Behavior
 
-| Action | Draft | Enrollment | Thread IDs |
-|--------|-------|------------|------------|
-| Unenroll contact | Deleted | Cleared (NULL) | Preserved |
-| Untrack contact | Deleted (via unenroll) | Cleared (NULL) | N/A (tracking deleted) |
-| Mark responded | Deleted | Cleared (NULL) | Preserved |
-| Sequence exhausted | N/A | Cleared (NULL) | Preserved |
+| Action | Draft | Enrollment |
+|--------|-------|------------|
+| Unenroll contact | Deleted | Cleared (NULL) |
+| Untrack contact | Deleted (via unenroll) | Cleared (NULL) |
+| Mark responded | Deleted | Cleared (NULL) |
+| Sequence exhausted | N/A | Cleared (NULL) |

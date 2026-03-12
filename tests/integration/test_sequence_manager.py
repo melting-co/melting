@@ -24,7 +24,7 @@ class TestCreateSequence:
     @pytest.mark.asyncio
     async def test_create_sequence(self, test_user, test_company):
         """Create a new outreach sequence."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         result = await outreach_manager.create_sequence(
             user_id=test_user.id,
@@ -45,7 +45,7 @@ class TestCreateSequence:
     @pytest.mark.asyncio
     async def test_create_sequence_missing_name(self, test_user, test_company):
         """Create sequence without name raises ValidationException."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         with pytest.raises(ValidationException):
             await outreach_manager.create_sequence(
@@ -58,7 +58,7 @@ class TestCreateSequence:
     @pytest.mark.asyncio
     async def test_create_sequence_empty_steps(self, test_user, test_company):
         """Create sequence with empty steps raises ValidationException."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         with pytest.raises(ValidationException):
             await outreach_manager.create_sequence(
@@ -75,7 +75,7 @@ class TestGetSequence:
     @pytest.mark.asyncio
     async def test_get_sequence(self, test_sequence):
         """Get sequence by user and company."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         result = await outreach_manager.get_sequence(
             user_id=test_sequence.user_id,
@@ -88,7 +88,7 @@ class TestGetSequence:
     @pytest.mark.asyncio
     async def test_get_sequence_not_found(self, test_user, test_company):
         """Get non-existent sequence returns None."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         result = await outreach_manager.get_sequence(
             user_id=test_user.id,
@@ -104,7 +104,7 @@ class TestGetSequenceById:
     @pytest.mark.asyncio
     async def test_get_sequence_by_id(self, test_sequence):
         """Get sequence by its ID."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         result = await outreach_manager.get_sequence_by_id(
             test_sequence.id, test_sequence.user_id
@@ -117,7 +117,7 @@ class TestGetSequenceById:
     @pytest.mark.asyncio
     async def test_get_sequence_by_id_not_found(self, test_user):
         """Get non-existent sequence by ID returns None."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         result = await outreach_manager.get_sequence_by_id(
             str(uuid.uuid4()), test_user.id
@@ -128,7 +128,7 @@ class TestGetSequenceById:
     @pytest.mark.asyncio
     async def test_get_sequence_by_id_wrong_user(self, test_sequence):
         """Get sequence with wrong user_id returns None (IDOR protection)."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         # Try to access with a different user_id
         wrong_user_id = str(uuid.uuid4())
@@ -146,7 +146,7 @@ class TestUpdateSequence:
     @pytest.mark.asyncio
     async def test_update_sequence_name(self, test_sequence):
         """Update sequence name."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         result = await outreach_manager.update_sequence(
             sequence_id=test_sequence.id,
@@ -159,7 +159,7 @@ class TestUpdateSequence:
     @pytest.mark.asyncio
     async def test_update_sequence_status(self, test_sequence):
         """Update sequence status to active."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         result = await outreach_manager.update_sequence(
             sequence_id=test_sequence.id,
@@ -172,7 +172,7 @@ class TestUpdateSequence:
     @pytest.mark.asyncio
     async def test_update_sequence_steps(self, test_sequence):
         """Update sequence steps."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         new_steps = [
             {"step_number": 1, "delay_days": 0, "description": "New step 1"},
@@ -190,7 +190,7 @@ class TestUpdateSequence:
     @pytest.mark.asyncio
     async def test_update_sequence_not_found(self, test_user):
         """Update non-existent sequence raises ResourceNotFoundException."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         with pytest.raises(ResourceNotFoundException):
             await outreach_manager.update_sequence(
@@ -206,7 +206,7 @@ class TestDeleteSequence:
     @pytest.mark.asyncio
     async def test_delete_sequence(self, test_sequence):
         """Delete a sequence."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         result = await outreach_manager.delete_sequence(
             sequence_id=test_sequence.id,
@@ -225,7 +225,7 @@ class TestDeleteSequence:
     @pytest.mark.asyncio
     async def test_delete_sequence_not_found(self, test_user):
         """Delete non-existent sequence returns False."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         result = await outreach_manager.delete_sequence(
             sequence_id=str(uuid.uuid4()),
@@ -244,10 +244,10 @@ class TestGetEnrolledContacts:
     """Tests for getting enrolled contacts."""
 
     @pytest.mark.asyncio
-    async def test_get_enrolled_contacts(self, test_contact, test_sequence_with_template, user_with_gmail):
+    async def test_get_enrolled_contacts(self, test_contact, test_sequence_with_template, user_with_gmail, mock_channel_auth):
         """Get contacts enrolled in a sequence."""
         from melting.core.contact_tracking_manager import contact_tracking_manager
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         # Track and enroll (creates real draft from step 1 template)
         await contact_tracking_manager.track_contact(
@@ -272,7 +272,7 @@ class TestGetEnrolledContacts:
     @pytest.mark.asyncio
     async def test_get_enrolled_contacts_empty(self, test_sequence):
         """Get enrolled contacts for sequence with no enrollments."""
-        from melting.core.outreach_manager import outreach_manager
+        from melting.core.outreach.outreach_manager import outreach_manager
 
         results = await outreach_manager.get_enrolled_contacts(
             sequence_id=test_sequence.id,

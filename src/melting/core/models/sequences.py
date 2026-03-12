@@ -5,12 +5,19 @@ Models for outreach sequence operations including:
 - Sequence entity (database model)
 - Sequence status enum
 - Enrollment status enum
+- EnrollmentResult / AdvanceResult return types
 """
 
+from __future__ import annotations
+
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from uuid import UUID
+
+if TYPE_CHECKING:
+    from melting.core.models.contacts import ContactTrackingResponse
 
 from pydantic import BaseModel, field_validator
 
@@ -113,3 +120,20 @@ class SequenceResponse(BaseModel):
             created_at=sequence.created_at,
             updated_at=sequence.updated_at,
         )
+
+
+@dataclass
+class EnrollmentResult:
+    """Returned by SequenceManager.enroll_contact with step metadata."""
+    tracking: "ContactTrackingResponse"
+    template_id: str
+    step_number: int
+
+
+@dataclass
+class AdvanceResult:
+    """Returned by SequenceManager.advance_step with step metadata."""
+    tracking: "ContactTrackingResponse"
+    exhausted: bool
+    template_id: Optional[str] = None
+    step_number: Optional[int] = None

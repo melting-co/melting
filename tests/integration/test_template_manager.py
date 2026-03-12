@@ -20,7 +20,7 @@ from melting.core.exceptions import ValidationException, ResourceNotFoundExcepti
 @pytest.fixture
 def template_manager():
     """TemplateManager instance."""
-    from melting.core.template_manager import TemplateManager
+    from melting.core.outreach.template_manager import TemplateManager
     return TemplateManager()
 
 

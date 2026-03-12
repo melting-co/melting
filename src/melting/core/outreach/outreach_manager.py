@@ -1,27 +1,26 @@
 """
-OutreachManager
+OutreachManager — thin orchestrator composing SequenceManager + ChannelRegistry.
 
-Owns the entire outreach lifecycle: sequence CRUD, enrollment state machine,
-template preferences, sending, drafts, inbox scanning, conversations.
-
-Absorbs logic from:
-- sequence_manager.py (sequence CRUD, template preferences)
-- email_operations.py (gmail plumbing, inbox scanning)
-- contact_tracking_manager.py (enrollment, messaging, inbox monitoring)
+Owns message CRUD, send orchestration, conversation view, inbox processing.
+Delegates sequence state to SequenceManager, channel I/O to ChannelRegistry.
 """
 
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from melting.connectors.gcs_client import gcs_client
-from melting.connectors.gmail_client import gmail_client
 from melting.core.company_manager import company_manager
+from melting.core.contact_tracking_manager import contact_tracking_manager
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.contact_tracking_dao import contact_tracking_dao
 from melting.core.dao.outreach_messages_dao import outreach_messages_dao
 from melting.core.dao.outreach_templates_dao import outreach_templates_dao
 from melting.core.dao.users_dao import users_dao
-from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.exceptions import (
+    ResourceNotFoundException,
+    SystemOperationException,
+    ValidationException,
+)
 from melting.core.models.contacts import ContactTrackingResponse
 from melting.core.models.outreach import (
     ContactThread,
@@ -33,8 +32,11 @@ from melting.core.models.outreach import (
     SendResult,
 )
 from melting.core.models.sequences import SequenceResponse
+from melting.core.outreach.channels.protocol import Attachment
+from melting.core.outreach.channels.registry import channel_registry
+from melting.core.outreach.sequence_manager import sequence_manager
+from melting.core.outreach.template_manager import template_manager
 from melting.core.task_manager import task_manager
-from melting.core.template_manager import template_manager
 from melting.infra.logging import app_logger
 
 DEFAULT_STEP_DELAY_DAYS = 3
@@ -122,26 +124,14 @@ class OutreachManager:
         return SequenceResponse.from_sequence(sequence)
 
     async def get_sequence(
-        self,
-        user_id: str,
-        company_id: str,
+        self, user_id: str, company_id: str
     ) -> Optional[SequenceResponse]:
-        """Get sequence for a user+company."""
-        sequence = await contact_tracking_dao.get_sequence(user_id, company_id)
-        if not sequence:
-            return None
-        return SequenceResponse.from_sequence(sequence)
+        return await sequence_manager.get_sequence(user_id, company_id)
 
     async def get_sequence_by_id(
-        self,
-        sequence_id: str,
-        user_id: str,
+        self, sequence_id: str, user_id: str
     ) -> Optional[SequenceResponse]:
-        """Get sequence by its ID, validating user ownership."""
-        sequence = await contact_tracking_dao.get_sequence_by_id(sequence_id, user_id)
-        if not sequence:
-            return None
-        return SequenceResponse.from_sequence(sequence)
+        return await sequence_manager.get_sequence_by_id(sequence_id, user_id)
 
     async def update_sequence(
         self,
@@ -151,39 +141,17 @@ class OutreachManager:
         steps: Optional[List[Dict[str, Any]]] = None,
         status: Optional[str] = None,
     ) -> SequenceResponse:
-        """Update sequence fields, validating user ownership."""
-        sequence = await contact_tracking_dao.update_sequence(
-            sequence_id=sequence_id,
-            user_id=user_id,
-            name=name,
-            steps=steps,
-            status=status,
+        return await sequence_manager.update_sequence(
+            sequence_id, user_id, name=name, steps=steps, status=status
         )
 
-        if not sequence:
-            raise ResourceNotFoundException("Sequence not found")
-
-        app_logger.info(f"Sequence updated: {sequence_id}")
-        return SequenceResponse.from_sequence(sequence)
-
-    async def delete_sequence(
-        self,
-        sequence_id: str,
-        user_id: str,
-    ) -> bool:
-        """Delete a sequence, validating user ownership."""
-        result = await contact_tracking_dao.delete_sequence(sequence_id, user_id)
-        if result:
-            app_logger.info(f"Sequence deleted: {sequence_id}")
-        return result
+    async def delete_sequence(self, sequence_id: str, user_id: str) -> bool:
+        return await sequence_manager.delete_sequence(sequence_id, user_id)
 
     async def get_enrolled_contacts(
-        self,
-        sequence_id: str,
-        user_id: str,
+        self, sequence_id: str, user_id: str
     ) -> List[Dict[str, Any]]:
-        """Get all contacts enrolled in a sequence, validating user ownership."""
-        return await contact_tracking_dao.get_enrolled_contacts(sequence_id, user_id)
+        return await sequence_manager.get_enrolled_contacts(sequence_id, user_id)
 
     async def get_sequence_template_preferences(self, user_id: str) -> Dict[str, str]:
         """Get user's sequence template preferences from profile."""
@@ -312,87 +280,34 @@ class OutreachManager:
             template_id=template_id,
         )
 
-        updated = await contact_tracking_dao.enroll_contact(
-            user_id=user_id,
-            contact_id=contact_id,
-            sequence_id=sequence_id,
-            draft_message_id=draft.id,
-        )
+        try:
+            updated = await contact_tracking_dao.enroll_contact(
+                user_id=user_id,
+                contact_id=contact_id,
+                sequence_id=sequence_id,
+                draft_message_id=draft.id,
+            )
+        except Exception:
+            await outreach_messages_dao.delete(draft.id, user_id)
+            raise
 
         app_logger.info(f"Contact enrolled: {contact_id} in sequence {sequence_id}")
         return ContactTrackingResponse.from_tracking(updated)
 
     async def unenroll_contact(
-        self,
-        user_id: str,
-        contact_id: str,
+        self, user_id: str, contact_id: str
     ) -> ContactTrackingResponse:
-        """Unenroll contact from sequence."""
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking or not tracking.is_enrolled:
-            raise ValidationException("Contact is not enrolled in a sequence")
-
-        if tracking.draft_message_id:
-            await outreach_messages_dao.delete(tracking.draft_message_id, user_id)
-
-        updated = await contact_tracking_dao.unenroll_contact(user_id, contact_id)
-
-        await contact_tracking_dao.create_activity(
-            user_id=user_id,
-            contact_id=contact_id,
-            activity_type="unenrolled",
-            title="Removed from sequence",
-        )
-
-        app_logger.info(f"Contact unenrolled: {contact_id}")
-        return ContactTrackingResponse.from_tracking(updated)
+        return await sequence_manager.unenroll_contact(user_id, contact_id)
 
     async def pause_enrollment(
-        self,
-        user_id: str,
-        contact_id: str,
+        self, user_id: str, contact_id: str
     ) -> ContactTrackingResponse:
-        """Pause contact's sequence enrollment."""
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking or not tracking.is_enrolled:
-            raise ValidationException("Contact is not enrolled in a sequence")
-
-        if tracking.enrollment_status == "paused":
-            raise ValidationException("Contact is already paused")
-
-        updated = await contact_tracking_dao.pause_enrollment(user_id, contact_id)
-
-        await contact_tracking_dao.create_activity(
-            user_id=user_id,
-            contact_id=contact_id,
-            activity_type="sequence_paused",
-            title="Sequence paused",
-        )
-
-        app_logger.info(f"Contact enrollment paused: {contact_id}")
-        return ContactTrackingResponse.from_tracking(updated)
+        return await sequence_manager.pause_enrollment(user_id, contact_id)
 
     async def resume_enrollment(
-        self,
-        user_id: str,
-        contact_id: str,
+        self, user_id: str, contact_id: str
     ) -> ContactTrackingResponse:
-        """Resume contact's paused sequence enrollment."""
-        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
-        if not tracking or tracking.enrollment_status != "paused":
-            raise ValidationException("Contact is not paused")
-
-        updated = await contact_tracking_dao.resume_enrollment(user_id, contact_id)
-
-        await contact_tracking_dao.create_activity(
-            user_id=user_id,
-            contact_id=contact_id,
-            activity_type="sequence_resumed",
-            title="Sequence resumed",
-        )
-
-        app_logger.info(f"Contact enrollment resumed: {contact_id}")
-        return ContactTrackingResponse.from_tracking(updated)
+        return await sequence_manager.resume_enrollment(user_id, contact_id)
 
     async def advance_step(
         self,
@@ -427,7 +342,9 @@ class OutreachManager:
             contact_id=contact_id,
         )
 
-        last_thread_id = tracking.gmail_thread_ids[-1] if tracking.gmail_thread_ids else None
+        # Get most recent thread to continue the conversation
+        threads = await outreach_messages_dao.get_contact_threads(user_id, contact_id)
+        last_thread_id = threads[0]["external_thread_id"] if threads else None
 
         draft = await self._create_draft_record(
             user_id=user_id,
@@ -435,15 +352,19 @@ class OutreachManager:
             subject=rendered["subject"],
             body=rendered["body"],
             template_id=template_id,
-            gmail_thread_id=last_thread_id,
+            external_thread_id=last_thread_id,
         )
 
-        updated = await contact_tracking_dao.advance_step(
-            user_id=user_id,
-            contact_id=contact_id,
-            new_step=next_step,
-            draft_message_id=draft.id,
-        )
+        try:
+            updated = await contact_tracking_dao.advance_step(
+                user_id=user_id,
+                contact_id=contact_id,
+                new_step=next_step,
+                draft_message_id=draft.id,
+            )
+        except Exception:
+            await outreach_messages_dao.delete(draft.id, user_id)
+            raise
 
         app_logger.info(f"Advanced to step {next_step} for contact: {contact_id}")
         return ContactTrackingResponse.from_tracking(updated)
@@ -457,7 +378,7 @@ class OutreachManager:
         *,
         template_id: Optional[str] = None,
         attach_resume: bool = False,
-        gmail_thread_id: Optional[str] = None,
+        external_thread_id: Optional[str] = None,
         links: Optional[List[Dict]] = None,
     ) -> SendResult:
         """
@@ -501,8 +422,10 @@ class OutreachManager:
                 "next_step_at": next_step_at,
             }
             # Use existing thread if caller didn't provide one
-            if not gmail_thread_id and tracking.gmail_thread_ids:
-                gmail_thread_id = tracking.gmail_thread_ids[-1]
+            if not external_thread_id:
+                threads = await outreach_messages_dao.get_contact_threads(user_id, contact_id)
+                if threads:
+                    external_thread_id = threads[0]["external_thread_id"]
 
         message_type = "sequence" if is_enrolled else "one_off"
 
@@ -532,14 +455,14 @@ class OutreachManager:
                 contact_id=contact_id,
                 draft_id=draft.id,
                 attach_resume=attach_resume,
-                gmail_thread_id=gmail_thread_id,
+                external_thread_id=external_thread_id,
                 links=links,
                 **seq_kwargs,
             )
 
             return SendResult(
                 message_id=result.id,
-                gmail_message_id=result.gmail_message_id,
+                external_message_id=result.external_message_id,
                 sent_at=result.sent_at,
                 message_type=message_type,
             )
@@ -561,14 +484,14 @@ class OutreachManager:
             contact_id=contact_id,
             draft_id=draft_msg.id,
             attach_resume=attach_resume,
-            gmail_thread_id=gmail_thread_id,
+            external_thread_id=external_thread_id,
             links=links,
             **seq_kwargs,
         )
 
         return SendResult(
             message_id=result.id,
-            gmail_message_id=result.gmail_message_id,
+            external_message_id=result.external_message_id,
             sent_at=result.sent_at,
             message_type=message_type,
         )
@@ -581,7 +504,7 @@ class OutreachManager:
         body: str,
         *,
         template_id: Optional[str] = None,
-        gmail_thread_id: Optional[str] = None,
+        external_thread_id: Optional[str] = None,
     ) -> DraftResult:
         """
         Save a draft for a contact.
@@ -645,7 +568,7 @@ class OutreachManager:
                     subject=subject,
                     body=body,
                     template_id=template_id,
-                    gmail_thread_id=gmail_thread_id,
+                    external_thread_id=external_thread_id,
                 )
 
                 await contact_tracking_dao.create_activity(
@@ -672,7 +595,7 @@ class OutreachManager:
                 contact_id=contact_id,
                 source_id=draft.id,
             )
-        except Exception as e:
+        except SystemOperationException as e:
             app_logger.error(f"Task hook failed (save_draft): {e}")
 
         return DraftResult(
@@ -736,21 +659,21 @@ class OutreachManager:
         user_id: str,
         contact_id: str,
     ) -> Dict[str, Any]:
-        """Get conversation history grouped by Gmail thread.
+        """Get conversation history grouped by thread.
 
         Returns dict with threads (each containing messages) and total_messages.
         """
         messages = await outreach_messages_dao.get_conversation_with_contact(user_id, contact_id)
 
-        # Group by gmail_thread_id
+        # Group by external_thread_id
         threads_map: Dict[str, Dict[str, Any]] = {}
 
         for msg in messages:
-            thread_id = msg.gmail_thread_id or f"no_thread_{msg.id}"
+            thread_id = msg.external_thread_id or f"no_thread_{msg.id}"
 
             if thread_id not in threads_map:
                 threads_map[thread_id] = {
-                    "gmail_thread_id": msg.gmail_thread_id,
+                    "external_thread_id": msg.external_thread_id,
                     "subject": msg.subject or "(No subject)",
                     "last_activity": msg.sent_at or msg.created_at,
                     "messages": [],
@@ -813,7 +736,7 @@ class OutreachManager:
         user_id: str,
         contact_id: str,
     ) -> List[ContactThread]:
-        """Get Gmail threads for a contact (for thread picker UI)."""
+        """Get email threads for a contact (for thread picker UI)."""
         rows = await outreach_messages_dao.get_contact_threads(user_id, contact_id)
         return [ContactThread(**row) for row in rows]
 
@@ -842,7 +765,7 @@ class OutreachManager:
 
         thread_lookup: Dict[str, Dict[str, Any]] = {}
         for msg in sent_messages:
-            thread_id = msg["gmail_thread_id"]
+            thread_id = msg["external_thread_id"]
             if thread_id and thread_id not in thread_lookup:
                 thread_lookup[thread_id] = {
                     "contact_id": msg["contact_id"],
@@ -852,7 +775,7 @@ class OutreachManager:
                     "company_name": msg["company_name"],
                 }
 
-        responses = await self._scan_gmail_inbox(
+        responses = await self._poll_channel_inbox(
             user_id=user_id,
             thread_lookup=thread_lookup,
         )
@@ -925,7 +848,7 @@ class OutreachManager:
         # Delete any associated task (one-off drafts have tasks created via save_draft)
         try:
             await task_manager.delete_tasks_by_source(user_id=user_id, source_id=message_id)
-        except Exception as e:
+        except SystemOperationException as e:
             app_logger.error(f"Task hook failed (delete_draft): {e}")
 
         return True
@@ -939,23 +862,23 @@ class OutreachManager:
         messages = await outreach_messages_dao.get_conversation_with_contact(user_id, contact_id)
         return [OutreachMessageResponse.from_message(m) for m in messages]
 
-    async def mark_delivered(self, message_id: str) -> OutreachMessageResponse:
+    async def mark_delivered(self, message_id: str, user_id: str) -> OutreachMessageResponse:
         """Mark message as delivered."""
-        message = await outreach_messages_dao.mark_delivered(message_id)
+        message = await outreach_messages_dao.mark_delivered(message_id, user_id)
         if not message:
             raise ResourceNotFoundException("Message not found or invalid status transition")
         return OutreachMessageResponse.from_message(message)
 
-    async def mark_opened(self, message_id: str) -> OutreachMessageResponse:
+    async def mark_opened(self, message_id: str, user_id: str) -> OutreachMessageResponse:
         """Mark message as opened."""
-        message = await outreach_messages_dao.mark_opened(message_id)
+        message = await outreach_messages_dao.mark_opened(message_id, user_id)
         if not message:
             raise ResourceNotFoundException("Message not found or invalid status transition")
         return OutreachMessageResponse.from_message(message)
 
-    async def mark_replied(self, message_id: str) -> OutreachMessageResponse:
+    async def mark_replied(self, message_id: str, user_id: str) -> OutreachMessageResponse:
         """Mark message as replied."""
-        message = await outreach_messages_dao.mark_replied(message_id)
+        message = await outreach_messages_dao.mark_replied(message_id, user_id)
         if not message:
             raise ResourceNotFoundException("Message not found")
         return OutreachMessageResponse.from_message(message)
@@ -963,12 +886,14 @@ class OutreachManager:
     async def mark_bounced(
         self,
         message_id: str,
+        user_id: str,
         bounce_type: str,
         error_message: Optional[str] = None,
     ) -> OutreachMessageResponse:
         """Mark message as bounced."""
         message = await outreach_messages_dao.mark_bounced(
             message_id=message_id,
+            user_id=user_id,
             bounce_type=bounce_type,
             error_message=error_message,
         )
@@ -977,11 +902,10 @@ class OutreachManager:
         return OutreachMessageResponse.from_message(message)
 
     async def get_contacts_ready_for_next_step(self) -> List[Dict[str, Any]]:
-        """Get contacts due for step advancement (next_step_at <= NOW)."""
-        return await contact_tracking_dao.get_contacts_ready_for_next_step()
+        return await sequence_manager.get_contacts_ready_for_next_step()
 
-    async def get_users_with_gmail_connected(self) -> List[Dict[str, Any]]:
-        """Get all users with Gmail connected (for scheduled inbox scanning)."""
+    async def get_users_with_email_connected(self) -> List[Dict[str, Any]]:
+        """Get all users with email channel connected (for scheduled inbox scanning)."""
         return await users_dao.get_users_with_gmail_connected()
 
     async def _send_and_record(
@@ -991,18 +915,18 @@ class OutreachManager:
         draft_id: str,
         *,
         attach_resume: bool = False,
-        gmail_thread_id: Optional[str] = None,
+        external_thread_id: Optional[str] = None,
         links: Optional[List[Dict]] = None,
         sequence_id: Optional[str] = None,
         sequence_step: Optional[int] = None,
         next_step_at: Optional[datetime] = None,
     ) -> OutreachMessageResponse:
-        """Send via Gmail, update tracking, log activity. Single path for ALL sends."""
-        result = await self._send_via_gmail(
+        """Send via email provider, update tracking, log activity. Single path for ALL sends."""
+        result = await self._send_via_channel(
             user_id=user_id,
             draft_id=draft_id,
             attach_resume=attach_resume,
-            gmail_thread_id=gmail_thread_id,
+            external_thread_id=external_thread_id,
             links=links,
         )
 
@@ -1011,13 +935,11 @@ class OutreachManager:
                 user_id=user_id,
                 contact_id=contact_id,
                 next_step_at=next_step_at or datetime.now(timezone.utc) + timedelta(days=DEFAULT_STEP_DELAY_DAYS),
-                gmail_thread_id=result.gmail_thread_id,
             )
         else:
             await contact_tracking_dao.increment_times_contacted(
                 user_id=user_id,
                 contact_id=contact_id,
-                gmail_thread_id=result.gmail_thread_id,
             )
 
         await contact_tracking_dao.create_activity(
@@ -1036,7 +958,7 @@ class OutreachManager:
             await task_manager.complete_task_by_entity(
                 user_id=user_id, type="respond", contact_id=contact_id,
             )
-        except Exception as e:
+        except SystemOperationException as e:
             app_logger.error(f"Task hook failed (send_message): {e}")
 
         return result
@@ -1060,12 +982,14 @@ class OutreachManager:
             delay_days = next_step_config["delay_days"]
             next_step_at = datetime.now(timezone.utc) + timedelta(days=delay_days)
 
-        existing_thread_id = tracking.gmail_thread_ids[-1] if tracking.gmail_thread_ids else None
+        # Get most recent thread to continue the conversation
+        threads = await outreach_messages_dao.get_contact_threads(user_id, contact_id)
+        existing_thread_id = threads[0]["external_thread_id"] if threads else None
 
         if subject is not None or body is not None:
             # User-provided overrides are already final content (not templates),
             # so update the draft directly without re-rendering
-            draft = await outreach_messages_dao.get_by_id(tracking.draft_message_id)
+            draft = await outreach_messages_dao.get_by_id_and_user(tracking.draft_message_id, user_id)
             await self._update_draft_record(
                 user_id=user_id,
                 message_id=tracking.draft_message_id,
@@ -1078,7 +1002,7 @@ class OutreachManager:
             contact_id=contact_id,
             draft_id=tracking.draft_message_id,
             attach_resume=attach_resume,
-            gmail_thread_id=existing_thread_id,
+            external_thread_id=existing_thread_id,
             sequence_id=tracking.sequence_id,
             sequence_step=current_step,
             next_step_at=next_step_at,
@@ -1088,12 +1012,12 @@ class OutreachManager:
 
         return SendResult(
             message_id=result.id,
-            gmail_message_id=result.gmail_message_id,
+            external_message_id=result.external_message_id,
             sent_at=result.sent_at,
             message_type="sequence",
         )
 
-    async def _send_via_gmail(
+    async def _send_via_channel(
         self,
         user_id: str,
         draft_id: str,
@@ -1101,118 +1025,112 @@ class OutreachManager:
         subject: Optional[str] = None,
         body: Optional[str] = None,
         attach_resume: bool = False,
-        gmail_thread_id: Optional[str] = None,
+        external_thread_id: Optional[str] = None,
         links: Optional[List[Dict]] = None,
     ) -> OutreachMessageResponse:
-        """Send a draft via Gmail and mark as sent in DB."""
-        from melting.core.user_manager import user_manager
+        """Send a draft via channel handler and mark as sent in DB."""
+        # Update content before claiming (update_content requires status='draft')
+        if subject is not None or body is not None:
+            current = await outreach_messages_dao.get_by_id_and_user(draft_id, user_id)
+            if not current or current.status != "draft":
+                raise ResourceNotFoundException("Draft not found")
+            final_subject = subject if subject is not None else (current.subject or "")
+            final_body = body if body is not None else current.body
+            if final_subject != current.subject or final_body != current.body:
+                await outreach_messages_dao.update_content(
+                    message_id=draft_id,
+                    user_id=user_id,
+                    subject=final_subject,
+                    body=final_body,
+                )
 
-        access_token, from_email = await user_manager.get_valid_gmail_credentials(user_id)
-
-        draft = await outreach_messages_dao.get_by_id_and_user(draft_id, user_id)
-        if not draft or draft.status != "draft":
-            raise ResourceNotFoundException("Draft not found")
+        # Atomically claim the draft by transitioning draft -> queued.
+        # Only one concurrent caller can win this (WHERE status = 'draft').
+        draft = await outreach_messages_dao.mark_queued(draft_id, user_id)
+        if not draft:
+            raise ValidationException("Draft not found or already being sent")
 
         contact_id = draft.contact_id
         final_subject = subject if subject is not None else (draft.subject or "")
         final_body = body if body is not None else draft.body
-        gmail_thread_id = gmail_thread_id or draft.gmail_thread_id
-
-        if final_subject != draft.subject or final_body != draft.body:
-            await outreach_messages_dao.update_content(
-                message_id=draft_id,
-                user_id=user_id,
-                subject=final_subject,
-                body=final_body,
-            )
+        external_thread_id = external_thread_id or draft.external_thread_id
 
         contact = await companies_dao.get_contact(contact_id)
         if not contact or not contact.email:
+            await outreach_messages_dao.revert_to_draft(draft_id, user_id)
             raise ValidationException("Contact does not have an email address")
 
         send_body = final_body
-        gmail_attachments = None
-
         if links:
             send_body = final_body + _format_links_for_body(links)
 
+        attachments = None
         if attach_resume:
-            resume_attachment = await _fetch_resume_for_attachment(user_id)
-            gmail_attachments = [resume_attachment]
+            resume_data = await _fetch_resume_for_attachment(user_id)
+            attachments = [Attachment(
+                filename=resume_data["filename"],
+                data=resume_data["data"],
+                content_type=resume_data["content_type"],
+            )]
 
-        gmail_result = await gmail_client.send_email(
-            access_token=access_token,
-            to_email=contact.email,
-            subject=final_subject,
-            body=send_body,
-            from_email=from_email,
-            thread_id=gmail_thread_id,
-            attachments=gmail_attachments,
-        )
+        try:
+            handler = channel_registry.get(draft.channel)
+            channel_result = await handler.send(
+                user_id=user_id,
+                to=contact.email,
+                subject=final_subject,
+                body=send_body,
+                thread_id=external_thread_id,
+                attachments=attachments,
+            )
+        except Exception:
+            await outreach_messages_dao.revert_to_draft(draft_id, user_id)
+            raise
 
         updated = await outreach_messages_dao.mark_sent(
             message_id=draft.id,
             user_id=user_id,
-            gmail_message_id=gmail_result["gmail_message_id"],
-            gmail_thread_id=gmail_result.get("gmail_thread_id"),
+            external_message_id=channel_result.external_message_id,
+            external_thread_id=channel_result.external_thread_id,
         )
 
-        app_logger.info(f"Email sent: {draft.id} to {contact.email}")
+        app_logger.info(f"Message sent: {draft.id} to {contact.email}")
         return OutreachMessageResponse.from_message(updated)
 
-    async def _scan_gmail_inbox(
+    async def _poll_channel_inbox(
         self,
         user_id: str,
         thread_lookup: Dict[str, Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
-        """Scan Gmail inbox for responses in tracked threads."""
-        from melting.core.user_manager import user_manager
-
+        """Poll channel for responses in tracked threads."""
         if not thread_lookup:
             return []
 
-        access_token, user_email = await user_manager.get_valid_gmail_credentials(user_id)
+        handler = channel_registry.get("email")
+        thread_ids = list(thread_lookup.keys())
 
-        inbox_messages = await gmail_client.list_messages(
-            access_token=access_token,
-            query="in:inbox newer_than:4h",
-            max_results=200,
-        )
-
-        our_thread_ids = set(thread_lookup.keys())
-        matching_messages = [
-            msg for msg in inbox_messages
-            if msg.get("threadId") in our_thread_ids
-        ]
+        inbound_messages = await handler.poll_inbox(user_id, thread_ids)
 
         responses = []
         seen_contacts = set()
 
-        for msg_meta in matching_messages:
-            thread_id = msg_meta["threadId"]
-            thread_info = thread_lookup[thread_id]
-            contact_id = thread_info["contact_id"]
+        for msg in inbound_messages:
+            thread_info = thread_lookup.get(msg.external_thread_id)
+            if not thread_info:
+                continue
 
+            contact_id = thread_info["contact_id"]
             if contact_id in seen_contacts:
                 continue
 
-            full_msg = await gmail_client.get_message(access_token, msg_meta["id"])
-            headers = gmail_client.parse_message_headers(full_msg)
-            msg_body = gmail_client.parse_message_body(full_msg)
-
-            from_addr = headers["from"]
-
-            if user_email.lower() in from_addr.lower():
-                continue
-
             responses.append({
-                "gmail_message_id": msg_meta["id"],
-                "gmail_thread_id": thread_id,
+                "external_message_id": msg.external_message_id,
+                "external_thread_id": msg.external_thread_id,
                 "contact_id": contact_id,
                 "company_id": thread_info["company_id"],
-                "from_email": from_addr,
-                "subject": headers["subject"],
-                "body": msg_body[:5000] if msg_body else "",
+                "from_email": msg.from_address,
+                "subject": msg.subject,
+                "body": msg.body or "",
             })
 
             seen_contacts.add(contact_id)
@@ -1226,15 +1144,15 @@ class OutreachManager:
         response: Dict[str, Any],
         thread_lookup: Dict[str, Dict[str, Any]],
     ) -> None:
-        """Handle a single contact response: record message, mark responded, log activity."""
+        """Handle a contact response: record message, clear enrollment, set temperature."""
         contact_id = response["contact_id"]
-        contact_info = thread_lookup[response["gmail_thread_id"]]
+        contact_info = thread_lookup[response["external_thread_id"]]
 
         message = await self._record_inbound(
             user_id=user_id,
             contact_id=contact_id,
-            gmail_message_id=response["gmail_message_id"],
-            gmail_thread_id=response["gmail_thread_id"],
+            external_message_id=response["external_message_id"],
+            external_thread_id=response["external_thread_id"],
             from_email=response["from_email"],
             subject=response["subject"],
             body=response["body"],
@@ -1243,10 +1161,17 @@ class OutreachManager:
         if message is None:
             return
 
-        from melting.core.contact_tracking_manager import (
-            contact_tracking_manager,
-        )
-        await contact_tracking_manager.mark_responded(
+        tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
+        if tracking and tracking.is_enrolled:
+            if tracking.draft_message_id:
+                await outreach_messages_dao.delete(tracking.draft_message_id, user_id)
+            await sequence_manager.clear_enrollment(
+                user_id, contact_id, terminal_status="responded"
+            )
+
+        await contact_tracking_dao.update_response_timestamp(user_id, contact_id)
+
+        await contact_tracking_manager.set_temperature(
             user_id=user_id,
             contact_id=contact_id,
             temperature="warm",
@@ -1262,6 +1187,18 @@ class OutreachManager:
             metadata={"from_email": response["from_email"]},
         )
 
+        try:
+            await task_manager.create_system_task(
+                user_id=user_id,
+                title=f"Reply to {contact_name}",
+                type="respond",
+                priority="high",
+                company_id=contact_info.get("company_id"),
+                contact_id=contact_id,
+            )
+        except SystemOperationException as e:
+            app_logger.error(f"Task hook failed (_handle_contact_response): {e}")
+
         app_logger.info(f"Contact {contact_id} responded, temperature set to warm")
 
     async def _create_draft_record(
@@ -1271,14 +1208,13 @@ class OutreachManager:
         subject: str,
         body: str,
         template_id: Optional[str] = None,
-        gmail_thread_id: Optional[str] = None,
+        external_thread_id: Optional[str] = None,
         sequence_id: Optional[str] = None,
         sequence_step: Optional[int] = None,
     ) -> OutreachMessageResponse:
-        """Create a draft message record. Verifies Gmail is connected."""
-        gmail_creds = await users_dao.get_gmail_credentials(user_id)
-        if not gmail_creds:
-            raise ValidationException("Gmail not connected. Please connect Gmail to create drafts.")
+        """Create a draft message record. Verifies email channel is connected."""
+        handler = channel_registry.get("email")
+        await handler.check_auth(user_id)
 
         message = await outreach_messages_dao.create(
             user_id=user_id,
@@ -1289,7 +1225,7 @@ class OutreachManager:
             direction="outbound",
             template_id=template_id,
             status="draft",
-            gmail_thread_id=gmail_thread_id,
+            external_thread_id=external_thread_id,
             sequence_id=sequence_id,
             sequence_step=sequence_step,
         )
@@ -1319,16 +1255,16 @@ class OutreachManager:
         self,
         user_id: str,
         contact_id: str,
-        gmail_message_id: str,
-        gmail_thread_id: str,
+        external_message_id: str,
+        external_thread_id: str,
         from_email: str,
         subject: str,
         body: str,
     ) -> Optional[OutreachMessageResponse]:
         """Record an inbound message. Returns None if duplicate."""
-        exists = await outreach_messages_dao.has_message_by_gmail_id(user_id, gmail_message_id)
+        exists = await outreach_messages_dao.has_message_by_external_id(user_id, external_message_id)
         if exists:
-            app_logger.debug(f"Inbound message already recorded: {gmail_message_id}")
+            app_logger.debug(f"Inbound message already recorded: {external_message_id}")
             return None
 
         message = await outreach_messages_dao.create_inbound(
@@ -1336,8 +1272,8 @@ class OutreachManager:
             contact_id=contact_id,
             subject=subject,
             body=body,
-            gmail_message_id=gmail_message_id,
-            gmail_thread_id=gmail_thread_id,
+            external_message_id=external_message_id,
+            external_thread_id=external_thread_id,
         )
 
         app_logger.info(f"Inbound message recorded: {message.id} from {from_email}")

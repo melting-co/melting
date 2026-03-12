@@ -10,8 +10,8 @@ from typing import Annotated, Literal, Optional
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
-from melting.core.outreach_manager import outreach_manager
-from melting.core.template_manager import template_manager
+from melting.core.outreach.outreach_manager import outreach_manager
+from melting.core.outreach.template_manager import template_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.models.outreach_responses import (
@@ -105,7 +105,7 @@ async def send_email(
     body: Annotated[Optional[str], Field(description="Email body (optional if pending draft exists)")] = None,
     template_id: Annotated[Optional[str], Field(description="Template ID used")] = None,
     attach_resume: Annotated[bool, Field(description="Whether to attach your resume")] = False,
-    gmail_thread_id: Annotated[Optional[str], Field(description="Thread ID to reply in existing conversation")] = None,
+    external_thread_id: Annotated[Optional[str], Field(description="Thread ID to reply in existing conversation")] = None,
     user_id: str = Depends(get_current_user_id),
 ) -> EmailSendResult:
     """
@@ -116,7 +116,7 @@ async def send_email(
       (subject/body override the draft if provided)
     - If no pending draft: sends new email with provided subject/body
 
-    Use get_contact_conversation to find gmail_thread_id for replying to existing threads.
+    Use get_contact_conversation to find external_thread_id for replying to existing threads.
     """
     result = await outreach_manager.send_message(
         user_id=user_id,
@@ -125,11 +125,11 @@ async def send_email(
         body=body,
         template_id=template_id,
         attach_resume=attach_resume,
-        gmail_thread_id=gmail_thread_id,
+        external_thread_id=external_thread_id,
     )
     return EmailSendResult(
         message_id=result.message_id,
-        gmail_message_id=result.gmail_message_id,
+        external_message_id=result.external_message_id,
         sent_at=result.sent_at.isoformat() if result.sent_at else None,
         message_type=result.message_type,
     )
@@ -167,7 +167,7 @@ async def get_contact_conversation(
     Get the full email conversation history with a contact.
 
     Returns all messages grouped by thread, with thread IDs for replying.
-    Pass gmail_thread_id to send_email to continue a conversation in the same thread.
+    Pass external_thread_id to send_email to continue a conversation in the same thread.
 
     Each message includes:
     - status: "draft" (not sent), "sent", "delivered", "opened", "replied", "bounced", "failed"

@@ -20,7 +20,7 @@ from melting.api.response_handler import handle_exceptions
 from melting.core.auth.request_context import RequestContext
 from melting.core.auth.user_context import get_current_user
 from melting.core.contact_tracking_manager import contact_tracking_manager
-from melting.core.outreach_manager import outreach_manager
+from melting.core.outreach.outreach_manager import outreach_manager
 
 router = APIRouter()
 
@@ -93,7 +93,7 @@ class SendEmailRequest(BaseModel):
     template_id: Optional[str] = None
     attach_resume: bool = False
     links: Optional[List[Dict[str, str]]] = None  # [{"url": "...", "label": "..."}]
-    gmail_thread_id: Optional[str] = None  # To continue existing conversation
+    external_thread_id: Optional[str] = None  # To continue existing conversation
 
 
 class MarkRespondedRequest(BaseModel):
@@ -481,7 +481,7 @@ async def send_email(
     """Send an email to a contact.
 
     Automatically detects sequence enrollment and advances steps if applicable.
-    Pass gmail_thread_id to continue an existing conversation thread.
+    Pass external_thread_id to continue an existing conversation thread.
     """
     message = await outreach_manager.send_message(
         user_id=current_user.user_id,
@@ -491,7 +491,7 @@ async def send_email(
         template_id=request.template_id,
         attach_resume=request.attach_resume,
         links=request.links,
-        gmail_thread_id=request.gmail_thread_id,
+        external_thread_id=request.external_thread_id,
     )
 
     return {

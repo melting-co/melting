@@ -68,7 +68,6 @@ interface ApiTrackedContact {
   current_step: number;
   next_step_at?: string;
   draft_message_id?: string;
-  gmail_thread_ids?: string[];
   error_message?: string;
   error_count: number;
   // Timestamps
