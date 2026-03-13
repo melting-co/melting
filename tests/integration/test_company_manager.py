@@ -90,7 +90,7 @@ class TestCompanyCreate:
     """Tests for creating companies."""
 
     @pytest.mark.asyncio
-    async def test_create_company_new(self, clean_database):
+    async def test_create_company_new(self, test_user):
         """Create new company with Apollo enrichment."""
         from melting.core.company_manager import company_manager
 
@@ -112,25 +112,25 @@ class TestCompanyCreate:
         with patch("melting.core.company_manager.apollo_client") as mock_apollo:
             mock_apollo.enrich_organization = AsyncMock(return_value=mock_apollo_response)
 
-            result = await company_manager.create("newcorp.com")
+            result = await company_manager.create("newcorp.com", user_id=test_user.id)
 
             assert result.name == "New Corp"
             assert result.domain == "newcorp.com"
             assert result.industry == "Technology"
-            mock_apollo.enrich_organization.assert_called_once_with(domain="newcorp.com")
+            mock_apollo.enrich_organization.assert_called_once_with(domain="newcorp.com", user_id=test_user.id)
 
     @pytest.mark.asyncio
-    async def test_create_company_existing_returns_existing(self, test_company):
+    async def test_create_company_existing_returns_existing(self, test_company, test_user):
         """Create with existing domain returns existing company."""
         from melting.core.company_manager import company_manager
 
-        result = await company_manager.create(test_company.domain)
+        result = await company_manager.create(test_company.domain, user_id=test_user.id)
 
         assert result.id == test_company.id
         assert result.name == test_company.name
 
     @pytest.mark.asyncio
-    async def test_create_company_apollo_failure(self, clean_database):
+    async def test_create_company_apollo_failure(self, test_user):
         """Create fails when Apollo returns no data."""
         from melting.core.company_manager import company_manager
 
@@ -138,17 +138,17 @@ class TestCompanyCreate:
             mock_apollo.enrich_organization = AsyncMock(return_value={"organization": None})
 
             with pytest.raises(ValidationException) as exc_info:
-                await company_manager.create("unknown.com")
+                await company_manager.create("unknown.com", user_id=test_user.id)
 
             assert "Could not find company" in str(exc_info.value)
 
     @pytest.mark.asyncio
-    async def test_create_company_invalid_domain(self, clean_database):
+    async def test_create_company_invalid_domain(self, test_user):
         """Create with empty domain raises ValidationException."""
         from melting.core.company_manager import company_manager
 
         with pytest.raises(ValidationException):
-            await company_manager.create("")
+            await company_manager.create("", user_id=test_user.id)
 
 
 class TestCompanySearch:
@@ -439,7 +439,7 @@ class TestContactSearch:
     """Tests for contact search (Apollo integration)."""
 
     @pytest.mark.asyncio
-    async def test_trigger_contact_search(self, test_company):
+    async def test_trigger_contact_search(self, test_company, test_user):
         """Trigger contact search for company."""
         from melting.core.company_manager import company_manager
 
@@ -473,6 +473,7 @@ class TestContactSearch:
 
             result = await company_manager.trigger_contact_search(
                 test_company.id,
+                user_id=test_user.id,
                 title_keywords=["VP", "Director"],
             )
 
@@ -481,7 +482,7 @@ class TestContactSearch:
             mock_apollo.search_people.assert_called()
 
     @pytest.mark.asyncio
-    async def test_trigger_contact_search_no_domain(self, clean_database):
+    async def test_trigger_contact_search_no_domain(self, test_user):
         """Trigger contact search without domain raises ValidationException."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
@@ -492,13 +493,13 @@ class TestContactSearch:
         })
 
         with pytest.raises(ValidationException) as exc_info:
-            await company_manager.trigger_contact_search(company.id)
+            await company_manager.trigger_contact_search(company.id, user_id=test_user.id)
 
         assert "domain" in str(exc_info.value).lower()
 
     @pytest.mark.asyncio
     async def test_trigger_contact_search_within_24_hours_raises_validation_error(
-        self, test_company
+        self, test_company, test_user
     ):
         """Contact search within 24 hours of last run raises ValidationException."""
         from melting.core.company_manager import company_manager
@@ -515,13 +516,13 @@ class TestContactSearch:
             mock_apollo.search_people = AsyncMock(return_value={"people": [], "pagination": {}})
 
             with pytest.raises(ValidationException) as exc_info:
-                await company_manager.trigger_contact_search(test_company.id)
+                await company_manager.trigger_contact_search(test_company.id, user_id=test_user.id)
 
         assert "24 hours" in str(exc_info.value)
         assert "hour" in str(exc_info.value).lower()
 
     @pytest.mark.asyncio
-    async def test_trigger_contact_search_after_24_hours_succeeds(self, test_company):
+    async def test_trigger_contact_search_after_24_hours_succeeds(self, test_company, test_user):
         """Contact search after 24 hours of last run succeeds."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
@@ -536,7 +537,7 @@ class TestContactSearch:
             mock_apollo.enrich_organization = AsyncMock(return_value={"organization": {"id": "123"}})
             mock_apollo.search_people = AsyncMock(return_value={"people": [], "pagination": {}})
 
-            result = await company_manager.trigger_contact_search(test_company.id)
+            result = await company_manager.trigger_contact_search(test_company.id, user_id=test_user.id)
 
         assert result.status == "complete"
 
@@ -545,7 +546,7 @@ class TestCompanyEnrich:
     """Tests for company enrichment (Apollo integration)."""
 
     @pytest.mark.asyncio
-    async def test_enrich_company(self, test_company):
+    async def test_enrich_company(self, test_company, test_user):
         """Enrich company with Apollo data."""
         from melting.core.company_manager import company_manager
 
@@ -564,23 +565,23 @@ class TestCompanyEnrich:
         with patch("melting.core.company_manager.apollo_client") as mock_apollo:
             mock_apollo.enrich_organization = AsyncMock(return_value=mock_apollo_response)
 
-            result = await company_manager.enrich(test_company.id)
+            result = await company_manager.enrich(test_company.id, user_id=test_user.id)
 
             assert result.enriched_at is not None
             assert result.enrichment is not None
             mock_apollo.enrich_organization.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_enrich_company_not_found(self, clean_database):
+    async def test_enrich_company_not_found(self, test_user):
         """Enrich non-existent company raises ResourceNotFoundException."""
         from melting.core.company_manager import company_manager
         import uuid
 
         with pytest.raises(ResourceNotFoundException):
-            await company_manager.enrich(str(uuid.uuid4()))
+            await company_manager.enrich(str(uuid.uuid4()), user_id=test_user.id)
 
     @pytest.mark.asyncio
-    async def test_enrich_company_no_domain(self, clean_database):
+    async def test_enrich_company_no_domain(self, test_user):
         """Enrich company without domain raises ValidationException."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
@@ -590,7 +591,7 @@ class TestCompanyEnrich:
         })
 
         with pytest.raises(ValidationException) as exc_info:
-            await company_manager.enrich(company.id)
+            await company_manager.enrich(company.id, user_id=test_user.id)
 
         assert "domain" in str(exc_info.value).lower()
 

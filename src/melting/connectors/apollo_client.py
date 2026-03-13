@@ -92,9 +92,6 @@ class ApolloClient:
         Uses the mixed_companies/search endpoint to search Apollo's full database.
         This is different from accounts/search which only searches your saved accounts.
 
-        Args:
-            company_name: Company name to search
-
         Returns:
             Company data with domain, or None if not found (but company exists)
             {
@@ -153,10 +150,6 @@ class ApolloClient:
         Search for organizations by name using Apollo.io.
         Returns multiple results. FREE - no credit tracking.
 
-        Args:
-            query: Company name to search
-            limit: Maximum number of results to return (default 10)
-
         Returns:
             List of company data with apollo_id, name, domain, etc.
         """
@@ -209,18 +202,34 @@ class ApolloClient:
     # ORGANIZATION ENDPOINTS (Credit-consuming)
     # ============================================
 
-    async def enrich_organization(self, domain: str) -> Dict[str, Any]:
+    async def enrich_organization(self, domain: str, user_id: str) -> Dict[str, Any]:
         """
-        Enrich single organization by domain.
-        FREE - no credit tracking for company search flow.
+        Enrich single organization by domain (uses 1 credit).
 
         Returns:
             Enriched organization data from Apollo
         """
+        from melting.core.usage_tracking.apollo_usage_tracker import (
+            apollo_usage_tracker,
+        )
+
+        await apollo_usage_tracker.check_quota_available(
+            units_needed=1,
+            user_id=user_id
+        )
+
         result = await self._rate_limited_request(
             "GET",
             "/organizations/enrich",
             params={"domain": domain}
+        )
+
+        await apollo_usage_tracker.track_usage(
+            operation_type="enrich_organization",
+            units_used=1,
+            user_id=user_id,
+            resource_type="company",
+            metadata={"domain": domain}
         )
 
         return result

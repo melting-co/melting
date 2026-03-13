@@ -121,7 +121,7 @@ class CompanyManager:
 
         return await companies_dao.get_by_domain(domain.strip().lower())
 
-    async def create(self, domain: str) -> Company:
+    async def create(self, domain: str, user_id: str) -> Company:
         """Get existing company by domain, or create with Apollo enrichment."""
         if not domain or not domain.strip():
             raise ValidationException("Company domain is required")
@@ -135,7 +135,7 @@ class CompanyManager:
 
         # Enrich with Apollo
         try:
-            apollo_data = await apollo_client.enrich_organization(domain=domain)
+            apollo_data = await apollo_client.enrich_organization(domain=domain, user_id=user_id)
             organization = apollo_data.get("organization")
         except Exception as e:
             raise ValidationException(f"Could not find company for domain: {domain}", e)
@@ -332,6 +332,7 @@ class CompanyManager:
     async def trigger_contact_search(
         self,
         company_id: str,
+        user_id: str,
         title_keywords: Optional[List[str]] = None,
     ) -> AsyncOperationStatus:
         """Search for contacts at company via Apollo."""
@@ -352,7 +353,7 @@ class CompanyManager:
         try:
             apollo_org_id = company.apollo_id
             if not apollo_org_id:
-                org_data = await apollo_client.enrich_organization(company.domain)
+                org_data = await apollo_client.enrich_organization(company.domain, user_id=user_id)
                 organization = org_data.get("organization")
                 if organization:
                     apollo_org_id = organization.get("id")
@@ -431,7 +432,7 @@ class CompanyManager:
     # ENRICHMENT
     # =========================================================================
 
-    async def enrich(self, company_id: str) -> Company:
+    async def enrich(self, company_id: str, user_id: str) -> Company:
         """Enrich company with Apollo data."""
         company = await companies_dao.get_by_id(company_id)
         if not company:
@@ -444,7 +445,7 @@ class CompanyManager:
             )
 
         # Enrich with Apollo
-        apollo_data = await apollo_client.enrich_organization(domain=company.domain)
+        apollo_data = await apollo_client.enrich_organization(domain=company.domain, user_id=user_id)
         organization = apollo_data.get("organization")
 
         if organization:

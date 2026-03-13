@@ -171,6 +171,7 @@ async def get_company_contacts(
 async def discover_contacts(
     company_id: Annotated[str, Field(description="UUID of the company to discover contacts for")],
     title_keywords: Annotated[Optional[List[str]], Field(description="Title keywords to filter by department/role (e.g., ['engineering', 'cto'])")] = None,
+    user_id: str = Depends(get_current_user_id),
 ) -> DiscoveryStatusResult:
     """
     Trigger contact discovery for a company via Apollo.
@@ -188,6 +189,7 @@ async def discover_contacts(
     """
     status = await company_manager.trigger_contact_search(
         company_id=company_id,
+        user_id=user_id,
         title_keywords=title_keywords,
     )
     return DiscoveryStatusResult(
