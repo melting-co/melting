@@ -26,11 +26,9 @@ from melting.core.models.schemas import (
     ContactThread,
     DraftResult,
     InboxProcessingResult,
-    SendResult,
-)
-from melting.core.models.schemas import (
     OutreachMessageResponse,
     OutreachTemplateResponse,
+    SendResult,
     SequenceResponse,
 )
 from melting.core.outreach.channels.protocol import Attachment

@@ -10,9 +10,9 @@ from fastmcp import Context
 from fastmcp.server.dependencies import CurrentContext
 
 from melting.core.job_tracking_manager import job_tracking_manager
+from melting.core.models.mcp_responses import JobDetail, JobSummary
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
-from melting.core.models.mcp_responses import JobDetail, JobSummary
 
 
 @mcp.resource("jobs://tracked")

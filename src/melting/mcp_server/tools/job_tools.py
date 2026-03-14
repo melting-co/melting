@@ -12,8 +12,6 @@ from pydantic import Field
 from melting.connectors.scraper_client import scraper_client
 from melting.core.company_manager import company_manager
 from melting.core.job_tracking_manager import job_tracking_manager
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
 from melting.core.models.mcp_responses import (
     CompanyJobsResult,
     JobDetail,
@@ -27,6 +25,8 @@ from melting.core.models.mcp_responses import (
     JobUntrackResult,
     SaveExtractedJobsResult,
 )
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id
 
 # Type aliases for common Literal types
 JobStatus = Literal["saved", "applied", "interviewing", "offer", "rejected", "withdrawn"]

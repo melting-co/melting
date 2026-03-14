@@ -11,8 +11,6 @@ from pydantic import Field
 
 from melting.core.company_manager import company_manager
 from melting.core.contact_tracking_manager import contact_tracking_manager
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
 from melting.core.models.mcp_responses import (
     ContactDetail,
     ContactDiscoveryStatusResult,
@@ -22,6 +20,8 @@ from melting.core.models.mcp_responses import (
     ContactTrackingResult,
     ContactUntrackResult,
 )
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id
 
 # Type aliases for common Literal types
 ContactTemperature = Literal["cold", "warm", "hot"]

@@ -22,13 +22,23 @@ from melting.core.interview_manager import interview_manager
 from melting.core.job_tracking_manager import job_tracking_manager
 from melting.core.models.api_requests import (
     AcceptOfferRequest,
-    AddJobActivityRequest as AddActivityRequest,
-    CompleteJobInterviewRequest as CompleteInterviewRequest,
     DeclineOfferRequest,
     RecordOfferRequest,
-    ScheduleJobInterviewRequest as ScheduleInterviewRequest,
     TrackJobRequest,
+)
+from melting.core.models.api_requests import (
+    AddJobActivityRequest as AddActivityRequest,
+)
+from melting.core.models.api_requests import (
+    CompleteJobInterviewRequest as CompleteInterviewRequest,
+)
+from melting.core.models.api_requests import (
+    ScheduleJobInterviewRequest as ScheduleInterviewRequest,
+)
+from melting.core.models.api_requests import (
     UpdateJobNotesRequest as UpdateNotesRequest,
+)
+from melting.core.models.api_requests import (
     UpdateJobStatusRequest as UpdateStatusRequest,
 )
 from melting.core.resume_generator_manager import resume_generator_manager

@@ -260,7 +260,8 @@ class JobDetail(BaseModel):
         requirements: List[str] = []
         if job.enrichment:
             description = job.enrichment.get("description")
-            requirements = job.enrichment.get("requirements", [])
+            if "requirements" in job.enrichment:
+                requirements = job.enrichment["requirements"]
 
         applied_at = job.tracking.applied_at[:10] if job.tracking.applied_at else None
         interview_date = job.tracking.interview_date[:10] if job.tracking.interview_date else None
@@ -864,15 +865,15 @@ class EnrollmentSummary(BaseModel):
             first_name=data.get("first_name"),
             last_name=data.get("last_name"),
             email=data.get("email"),
-            temperature=data.get("temperature", "cold"),
-            is_starred=data.get("is_starred", False),
-            is_enrolled=data.get("is_enrolled", True),
+            temperature=data["temperature"],
+            is_starred=data["is_starred"],
+            is_enrolled=data["is_enrolled"],
             sequence_id=data.get("sequence_id"),
             enrollment_status=data.get("enrollment_status"),
-            current_step=data.get("current_step", 0),
+            current_step=data["current_step"],
             next_step_at=data.get("next_step_at"),
             draft_message_id=data.get("draft_message_id"),
-            times_contacted=data.get("times_contacted", 0),
+            times_contacted=data["times_contacted"],
             last_contacted_at=data.get("last_contacted_at"),
             last_response_at=data.get("last_response_at"),
             created_at=data["created_at"],

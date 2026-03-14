@@ -13,8 +13,6 @@ from pydantic import Field
 from melting.core.company_manager import company_manager
 from melting.core.company_tracking_manager import company_tracking_manager
 from melting.core.exceptions import ValidationException
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
 from melting.core.models.mcp_responses import (
     CompanyDetail,
     CompanyErrorResult,
@@ -32,6 +30,8 @@ from melting.core.models.mcp_responses import (
     TrackedCompanyListResult,
     TrackedCompanySummary,
 )
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.prompts import load_prompt
 from melting.mcp_server.validation.validators import validate_research_report
 

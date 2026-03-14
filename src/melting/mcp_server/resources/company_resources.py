@@ -11,8 +11,6 @@ from fastmcp.server.dependencies import CurrentContext
 
 from melting.core.company_manager import company_manager
 from melting.core.company_tracking_manager import company_tracking_manager
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
 from melting.core.models.mcp_responses import (
     CompanyDetail,
     ContactSummary,
@@ -20,6 +18,8 @@ from melting.core.models.mcp_responses import (
     PursuitSummary,
     TrackedCompanySummary,
 )
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id
 
 
 @mcp.resource("company://{company_id}")

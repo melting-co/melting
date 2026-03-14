@@ -9,9 +9,6 @@ from typing import Annotated, List, Literal, Optional, Union
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
-from melting.core.outreach.outreach_manager import outreach_manager
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
 from melting.core.models.mcp_responses import (
     EnrolledContactListResult,
     EnrollmentResult,
@@ -20,6 +17,9 @@ from melting.core.models.mcp_responses import (
     SequenceErrorResult,
     SequenceNotFoundResult,
 )
+from melting.core.outreach.outreach_manager import outreach_manager
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id
 
 # Type aliases for common Literal types
 SequenceStatus = Literal["draft", "active", "paused"]
