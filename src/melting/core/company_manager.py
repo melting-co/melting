@@ -17,14 +17,9 @@ from melting.connectors.scraper_client import scraper_client
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.common import AsyncOperationStatus, WebhookProcessingResult
-from melting.core.models.companies import (
-    Company,
-    CompanySearchResult,
-    NewsArticle,
-    ResearchReport,
-)
-from melting.core.models.contacts import Contact
-from melting.core.models.jobs import Job
+from melting.core.models.schemas import ResearchReport
+from melting.core.models.entities import Company, Contact, Job, NewsArticle
+from melting.core.models.schemas import CompanySearchResult
 from melting.infra.logging import app_logger
 
 MAX_DISCOVERIES_PER_DAY = 3

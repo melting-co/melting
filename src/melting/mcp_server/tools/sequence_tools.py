@@ -12,7 +12,7 @@ from pydantic import Field
 from melting.core.outreach.outreach_manager import outreach_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
-from melting.mcp_server.models.sequence_responses import (
+from melting.core.models.mcp_responses import (
     EnrolledContactListResult,
     EnrollmentResult,
     EnrollmentSummary,
@@ -136,4 +136,4 @@ async def update_enrollment(
     else:
         return SequenceErrorResult(error=f"Invalid action: {action}. Use enroll, unenroll, pause, or resume")
 
-    return EnrollmentResult.from_tracking_response(result, message=message)
+    return EnrollmentResult.from_tracking(result, message=message)

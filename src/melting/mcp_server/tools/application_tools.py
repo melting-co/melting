@@ -17,7 +17,7 @@ from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.resume_generator_manager import resume_generator_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
-from melting.mcp_server.models.application_responses import (
+from melting.core.models.mcp_responses import (
     CoverLetterContextResult,
     ExtensionStatusResult,
     FormExtractionResult,

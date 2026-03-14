@@ -12,7 +12,7 @@ from fastmcp.server.dependencies import CurrentContext
 from melting.core.user_manager import user_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
-from melting.mcp_server.models.user_responses import UserProfile
+from melting.core.models.mcp_responses import UserProfile
 
 
 @mcp.resource("user://profile")

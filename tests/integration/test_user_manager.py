@@ -1341,7 +1341,7 @@ class TestUserProfileResponse:
 
     def test_from_context_includes_phone_number(self):
         """UserProfile.from_context includes phone_number."""
-        from melting.mcp_server.models.user_responses import UserProfile
+        from melting.core.models.mcp_responses import UserProfile
 
         profile = UserProfile.from_context(
             first_name="John",
@@ -1354,7 +1354,7 @@ class TestUserProfileResponse:
 
     def test_from_context_phone_number_none(self):
         """UserProfile.from_context handles None phone_number."""
-        from melting.mcp_server.models.user_responses import UserProfile
+        from melting.core.models.mcp_responses import UserProfile
 
         profile = UserProfile.from_context(
             first_name="John",
@@ -1367,7 +1367,7 @@ class TestUserProfileResponse:
 
     def test_from_context_demographic_fields_in_profile(self):
         """Demographic fields in profile dict are passed through."""
-        from melting.mcp_server.models.user_responses import UserProfile
+        from melting.core.models.mcp_responses import UserProfile
 
         profile_data = {
             "seniority": "senior",

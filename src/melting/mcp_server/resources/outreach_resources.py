@@ -12,7 +12,7 @@ from fastmcp.server.dependencies import CurrentContext
 from melting.core.outreach.outreach_manager import outreach_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
-from melting.mcp_server.models.outreach_responses import PendingDraftSummary
+from melting.core.models.mcp_responses import PendingDraftSummary
 
 
 @mcp.resource("outreach://pending-drafts")

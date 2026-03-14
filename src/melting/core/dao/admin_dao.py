@@ -17,7 +17,7 @@ Admin metrics computed on-demand from existing tables.
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.models.admin import Application
+from melting.core.models.entities import Application
 from melting.core.utils.jsonb_utils import row_to_dict
 
 

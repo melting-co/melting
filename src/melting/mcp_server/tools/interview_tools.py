@@ -9,7 +9,7 @@ from pydantic import Field
 from melting.core.interview_manager import interview_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
-from melting.mcp_server.models.interview_responses import (
+from melting.core.models.mcp_responses import (
     InterviewDetail,
     InterviewListResult,
     InterviewResult,

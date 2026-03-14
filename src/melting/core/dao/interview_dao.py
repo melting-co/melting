@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import List, Optional, Tuple
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.models.interviews import Interview
+from melting.core.models.entities import Interview
 
 
 class InterviewDAO(BaseDAO):

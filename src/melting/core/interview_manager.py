@@ -7,12 +7,8 @@ from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.interview_dao import interview_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.models.interviews import (
-    INTERVIEW_OUTCOMES,
-    INTERVIEW_TYPES,
-    InterviewListResponse,
-    InterviewResponse,
-)
+from melting.core.models.schemas import InterviewListResponse, InterviewResponse
+from melting.core.models.enums import INTERVIEW_OUTCOMES, INTERVIEW_TYPES
 from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
