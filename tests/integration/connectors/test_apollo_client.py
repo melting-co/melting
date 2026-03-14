@@ -66,11 +66,11 @@ class TestApolloClientSearch:
 class TestApolloClientEnrich:
     """Tests for enrichment functionality."""
 
-    async def test_enrich_organization_success(self):
+    async def test_enrich_organization_success(self, test_user):
         """Verify organization enrichment returns full data."""
         client = ApolloClient()
 
-        result = await client.enrich_organization("acme.com")
+        result = await client.enrich_organization("acme.com", user_id=test_user.id)
 
         assert "organization" in result
         org = result["organization"]
@@ -78,11 +78,11 @@ class TestApolloClientEnrich:
         assert org["domain"] == "acme.com"
         assert org["estimated_num_employees"] == 500
 
-    async def test_enrich_organization_not_found(self):
+    async def test_enrich_organization_not_found(self, test_user):
         """Verify handling when organization not found."""
         client = ApolloClient()
 
-        result = await client.enrich_organization("__not_found__.com")
+        result = await client.enrich_organization("__not_found__.com", user_id=test_user.id)
 
         assert result["organization"] is None
 

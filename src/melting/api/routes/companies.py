@@ -179,13 +179,16 @@ async def search_companies(
 
 @router.post("")
 @handle_exceptions
-async def create_company(request: CreateCompanyRequest) -> Dict[str, Any]:
+async def create_company(
+    request: CreateCompanyRequest,
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
     """
     Create company by domain (or return existing).
 
     Enriches with Apollo data if creating new.
     """
-    company = await company_manager.create(domain=request.domain)
+    company = await company_manager.create(domain=request.domain, user_id=current_user.user_id)
 
     return {
         "status": "success",
@@ -303,6 +306,7 @@ async def get_company_contacts(
 async def search_contacts(
     company_id: str,
     request: ContactSearchRequest,
+    current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """
     Search for contacts at company via Apollo.
@@ -311,6 +315,7 @@ async def search_contacts(
     """
     result = await company_manager.trigger_contact_search(
         company_id=company_id,
+        user_id=current_user.user_id,
         title_keywords=request.title_keywords,
     )
 
