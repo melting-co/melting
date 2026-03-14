@@ -11,17 +11,17 @@ from pydantic import Field
 
 from melting.core.company_manager import company_manager
 from melting.core.contact_tracking_manager import contact_tracking_manager
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
-from melting.mcp_server.models.contact_responses import (
+from melting.core.models.mcp_responses import (
     ContactDetail,
+    ContactDiscoveryStatusResult,
     ContactErrorResult,
     ContactListResult,
     ContactSummary,
     ContactTrackingResult,
-    DiscoveryStatusResult,
-    UntrackResult,
+    ContactUntrackResult,
 )
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id
 
 # Type aliases for common Literal types
 ContactTemperature = Literal["cold", "warm", "hot"]
@@ -71,7 +71,7 @@ async def update_contact(
     how_we_met: Annotated[Optional[str], Field(description="How you met this person")] = None,
     can_refer_me: Annotated[Optional[bool], Field(description="Whether they can refer you")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> Union[ContactTrackingResult, UntrackResult, ContactErrorResult]:
+) -> Union[ContactTrackingResult, ContactUntrackResult, ContactErrorResult]:
     """
     Track, update, or untrack a contact.
 
@@ -108,14 +108,14 @@ async def update_contact(
         message = "Contact tracking updated"
     elif action == "untrack":
         removed = await contact_tracking_manager.untrack_contact(user_id, contact_id)
-        return UntrackResult(
+        return ContactUntrackResult(
             success=removed,
             message="Contact untracked" if removed else "Contact was not tracked",
         )
     else:
         return ContactErrorResult(error=f"Invalid action: {action}. Use track, update, or untrack")
 
-    return ContactTrackingResult.from_tracking_response(tracking, message=message)
+    return ContactTrackingResult.from_tracking(tracking, message=message)
 
 
 @mcp.tool
@@ -172,7 +172,7 @@ async def discover_contacts(
     company_id: Annotated[str, Field(description="UUID of the company to discover contacts for")],
     title_keywords: Annotated[Optional[List[str]], Field(description="Title keywords to filter by department/role (e.g., ['engineering', 'cto'])")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> DiscoveryStatusResult:
+) -> ContactDiscoveryStatusResult:
     """
     Trigger contact discovery for a company via Apollo.
 
@@ -192,7 +192,7 @@ async def discover_contacts(
         user_id=user_id,
         title_keywords=title_keywords,
     )
-    return DiscoveryStatusResult(
+    return ContactDiscoveryStatusResult(
         status=status.status,
         company_id=status.company_id,
         job_id=status.job_id,

@@ -23,15 +23,17 @@ from melting.core.dao.company_tracking_dao import (
 from melting.core.dao.contact_tracking_dao import contact_tracking_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.models.companies import (
-    CompanyTrackingResponse,
+from melting.core.models.entities import (
+    CompanyTracking,
+    TrackedCompanyWithDetails,
+    TrackedCompanyWithStats,
+)
+from melting.core.models.schemas import (
     ContactStats,
     JobStats,
     PursuitStatus,
     TimelineActivity,
     TrackedCompaniesResponse,
-    TrackedCompanyWithDetails,
-    TrackedCompanyWithStats,
 )
 from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
@@ -58,7 +60,7 @@ class CompanyTrackingManager:
         company_id: str,
         interest_level: str = "interested",
         notes: Optional[str] = None,
-    ) -> CompanyTrackingResponse:
+    ) -> CompanyTracking:
         """Start tracking a company."""
         # Validate interest level
         if interest_level not in INTEREST_LEVELS:
@@ -81,7 +83,7 @@ class CompanyTrackingManager:
 
         app_logger.info(f"Company tracked: {company_id} for user {user_id}")
 
-        return CompanyTrackingResponse.from_tracking(tracking)
+        return tracking
 
     async def untrack_company(
         self,
@@ -105,7 +107,7 @@ class CompanyTrackingManager:
         company_id: str,
         interest_level: Optional[str] = None,
         notes: Optional[str] = None,
-    ) -> CompanyTrackingResponse:
+    ) -> CompanyTracking:
         if interest_level is None and notes is None:
             raise ValidationException("At least one of interest_level or notes must be provided")
 
@@ -135,20 +137,20 @@ class CompanyTrackingManager:
                 f"Company interest level updated: {company_id} -> {interest_level}"
             )
 
-        return CompanyTrackingResponse.from_tracking(tracking)
+        return tracking
 
     async def get_tracked_company(
         self,
         user_id: str,
         company_id: str,
-    ) -> Optional[CompanyTrackingResponse]:
+    ) -> Optional[CompanyTracking]:
         """Get tracking record for a company."""
         tracking = await company_tracking_dao.get_tracked_company(user_id, company_id)
 
         if not tracking:
             return None
 
-        return CompanyTrackingResponse.from_tracking(tracking)
+        return tracking
 
     async def get_tracked_companies(
         self,

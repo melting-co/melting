@@ -13,15 +13,14 @@ from pydantic import Field
 from melting.core.company_manager import company_manager
 from melting.core.company_tracking_manager import company_tracking_manager
 from melting.core.exceptions import ValidationException
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
-from melting.mcp_server.models.company_responses import (
+from melting.core.models.mcp_responses import (
     CompanyDetail,
     CompanyErrorResult,
     CompanyListResult,
     CompanyReportResult,
     CompanySummary,
     CompanyTrackingResult,
+    CompanyUntrackResult,
     NewsArticleSummary,
     NewsListResult,
     PursuitSummary,
@@ -30,8 +29,9 @@ from melting.mcp_server.models.company_responses import (
     SaveReportResult,
     TrackedCompanyListResult,
     TrackedCompanySummary,
-    UntrackResult,
 )
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.prompts import load_prompt
 from melting.mcp_server.validation.validators import validate_research_report
 
@@ -98,7 +98,7 @@ async def update_company(
     career_page_url: Annotated[Optional[str], Field(description="Primary careers page URL (must be HTTPS)")] = None,
     alternative_sources: Annotated[Optional[List[str]], Field(description="Fallback URLs if primary fails")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> Union[CompanyTrackingResult, UntrackResult, CompanyErrorResult]:
+) -> Union[CompanyTrackingResult, CompanyUntrackResult, CompanyErrorResult]:
     """
     Track, update, or untrack a company.
 
@@ -159,14 +159,14 @@ async def update_company(
         message = "Company tracking updated"
     elif action == "untrack":
         removed = await company_tracking_manager.untrack_company(user_id, company_id)
-        return UntrackResult(
+        return CompanyUntrackResult(
             success=removed,
             message="Company untracked" if removed else "Company was not tracked",
         )
     else:
         return CompanyErrorResult(error=f"Invalid action: {action}. Use track, update, or untrack")
 
-    return CompanyTrackingResult.from_tracking_response(result, message=message)
+    return CompanyTrackingResult.from_tracking(result, message=message)
 
 
 @mcp.tool

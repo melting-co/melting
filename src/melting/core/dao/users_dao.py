@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.exceptions import ValidationException
-from melting.core.models.users import User
+from melting.core.models.entities import User
 
 
 class UsersDAO(BaseDAO):

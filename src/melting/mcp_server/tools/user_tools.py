@@ -9,14 +9,14 @@ from typing import Annotated
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
-from melting.core.user_manager import user_manager
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
-from melting.mcp_server.models.user_responses import (
+from melting.core.models.mcp_responses import (
     ProfileUpdateResult,
     ResumeTextResult,
     UserProfile,
 )
+from melting.core.user_manager import user_manager
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id
 
 
 @mcp.tool

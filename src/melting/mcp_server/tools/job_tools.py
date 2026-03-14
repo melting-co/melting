@@ -12,21 +12,21 @@ from pydantic import Field
 from melting.connectors.scraper_client import scraper_client
 from melting.core.company_manager import company_manager
 from melting.core.job_tracking_manager import job_tracking_manager
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
-from melting.mcp_server.models.job_responses import (
+from melting.core.models.mcp_responses import (
     CompanyJobsResult,
-    DiscoveryStatusResult,
     JobDetail,
     JobDetailsUpdateResult,
+    JobDiscoveryStatusResult,
     JobErrorResult,
     JobListResult,
     JobPostingContent,
     JobSummary,
     JobTrackingResult,
+    JobUntrackResult,
     SaveExtractedJobsResult,
-    UntrackResult,
 )
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id
 
 # Type aliases for common Literal types
 JobStatus = Literal["saved", "applied", "interviewing", "offer", "rejected", "withdrawn"]
@@ -72,7 +72,7 @@ async def update_job(
     status: Annotated[Optional[JobStatus], Field(description="New status (for update action)")] = None,
     notes: Annotated[Optional[str], Field(description="Notes about this job")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> Union[JobTrackingResult, UntrackResult, JobErrorResult]:
+) -> Union[JobTrackingResult, JobUntrackResult, JobErrorResult]:
     """
     Track, update, or untrack a job.
 
@@ -95,9 +95,7 @@ async def update_job(
             job_id=job_id,
             notes=notes,
         )
-        return JobTrackingResult.from_tracking_response(
-            tracking, message="Job now tracked"
-        )
+        return JobTrackingResult.from_tracking(tracking, message="Job now tracked")
 
     elif action == "update":
         tracking = await job_tracking_manager.update_tracking(
@@ -107,11 +105,11 @@ async def update_job(
             notes=notes,
         )
         message = f"Status updated to {status}" if status else "Notes updated"
-        return JobTrackingResult.from_tracking_response(tracking, message=message)
+        return JobTrackingResult.from_tracking(tracking, message=message)
 
     elif action == "untrack":
         removed = await job_tracking_manager.untrack_job(user_id, job_id)
-        return UntrackResult(
+        return JobUntrackResult(
             success=removed,
             message="Job untracked" if removed else "Job was not tracked",
         )
@@ -175,7 +173,7 @@ async def get_company_jobs(
 @mcp.tool
 async def discover_jobs(
     company_id: Annotated[str, Field(description="UUID of the company")],
-) -> DiscoveryStatusResult:
+) -> JobDiscoveryStatusResult:
     """
     Trigger job discovery for a company.
 
@@ -213,14 +211,14 @@ async def discover_jobs(
     # Validate company has career_page_url before triggering discovery
     company = await company_manager.get(company_id)
     if not company:
-        return DiscoveryStatusResult(
+        return JobDiscoveryStatusResult(
             status="error",
             company_id=company_id,
             message=f"Company not found: {company_id}",
         )
 
     if not company.career_page_url:
-        return DiscoveryStatusResult(
+        return JobDiscoveryStatusResult(
             status="error",
             company_id=company_id,
             message=(
@@ -231,7 +229,7 @@ async def discover_jobs(
         )
 
     status = await company_manager.trigger_job_discovery(company_id)
-    return DiscoveryStatusResult(
+    return JobDiscoveryStatusResult(
         status=status.status,
         company_id=status.company_id,
         job_id=status.job_id,

@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.models.jobs import JobActivity, JobTracking
+from melting.core.models.entities import JobActivity, JobTracking
 from melting.core.utils.jsonb_utils import dict_to_jsonb, row_to_dict
 
 # Valid job tracking statuses

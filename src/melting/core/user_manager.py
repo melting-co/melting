@@ -17,7 +17,7 @@ from melting.connectors.gcs_client import gcs_client
 from melting.connectors.gmail_client import gmail_client
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ExternalServiceAuthException, ValidationException
-from melting.core.models.users import (
+from melting.core.models.enums import (
     VALID_COMPANY_SIZES,
     VALID_COMPANY_STAGES,
     VALID_DISABILITY_STATUSES,
@@ -28,6 +28,8 @@ from melting.core.models.users import (
     VALID_TONES,
     VALID_VETERAN_STATUSES,
     VALID_WORK_AUTHORIZATIONS,
+)
+from melting.core.models.schemas import (
     GmailInfo,
     ProfileStatus,
     ResumeInfo,

@@ -28,7 +28,7 @@ from melting.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
-from melting.core.models.admin import ApplicationResponse
+from melting.core.models.schemas import ApplicationResponse
 from melting.infra.logging import app_logger
 
 

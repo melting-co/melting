@@ -15,13 +15,12 @@ from melting.core.dao.contact_tracking_dao import (
     contact_tracking_dao,
 )
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.models.contacts import (
-    ContactActivityResponse,
-    ContactTrackingResponse,
+from melting.core.models.entities import (
+    ContactTracking,
     TrackedContactListItem,
-    TrackedContactsResponse,
     TrackedContactWithDetails,
 )
+from melting.core.models.schemas import ContactActivityResponse, TrackedContactsResponse
 from melting.core.outreach.sequence_manager import sequence_manager
 from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
@@ -44,7 +43,7 @@ class ContactTrackingManager:
         user_id: str,
         contact_id: str,
         notes: Optional[str] = None,
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         """Track a contact for outreach."""
         contact = await companies_dao.get_contact(contact_id)
         if not contact:
@@ -58,7 +57,7 @@ class ContactTrackingManager:
 
         app_logger.info(f"Contact tracked: {contact_id} by user {user_id}")
 
-        return ContactTrackingResponse.from_tracking(tracking)
+        return tracking
 
     async def untrack_contact(
         self,
@@ -94,7 +93,7 @@ class ContactTrackingManager:
         is_starred: Optional[bool] = None,
         how_we_met: Optional[str] = None,
         can_refer_me: Optional[bool] = None,
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         """Update contact tracking relationship fields."""
         tracking = await contact_tracking_dao.update_tracking(
             user_id=user_id,
@@ -109,7 +108,7 @@ class ContactTrackingManager:
         if not tracking:
             raise ResourceNotFoundException("Contact not tracked")
 
-        return ContactTrackingResponse.from_tracking(tracking)
+        return tracking
 
     async def get_tracked_contact(
         self,
@@ -157,7 +156,7 @@ class ContactTrackingManager:
         user_id: str,
         contact_id: str,
         temperature: str,
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         """Set contact relationship temperature (cold/warm/hot)."""
         if temperature not in CONTACT_TEMPERATURES:
             raise ValidationException(
@@ -172,14 +171,14 @@ class ContactTrackingManager:
 
         app_logger.info(f"Contact temperature updated: {contact_id} -> {temperature}")
 
-        return ContactTrackingResponse.from_tracking(updated)
+        return updated
 
     async def mark_responded(
         self,
         user_id: str,
         contact_id: str,
         temperature: str = "warm",
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         """
         Mark contact as having responded.
 
@@ -226,7 +225,7 @@ class ContactTrackingManager:
         except Exception as e:
             app_logger.error(f"Task hook failed (mark_responded): {e}")
 
-        return ContactTrackingResponse.from_tracking(updated)
+        return updated
 
     async def log_activity(
         self,

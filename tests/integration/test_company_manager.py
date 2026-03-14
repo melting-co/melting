@@ -1108,7 +1108,7 @@ class TestJobEnrichmentWebhook:
         """success=True with raw_content → LLM extraction, job enriched, status complete."""
         from melting.core.company_manager import company_manager
         from melting.core.dao.companies_dao import companies_dao
-        from melting.core.models.jobs import (
+        from melting.core.models.schemas import (
             ExperienceYears,
             JobDetailsExtraction,
             SalaryInfo,

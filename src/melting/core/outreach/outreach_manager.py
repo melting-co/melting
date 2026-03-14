@@ -21,17 +21,16 @@ from melting.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
-from melting.core.models.contacts import ContactTrackingResponse
-from melting.core.models.outreach import (
+from melting.core.models.entities import ContactTracking, PendingDraft
+from melting.core.models.schemas import (
     ContactThread,
     DraftResult,
     InboxProcessingResult,
     OutreachMessageResponse,
     OutreachTemplateResponse,
-    PendingDraft,
     SendResult,
+    SequenceResponse,
 )
-from melting.core.models.sequences import SequenceResponse
 from melting.core.outreach.channels.protocol import Attachment
 from melting.core.outreach.channels.registry import channel_registry
 from melting.core.outreach.sequence_manager import sequence_manager
@@ -238,7 +237,7 @@ class OutreachManager:
         user_id: str,
         contact_id: str,
         sequence_id: str,
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         """Enroll contact in a sequence. Auto-generates draft from step 1 template."""
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking:
@@ -292,21 +291,21 @@ class OutreachManager:
             raise
 
         app_logger.info(f"Contact enrolled: {contact_id} in sequence {sequence_id}")
-        return ContactTrackingResponse.from_tracking(updated)
+        return updated
 
     async def unenroll_contact(
         self, user_id: str, contact_id: str
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         return await sequence_manager.unenroll_contact(user_id, contact_id)
 
     async def pause_enrollment(
         self, user_id: str, contact_id: str
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         return await sequence_manager.pause_enrollment(user_id, contact_id)
 
     async def resume_enrollment(
         self, user_id: str, contact_id: str
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         return await sequence_manager.resume_enrollment(user_id, contact_id)
 
     async def advance_step(
@@ -314,7 +313,7 @@ class OutreachManager:
         user_id: str,
         contact_id: str,
         next_step: int,
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         """Advance contact to next sequence step. Auto-generates draft from step template."""
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking:
@@ -329,7 +328,7 @@ class OutreachManager:
         if next_step > total_steps:
             updated = await contact_tracking_dao.mark_exhausted(user_id, contact_id)
             app_logger.info(f"Sequence exhausted for contact: {contact_id}")
-            return ContactTrackingResponse.from_tracking(updated)
+            return updated
 
         step_config = seq.steps[next_step - 1]
         template_id = step_config.get("template_id")
@@ -367,7 +366,7 @@ class OutreachManager:
             raise
 
         app_logger.info(f"Advanced to step {next_step} for contact: {contact_id}")
-        return ContactTrackingResponse.from_tracking(updated)
+        return updated
 
     async def send_message(
         self,
@@ -967,7 +966,7 @@ class OutreachManager:
         self,
         user_id: str,
         contact_id: str,
-        tracking: ContactTrackingResponse,
+        tracking: ContactTracking,
         subject: Optional[str],
         body: Optional[str],
         attach_resume: bool,

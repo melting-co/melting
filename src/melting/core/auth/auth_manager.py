@@ -20,7 +20,7 @@ from melting.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
-from melting.core.models.users import User
+from melting.core.models.entities import User
 from melting.infra.logging import app_logger
 
 JWT_ALGORITHM = "HS256"

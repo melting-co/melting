@@ -10,11 +10,10 @@ from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.models.contacts import ContactTracking, ContactTrackingResponse
-from melting.core.models.sequences import (
+from melting.core.models.entities import ContactTracking, Sequence
+from melting.core.models.schemas import (
     AdvanceResult,
     EnrollmentResult,
-    Sequence,
     SequenceResponse,
 )
 from melting.core.outreach.sequence_manager import SequenceManager
@@ -334,7 +333,7 @@ class TestUnenrollContact:
 
         result = await manager.unenroll_contact("user-1", "contact-1")
 
-        assert isinstance(result, ContactTrackingResponse)
+        assert isinstance(result, ContactTracking)
         assert result.sequence_id is None
         mock_messages_dao.delete.assert_awaited_once_with("draft-1", "user-1")
         mock_tracking_dao.create_activity.assert_awaited_once()
@@ -369,7 +368,7 @@ class TestUnenrollContact:
 
         result = await manager.unenroll_contact("user-1", "contact-1")
 
-        assert isinstance(result, ContactTrackingResponse)
+        assert isinstance(result, ContactTracking)
         mock_messages_dao.delete.assert_not_called()
 
 
@@ -538,7 +537,7 @@ class TestClearEnrollment:
 
         result = await manager.clear_enrollment("user-1", "contact-1")
 
-        assert isinstance(result, ContactTrackingResponse)
+        assert isinstance(result, ContactTracking)
         assert result.sequence_id is None
 
     @pytest.mark.asyncio
@@ -558,7 +557,7 @@ class TestMarkExhausted:
 
         result = await manager.mark_exhausted("user-1", "contact-1")
 
-        assert isinstance(result, ContactTrackingResponse)
+        assert isinstance(result, ContactTracking)
         mock_tracking_dao.create_activity.assert_awaited_once()
 
     @pytest.mark.asyncio
