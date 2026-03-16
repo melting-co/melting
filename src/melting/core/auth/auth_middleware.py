@@ -238,6 +238,7 @@ class JWTAuthMiddleware:
         public_endpoints = [
             "/api/auth/login",
             "/api/auth/register",
+            "/api/auth/test-sentry",  # Temporary - remove after testing
             "/api/auth/forgot-password",  # Password reset request (no auth needed)
             "/api/auth/reset-password",  # Password reset with token (no auth needed)
             "/api/auth/admin/login",
