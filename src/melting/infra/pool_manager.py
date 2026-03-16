@@ -11,7 +11,11 @@ from typing import Dict, Optional, Tuple
 
 import asyncpg
 
+from melting.core.exceptions import SystemOperationException
 from melting.infra.logging import app_logger
+
+# Timeout for acquiring a connection from the pool (seconds)
+POOL_ACQUIRE_TIMEOUT = 10.0
 
 
 @dataclass
@@ -147,7 +151,16 @@ class ThreadAwarePoolManager:
         Returns a ManagedConnection that must be released when done.
         """
         pool = await cls.get_pool(config)
-        conn = await pool.acquire()
+        try:
+            conn = await asyncio.wait_for(pool.acquire(), timeout=POOL_ACQUIRE_TIMEOUT)
+        except asyncio.TimeoutError:
+            app_logger.error(
+                f"Database connection pool exhausted - could not acquire connection "
+                f"within {POOL_ACQUIRE_TIMEOUT}s (pool size: {pool.get_size()}/{pool.get_max_size()})"
+            )
+            raise SystemOperationException(
+                "Database connection pool exhausted - please try again in a moment"
+            )
         return ManagedConnection(conn, pool)
 
     @classmethod
