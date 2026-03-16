@@ -42,9 +42,9 @@ steps:
       - 'managed'
       - '--allow-unauthenticated'
       - '--min-instances'
-      - '1'
+      - '0'
       - '--max-instances'
-      - '10'
+      - '3'
       - '--memory'
       - '8Gi'
       - '--cpu'
@@ -72,7 +72,7 @@ images:
 # Build options
 options:
   logging: CLOUD_LOGGING_ONLY
-  machineType: 'E2_HIGHCPU_8'
+  machineType: 'E2_MEDIUM'
 
 # Timeout for entire build (15 minutes)
 timeout: '900s'
