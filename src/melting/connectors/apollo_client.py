@@ -3,7 +3,9 @@ Apollo.io API Client
 
 Handles company search and enrichment via Apollo.io API.
 """
+import asyncio
 import os
+import time
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -11,6 +13,13 @@ import httpx
 from melting.core.exceptions import SystemOperationException
 from melting.infra.client_rate_limiter import InMemoryRateLimiter
 from melting.infra.logging import app_logger
+
+# Circuit breaker settings
+CIRCUIT_FAILURE_THRESHOLD = 5  # Open circuit after N consecutive failures
+CIRCUIT_RESET_SECONDS = 60  # How long circuit stays open
+
+# Rate limit per instance (Apollo allows 50/min total, divide for multi-instance)
+RATE_LIMIT_PER_INSTANCE = 15
 
 
 class ApolloClient:
@@ -21,11 +30,15 @@ class ApolloClient:
         # Configurable base URL for testing with fake API server
         self.base_url = os.getenv("APOLLO_BASE_URL", "https://api.apollo.io/api/v1")
 
-        # Thread-safe rate limiting (50 requests per minute)
+        # Thread-safe rate limiting (reduced for multi-instance safety)
         self._rate_limiter = InMemoryRateLimiter(
-            max_requests_per_window=50,
+            max_requests_per_window=RATE_LIMIT_PER_INSTANCE,
             window_seconds=60
         )
+
+        # Circuit breaker state
+        self._consecutive_failures = 0
+        self._circuit_open_until: Optional[float] = None
 
     async def _rate_limited_request(
         self,
@@ -85,6 +98,60 @@ class ApolloClient:
         except Exception as e:
             raise SystemOperationException("Apollo API request failed", e)
 
+    async def _request_with_retry(
+        self,
+        method: str,
+        endpoint: str,
+        retries: int = 2,
+        **kwargs
+    ) -> Dict[str, Any]:
+        """
+        Make request with circuit breaker and retry logic.
+
+        - Retries transient failures with exponential backoff
+        - Opens circuit after consecutive failures to fail fast
+        - Does not retry 4xx errors (rate limit, auth)
+        """
+        # Check circuit breaker
+        if self._circuit_open_until and time.time() < self._circuit_open_until:
+            raise SystemOperationException(
+                "Apollo API circuit breaker open - service temporarily unavailable"
+            )
+
+        for attempt in range(retries + 1):
+            try:
+                result = await self._rate_limited_request(method, endpoint, **kwargs)
+                self._consecutive_failures = 0  # Reset on success
+                return result
+            except SystemOperationException as e:
+                error_msg = str(e).lower()
+                # Don't retry 4xx errors (rate limit, auth, not found)
+                if "rate limit" in error_msg or "invalid" in error_msg or "expired" in error_msg:
+                    raise
+
+                self._consecutive_failures += 1
+
+                # Open circuit after threshold
+                if self._consecutive_failures >= CIRCUIT_FAILURE_THRESHOLD:
+                    self._circuit_open_until = time.time() + CIRCUIT_RESET_SECONDS
+                    app_logger.error(
+                        f"Apollo circuit breaker opened after {CIRCUIT_FAILURE_THRESHOLD} "
+                        f"consecutive failures - will retry in {CIRCUIT_RESET_SECONDS}s"
+                    )
+
+                # Retry with backoff if attempts remain
+                if attempt < retries:
+                    wait_time = 2 ** attempt  # 1s, 2s
+                    app_logger.warning(
+                        f"Apollo request failed (attempt {attempt + 1}/{retries + 1}), "
+                        f"retrying in {wait_time}s: {e}"
+                    )
+                    await asyncio.sleep(wait_time)
+                    continue
+                raise
+
+        raise SystemOperationException("Apollo request failed after retries")
+
     async def search_company(self, company_name: str) -> Optional[Dict[str, Any]]:
         """
         Search for company by name using Apollo.io organization search.
@@ -103,7 +170,7 @@ class ApolloClient:
                 "confidence": "high"
             }
         """
-        data = await self._rate_limited_request(
+        data = await self._request_with_retry(
             "POST",
             "/mixed_companies/search",
             json={
@@ -154,7 +221,7 @@ class ApolloClient:
             List of company data with apollo_id, name, domain, etc.
         """
         try:
-            result = await self._rate_limited_request(
+            result = await self._request_with_retry(
                 "POST",
                 "/mixed_companies/search",
                 json={
@@ -218,7 +285,7 @@ class ApolloClient:
             user_id=user_id
         )
 
-        result = await self._rate_limited_request(
+        result = await self._request_with_retry(
             "GET",
             "/organizations/enrich",
             params={"domain": domain}
@@ -260,7 +327,7 @@ class ApolloClient:
             user_id=user_id
         )
 
-        result = await self._rate_limited_request(
+        result = await self._request_with_retry(
             "POST",
             "/organizations/bulk_enrich",
             json={"domains": domains}
@@ -296,7 +363,7 @@ class ApolloClient:
             user_id=user_id
         )
 
-        result = await self._rate_limited_request(
+        result = await self._request_with_retry(
             "GET",
             f"/organizations/{organization_id}/job_postings"
         )
@@ -350,7 +417,7 @@ class ApolloClient:
             filters["person_locations"] = person_locations
 
         # Note: Apollo deprecated /mixed_people/search, now uses /mixed_people/api_search
-        result = await self._rate_limited_request(
+        result = await self._request_with_retry(
             "POST",
             "/mixed_people/api_search",
             json=filters
@@ -400,7 +467,7 @@ class ApolloClient:
         if domain:
             params["domain"] = domain
 
-        result = await self._rate_limited_request(
+        result = await self._request_with_retry(
             "POST",
             "/people/match",
             json=params
@@ -458,7 +525,7 @@ class ApolloClient:
             user_id=user_id
         )
 
-        result = await self._rate_limited_request(
+        result = await self._request_with_retry(
             "POST",
             "/people/bulk_match",
             json={
