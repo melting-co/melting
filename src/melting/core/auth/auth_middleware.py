@@ -25,6 +25,7 @@ from melting.core.auth.user_context import (
 from melting.core.dao import users_dao
 from melting.core.exceptions import AuthenticationException
 from melting.infra.logging import app_logger
+from melting.infra.sentry import clear_user_context, set_user_context
 
 # JWT Configuration
 JWT_ALGORITHM = "HS256"
@@ -202,6 +203,12 @@ class JWTAuthMiddleware:
         # Set user context (thread-local for business logic)
         set_current_user(user_session)
 
+        # Set Sentry user context for error tracking
+        if user_session:
+            set_user_context(user_session.user_id, user_session.email)
+        else:
+            clear_user_context()
+
         # Set user_id in ASGI scope state for downstream middleware (e.g., rate limiter)
         if user_session:
             scope.setdefault("state", {})["user_id"] = user_session.user_id
@@ -231,6 +238,7 @@ class JWTAuthMiddleware:
         public_endpoints = [
             "/api/auth/login",
             "/api/auth/register",
+            "/api/auth/test-sentry",  # Temporary - remove after testing
             "/api/auth/forgot-password",  # Password reset request (no auth needed)
             "/api/auth/reset-password",  # Password reset with token (no auth needed)
             "/api/auth/admin/login",

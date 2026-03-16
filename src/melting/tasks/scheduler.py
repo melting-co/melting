@@ -16,10 +16,12 @@ Usage in FastAPI:
 
 from typing import Any, Dict, List
 
+from apscheduler.events import EVENT_JOB_ERROR, JobExecutionEvent
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from melting.infra.logging import app_logger
+from melting.infra.sentry import capture_exception_with_context
 
 # Global scheduler instance
 _scheduler: AsyncIOScheduler | None = None
@@ -67,6 +69,24 @@ def _get_jobs() -> List[Dict[str, Any]]:
 # =============================================================================
 
 
+def _job_error_listener(event: JobExecutionEvent) -> None:
+    """
+    Handle job execution errors by capturing to Sentry.
+
+    Called by APScheduler when a job raises an exception.
+    """
+    if event.exception:
+        app_logger.error(
+            f"Scheduled job '{event.job_id}' failed: {event.exception}",
+            exc_info=event.exception,
+        )
+        capture_exception_with_context(
+            event.exception,
+            function_name=event.job_id,
+            extra={"job_id": event.job_id, "scheduled_run_time": str(event.scheduled_run_time)},
+        )
+
+
 async def start_scheduler() -> None:
     """
     Start the scheduler.
@@ -76,6 +96,9 @@ async def start_scheduler() -> None:
     global _scheduler
 
     _scheduler = AsyncIOScheduler()
+
+    # Add error listener for Sentry integration
+    _scheduler.add_listener(_job_error_listener, EVENT_JOB_ERROR)
 
     jobs = _get_jobs()
     for job in jobs:

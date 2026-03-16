@@ -38,11 +38,11 @@ This document covers the complete GCP deployment setup for Melting, completed on
 │  │  │  - FastAPI backend (port 8080)                        │    │   │
 │  │  │  - React frontend (static files)                      │    │   │
 │  │  │  - APScheduler (background jobs)                      │    │   │
-│  │  │  - Playwright (web scraping)                          │    │   │
+│  │  │  - LLM Integration (OpenAI/Anthropic)                 │    │   │
 │  │  └──────────────────────────────────────────────────────┘    │   │
 │  │                                                               │   │
-│  │  Config: min-instances=1, max-instances=10                    │   │
-│  │  Memory: 2GB, CPU: 2                                          │   │
+│  │  Config: min-instances=0, max-instances=3                     │   │
+│  │  Memory: 8GB, CPU: 2                                          │   │
 │  └───────────────────────────┬───────────────────────────────────┘   │
 │                              │                                       │
 │               ┌──────────────┼──────────────┐                        │
@@ -63,11 +63,12 @@ This document covers the complete GCP deployment setup for Melting, completed on
 | Resource | Name | Details |
 |----------|------|---------|
 | **Cloud SQL** | `melting-db` | PostgreSQL 15, db-f1-micro, us-central1 |
-| **Cloud Run** | `melting` | 2GB RAM, 2 vCPU, min 1 / max 10 instances |
-| **Artifact Registry** | `melting` | Docker image repository |
+| **Cloud Run** | `melting` | 8GB RAM, 2 vCPU, min 0 / max 3 instances |
+| **GCE VM** | `scraper-service` | e2-medium, SPOT provisioning, us-central1-a |
+| **Artifact Registry** | `melting` | Docker images (cleanup keeps 10 newest) |
 | **VPC Connector** | `melting-vpc-connector` | For Cloud Run → Cloud SQL connection |
 | **GCS Bucket** | `melting-io-user-data` | User file storage (pre-existing) |
-| **Secret Manager** | 18 secrets | All sensitive configuration |
+| **Secret Manager** | 18+ secrets | All sensitive configuration |
 
 ## Secret Manager Secrets
 
@@ -210,7 +211,7 @@ gcloud iam workload-identity-pools providers describe github-provider \
 
 | File | Purpose |
 |------|---------|
-| `Dockerfile` | Multi-stage build (Node.js frontend + Python backend + Playwright) |
+| `Dockerfile` | Multi-stage build (Node.js frontend + Python backend) |
 | `.dockerignore` | Excludes dev files from Docker image |
 | `cloudbuild.yaml` | Cloud Build pipeline configuration |
 | `scripts/gcp-setup.sh` | One-time infrastructure provisioning |
@@ -286,25 +287,29 @@ Set via `--set-env-vars` in Cloud Build:
 ## Cloud Run Configuration
 
 ```yaml
-min-instances: 1          # Keep scheduler running 24/7
-max-instances: 10         # Scale up for traffic
-memory: 2Gi              # Playwright needs memory
-cpu: 2                   # Playwright needs CPU
-timeout: 300s            # Long timeout for scraping
+min-instances: 0          # Scale to zero when idle (saves cost)
+max-instances: 3          # Sufficient for ~100 users
+memory: 8Gi              # LLM processing needs memory
+cpu: 2                   # 2 vCPU
+timeout: 300s            # Long timeout for API calls
 concurrency: 80          # Requests per instance
 port: 8080               # Cloud Run default
 ```
+
+**Note:** Browser automation (Playwright) runs on the scraper GCE VM, not Cloud Run.
 
 ## Cost Estimate (MVP Scale)
 
 | Service | Configuration | Est. Monthly Cost |
 |---------|--------------|-------------------|
-| Cloud Run | 1 min instance, 2GB RAM, 2 vCPU | ~$50-80 |
-| Cloud SQL | db-f1-micro (shared), 10GB | ~$10-15 |
-| Artifact Registry | <1GB storage | ~$1 |
-| Secret Manager | 18 secrets | ~$0.50 |
-| Cloud Build | 120 min/day free tier | $0 |
-| **Total** | | **~$60-100/month** |
+| Cloud Run | 0-3 instances, 8GB RAM, scales to zero | ~$15-25 |
+| Cloud SQL | db-f1-micro (25 connections) | ~$9 |
+| GCE VM (scraper) | e2-medium, SPOT provisioning | ~$5 |
+| VPC Connector | 2-10 e2-micro instances | ~$7-10 |
+| Artifact Registry | ~10 images (cleanup policy) | ~$2 |
+| Secret Manager | 18+ secrets | <$1 |
+| Cloud Build | E2_MEDIUM machine | ~$2-5/build |
+| **Total** | | **~$45-55/month** |
 
 ## Post-Deployment Tasks (TODO)
 
