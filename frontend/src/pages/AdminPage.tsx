@@ -16,6 +16,7 @@ import {
   Copy,
   ExternalLink,
   Puzzle,
+  Mail,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { Button, Badge } from '@/components/ui';
@@ -71,6 +72,10 @@ export function AdminPage() {
             <Puzzle className="h-4 w-4 mr-2" />
             Extension
           </TabsTrigger>
+          <TabsTrigger value="gmail-requests">
+            <Mail className="h-4 w-4 mr-2" />
+            Gmail Requests
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="applications">
@@ -91,6 +96,10 @@ export function AdminPage() {
 
         <TabsContent value="extension">
           <ExtensionTab />
+        </TabsContent>
+
+        <TabsContent value="gmail-requests">
+          <GmailRequestsTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -1119,6 +1128,124 @@ function ExtensionTab() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+interface GmailTestRequest {
+  id: string;
+  user_id: string;
+  user_email: string;
+  requested_at: string;
+  signup_date: string;
+}
+
+function GmailRequestsTab() {
+  const [requests, setRequests] = useState<GmailTestRequest[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const fetchRequests = async () => {
+    setIsLoading(true);
+    try {
+      const response = await authenticatedFetch<{
+        status: string;
+        data: { requests: GmailTestRequest[]; count: number };
+      }>(API_ENDPOINTS.ADMIN.GMAIL_TEST_REQUESTS);
+      if (response.status === 'success' && response.data) {
+        setRequests(response.data.requests);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchRequests();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleResolve = async (requestId: string) => {
+    setResolvingId(requestId);
+    try {
+      const response = await authenticatedFetch<{ status: string }>(
+        API_ENDPOINTS.ADMIN.RESOLVE_GMAIL_TEST_REQUEST(requestId),
+        { method: 'POST' },
+      );
+      if (response.status === 'success') {
+        setRequests((prev) => prev.filter((r) => r.id !== requestId));
+      }
+    } catch {
+      // ignore
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (requests.length === 0) {
+    return (
+      <div className="text-center py-16">
+        <Mail className="w-8 h-8 text-muted-foreground mx-auto mb-3 opacity-40" />
+        <p className="text-sm text-muted-foreground">No pending requests</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        {requests.length} pending {requests.length === 1 ? 'request' : 'requests'}
+      </p>
+
+      <div className="rounded-lg border border-border overflow-hidden">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-elevated border-b border-border">
+              <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider px-4 py-3">User Email</th>
+              <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider px-4 py-3">Request Date</th>
+              <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider px-4 py-3">Signup Date</th>
+              <th className="text-right text-xs font-medium text-muted-foreground uppercase tracking-wider px-4 py-3">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {requests.map((req) => (
+              <tr key={req.id} className="border-b border-border last:border-0 hover:bg-elevated/50">
+                <td className="px-4 py-3 text-sm text-foreground">{req.user_email}</td>
+                <td className="px-4 py-3 text-sm text-muted-foreground">
+                  {new Date(req.requested_at).toLocaleDateString()}
+                </td>
+                <td className="px-4 py-3 text-sm text-muted-foreground">
+                  {new Date(req.signup_date).toLocaleDateString()}
+                </td>
+                <td className="px-4 py-3 text-right">
+                  <Button
+                    size="sm"
+                    onClick={() => handleResolve(req.id)}
+                    disabled={resolvingId === req.id}
+                  >
+                    {resolvingId === req.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                    ) : (
+                      <Check className="h-4 w-4 mr-1" />
+                    )}
+                    Resolve
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
