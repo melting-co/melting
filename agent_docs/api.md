@@ -8,13 +8,17 @@ Defined in `src/melting/api/servers/main.py`:
 |--------|--------|-------------|
 | auth | `/api/auth` | Login, logout, registration |
 | users | `/api/users` | User profile, settings |
-| companies | `/api/companies` | Company search, enrichment |
-| tracking/companies | `/api/tracking/companies` | Tracked companies |
-| tracking/jobs | `/api/tracking/jobs` | Tracked jobs |
-| tracking/contacts | `/api/tracking/contacts` | Tracked contacts |
-| sequences | `/api/sequences` | Outreach sequences |
-| outreach | `/api/outreach` | Templates, messages |
-| gmail | `/api/gmail` | Gmail OAuth |
+| companies | `/api/companies` | Company search, enrichment, tracking |
+| outreach | `/api/outreach` | Templates, messages, drafts |
+| sequences | `/api/sequences` | Outreach sequences, enrollments |
+| signals | `/api/signals` | Company signals (funding, hiring, news) |
+| tasks | `/api/tasks` | User task management |
+| gmail | `/api/gmail` | Gmail OAuth, sync |
+| mcp-oauth | `/api/mcp-oauth` | MCP server OAuth flow |
+| admin | `/api/admin` | User management, platform stats |
+| internal | `/api/internal` | Scraper webhooks |
+| prompts | `/api/prompts` | Prompt retrieval |
+| skills | `/api/skills` | Skills autocomplete |
 
 Full path = `main.py prefix` + `route path`
 
@@ -245,6 +249,24 @@ Use `Depends(get_current_user_id)` in routes.
 | DELETE | `/api/outreach/drafts/{id}` | Delete draft |
 | GET | `/api/outreach/conversations?contact_id=` | Message history (flat) |
 | GET | `/api/outreach/messages/{id}` | Get single message |
+
+### Signals
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/signals` | List company signals |
+| GET | `/api/signals/pending` | Get pending signals for review |
+| POST | `/api/signals/resolve` | Resolve a pending signal |
+
+### Tasks
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/tasks` | List user tasks |
+| POST | `/api/tasks` | Create task |
+| GET | `/api/tasks/{id}` | Get task |
+| PATCH | `/api/tasks/{id}` | Update task |
+| DELETE | `/api/tasks/{id}` | Delete task |
 
 ### Users
 

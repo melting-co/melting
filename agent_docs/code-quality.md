@@ -184,3 +184,22 @@ app_logger.info("Item created: {item_id}")
 from melting.infra.logging import setup_logger
 logger = setup_logger(__name__)
 ```
+
+## Linters
+
+Custom linters enforce these rules. Run all with:
+
+```bash
+./scripts/run_all_linters.sh        # All checks
+./scripts/run_all_linters.sh --quick  # Skip slow security scanners
+```
+
+| Linter | Enforces |
+|--------|----------|
+| `lint_dao_usage.py` | Routes can't import DAOs; managers only import owned DAOs |
+| `lint_module_boundaries.py` | Connectors/DAOs can't import managers; MCP tools can't import DAOs |
+| `lint_sql_only_in_dao.py` | SQL queries only in `core/dao/` |
+| `lint_sql_injection.py` | No string interpolation in SQL |
+| `lint_async_hygiene.py` | Async function patterns |
+| `lint_route_decorators.py` | Routes have `@handle_exceptions` |
+| `lint_claude_principles.py` | CLAUDE.md anti-patterns (fallbacks, exception swallowing) |

@@ -82,6 +82,8 @@ Provides tools for Claude to:
 | Deployment | GCE VM (Docker + Xvfb) |
 | Purpose | Job discovery |
 
+**ATS Connectors:** Greenhouse, Lever, Ashby, Dover, YC, Workday, Welcome to the Jungle
+
 Communication flow:
 1. Backend calls `POST /queue/career` with company details + webhook URL
 2. Scraper processes (ATS HTTP API or Patchright browser + LLM extraction)
@@ -116,7 +118,8 @@ Static JSON/markdown served directly from GCS.
 |---------|---------|--------------|
 | Apollo.io | Company/contact enrichment | Yes (monthly quota) |
 | Gmail API | Send/receive emails | Yes (daily quota) |
-| OpenAI | LLM for job extraction | Yes (usage-based) |
+| OpenAI | LLM for text generation | Yes (usage-based) |
+| Sentry | Error tracking, monitoring | No |
 
 ## Databases
 
@@ -160,7 +163,10 @@ Script: ./scripts/setup_test_database.sh
 | `APOLLO_API_KEY` | Apollo.io enrichment |
 | `GMAIL_CLIENT_ID` | Gmail OAuth |
 | `GMAIL_CLIENT_SECRET` | Gmail OAuth |
-| `OPENAI_API_KEY` | LLM extraction |
+| `OPENAI_API_KEY` | LLM operations |
+| `SENTRY_DSN` | Error tracking |
+| `SCRAPER_AUTH_TOKEN` | Scraper service auth |
+| `SCRAPER_WEBHOOK_SECRET` | Webhook HMAC signing |
 
 ## Deployment Flow
 

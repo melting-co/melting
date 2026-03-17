@@ -4,6 +4,8 @@
 
 ```bash
 ./tests/run_tests.sh                                        # Run all tests
+./tests/run_tests.sh --fast                                 # Unit tests only (fastest)
+./tests/run_tests.sh --no-smoke                             # All except smoke tests
 ./tests/run_tests.sh --integration                          # Integration tests only
 ./tests/run_tests.sh --test test_companies_dao              # Specific test file
 ./tests/run_tests.sh --test test_companies_dao:test_create  # Specific function
@@ -23,19 +25,73 @@ Tests use `melting_test_v2` (separate from `melting_db`).
 
 When you update the schema, run `setup_test_database.sh` to sync.
 
-## Test Structure
+## Pytest Markers
 
-All tests are integration tests that run against the real database.
+Tests are categorized using markers defined in `pytest.ini`:
+
+| Marker | Purpose | Speed |
+|--------|---------|-------|
+| `unit` | Pure logic tests - validation, data transformation, no DB | <10ms |
+| `integration` | Database tests - DAOs, managers, routes with DB access | <500ms |
+| `smoke` | External API tests - Apollo, Gmail, Scraper | Variable |
+
+### Using Markers
+
+```python
+import pytest
+
+@pytest.mark.unit
+def test_validate_email():
+    """Pure logic, no I/O."""
+    assert is_valid_email("test@example.com")
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_create_company(clean_database):
+    """Hits the database."""
+    company = await companies_dao.create({"name": "Test"})
+    assert company.name == "Test"
+
+@pytest.mark.smoke
+@pytest.mark.asyncio
+async def test_apollo_enrichment(fake_api_server):
+    """Calls external API (or fake server)."""
+    result = await apollo_client.search("test")
+    assert result is not None
+```
+
+### Running by Marker
+
+```bash
+pytest -m unit          # Only unit tests
+pytest -m integration   # Only integration tests
+pytest -m "not smoke"   # Everything except smoke tests
+```
+
+## Test Structure
 
 ```
 tests/
 ├── integration/                    # All tests
 │   ├── test_*_dao.py               # DAO tests
 │   ├── test_*_manager.py           # Manager tests
+│   ├── test_*_routes.py            # Route tests
 │   └── ...
+├── fitness_functions/              # Architectural fitness tests
+│   └── test_outreach_boundary.py   # Module import verification
 ├── conftest.py                     # Shared fixtures
 └── run_tests.sh                    # Test runner
 ```
+
+## Fitness Functions
+
+Fitness functions verify architectural constraints at runtime. They test that modules can be imported without circular dependencies.
+
+```bash
+pytest tests/fitness_functions/ -v  # Run fitness tests
+```
+
+Static boundary enforcement (import rules) is handled by linters - see `scripts/lint_module_boundaries.py`.
 
 ## Writing Tests
 

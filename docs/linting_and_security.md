@@ -31,6 +31,10 @@ This document describes the linting and security tools available for the Melting
 | Trivy | Security | Container/filesystem scanner |
 | DAO Usage | Architecture | Routes must use managers (`lint_dao_usage.py`) |
 | SQL Injection | Security | Parameterized query checker (`lint_sql_injection.py`) |
+| SQL Only in DAO | Architecture | SQL queries only in `core/dao/` (`lint_sql_only_in_dao.py`) |
+| Module Boundaries | Architecture | Layer isolation rules (`lint_module_boundaries.py`) |
+| Async Hygiene | Quality | Async function patterns (`lint_async_hygiene.py`) |
+| Route Decorators | API | Routes have `@handle_exceptions` (`lint_route_decorators.py`) |
 | Endpoint Coverage | API | Frontend/backend sync (`lint_endpoint_coverage.py`) |
 | CLAUDE.md Principles | Quality | Anti-pattern detection (`lint_claude_principles.py`) |
 
@@ -183,6 +187,52 @@ python scripts/lint_claude_principles.py
 - `except: pass` - Should raise `SystemOperationException`
 - `isinstance/hasattr` with fallback else - Masks type errors
 
+### SQL Only in DAO Checker
+
+```bash
+python scripts/lint_sql_only_in_dao.py
+```
+
+**Purpose:** Ensures SQL queries only appear in DAO files.
+
+**Rule:** SQL (SELECT, INSERT, UPDATE, DELETE) must be in `src/melting/core/dao/`.
+
+### Module Boundaries Checker
+
+```bash
+python scripts/lint_module_boundaries.py
+```
+
+**Purpose:** Enforces module isolation and layer boundaries.
+
+**Rules:**
+- Connectors cannot import managers (infrastructure isolation)
+- DAOs cannot import managers (layer isolation)
+- MCP tools cannot import DAOs (must use managers)
+- Outreach core files cannot import domain modules
+
+### Async Hygiene Checker
+
+```bash
+python scripts/lint_async_hygiene.py
+```
+
+**Purpose:** Validates async function patterns.
+
+**Patterns Checked:**
+- Async functions properly awaited
+- No sync I/O in async context
+
+### Route Decorators Checker
+
+```bash
+python scripts/lint_route_decorators.py
+```
+
+**Purpose:** Ensures all route handlers have required decorators.
+
+**Rule:** All route functions must have `@handle_exceptions` decorator.
+
 ---
 
 ## Suppressing Warnings
@@ -326,3 +376,15 @@ ruff check src/melting/ --fix
 # See only unfixable errors
 ruff check src/melting/ --diff
 ```
+
+---
+
+## Fitness Functions
+
+Runtime architectural tests live in `tests/fitness_functions/`. These verify that modules can be imported without circular dependencies.
+
+```bash
+pytest tests/fitness_functions/ -v
+```
+
+Static boundary enforcement is handled by `lint_module_boundaries.py`. Fitness functions complement linters by testing actual import behavior at runtime.
