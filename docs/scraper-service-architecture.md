@@ -137,6 +137,8 @@ Body:
 | Lever | `jobs.lever.co/*` | `api.lever.co/v0/postings/{slug}` |
 | YC | `workatastartup.com/companies/*` | GraphQL API |
 | Dover | `*.dover.com/*` | Dover API |
+| Workday | `*.myworkdayjobs.com/*` | Workday API |
+| WTTJ | `welcometothejungle.com/*` | Welcome to the Jungle API |
 
 ## Pagination Strategies
 
@@ -202,7 +204,9 @@ services/scraper-v2/
 │   │   ├── greenhouse.py
 │   │   ├── lever.py
 │   │   ├── yc.py
-│   │   └── dover.py
+│   │   ├── dover.py
+│   │   ├── workday.py
+│   │   └── wttj.py
 │   ├── browser/
 │   │   ├── pool.py         # Browser pool
 │   │   ├── client.py       # PlaywrightBrowser

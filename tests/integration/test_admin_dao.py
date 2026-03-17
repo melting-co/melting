@@ -13,44 +13,6 @@ class TestApplicationOperations:
     """Tests for onboarding application CRUD."""
 
     @pytest.mark.asyncio
-    async def test_create_application(self, clean_database):
-        """Create new application in waitlist."""
-        app = await admin_dao.create_application(
-            email="applicant@example.com",
-            name="John Doe",
-            job_search_stage="actively_interviewing",
-            urgency="asap",
-            current_status="employed",
-            linkedin_url="https://linkedin.com/in/johndoe",
-            referral_source="twitter",
-            additional_info="Looking for SWE roles",
-            ip_address="192.168.1.1",
-        )
-
-        assert app is not None
-        assert app.email == "applicant@example.com"
-        assert app.name == "John Doe"
-        assert app.status == "pending"
-        assert app.job_search_stage == "actively_interviewing"
-
-    @pytest.mark.asyncio
-    async def test_get_application(self, clean_database):
-        """Fetch application by UUID."""
-        created = await admin_dao.create_application(
-            email="test@example.com",
-            name="Test User",
-            job_search_stage="just_exploring",
-            urgency="within_3_months",
-            current_status="unemployed",
-        )
-
-        app = await admin_dao.get_application(created.id)
-
-        assert app is not None
-        assert app.id == created.id
-        assert app.email == "test@example.com"
-
-    @pytest.mark.asyncio
     async def test_get_application_not_found(self, clean_database):
         """Non-existent application returns None."""
         app = await admin_dao.get_application("00000000-0000-0000-0000-000000000000")

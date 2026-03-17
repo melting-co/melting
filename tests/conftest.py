@@ -380,6 +380,20 @@ async def tracked_job(test_user, test_job):
 
 
 @pytest.fixture
+async def tracked_contact(test_user, test_contact):
+    """
+    Create a tracked contact for contact tracking tests.
+    """
+    from melting.core.dao.contact_tracking_dao import contact_tracking_dao
+
+    tracking = await contact_tracking_dao.track_contact(
+        user_id=test_user.id,
+        contact_id=test_contact.id,
+    )
+    return tracking
+
+
+@pytest.fixture
 async def existing_template(test_user):
     """
     Create an existing template for update/delete tests.

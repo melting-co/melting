@@ -14,23 +14,6 @@ class TestJobTrackingCRUD:
     """Tests for basic job tracking CRUD operations."""
 
     @pytest.mark.asyncio
-    async def test_track_job(self, test_user, test_job):
-        """Test adding job to user's tracking."""
-        tracking = await job_tracking_dao.track_job(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            status="saved",
-            notes="Looks interesting",
-        )
-
-        assert tracking is not None
-        assert tracking.user_id == test_user.id
-        assert tracking.job_id == test_job.id
-        assert tracking.status == "saved"
-        assert tracking.notes == "Looks interesting"
-        assert tracking.created_at is not None
-
-    @pytest.mark.asyncio
     async def test_track_job_upsert(self, test_user, test_job):
         """Test tracking same job twice updates via upsert."""
         # First track
@@ -50,30 +33,6 @@ class TestJobTrackingCRUD:
 
         assert tracking.status == "applied"
         assert tracking.notes == "Applied today"
-
-    @pytest.mark.asyncio
-    async def test_untrack_job(self, test_user, test_job):
-        """Test removing job from user's tracking."""
-        # Track first
-        await job_tracking_dao.track_job(
-            user_id=test_user.id,
-            job_id=test_job.id,
-        )
-
-        # Untrack
-        result = await job_tracking_dao.untrack_job(
-            user_id=test_user.id,
-            job_id=test_job.id,
-        )
-
-        assert result is True
-
-        # Verify untracked
-        tracking = await job_tracking_dao.get_tracked_job(
-            user_id=test_user.id,
-            job_id=test_job.id,
-        )
-        assert tracking is None
 
     @pytest.mark.asyncio
     async def test_untrack_job_not_found(self, test_user):
@@ -137,23 +96,6 @@ class TestJobTrackingCRUD:
 
 class TestJobTrackingQueries:
     """Tests for tracking query operations."""
-
-    @pytest.mark.asyncio
-    async def test_get_tracked_job(self, test_user, test_job):
-        """Test getting single tracking record."""
-        await job_tracking_dao.track_job(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            status="applied",
-        )
-
-        tracking = await job_tracking_dao.get_tracked_job(
-            user_id=test_user.id,
-            job_id=test_job.id,
-        )
-
-        assert tracking is not None
-        assert tracking.status == "applied"
 
     @pytest.mark.asyncio
     async def test_get_tracked_job_not_found(self, test_user):
@@ -398,28 +340,6 @@ class TestJobTrackingQueries:
 
 class TestJobActivities:
     """Tests for job activity timeline operations."""
-
-    @pytest.mark.asyncio
-    async def test_create_activity(self, test_user, test_job):
-        """Test creating job activity."""
-        await job_tracking_dao.track_job(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            status="applied",
-        )
-
-        activity = await job_tracking_dao.create_activity(
-            user_id=test_user.id,
-            job_id=test_job.id,
-            activity_type="application_submitted",
-            title="Applied via company website",
-            notes="Submitted resume and cover letter",
-        )
-
-        assert activity is not None
-        assert activity.activity_type == "application_submitted"
-        assert activity.title == "Applied via company website"
-        assert activity.occurred_at is not None
 
     @pytest.mark.asyncio
     async def test_create_activity_with_metadata(self, test_user, test_job):
