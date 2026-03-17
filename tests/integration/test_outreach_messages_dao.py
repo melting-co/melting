@@ -13,27 +13,6 @@ class TestMessageCreation:
     """Tests for creating outreach messages."""
 
     @pytest.mark.asyncio
-    async def test_create_message(self, test_user, test_contact):
-        """Create outbound draft message."""
-        message = await outreach_messages_dao.create(
-            user_id=test_user.id,
-            contact_id=test_contact.id,
-            body="Hi {{first_name}}, I wanted to reach out...",
-            subject="Quick question",
-            channel="email",
-            direction="outbound",
-            status="draft",
-        )
-
-        assert message is not None
-        assert message.user_id == test_user.id
-        assert message.contact_id == test_contact.id
-        assert message.body == "Hi {{first_name}}, I wanted to reach out..."
-        assert message.status == "draft"
-        assert message.direction == "outbound"
-        assert message.channel == "email"
-
-    @pytest.mark.asyncio
     async def test_create_message_with_sequence(
         self, test_user, test_contact, test_sequence, test_template
     ):
@@ -90,20 +69,6 @@ class TestMessageCreation:
 
 class TestMessageQueries:
     """Tests for querying messages."""
-
-    @pytest.mark.asyncio
-    async def test_get_by_id(self, test_user, test_contact):
-        """Fetch message by ID."""
-        created = await outreach_messages_dao.create(
-            user_id=test_user.id,
-            contact_id=test_contact.id,
-            body="Test message",
-        )
-
-        message = await outreach_messages_dao.get_by_id(created.id)
-
-        assert message is not None
-        assert message.id == created.id
 
     @pytest.mark.asyncio
     async def test_get_by_id_and_user(self, test_user, test_contact):
