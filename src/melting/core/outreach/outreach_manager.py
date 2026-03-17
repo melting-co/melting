@@ -388,6 +388,16 @@ class OutreachManager:
         2. Has one-off draft -> sends that draft
         3. No draft -> creates one from subject+body (required), sends it
         """
+        gmail_creds = await users_dao.get_gmail_credentials(user_id)
+        if not gmail_creds:
+            request = await users_dao.get_gmail_test_request(user_id)
+            if not request:
+                raise ValidationException("Gmail access not approved. Request access in Settings.")
+            if request["status"] == "pending":
+                raise ValidationException("Gmail request pending approval.")
+            if request["status"] == "resolved":
+                raise ValidationException("Gmail not connected. Connect your account in Settings.")
+
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking:
             raise ResourceNotFoundException("Contact not tracked")

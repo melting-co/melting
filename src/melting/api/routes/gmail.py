@@ -240,3 +240,23 @@ async def gmail_status(
             "email": gmail_info.gmail_email if gmail_info else None,
         },
     }
+
+
+@router.get("/test-request/status")
+@handle_exceptions
+async def get_test_request_status(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get current user's Gmail test request status."""
+    data = await user_manager.get_gmail_request_status(current_user.user_id)
+    return {"status": "success", "data": data}
+
+
+@router.post("/test-request")
+@handle_exceptions
+async def submit_test_request(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Submit a Gmail test user access request."""
+    data = await user_manager.submit_gmail_test_request(current_user.user_id)
+    return {"status": "success", "data": data}

@@ -27,6 +27,7 @@ import {
   useGmailStatus,
   useGmailConnect,
   useGmailDisconnect,
+  useGmailTestRequest,
   useTemplates,
   useTemplateMutations,
   useTemplatePlaceholders,
@@ -142,14 +143,66 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
   const { isConnected, email, isLoading: statusLoading, refetch } = useGmailStatus();
   const { connect, isConnecting } = useGmailConnect();
   const { disconnect, isDisconnecting } = useGmailDisconnect();
+  const { requestStatus, isLoading: requestLoading, isSubmitting, submitRequest } = useGmailTestRequest();
 
   const handleDisconnect = async () => {
     const success = await disconnect();
     if (success) {
       refetch();
-      // Gmail disconnection affects profile completeness
       await onRefetchProfileStatus();
     }
+  };
+
+  const handleRequestAccess = async () => {
+    await submitRequest();
+  };
+
+  const gmailLoading = statusLoading || requestLoading;
+
+  const renderGmailAction = () => {
+    if (gmailLoading) {
+      return <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-auto" />;
+    }
+    if (isConnected) {
+      return (
+        <div className="flex items-center gap-2 ml-auto">
+          <Badge className="bg-success/15 text-success border-success/30 text-xs">Connected</Badge>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-error opacity-0 group-hover:opacity-100 transition-opacity"
+            onClick={handleDisconnect}
+            disabled={isDisconnecting}
+          >
+            {isDisconnecting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Disconnect'}
+          </Button>
+        </div>
+      );
+    }
+    if (requestStatus === 'resolved') {
+      return (
+        <Button size="sm" variant="outline" onClick={connect} disabled={isConnecting} className="ml-auto">
+          {isConnecting ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
+          Connect Gmail
+        </Button>
+      );
+    }
+    if (requestStatus === 'pending') {
+      return <Badge className="bg-warning/15 text-warning border-warning/30 text-xs ml-auto">Request Pending</Badge>;
+    }
+    return (
+      <Button size="sm" variant="outline" onClick={handleRequestAccess} disabled={isSubmitting} className="ml-auto">
+        {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
+        Request Gmail Access
+      </Button>
+    );
+  };
+
+  const getGmailSubtext = () => {
+    if (isConnected && email) return email;
+    if (requestStatus === 'pending') return 'Your request is being reviewed';
+    if (requestStatus === 'resolved') return 'Access approved — connect your Gmail account';
+    return 'Send and receive emails through Melting';
   };
 
   return (
@@ -169,41 +222,21 @@ function ConnectionsTab({ onRefetchProfileStatus }: ConnectionsTabProps) {
               </div>
               <div>
                 <p className="text-sm font-medium text-foreground">Gmail</p>
-                <p className="text-xs text-muted-foreground">
-                  {isConnected && email ? email : 'Send and receive emails through Melting'}
-                </p>
+                <p className="text-xs text-muted-foreground">{getGmailSubtext()}</p>
               </div>
             </div>
-            {statusLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-auto" />
-            ) : isConnected ? (
-              <div className="flex items-center gap-2 ml-auto">
-                <Badge className="bg-success/15 text-success border-success/30 text-xs">Connected</Badge>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-error opacity-0 group-hover:opacity-100 transition-opacity"
-                  onClick={handleDisconnect}
-                  disabled={isDisconnecting}
-                >
-                  {isDisconnecting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Disconnect'}
-                </Button>
-              </div>
-            ) : (
-              <Button size="sm" variant="outline" onClick={connect} disabled={isConnecting} className="ml-auto">
-                {isConnecting ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
-                Connect
-              </Button>
-            )}
+            {renderGmailAction()}
           </div>
 
-          {/* Gmail early access notice */}
-          <div className="rounded-lg bg-primary/10 border border-primary/20 px-4 py-3 flex items-start gap-3">
-            <Sparkles className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-            <p className="text-xs text-muted-foreground">
-              <span className="text-foreground font-medium">Early access:</span> The first 100 users get full Gmail integration. You're in!
-            </p>
-          </div>
+          {/* Gmail beta notice (only shown when no request yet) */}
+          {!gmailLoading && !isConnected && requestStatus === 'none' && (
+            <div className="rounded-lg bg-primary/10 border border-primary/20 px-4 py-3 flex items-start gap-3">
+              <Sparkles className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+              <p className="text-xs text-muted-foreground">
+                <span className="text-foreground font-medium">Limited beta:</span> Gmail integration is currently in limited beta. Access is granted on a first-come, first-served basis.
+              </p>
+            </div>
+          )}
 
           {/* Chrome Extension */}
           <div className="glass-card p-4 flex items-center justify-between hover:border-primary/30 transition-all">

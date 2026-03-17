@@ -154,6 +154,29 @@ CREATE TRIGGER update_users_updated_at
     EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================
+-- GMAIL TEST USER REQUESTS
+-- ============================================
+
+CREATE TABLE gmail_test_requests (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'resolved')),
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    resolved_at TIMESTAMPTZ,
+    resolved_by UUID REFERENCES users(id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_gmail_test_requests_status ON gmail_test_requests(status);
+CREATE INDEX idx_gmail_test_requests_user_id ON gmail_test_requests(user_id);
+
+CREATE TRIGGER update_gmail_test_requests_updated_at
+    BEFORE UPDATE ON gmail_test_requests
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- ============================================
 -- MCP OAUTH TABLES (OAuth 2.1 support)
 -- ============================================
 
