@@ -17,8 +17,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.models.contacts import ContactActivity, ContactTracking
-from melting.core.models.sequences import Sequence
+from melting.core.models.entities import ContactActivity, ContactTracking, Sequence
 from melting.core.utils.jsonb_utils import dict_to_jsonb, row_to_dict
 
 # Valid temperature values

@@ -42,6 +42,8 @@ show_usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
+    echo "  --fast               Run only unit tests (no DB, fastest)"
+    echo "  --no-smoke           Exclude smoke tests (skip external API tests)"
     echo "  --integration        Run only integration tests (fast, no server needed)"
     echo "  --test TEST_NAME     Run specific test file or test (e.g., test_companies_dao or test_companies_dao:test_create)"
     echo "  --coverage           Generate coverage report"
@@ -52,6 +54,8 @@ show_usage() {
     echo ""
     echo "Examples:"
     echo "  $0                                    Run all V2 tests"
+    echo "  $0 --fast                             Run unit tests only (fastest)"
+    echo "  $0 --no-smoke                         Run all tests except smoke tests"
     echo "  $0 --integration                      Run integration tests only"
     echo "  $0 --test test_companies_dao          Run specific test file"
     echo "  $0 --test test_companies_dao:test_create  Run specific test"
@@ -66,10 +70,20 @@ VERBOSE=false
 SPECIFIC_TEST=""
 INFO_LOGS=false
 TEST_OUTPUT=false
+FAST_MODE=false
+NO_SMOKE=false
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
+        --fast)
+            FAST_MODE=true
+            shift
+            ;;
+        --no-smoke)
+            NO_SMOKE=true
+            shift
+            ;;
         --integration)
             TEST_TYPE="integration"
             shift
@@ -139,7 +153,7 @@ export PGPASSWORD="${DB_PASSWORD}"
 print_info "Checking V2 test database..."
 if ! psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d melting_test_v2 -c "SELECT 1" > /dev/null 2>&1; then
     print_warning "V2 test database not found, creating it..."
-    if ! "$PROJECT_ROOT/scripts/setup_test_database_v2.sh"; then
+    if ! "$PROJECT_ROOT/scripts/setup_test_database.sh"; then
         print_error "Failed to create V2 test database!"
         exit 1
     fi
@@ -147,7 +161,7 @@ fi
 print_success "V2 test database ready"
 
 # Build pytest command
-PYTEST_CMD="pytest"
+PYTEST_CMD="python -m pytest"
 PYTEST_ARGS=""
 
 # Add verbosity for tracebacks
@@ -164,6 +178,15 @@ fi
 # Add coverage
 if [ "$COVERAGE" = true ]; then
     PYTEST_ARGS="$PYTEST_ARGS --cov=melting --cov-report=term-missing --cov-report=html"
+fi
+
+# Apply marker filters
+if [ "$FAST_MODE" = true ]; then
+    PYTEST_ARGS="$PYTEST_ARGS -m unit"
+    print_info "Fast mode: running unit tests only"
+elif [ "$NO_SMOKE" = true ]; then
+    PYTEST_ARGS="$PYTEST_ARGS -m 'not smoke'"
+    print_info "Excluding smoke tests"
 fi
 
 # Determine what to test

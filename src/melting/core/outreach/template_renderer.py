@@ -26,10 +26,7 @@ import re
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 if TYPE_CHECKING:
-    from melting.core.models.companies import Company
-    from melting.core.models.contacts import Contact
-    from melting.core.models.jobs import Job
-    from melting.core.models.users import User
+    from melting.core.models.entities import Company, Contact, Job, User
 
 
 class TemplateRenderer:

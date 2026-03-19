@@ -202,7 +202,7 @@ class TestStatusUpdates:
     async def test_applied_status_uses_mark_application_submitted_dao(self):
         """Moving to 'applied' calls mark_application_submitted DAO (not update_tracking)."""
         from melting.core.job_tracking_manager import JobTrackingManager
-        from melting.core.models.jobs import JobTracking
+        from melting.core.models.entities import JobTracking
 
         mgr = JobTrackingManager()
         now = datetime.now(timezone.utc)

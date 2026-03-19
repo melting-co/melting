@@ -16,10 +16,12 @@ Usage in FastAPI:
 
 from typing import Any, Dict, List
 
+from apscheduler.events import EVENT_JOB_ERROR, JobExecutionEvent
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from melting.infra.logging import app_logger
+from melting.infra.sentry import capture_exception_with_context
 
 # Global scheduler instance
 _scheduler: AsyncIOScheduler | None = None
@@ -37,6 +39,7 @@ def _get_jobs() -> List[Dict[str, Any]]:
     Jobs are defined here to avoid circular imports (tasks import managers,
     managers import DAOs, etc.).
     """
+    from melting.tasks.daily_digest import run_daily_digest
     from melting.tasks.mcp_oauth_cleanup import run_mcp_oauth_cleanup
     from melting.tasks.sequence_processing import run_sequence_processing
 
@@ -50,6 +53,15 @@ def _get_jobs() -> List[Dict[str, Any]]:
             "name": "Sequence Processing",
             "func": run_sequence_processing,
             "trigger": CronTrigger(hour="0,3,6,9,12,15,18,21", minute=0),
+        },
+        # Daily digest - runs daily at 8:00 AM Eastern
+        # Generates and emails personalized daily digests for all users
+        # covering new signals, job updates, and recommended actions
+        {
+            "id": "daily_digest",
+            "name": "Daily Digest",
+            "func": run_daily_digest,
+            "trigger": CronTrigger(hour=8, minute=0, timezone="US/Eastern"),
         },
         # MCP OAuth cleanup - runs hourly
         # Cleans up expired authorization codes, tokens, and grace period data
@@ -67,6 +79,24 @@ def _get_jobs() -> List[Dict[str, Any]]:
 # =============================================================================
 
 
+def _job_error_listener(event: JobExecutionEvent) -> None:
+    """
+    Handle job execution errors by capturing to Sentry.
+
+    Called by APScheduler when a job raises an exception.
+    """
+    if event.exception:
+        app_logger.error(
+            f"Scheduled job '{event.job_id}' failed: {event.exception}",
+            exc_info=event.exception,
+        )
+        capture_exception_with_context(
+            event.exception,
+            function_name=event.job_id,
+            extra={"job_id": event.job_id, "scheduled_run_time": str(event.scheduled_run_time)},
+        )
+
+
 async def start_scheduler() -> None:
     """
     Start the scheduler.
@@ -76,6 +106,9 @@ async def start_scheduler() -> None:
     global _scheduler
 
     _scheduler = AsyncIOScheduler()
+
+    # Add error listener for Sentry integration
+    _scheduler.add_listener(_job_error_listener, EVENT_JOB_ERROR)
 
     jobs = _get_jobs()
     for job in jobs:

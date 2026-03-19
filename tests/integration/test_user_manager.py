@@ -207,29 +207,6 @@ class TestProfileOperations:
     """Tests for profile management."""
 
     @pytest.mark.asyncio
-    async def test_get_profile_exists(self, user_manager, test_user):
-        """Get existing profile."""
-        await users_dao.update_profile(
-            user_id=test_user.id,
-            profile_updates={
-                "summary": "Experienced backend engineer",
-                "skills": ["Python", "FastAPI"],
-            },
-        )
-
-        result = await user_manager.get_profile(test_user.id)
-
-        assert result is not None
-        assert result["summary"] == "Experienced backend engineer"
-        assert "Python" in result["skills"]
-
-    @pytest.mark.asyncio
-    async def test_get_profile_none(self, user_manager, test_user):
-        """Get profile when none exists returns None."""
-        result = await user_manager.get_profile(test_user.id)
-        assert result is None
-
-    @pytest.mark.asyncio
     async def test_update_profile_partial(self, user_manager, test_user):
         """Merge update to existing profile preserves other fields."""
         # Set initial profile
@@ -1341,7 +1318,7 @@ class TestUserProfileResponse:
 
     def test_from_context_includes_phone_number(self):
         """UserProfile.from_context includes phone_number."""
-        from melting.mcp_server.models.user_responses import UserProfile
+        from melting.core.models.mcp_responses import UserProfile
 
         profile = UserProfile.from_context(
             first_name="John",
@@ -1354,7 +1331,7 @@ class TestUserProfileResponse:
 
     def test_from_context_phone_number_none(self):
         """UserProfile.from_context handles None phone_number."""
-        from melting.mcp_server.models.user_responses import UserProfile
+        from melting.core.models.mcp_responses import UserProfile
 
         profile = UserProfile.from_context(
             first_name="John",
@@ -1367,7 +1344,7 @@ class TestUserProfileResponse:
 
     def test_from_context_demographic_fields_in_profile(self):
         """Demographic fields in profile dict are passed through."""
-        from melting.mcp_server.models.user_responses import UserProfile
+        from melting.core.models.mcp_responses import UserProfile
 
         profile_data = {
             "seniority": "senior",

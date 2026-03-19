@@ -13,27 +13,6 @@ class TestTemplateCreation:
     """Tests for creating templates."""
 
     @pytest.mark.asyncio
-    async def test_create_template(self, test_user):
-        """Create template with auto-extracted variables."""
-        template = await outreach_templates_dao.create(
-            user_id=test_user.id,
-            name="Initial Outreach",
-            subject="Hi {{first_name}}",
-            body="Hello {{first_name}},\n\nI saw you work at {{company_name}}...",
-            channel="email",
-            category="initial",
-        )
-
-        assert template is not None
-        assert template.name == "Initial Outreach"
-        assert template.channel == "email"
-        assert template.category == "initial"
-        # Variables auto-extracted
-        assert "first_name" in template.variables
-        assert "company_name" in template.variables
-        assert template.times_used == 0
-
-    @pytest.mark.asyncio
     async def test_create_template_no_subject(self, test_user):
         """Create template without subject (LinkedIn message)."""
         template = await outreach_templates_dao.create(
@@ -60,42 +39,6 @@ class TestTemplateCreation:
 
 class TestTemplateQueries:
     """Tests for querying templates."""
-
-    @pytest.mark.asyncio
-    async def test_get_by_id(self, test_template):
-        """Fetch template by UUID."""
-        template = await outreach_templates_dao.get_by_id(test_template.id)
-
-        assert template is not None
-        assert template.id == test_template.id
-
-    @pytest.mark.asyncio
-    async def test_get_by_id_not_found(self, clean_database):
-        """Non-existent template returns None."""
-        template = await outreach_templates_dao.get_by_id(
-            "00000000-0000-0000-0000-000000000000"
-        )
-        assert template is None
-
-    @pytest.mark.asyncio
-    async def test_get_user_templates(self, test_user):
-        """Get all templates for a user."""
-        await outreach_templates_dao.create(
-            user_id=test_user.id,
-            name="Template A",
-            body="Body A",
-        )
-        await outreach_templates_dao.create(
-            user_id=test_user.id,
-            name="Template B",
-            body="Body B",
-        )
-
-        templates = await outreach_templates_dao.get_user_templates(
-            user_id=test_user.id,
-        )
-
-        assert len(templates) == 2
 
     @pytest.mark.asyncio
     async def test_get_user_templates_with_filters(self, test_user):

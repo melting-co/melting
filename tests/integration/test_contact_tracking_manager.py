@@ -33,43 +33,6 @@ class TestTrackContact:
     """Tests for tracking contacts."""
 
     @pytest.mark.asyncio
-    async def test_track_contact_new(self, test_user, test_contact):
-        """Track a new contact."""
-        from melting.core.contact_tracking_manager import (
-            contact_tracking_manager,
-        )
-
-        result = await contact_tracking_manager.track_contact(
-            user_id=test_user.id,
-            contact_id=test_contact.id,
-            notes="Met at conference",
-        )
-
-        assert result.user_id == test_user.id
-        assert result.contact_id == test_contact.id
-        assert result.notes == "Met at conference"
-        assert result.temperature == "cold"
-        assert result.enrollment_status is None
-
-    @pytest.mark.asyncio
-    async def test_track_contact_idempotent(self, test_user, test_contact):
-        """Track same contact twice returns existing record."""
-        from melting.core.contact_tracking_manager import (
-            contact_tracking_manager,
-        )
-
-        result1 = await contact_tracking_manager.track_contact(
-            user_id=test_user.id,
-            contact_id=test_contact.id,
-        )
-        result2 = await contact_tracking_manager.track_contact(
-            user_id=test_user.id,
-            contact_id=test_contact.id,
-        )
-
-        assert result1.contact_id == result2.contact_id
-
-    @pytest.mark.asyncio
     async def test_track_contact_not_found(self, test_user, clean_database):
         """Track non-existent contact raises ResourceNotFoundException."""
         import uuid

@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from melting.core.exceptions import SystemOperationException
 from melting.core.llm_sanitizer import sanitize_scraped_content
-from melting.core.models.jobs import JobDetailsExtraction
+from melting.core.models.schemas import JobDetailsExtraction
 from melting.infra.logging import app_logger
 
 # =============================================================================

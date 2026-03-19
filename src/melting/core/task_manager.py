@@ -8,7 +8,7 @@ from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
 )
-from melting.core.models.tasks import TaskPriority, TaskStatus, TaskType
+from melting.core.models.enums import TaskPriority, TaskStatus, TaskType
 from melting.infra.logging import app_logger
 
 VALID_TYPES = {t.value for t in TaskType}

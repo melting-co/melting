@@ -17,7 +17,7 @@ from melting.connectors.gcs_client import gcs_client
 from melting.connectors.gmail_client import gmail_client
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ExternalServiceAuthException, ValidationException
-from melting.core.models.users import (
+from melting.core.models.enums import (
     VALID_COMPANY_SIZES,
     VALID_COMPANY_STAGES,
     VALID_DISABILITY_STATUSES,
@@ -28,6 +28,8 @@ from melting.core.models.users import (
     VALID_TONES,
     VALID_VETERAN_STATUSES,
     VALID_WORK_AUTHORIZATIONS,
+)
+from melting.core.models.schemas import (
     GmailInfo,
     ProfileStatus,
     ResumeInfo,
@@ -464,6 +466,46 @@ class UserManager:
     # =========================================================================
     # HELPERS
     # =========================================================================
+
+    async def submit_gmail_test_request(self, user_id: str) -> Dict[str, Any]:
+        """Submit a Gmail test user access request."""
+        request = await users_dao.create_gmail_test_request(user_id)
+        return {
+            "request_id": str(request["id"]),
+            "status": request["status"],
+            "requested_at": request["requested_at"].isoformat() if request["requested_at"] else None,
+        }
+
+    async def get_gmail_request_status(self, user_id: str) -> Dict[str, Any]:
+        """Get user's Gmail test request status."""
+        request = await users_dao.get_gmail_test_request(user_id)
+        if not request:
+            return {
+                "request_status": "none",
+                "requested_at": None,
+                "resolved_at": None,
+            }
+        return {
+            "request_status": request["status"],
+            "requested_at": request["requested_at"].isoformat() if request["requested_at"] else None,
+            "resolved_at": request["resolved_at"].isoformat() if request["resolved_at"] else None,
+        }
+
+    async def can_use_gmail(self, user_id: str) -> Tuple[bool, str]:
+        """Check if user can use Gmail features. Returns (can_use, reason)."""
+        gmail_creds = await users_dao.get_gmail_credentials(user_id)
+        if gmail_creds:
+            return True, ""
+
+        request = await users_dao.get_gmail_test_request(user_id)
+        if not request:
+            return False, "Gmail access not approved. Request access in Settings."
+        if request["status"] == "pending":
+            return False, "Gmail request pending approval."
+        if request["status"] == "resolved":
+            return False, "Gmail not connected. Connect your account in Settings."
+
+        return False, "Gmail access not approved. Request access in Settings."
 
     def _get_file_extension(self, filename: str) -> str:
         """Extract lowercase file extension from filename."""

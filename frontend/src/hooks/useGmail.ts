@@ -170,3 +170,75 @@ export function useGmailDisconnect(): UseGmailDisconnectResult {
     error,
   };
 }
+
+// =============================================================================
+// useGmailTestRequest Hook
+// =============================================================================
+
+interface GmailTestRequestStatus {
+  request_status: 'none' | 'pending' | 'resolved';
+  requested_at: string | null;
+  resolved_at: string | null;
+}
+
+interface UseGmailTestRequestResult {
+  requestStatus: 'none' | 'pending' | 'resolved';
+  isLoading: boolean;
+  isSubmitting: boolean;
+  submitRequest: () => Promise<boolean>;
+  refetch: () => Promise<void>;
+}
+
+export function useGmailTestRequest(): UseGmailTestRequestResult {
+  const [requestStatus, setRequestStatus] = useState<'none' | 'pending' | 'resolved'>('none');
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const fetchStatus = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const response = await authenticatedFetch<ApiResponse<GmailTestRequestStatus>>(
+        API_ENDPOINTS.GMAIL.TEST_REQUEST_STATUS
+      );
+      if (response.status === 'success' && response.data) {
+        setRequestStatus(response.data.request_status);
+      }
+    } catch {
+      // Leave as 'none' on error
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authenticatedFetch]);
+
+  useEffect(() => {
+    fetchStatus();
+  }, [fetchStatus]);
+
+  const submitRequest = useCallback(async (): Promise<boolean> => {
+    setIsSubmitting(true);
+    try {
+      const response = await authenticatedFetch<ApiResponse<{ status: string }>>(
+        API_ENDPOINTS.GMAIL.TEST_REQUEST_SUBMIT,
+        { method: 'POST' }
+      );
+      if (response.status === 'success') {
+        setRequestStatus('pending');
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [authenticatedFetch]);
+
+  return {
+    requestStatus,
+    isLoading,
+    isSubmitting,
+    submitRequest,
+    refetch: fetchStatus,
+  };
+}

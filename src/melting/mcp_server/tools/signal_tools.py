@@ -9,10 +9,7 @@ from typing import Annotated, Literal, Optional, Union
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
-from melting.core.signals_manager import signals_manager
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id, require_admin_user_id
-from melting.mcp_server.models.signal_responses import (
+from melting.core.models.mcp_responses import (
     HotCompanyListResult,
     PendingSignalCreatedResult,
     PendingSignalDuplicateResult,
@@ -22,6 +19,9 @@ from melting.mcp_server.models.signal_responses import (
     SignalDuplicateResult,
     SignalListResult,
 )
+from melting.core.signals_manager import signals_manager
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id, require_admin_user_id
 
 QuerySignalCategory = Literal["company_funding", "company_hiring", "market_trend"]
 SignalCategory = Literal["company_funding", "company_hiring"]

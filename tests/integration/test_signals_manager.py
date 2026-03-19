@@ -4,7 +4,6 @@ Tests for signals_manager.py
 Tests cover:
 - get_signal - Get signal by ID
 - get_filtered_signals - Filter signals with various criteria
-- get_market_intelligence - Get unlinked signals
 - get_hot_companies - Get companies ranked by signal activity
 """
 
@@ -16,11 +15,6 @@ from melting.core.dao.signals_dao import signals_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.signals_manager import signals_manager
 from melting.infra.database import acquire_connection, release_connection
-
-
-# =============================================================================
-# FIXTURES
-# =============================================================================
 
 
 @pytest.fixture
@@ -151,11 +145,6 @@ async def tracked_company_for_signals(test_user, test_company):
     return test_company
 
 
-# =============================================================================
-# GET SIGNAL TESTS
-# =============================================================================
-
-
 class TestGetSignal:
     """Tests for get_signal method."""
 
@@ -188,11 +177,6 @@ class TestGetSignal:
         """Get non-existent signal raises ResourceNotFoundException."""
         with pytest.raises(ResourceNotFoundException):
             await signals_manager.get_signal("00000000-0000-0000-0000-000000000000")
-
-
-# =============================================================================
-# GET FILTERED SIGNALS TESTS
-# =============================================================================
 
 
 class TestGetFilteredSignals:
@@ -396,67 +380,6 @@ class TestGetFilteredSignals:
         for signal in hiring_signals:
             if signal.get("description"):
                 assert "positions" in signal["description"].lower()
-
-
-# =============================================================================
-# GET MARKET INTELLIGENCE TESTS
-# =============================================================================
-
-
-class TestGetMarketIntelligence:
-    """Tests for get_market_intelligence method."""
-
-    @pytest.mark.asyncio
-    async def test_returns_only_unlinked_signals(self, test_signals):
-        """Returns only signals where company_id is NULL."""
-        result = await signals_manager.get_market_intelligence(days=14)
-
-        # Should only include unlinked signals
-        assert len(result) >= 1
-        for signal in result:
-            assert signal["company_id"] is None
-
-    @pytest.mark.asyncio
-    async def test_respects_days_parameter(self, test_signals):
-        """Only returns unlinked signals within the specified days."""
-        # Get with default 14 days
-        result = await signals_manager.get_market_intelligence(days=14)
-
-        # Should not include old signals
-        titles = [s["title"] for s in result]
-        assert "Old Corp funding from last month" not in titles
-
-    @pytest.mark.asyncio
-    async def test_respects_limit(self, test_signals):
-        """Respects the limit parameter."""
-        result = await signals_manager.get_market_intelligence(limit=1)
-
-        assert len(result) <= 1
-
-    @pytest.mark.asyncio
-    async def test_returns_empty_when_no_unlinked_signals(self, clean_signals):
-        """Returns empty list when no unlinked signals exist."""
-        result = await signals_manager.get_market_intelligence()
-
-        assert result == []
-
-    @pytest.mark.asyncio
-    async def test_formats_signals_for_frontend(self, test_signals):
-        """Returns signals in frontend-compatible format."""
-        result = await signals_manager.get_market_intelligence(days=14)
-
-        for signal in result:
-            # Check required fields exist
-            assert "id" in signal
-            assert "type" in signal
-            assert "company_name" in signal
-            assert "title" in signal
-            assert "date" in signal
-
-
-# =============================================================================
-# GET HOT COMPANIES TESTS
-# =============================================================================
 
 
 class TestGetHotCompanies:

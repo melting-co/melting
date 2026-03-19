@@ -6,12 +6,10 @@ User's job pipeline: tracking, status workflow, interviews, offers, activities.
 Note: Auth is handled by JWTAuthMiddleware for all /api/* routes.
 """
 
-from datetime import datetime
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
-from pydantic import BaseModel
 
 from melting.api.response_handler import handle_exceptions
 from melting.core.application_manager import application_manager
@@ -22,84 +20,30 @@ from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.exceptions import ValidationException
 from melting.core.interview_manager import interview_manager
 from melting.core.job_tracking_manager import job_tracking_manager
+from melting.core.models.api_requests import (
+    AcceptOfferRequest,
+    DeclineOfferRequest,
+    RecordOfferRequest,
+    TrackJobRequest,
+)
+from melting.core.models.api_requests import (
+    AddJobActivityRequest as AddActivityRequest,
+)
+from melting.core.models.api_requests import (
+    CompleteJobInterviewRequest as CompleteInterviewRequest,
+)
+from melting.core.models.api_requests import (
+    ScheduleJobInterviewRequest as ScheduleInterviewRequest,
+)
+from melting.core.models.api_requests import (
+    UpdateJobNotesRequest as UpdateNotesRequest,
+)
+from melting.core.models.api_requests import (
+    UpdateJobStatusRequest as UpdateStatusRequest,
+)
 from melting.core.resume_generator_manager import resume_generator_manager
 
 router = APIRouter()
-
-
-# =============================================================================
-# REQUEST/RESPONSE MODELS
-# =============================================================================
-
-
-class TrackJobRequest(BaseModel):
-    """Track job request"""
-
-    job_id: str
-    notes: Optional[str] = None
-
-
-class UpdateStatusRequest(BaseModel):
-    """Update job status request"""
-
-    status: str  # saved, applied, interviewing, offer, rejected, withdrawn
-
-
-class UpdateNotesRequest(BaseModel):
-    """Update job notes request"""
-
-    notes: str
-
-
-class ScheduleInterviewRequest(BaseModel):
-    """Schedule interview request"""
-
-    interview_date: datetime
-    interview_type: Optional[str] = None  # phone_screen, onsite, technical
-    interviewer: Optional[str] = None
-
-
-class CompleteInterviewRequest(BaseModel):
-    """Complete interview request"""
-
-    outcome: str  # positive, negative, neutral
-    notes: Optional[str] = None
-
-
-class RecordOfferRequest(BaseModel):
-    """Record offer request"""
-
-    salary: Optional[int] = None
-    equity: Optional[str] = None
-    bonus: Optional[int] = None
-    deadline: Optional[datetime] = None
-
-
-class AcceptOfferRequest(BaseModel):
-    """Accept offer request"""
-
-    start_date: Optional[datetime] = None
-
-
-class DeclineOfferRequest(BaseModel):
-    """Decline offer request"""
-
-    reason: Optional[str] = None
-
-
-class AddActivityRequest(BaseModel):
-    """Add custom activity request"""
-
-    activity_type: str
-    title: str
-    notes: Optional[str] = None
-    contact_id: Optional[str] = None
-    metadata: Optional[Dict[str, Any]] = None
-
-
-# =============================================================================
-# JOB TRACKING CRUD
-# =============================================================================
 
 
 @router.post("")
@@ -328,11 +272,6 @@ async def get_tracked_job(
     }
 
 
-# =============================================================================
-# STATUS & NOTES
-# =============================================================================
-
-
 @router.patch("/{job_id}/status")
 @handle_exceptions
 async def update_status(
@@ -409,9 +348,6 @@ async def get_application_snapshot(
     }
 
 
-# =============================================================================
-# INTERVIEWS
-# =============================================================================
 
 
 @router.post("/{job_id}/interview")
@@ -492,11 +428,6 @@ async def complete_interview(
     }
 
 
-# =============================================================================
-# OFFERS
-# =============================================================================
-
-
 @router.post("/{job_id}/offer")
 @handle_exceptions
 async def record_offer(
@@ -560,11 +491,6 @@ async def decline_offer(
         "message": "Offer declined",
         "data": tracking,
     }
-
-
-# =============================================================================
-# TIMELINE & ACTIVITIES
-# =============================================================================
 
 
 @router.get("/{job_id}/timeline")

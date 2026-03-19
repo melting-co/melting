@@ -10,11 +10,7 @@ from typing import Annotated, Literal, Optional
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
-from melting.core.outreach.outreach_manager import outreach_manager
-from melting.core.outreach.template_manager import template_manager
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
-from melting.mcp_server.models.outreach_responses import (
+from melting.core.models.mcp_responses import (
     ConversationResult,
     DraftSaveResult,
     EmailSendResult,
@@ -22,6 +18,10 @@ from melting.mcp_server.models.outreach_responses import (
     TemplateListResult,
     TemplateSummary,
 )
+from melting.core.outreach.outreach_manager import outreach_manager
+from melting.core.outreach.template_manager import template_manager
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id
 
 # Type aliases for common Literal types
 TemplateChannel = Literal["email", "linkedin"]

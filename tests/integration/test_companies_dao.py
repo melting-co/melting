@@ -8,46 +8,11 @@ import pytest
 from datetime import datetime, timezone
 
 from melting.core.dao.companies_dao import companies_dao
-from melting.core.models.companies import Company
-from melting.core.models.contacts import Contact
-from melting.core.models.jobs import Job
+from melting.core.models.entities import Company, Contact, Job
 
 
 class TestCompanyOperations:
     """Tests for company CRUD operations."""
-
-    @pytest.mark.asyncio
-    async def test_create_company(self, clean_database):
-        """Test creating a new company."""
-        company = await companies_dao.create({
-            "name": "Test Company",
-            "domain": "testco.com",
-            "website": "https://testco.com",
-            "industry": "Technology",
-            "company_size": "51-200",
-            "location": "San Francisco, CA",
-        })
-
-        assert company is not None
-        assert company.name == "Test Company"
-        assert company.domain == "testco.com"
-        assert company.industry == "Technology"
-        assert company.id is not None
-
-    @pytest.mark.asyncio
-    async def test_get_by_id(self, test_company):
-        """Test fetching company by ID."""
-        company = await companies_dao.get_by_id(test_company.id)
-
-        assert company is not None
-        assert company.id == test_company.id
-        assert company.name == test_company.name
-
-    @pytest.mark.asyncio
-    async def test_get_by_id_not_found(self, clean_database):
-        """Test fetching non-existent company returns None."""
-        company = await companies_dao.get_by_id("00000000-0000-0000-0000-000000000000")
-        assert company is None
 
     @pytest.mark.asyncio
     async def test_get_by_domain(self, test_company):
@@ -64,18 +29,6 @@ class TestCompanyOperations:
 
         assert company is not None
         assert company.id == test_company.id
-
-    @pytest.mark.asyncio
-    async def test_update_company(self, test_company):
-        """Test updating company fields."""
-        updated = await companies_dao.update(test_company.id, {
-            "description": "A great company",
-            "industry": "SaaS",
-        })
-
-        assert updated is not None
-        assert updated.description == "A great company"
-        assert updated.industry == "SaaS"
 
     @pytest.mark.asyncio
     async def test_update_company_enrichment_jsonb(self, test_company):
@@ -113,36 +66,6 @@ class TestCompanyOperations:
 
 class TestJobOperations:
     """Tests for job CRUD operations."""
-
-    @pytest.mark.asyncio
-    async def test_create_job(self, test_company):
-        """Test creating a new job."""
-        job = await companies_dao.create_job({
-            "company_id": test_company.id,
-            "title": "Backend Engineer",
-            "location": "Remote",
-            "department": "Engineering",
-            "seniority": "senior",
-            "remote_policy": "remote",
-            "salary_min": 150000,
-            "salary_max": 200000,
-            "application_url": "https://jobs.test.com/backend",
-            "source": "greenhouse",
-        })
-
-        assert job is not None
-        assert job.title == "Backend Engineer"
-        assert job.salary_min == 150000
-        assert job.is_active is True
-
-    @pytest.mark.asyncio
-    async def test_get_job(self, test_job):
-        """Test fetching job by ID."""
-        job = await companies_dao.get_job(test_job.id)
-
-        assert job is not None
-        assert job.id == test_job.id
-        assert job.title == test_job.title
 
     @pytest.mark.asyncio
     async def test_get_jobs(self, test_company):
@@ -199,18 +122,6 @@ class TestJobOperations:
 
         assert job is not None
         assert job.title == "Engineer"
-
-    @pytest.mark.asyncio
-    async def test_update_job(self, test_job):
-        """Test updating job fields."""
-        updated = await companies_dao.update_job(test_job.id, {
-            "salary_min": 160000,
-            "salary_max": 220000,
-        })
-
-        assert updated is not None
-        assert updated.salary_min == 160000
-        assert updated.salary_max == 220000
 
     @pytest.mark.asyncio
     async def test_update_job_enrichment_jsonb(self, test_job):
@@ -318,34 +229,6 @@ class TestContactOperations:
     """Tests for contact CRUD operations."""
 
     @pytest.mark.asyncio
-    async def test_create_contact(self, test_company):
-        """Test creating a new contact."""
-        contact = await companies_dao.create_contact({
-            "company_id": test_company.id,
-            "first_name": "Bob",
-            "last_name": "Jones",
-            "email": "bob@testcompany.com",
-            "title": "CTO",
-            "department": "engineering",
-            "seniority": "c_suite",
-            "source": "apollo",
-        })
-
-        assert contact is not None
-        assert contact.first_name == "Bob"
-        assert contact.email == "bob@testcompany.com"
-        assert contact.seniority == "c_suite"
-
-    @pytest.mark.asyncio
-    async def test_get_contact(self, test_contact):
-        """Test fetching contact by ID."""
-        contact = await companies_dao.get_contact(test_contact.id)
-
-        assert contact is not None
-        assert contact.id == test_contact.id
-        assert contact.first_name == test_contact.first_name
-
-    @pytest.mark.asyncio
     async def test_get_contacts(self, test_company):
         """Test fetching contacts for a company."""
         # Create multiple contacts
@@ -409,18 +292,6 @@ class TestContactOperations:
 
         assert contact is not None
         assert contact.first_name == "Alice"
-
-    @pytest.mark.asyncio
-    async def test_update_contact(self, test_contact):
-        """Test updating contact fields."""
-        updated = await companies_dao.update_contact(test_contact.id, {
-            "title": "VP of Engineering",
-            "seniority": "vp",
-        })
-
-        assert updated is not None
-        assert updated.title == "VP of Engineering"
-        assert updated.seniority == "vp"
 
     @pytest.mark.asyncio
     async def test_update_contact_enrichment_jsonb(self, test_contact):

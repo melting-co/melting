@@ -16,12 +16,8 @@ from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.interview_dao import interview_dao
 from melting.core.dao.job_tracking_dao import JOB_STATUSES, job_tracking_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.models.jobs import (
-    FullTrackedJob,
-    JobActivityResponse,
-    JobTrackingResponse,
-    TrackedJobsResponse,
-)
+from melting.core.models.entities import FullTrackedJob, JobTracking
+from melting.core.models.schemas import JobActivityResponse, TrackedJobsResponse
 from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
@@ -47,7 +43,7 @@ class JobTrackingManager:
         user_id: str,
         job_id: str,
         notes: Optional[str] = None,
-    ) -> JobTrackingResponse:
+    ) -> JobTracking:
         """Add job to user's pipeline."""
         # Verify job exists
         job = await companies_dao.get_job(job_id)
@@ -86,7 +82,7 @@ class JobTrackingManager:
         except Exception as e:
             app_logger.error(f"Task hook failed (track_job): {e}")
 
-        return JobTrackingResponse.from_tracking(tracking)
+        return tracking
 
     async def untrack_job(
         self,
@@ -145,7 +141,7 @@ class JobTrackingManager:
         job_id: str,
         status: Optional[str] = None,
         notes: Optional[str] = None,
-    ) -> JobTrackingResponse:
+    ) -> JobTracking:
         if status is None and notes is None:
             raise ValidationException("At least one of status or notes must be provided")
 
@@ -211,7 +207,7 @@ class JobTrackingManager:
                 except Exception as e:
                     app_logger.error(f"Task hook failed (cancel interviews on status change): {e}")
 
-            return JobTrackingResponse.from_tracking(tracking)
+            return tracking
 
         # Notes-only update
         tracking = await job_tracking_dao.update_tracking(
@@ -223,7 +219,7 @@ class JobTrackingManager:
         if not tracking:
             raise ValidationException("Job not tracked")
 
-        return JobTrackingResponse.from_tracking(tracking)
+        return tracking
 
     # =========================================================================
     # OFFERS
@@ -237,7 +233,7 @@ class JobTrackingManager:
         equity: Optional[str] = None,
         bonus: Optional[int] = None,
         deadline: Optional[datetime] = None,
-    ) -> JobTrackingResponse:
+    ) -> JobTracking:
         """Record offer details and set status to 'offer'."""
         offer_data = {}
         if salary is not None:
@@ -270,7 +266,7 @@ class JobTrackingManager:
 
         app_logger.info(f"Offer recorded: {job_id}")
 
-        return JobTrackingResponse.from_tracking(tracking)
+        return tracking
 
     async def accept_offer(
         self,
@@ -294,7 +290,7 @@ class JobTrackingManager:
         user_id: str,
         job_id: str,
         reason: Optional[str] = None,
-    ) -> JobTrackingResponse:
+    ) -> JobTracking:
         """Decline offer and set status to 'withdrawn'."""
         tracking = await job_tracking_dao.update_tracking(
             user_id=user_id,
@@ -316,7 +312,7 @@ class JobTrackingManager:
 
         app_logger.info(f"Offer declined: {job_id}")
 
-        return JobTrackingResponse.from_tracking(tracking)
+        return tracking
 
     # =========================================================================
     # PIPELINE QUERIES

@@ -4,7 +4,7 @@ import pytest
 from datetime import datetime, timezone, timedelta
 
 from melting.core.interview_manager import interview_manager
-from melting.mcp_server.models.interview_responses import (
+from melting.core.models.mcp_responses import (
     InterviewDetail,
     InterviewListResult,
     InterviewResult,

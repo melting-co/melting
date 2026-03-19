@@ -380,6 +380,30 @@ async def get_openai_credits(
     }
 
 
+@router.get("/gmail-test-requests")
+@handle_exceptions
+async def list_gmail_test_requests(
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """List pending Gmail test user requests (admin only)."""
+    requests = await admin_manager.list_pending_gmail_requests()
+    return {"status": "success", "data": {"requests": requests, "count": len(requests)}}
+
+
+@router.post("/gmail-test-requests/{request_id}/resolve")
+@handle_exceptions
+async def resolve_gmail_test_request(
+    request_id: str,
+    admin_user: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Resolve (approve) a Gmail test request (admin only)."""
+    result = await admin_manager.resolve_gmail_request(
+        request_id=request_id,
+        admin_user_id=admin_user.user_id,
+    )
+    return {"status": "success", "data": result}
+
+
 @router.put("/extension-status")
 @handle_exceptions
 async def set_extension_status(

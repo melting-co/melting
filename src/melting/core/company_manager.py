@@ -17,14 +17,8 @@ from melting.connectors.scraper_client import scraper_client
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.common import AsyncOperationStatus, WebhookProcessingResult
-from melting.core.models.companies import (
-    Company,
-    CompanySearchResult,
-    NewsArticle,
-    ResearchReport,
-)
-from melting.core.models.contacts import Contact
-from melting.core.models.jobs import Job
+from melting.core.models.entities import Company, Contact, Job, NewsArticle
+from melting.core.models.schemas import CompanySearchResult, ResearchReport
 from melting.infra.logging import app_logger
 
 MAX_DISCOVERIES_PER_DAY = 3
@@ -121,7 +115,7 @@ class CompanyManager:
 
         return await companies_dao.get_by_domain(domain.strip().lower())
 
-    async def create(self, domain: str) -> Company:
+    async def create(self, domain: str, user_id: str) -> Company:
         """Get existing company by domain, or create with Apollo enrichment."""
         if not domain or not domain.strip():
             raise ValidationException("Company domain is required")
@@ -135,7 +129,7 @@ class CompanyManager:
 
         # Enrich with Apollo
         try:
-            apollo_data = await apollo_client.enrich_organization(domain=domain)
+            apollo_data = await apollo_client.enrich_organization(domain=domain, user_id=user_id)
             organization = apollo_data.get("organization")
         except Exception as e:
             raise ValidationException(f"Could not find company for domain: {domain}", e)
@@ -258,6 +252,29 @@ class CompanyManager:
             limit=limit,
         )
 
+    async def save_job_enrichment(
+        self,
+        job_id: str,
+        enrichment: Dict[str, Any],
+    ) -> Job:
+        """Save manually extracted job enrichment data."""
+        if not job_id or not job_id.strip():
+            raise ValidationException("Job ID is required")
+
+        job = await companies_dao.get_job(job_id)
+        if not job:
+            raise ResourceNotFoundException("Job not found")
+
+        updated = await companies_dao.update_job(job_id, {
+            "enrichment": enrichment,
+            "enrichment_status": "complete",
+            "enrichment_error": None,
+            "enriched_at": datetime.now(timezone.utc),
+        })
+
+        app_logger.info(f"Job enrichment saved for job {job_id}")
+        return updated
+
     async def trigger_job_discovery(self, company_id: str) -> AsyncOperationStatus:
         """
         Trigger job discovery for company via scraper microservice.
@@ -344,6 +361,7 @@ class CompanyManager:
     async def trigger_contact_search(
         self,
         company_id: str,
+        user_id: str,
         title_keywords: Optional[List[str]] = None,
     ) -> AsyncOperationStatus:
         """Search for contacts at company via Apollo."""
@@ -364,7 +382,7 @@ class CompanyManager:
         try:
             apollo_org_id = company.apollo_id
             if not apollo_org_id:
-                org_data = await apollo_client.enrich_organization(company.domain)
+                org_data = await apollo_client.enrich_organization(company.domain, user_id=user_id)
                 organization = org_data.get("organization")
                 if organization:
                     apollo_org_id = organization.get("id")
@@ -443,7 +461,7 @@ class CompanyManager:
     # ENRICHMENT
     # =========================================================================
 
-    async def enrich(self, company_id: str) -> Company:
+    async def enrich(self, company_id: str, user_id: str) -> Company:
         """Enrich company with Apollo data."""
         company = await companies_dao.get_by_id(company_id)
         if not company:
@@ -456,7 +474,7 @@ class CompanyManager:
             )
 
         # Enrich with Apollo
-        apollo_data = await apollo_client.enrich_organization(domain=company.domain)
+        apollo_data = await apollo_client.enrich_organization(domain=company.domain, user_id=user_id)
         organization = apollo_data.get("organization")
 
         if organization:

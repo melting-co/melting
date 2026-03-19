@@ -133,7 +133,7 @@ uvicorn src.melting.api.servers.main:app --reload --port 8000
 cd frontend && npm run dev
 
 # Scraper service (in separate terminal)
-cd services/scraper && source venv/bin/activate && python main.py
+cd services/scraper-v2 && source venv/bin/activate && python -m src.app
 ```
 
 ## Running Tests

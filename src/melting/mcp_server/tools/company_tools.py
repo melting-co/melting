@@ -13,15 +13,14 @@ from pydantic import Field
 from melting.core.company_manager import company_manager
 from melting.core.company_tracking_manager import company_tracking_manager
 from melting.core.exceptions import ValidationException
-from melting.mcp_server.app import mcp
-from melting.mcp_server.auth import get_current_user_id
-from melting.mcp_server.models.company_responses import (
+from melting.core.models.mcp_responses import (
     CompanyDetail,
     CompanyErrorResult,
     CompanyListResult,
     CompanyReportResult,
     CompanySummary,
     CompanyTrackingResult,
+    CompanyUntrackResult,
     NewsArticleSummary,
     NewsListResult,
     PursuitSummary,
@@ -30,8 +29,9 @@ from melting.mcp_server.models.company_responses import (
     SaveReportResult,
     TrackedCompanyListResult,
     TrackedCompanySummary,
-    UntrackResult,
 )
+from melting.mcp_server.app import mcp
+from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.prompts import load_prompt
 from melting.mcp_server.validation.validators import validate_research_report
 
@@ -76,6 +76,7 @@ async def get_company(
 @mcp.tool
 async def create_company(
     domain: Annotated[str, Field(description="Company domain (e.g., 'stripe.com')")],
+    user_id: str = Depends(get_current_user_id),
 ) -> CompanySummary:
     """
     Create a company by domain.
@@ -83,7 +84,7 @@ async def create_company(
     If the company already exists, returns the existing record (no duplicate created).
     New companies are auto-enriched via Apollo.
     """
-    company = await company_manager.create(domain)
+    company = await company_manager.create(domain, user_id=user_id)
     return CompanySummary.from_company(company)
 
 
@@ -97,7 +98,7 @@ async def update_company(
     career_page_url: Annotated[Optional[str], Field(description="Primary careers page URL (must be HTTPS)")] = None,
     alternative_sources: Annotated[Optional[List[str]], Field(description="Fallback URLs if primary fails")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> Union[CompanyTrackingResult, UntrackResult, CompanyErrorResult]:
+) -> Union[CompanyTrackingResult, CompanyUntrackResult, CompanyErrorResult]:
     """
     Track, update, or untrack a company.
 
@@ -130,7 +131,7 @@ async def update_company(
     if company_id:
         pass
     elif domain:
-        company = await company_manager.create(domain)
+        company = await company_manager.create(domain, user_id=user_id)
         company_id = company.id
     else:
         raise ValidationException("Either company_id or domain is required")
@@ -158,14 +159,14 @@ async def update_company(
         message = "Company tracking updated"
     elif action == "untrack":
         removed = await company_tracking_manager.untrack_company(user_id, company_id)
-        return UntrackResult(
+        return CompanyUntrackResult(
             success=removed,
             message="Company untracked" if removed else "Company was not tracked",
         )
     else:
         return CompanyErrorResult(error=f"Invalid action: {action}. Use track, update, or untrack")
 
-    return CompanyTrackingResult.from_tracking_response(result, message=message)
+    return CompanyTrackingResult.from_tracking(result, message=message)
 
 
 @mcp.tool
@@ -237,6 +238,7 @@ async def get_company_report(
 async def get_company_report_prompt(
     company_id: Annotated[Optional[str], Field(description="UUID of an existing company (preferred)")] = None,
     domain: Annotated[Optional[str], Field(description="Company domain to look up or create")] = None,
+    user_id: str = Depends(get_current_user_id),
 ) -> ReportPromptResult:
     """
     Get a prompt template for generating a NEW company research report.
@@ -257,7 +259,7 @@ async def get_company_report_prompt(
     if company_id:
         company = await company_manager.get(company_id)
     else:
-        company = await company_manager.create(domain)
+        company = await company_manager.create(domain, user_id=user_id)
 
     # Build existing_context from enrichment data
     existing_context = ""

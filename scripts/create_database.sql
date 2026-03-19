@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.13.0
--- Last Updated: 2026-03-11
+-- Schema Version: v2.16.0
+-- Last Updated: 2026-03-19
 --
 -- Version History:
+-- v2.16.0 - Add digest_history table for daily digest audit trail
 -- v2.13.0 - Create interviews table for first-class interview tracking
 -- v2.12.0 - Rename gmail_* columns to external_* for multi-channel support, drop gmail_thread_ids
 -- v2.11.0 - Add alternative_sources column for fallback career page URLs
@@ -150,6 +151,29 @@ CREATE INDEX idx_users_password_reset_token ON users(password_reset_token_hash)
 -- Trigger for users table
 CREATE TRIGGER update_users_updated_at
     BEFORE UPDATE ON users
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- ============================================
+-- GMAIL TEST USER REQUESTS
+-- ============================================
+
+CREATE TABLE gmail_test_requests (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'resolved')),
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    resolved_at TIMESTAMPTZ,
+    resolved_by UUID REFERENCES users(id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_gmail_test_requests_status ON gmail_test_requests(status);
+CREATE INDEX idx_gmail_test_requests_user_id ON gmail_test_requests(user_id);
+
+CREATE TRIGGER update_gmail_test_requests_updated_at
+    BEFORE UPDATE ON gmail_test_requests
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
 
@@ -1159,12 +1183,32 @@ CREATE TRIGGER update_interviews_updated_at
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================
+-- DIGEST HISTORY (Daily digest audit trail)
+-- ============================================
+
+CREATE TABLE digest_history (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    digest_date DATE NOT NULL,
+    digest_json JSONB NOT NULL,
+    email_sent BOOLEAN DEFAULT FALSE,
+    email_message_id VARCHAR(255),
+    error_message TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+
+    UNIQUE(user_id, digest_date)
+);
+
+CREATE INDEX idx_digest_history_user ON digest_history(user_id);
+CREATE INDEX idx_digest_history_date ON digest_history(digest_date);
+
+-- ============================================
 -- SCHEMA VERSION REGISTRATION
 -- ============================================
 
 -- Register current schema version
 INSERT INTO schema_migrations (version, description)
-VALUES ('2.13.0', 'Create interviews table for first-class interview tracking')
+VALUES ('2.16.0', 'Add digest_history table for daily digest audit trail')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -1191,6 +1235,6 @@ WHERE schemaname = 'public'
         'company_tracking', 'job_tracking', 'contact_tracking',
         'sequences', 'outreach_messages', 'outreach_templates',
         'job_activities', 'contact_activities',
-        'applications', 'api_usage', 'tasks', 'interviews', 'schema_migrations'
+        'applications', 'api_usage', 'tasks', 'interviews', 'digest_history', 'schema_migrations'
     )
 ORDER BY tablename;

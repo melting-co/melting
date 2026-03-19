@@ -28,7 +28,7 @@ from melting.core.exceptions import (
     SystemOperationException,
     ValidationException,
 )
-from melting.core.models.admin import ApplicationResponse
+from melting.core.models.schemas import ApplicationResponse
 from melting.infra.logging import app_logger
 
 
@@ -534,6 +534,84 @@ The Melting Team
         )
 
         app_logger.info(f"Sent invite email to {to_email}")
+
+    async def list_pending_gmail_requests(self) -> List[Dict[str, Any]]:
+        """List pending Gmail test user requests for admin panel."""
+        requests = await users_dao.get_pending_gmail_test_requests()
+        return [
+            {
+                "id": str(row["id"]),
+                "user_id": str(row["user_id"]),
+                "user_email": row["user_email"],
+                "requested_at": row["requested_at"].isoformat() if row["requested_at"] else None,
+                "signup_date": row["signup_date"].isoformat() if row["signup_date"] else None,
+            }
+            for row in requests
+        ]
+
+    async def resolve_gmail_request(
+        self, request_id: str, admin_user_id: str
+    ) -> Dict[str, Any]:
+        """Resolve a Gmail test request and send approval email."""
+        resolved = await users_dao.resolve_gmail_test_request(request_id, admin_user_id)
+
+        user = await users_dao.get_by_id(str(resolved["user_id"]))
+
+        email_sent = False
+        try:
+            await self._send_gmail_approval_email(user.email)
+            email_sent = True
+        except Exception as e:
+            app_logger.error(f"Failed to send Gmail approval email to {user.email}: {e}")
+
+        return {
+            "request_id": str(resolved["id"]),
+            "status": resolved["status"],
+            "resolved_at": resolved["resolved_at"].isoformat() if resolved["resolved_at"] else None,
+            "email_sent": email_sent,
+        }
+
+    async def _send_gmail_approval_email(self, to_email: str) -> None:
+        """Send Gmail access approval notification email."""
+        from melting.connectors.gmail_client import gmail_client
+
+        service_account_path = os.getenv(
+            "GMAIL_SERVICE_ACCOUNT_PATH",
+            "/secrets/gmail/service-account.json",
+        )
+        system_email = os.getenv("SYSTEM_GMAIL_EMAIL", "davis@melting.live")
+
+        access_token = await gmail_client.get_service_account_token(
+            service_account_path=service_account_path,
+            impersonate_email=system_email,
+        )
+
+        frontend_url = os.getenv("FRONTEND_URL", "https://melting.live")
+
+        subject = "Your Gmail access has been approved"
+        body = f"""Hi,
+
+Your request for Gmail access in Melting has been approved.
+
+You can now connect your Gmail account:
+1. Go to Settings in Melting ({frontend_url}/settings)
+2. Click "Connect Gmail" under Connectors
+3. Complete the Google sign-in
+
+Questions? Reply to this email.
+
+— Davis
+"""
+
+        await gmail_client.send_email(
+            access_token=access_token,
+            to_email=to_email,
+            subject=subject,
+            body=body,
+            from_email=system_email,
+        )
+
+        app_logger.info(f"Sent Gmail approval email to {to_email}")
 
 
 admin_manager = AdminManager()

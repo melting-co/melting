@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from melting.core.dao.outreach_templates_dao import outreach_templates_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.models.outreach import OutreachTemplateResponse
+from melting.core.models.schemas import OutreachTemplateResponse
 from melting.infra.logging import app_logger
 
 

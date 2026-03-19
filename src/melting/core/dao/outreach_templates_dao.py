@@ -15,7 +15,7 @@ import uuid
 from typing import Any, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
-from melting.core.models.outreach import OutreachTemplate
+from melting.core.models.entities import OutreachTemplate
 
 
 class OutreachTemplatesDAO(BaseDAO):

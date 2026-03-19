@@ -7,77 +7,29 @@ V2 Changes:
 """
 
 import os
-from typing import Any, Dict, Literal, Optional
+from typing import Any, Dict
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, EmailStr
 
 from melting.api.response_handler import handle_exceptions
 from melting.core.auth.auth_manager import auth_manager
 from melting.core.auth.user_context import get_current_user
 from melting.core.exceptions import AuthenticationException, ValidationException
+from melting.core.models.api_requests import (
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    LoginResponse,
+    RegisterRequest,
+    ResetPasswordRequest,
+)
 from melting.infra.logging import app_logger
 
 router = APIRouter()
 
 # Security configuration
 IS_PRODUCTION = os.getenv("ENVIRONMENT", "").lower() in ["production", "prod"]
-
-
-# =============================================================================
-# REQUEST/RESPONSE MODELS
-# =============================================================================
-
-
-class LoginRequest(BaseModel):
-    """Login request model (V2: email-only)"""
-
-    email: EmailStr
-    password: str
-
-
-class LoginResponse(BaseModel):
-    """Login response model"""
-
-    status: Literal["success", "failed"]
-    token: Optional[str] = None
-    user_id: Optional[str] = None
-    email: Optional[str] = None
-    message: Optional[str] = None
-    must_change_password: Optional[bool] = None
-
-
-class RegisterRequest(BaseModel):
-    """Register request model (V2: email-only, no username)"""
-
-    email: EmailStr
-    password: str
-
-
-class ChangePasswordRequest(BaseModel):
-    """Change password request model"""
-
-    current_password: str
-    new_password: str
-
-
-class ForgotPasswordRequest(BaseModel):
-    """Forgot password request model"""
-
-    email: EmailStr
-
-
-class ResetPasswordRequest(BaseModel):
-    """Reset password request model"""
-
-    token: str
-    new_password: str
-
-
-# =============================================================================
-# ROUTES
-# =============================================================================
 
 
 @router.post("/register")

@@ -5,7 +5,14 @@
       "Bash(grep -r \"recommended\\\\|Recommended\" /Users/saikamara/code/startup/melting/frontend/src/components --include=\"*.tsx\" -l 2>/dev/null | head -10)",
       "Bash(ls -la /Users/saikamara/code/startup/melting/frontend/src/pages/ | grep -i -E \"\\\\.tsx$\")",
       "Bash(cd /Users/saikamara/code/startup/melting && source venv/bin/activate && python -c \"from melting.api.routes.companies import router; print\\('Route import OK'\\)\")",
-      "Bash(cd /Users/saikamara/code/startup/melting && source venv/bin/activate && PYTHONPATH=src python -c \"from melting.api.routes.companies import router; print\\('Route import OK'\\)\")"
+      "Bash(cd /Users/saikamara/code/startup/melting && source venv/bin/activate && PYTHONPATH=src python -c \"from melting.api.routes.companies import router; print\\('Route import OK'\\)\")",
+      "Bash(source venv/bin/activate)",
+      "Bash(python -m pytest tests/unit/test_digest_manager.py -v)",
+      "Bash(python3 -c \"import melting\")",
+      "Bash(find /Users/saidukamara/code/startup/melting -name activate -path */bin/*)",
+      "Bash(psql:*)",
+      "Bash(pip install:*)",
+      "Bash(ls:*)"
     ]
   }
 }

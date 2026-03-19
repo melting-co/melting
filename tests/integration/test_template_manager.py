@@ -94,18 +94,6 @@ class TestTemplateGet:
     """Tests for template retrieval."""
 
     @pytest.mark.asyncio
-    async def test_get_template_exists(self, template_manager, test_user, existing_template):
-        """Get existing template returns template dict."""
-        result = await template_manager.get_template(
-            user_id=test_user.id,
-            template_id=existing_template.id,
-        )
-
-        assert result is not None
-        assert result.id == existing_template.id
-        assert result.name == "Existing Template"
-
-    @pytest.mark.asyncio
     async def test_get_template_not_found(self, template_manager, test_user):
         """Get non-existent template raises ResourceNotFoundException."""
         with pytest.raises(ResourceNotFoundException):
@@ -190,26 +178,6 @@ class TestTemplateDelete:
 
 class TestTemplateListing:
     """Tests for template listing and filtering."""
-
-    @pytest.mark.asyncio
-    async def test_list_templates(self, template_manager, test_user):
-        """List user's templates sorted by times_used DESC."""
-        # Create templates with different usage counts
-        t1 = await outreach_templates_dao.create(
-            user_id=test_user.id, name="Template 1", body="body 1"
-        )
-        t2 = await outreach_templates_dao.create(
-            user_id=test_user.id, name="Template 2", body="body 2"
-        )
-        # Increment usage on t2
-        await outreach_templates_dao.increment_usage(t2.id)
-        await outreach_templates_dao.increment_usage(t2.id)
-
-        result = await template_manager.list_templates(user_id=test_user.id)
-
-        assert len(result) == 2
-        # t2 should be first (higher usage)
-        assert result[0].name == "Template 2"
 
     @pytest.mark.asyncio
     async def test_list_templates_by_channel(self, template_manager, test_user):

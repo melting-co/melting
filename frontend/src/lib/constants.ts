@@ -231,6 +231,8 @@ export const API_ENDPOINTS = {
     CALLBACK: '/api/gmail/callback',
     DISCONNECT: '/api/gmail/disconnect',
     STATUS: '/api/gmail/status',
+    TEST_REQUEST_STATUS: '/api/gmail/test-request/status',
+    TEST_REQUEST_SUBMIT: '/api/gmail/test-request',
   },
 
   // ==========================================================================
@@ -253,5 +255,7 @@ export const API_ENDPOINTS = {
     CREDITS_APOLLO: '/api/admin/credits/apollo',
     CREDITS_OPENAI: '/api/admin/credits/openai',
     EXTENSION_STATUS: '/api/admin/extension-status',
+    GMAIL_TEST_REQUESTS: '/api/admin/gmail-test-requests',
+    RESOLVE_GMAIL_TEST_REQUEST: (id: string) => `/api/admin/gmail-test-requests/${id}/resolve`,
   },
 } as const;

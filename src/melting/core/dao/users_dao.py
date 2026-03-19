@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional
 
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.exceptions import ValidationException
-from melting.core.models.users import User
+from melting.core.models.entities import User
 
 
 class UsersDAO(BaseDAO):
@@ -694,9 +694,72 @@ class UsersDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get user context")
 
-    # =========================================================================
-    # HELPERS
-    # =========================================================================
+    async def create_gmail_test_request(self, user_id: str) -> Dict[str, Any]:
+        """Create a pending Gmail test user access request."""
+        existing = await self.get_gmail_test_request(user_id)
+        if existing:
+            raise ValidationException("Gmail access request already submitted")
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """INSERT INTO gmail_test_requests (user_id)
+                   VALUES ($1)
+                   RETURNING id, user_id, status, requested_at, resolved_at, resolved_by""",
+                user_id,
+            )
+            return dict(row)
+
+        return await self._execute_query(query, "Failed to create Gmail test request")
+
+    async def get_gmail_test_request(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Get a user's Gmail test request, or None if no request exists."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """SELECT id, user_id, status, requested_at, resolved_at, resolved_by
+                   FROM gmail_test_requests
+                   WHERE user_id = $1""",
+                user_id,
+            )
+            return dict(row) if row else None
+
+        return await self._execute_query(query, "Failed to get Gmail test request")
+
+    async def get_pending_gmail_test_requests(self) -> List[Dict[str, Any]]:
+        """Get all pending Gmail test requests with user info for admin panel."""
+        async def query(conn):
+            rows = await conn.fetch(
+                """SELECT gtr.id, gtr.user_id, u.email AS user_email,
+                          gtr.requested_at, u.created_at AS signup_date
+                   FROM gmail_test_requests gtr
+                   JOIN users u ON u.id = gtr.user_id
+                   WHERE gtr.status = 'pending'
+                   ORDER BY gtr.requested_at ASC""",
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(query, "Failed to get pending Gmail test requests")
+
+    async def resolve_gmail_test_request(
+        self, request_id: str, admin_user_id: str
+    ) -> Dict[str, Any]:
+        """Resolve (approve) a Gmail test request."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """UPDATE gmail_test_requests
+                   SET status = 'resolved',
+                       resolved_at = NOW(),
+                       resolved_by = $2
+                   WHERE id = $1
+                   RETURNING id, user_id, status, requested_at, resolved_at, resolved_by""",
+                request_id,
+                admin_user_id,
+            )
+            if not row:
+                from melting.core.exceptions import ResourceNotFoundException
+                raise ResourceNotFoundException("Gmail test request not found")
+            return dict(row)
+
+        return await self._execute_query(query, "Failed to resolve Gmail test request")
 
     def _deep_merge(
         self, base: Dict[str, Any], update: Dict[str, Any]

@@ -1,6 +1,6 @@
 """ChannelRegistry — maps channel names to ChannelHandler implementations."""
 
-from melting.core.models.outreach import MessageChannel
+from melting.core.models.enums import MessageChannel
 from melting.core.outreach.channels.email_handler import EmailChannelHandler
 from melting.core.outreach.channels.protocol import ChannelHandler
 

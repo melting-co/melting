@@ -9,7 +9,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel
 
-from melting.core.models.jobs import Job
+from melting.core.models.entities import Job
 
 # =============================================================================
 # Async Operation Status (for trigger_* methods)

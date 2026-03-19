@@ -10,8 +10,8 @@ from typing import Any, Dict, List, Optional
 from melting.core.dao.contact_tracking_dao import contact_tracking_dao
 from melting.core.dao.outreach_messages_dao import outreach_messages_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.models.contacts import ContactTrackingResponse
-from melting.core.models.sequences import (
+from melting.core.models.entities import ContactTracking
+from melting.core.models.schemas import (
     AdvanceResult,
     EnrollmentResult,
     SequenceResponse,
@@ -140,7 +140,7 @@ class SequenceManager:
 
         app_logger.info(f"Contact enrolled: {contact_id} in sequence {sequence_id}")
         return EnrollmentResult(
-            tracking=ContactTrackingResponse.from_tracking(updated),
+            tracking=updated,
             template_id=template_id,
             step_number=1,
         )
@@ -149,7 +149,7 @@ class SequenceManager:
         self,
         user_id: str,
         contact_id: str,
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking or not tracking.is_enrolled:
             raise ValidationException("Contact is not enrolled in a sequence")
@@ -167,13 +167,13 @@ class SequenceManager:
         )
 
         app_logger.info(f"Contact unenrolled: {contact_id}")
-        return ContactTrackingResponse.from_tracking(updated)
+        return updated
 
     async def pause_enrollment(
         self,
         user_id: str,
         contact_id: str,
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking or not tracking.is_enrolled:
             raise ValidationException("Contact is not enrolled in a sequence")
@@ -191,13 +191,13 @@ class SequenceManager:
         )
 
         app_logger.info(f"Contact enrollment paused: {contact_id}")
-        return ContactTrackingResponse.from_tracking(updated)
+        return updated
 
     async def resume_enrollment(
         self,
         user_id: str,
         contact_id: str,
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking or tracking.enrollment_status != "paused":
             raise ValidationException("Contact is not paused")
@@ -212,7 +212,7 @@ class SequenceManager:
         )
 
         app_logger.info(f"Contact enrollment resumed: {contact_id}")
-        return ContactTrackingResponse.from_tracking(updated)
+        return updated
 
     async def advance_step(
         self,
@@ -238,7 +238,7 @@ class SequenceManager:
             updated = await contact_tracking_dao.mark_exhausted(user_id, contact_id)
             app_logger.info(f"Sequence exhausted for contact: {contact_id}")
             return AdvanceResult(
-                tracking=ContactTrackingResponse.from_tracking(updated),
+                tracking=updated,
                 exhausted=True,
             )
 
@@ -256,7 +256,7 @@ class SequenceManager:
 
         app_logger.info(f"Advanced to step {next_step} for contact: {contact_id}")
         return AdvanceResult(
-            tracking=ContactTrackingResponse.from_tracking(updated),
+            tracking=updated,
             exhausted=False,
             template_id=template_id,
             step_number=next_step,
@@ -267,7 +267,7 @@ class SequenceManager:
         user_id: str,
         contact_id: str,
         terminal_status: Optional[str] = None,
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         """Clear enrollment state (e.g., on response). Preserves temperature."""
         updated = await contact_tracking_dao.clear_enrollment(
             user_id, contact_id, terminal_status=terminal_status
@@ -275,13 +275,13 @@ class SequenceManager:
         if not updated:
             raise ResourceNotFoundException("Contact not found")
         app_logger.info(f"Enrollment cleared for contact: {contact_id}")
-        return ContactTrackingResponse.from_tracking(updated)
+        return updated
 
     async def mark_exhausted(
         self,
         user_id: str,
         contact_id: str,
-    ) -> ContactTrackingResponse:
+    ) -> ContactTracking:
         """Mark sequence as exhausted (all steps completed, no response)."""
         updated = await contact_tracking_dao.mark_exhausted(user_id, contact_id)
         if not updated:
@@ -295,7 +295,7 @@ class SequenceManager:
         )
 
         app_logger.info(f"Sequence exhausted for contact: {contact_id}")
-        return ContactTrackingResponse.from_tracking(updated)
+        return updated
 
 
 sequence_manager = SequenceManager()

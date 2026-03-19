@@ -1,6 +1,6 @@
 # Melting GCP Architecture
 
-**Last Updated:** 2026-02-22
+**Last Updated:** 2026-03-16
 
 This document covers the complete GCP deployment architecture for Melting, including the main application (Cloud Run) and the scraper microservice (GCE).
 
@@ -45,8 +45,8 @@ This document covers the complete GCP deployment architecture for Melting, inclu
 │  │  React Frontend (Static)            │  │    │                                          │
 │  └────────────────────────────────────┘  │    │  Internal IP: 10.128.0.2                 │
 │                                          │    │  Port: 8080                              │
-│  2 vCPU, 2GB RAM                         │    │  e2-medium (2 vCPU, 4GB RAM)             │
-│  Min: 1, Max: 10 instances               │    │  Single instance                         │
+│  2 vCPU, 8GB RAM                         │    │  e2-medium (2 vCPU, 4GB RAM)             │
+│  Min: 0, Max: 3 instances                │    │  SPOT provisioning (preemptible)         │
 │                                          │    │                                          │
 │  HTTP calls to scraper ──────────────────┼────┼──▶ (Internal VPC only)                   │
 │                                          │    │                                          │
@@ -87,10 +87,10 @@ The main Melting application runs on Cloud Run, serving both the FastAPI backend
 | Setting | Value |
 |---------|-------|
 | **Region** | us-central1 |
-| **Memory** | 2 GB |
+| **Memory** | 8 GB |
 | **CPU** | 2 |
-| **Min Instances** | 1 (keeps scheduler alive) |
-| **Max Instances** | 10 |
+| **Min Instances** | 0 (scales to zero when idle) |
+| **Max Instances** | 3 |
 | **Concurrency** | 80 requests/instance |
 | **Timeout** | 300s |
 | **Port** | 8080 |
@@ -137,10 +137,16 @@ A dedicated FastAPI service running Playwright/Chromium natively on a GCE VM. Cl
 | **VM Name** | scraper-service |
 | **Zone** | us-central1-a |
 | **Machine Type** | e2-medium (2 vCPU, 4GB RAM) |
+| **Provisioning** | SPOT (preemptible, ~60% cheaper) |
 | **Internal IP** | 10.128.0.2 |
 | **Port** | 8080 |
 | **OS** | Debian 12 + Docker |
 | **Container** | `gcr.io/melting-479219/scraper-service` |
+
+**Note on SPOT:** SPOT VMs can be preempted by GCP with 30s notice when capacity is needed. Since the scraper runs on-demand, this is acceptable. If preempted, restart manually:
+```bash
+gcloud compute instances start scraper-service --zone=us-central1-a
+```
 
 ### Endpoints
 
@@ -329,13 +335,20 @@ gcloud secrets versions access latest --secret=SECRET_NAME
 
 | Service | Configuration | Est. Monthly Cost |
 |---------|--------------|-------------------|
-| Cloud Run | 1 min instance, 2GB RAM | ~$50-80 |
-| Cloud SQL | db-f1-micro | ~$10-15 |
-| **GCE VM** | e2-medium (scraper) | ~$26 |
-| Artifact Registry | <1GB | ~$1 |
-| Secret Manager | 20 secrets | ~$0.50 |
-| Cloud Build | 120 min/day free tier | $0 |
-| **Total** | | **~$90-125/month** |
+| Cloud Run | 0-3 instances, 8GB RAM, scales to zero | ~$15-25 |
+| Cloud SQL | db-f1-micro (25 connections) | ~$9 |
+| GCE VM | e2-medium, SPOT provisioning | ~$5 |
+| VPC Connector | 2-10 e2-micro instances | ~$7-10 |
+| Artifact Registry | ~10 images (cleanup policy) | ~$2 |
+| Secret Manager | 18+ secrets | <$1 |
+| Cloud Build | E2_MEDIUM machine | ~$2-5/build |
+| **Total** | | **~$45-55/month** |
+
+**Cost optimizations applied (March 2026):**
+- Cloud Run min-instances=0 (scale to zero when idle)
+- Cloud Run max-instances=3 (sufficient for ~100 users)
+- Scraper VM converted to SPOT provisioning (~60% savings)
+- Artifact Registry cleanup policy (keeps 10 newest images)
 
 ---
 
