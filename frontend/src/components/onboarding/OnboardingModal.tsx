@@ -23,6 +23,7 @@ import {
   UploadResumeStep,
   ReviewProfileStep,
   ConnectMCPStep,
+  AddSkillsStep,
   AppTourStep,
 } from './steps';
 import { ProgressIndicator, StepNavigation } from './shared';
@@ -88,6 +89,8 @@ function OnboardingModalContent() {
         return <ReviewProfileStep />;
       case 'connect_mcp':
         return <ConnectMCPStep />;
+      case 'add_skills':
+        return <AddSkillsStep />;
       case 'app_tour':
         return <AppTourStep />;
       default:

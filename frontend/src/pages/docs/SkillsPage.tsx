@@ -43,7 +43,7 @@ export function SkillsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${skillName}.zip`;
+    a.download = `${skillName}.skill`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -54,7 +54,7 @@ export function SkillsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'melting-skills.zip';
+    a.download = 'melting-skills.skill';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -160,36 +160,16 @@ export function SkillsPage() {
         </div>
 
         <div className="space-y-4">
-          {/* Step 1 - shared */}
-          <div className="rounded-xl border border-primary/30 bg-primary/10 p-6">
-            <div className="flex items-start gap-3">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
-                1
-              </span>
-              <p className="text-sm text-muted-foreground">
-                Download a skill .zip file below (or download all at once)
-              </p>
-            </div>
-          </div>
-
-          {/* Steps 2-3 - platform-specific */}
+          {/* Steps 1-3 - platform-specific */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="rounded-xl border border-primary/30 bg-primary/10 p-6 space-y-4">
               <p className="text-xs font-semibold text-primary uppercase tracking-wide">Claude Desktop</p>
               <div className="flex items-start gap-3">
                 <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
-                  2
+                  1
                 </span>
                 <p className="text-sm text-muted-foreground">
-                  Go to <strong className="text-foreground">Settings</strong> &rarr; <strong className="text-foreground">Capabilities</strong>
-                </p>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
-                  3
-                </span>
-                <p className="text-sm text-muted-foreground">
-                  Scroll to <strong className="text-foreground">Skills</strong> and click <strong className="text-foreground">Go to Customize</strong>
+                  Download <strong className="text-foreground">melting-skills.skill</strong> below and double-click it — Claude imports all skills at once
                 </p>
               </div>
             </div>
@@ -197,36 +177,28 @@ export function SkillsPage() {
               <p className="text-xs font-semibold text-primary uppercase tracking-wide">Claude.ai (Web)</p>
               <div className="flex items-start gap-3">
                 <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
-                  2
+                  1
                 </span>
                 <p className="text-sm text-muted-foreground">
-                  Open the <strong className="text-foreground">sidebar</strong> and click <strong className="text-foreground">Customize</strong>
-                </p>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
-                  3
-                </span>
-                <p className="text-sm text-muted-foreground">
-                  Click <strong className="text-foreground">Skills</strong>
+                  Download individual <strong className="text-foreground">.skill</strong> files below, then go to <strong className="text-foreground">Settings → Customize → Skills → +</strong> and upload one at a time
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Steps 4-5 - shared */}
+          {/* Steps 2-3 - shared */}
           <div className="rounded-xl border border-primary/30 bg-primary/10 p-6 space-y-4">
             <div className="flex items-start gap-3">
               <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
-                4
+                2
               </span>
               <p className="text-sm text-muted-foreground">
-                Click the <strong className="text-foreground">+</strong> button and upload the .zip file
+                Click the <strong className="text-foreground">+</strong> button and upload the .skill file
               </p>
             </div>
             <div className="flex items-start gap-3">
               <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/20 text-primary text-xs font-bold shrink-0">
-                5
+                3
               </span>
               <p className="text-sm text-muted-foreground">
                 Make sure the <Link to="/docs/ai-agent/getting-started" className="text-primary hover:underline">Melting MCP server is connected</Link> so skills can call Melting tools
