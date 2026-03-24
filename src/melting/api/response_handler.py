@@ -36,6 +36,7 @@ from melting.core.exceptions import (
     ValidationException,
 )
 from melting.infra.logging import app_logger
+from melting.infra.sentry import capture_exception_with_context
 
 
 class ResponseHandler:
@@ -235,6 +236,7 @@ def _handle_exception(exc: Exception, func_name: str) -> None:
     ):
         # 500 Internal Server Error (already logged by exception __init__)
         app_logger.error(f"System error in {func_name}: {exc.detail}\n{traceback.format_exc()}")
+        capture_exception_with_context(exc, function_name=func_name)
         raise HTTPException(
             status_code=500,
             detail={
@@ -246,6 +248,7 @@ def _handle_exception(exc: Exception, func_name: str) -> None:
     else:
         # Generic exception → 500
         app_logger.error(f"Error in {func_name}: {str(exc)}\n{traceback.format_exc()}")
+        capture_exception_with_context(exc, function_name=func_name)
         raise HTTPException(
             status_code=500,
             detail={

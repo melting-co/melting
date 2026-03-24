@@ -74,6 +74,7 @@ async def clean_database():
         # Truncate all tables in a single statement (CASCADE handles FKs)
         await conn.execute("""
             TRUNCATE TABLE
+                gmail_test_requests,
                 interviews,
                 pending_signals,
                 signals,
@@ -374,6 +375,20 @@ async def tracked_job(test_user, test_job):
         user_id=test_user.id,
         job_id=test_job.id,
         status="saved",
+    )
+    return tracking
+
+
+@pytest.fixture
+async def tracked_contact(test_user, test_contact):
+    """
+    Create a tracked contact for contact tracking tests.
+    """
+    from melting.core.dao.contact_tracking_dao import contact_tracking_dao
+
+    tracking = await contact_tracking_dao.track_contact(
+        user_id=test_user.id,
+        contact_id=test_contact.id,
     )
     return tracking
 

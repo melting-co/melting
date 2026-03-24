@@ -31,11 +31,15 @@ from melting.core.exceptions import (
 )
 from melting.infra.database import shutdown_database, startup_database
 from melting.infra.logging import app_logger
+from melting.infra.sentry import capture_exception_with_context, init_sentry
 from melting.mcp_server.app import get_mcp_http_app
 
-# Load environment variables
+# Load environment variables first
 is_test_env = os.getenv("ENVIRONMENT") == "test"
 load_dotenv(override=not is_test_env)
+
+# Initialize Sentry after env vars are loaded
+init_sentry()
 
 # Enable faulthandler for debugging
 faulthandler.enable()
@@ -235,6 +239,7 @@ async def resource_not_found_exception_handler(request: Request, exc: ResourceNo
 async def system_operation_exception_handler(request: Request, exc: SystemOperationException):
     """Handle SystemOperationException - 500 Internal Server Error."""
     app_logger.error(f"SystemOperationException: {exc.detail}")
+    capture_exception_with_context(exc, path=request.url.path)
     return JSONResponse(
         status_code=500,
         content={
@@ -284,6 +289,7 @@ async def global_exception_handler(request: Request, exc: Exception):
         f"Unhandled exception on {request.method} {request.url.path}: {str(exc)}",
         exc_info=exc,
     )
+    capture_exception_with_context(exc, path=request.url.path)
     return JSONResponse(
         status_code=500,
         content={

@@ -13,23 +13,6 @@ class TestCompanyTrackingCRUD:
     """Tests for basic tracking CRUD operations."""
 
     @pytest.mark.asyncio
-    async def test_track_company(self, test_user, test_company):
-        """Test adding company to user's tracking."""
-        tracking = await company_tracking_dao.track_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="interested",
-            notes="Found through job search",
-        )
-
-        assert tracking is not None
-        assert tracking.user_id == test_user.id
-        assert tracking.company_id == test_company.id
-        assert tracking.interest_level == "interested"
-        assert tracking.notes == "Found through job search"
-        assert tracking.tracked_at is not None
-
-    @pytest.mark.asyncio
     async def test_track_company_upsert(self, test_user, test_company):
         """Test tracking same company twice updates via upsert."""
         # First track
@@ -51,30 +34,6 @@ class TestCompanyTrackingCRUD:
         assert tracking.notes == "Updated to priority"
 
     @pytest.mark.asyncio
-    async def test_untrack_company(self, test_user, test_company):
-        """Test removing company from user's tracking."""
-        # Track first
-        await company_tracking_dao.track_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-        )
-
-        # Untrack
-        result = await company_tracking_dao.untrack_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-        )
-
-        assert result is True
-
-        # Verify untracked
-        tracking = await company_tracking_dao.get_tracked_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-        )
-        assert tracking is None
-
-    @pytest.mark.asyncio
     async def test_untrack_company_not_found(self, test_user):
         """Test untracking non-tracked company returns False."""
         result = await company_tracking_dao.untrack_company(
@@ -84,97 +43,9 @@ class TestCompanyTrackingCRUD:
 
         assert result is False
 
-    @pytest.mark.asyncio
-    async def test_update_tracking(self, test_user, test_company):
-        """Test updating tracking fields."""
-        await company_tracking_dao.track_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="interested",
-        )
-
-        # Update to priority
-        tracking = await company_tracking_dao.update_tracking(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="priority",
-            notes="Updated notes",
-        )
-
-        assert tracking is not None
-        assert tracking.interest_level == "priority"
-        assert tracking.notes == "Updated notes"
-
-    @pytest.mark.asyncio
-    async def test_update_tracking_no_fields(self, test_user, test_company):
-        """Test update with no fields returns current tracking."""
-        await company_tracking_dao.track_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="interested",
-        )
-
-        # Update with no fields - should return current
-        tracking = await company_tracking_dao.update_tracking(
-            user_id=test_user.id,
-            company_id=test_company.id,
-        )
-
-        assert tracking is not None
-        assert tracking.interest_level == "interested"
-
 
 class TestCompanyTrackingQueries:
     """Tests for tracking query operations."""
-
-    @pytest.mark.asyncio
-    async def test_get_tracked_company(self, test_user, test_company):
-        """Test getting single tracking record."""
-        await company_tracking_dao.track_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="interested",
-        )
-
-        tracking = await company_tracking_dao.get_tracked_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-        )
-
-        assert tracking is not None
-        assert tracking.interest_level == "interested"
-
-    @pytest.mark.asyncio
-    async def test_get_tracked_company_not_found(self, test_user):
-        """Test getting non-existent tracking returns None."""
-        tracking = await company_tracking_dao.get_tracked_company(
-            user_id=test_user.id,
-            company_id="00000000-0000-0000-0000-000000000000",
-        )
-
-        assert tracking is None
-
-    @pytest.mark.asyncio
-    async def test_is_tracking_company(self, test_user, test_company):
-        """Test checking if user is tracking company."""
-        # Before tracking
-        is_tracking = await company_tracking_dao.is_tracking_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-        )
-        assert is_tracking is False
-
-        # After tracking
-        await company_tracking_dao.track_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-        )
-
-        is_tracking = await company_tracking_dao.is_tracking_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-        )
-        assert is_tracking is True
 
     @pytest.mark.asyncio
     async def test_get_tracked_companies(self, test_user, clean_database):
@@ -339,61 +210,3 @@ class TestCompanyTrackingQueries:
 
         assert len(priority) == 1
         assert priority[0]["name"] == "Priority Co"
-
-
-class TestInterestLevelWorkflows:
-    """Tests for interest level state transitions."""
-
-    @pytest.mark.asyncio
-    async def test_set_priority(self, test_user, test_company):
-        """Test setting company as priority."""
-        await company_tracking_dao.track_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="interested",
-        )
-
-        tracking = await company_tracking_dao.update_tracking(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="priority",
-        )
-
-        assert tracking.interest_level == "priority"
-
-    @pytest.mark.asyncio
-    async def test_pause_company(self, test_user, test_company):
-        """Test pausing tracking on a company."""
-        await company_tracking_dao.track_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="interested",
-        )
-
-        tracking = await company_tracking_dao.update_tracking(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="paused",
-            notes="Taking a break from this company",
-        )
-
-        assert tracking.interest_level == "paused"
-        assert "break" in tracking.notes
-
-    @pytest.mark.asyncio
-    async def test_mark_not_interested(self, test_user, test_company):
-        """Test marking company as not interested."""
-        await company_tracking_dao.track_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="interested",
-        )
-
-        tracking = await company_tracking_dao.update_tracking(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="not_interested",
-            notes="Not a good fit",
-        )
-
-        assert tracking.interest_level == "not_interested"

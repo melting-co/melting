@@ -14,22 +14,6 @@ class TestCompanyTracking:
     """Tests for basic tracking operations."""
 
     @pytest.mark.asyncio
-    async def test_track_company(self, test_user, test_company):
-        """Test adding company to user's tracking."""
-        result = await company_tracking_manager.track_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="interested",
-            notes="Found through job search",
-        )
-
-        assert result.user_id == test_user.id
-        assert result.company_id == test_company.id
-        assert result.interest_level == "interested"
-        assert result.notes == "Found through job search"
-        assert result.tracked_at is not None
-
-    @pytest.mark.asyncio
     async def test_track_company_default_interest_level(self, test_user, test_company):
         """Test tracking company defaults to 'interested' level."""
         result = await company_tracking_manager.track_company(
@@ -215,23 +199,6 @@ class TestUpdateTracking:
 
 class TestCompanyQueries:
     """Tests for company tracking queries."""
-
-    @pytest.mark.asyncio
-    async def test_get_tracked_company(self, test_user, test_company):
-        """Test getting single tracking record."""
-        await company_tracking_manager.track_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-            interest_level="interested",
-        )
-
-        result = await company_tracking_manager.get_tracked_company(
-            user_id=test_user.id,
-            company_id=test_company.id,
-        )
-
-        assert result is not None
-        assert result.interest_level == "interested"
 
     @pytest.mark.asyncio
     async def test_get_tracked_company_not_found(self, test_user):

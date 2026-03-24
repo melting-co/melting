@@ -26,36 +26,79 @@ cp .env.example .env  # Edit with your API keys
 src/melting/
 ├── core/                      # Business logic layer
 │   ├── auth/                  # Authentication & sessions
-│   ├── llm/                   # LLM abstraction (LLMManager, providers)
-│   ├── usage_tracking/        # API usage tracking (Apollo, Gmail, LLM)
-│   ├── dao/                   # Data access objects (11 DAOs)
-│   ├── utils/                 # Pure utilities (datetime, encryption, jsonb)
+│   │   ├── auth_manager.py    # Login, registration, password reset
+│   │   ├── auth_middleware.py # JWT validation, route protection
+│   │   ├── session_utils.py   # Session token management
+│   │   └── user_context.py    # Current user injection
 │   │
-│   ├── company_manager.py           # Company CRUD, enrichment, search, research
+│   ├── dao/                   # Data access objects
+│   │   ├── base_dao.py        # BaseDAO with connection management
+│   │   ├── companies_dao.py   # Global companies
+│   │   ├── company_tracking_dao.py
+│   │   ├── job_tracking_dao.py
+│   │   ├── contact_tracking_dao.py
+│   │   ├── interview_dao.py
+│   │   ├── signals_dao.py     # Company signals (funding, hiring, news)
+│   │   ├── pending_signals_dao.py
+│   │   ├── tasks_dao.py       # User tasks
+│   │   ├── outreach_messages_dao.py
+│   │   ├── outreach_templates_dao.py
+│   │   ├── users_dao.py
+│   │   ├── admin_dao.py
+│   │   ├── api_usage_dao.py
+│   │   └── mcp_oauth_dao.py
+│   │
+│   ├── outreach/              # Outreach subsystem
+│   │   ├── outreach_manager.py    # Email drafts, sending, inbox
+│   │   ├── sequence_manager.py    # Multi-step campaigns
+│   │   ├── template_manager.py    # Email templates CRUD
+│   │   └── template_renderer.py   # Variable substitution
+│   │
+│   ├── llm/                   # LLM abstraction
+│   │   ├── llm_manager.py     # Unified interface
+│   │   └── providers/         # OpenAI, Anthropic
+│   │
+│   ├── usage_tracking/        # API quota tracking
+│   │   ├── apollo_usage_tracker.py
+│   │   ├── gmail_usage_tracker.py
+│   │   └── llm_usage_tracker.py
+│   │
+│   ├── utils/                 # Pure utilities
+│   │   ├── datetime_utils.py
+│   │   ├── encryption.py
+│   │   ├── jsonb_utils.py
+│   │   └── resume_parser.py
+│   │
+│   ├── company_manager.py           # Company CRUD, enrichment, research
 │   ├── company_tracking_manager.py  # User's tracked companies
-│   ├── job_tracking_manager.py      # User's tracked jobs + application workflow
-│   ├── contact_relationship_manager.py  # User's tracked contacts + relationships
-│   ├── outreach_manager.py          # Outreach lifecycle (sequences, drafts, sending, inbox)
-│   ├── template_manager.py          # Email templates CRUD
-│   ├── template_renderer.py         # Template variable rendering
+│   ├── job_tracking_manager.py      # User's tracked jobs + applications
+│   ├── contact_tracking_manager.py  # User's tracked contacts
+│   ├── interview_manager.py         # Interview scheduling, outcomes
+│   ├── signals_manager.py           # Company signals processing
+│   ├── task_manager.py              # User task management
+│   ├── application_manager.py       # Job application snapshots
+│   ├── resume_generator_manager.py  # Tailored resume generation
+│   ├── cover_letter_manager.py      # Cover letter generation
 │   ├── user_manager.py              # User settings, resume, preferences
-│   ├── admin_manager.py             # Admin user management, platform stats
+│   ├── admin_manager.py             # Admin user management, stats
+│   ├── mcp_oauth_manager.py         # MCP OAuth flow
 │   └── exceptions.py                # Custom exception classes
 │
 ├── api/
 │   ├── routes/                # FastAPI endpoints
 │   │   ├── auth.py            # Login, logout, password reset
-│   │   ├── admin.py           # Applications, user management, stats
-│   │   ├── users.py           # User settings, resume, usage
-│   │   ├── companies.py       # Company search, enrichment, jobs, contacts, news
-│   │   ├── tracking/          # User pipeline (tracked entities)
-│   │   │   ├── companies.py   # Tracked companies
-│   │   │   ├── jobs.py        # Tracked jobs + application workflow
-│   │   │   └── contacts.py    # Tracked contacts + outreach
-│   │   ├── sequences.py       # Outreach sequences
+│   │   ├── admin.py           # User management, platform stats
+│   │   ├── users.py           # User profile, resume, preferences
+│   │   ├── companies.py       # Company search, enrichment, tracking, jobs, contacts
 │   │   ├── outreach.py        # Templates, drafts, conversations
-│   │   ├── gmail.py           # Gmail OAuth
-│   │   ├── internal.py        # Scraper microservice webhooks
+│   │   ├── sequences.py       # Outreach sequences, enrollments
+│   │   ├── signals.py         # Company signals (funding, hiring, news)
+│   │   ├── tasks.py           # User task management
+│   │   ├── gmail.py           # Gmail OAuth, sync
+│   │   ├── mcp_oauth.py       # MCP server OAuth flow
+│   │   ├── prompts.py         # Prompt retrieval for frontend
+│   │   ├── skills.py          # Skills autocomplete
+│   │   ├── internal.py        # Scraper webhooks
 │   │   └── frontend.py        # SPA static file serving
 │   └── servers/
 │       └── main.py            # FastAPI application
@@ -63,42 +106,51 @@ src/melting/
 ├── connectors/                # External API clients
 │   ├── apollo_client.py       # Apollo.io (company/contact enrichment)
 │   ├── gmail_client.py        # Gmail API (send/receive emails)
-│   ├── gcs_client.py          # Google Cloud Storage (resume storage)
+│   ├── gcs_client.py          # Google Cloud Storage
 │   └── scraper_client.py      # Scraper microservice client
 │
 ├── infra/                     # Infrastructure utilities
 │   ├── database.py            # DB connection management
 │   ├── pool_manager.py        # Connection pooling
-│   ├── logging.py             # Logging setup
+│   ├── logging.py             # app_logger setup
 │   ├── rate_limiter.py        # Inbound API rate limiting
 │   ├── client_rate_limiter.py # Outbound API rate limiting
 │   ├── sse.py                 # Server-Sent Events
-│   └── thread_pool.py         # Thread executor
+│   ├── sentry.py              # Sentry error tracking
+│   └── extension_websocket.py # Chrome extension WebSocket
 │
-├── tasks/                     # Scheduled background tasks
+├── tasks/                     # Background tasks
 │   ├── scheduler.py           # APScheduler setup
-│   └── sequence_processing.py # Sequence step execution
+│   ├── sequence_processing.py # Sequence step execution
+│   └── mcp_oauth_cleanup.py   # Token cleanup
 │
-├── mcp_server/                # MCP server for Claude Desktop
-│   ├── tools/                 # MCP tools (jobs, companies, contacts, auto-apply)
-│   └── models/                # Response models
-│
-└── infra/
-    └── extension_websocket.py # WebSocket for Chrome extension
+└── mcp_server/                # MCP server for Claude Desktop
+    ├── app.py                 # FastMCP application
+    ├── auth.py                # MCP authentication
+    ├── tools/                 # MCP tools by domain
+    │   ├── company_tools.py
+    │   ├── job_tools.py
+    │   ├── contact_tools.py
+    │   ├── outreach_tools.py
+    │   ├── application_tools.py
+    │   └── user_tools.py
+    ├── resources/             # MCP resources
+    └── prompts/               # MCP prompts
 
 extension/                     # Chrome Extension (Manifest V3)
+├── manifest.json
 ├── background.js              # Service worker
 ├── content.js                 # Form extraction/filling
 └── popup/                     # Extension UI
 
-services/                      # Standalone microservices (GCE VMs)
-└── scraper-v2/                # Job discovery service
-    ├── src/app.py             # FastAPI application
-    ├── src/api/               # Health, queue endpoints
-    ├── src/ats/               # ATS API clients (Greenhouse, Lever, Ashby, Dover, YC)
-    ├── src/discovery/         # 2-path routing logic
-    ├── src/browser/           # Patchright stealth browser
-    └── src/queue/             # Worker pool + webhook delivery
+services/scraper-v2/           # Scraper microservice (GCE VM)
+├── src/app.py                 # FastAPI application
+├── src/api/                   # Health, queue endpoints
+├── src/ats/                   # ATS clients (Greenhouse, Lever, Ashby, Dover, YC, Workday)
+├── src/discovery/             # Smart routing logic
+├── src/browser/               # Patchright stealth browser
+├── src/llm/                   # LLM-based extraction
+└── src/queue/                 # Worker pool + webhooks
 ```
 
 ### Key API Endpoints
@@ -106,17 +158,17 @@ services/                      # Standalone microservices (GCE VMs)
 | Prefix | Purpose |
 |--------|---------|
 | `/api/auth/*` | Login, logout, password reset, session management |
-| `/api/admin/*` | Applications, user management, platform stats |
-| `/api/users/*` | User settings, resume, usage stats |
-| `/api/companies/*` | Company search, enrichment, job/contact discovery |
-| `/api/tracking/companies/*` | User's tracked companies |
-| `/api/tracking/jobs/*` | User's tracked jobs, application workflow |
-| `/api/tracking/contacts/*` | User's tracked contacts, outreach |
-| `/api/sequences/*` | Outreach sequence management |
+| `/api/admin/*` | User management, platform stats |
+| `/api/users/*` | User profile, resume, preferences |
+| `/api/companies/*` | Company search, enrichment, tracking, jobs, contacts |
 | `/api/outreach/*` | Templates, drafts, conversations |
-| `/api/gmail/*` | Gmail OAuth and connection status |
-| `/api/internal/*` | Scraper microservice webhooks |
-| `/api/extension/ws` | Chrome extension WebSocket |
+| `/api/sequences/*` | Outreach sequences, enrollments |
+| `/api/signals/*` | Company signals (funding, hiring, news) |
+| `/api/tasks/*` | User task management |
+| `/api/gmail/*` | Gmail OAuth, sync |
+| `/api/mcp-oauth/*` | MCP server OAuth flow |
+| `/api/internal/*` | Scraper webhooks |
+| `/ws/extension` | Chrome extension WebSocket |
 | `/mcp` | MCP server endpoint for Claude Desktop |
 
 ## Documentation
@@ -175,12 +227,13 @@ Uses **separate test database** (`melting_test`) - never touches dev data.
 |---------|---------|--------|
 | **Apollo.io** | Company enrichment, contact discovery | `APOLLO_API_KEY` |
 | **OpenAI** | LLM for text generation | `OPENAI_API_KEY` |
-| **Anthropic** | Claude for research (web search) | `ANTHROPIC_API_KEY` |
+| **Anthropic** | Alternative LLM provider | `ANTHROPIC_API_KEY` |
 | **Gmail** | Email sending/tracking | OAuth credentials |
-| **GCS** | Resume storage | Google Cloud credentials |
+| **GCS** | Resume storage, content | Google Cloud credentials |
+| **Sentry** | Error tracking | `SENTRY_DSN` |
 | **Scraper Service** | Job/news discovery | `SCRAPER_SERVICE_URL`, `SCRAPER_AUTH_TOKEN` |
 
-Job board integrations: **Greenhouse**, **Lever**, **Ashby**, **Dover**, **YC** (handled by scraper microservice).
+Job board integrations: **Greenhouse**, **Lever**, **Ashby**, **Dover**, **YC**, **Workday**, **Welcome to the Jungle** (handled by scraper microservice).
 
 ## Rate Limiting
 

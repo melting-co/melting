@@ -266,10 +266,6 @@ async def update_job_details(
     Use this after browsing a job posting URL and extracting the details.
     This enriches the job with full description, requirements, salary, etc.
     """
-    from datetime import datetime, timezone
-
-    from melting.core.dao.companies_dao import companies_dao
-
     # Build enrichment object
     enrichment = {
         "description": description,
@@ -319,13 +315,7 @@ async def update_job_details(
     if additional_data:
         enrichment["additional_data"] = additional_data
 
-    # Update job in database
-    await companies_dao.update_job(job_id, {
-        "enrichment": enrichment,
-        "enrichment_status": "complete",
-        "enrichment_error": None,
-        "enriched_at": datetime.now(timezone.utc),
-    })
+    await company_manager.save_job_enrichment(job_id, enrichment)
 
     return JobDetailsUpdateResult(
         success=True,

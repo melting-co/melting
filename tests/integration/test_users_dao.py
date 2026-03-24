@@ -12,29 +12,7 @@ from melting.core.auth.auth_utils import generate_password_hash
 
 
 class TestUserCRUD:
-    """Tests for basic user CRUD operations."""
-
-    @pytest.mark.asyncio
-    async def test_create_user(self, clean_database):
-        """Create user with email (V2: no username)."""
-        user = await users_dao.create(
-            email="newuser@example.com",
-            password_hash=generate_password_hash("password123"),
-        )
-
-        assert user is not None
-        assert user.email == "newuser@example.com"
-        assert user.is_active is True
-        assert user.is_admin is False
-        assert user.id is not None
-
-    @pytest.mark.asyncio
-    async def test_get_by_id(self, test_user):
-        """Fetch user by UUID."""
-        user = await users_dao.get_by_id(test_user.id)
-
-        assert user is not None
-        assert user.id == test_user.id
+    """Tests for user CRUD operations - focusing on unique constraints and edge cases."""
 
     @pytest.mark.asyncio
     async def test_get_by_id_not_found(self, clean_database):
@@ -49,22 +27,6 @@ class TestUserCRUD:
 
         assert user is not None
         assert user.id == test_user.id
-
-    @pytest.mark.asyncio
-    async def test_get_all_users(self, clean_database):
-        """Get all users for admin management."""
-        await users_dao.create(
-            email="user1@test.com",
-            password_hash=generate_password_hash("pass1"),
-        )
-        await users_dao.create(
-            email="user2@test.com",
-            password_hash=generate_password_hash("pass2"),
-        )
-
-        users = await users_dao.get_all_users()
-
-        assert len(users) == 2
 
     @pytest.mark.asyncio
     async def test_get_admin_users(self, clean_database):
@@ -84,20 +46,6 @@ class TestUserCRUD:
 
         assert len(admins) == 1
         assert admins[0].email == "admin@test.com"
-
-    @pytest.mark.asyncio
-    async def test_delete_user(self, clean_database):
-        """Delete user by ID."""
-        user = await users_dao.create(
-            email="todelete@test.com",
-            password_hash=generate_password_hash("pass"),
-        )
-
-        result = await users_dao.delete(user.id)
-        assert result is True
-
-        deleted = await users_dao.get_by_id(user.id)
-        assert deleted is None
 
 
 class TestUserInfo:

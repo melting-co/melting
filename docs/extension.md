@@ -32,7 +32,7 @@ Auto-apply is a multi-component system that allows Claude (via MCP tools) to:
 │                        Melting Backend (FastAPI)                        │
 │                                                                         │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
-│  │                  AutoApplyManager (auto_apply_manager.py)         │  │
+│  │                  ApplicationManager (application_manager.py)         │  │
 │  │  • Orchestrates form extraction, filling, submission              │  │
 │  │  • Manages correlation IDs for request/response matching          │  │
 │  │  • Resolves file_key="resume" to signed GCS URLs                  │  │
@@ -46,7 +46,7 @@ Auto-apply is a multi-component system that allows Claude (via MCP tools) to:
 │  │  • WebSocket endpoint: /api/extension/ws                          │  │
 │  │  • Session authentication via JWT cookie                          │
 │  │  • Ping/pong keepalive (30s interval)                             │
-│  │  • Routes messages by type to AutoApplyManager                    │  │
+│  │  • Routes messages by type to ApplicationManager                    │  │
 │  └──────────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
@@ -302,9 +302,9 @@ Development: ws://localhost:8000/api/extension/ws?token=<jwt>
 
 ---
 
-## AutoApplyManager
+## ApplicationManager
 
-Located in `src/melting/core/auto_apply_manager.py`
+Located in `src/melting/core/application_manager.py`
 
 ### Responsibilities
 
@@ -317,7 +317,7 @@ Located in `src/melting/core/auto_apply_manager.py`
 ### Key Methods
 
 ```python
-class AutoApplyManager:
+class ApplicationManager:
     async def get_extension_status(user_id) -> dict
     async def extract_form_structure(user_id, job_id, timeout=60) -> dict
     async def fill_form_fields(user_id, job_id, tab_id, fields, timeout=60) -> dict

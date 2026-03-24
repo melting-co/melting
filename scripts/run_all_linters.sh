@@ -133,6 +133,10 @@ echo ""
 
 run_check "DAO Usage" "python scripts/lint_dao_usage.py"
 run_check "SQL Injection" "python scripts/lint_sql_injection.py"
+run_check "SQL Only in DAO" "python scripts/lint_sql_only_in_dao.py"
+run_check "Module Boundaries" "python scripts/lint_module_boundaries.py"
+run_check "Async Hygiene" "python scripts/lint_async_hygiene.py"
+run_check "Route Decorators" "python scripts/lint_route_decorators.py"
 run_check "Endpoint Coverage" "python scripts/lint_endpoint_coverage.py"
 run_check "CLAUDE.md Principles" "python scripts/lint_claude_principles.py"
 

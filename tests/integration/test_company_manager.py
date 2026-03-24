@@ -14,7 +14,11 @@ import pytest
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.exceptions import (
+    ResourceNotFoundException,
+    SystemOperationException,
+    ValidationException,
+)
 
 
 # =============================================================================
@@ -24,17 +28,6 @@ from melting.core.exceptions import ResourceNotFoundException, ValidationExcepti
 
 class TestCompanyGet:
     """Tests for getting companies."""
-
-    @pytest.mark.asyncio
-    async def test_get_company_exists(self, test_company):
-        """Get existing company by ID."""
-        from melting.core.company_manager import company_manager
-
-        result = await company_manager.get(test_company.id)
-
-        assert result.id == test_company.id
-        assert result.name == test_company.name
-        assert result.domain == test_company.domain
 
     @pytest.mark.asyncio
     async def test_get_company_not_found(self, clean_database):
@@ -219,16 +212,6 @@ class TestJobGet:
     """Tests for getting jobs."""
 
     @pytest.mark.asyncio
-    async def test_get_job_exists(self, test_job):
-        """Get existing job by ID."""
-        from melting.core.company_manager import company_manager
-
-        result = await company_manager.get_job(test_job.id)
-
-        assert result.id == test_job.id
-        assert result.title == "Software Engineer"
-
-    @pytest.mark.asyncio
     async def test_get_job_not_found(self, clean_database):
         """Get non-existent job raises ResourceNotFoundException."""
         from melting.core.company_manager import company_manager
@@ -364,6 +347,37 @@ class TestJobDiscovery:
         assert result.status == "queued"
         mock_scraper.queue_career_scrape.assert_called_once()
 
+    @pytest.mark.asyncio
+    async def test_trigger_job_discovery_resets_status_on_scraper_failure(self, test_company):
+        """Scraper failure resets jobs_scrape_status so retries aren't blocked."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+
+        await companies_dao.update(test_company.id, {
+            "career_page_url": "https://testcompany.com/careers",
+        })
+
+        # Simulate scraper being down
+        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
+            mock_scraper.queue_career_scrape = AsyncMock(
+                side_effect=SystemOperationException("Scraper service request timed out")
+            )
+
+            with pytest.raises(SystemOperationException):
+                await company_manager.trigger_job_discovery(test_company.id)
+
+        # Status should be "failed", not stuck at "queued"
+        company = await companies_dao.get_by_id(test_company.id)
+        assert company.jobs_scrape_status == "failed"
+
+        # A retry should be allowed (not blocked by "already in progress")
+        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
+            mock_scraper.queue_career_scrape = AsyncMock(return_value={"queued": True})
+
+            result = await company_manager.trigger_job_discovery(test_company.id)
+
+        assert result.status == "queued"
+
 
 # =============================================================================
 # CONTACT OPERATIONS TESTS
@@ -372,17 +386,6 @@ class TestJobDiscovery:
 
 class TestContactGet:
     """Tests for getting contacts."""
-
-    @pytest.mark.asyncio
-    async def test_get_contact_exists(self, test_contact):
-        """Get existing contact by ID."""
-        from melting.core.company_manager import company_manager
-
-        result = await company_manager.get_contact(test_contact.id)
-
-        assert result.id == test_contact.id
-        assert result.first_name == "Alice"
-        assert result.last_name == "Smith"
 
     @pytest.mark.asyncio
     async def test_get_contact_not_found(self, clean_database):

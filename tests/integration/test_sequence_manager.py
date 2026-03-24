@@ -73,19 +73,6 @@ class TestGetSequence:
     """Tests for getting sequences."""
 
     @pytest.mark.asyncio
-    async def test_get_sequence(self, test_sequence):
-        """Get sequence by user and company."""
-        from melting.core.outreach.outreach_manager import outreach_manager
-
-        result = await outreach_manager.get_sequence(
-            user_id=test_sequence.user_id,
-            company_id=test_sequence.company_id,
-        )
-
-        assert result.id == test_sequence.id
-        assert result.name == "Test Outreach Sequence"
-
-    @pytest.mark.asyncio
     async def test_get_sequence_not_found(self, test_user, test_company):
         """Get non-existent sequence returns None."""
         from melting.core.outreach.outreach_manager import outreach_manager

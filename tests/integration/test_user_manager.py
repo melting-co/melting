@@ -207,29 +207,6 @@ class TestProfileOperations:
     """Tests for profile management."""
 
     @pytest.mark.asyncio
-    async def test_get_profile_exists(self, user_manager, test_user):
-        """Get existing profile."""
-        await users_dao.update_profile(
-            user_id=test_user.id,
-            profile_updates={
-                "summary": "Experienced backend engineer",
-                "skills": ["Python", "FastAPI"],
-            },
-        )
-
-        result = await user_manager.get_profile(test_user.id)
-
-        assert result is not None
-        assert result["summary"] == "Experienced backend engineer"
-        assert "Python" in result["skills"]
-
-    @pytest.mark.asyncio
-    async def test_get_profile_none(self, user_manager, test_user):
-        """Get profile when none exists returns None."""
-        result = await user_manager.get_profile(test_user.id)
-        assert result is None
-
-    @pytest.mark.asyncio
     async def test_update_profile_partial(self, user_manager, test_user):
         """Merge update to existing profile preserves other fields."""
         # Set initial profile

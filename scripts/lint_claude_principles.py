@@ -2,47 +2,43 @@
 """
 Check for anti-patterns documented in CLAUDE.md.
 
-Detects patterns that mask errors and violate fail-fast principles:
-- dict.get(key, default) - Should use dict[key] to fail fast
-- except: pass / except Exception: pass - Should raise SystemOperationException
-- isinstance/hasattr with fallback else - Masks type errors
+Detects:
+- dict.get(key, default) - use dict[key] to fail fast
+- except: pass - raise SystemOperationException
+- isinstance/hasattr with fallback else - masks type errors
+- return {"error": ...} - raise exceptions, not error dicts
 """
 import ast
 import sys
 from pathlib import Path
 
 # File exclusions by rule type
-# These files have legitimate uses of these patterns that are not violations
 FILE_EXCLUSIONS = {
     "isinstance_hasattr": [
-        # Exception dispatcher - must check exception types to map to HTTP status codes
         "src/melting/api/response_handler.py",
-        # Type-based serialization for database rows (UUID, datetime, date -> JSON-safe types)
         "src/melting/core/utils/jsonb_utils.py",
-        # Date parsing - handles multiple input types (string or datetime)
         "src/melting/core/dao/companies_dao.py",
-        # Signals manager - formats optional JSONB data fields for frontend
         "src/melting/core/signals_manager.py",
     ],
     "dict_get": [
-        # External API clients - we don't control the response schema
         "src/melting/connectors/gmail_client.py",
         "src/melting/connectors/apollo_client.py",
-        # Response handler - safe_get() is intentionally a safe accessor utility
         "src/melting/api/response_handler.py",
-        # Config files - environment variable defaults are intentional
         "src/melting/core/auth/auth_config.py",
         "src/melting/api/servers/main.py",
-        # Auth middleware - handles external data (HTTP headers, ASGI scope)
         "src/melting/core/auth/auth_middleware.py",
-        # Company manager - handles external API data (Apollo, scraper webhook)
         "src/melting/core/company_manager.py",
-        # Sequence manager - handles optional profile fields
         "src/melting/core/sequence_manager.py",
-        # Contact tracking DAO - builds response dicts from JOINs with nullable fields
         "src/melting/core/dao/contact_tracking_dao.py",
-        # Signals manager - formats optional JSONB data and nullable DB fields for frontend
         "src/melting/core/signals_manager.py",
+    ],
+    "error_dict": [
+        # Application manager - returns structured API responses with error info
+        "src/melting/core/application_manager.py",
+        # Connectors - return error dicts as API response format
+        "src/melting/connectors/scraper_client.py",
+        # MCP tools - return tool results with status/error structure
+        "src/melting/mcp_server/",
     ],
 }
 
@@ -67,9 +63,9 @@ class ClaudePrinciplesVisitor(ast.NodeVisitor):
         self.filepath = filepath
         self.source_lines = source_lines
         self.violations = []
-        # Pre-compute exclusions for this file
         self.skip_isinstance = _is_excluded(filepath, "isinstance_hasattr")
         self.skip_dict_get = _is_excluded(filepath, "dict_get")
+        self.skip_error_dict = _is_excluded(filepath, "error_dict")
 
     def _has_noqa(self, lineno: int) -> bool:
         """Check if line has a # noqa: ignore principle linter comment."""
@@ -141,15 +137,13 @@ class ClaudePrinciplesVisitor(ast.NodeVisitor):
 
         # Detect: if isinstance(x, Type): ... else: fallback
         # or: if hasattr(x, 'attr'): ... else: fallback
-        if isinstance(node.test, ast.Call):
-            if isinstance(node.test.func, ast.Name):
+        if isinstance(node.test, ast.Call):  # noqa: ignore principle linter
+            if isinstance(node.test.func, ast.Name):  # noqa: ignore principle linter
                 func_name = node.test.func.id
                 if func_name in ('isinstance', 'hasattr') and node.orelse:
-                    # Check if else branch returns/assigns a fallback
-                    # This is a heuristic - we flag if there's a non-trivial else
                     else_is_simple = (
                         len(node.orelse) == 1 and
-                        isinstance(node.orelse[0], ast.Raise)
+                        isinstance(node.orelse[0], ast.Raise)  # noqa: ignore principle linter
                     )
 
                     if not else_is_simple and not self._has_noqa(node.lineno):
@@ -157,6 +151,25 @@ class ClaudePrinciplesVisitor(ast.NodeVisitor):
                             f"{self.filepath}:{node.lineno}: {func_name}() with fallback else - "
                             f"masks type errors; expect the correct type or raise"
                         )
+
+        self.generic_visit(node)
+
+    def visit_Return(self, node):
+        """Check for error dict returns like return {'error': ...}."""
+        if self.skip_error_dict or node.value is None:
+            self.generic_visit(node)
+            return
+
+        # Detect: return {"error": ...} - only flag "error" key, not "status"
+        if isinstance(node.value, ast.Dict):  # noqa: ignore principle linter
+            for key in node.value.keys:
+                if isinstance(key, ast.Constant) and key.value == 'error':  # noqa: ignore principle linter
+                    if not self._has_noqa(node.lineno):
+                        self.violations.append(
+                            f"{self.filepath}:{node.lineno}: Error dict return - "
+                            f"raise an exception instead of returning {{'error': ...}}"
+                        )
+                    break
 
         self.generic_visit(node)
 
@@ -200,10 +213,11 @@ def main():
         dict_get_violations = [v for v in violations if 'dict.get()' in v]
         exception_violations = [v for v in violations if 'Exception swallowing' in v]
         isinstance_violations = [v for v in violations if 'isinstance' in v or 'hasattr' in v]
+        error_dict_violations = [v for v in violations if 'Error dict' in v]
 
         if dict_get_violations:
             print("\n[dict.get() with defaults]")
-            for v in dict_get_violations[:10]:  # Limit output
+            for v in dict_get_violations[:10]:
                 print(v)
             if len(dict_get_violations) > 10:
                 print(f"  ... and {len(dict_get_violations) - 10} more")
@@ -220,10 +234,18 @@ def main():
             if len(isinstance_violations) > 10:
                 print(f"  ... and {len(isinstance_violations) - 10} more")
 
+        if error_dict_violations:
+            print("\n[Error dict returns]")
+            for v in error_dict_violations[:10]:
+                print(v)
+            if len(error_dict_violations) > 10:
+                print(f"  ... and {len(error_dict_violations) - 10} more")
+
         print(f"\nTotal: {len(violations)} violation(s)")
         print(f"  - dict.get(): {len(dict_get_violations)}")
         print(f"  - Exception swallowing: {len(exception_violations)}")
         print(f"  - isinstance/hasattr: {len(isinstance_violations)}")
+        print(f"  - Error dict: {len(error_dict_violations)}")
 
         sys.exit(1)
     else:

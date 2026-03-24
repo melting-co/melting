@@ -59,7 +59,7 @@ export {
 } from './useTemplates';
 
 // Gmail hooks
-export { useGmailStatus, useGmailConnect, useGmailDisconnect } from './useGmail';
+export { useGmailStatus, useGmailConnect, useGmailDisconnect, useGmailTestRequest } from './useGmail';
 
 // Sequence hooks
 export { useSequences, type Sequence, type SequenceStep } from './useSequences';

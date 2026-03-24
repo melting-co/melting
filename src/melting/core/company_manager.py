@@ -240,6 +240,29 @@ class CompanyManager:
             limit=limit,
         )
 
+    async def save_job_enrichment(
+        self,
+        job_id: str,
+        enrichment: Dict[str, Any],
+    ) -> Job:
+        """Save manually extracted job enrichment data."""
+        if not job_id or not job_id.strip():
+            raise ValidationException("Job ID is required")
+
+        job = await companies_dao.get_job(job_id)
+        if not job:
+            raise ResourceNotFoundException("Job not found")
+
+        updated = await companies_dao.update_job(job_id, {
+            "enrichment": enrichment,
+            "enrichment_status": "complete",
+            "enrichment_error": None,
+            "enriched_at": datetime.now(timezone.utc),
+        })
+
+        app_logger.info(f"Job enrichment saved for job {job_id}")
+        return updated
+
     async def trigger_job_discovery(self, company_id: str) -> AsyncOperationStatus:
         """
         Trigger job discovery for company via scraper microservice.
@@ -275,12 +298,18 @@ class CompanyManager:
         # Increment discovery count
         await companies_dao.increment_discovery_count(company_id)
 
-        queue_result = await scraper_client.queue_career_scrape(
-            company_id=company_id,
-            company_name=company.name,
-            career_page_url=company.career_page_url,
-            alternative_sources=company.alternative_sources,
-        )
+        try:
+            queue_result = await scraper_client.queue_career_scrape(
+                company_id=company_id,
+                company_name=company.name,
+                career_page_url=company.career_page_url,
+                alternative_sources=company.alternative_sources,
+            )
+        except Exception as e:
+            await companies_dao.set_jobs_scrape_status(
+                company_id, "failed", error=str(e)
+            )
+            raise
 
         app_logger.info(f"Queued job discovery for company: {company_id}")
 

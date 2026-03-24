@@ -183,11 +183,21 @@ If consistently queued, consider increasing `MAX_CONCURRENT_BROWSERS` in `servic
 
 | Service | Approx. Monthly Cost |
 |---------|---------------------|
-| Cloud Run (1 min instance) | ~$50-80 |
-| GCE VM (e2-medium) | ~$26 |
-| Cloud SQL (db-f1-micro) | ~$10-15 |
-| **Total** | **~$90-125** |
+| Cloud Run (0-3 instances, scales to zero) | ~$15-25 |
+| GCE VM (e2-medium, SPOT) | ~$5 |
+| Cloud SQL (db-f1-micro) | ~$9 |
+| VPC Connector | ~$7-10 |
+| Artifact Registry | ~$2 |
+| **Total** | **~$45-55** |
 
-**To reduce costs:**
-- Stop scraper VM when not in use: `gcloud compute instances stop scraper-service --zone=us-central1-a`
-- Scale down Cloud Run min instances to 0 (loses scheduler functionality)
+**Cost optimizations applied:**
+- Cloud Run min-instances=0 (scales to zero when idle)
+- Cloud Run max-instances=3 (sufficient for ~100 users)
+- Scraper VM uses SPOT provisioning (~60% cheaper, but can be preempted)
+- Artifact Registry cleanup policy keeps only 10 newest images
+
+**Note on SPOT VMs:**
+The scraper VM uses SPOT provisioning which means GCP can preempt it with 30s notice. If the VM is terminated, restart it:
+```bash
+gcloud compute instances start scraper-service --zone=us-central1-a
+```
