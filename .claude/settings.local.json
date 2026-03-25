@@ -12,7 +12,17 @@
       "Bash(find /Users/saidukamara/code/startup/melting -name activate -path */bin/*)",
       "Bash(psql:*)",
       "Bash(pip install:*)",
-      "Bash(ls:*)"
+      "Bash(ls:*)",
+      "Bash(python3 -m venv .venv)",
+      "Bash(source .venv/bin/activate)",
+      "Bash(PGPASSWORD=melting psql -h localhost -p 5432 -U melting -d melting_test_v2 -f scripts/migrations/v2.16.0_to_v2.17.0_add_culture_review.sql 2>&1)",
+      "Bash(python -m pytest tests/integration/test_company_manager.py -k \"TestCultureReview\" -v)",
+      "Bash(python -m pytest tests/integration/test_company_manager.py::TestCultureReview -v)",
+      "Bash(python -m pytest tests/test_culture.py -v)",
+      "Bash(python -m pytest tests/integration/test_companies_dao.py::TestCultureReview -v)",
+      "Bash(./tests/run_tests.sh)",
+      "Bash(python -m pytest tests/ -v)",
+      "Bash(source /Users/saidukamara/code/startup/melting/services/scraper-v2/.venv/bin/activate)"
     ]
   }
 }

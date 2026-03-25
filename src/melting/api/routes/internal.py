@@ -115,6 +115,16 @@ class SignalsWebhookPayload(BaseModel):
     client_metadata: Optional[Dict[str, Any]] = None
 
 
+class CultureReviewWebhookPayload(BaseModel):
+    webhook_api_version: str = "2.0"
+    job_id: str
+    company_id: str
+    status: Literal["completed", "failed"]
+    culture_review: Optional[Dict[str, Any]] = None
+    llm_usage: Optional[LLMUsagePayload] = None
+    error: Optional[str] = None
+
+
 class ProcessSignalsPayload(BaseModel):
     """Payload for process endpoint."""
 
@@ -514,5 +524,57 @@ async def handle_companies_export(
         "count": len(companies),
         "companies": companies,
     }
+
+
+@router.post("/culture-review/refresh")
+@handle_exceptions
+async def refresh_culture_reviews(
+    authorization: str = Header(...),
+) -> Dict[str, Any]:
+    _verify_webhook_secret(authorization)
+
+    queued_count = await company_manager.refresh_culture_reviews()
+
+    return {
+        "status": "success",
+        "data": {"queued_count": queued_count},
+    }
+
+
+@router.post("/scraper/culture-review")
+@handle_exceptions
+async def handle_scraper_culture_review(
+    request: Request,
+    authorization: str = Header(...),
+    x_webhook_signature: Optional[str] = Header(None, alias="X-Webhook-Signature"),
+) -> Dict[str, Any]:
+    _verify_webhook_secret(authorization)
+
+    body = await request.body()
+    secret = _get_webhook_secret()
+    if not _verify_signature_from_body(body, x_webhook_signature, secret):
+        app_logger.warning("Invalid webhook signature for culture review webhook")
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
+
+    payload = CultureReviewWebhookPayload.model_validate_json(body)
+
+    app_logger.info(
+        f"Received culture review webhook: job_id={payload.job_id}, "
+        f"company_id={payload.company_id}, status={payload.status}"
+    )
+
+    success = payload.status == "completed"
+    result = await company_manager.process_culture_review_webhook(
+        company_id=payload.company_id,
+        success=success,
+        culture_review=payload.culture_review,
+        error=payload.error,
+    )
+
+    if success and payload.llm_usage:
+        from melting.core.admin_manager import admin_manager
+        await admin_manager.record_scraper_llm_usage(payload.llm_usage.model_dump())
+
+    return {"status": "success", "data": result.model_dump(exclude_none=True)}
 
 

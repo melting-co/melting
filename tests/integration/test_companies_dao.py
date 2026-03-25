@@ -468,3 +468,89 @@ class TestResearchReports:
         assert result is not None
         assert result["report"]["summary"] == "Test report"
         assert result["status"] == "complete"
+
+
+class TestCultureReview:
+    """Tests for culture review operations."""
+
+    @pytest.mark.asyncio
+    async def test_save_culture_review(self, test_company):
+        """Saving culture review stores JSONB and sets status to complete."""
+        review = {
+            "vibe_tags": ["remote-friendly", "fast-paced"],
+            "summary": "A dynamic tech company.",
+            "pros": ["Great engineering culture"],
+            "cons": ["Fast pace can be intense"],
+            "confidence_score": 0.8,
+            "sources_used": ["careers_page", "about_page"],
+            "source_urls": ["https://test.com/careers", "https://test.com/about"],
+        }
+
+        result = await companies_dao.save_culture_review(test_company.id, review)
+
+        assert result is not None
+        assert result.culture_review_status == "complete"
+        assert result.culture_review_generated_at is not None
+        assert result.culture_review["vibe_tags"] == ["remote-friendly", "fast-paced"]
+        assert result.culture_review["confidence_score"] == 0.8
+
+    @pytest.mark.asyncio
+    async def test_get_culture_review(self, test_company):
+        """Getting culture review returns stored data with metadata."""
+        review = {"vibe_tags": ["startup-energy"], "summary": "Test review"}
+        await companies_dao.save_culture_review(test_company.id, review)
+
+        result = await companies_dao.get_culture_review(test_company.id)
+
+        assert result is not None
+        assert result["review"]["vibe_tags"] == ["startup-energy"]
+        assert result["status"] == "complete"
+        assert result["generated_at"] is not None
+
+    @pytest.mark.asyncio
+    async def test_get_culture_review_returns_none_when_empty(self, test_company):
+        """Getting culture review returns None when no review exists."""
+        result = await companies_dao.get_culture_review(test_company.id)
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_update_culture_review_status(self, test_company):
+        """Culture review status can be updated via update method."""
+        updated = await companies_dao.update(test_company.id, {
+            "culture_review_status": "queued",
+        })
+
+        assert updated.culture_review_status == "queued"
+
+    @pytest.mark.asyncio
+    async def test_update_culture_review_error(self, test_company):
+        """Culture review error can be stored via update method."""
+        updated = await companies_dao.update(test_company.id, {
+            "culture_review_status": "failed",
+            "culture_review_error": "No public pages found",
+        })
+
+        assert updated.culture_review_status == "failed"
+        assert updated.culture_review_error == "No public pages found"
+
+    @pytest.mark.asyncio
+    async def test_get_companies_needing_culture_refresh(self, clean_database):
+        """Companies with no review or stale review are returned for refresh."""
+        # Company with no review but has website
+        company_no_review = await companies_dao.create({
+            "name": "No Review Co",
+            "domain": "noreview.com",
+            "website": "https://noreview.com",
+        })
+
+        # Company without website (should be excluded)
+        await companies_dao.create({
+            "name": "No Website Co",
+            "domain": "nowebsite.com",
+        })
+
+        result = await companies_dao.get_companies_needing_culture_refresh()
+
+        company_ids = [c.id for c in result]
+        assert company_no_review.id in company_ids

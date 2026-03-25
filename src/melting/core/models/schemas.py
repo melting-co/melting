@@ -718,3 +718,16 @@ class ResearchReport(BaseModel):
     company_id: str
     report: Dict[str, Any]
     generated_at: datetime
+
+
+class CultureReview(BaseModel):
+    company_id: str
+    vibe_tags: List[str]
+    summary: str
+    pros: List[str]
+    cons: List[str]
+    confidence_score: float
+    sources_used: List[str]
+    source_urls: List[str] = []
+    generated_at: datetime
+    status: str

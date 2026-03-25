@@ -244,6 +244,10 @@ class CompaniesDAO(BaseDAO):
                 "news_updated_at",
                 "signals",
                 "signals_updated_at",
+                "culture_review_status",
+                "culture_review",
+                "culture_review_generated_at",
+                "culture_review_error",
             }
 
             for field, value in updates.items():
@@ -251,7 +255,7 @@ class CompaniesDAO(BaseDAO):
                     continue
 
                 # Handle JSONB fields
-                if field in {"enrichment", "research_report", "signals"}:
+                if field in {"enrichment", "research_report", "signals", "culture_review"}:
                     value = dict_to_jsonb(value)
                     update_fields.append(f"{field} = ${param_num}::jsonb")
                 else:
@@ -1093,6 +1097,77 @@ class CompaniesDAO(BaseDAO):
             return None
 
         return await self._execute_query(query, "Failed to fetch research report")
+
+    async def save_culture_review(
+        self,
+        company_id: str,
+        review: Dict[str, Any],
+    ) -> Company:
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE companies
+                SET culture_review = $2::jsonb,
+                    culture_review_generated_at = NOW(),
+                    culture_review_status = 'complete'
+                WHERE id = $1
+                RETURNING *
+                """,
+                company_id,
+                json.dumps(review),
+            )
+            return Company(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to save culture review")
+
+    async def get_culture_review(self, company_id: str) -> Optional[Dict[str, Any]]:
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT culture_review, culture_review_generated_at, culture_review_status
+                FROM companies
+                WHERE id = $1
+                """,
+                company_id,
+            )
+            if row and row["culture_review"]:
+                return {
+                    "review": row_to_dict(row)["culture_review"],
+                    "generated_at": row["culture_review_generated_at"],
+                    "status": row["culture_review_status"],
+                }
+            return None
+
+        return await self._execute_query(query, "Failed to fetch culture review")
+
+    async def get_companies_needing_culture_refresh(
+        self,
+        max_age_days: int = 90,
+        limit: int = 50,
+    ) -> List[Company]:
+        async def query(conn):
+            rows = await conn.fetch(
+                """
+                SELECT * FROM companies
+                WHERE website IS NOT NULL
+                AND (
+                    culture_review_status IS NULL
+                    OR (
+                        culture_review_status = 'complete'
+                        AND culture_review_generated_at < NOW() - INTERVAL '1 day' * $1
+                    )
+                    OR culture_review_status = 'failed'
+                )
+                AND (culture_review_status IS NULL OR culture_review_status NOT IN ('queued', 'processing'))
+                ORDER BY culture_review_generated_at ASC NULLS FIRST
+                LIMIT $2
+                """,
+                max_age_days,
+                limit,
+            )
+            return [Company(**dict(row)) for row in rows]
+
+        return await self._execute_query(query, "Failed to fetch companies for culture refresh")
 
     async def set_research_status(self, company_id: str, status: str) -> bool:
         """

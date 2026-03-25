@@ -313,6 +313,12 @@ CREATE TABLE companies (
     signals JSONB,
     signals_updated_at TIMESTAMPTZ,
 
+    -- Culture review fields
+    culture_review_status VARCHAR(20),
+    culture_review JSONB,
+    culture_review_generated_at TIMESTAMPTZ,
+    culture_review_error TEXT,
+
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -322,6 +328,7 @@ CREATE TABLE companies (
 CREATE INDEX idx_companies_name ON companies(name);
 CREATE INDEX idx_companies_domain ON companies(domain);
 CREATE INDEX idx_companies_apollo_id ON companies(apollo_id);
+CREATE INDEX idx_companies_culture_review_status ON companies(culture_review_status);
 CREATE UNIQUE INDEX idx_companies_domain_lower ON companies(LOWER(domain)) WHERE domain IS NOT NULL;
 CREATE INDEX idx_companies_jobs_scrape_status ON companies(jobs_scrape_status);
 CREATE INDEX idx_companies_contact_search_status ON companies(contact_search_status)

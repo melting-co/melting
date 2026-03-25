@@ -134,3 +134,61 @@ class TestWebhook:
 
             assert result is False
             assert mock_client.post.call_count == 4  # 1 initial + 3 retries
+
+
+class TestCultureJobType:
+    """Tests for culture job type in worker."""
+
+    @pytest.mark.asyncio
+    async def test_culture_job_deduplicates_by_company(self):
+        """Culture jobs deduplicate by company_id + 'culture'."""
+        pool = WorkerPool()
+        job1 = QueuedJob(
+            id="job-1",
+            job_type="culture",
+            company_id="company-1",
+            payload={"website": "https://example.com", "company_name": "Test"},
+            webhook_url="https://example.com/webhook",
+        )
+        job2 = QueuedJob(
+            id="job-2",
+            job_type="culture",
+            company_id="company-1",
+            payload={"website": "https://example.com", "company_name": "Test"},
+            webhook_url="https://example.com/webhook",
+        )
+
+        first = await pool.enqueue(job1)
+        second = await pool.enqueue(job2)
+
+        assert first.is_duplicate is False
+        assert second.is_duplicate is True
+
+    @pytest.mark.asyncio
+    async def test_culture_job_type_is_routed(self):
+        """Worker routes culture job type to _process_culture_job."""
+        pool = WorkerPool()
+        job = QueuedJob(
+            id="job-1",
+            job_type="culture",
+            company_id="company-1",
+            payload={"website": "https://example.com", "company_name": "Test"},
+            webhook_url="https://example.com/webhook",
+        )
+        mock_result = {
+            "vibe_tags": ["innovative"],
+            "summary": "Great place.",
+            "pros": ["Good"],
+            "cons": ["Bad"],
+            "confidence_score": 0.5,
+            "sources_used": ["about_page"],
+            "source_urls": ["https://example.com/about"],
+        }
+        with patch(
+            "src.culture.analyzer.analyze_company_culture",
+            new_callable=AsyncMock,
+            return_value=mock_result,
+        ):
+            result = await pool._process_job(job)
+            assert "culture_review" in result
+            assert result["culture_review"]["vibe_tags"] == ["innovative"]

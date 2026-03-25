@@ -230,6 +230,42 @@ class ScraperClient:
             "is_duplicate": result["is_duplicate"],
         }
 
+    async def queue_culture_analysis(
+        self,
+        company_id: str,
+        company_name: str,
+        website: str,
+        career_page_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        from melting.core.config import Config
+
+        main_app_url = Config.get_main_app_url()
+        webhook_url = f"{main_app_url}/api/internal/scraper/culture-review"
+
+        app_logger.info(f"Queueing culture analysis for {company_name} ({company_id})")
+
+        payload: Dict[str, Any] = {
+            "company_id": company_id,
+            "company_name": company_name,
+            "website": website,
+            "webhook_url": webhook_url,
+        }
+
+        if career_page_url is not None:
+            payload["career_page_url"] = career_page_url
+
+        result = await self._request(
+            "POST",
+            "/queue/culture",
+            json=payload,
+        )
+
+        return {
+            "job_id": result["job_id"],
+            "status": result["status"],
+            "is_duplicate": result["is_duplicate"],
+        }
+
     async def fetch_job_content(
         self,
         url: str,
