@@ -4,306 +4,176 @@ How to scrape, process, and upload signals from various sources.
 
 ## Overview
 
-Signals are events (funding, hiring, news) that indicate good companies to reach out to. The signal pipeline:
+Signals are events (funding, hiring) that indicate good companies to reach out to. The signal pipeline:
 
-1. **Scrape** - Collect signals from various sources
-2. **Upload** - Send to production via webhook
-3. **Process** - Match to companies, store in database
+1. **Scrape** — Local CLI script extracts signals and saves to `pending_signals` table
+2. **Resolve** — Claude skills match companies, create via Apollo if new
+3. **Promote** — Resolved signals are promoted to the `signals` table
 
 ## Location
 
-All signal scraping code is in `services/scraper/local/signals/`:
+Signal scraping code lives in `scripts/signal_sources/`:
 
 ```
-services/scraper/local/signals/
-├── pipeline.py              # CLI orchestration
-├── upload.py                # Webhook uploader
-├── docs/                    # Design documentation
-├── output/                  # Scraped signals output
-└── source_scrapers/         # Individual scrapers
-    ├── builtin_scraper.py
-    ├── startups_gallery_scraper.py
-    ├── techcrunch_scraper.py
-    ├── venturefizz_scraper.py
-    └── yc_scraper.py
+scripts/
+├── scrape_signals.py              # CLI entry point + orchestration
+└── signal_sources/
+    ├── __init__.py                # Framework (SourceConfig, RawSignal, registry)
+    ├── startups_gallery_jobs.py   # Hiring signals from startups.gallery/jobs
+    ├── startups_gallery_news.py   # Funding signals from startups.gallery/news
+    ├── techcrunch.py              # Funding signals from TechCrunch RSS
+    ├── builtin.py                 # Hiring signals factory for all BuiltIn regionals
+    ├── venturefizz.py             # Hiring signals from VentureFizz WP API
+    └── welcometothejungle.py      # Hiring signals from WTTJ Algolia API
 ```
 
 ## Available Sources
 
-| Source | Types | Method | Notes |
-|--------|-------|--------|-------|
-| BuiltIn | Funding, Hiring | Playwright | Regional sites (NYC, SF, etc.) |
-| Startups Gallery | Funding, Hiring | Playwright | Links to original articles |
-| TechCrunch | Funding | RSS + httpx | Fast, no browser needed |
-| VentureFizz | Hiring | Playwright | Boston/Northeast focus |
-| Y Combinator | Hiring | Playwright | State tracking for deduplication |
+| Source | Type | Method | Notes |
+|--------|------|--------|-------|
+| `startups_gallery_jobs` | Hiring | Playwright | JS-rendered, Load More |
+| `startups_gallery_news` | Funding | Playwright | JS-rendered, Load More |
+| `techcrunch` | Funding | HTTP (RSS/XML) | No browser needed |
+| `builtin_nyc` | Hiring | Playwright (10 pages) | Factory pattern for all regionals |
+| `builtin_sf` | Hiring | Playwright (10 pages) | |
+| `builtin_boston` | Hiring | Playwright (10 pages) | |
+| `builtin_chicago` | Hiring | Playwright (10 pages) | |
+| `builtin_la` | Hiring | Playwright (10 pages) | |
+| `builtin_austin` | Hiring | Playwright (10 pages) | |
+| `builtin_seattle` | Hiring | Playwright (10 pages) | |
+| `builtin_colorado` | Hiring | Playwright (10 pages) | |
+| `venturefizz` | Hiring | HTTP (WP REST API) | 10 pages max |
+| `welcometothejungle` | Hiring | HTTP (Algolia API) | Groups by (company, published_at) |
 
 ## Quick Start
 
 ```bash
-cd services/scraper
+source venv/bin/activate
 
-# Full pipeline: scrape all → upload → process
-python -m local.signals.pipeline --process
+# Dry run — preview signals without saving to DB
+python scripts/scrape_signals.py --source techcrunch --dry-run
 
-# Just scrape and save locally (no upload)
-python -m local.signals.pipeline --scrape-only
+# Scrape and save to prod DB
+python scripts/scrape_signals.py --source techcrunch
 
-# Scrape specific source only
-python -m local.signals.pipeline --source techcrunch --scrape-only
+# Only signals from last 7 days
+python scripts/scrape_signals.py --source techcrunch --days 7
 
-# Preview what would be uploaded
-python -m local.signals.pipeline --dry-run
-
-# List available sources
-python -m local.signals.pipeline --list-sources
+# List available sources (any invalid name shows the list)
+python scripts/scrape_signals.py --source help
 ```
 
-## Pipeline Options
+## CLI Options
 
 | Option | Description |
 |--------|-------------|
-| `--scrape-only` | Only scrape, save to output/ |
-| `--upload-only` | Upload previously scraped signals |
-| `--process-only` | Trigger processing of uploaded signals |
-| `--process` | Full pipeline with processing at end |
-| `--source X` | Scrape specific source (can repeat) |
-| `--days N` | Look back N days (default: 7) |
-| `--dry-run` | Preview without uploading |
-| `--no-headless` | Run browsers visibly |
-
-## Environment Variables
-
-```bash
-PRODUCTION_URL=https://melting.live
-SCRAPER_WEBHOOK_SECRET=your_secret_here
-```
-
-## Individual Scrapers
-
-### BuiltIn
-
-Scrapes BuiltIn sites (builtinnyc.com, builtinsf.com, etc.) for funding and hiring signals.
-
-```bash
-# Funding signals
-python -m local.signals.source_scrapers.builtin_scraper --type funding
-
-# Hiring signals (fast - no profile visits)
-python -m local.signals.source_scrapers.builtin_scraper --type hiring
-
-# Both
-python -m local.signals.source_scrapers.builtin_scraper --type all
-
-# Specific region
-python -m local.signals.source_scrapers.builtin_scraper --region sf --pages 3
-```
-
-**Regions:** nyc, sf, chicago, boston, la, austin, seattle, colorado
-
-### Startups Gallery
-
-Scrapes startups.gallery for funding and hiring signals.
-
-```bash
-# Both funding and hiring (default)
-python -m local.signals.source_scrapers.startups_gallery_scraper
-
-# Funding only
-python -m local.signals.source_scrapers.startups_gallery_scraper --type funding
-
-# Hiring only
-python -m local.signals.source_scrapers.startups_gallery_scraper --type hiring
-```
-
-**Key feature:** Extracts original article URLs (Reuters, TechCrunch, etc.) for funding signals.
-
-### TechCrunch
-
-Scrapes TechCrunch Fundraising via RSS feed.
-
-```bash
-# Default: last 7 days
-python -m local.signals.source_scrapers.techcrunch_scraper
-
-# Custom lookback
-python -m local.signals.source_scrapers.techcrunch_scraper --days 14
-```
-
-**Note:** No browser needed - uses RSS + httpx.
-
-### VentureFizz
-
-Scrapes VentureFizz Jobs for Boston/Northeast hiring signals.
-
-```bash
-# Default: 3 pages
-python -m local.signals.source_scrapers.venturefizz_scraper
-
-# More pages
-python -m local.signals.source_scrapers.venturefizz_scraper --pages 5
-
-# Filter to companies with 2+ jobs
-python -m local.signals.source_scrapers.venturefizz_scraper --min-jobs 2
-```
-
-### Y Combinator
-
-Scrapes Work at a Startup for YC-backed company hiring signals.
-
-```bash
-# New jobs only (uses state tracking)
-python -m local.signals.source_scrapers.yc_scraper
-
-# All jobs (no deduplication)
-python -m local.signals.source_scrapers.yc_scraper --no-track-state
-
-# Reset state and start fresh
-python -m local.signals.source_scrapers.yc_scraper --reset-state
-```
-
-**Key feature:** State tracking - only emits signals for NEW jobs not seen before.
+| `--source <name>` | Source to scrape (required) |
+| `--dry-run` | Extract and print, don't save to DB |
+| `--days N` | Only include signals from the last N days |
 
 ## Signal Format
 
-### Funding Signal
+### Funding Signal (e.g., techcrunch)
 
 ```json
 {
-    "company_name": "Rain",
-    "company_domain": "rain.xyz",
-    "category": "company_funding",
-    "signal_type": "funding",
-    "source": "builtin_nyc",
-    "source_url": "https://www.builtinnyc.com/articles/rain-raises-250m...",
-    "title": "Rain Secures $250M to Build Stablecoin Payments Infrastructure",
-    "signal_date": "2026-01-12",
+    "company_name": "Granola",
+    "title": "Granola raises $125M...",
+    "signal_date": "2026-03-25",
     "data": {
-        "amount": "250M",
-        "round": "Series C",
-        "lead_investor": "ICONIQ"
+        "amount": "$125M",
+        "amount_raw": 125000000,
+        "round": "Series B",
+        "lead_investor": "",
+        "investors": [],
+        "source_url": "https://techcrunch.com/2026/03/25/..."
     }
 }
 ```
 
-### Hiring Signal
+### Hiring Signal (e.g., builtin_nyc)
 
 ```json
 {
-    "company_name": "Mastercard",
-    "company_domain": "",
-    "category": "company_hiring",
-    "signal_type": "hiring",
-    "source": "builtin_nyc",
-    "source_url": "https://www.builtinnyc.com/company/mastercard",
-    "title": "Mastercard is hiring: 3 new positions",
-    "signal_date": "2026-01-17",
+    "company_name": "Datadog",
+    "title": "Datadog is hiring (3 roles) on builtin_nyc",
+    "signal_date": "2026-03-26",
     "data": {
-        "new_jobs_count": 3,
-        "job_titles": ["Manager, Finance", "Principal Engineer", "VP Finance"]
+        "estimated_job_count": 3,
+        "jobs": [
+            {"title": "Senior Engineer", "location": "New York, NY"},
+            {"title": "Product Manager", "location": "Remote"}
+        ],
+        "company_url": "https://www.builtinnyc.com/company/datadog"
     }
 }
 ```
 
-**Note:** Hiring signals often have empty `company_domain` - users can link via "Find company" in UI.
+## Deduplication
+
+Signals are deduped at two levels:
+
+1. **Pending signals:** `UNIQUE(source, source_url)` — synthetic key `{source}://{company_slug}/{date}` prevents the same source from inserting duplicates.
+2. **Signals table:** `UNIQUE(LOWER(company_name), signal_type, signal_date)` — prevents cross-source duplicates at the final level.
 
 ## Adding a New Source
 
-1. Create `source_scrapers/{source}_scraper.py`:
+1. Create `scripts/signal_sources/<source>.py`:
 
 ```python
-from .models import Signal, ArticleInfo
-from .utils import extract_domain_from_url
+from signal_sources import RawSignal, SourceConfig
 
-class MySourceSignalScraper:
-    async def scrape(self, days: int = 7, signal_type: str = "all") -> list[dict]:
-        signals = []
-        # ... scraping logic ...
-        return signals
+SOURCE_CONFIG = SourceConfig(
+    name="my_source",
+    url="https://example.com/jobs",
+    category="company_hiring",  # or "company_funding"
+    signal_type="hiring",       # or "funding"
+    requires_browser=True,      # False for HTTP-only sources
+)
 
-if __name__ == "__main__":
-    import argparse
-    parser = argparse.ArgumentParser()
-    # Add arguments
-    args = parser.parse_args()
-
-    import asyncio
-    scraper = MySourceSignalScraper()
-    signals = asyncio.run(scraper.scrape())
-    print(json.dumps(signals, indent=2))
+async def parse(page, browser) -> list[RawSignal]:
+    # page/browser are None if requires_browser=False
+    # Extract and return list of RawSignal objects
+    ...
 ```
 
-2. Export from `source_scrapers/__init__.py`:
+2. Register in `scripts/signal_sources/__init__.py`:
 
 ```python
-from .my_source_scraper import MySourceSignalScraper
-```
-
-3. Register in `pipeline.py`:
-
-```python
-SOURCES = {
-    # ...existing sources...
-    "my_source": MySourceSignalScraper,
+SOURCE_REGISTRY = {
+    ...
+    "my_source": "signal_sources.my_source",
 }
 ```
 
-## Upload to Production
-
-### Programmatic
-
-```python
-from local.signals.upload import SignalUploader
-
-uploader = SignalUploader(
-    production_url="https://melting.live",
-    webhook_secret="your-secret"
-)
-
-# Upload signals
-result = await uploader.upload(signals)
-print(f"Uploaded {result['uploaded_count']} signals")
-```
-
-### Via Pipeline
+3. Test with `--dry-run`:
 
 ```bash
-# Upload previously scraped signals
-python -m local.signals.pipeline --upload-only
-
-# Upload and trigger processing
-python -m local.signals.pipeline --upload-only --process
+python scripts/scrape_signals.py --source my_source --dry-run
 ```
 
-## Scheduling
+## Architecture
 
-For daily runs, use cron:
+```
+CLI (scrape_signals.py)
+  → loads source module by name from SOURCE_REGISTRY
+  → if requires_browser: launches stealth Playwright browser, navigates to URL
+  → if not: calls parse(None, None) — source does its own HTTP fetching
+  → source module parses → list[RawSignal]
+  → filters by --days if specified
+  → inserts each into pending_signals via PendingSignalsDAO (or prints in --dry-run)
+  → prints summary
+```
+
+## Full Pipeline (with Claude skills)
 
 ```bash
-crontab -e
+# 1. Scrape and save to pending_signals
+python scripts/scrape_signals.py --source builtin_nyc --days 7
 
-# Run daily at 7 AM
-0 7 * * * cd /path/to/melting/services/scraper && \
-  /path/to/venv/bin/python -m local.signals.pipeline --process \
-  >> /tmp/signals_pipeline.log 2>&1
+# 2. Resolve companies and promote signals (Claude skill)
+/scrape-hiring-signals builtin_nyc    # for hiring sources
+/scrape-news-signals techcrunch       # for funding sources
 ```
 
-## Requirements
-
-- Python 3.10+
-- Playwright (`pip install playwright && playwright install chromium`)
-- httpx (`pip install httpx`)
-
-## Debugging
-
-Run with visible browser:
-
-```bash
-python -m local.signals.source_scrapers.builtin_scraper --no-headless
-```
-
-Check output files:
-
-```bash
-ls -la services/scraper/local/signals/output/
-```
+The skills handle Steps 2-6: retrieving pending signals, resolving companies, discovering jobs, and promoting signals.
