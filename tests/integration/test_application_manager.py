@@ -308,6 +308,20 @@ class TestGetDraftForUrl:
 
         assert result is None
 
+    @pytest.mark.asyncio
+    async def test_returns_none_when_draft_has_no_fields(self, mock_deps, manager):
+        """Draft with only documents (cover letter/resume) but no form fields should return None."""
+        mock_deps["jt_dao"].get_draft_by_form_url = AsyncMock(return_value={
+            "job_id": "job-1",
+            "job_title": "Engineer",
+            "company_name": "Acme",
+            "application_draft": {"documents": {"cover_letter": {"text": "Dear..."}}},
+        })
+
+        result = await manager.get_draft_for_url("user-1", "https://example.com/apply")
+
+        assert result is None
+
 
 class TestExtractFormStructureExceptions:
     """Timeout/cancel should raise ValidationException, not return error dicts."""
