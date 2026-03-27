@@ -21,6 +21,7 @@ from melting.core.events import (
     MessageSent,
     event_bus,
 )
+from melting.core.outreach.sequence_manager import sequence_manager
 from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
@@ -59,6 +60,8 @@ async def _on_company_untracked(event: CompanyUntracked):
 
 
 async def _on_contact_untracked(event: ContactUntracked):
+    if event.was_enrolled:
+        await sequence_manager.unenroll_contact(event.user_id, event.contact_id)
     await task_manager.delete_tasks_by_entity(
         user_id=event.user_id, contact_id=event.contact_id,
     )

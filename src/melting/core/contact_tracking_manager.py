@@ -22,7 +22,6 @@ from melting.core.models.entities import (
     TrackedContactWithDetails,
 )
 from melting.core.models.schemas import ContactActivityResponse, TrackedContactsResponse
-from melting.core.outreach.sequence_manager import sequence_manager
 from melting.infra.logging import app_logger
 
 
@@ -64,23 +63,25 @@ class ContactTrackingManager:
         user_id: str,
         contact_id: str,
     ) -> bool:
-        """Stop tracking a contact. Cleans up enrollment and pending drafts first."""
+        """Stop tracking a contact. Event bus handles enrollment cleanup before deletion."""
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking:
             return False
 
-        if tracking.is_enrolled:
-            await sequence_manager.unenroll_contact(user_id, contact_id)
+        # Event fires BEFORE untrack so handlers can read enrollment state
+        try:
+            await event_bus.emit(ContactUntracked(
+                user_id=user_id,
+                contact_id=contact_id,
+                was_enrolled=tracking.is_enrolled,
+            ))
+        except Exception as e:
+            app_logger.error(f"Event hook failed (untrack_contact): {e}")
 
         result = await contact_tracking_dao.untrack_contact(user_id, contact_id)
 
         if result:
             app_logger.info(f"Contact untracked: {contact_id} by user {user_id}")
-            # Event: triggers task cleanup via event bus
-            try:
-                await event_bus.emit(ContactUntracked(user_id=user_id, contact_id=contact_id))
-            except Exception as e:
-                app_logger.error(f"Event hook failed (untrack_contact): {e}")
 
         return result
 

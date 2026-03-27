@@ -55,6 +55,7 @@ class ContactUntracked:
     """Emitted when a user stops tracking a contact."""
     user_id: str
     contact_id: str
+    was_enrolled: bool = False
 
 
 @dataclass(frozen=True)
