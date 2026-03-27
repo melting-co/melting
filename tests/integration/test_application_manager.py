@@ -20,8 +20,9 @@ def mock_deps():
         patch(f"{MODULE}.cover_letter_manager") as mock_cl,
         patch(f"{MODULE}.resume_generator_manager") as mock_resume,
         patch(f"{MODULE}.job_tracking_manager") as mock_jtm,
-        patch(f"{MODULE}.task_manager") as mock_tm,
+        patch(f"{MODULE}.event_bus") as mock_event_bus,
     ):
+        mock_event_bus.emit = AsyncMock()
         yield {
             "ext": mock_ext,
             "companies": mock_companies,
@@ -31,7 +32,7 @@ def mock_deps():
             "cl": mock_cl,
             "resume": mock_resume,
             "jtm": mock_jtm,
-            "tm": mock_tm,
+            "event_bus": mock_event_bus,
         }
 
 

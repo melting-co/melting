@@ -15,10 +15,10 @@ from typing import Any, Dict, List, Optional
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.interview_dao import interview_dao
 from melting.core.dao.job_tracking_dao import JOB_STATUSES, job_tracking_dao
+from melting.core.events import JobStatusChanged, JobTracked, JobUntracked, event_bus
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.entities import FullTrackedJob, JobTracking
 from melting.core.models.schemas import JobActivityResponse, TrackedJobsResponse
-from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
 
@@ -68,19 +68,19 @@ class JobTrackingManager:
 
         app_logger.info(f"Job tracked: {job_id} for user {user_id}")
 
-        # Task hook: create application task
+        # Event: triggers task creation via event bus
         try:
             company = await companies_dao.get_by_id(job.company_id)
             company_name = company.name if company else "Unknown"
-            await task_manager.create_system_task(
+            await event_bus.emit(JobTracked(
                 user_id=user_id,
-                title=f"Apply to {job.title} at {company_name}",
-                type="application",
-                company_id=job.company_id,
                 job_id=job_id,
-            )
+                company_id=job.company_id,
+                job_title=job.title,
+                company_name=company_name,
+            ))
         except Exception as e:
-            app_logger.error(f"Task hook failed (track_job): {e}")
+            app_logger.error(f"Event hook failed (track_job): {e}")
 
         return tracking
 
@@ -94,11 +94,11 @@ class JobTrackingManager:
 
         if result:
             app_logger.info(f"Job untracked: {job_id} for user {user_id}")
-            # Task hook: delete all tasks for this job
+            # Event: triggers task cleanup via event bus
             try:
-                await task_manager.delete_tasks_by_entity(user_id=user_id, job_id=job_id)
+                await event_bus.emit(JobUntracked(user_id=user_id, job_id=job_id))
             except Exception as e:
-                app_logger.error(f"Task hook failed (untrack_job): {e}")
+                app_logger.error(f"Event hook failed (untrack_job): {e}")
 
         return result
 
@@ -187,13 +187,16 @@ class JobTrackingManager:
 
             app_logger.info(f"Job status updated: {job_id} {old_status} -> {status}")
 
-            if status == "applied":
-                try:
-                    await task_manager.complete_task_by_entity(
-                        user_id=user_id, type="application", job_id=job_id,
-                    )
-                except Exception as e:
-                    app_logger.error(f"Task hook failed (update_tracking): {e}")
+            # Event: triggers task completion/cleanup via event bus
+            try:
+                await event_bus.emit(JobStatusChanged(
+                    user_id=user_id,
+                    job_id=job_id,
+                    old_status=old_status,
+                    new_status=status,
+                ))
+            except Exception as e:
+                app_logger.error(f"Event hook failed (update_tracking status): {e}")
 
             if status in ("rejected", "withdrawn", "saved"):
                 try:
@@ -201,11 +204,8 @@ class JobTrackingManager:
                     for interview in interviews:
                         if interview.status in ("scheduled", "rescheduled"):
                             await interview_dao.update(user_id, interview.id, status="cancelled")
-                    await task_manager.delete_tasks_by_entity(
-                        user_id=user_id, type="interview", job_id=job_id,
-                    )
                 except Exception as e:
-                    app_logger.error(f"Task hook failed (cancel interviews on status change): {e}")
+                    app_logger.error(f"Failed to cancel interviews on status change: {e}")
 
             return tracking
 

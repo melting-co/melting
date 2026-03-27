@@ -43,6 +43,12 @@ def pytest_configure(config):
     capture_disabled = config.getoption("capture", "fd") == "no"
     os.environ["TEST_OUTPUT_MODE"] = "1" if capture_disabled else "0"
 
+    # Register event bus handlers (normally done in app lifespan)
+    from melting.core.event_subscriptions import register_event_handlers
+    from melting.core.events import event_bus
+    if event_bus.handler_count == 0:
+        register_event_handlers()
+
 
 @pytest.fixture(autouse=True)
 async def clear_db_pools():
