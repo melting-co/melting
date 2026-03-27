@@ -74,17 +74,17 @@ async def download_skills():
             if not skill_dir.is_dir() or not (skill_dir / "SKILL.md").exists():
                 continue
             name = skill_dir.name
-            zf.write(skill_dir / "SKILL.md", f"melting-skills/{name}/SKILL.md")
+            zf.write(skill_dir / "SKILL.md", f"{name}/SKILL.md")
             refs_dir = skill_dir / "references"
             if refs_dir.is_dir():
                 for ref_file in sorted(refs_dir.iterdir()):
                     if ref_file.is_file():
-                        zf.write(ref_file, f"melting-skills/{name}/references/{ref_file.name}")
+                        zf.write(ref_file, f"{name}/references/{ref_file.name}")
     buf.seek(0)
     return Response(
         content=buf.getvalue(),
         media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="melting-skills.zip"'},
+        headers={"Content-Disposition": 'attachment; filename="melting-skills.skill"'},
     )
 
 
@@ -98,5 +98,5 @@ async def download_skill(skill_name: str):
     return Response(
         content=_zip_single_skill(skill_dir),
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{skill_name}.zip"'},
+        headers={"Content-Disposition": f'attachment; filename="{skill_name}.skill"'},
     )
