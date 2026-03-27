@@ -143,11 +143,37 @@ await conn.fetchrow("SELECT * FROM users WHERE id = $1", user_id)
 await conn.fetchrow(f"SELECT * FROM users WHERE id = '{user_id}'")
 ```
 
+## Event Bus Pattern
+
+Domain managers emit typed events for cross-domain side effects instead of importing other managers directly. The event bus lives in `core/events.py`, handler wiring in `core/event_subscriptions.py`.
+
+```python
+# In a manager — emit an event instead of calling task_manager
+from melting.core.events import JobTracked, event_bus
+
+async def track_job(self, user_id, job_id, ...):
+    result = await self.job_tracking_dao.create(...)
+    await event_bus.emit(JobTracked(
+        user_id=user_id, job_id=job_id,
+        company_id=company_id, job_title=title, company_name=name,
+    ))
+    return result
+```
+
+**Key rules:**
+- Events are frozen dataclasses defined in `core/events.py`
+- Handlers are registered at app startup in `core/event_subscriptions.py`
+- Events are awaited in the caller's context (same transaction, not background)
+- If a handler raises, the exception propagates to the emitting manager
+- Managers should NOT import `task_manager` — emit events and let `event_subscriptions.py` handle the wiring
+- Only `event_subscriptions.py`, routes (`tasks.py`), and MCP tools (`task_tools.py`) should import `task_manager`
+
 ## Rules Summary
 
 - Routes contain NO business logic
 - Routes NEVER access DAOs directly
 - Managers use DAOs for data access
 - DAOs contain NO business logic
+- Managers emit events for cross-domain side effects (don't import task_manager)
 - All methods are async
 - No fallbacks or silent defaults

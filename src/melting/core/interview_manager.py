@@ -6,10 +6,15 @@ from typing import List, Optional
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.interview_dao import interview_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
+from melting.core.events import (
+    InterviewCancelled,
+    InterviewCompleted,
+    InterviewScheduled,
+    event_bus,
+)
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.enums import INTERVIEW_OUTCOMES, INTERVIEW_TYPES
 from melting.core.models.schemas import InterviewListResponse, InterviewResponse
-from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
 
@@ -56,21 +61,20 @@ class InterviewManager:
                 status="interviewing",
             )
 
-        # Task hook: create interview prep task
+        # Event: triggers task creation via event bus
         try:
             company = await companies_dao.get_by_id(company_id)
             company_name = company.name if company else "Unknown"
-            await task_manager.create_system_task(
+            await event_bus.emit(InterviewScheduled(
                 user_id=user_id,
-                title=f"Prepare for interview at {company_name}",
-                type="interview",
-                priority="high",
-                due_date=scheduled_at,
+                interview_id=interview.id,
                 company_id=company_id,
+                company_name=company_name,
                 job_id=job_id,
-            )
+                scheduled_at=scheduled_at,
+            ))
         except Exception as e:
-            app_logger.error(f"Task hook failed (schedule): {e}")
+            app_logger.error(f"Event hook failed (schedule): {e}")
 
         app_logger.info(f"Interview scheduled: {interview.id} for user {user_id}")
         return InterviewResponse.from_interview(interview)
@@ -140,14 +144,15 @@ class InterviewManager:
             **kwargs,
         )
 
-        # Task hook: auto-complete interview prep task
-        if existing.job_id:
-            try:
-                await task_manager.complete_task_by_entity(
-                    user_id=user_id, type="interview", job_id=existing.job_id,
-                )
-            except Exception as e:
-                app_logger.error(f"Task hook failed (complete): {e}")
+        # Event: triggers task completion via event bus
+        try:
+            await event_bus.emit(InterviewCompleted(
+                user_id=user_id,
+                interview_id=interview_id,
+                job_id=existing.job_id,
+            ))
+        except Exception as e:
+            app_logger.error(f"Event hook failed (complete): {e}")
 
         app_logger.info(f"Interview completed: {interview_id} outcome={outcome}")
         return InterviewResponse.from_interview(updated)
@@ -172,14 +177,15 @@ class InterviewManager:
             **kwargs,
         )
 
-        # Task hook: delete interview prep task
-        if existing.job_id:
-            try:
-                await task_manager.delete_tasks_by_entity(
-                    user_id=user_id, type="interview", job_id=existing.job_id,
-                )
-            except Exception as e:
-                app_logger.error(f"Task hook failed (cancel): {e}")
+        # Event: triggers task cleanup via event bus
+        try:
+            await event_bus.emit(InterviewCancelled(
+                user_id=user_id,
+                interview_id=interview_id,
+                job_id=existing.job_id,
+            ))
+        except Exception as e:
+            app_logger.error(f"Event hook failed (cancel): {e}")
 
         app_logger.info(f"Interview cancelled: {interview_id}")
         return InterviewResponse.from_interview(updated)

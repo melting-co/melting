@@ -24,10 +24,10 @@ from melting.core.cover_letter_manager import cover_letter_manager
 from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.dao.users_dao import users_dao
+from melting.core.events import ApplicationDraftSaved, event_bus
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.job_tracking_manager import job_tracking_manager
 from melting.core.resume_generator_manager import resume_generator_manager
-from melting.core.task_manager import task_manager
 from melting.infra.extension_websocket import extension_connection_manager
 from melting.infra.logging import app_logger
 
@@ -194,18 +194,17 @@ class ApplicationManager:
                 draft_saved = True
                 app_logger.info(f"Saved draft and set state='draft' for job {job_id}")
 
-                # Task hook: update application task title to "Review application"
+                # Event: triggers task title update via event bus
                 try:
                     job = await companies_dao.get_job(job_id)
                     if job:
-                        await task_manager.update_task_title_by_entity(
+                        await event_bus.emit(ApplicationDraftSaved(
                             user_id=user_id,
-                            type="application",
                             job_id=job_id,
-                            new_title=f"Review application for {job.title}",
-                        )
+                            job_title=job.title,
+                        ))
                 except Exception as hook_err:
-                    app_logger.error(f"Task hook failed (save_draft): {hook_err}")
+                    app_logger.error(f"Event hook failed (save_draft): {hook_err}")
             except Exception as e:
                 app_logger.error(f"Failed to save draft for job {job_id}: {e}")
 

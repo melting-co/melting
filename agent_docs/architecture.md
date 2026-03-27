@@ -93,6 +93,8 @@ src/melting/
 │   │   ├── jsonb_utils.py
 │   │   └── resume_parser.py
 │   │
+│   ├── events.py                    # Domain event types + EventBus
+│   ├── event_subscriptions.py       # Wires events → handlers at startup
 │   ├── company_manager.py
 │   ├── company_tracking_manager.py
 │   ├── job_tracking_manager.py

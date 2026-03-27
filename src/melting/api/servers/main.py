@@ -80,6 +80,10 @@ async def lifespan(app: FastAPI):
         await startup_database()
         app_logger.info("Database connection pool initialized")
 
+        # Register event bus handlers
+        from melting.core.event_subscriptions import register_event_handlers
+        register_event_handlers()
+
         # Start MCP app's lifespan (initializes task group)
         app_logger.info("Initializing MCP server...")
         async with mcp_http_app.router.lifespan_context(mcp_http_app):

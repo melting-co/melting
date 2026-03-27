@@ -95,6 +95,7 @@ React Frontend → FastAPI Backend → PostgreSQL
 ```
 
 **Backend layers:** Routes → Managers → DAOs → PostgreSQL (never skip layers)
+**Cross-domain side effects:** Managers emit typed events via `core/events.py` → handlers in `core/event_subscriptions.py` (e.g., task creation). Do NOT import `task_manager` from other managers.
 
 | System | Location | Purpose |
 |--------|----------|---------|
