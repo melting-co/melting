@@ -1,4 +1,4 @@
-import { Routes, Route, Outlet, Navigate } from 'react-router-dom';
+import { Routes, Route, Outlet, Navigate, useLocation } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProfileStatus } from '@/contexts/ProfileStatusContext';
@@ -56,6 +56,7 @@ import { Loader2 } from 'lucide-react';
 function SmartLayout() {
   const { isAuthenticated, isLoading, user } = useAuth();
   const { shouldShowWizard } = useProfileStatus();
+  const location = useLocation();
 
   if (isLoading) {
     return (
@@ -81,7 +82,13 @@ function SmartLayout() {
     );
   }
 
-  // Guest: render children directly (landing page)
+  // Guest: redirect to login if not root path (landing page)
+  if (location.pathname !== '/') {
+    const next = encodeURIComponent(location.pathname + location.search);
+    return <Navigate to={`/login?next=${next}`} replace />;
+  }
+
+  // Guest: render children directly (landing page via HomePage)
   return <Outlet />;
 }
 

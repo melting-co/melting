@@ -222,7 +222,11 @@ class ApplicationManager:
         if not result:
             return None
 
-        raw_fields = result["application_draft"]["fields"]
+        application_draft = result["application_draft"]
+        if not application_draft or "fields" not in application_draft:
+            return None
+
+        raw_fields = application_draft["fields"]
         processed_fields = await self._process_fields_for_fill(
             user_id, raw_fields, job_id=result["job_id"],
         )

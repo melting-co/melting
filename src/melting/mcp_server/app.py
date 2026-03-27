@@ -28,6 +28,7 @@ from melting.core.exceptions import (
     ValidationException,
 )
 from melting.infra.logging import app_logger
+from melting.infra.sentry import capture_exception_with_context
 
 # Dev mode user ID for MCP (bypasses OAuth)
 _mcp_dev_user_id = os.environ.get("MCP_USER_ID")
@@ -145,9 +146,11 @@ class MeltingErrorHandlingMiddleware(Middleware):
             raise ToolError(f"{e.service} authentication expired. Please reconnect in Settings.")
         except SystemOperationException as e:
             app_logger.warning(f"[MCP ErrorHandler] SystemOperationException in {tool_name}: {e}")
+            capture_exception_with_context(e, function_name=tool_name)
             raise ToolError(f"System error in {tool_name}. Please try again.")
         except Exception as e:
             app_logger.warning(f"[MCP ErrorHandler] Unexpected {type(e).__name__} in {tool_name}: {e}")
+            capture_exception_with_context(e, function_name=tool_name)
             raise ToolError(f"Unexpected error in {tool_name}. Please try again.")
 
 
@@ -301,9 +304,11 @@ def _wrap_tool_function(func):
             raise ToolError(f"{e.service} authentication expired. Please reconnect in Settings.")
         except SystemOperationException as e:
             app_logger.warning(f"[MCP] System error in {func.__name__}: {e}")
+            capture_exception_with_context(e, function_name=func.__name__)
             raise ToolError(f"System error in {func.__name__}. Please try again.")
         except Exception as e:
             app_logger.error(f"[MCP] Unexpected error in {func.__name__}: {e}", exc_info=True)
+            capture_exception_with_context(e, function_name=func.__name__)
             raise ToolError(f"Unexpected error in {func.__name__}. Please try again.")
 
     return wrapper
