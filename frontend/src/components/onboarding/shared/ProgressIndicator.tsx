@@ -15,6 +15,7 @@ const STEP_LABELS: Record<StepId, string> = {
   upload_resume: 'Upload',
   review_profile: 'Profile',
   connect_mcp: 'Connect',
+  add_skills: 'Skills',
   app_tour: 'Tour',
 };
 
