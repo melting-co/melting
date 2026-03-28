@@ -16,9 +16,15 @@ from melting.core.dao.contact_tracking_dao import contact_tracking_dao
 from melting.core.dao.outreach_messages_dao import outreach_messages_dao
 from melting.core.dao.outreach_templates_dao import outreach_templates_dao
 from melting.core.dao.users_dao import users_dao
+from melting.core.events import (
+    ContactResponded,
+    DraftCreated,
+    DraftDeleted,
+    MessageSent,
+    event_bus,
+)
 from melting.core.exceptions import (
     ResourceNotFoundException,
-    SystemOperationException,
     ValidationException,
 )
 from melting.core.models.entities import ContactTracking, PendingDraft
@@ -35,7 +41,6 @@ from melting.core.outreach.channels.protocol import Attachment
 from melting.core.outreach.channels.registry import channel_registry
 from melting.core.outreach.sequence_manager import sequence_manager
 from melting.core.outreach.template_manager import template_manager
-from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
 DEFAULT_STEP_DELAY_DAYS = 3
@@ -594,18 +599,17 @@ class OutreachManager:
         contact = await companies_dao.get_contact(contact_id)
         contact_name = f"{contact.first_name} {contact.last_name}".strip() if contact else "Unknown"
 
-        # Task hook: create email task
+        # Event: triggers email task creation via event bus
         try:
-            await task_manager.create_system_task(
+            await event_bus.emit(DraftCreated(
                 user_id=user_id,
-                title=f"Send email to {contact_name}",
-                type="email",
-                company_id=contact.company_id if contact else None,
                 contact_id=contact_id,
-                source_id=draft.id,
-            )
-        except SystemOperationException as e:
-            app_logger.error(f"Task hook failed (save_draft): {e}")
+                contact_name=contact_name,
+                company_id=contact.company_id if contact else None,
+                draft_id=draft.id,
+            ))
+        except Exception as e:
+            app_logger.error(f"Event hook failed (save_draft): {e}")
 
         return DraftResult(
             draft_id=draft.id,
@@ -854,11 +858,11 @@ class OutreachManager:
         # (Only clears if message_id matches contact_tracking.draft_message_id)
         await contact_tracking_dao.clear_draft_pending_state(user_id, draft.contact_id, message_id)
 
-        # Delete any associated task (one-off drafts have tasks created via save_draft)
+        # Event: triggers task cleanup via event bus
         try:
-            await task_manager.delete_tasks_by_source(user_id=user_id, source_id=message_id)
-        except SystemOperationException as e:
-            app_logger.error(f"Task hook failed (delete_draft): {e}")
+            await event_bus.emit(DraftDeleted(user_id=user_id, draft_id=message_id))
+        except Exception as e:
+            app_logger.error(f"Event hook failed (delete_draft): {e}")
 
         return True
 
@@ -959,16 +963,15 @@ class OutreachManager:
             message_id=draft_id,
         )
 
-        # Task hooks: complete email task by source_id, and respond task by contact_id
+        # Event: triggers task completion via event bus
         try:
-            await task_manager.complete_task_by_entity(
-                user_id=user_id, type="email", source_id=draft_id,
-            )
-            await task_manager.complete_task_by_entity(
-                user_id=user_id, type="respond", contact_id=contact_id,
-            )
-        except SystemOperationException as e:
-            app_logger.error(f"Task hook failed (send_message): {e}")
+            await event_bus.emit(MessageSent(
+                user_id=user_id,
+                contact_id=contact_id,
+                draft_id=draft_id,
+            ))
+        except Exception as e:
+            app_logger.error(f"Event hook failed (send_message): {e}")
 
         return result
 
@@ -1197,16 +1200,14 @@ class OutreachManager:
         )
 
         try:
-            await task_manager.create_system_task(
+            await event_bus.emit(ContactResponded(
                 user_id=user_id,
-                title=f"Reply to {contact_name}",
-                type="respond",
-                priority="high",
-                company_id=contact_info.get("company_id"),
                 contact_id=contact_id,
-            )
-        except SystemOperationException as e:
-            app_logger.error(f"Task hook failed (_handle_contact_response): {e}")
+                contact_name=contact_name,
+                company_id=contact_info.get("company_id"),
+            ))
+        except Exception as e:
+            app_logger.error(f"Event hook failed (_handle_contact_response): {e}")
 
         app_logger.info(f"Contact {contact_id} responded, temperature set to warm")
 

@@ -14,6 +14,7 @@ from melting.core.dao.contact_tracking_dao import (
     CONTACT_TEMPERATURES,
     contact_tracking_dao,
 )
+from melting.core.events import ContactResponded, ContactUntracked, event_bus
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.entities import (
     ContactTracking,
@@ -21,8 +22,6 @@ from melting.core.models.entities import (
     TrackedContactWithDetails,
 )
 from melting.core.models.schemas import ContactActivityResponse, TrackedContactsResponse
-from melting.core.outreach.sequence_manager import sequence_manager
-from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
 
@@ -64,23 +63,25 @@ class ContactTrackingManager:
         user_id: str,
         contact_id: str,
     ) -> bool:
-        """Stop tracking a contact. Cleans up enrollment and pending drafts first."""
+        """Stop tracking a contact. Event bus handles enrollment cleanup before deletion."""
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking:
             return False
 
-        if tracking.is_enrolled:
-            await sequence_manager.unenroll_contact(user_id, contact_id)
+        # Event fires BEFORE untrack so handlers can read enrollment state
+        try:
+            await event_bus.emit(ContactUntracked(
+                user_id=user_id,
+                contact_id=contact_id,
+                was_enrolled=tracking.is_enrolled,
+            ))
+        except Exception as e:
+            app_logger.error(f"Event hook failed (untrack_contact): {e}")
 
         result = await contact_tracking_dao.untrack_contact(user_id, contact_id)
 
         if result:
             app_logger.info(f"Contact untracked: {contact_id} by user {user_id}")
-            # Task hook: delete all tasks for this contact
-            try:
-                await task_manager.delete_tasks_by_entity(user_id=user_id, contact_id=contact_id)
-            except Exception as e:
-                app_logger.error(f"Task hook failed (untrack_contact): {e}")
 
         return result
 
@@ -210,20 +211,18 @@ class ContactTrackingManager:
 
         app_logger.info(f"Contact marked as responded: {contact_id}, temp={temperature}")
 
-        # Task hook: create respond task
+        # Event: triggers respond task creation via event bus
         try:
             contact = await companies_dao.get_contact(contact_id)
             contact_name = f"{contact.first_name} {contact.last_name}".strip() if contact else "Unknown"
-            await task_manager.create_system_task(
+            await event_bus.emit(ContactResponded(
                 user_id=user_id,
-                title=f"Reply to {contact_name}",
-                type="respond",
-                priority="high",
-                company_id=contact.company_id if contact else None,
                 contact_id=contact_id,
-            )
+                contact_name=contact_name,
+                company_id=contact.company_id if contact else None,
+            ))
         except Exception as e:
-            app_logger.error(f"Task hook failed (mark_responded): {e}")
+            app_logger.error(f"Event hook failed (mark_responded): {e}")
 
         return updated
 

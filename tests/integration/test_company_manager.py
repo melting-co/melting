@@ -14,7 +14,11 @@ import pytest
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.exceptions import (
+    ResourceNotFoundException,
+    SystemOperationException,
+    ValidationException,
+)
 
 
 # =============================================================================
@@ -342,6 +346,37 @@ class TestJobDiscovery:
 
         assert result.status == "queued"
         mock_scraper.queue_career_scrape.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_trigger_job_discovery_resets_status_on_scraper_failure(self, test_company):
+        """Scraper failure resets jobs_scrape_status so retries aren't blocked."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+
+        await companies_dao.update(test_company.id, {
+            "career_page_url": "https://testcompany.com/careers",
+        })
+
+        # Simulate scraper being down
+        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
+            mock_scraper.queue_career_scrape = AsyncMock(
+                side_effect=SystemOperationException("Scraper service request timed out")
+            )
+
+            with pytest.raises(SystemOperationException):
+                await company_manager.trigger_job_discovery(test_company.id)
+
+        # Status should be "failed", not stuck at "queued"
+        company = await companies_dao.get_by_id(test_company.id)
+        assert company.jobs_scrape_status == "failed"
+
+        # A retry should be allowed (not blocked by "already in progress")
+        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
+            mock_scraper.queue_career_scrape = AsyncMock(return_value={"queued": True})
+
+            result = await company_manager.trigger_job_discovery(test_company.id)
+
+        assert result.status == "queued"
 
 
 # =============================================================================

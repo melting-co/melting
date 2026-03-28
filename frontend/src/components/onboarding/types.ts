@@ -13,6 +13,7 @@ export type StepId =
   | 'upload_resume'
   | 'review_profile'
   | 'connect_mcp'
+  | 'add_skills'
   | 'app_tour';
 
 /** Ordered list of step IDs for the onboarding flow. */
@@ -21,6 +22,7 @@ export const ONBOARDING_STEPS: readonly StepId[] = [
   'upload_resume',
   'review_profile',
   'connect_mcp',
+  'add_skills',
   'app_tour',
 ] as const;
 

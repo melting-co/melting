@@ -20,8 +20,9 @@ def mock_deps():
         patch(f"{MODULE}.cover_letter_manager") as mock_cl,
         patch(f"{MODULE}.resume_generator_manager") as mock_resume,
         patch(f"{MODULE}.job_tracking_manager") as mock_jtm,
-        patch(f"{MODULE}.task_manager") as mock_tm,
+        patch(f"{MODULE}.event_bus") as mock_event_bus,
     ):
+        mock_event_bus.emit = AsyncMock()
         yield {
             "ext": mock_ext,
             "companies": mock_companies,
@@ -31,7 +32,7 @@ def mock_deps():
             "cl": mock_cl,
             "resume": mock_resume,
             "jtm": mock_jtm,
-            "tm": mock_tm,
+            "event_bus": mock_event_bus,
         }
 
 
@@ -303,6 +304,20 @@ class TestGetDraftForUrl:
     @pytest.mark.asyncio
     async def test_returns_none_when_no_draft(self, mock_deps, manager):
         mock_deps["jt_dao"].get_draft_by_form_url = AsyncMock(return_value=None)
+
+        result = await manager.get_draft_for_url("user-1", "https://example.com/apply")
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_returns_none_when_draft_has_no_fields(self, mock_deps, manager):
+        """Draft with only documents (cover letter/resume) but no form fields should return None."""
+        mock_deps["jt_dao"].get_draft_by_form_url = AsyncMock(return_value={
+            "job_id": "job-1",
+            "job_title": "Engineer",
+            "company_name": "Acme",
+            "application_draft": {"documents": {"cover_letter": {"text": "Dear..."}}},
+        })
 
         result = await manager.get_draft_for_url("user-1", "https://example.com/apply")
 

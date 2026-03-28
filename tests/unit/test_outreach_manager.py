@@ -370,7 +370,7 @@ class TestHandleContactResponse:
         with patch("melting.core.outreach.outreach_manager.outreach_messages_dao") as mock_msg_dao, \
              patch("melting.core.outreach.outreach_manager.contact_tracking_dao") as mock_ct_dao, \
              patch("melting.core.outreach.outreach_manager.sequence_manager") as mock_seq, \
-             patch("melting.core.outreach.outreach_manager.task_manager") as mock_tasks, \
+             patch("melting.core.outreach.outreach_manager.event_bus") as mock_event_bus, \
              patch("melting.core.outreach.outreach_manager.companies_dao") as mock_companies:
 
             # Default: message not a duplicate
@@ -393,13 +393,13 @@ class TestHandleContactResponse:
             mock_msg_dao.delete = AsyncMock()
 
             mock_companies.get_contact = AsyncMock(return_value=_make_contact())
-            mock_tasks.create_system_task = AsyncMock()
+            mock_event_bus.emit = AsyncMock()
 
             yield {
                 "msg_dao": mock_msg_dao,
                 "ct_dao": mock_ct_dao,
                 "seq": mock_seq,
-                "tasks": mock_tasks,
+                "event_bus": mock_event_bus,
                 "companies": mock_companies,
             }
 
@@ -526,7 +526,7 @@ class TestHandleContactResponse:
 
     @pytest.mark.asyncio
     async def test_creates_respond_task(self, manager, mock_deps):
-        """Creates a respond task via task_manager."""
+        """Emits ContactResponded event for respond task creation."""
         with patch("melting.core.outreach.outreach_manager.contact_tracking_manager") as mock_crm:
             mock_crm.set_temperature = AsyncMock()
 
@@ -534,10 +534,13 @@ class TestHandleContactResponse:
                 "user-1", self._make_response(), self._make_thread_lookup()
             )
 
-        mock_deps["tasks"].create_system_task.assert_called_once()
-        call_kwargs = mock_deps["tasks"].create_system_task.call_args.kwargs
-        assert call_kwargs["type"] == "respond"
-        assert call_kwargs["priority"] == "high"
+        mock_deps["event_bus"].emit.assert_called()
+        from melting.core.events import ContactResponded
+        emitted_events = [call.args[0] for call in mock_deps["event_bus"].emit.call_args_list]
+        respond_events = [e for e in emitted_events if isinstance(e, ContactResponded)]
+        assert len(respond_events) == 1
+        assert respond_events[0].user_id == "user-1"
+        assert respond_events[0].contact_id == "contact-1"
 
 
 class TestEnrollmentCleanup:

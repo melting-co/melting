@@ -324,12 +324,18 @@ class CompanyManager:
         # Increment discovery count
         await companies_dao.increment_discovery_count(company_id)
 
-        queue_result = await scraper_client.queue_career_scrape(
-            company_id=company_id,
-            company_name=company.name,
-            career_page_url=company.career_page_url,
-            alternative_sources=company.alternative_sources,
-        )
+        try:
+            queue_result = await scraper_client.queue_career_scrape(
+                company_id=company_id,
+                company_name=company.name,
+                career_page_url=company.career_page_url,
+                alternative_sources=company.alternative_sources,
+            )
+        except Exception as e:
+            await companies_dao.set_jobs_scrape_status(
+                company_id, "failed", error=str(e)
+            )
+            raise
 
         app_logger.info(f"Queued job discovery for company: {company_id}")
 

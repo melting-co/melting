@@ -94,7 +94,7 @@ class TestDownloadSkills:
 
         assert response.status_code == 200
         assert response.headers["content-type"] == "application/zip"
-        assert "melting-skills.zip" in response.headers["content-disposition"]
+        assert "melting-skills.skill" in response.headers["content-disposition"]
 
         zf = zipfile.ZipFile(io.BytesIO(response.content))
         assert zf.testzip() is None
@@ -112,7 +112,7 @@ class TestDownloadSkills:
         zip_names = zf.namelist()
 
         for name in skill_names:
-            assert f"melting-skills/{name}/SKILL.md" in zip_names
+            assert f"{name}/SKILL.md" in zip_names
 
     @pytest.mark.asyncio
     async def test_zip_contains_references(self, client, test_user):
@@ -139,4 +139,4 @@ class TestDownloadSkills:
         zf = zipfile.ZipFile(io.BytesIO(dl_resp.content))
 
         for name in zf.namelist():
-            assert name.startswith("melting-skills/"), f"File {name} not under melting-skills/ root"
+            assert not name.startswith("melting-skills/"), f"File {name} must not be under melting-skills/ wrapper"

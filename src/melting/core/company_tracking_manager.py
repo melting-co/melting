@@ -22,6 +22,7 @@ from melting.core.dao.company_tracking_dao import (
 )
 from melting.core.dao.contact_tracking_dao import contact_tracking_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
+from melting.core.events import CompanyUntracked, event_bus
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.entities import (
     CompanyTracking,
@@ -35,7 +36,6 @@ from melting.core.models.schemas import (
     TimelineActivity,
     TrackedCompaniesResponse,
 )
-from melting.core.task_manager import task_manager
 from melting.infra.logging import app_logger
 
 
@@ -93,11 +93,11 @@ class CompanyTrackingManager:
         result = await company_tracking_dao.untrack_company(user_id, company_id)
         if result:
             app_logger.info(f"Company untracked: {company_id} for user {user_id}")
-            # Task hook: delete all tasks for this company
+            # Event: triggers task cleanup via event bus
             try:
-                await task_manager.delete_tasks_by_entity(user_id=user_id, company_id=company_id)
+                await event_bus.emit(CompanyUntracked(user_id=user_id, company_id=company_id))
             except Exception as e:
-                app_logger.error(f"Task hook failed (untrack_company): {e}")
+                app_logger.error(f"Event hook failed (untrack_company): {e}")
 
         return result
 
