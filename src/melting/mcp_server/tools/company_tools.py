@@ -21,10 +21,13 @@ from melting.core.models.mcp_responses import (
     CompanySummary,
     CompanyTrackingResult,
     CompanyUntrackResult,
+    CulturePageContent,
+    CulturePagesResult,
     NewsArticleSummary,
     NewsListResult,
     PursuitSummary,
     ReportPromptResult,
+    SaveCultureReviewResult,
     SaveNewsTldrResult,
     SaveReportResult,
     TrackedCompanyListResult,
@@ -33,7 +36,7 @@ from melting.core.models.mcp_responses import (
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.prompts import load_prompt
-from melting.mcp_server.validation.validators import validate_research_report
+from melting.mcp_server.validation.validators import validate_culture_review, validate_research_report
 
 # Type aliases for common Literal types
 CompanyAction = Literal["track", "update", "untrack"]
@@ -310,6 +313,86 @@ async def save_company_report(
     await company_manager.save_research(company_id, report)
 
     return SaveReportResult(
+        success=True,
+        company_id=company_id,
+    )
+
+
+@mcp.tool
+async def get_culture_pages(
+    company_id: Annotated[str, Field(description="UUID of the company")],
+) -> CulturePagesResult:
+    """
+    Get scraped culture pages for a company.
+
+    Returns raw page content from the company's careers, about, and culture pages.
+    Use this to read the source material, then call save_culture_review with your analysis.
+    If status is 'queued' or 'processing', pages are still being fetched — try again shortly.
+    If no pages exist, suggest the user trigger a scrape via the UI.
+    """
+    from melting.core.culture_manager import culture_manager
+
+    company = await company_manager.get(company_id)
+
+    scraped_data = await culture_manager.get_scraped_content(company_id)
+    has_review = await culture_manager.get_review(company_id) is not None
+
+    if not scraped_data:
+        status = company.culture_review_status
+        if status in ("queued", "processing"):
+            hint = "Pages are being fetched. Try again shortly."
+        else:
+            hint = "No pages scraped yet. Trigger a culture scrape first."
+        return CulturePagesResult(
+            company_id=company_id,
+            company_name=company.name,
+            status=status,
+            has_existing_review=has_review,
+            hint=hint,
+        )
+
+    content = scraped_data["content"]
+    pages = [
+        CulturePageContent(source=p["source"], url=p["url"], content=p["content"])
+        for p in content["pages"]
+    ]
+
+    return CulturePagesResult(
+        company_id=company_id,
+        company_name=company.name,
+        status=scraped_data["status"],
+        pages=pages,
+        scraped_at=content.get("scraped_at"),
+        has_existing_review=has_review,
+    )
+
+
+@mcp.tool
+async def save_culture_review(
+    company_id: Annotated[str, Field(description="UUID of the company")],
+    review: Annotated[Dict[str, Any], Field(description="Culture review with vibe_tags, summary, pros, cons, confidence_score")],
+) -> SaveCultureReviewResult:
+    """
+    Save a culture review for a company.
+
+    The review should contain:
+    - vibe_tags: list of 3-6 culture tags (e.g. "remote-friendly", "fast-paced")
+    - summary: 2-3 paragraph overview of the company culture
+    - pros: list of 3-5 positive aspects
+    - cons: list of 2-4 concerns or trade-offs
+    - confidence_score: float 0.0-1.0 based on source quality
+    - sources_used: list of source labels (e.g. ["careers_page", "about_page"])
+    - source_urls: list of URLs that were analyzed
+    """
+    from melting.core.culture_manager import culture_manager
+
+    is_valid, errors = validate_culture_review(review)
+    if not is_valid:
+        raise ValidationException(f"Invalid culture review: {', '.join(errors)}")
+
+    await culture_manager.save_review(company_id, review)
+
+    return SaveCultureReviewResult(
         success=True,
         company_id=company_id,
     )

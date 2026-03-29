@@ -22,7 +22,8 @@
       "Bash(python -m pytest tests/integration/test_companies_dao.py::TestCultureReview -v)",
       "Bash(./tests/run_tests.sh)",
       "Bash(python -m pytest tests/ -v)",
-      "Bash(source /Users/saidukamara/code/startup/melting/services/scraper-v2/.venv/bin/activate)"
+      "Bash(source /Users/saidukamara/code/startup/melting/services/scraper-v2/.venv/bin/activate)",
+      "Bash(PYTHONPATH=src:$PYTHONPATH python -m pytest tests/integration/test_company_manager.py::TestCultureReview tests/integration/test_companies_dao.py::TestCultureReview -v)"
     ]
   }
 }

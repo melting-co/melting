@@ -1295,16 +1295,16 @@ class TestCultureReview:
 
     @pytest.mark.asyncio
     async def test_get_culture_review_returns_none_when_empty(self, test_company):
-        from melting.core.company_manager import company_manager
+        from melting.core.culture_manager import culture_manager
 
-        result = await company_manager.get_culture_review(test_company.id)
+        result = await culture_manager.get_review(test_company.id)
 
         assert result is None
 
     @pytest.mark.asyncio
     async def test_get_culture_review_returns_data(self, test_company):
-        from melting.core.company_manager import company_manager
-        from melting.core.dao.companies_dao import companies_dao
+        from melting.core.culture_manager import culture_manager
+        from melting.core.dao.culture_dao import culture_dao
 
         review = {
             "vibe_tags": ["remote-friendly"],
@@ -1315,9 +1315,9 @@ class TestCultureReview:
             "sources_used": ["careers_page"],
             "source_urls": ["https://test.com/careers"],
         }
-        await companies_dao.save_culture_review(test_company.id, review)
+        await culture_dao.save_review(test_company.id, review)
 
-        result = await company_manager.get_culture_review(test_company.id)
+        result = await culture_manager.get_review(test_company.id)
 
         assert result is not None
         assert result.vibe_tags == ["remote-friendly"]
@@ -1326,71 +1326,77 @@ class TestCultureReview:
 
     @pytest.mark.asyncio
     async def test_get_culture_review_not_found(self, clean_database):
-        from melting.core.company_manager import company_manager
+        from melting.core.culture_manager import culture_manager
         import uuid
 
         with pytest.raises(ResourceNotFoundException):
-            await company_manager.get_culture_review(str(uuid.uuid4()))
+            await culture_manager.get_review(str(uuid.uuid4()))
 
     @pytest.mark.asyncio
     async def test_trigger_culture_analysis(self, test_company):
-        from melting.core.company_manager import company_manager
+        from melting.core.culture_manager import culture_manager
 
-        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
+        with patch("melting.core.culture_manager.scraper_client") as mock_scraper:
             mock_scraper.queue_culture_analysis = AsyncMock(return_value={"job_id": "test-id"})
 
-            result = await company_manager.trigger_culture_analysis(test_company.id)
+            result = await culture_manager.trigger_analysis(test_company.id)
 
             assert result.status == "queued"
             mock_scraper.queue_culture_analysis.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_trigger_culture_analysis_no_website(self, clean_database):
-        from melting.core.company_manager import company_manager
+        from melting.core.culture_manager import culture_manager
         from melting.core.dao.companies_dao import companies_dao
 
         company = await companies_dao.create({"name": "No Website Co"})
 
         with pytest.raises(ValidationException):
-            await company_manager.trigger_culture_analysis(company.id)
+            await culture_manager.trigger_analysis(company.id)
 
     @pytest.mark.asyncio
     async def test_trigger_culture_analysis_already_in_progress(self, test_company):
-        from melting.core.company_manager import company_manager
+        from melting.core.culture_manager import culture_manager
         from melting.core.dao.companies_dao import companies_dao
 
         await companies_dao.update(test_company.id, {"culture_review_status": "queued"})
 
-        result = await company_manager.trigger_culture_analysis(test_company.id)
+        result = await culture_manager.trigger_analysis(test_company.id)
 
         assert result.status == "pending"
 
     @pytest.mark.asyncio
-    async def test_process_culture_review_webhook_success(self, test_company):
-        from melting.core.company_manager import company_manager
+    async def test_process_culture_scrape_webhook_success(self, test_company):
+        from melting.core.culture_manager import culture_manager
+        from melting.core.dao.culture_dao import culture_dao
 
-        review = {
-            "vibe_tags": ["startup-energy"],
-            "summary": "Dynamic startup.",
-            "pros": ["Innovation"],
-            "cons": ["Uncertainty"],
-            "confidence_score": 0.8,
-            "sources_used": ["about_page"],
+        scraped_content = {
+            "pages": [
+                {"source": "careers_page", "url": "https://test.com/careers", "content": "We are hiring..."},
+                {"source": "about_page", "url": "https://test.com/about", "content": "Founded in 2020..."},
+            ],
+            "pages_scraped": 2,
         }
 
-        result = await company_manager.process_culture_review_webhook(
+        result = await culture_manager.process_webhook(
             company_id=test_company.id,
             success=True,
-            culture_review=review,
+            scraped_content=scraped_content,
         )
 
         assert result.status == "success"
 
-    @pytest.mark.asyncio
-    async def test_process_culture_review_webhook_failure(self, test_company):
-        from melting.core.company_manager import company_manager
+        # Verify content was stored and status is 'scraped'
+        stored = await culture_dao.get_scraped_content(test_company.id)
+        assert stored is not None
+        assert stored["status"] == "scraped"
+        assert len(stored["content"]["pages"]) == 2
 
-        result = await company_manager.process_culture_review_webhook(
+    @pytest.mark.asyncio
+    async def test_process_culture_scrape_webhook_failure(self, test_company):
+        from melting.core.culture_manager import culture_manager
+
+        result = await culture_manager.process_webhook(
             company_id=test_company.id,
             success=False,
             error="No public pages found",
@@ -1403,7 +1409,7 @@ class TestCultureReview:
     async def test_create_company_auto_triggers_culture_analysis(self, clean_database):
         from melting.core.company_manager import company_manager
 
-        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
+        with patch("melting.core.culture_manager.scraper_client") as mock_scraper:
             mock_scraper.queue_culture_analysis = AsyncMock(return_value={"job_id": "auto-id"})
             with patch("melting.core.company_manager.apollo_client") as mock_apollo:
                 mock_apollo.enrich_organization = AsyncMock(return_value={
@@ -1423,7 +1429,7 @@ class TestCultureReview:
     async def test_create_company_culture_failure_does_not_block(self, clean_database):
         from melting.core.company_manager import company_manager
 
-        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
+        with patch("melting.core.culture_manager.scraper_client") as mock_scraper:
             mock_scraper.queue_culture_analysis = AsyncMock(side_effect=Exception("Scraper down"))
             with patch("melting.core.company_manager.apollo_client") as mock_apollo:
                 mock_apollo.enrich_organization = AsyncMock(return_value={
@@ -1439,12 +1445,13 @@ class TestCultureReview:
 
     @pytest.mark.asyncio
     async def test_refresh_culture_reviews_queues_stale(self, test_company):
-        from melting.core.company_manager import company_manager
+        from melting.core.culture_manager import culture_manager
+        from melting.core.dao.culture_dao import culture_dao
         from melting.core.dao.companies_dao import companies_dao
         from datetime import timedelta
 
         # Set a stale culture review (> 90 days old)
-        await companies_dao.save_culture_review(test_company.id, {
+        await culture_dao.save_review(test_company.id, {
             "vibe_tags": ["old"],
             "summary": "Old review",
             "pros": ["Was good"],
@@ -1456,21 +1463,21 @@ class TestCultureReview:
             "culture_review_generated_at": datetime.now(timezone.utc) - timedelta(days=100),
         })
 
-        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
+        with patch("melting.core.culture_manager.scraper_client") as mock_scraper:
             mock_scraper.queue_culture_analysis = AsyncMock(return_value={"job_id": "refresh-id"})
 
-            count = await company_manager.refresh_culture_reviews()
+            count = await culture_manager.refresh_reviews()
 
             assert count >= 1
             mock_scraper.queue_culture_analysis.assert_called()
 
     @pytest.mark.asyncio
     async def test_refresh_culture_reviews_skips_recent(self, test_company):
-        from melting.core.company_manager import company_manager
-        from melting.core.dao.companies_dao import companies_dao
+        from melting.core.culture_manager import culture_manager
+        from melting.core.dao.culture_dao import culture_dao
 
         # Set a fresh culture review
-        await companies_dao.save_culture_review(test_company.id, {
+        await culture_dao.save_review(test_company.id, {
             "vibe_tags": ["fresh"],
             "summary": "Fresh review",
             "pros": ["Good"],
@@ -1479,10 +1486,10 @@ class TestCultureReview:
             "sources_used": ["about_page"],
         })
 
-        with patch("melting.core.company_manager.scraper_client") as mock_scraper:
+        with patch("melting.core.culture_manager.scraper_client") as mock_scraper:
             mock_scraper.queue_culture_analysis = AsyncMock(return_value={"job_id": "nope"})
 
-            count = await company_manager.refresh_culture_reviews()
+            count = await culture_manager.refresh_reviews()
 
             # Should not queue this company since review is fresh
             assert count == 0

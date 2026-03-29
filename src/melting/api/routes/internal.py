@@ -115,13 +115,12 @@ class SignalsWebhookPayload(BaseModel):
     client_metadata: Optional[Dict[str, Any]] = None
 
 
-class CultureReviewWebhookPayload(BaseModel):
+class CultureScrapeWebhookPayload(BaseModel):
     webhook_api_version: str = "2.0"
     job_id: str
     company_id: str
     status: Literal["completed", "failed"]
-    culture_review: Optional[Dict[str, Any]] = None
-    llm_usage: Optional[LLMUsagePayload] = None
+    scraped_content: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
 
 
@@ -533,7 +532,9 @@ async def refresh_culture_reviews(
 ) -> Dict[str, Any]:
     _verify_webhook_secret(authorization)
 
-    queued_count = await company_manager.refresh_culture_reviews()
+    from melting.core.culture_manager import culture_manager
+
+    queued_count = await culture_manager.refresh_reviews()
 
     return {
         "status": "success",
@@ -553,27 +554,25 @@ async def handle_scraper_culture_review(
     body = await request.body()
     secret = _get_webhook_secret()
     if not _verify_signature_from_body(body, x_webhook_signature, secret):
-        app_logger.warning("Invalid webhook signature for culture review webhook")
+        app_logger.warning("Invalid webhook signature for culture scrape webhook")
         raise HTTPException(status_code=401, detail="Invalid webhook signature")
 
-    payload = CultureReviewWebhookPayload.model_validate_json(body)
+    payload = CultureScrapeWebhookPayload.model_validate_json(body)
 
     app_logger.info(
-        f"Received culture review webhook: job_id={payload.job_id}, "
+        f"Received culture scrape webhook: job_id={payload.job_id}, "
         f"company_id={payload.company_id}, status={payload.status}"
     )
 
+    from melting.core.culture_manager import culture_manager
+
     success = payload.status == "completed"
-    result = await company_manager.process_culture_review_webhook(
+    result = await culture_manager.process_webhook(
         company_id=payload.company_id,
         success=success,
-        culture_review=payload.culture_review,
+        scraped_content=payload.scraped_content,
         error=payload.error,
     )
-
-    if success and payload.llm_usage:
-        from melting.core.admin_manager import admin_manager
-        await admin_manager.record_scraper_llm_usage(payload.llm_usage.model_dump())
 
     return {"status": "success", "data": result.model_dump(exclude_none=True)}
 

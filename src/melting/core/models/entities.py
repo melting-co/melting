@@ -144,7 +144,7 @@ class Company(BaseModel):
     enrichment: Optional[Dict[str, Any]] = None
     enriched_at: Optional[datetime] = None
 
-    @field_validator('enrichment', 'research_report', 'signals', 'culture_review', mode='before')
+    @field_validator('enrichment', 'research_report', 'signals', 'culture_review', 'culture_scraped_content', mode='before')
     @classmethod
     def parse_jsonb(cls, v):
         if v is None:
@@ -167,6 +167,7 @@ class Company(BaseModel):
     culture_review: Optional[Dict[str, Any]] = None
     culture_review_generated_at: Optional[datetime] = None
     culture_review_error: Optional[str] = None
+    culture_scraped_content: Optional[Dict[str, Any]] = None
 
     created_at: datetime
     updated_at: datetime

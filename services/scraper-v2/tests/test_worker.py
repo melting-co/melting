@@ -176,13 +176,14 @@ class TestCultureJobType:
             webhook_url="https://example.com/webhook",
         )
         mock_result = {
-            "vibe_tags": ["innovative"],
-            "summary": "Great place.",
-            "pros": ["Good"],
-            "cons": ["Bad"],
-            "confidence_score": 0.5,
-            "sources_used": ["about_page"],
-            "source_urls": ["https://example.com/about"],
+            "pages": [
+                {
+                    "source": "about_page",
+                    "url": "https://example.com/about",
+                    "content": "About content here.",
+                }
+            ],
+            "pages_scraped": 1,
         }
         with patch(
             "src.culture.analyzer.analyze_company_culture",
@@ -190,5 +191,5 @@ class TestCultureJobType:
             return_value=mock_result,
         ):
             result = await pool._process_job(job)
-            assert "culture_review" in result
-            assert result["culture_review"]["vibe_tags"] == ["innovative"]
+            assert "scraped_content" in result
+            assert result["scraped_content"]["pages_scraped"] == 1

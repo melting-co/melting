@@ -805,6 +805,30 @@ class NewsListResult(BaseModel):
     company_id: str
 
 
+class CulturePageContent(BaseModel):
+    """A single scraped culture page."""
+    source: str
+    url: str
+    content: str
+
+
+class CulturePagesResult(BaseModel):
+    """Result of getting scraped culture pages for a company."""
+    company_id: str
+    company_name: str
+    status: Optional[str] = None
+    pages: Optional[List[CulturePageContent]] = None
+    scraped_at: Optional[str] = None
+    has_existing_review: bool = False
+    hint: Optional[str] = None
+
+
+class SaveCultureReviewResult(BaseModel):
+    """Result of saving a culture review."""
+    success: bool
+    company_id: str
+
+
 class SaveNewsTldrResult(BaseModel):
     """Result of saving a news TLDR."""
     success: bool

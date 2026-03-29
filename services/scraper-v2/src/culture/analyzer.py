@@ -1,12 +1,9 @@
-"""Culture analysis pipeline: scrape company pages and generate culture review via LLM."""
+"""Culture scraping pipeline: scrape company pages and return raw content."""
 
-import json
 from typing import Dict, List, Optional, Tuple
 
 from src.browser.pool import browser_pool
-from src.culture.models import CultureReviewResult
-from src.culture.prompts import CULTURE_ANALYSIS_PROMPT
-from src.llm.client import get_client, get_semaphore
+from src.culture.models import CultureScrapeResult, ScrapedPage
 from src.logging_config import service_logger
 
 # Pages to attempt scraping (in priority order)
@@ -19,7 +16,7 @@ async def analyze_company_culture(
     website: str,
     career_page_url: Optional[str] = None,
 ) -> Dict:
-    """Scrape company pages and generate culture review via LLM."""
+    """Scrape company pages and return raw content for culture analysis."""
     pages_content, sources_used, source_urls = await _scrape_company_pages(
         website, career_page_url
     )
@@ -27,23 +24,13 @@ async def analyze_company_culture(
     if not pages_content:
         raise ValueError("No public pages found")
 
-    review = await _generate_culture_review(company_name, pages_content)
+    pages = []
+    for content, source, url in zip(pages_content, sources_used, source_urls):
+        # Strip the "=== LABEL ===" prefix added during scraping
+        clean_content = content.split("\n", 1)[1] if "\n" in content else content
+        pages.append(ScrapedPage(source=source, url=url, content=clean_content))
 
-    # Adjust confidence based on pages scraped
-    page_count = len(sources_used)
-    confidence_lookup = {1: 0.2, 2: 0.5, 3: 0.8}
-    if page_count not in confidence_lookup:
-        raise ValueError(f"Unexpected page count: {page_count}")
-    confidence_base = confidence_lookup[page_count]
-    review["confidence_score"] = min(
-        max(review["confidence_score"], confidence_base),
-        confidence_base + 0.2,
-    )
-    review["sources_used"] = sources_used
-    review["source_urls"] = source_urls
-
-    # Validate with Pydantic
-    result = CultureReviewResult.model_validate(review)
+    result = CultureScrapeResult(pages=pages, pages_scraped=len(pages))
     return result.model_dump()
 
 
@@ -107,45 +94,10 @@ async def _fetch_page(url: str) -> Optional[str]:
                 if not content or len(content.strip()) < 100:
                     return None
 
-                # Truncate to avoid excessive LLM costs
+                # Truncate to avoid excessive content size
                 return content[:15000]
             finally:
                 await page.close()
     except Exception as e:
         service_logger.warning(f"Failed to fetch {url}: {e}")
         return None
-
-
-async def _generate_culture_review(
-    company_name: str,
-    pages_content: List[str],
-) -> Dict:
-    """Send scraped content to LLM for culture analysis."""
-    combined_content = "\n\n".join(pages_content)
-
-    prompt = CULTURE_ANALYSIS_PROMPT.format(
-        company_name=company_name,
-        page_contents=combined_content,
-    )
-
-    client = get_client()
-    semaphore = get_semaphore()
-
-    async with semaphore:
-        response = await client.chat.completions.create(
-            messages=[{"role": "user", "content": prompt}],
-            model="gpt-4o-mini",
-            temperature=0.2,
-        )
-
-    response_text = response.choices[0].message.content.strip()
-
-    # Strip markdown code blocks if present
-    if response_text.startswith("```"):
-        lines = response_text.split("\n")
-        if lines[-1].strip() == "```":
-            response_text = "\n".join(lines[1:-1])
-        else:
-            response_text = "\n".join(lines[1:])
-
-    return json.loads(response_text)

@@ -318,6 +318,7 @@ CREATE TABLE companies (
     culture_review JSONB,
     culture_review_generated_at TIMESTAMPTZ,
     culture_review_error TEXT,
+    culture_scraped_content JSONB,
 
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),

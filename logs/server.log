@@ -6,37 +6,37 @@
   class User(BaseModel):
 /Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:112: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Company(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:173: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:178: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class CompanyTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:193: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:198: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Job(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:245: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:250: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class JobTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:288: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:293: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class JobActivity(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:321: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:326: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Contact(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:367: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:372: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class ContactTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:417: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:422: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class ContactActivity(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:450: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:455: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Sequence(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:483: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:488: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class OutreachMessage(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:532: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:537: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class OutreachTemplate(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:573: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:578: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Interview(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:609: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:614: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Task(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:651: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:656: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Application(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:817: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:822: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedContactListItem(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:860: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:865: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedCompanyWithDetails(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:891: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:896: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedCompanyWithStats(BaseModel):
 [APP] req:-------- uid:-------- INFO: Starting server initialization...
 [APP] req:-------- uid:-------- INFO: Server configuration:
@@ -44,10 +44,10 @@
 [APP] req:-------- uid:-------- INFO:   Port: 8000
 [APP] req:-------- uid:-------- INFO:   Reload: True
 [APP] req:-------- uid:-------- INFO:   Log Level: info
-[APP] req:-------- uid:-------- INFO:   PID: 38550
+[APP] req:-------- uid:-------- INFO:   PID: 14478
 INFO:     Will watch for changes in these directories: ['/Users/saidukamara/code/startup/melting/src']
 INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
-INFO:     Started reloader process [38550] using WatchFiles
+INFO:     Started reloader process [14478] using WatchFiles
 [APP] req:-------- uid:-------- INFO: [MCP Rate Limit] Initialized: 50.0 req/sec, burst capacity 50
 [APP] req:-------- uid:-------- INFO: Sentry disabled: environment is 'development' (production only)
 /Users/saidukamara/code/startup/melting/src/melting/core/models/schemas.py:386: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
@@ -56,44 +56,44 @@ INFO:     Started reloader process [38550] using WatchFiles
   class User(BaseModel):
 /Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:112: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Company(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:173: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:178: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class CompanyTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:193: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:198: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Job(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:245: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:250: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class JobTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:288: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:293: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class JobActivity(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:321: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:326: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Contact(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:367: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:372: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class ContactTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:417: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:422: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class ContactActivity(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:450: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:455: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Sequence(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:483: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:488: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class OutreachMessage(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:532: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:537: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class OutreachTemplate(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:573: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:578: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Interview(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:609: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:614: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Task(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:651: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:656: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Application(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:817: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:822: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedContactListItem(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:860: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:865: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedCompanyWithDetails(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:891: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:896: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedCompanyWithStats(BaseModel):
 /Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
   warnings.warn(  # deprecated in 14.0 - 2024-11-09
 /Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_impl.py:17: DeprecationWarning: websockets.server.WebSocketServerProtocol is deprecated
   from websockets.server import WebSocketServerProtocol
 [APP] req:-------- uid:-------- INFO: Sentry disabled: environment is 'development' (production only)
-INFO:     Started server process [38565]
+INFO:     Started server process [14484]
 INFO:     Waiting for application startup.
 [APP] req:-------- uid:-------- INFO: ================================================================================
 [APP] req:-------- uid:-------- INFO: Starting Melting V2 server...
@@ -227,6 +227,6 @@ ERROR:    Traceback (most recent call last):
 melting.core.exceptions.SystemOperationException: Missing required environment variables: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, JWT_SECRET_KEY, OPENAI_API_KEY, APOLLO_API_KEY, FRONTEND_URL. Application cannot start. Check .env file or environment setup.
 
 ERROR:    Application startup failed. Exiting.
-INFO:     Stopping reloader process [38550]
+INFO:     Stopping reloader process [14478]
 [APP] req:-------- uid:-------- INFO: Server completed successfully
 [APP] req:-------- uid:-------- INFO: Main execution block completed

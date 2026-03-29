@@ -138,7 +138,7 @@ class WorkerPool:
             career_page_url=payload.get("career_page_url"),
         )
 
-        return {"culture_review": result}
+        return {"scraped_content": result}
 
     async def _process_job_detail(self, job: QueuedJob, payload: dict) -> dict:
         """Process job detail fetch."""

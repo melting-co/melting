@@ -395,7 +395,9 @@ async def get_company_research(company_id: str) -> Dict[str, Any]:
 @router.get("/{company_id}/culture")
 @handle_exceptions
 async def get_company_culture(company_id: str) -> Dict[str, Any]:
-    review = await company_manager.get_culture_review(company_id)
+    from melting.core.culture_manager import culture_manager
+
+    review = await culture_manager.get_review(company_id)
 
     if not review:
         return {"status": "success", "data": None}
@@ -420,5 +422,7 @@ async def get_company_culture(company_id: str) -> Dict[str, Any]:
 @router.post("/{company_id}/culture/generate")
 @handle_exceptions
 async def trigger_culture_analysis(company_id: str) -> Dict[str, Any]:
-    result = await company_manager.trigger_culture_analysis(company_id)
+    from melting.core.culture_manager import culture_manager
+
+    result = await culture_manager.trigger_analysis(company_id)
     return {"status": "success", "data": result.model_dump(exclude_none=True)}

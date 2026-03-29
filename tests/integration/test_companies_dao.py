@@ -476,6 +476,8 @@ class TestCultureReview:
     @pytest.mark.asyncio
     async def test_save_culture_review(self, test_company):
         """Saving culture review stores JSONB and sets status to complete."""
+        from melting.core.dao.culture_dao import culture_dao
+
         review = {
             "vibe_tags": ["remote-friendly", "fast-paced"],
             "summary": "A dynamic tech company.",
@@ -486,7 +488,7 @@ class TestCultureReview:
             "source_urls": ["https://test.com/careers", "https://test.com/about"],
         }
 
-        result = await companies_dao.save_culture_review(test_company.id, review)
+        result = await culture_dao.save_review(test_company.id, review)
 
         assert result is not None
         assert result.culture_review_status == "complete"
@@ -497,10 +499,12 @@ class TestCultureReview:
     @pytest.mark.asyncio
     async def test_get_culture_review(self, test_company):
         """Getting culture review returns stored data with metadata."""
-        review = {"vibe_tags": ["startup-energy"], "summary": "Test review"}
-        await companies_dao.save_culture_review(test_company.id, review)
+        from melting.core.dao.culture_dao import culture_dao
 
-        result = await companies_dao.get_culture_review(test_company.id)
+        review = {"vibe_tags": ["startup-energy"], "summary": "Test review"}
+        await culture_dao.save_review(test_company.id, review)
+
+        result = await culture_dao.get_review(test_company.id)
 
         assert result is not None
         assert result["review"]["vibe_tags"] == ["startup-energy"]
@@ -510,7 +514,9 @@ class TestCultureReview:
     @pytest.mark.asyncio
     async def test_get_culture_review_returns_none_when_empty(self, test_company):
         """Getting culture review returns None when no review exists."""
-        result = await companies_dao.get_culture_review(test_company.id)
+        from melting.core.dao.culture_dao import culture_dao
+
+        result = await culture_dao.get_review(test_company.id)
 
         assert result is None
 
@@ -537,6 +543,8 @@ class TestCultureReview:
     @pytest.mark.asyncio
     async def test_get_companies_needing_culture_refresh(self, clean_database):
         """Companies with no review or stale review are returned for refresh."""
+        from melting.core.dao.culture_dao import culture_dao
+
         # Company with no review but has website
         company_no_review = await companies_dao.create({
             "name": "No Review Co",
@@ -550,7 +558,7 @@ class TestCultureReview:
             "domain": "nowebsite.com",
         })
 
-        result = await companies_dao.get_companies_needing_culture_refresh()
+        result = await culture_dao.get_companies_needing_refresh()
 
         company_ids = [c.id for c in result]
         assert company_no_review.id in company_ids

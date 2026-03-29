@@ -184,3 +184,15 @@
 2026-03-25 19:08:33 - ERROR - Webhook failed after 4 attempts: https://example.com/webhook
 2026-03-25 19:08:33 - INFO - Job enqueued: job-1 (company-1)
 2026-03-25 19:08:33 - INFO - Duplicate job skipped: company-1:culture
+2026-03-29 14:53:28 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-29 14:53:28 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-29 14:53:28 - INFO - Duplicate job skipped: test-company-123:career
+2026-03-29 14:53:28 - INFO - Job enqueued: job-1 (company-1)
+2026-03-29 14:53:28 - INFO - Job enqueued: job-2 (company-1)
+2026-03-29 14:53:28 - INFO - Webhook delivered: https://example.com/webhook
+2026-03-29 14:53:28 - WARNING - Webhook attempt 1 failed: Connection failed, retrying in 1s
+2026-03-29 14:53:28 - WARNING - Webhook attempt 2 failed: Connection failed, retrying in 2s
+2026-03-29 14:53:28 - WARNING - Webhook attempt 3 failed: Connection failed, retrying in 4s
+2026-03-29 14:53:28 - ERROR - Webhook failed after 4 attempts: https://example.com/webhook
+2026-03-29 14:53:28 - INFO - Job enqueued: job-1 (company-1)
+2026-03-29 14:53:28 - INFO - Duplicate job skipped: company-1:culture

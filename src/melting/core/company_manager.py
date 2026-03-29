@@ -18,7 +18,7 @@ from melting.core.dao.companies_dao import companies_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.models.common import AsyncOperationStatus, WebhookProcessingResult
 from melting.core.models.entities import Company, Contact, Job, NewsArticle
-from melting.core.models.schemas import CompanySearchResult, CultureReview, ResearchReport
+from melting.core.models.schemas import CompanySearchResult, ResearchReport
 from melting.infra.logging import app_logger
 
 MAX_DISCOVERIES_PER_DAY = 3
@@ -145,17 +145,13 @@ class CompanyManager:
 
         # Auto-trigger culture analysis if company has a website
         if company.website:
-            try:
-                await scraper_client.queue_culture_analysis(
-                    company_id=company.id,
-                    company_name=company.name,
-                    website=company.website,
-                    career_page_url=company.career_page_url,
-                )
-                await companies_dao.update(company.id, {"culture_review_status": "queued"})
-                app_logger.info(f"Auto-queued culture analysis for new company {company.id}")
-            except Exception as e:
-                app_logger.warning(f"Failed to auto-queue culture analysis for {company.id}: {e}")
+            from melting.core.culture_manager import culture_manager
+            await culture_manager.queue_for_company(
+                company_id=company.id,
+                company_name=company.name,
+                website=company.website,
+                career_page_url=company.career_page_url,
+            )
 
         return company
 
@@ -884,102 +880,7 @@ class CompanyManager:
             "company_name": company.name,
         }
 
-    async def get_culture_review(self, company_id: str) -> Optional[CultureReview]:
-        company = await companies_dao.get_by_id(company_id)
-        if not company:
-            raise ResourceNotFoundException("Company not found")
-
-        review_data = await companies_dao.get_culture_review(company_id)
-        if not review_data:
-            return None
-
-        review = review_data["review"]
-        return CultureReview(
-            company_id=company_id,
-            vibe_tags=review["vibe_tags"],
-            summary=review["summary"],
-            pros=review["pros"],
-            cons=review["cons"],
-            confidence_score=review["confidence_score"],
-            sources_used=review["sources_used"],
-            source_urls=review.get("source_urls", []),
-            generated_at=review_data["generated_at"],
-            status=review_data["status"],
-        )
-
-    async def trigger_culture_analysis(self, company_id: str) -> AsyncOperationStatus:
-        company = await companies_dao.get_by_id(company_id)
-        if not company:
-            raise ResourceNotFoundException("Company not found")
-
-        if not company.website:
-            raise ValidationException("Company does not have a website configured")
-
-        if company.culture_review_status in ("queued", "processing"):
-            return AsyncOperationStatus(
-                status="pending",
-                company_id=company_id,
-                message="Culture analysis already in progress.",
-            )
-
-        await companies_dao.update(company_id, {"culture_review_status": "queued"})
-
-        queue_result = await scraper_client.queue_culture_analysis(
-            company_id=company_id,
-            company_name=company.name,
-            website=company.website,
-            career_page_url=company.career_page_url,
-        )
-
-        app_logger.info(f"Queued culture analysis for company: {company_id}")
-
-        return AsyncOperationStatus(
-            status="queued",
-            company_id=company_id,
-            job_id=queue_result.get("job_id"),
-        )
-
-    async def process_culture_review_webhook(
-        self,
-        company_id: str,
-        success: bool,
-        culture_review: Optional[Dict[str, Any]] = None,
-        error: Optional[str] = None,
-    ) -> WebhookProcessingResult:
-        if not success:
-            await companies_dao.update(company_id, {
-                "culture_review_status": "failed",
-                "culture_review_error": error,
-            })
-            app_logger.warning(f"Culture analysis failed for company {company_id}: {error}")
-            return WebhookProcessingResult(status="failed", error=error or "Culture analysis failed")
-
-        await companies_dao.save_culture_review(company_id, culture_review)
-        app_logger.info(f"Culture review saved for company {company_id}")
-        return WebhookProcessingResult(status="success")
-
-    async def refresh_culture_reviews(self, max_age_days: int = 90, limit: int = 50) -> int:
-        companies = await companies_dao.get_companies_needing_culture_refresh(
-            max_age_days=max_age_days,
-            limit=limit,
-        )
-
-        queued_count = 0
-        for company in companies:
-            try:
-                await companies_dao.update(company.id, {"culture_review_status": "queued"})
-                await scraper_client.queue_culture_analysis(
-                    company_id=company.id,
-                    company_name=company.name,
-                    website=company.website,
-                    career_page_url=company.career_page_url,
-                )
-                queued_count += 1
-            except Exception as e:
-                app_logger.warning(f"Failed to queue culture refresh for {company.id}: {e}")
-
-        app_logger.info(f"Queued {queued_count} companies for culture review refresh")
-        return queued_count
+    # Culture methods delegated to culture_manager (melting.core.culture_manager)
 
     def _map_apollo_to_company(self, domain: str, org: Dict[str, Any]) -> Dict[str, Any]:
         """Map Apollo organization data to company fields."""
