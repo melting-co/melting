@@ -36,7 +36,10 @@ from melting.core.models.mcp_responses import (
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 from melting.mcp_server.prompts import load_prompt
-from melting.mcp_server.validation.validators import validate_culture_review, validate_research_report
+from melting.mcp_server.validation.validators import (
+    validate_culture_review,
+    validate_research_report,
+)
 
 # Type aliases for common Literal types
 CompanyAction = Literal["track", "update", "untrack"]

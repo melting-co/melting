@@ -29,9 +29,6 @@ class DigestManager:
             return hot_companies[:5]
 
         user_industries = [i.lower() for i in (user_profile.get("industries") or [])]
-        user_roles = [r.lower() for r in (user_profile.get("target_roles") or [])]
-        user_locations = [l.lower() for l in (user_profile.get("locations") or [])]
-        user_stages = [s.lower() for s in (user_profile.get("company_stages") or [])]
 
         scored = []
         for company in hot_companies:
@@ -51,7 +48,7 @@ class DigestManager:
             funding_count = company["funding_count"]
             if funding_count > 0:
                 score += 2
-                reasons.append(f"Recent funding activity")
+                reasons.append("Recent funding activity")
 
             signal_count = company["signal_count"]
             score += min(signal_count, 3)
@@ -79,7 +76,7 @@ class DigestManager:
 
         user_roles = [r.lower() for r in (user_profile.get("target_roles") or [])]
         user_skills = [s.lower() for s in (user_profile.get("top_skills") or [])]
-        user_locations = [l.lower() for l in (user_profile.get("locations") or [])]
+        user_locations = [loc.lower() for loc in (user_profile.get("locations") or [])]
         user_remote = (user_profile.get("remote_preference") or "").lower()
 
         scored = []

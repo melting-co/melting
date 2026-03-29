@@ -8,7 +8,10 @@ from melting.mcp_server.validation.limits import (
     MAX_NOTES_SIZE_BYTES,
     MAX_REPORT_SIZE_BYTES,
 )
-from melting.mcp_server.validation.schemas import CULTURE_REVIEW_SCHEMA, RESEARCH_REPORT_SCHEMA
+from melting.mcp_server.validation.schemas import (
+    CULTURE_REVIEW_SCHEMA,
+    RESEARCH_REPORT_SCHEMA,
+)
 
 
 def _validate_byte_size(content_bytes: bytes, max_bytes: int) -> Tuple[bool, str]:
