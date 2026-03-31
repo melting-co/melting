@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Search,
   Loader2,
@@ -101,12 +102,12 @@ function JobCard({ job, matchScore }: { job: Job; matchScore: number }) {
             <div className="min-w-0">
               <h3 className="text-sm font-medium text-foreground truncate">{job.title}</h3>
               {job.company && (
-                <a
-                  href={`/companies/${job.company_id}`}
+                <Link
+                  to={`/companies/${job.company_id}`}
                   className="text-xs text-muted-foreground hover:text-accent transition-colors"
                 >
                   {job.company.name}
-                </a>
+                </Link>
               )}
             </div>
 

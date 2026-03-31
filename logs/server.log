@@ -6,37 +6,37 @@
   class User(BaseModel):
 /Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:112: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Company(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:178: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:179: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class CompanyTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:198: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:199: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Job(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:250: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:251: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class JobTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:293: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:294: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class JobActivity(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:326: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:327: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Contact(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:372: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:373: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class ContactTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:422: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:423: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class ContactActivity(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:455: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:456: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Sequence(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:488: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:489: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class OutreachMessage(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:537: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:538: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class OutreachTemplate(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:578: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:579: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Interview(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:614: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:615: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Task(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:656: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:657: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Application(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:822: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:823: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedContactListItem(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:865: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:866: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedCompanyWithDetails(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:896: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:897: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedCompanyWithStats(BaseModel):
 [APP] req:-------- uid:-------- INFO: Starting server initialization...
 [APP] req:-------- uid:-------- INFO: Server configuration:
@@ -44,10 +44,10 @@
 [APP] req:-------- uid:-------- INFO:   Port: 8000
 [APP] req:-------- uid:-------- INFO:   Reload: True
 [APP] req:-------- uid:-------- INFO:   Log Level: info
-[APP] req:-------- uid:-------- INFO:   PID: 14478
+[APP] req:-------- uid:-------- INFO:   PID: 67938
 INFO:     Will watch for changes in these directories: ['/Users/saidukamara/code/startup/melting/src']
 INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
-INFO:     Started reloader process [14478] using WatchFiles
+INFO:     Started reloader process [67938] using WatchFiles
 [APP] req:-------- uid:-------- INFO: [MCP Rate Limit] Initialized: 50.0 req/sec, burst capacity 50
 [APP] req:-------- uid:-------- INFO: Sentry disabled: environment is 'development' (production only)
 /Users/saidukamara/code/startup/melting/src/melting/core/models/schemas.py:386: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
@@ -56,60 +56,296 @@ INFO:     Started reloader process [14478] using WatchFiles
   class User(BaseModel):
 /Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:112: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Company(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:178: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:179: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class CompanyTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:198: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:199: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Job(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:250: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:251: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class JobTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:293: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:294: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class JobActivity(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:326: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:327: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Contact(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:372: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:373: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class ContactTracking(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:422: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:423: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class ContactActivity(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:455: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:456: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Sequence(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:488: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:489: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class OutreachMessage(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:537: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:538: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class OutreachTemplate(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:578: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:579: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Interview(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:614: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:615: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Task(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:656: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:657: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class Application(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:822: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:823: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedContactListItem(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:865: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:866: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedCompanyWithDetails(BaseModel):
-/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:896: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+/Users/saidukamara/code/startup/melting/src/melting/core/models/entities.py:897: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
   class TrackedCompanyWithStats(BaseModel):
 /Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
   warnings.warn(  # deprecated in 14.0 - 2024-11-09
 /Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_impl.py:17: DeprecationWarning: websockets.server.WebSocketServerProtocol is deprecated
   from websockets.server import WebSocketServerProtocol
 [APP] req:-------- uid:-------- INFO: Sentry disabled: environment is 'development' (production only)
-INFO:     Started server process [14484]
+INFO:     Started server process [67941]
 INFO:     Waiting for application startup.
 [APP] req:-------- uid:-------- INFO: ================================================================================
 [APP] req:-------- uid:-------- INFO: Starting Melting V2 server...
 [APP] req:-------- uid:-------- INFO: ================================================================================
 [APP] req:-------- uid:-------- INFO: Validating environment configuration...
-[APP] req:-------- uid:-------- ERROR: Missing required environment variables: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, JWT_SECRET_KEY, OPENAI_API_KEY, APOLLO_API_KEY, FRONTEND_URL. Application cannot start. Check .env file or environment setup.
-[APP] req:-------- uid:-------- ERROR: System operation error: Missing required environment variables: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, JWT_SECRET_KEY, OPENAI_API_KEY, APOLLO_API_KEY, FRONTEND_URL. Application cannot start. Check .env file or environment setup.
-[APP] req:-------- uid:-------- WARNING: SystemOperationException created without nested exception - consider passing the original exception for better debugging
-[APP] req:-------- uid:-------- ERROR: Error during application startup: Missing required environment variables: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, JWT_SECRET_KEY, OPENAI_API_KEY, APOLLO_API_KEY, FRONTEND_URL. Application cannot start. Check .env file or environment setup.
-[APP] req:-------- uid:-------- ERROR: Exception details: Traceback (most recent call last):
-  File "/Users/saidukamara/code/startup/melting/src/melting/api/servers/main.py", line 77, in lifespan
-    Config.validate()
-  File "/Users/saidukamara/code/startup/melting/src/melting/core/config.py", line 58, in validate
-    raise SystemOperationException(error_msg)
-melting.core.exceptions.SystemOperationException: Missing required environment variables: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, JWT_SECRET_KEY, OPENAI_API_KEY, APOLLO_API_KEY, FRONTEND_URL. Application cannot start. Check .env file or environment setup.
+[APP] req:-------- uid:-------- INFO: Environment configuration validated successfully
+[APP] req:-------- uid:-------- INFO: Initializing database connection pool...
+Database connection pool initialized
+[APP] req:-------- uid:-------- INFO: Database connection pool initialized
+[APP] req:-------- uid:-------- INFO: Event bus: 13 handlers registered
+[APP] req:-------- uid:-------- INFO: Initializing MCP server...
+[APP] req:-------- uid:-------- INFO: MCP server initialized
+[APP] req:-------- uid:-------- INFO: ================================================================================
+[APP] req:-------- uid:-------- INFO: Server ready at http://localhost:8000
+[APP] req:-------- uid:-------- INFO: API docs available at http://localhost:8000/docs
+[APP] req:-------- uid:-------- INFO: Send SIGUSR1 to dump thread traces: kill -SIGUSR1 67941
+[APP] req:-------- uid:-------- INFO: ================================================================================
+INFO:     Application startup complete.
+INFO:     127.0.0.1:53384 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:53386 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+[APP] req:91bce78e uid:-------- INFO: [AUTH] Login attempt - email: testuser@melting.dev
+[APP] req:91bce78e uid:-------- INFO: User 'testuser@melting.dev' logged in (user_id: 5ecf16b8-cbf7-414d-9355-e9ece116f649)
+[APP] req:91bce78e uid:-------- INFO: [HTTP] POST /api/auth/login - 200 - 211.7ms
+INFO:     127.0.0.1:53389 - "POST /api/auth/login HTTP/1.1" 200 OK
+[APP] req:4b891e01 uid:-------- INFO: ✓ Database validation successful for user 'testuser@melting.dev'
+[APP] req:4b891e01 uid:e116f649 INFO: 📍 GET /api/users/me - User: 'testuser@melting.dev'
+[APP] req:36800e2f uid:e116f649 INFO: 📍 GET /api/tasks - User: 'testuser@melting.dev'
+[APP] req:6531a348 uid:e116f649 INFO: 📍 GET /api/tracking/companies/with-stats - User: 'testuser@melting.dev'
+[APP] req:4b891e01 uid:e116f649 INFO: [HTTP] GET /api/users/me - 200 - 6.0ms
+INFO:     127.0.0.1:53392 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:36800e2f uid:e116f649 INFO: [HTTP] GET /api/tasks - 200 - 8.9ms
+INFO:     127.0.0.1:53396 - "GET /api/tasks?include_completed=true HTTP/1.1" 200 OK
+[APP] req:6f00fed3 uid:e116f649 INFO: 📍 GET /api/tasks - User: 'testuser@melting.dev'
+[APP] req:6531a348 uid:e116f649 INFO: [HTTP] GET /api/tracking/companies/with-stats - 200 - 10.8ms
+INFO:     127.0.0.1:53398 - "GET /api/tracking/companies/with-stats HTTP/1.1" 200 OK
+[APP] req:6f00fed3 uid:e116f649 INFO: [HTTP] GET /api/tasks - 200 - 1.5ms
+INFO:     127.0.0.1:53401 - "GET /api/tasks?include_completed=true HTTP/1.1" 200 OK
+[APP] req:e926b19c uid:e116f649 INFO: 📍 GET /api/tracking/companies/with-stats - User: 'testuser@melting.dev'
+[APP] req:28f41d44 uid:e116f649 INFO: 📍 GET /api/users/me - User: 'testuser@melting.dev'
+[APP] req:cddda18d uid:e116f649 INFO: 📍 GET /api/users/me/resume - User: 'testuser@melting.dev'
+[APP] req:cddda18d uid:e116f649 INFO: [HTTP] GET /api/users/me/resume - 200 - 0.7ms
+INFO:     127.0.0.1:53410 - "GET /api/users/me/resume HTTP/1.1" 200 OK
+[APP] req:6aa9d4e1 uid:e116f649 INFO: 📍 GET /api/users/me/resume - User: 'testuser@melting.dev'
+[APP] req:e926b19c uid:e116f649 INFO: [HTTP] GET /api/tracking/companies/with-stats - 200 - 5.1ms
+[APP] req:28f41d44 uid:e116f649 INFO: [HTTP] GET /api/users/me - 200 - 4.4ms
+INFO:     127.0.0.1:53404 - "GET /api/tracking/companies/with-stats HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53408 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:6aa9d4e1 uid:e116f649 INFO: [HTTP] GET /api/users/me/resume - 200 - 1.6ms
+INFO:     127.0.0.1:53413 - "GET /api/users/me/resume HTTP/1.1" 200 OK
+[APP] req:f695f90a uid:e116f649 INFO: 📍 GET /api/users/me - User: 'testuser@melting.dev'
+[APP] req:f695f90a uid:e116f649 INFO: [HTTP] GET /api/users/me - 200 - 2.1ms
+INFO:     127.0.0.1:53416 - "GET /api/users/me HTTP/1.1" 200 OK
+[APP] req:7216a9da uid:e116f649 INFO: 📍 POST /api/users/me/resume - User: 'testuser@melting.dev'
+[APP] req:7216a9da uid:e116f649 INFO: Extracted 3367 characters from PDF
+[APP] req:7216a9da uid:e116f649 ERROR: System operation error: Failed to initialize GCS client: Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc for more information.
+[APP] req:7216a9da uid:e116f649 ERROR: Exception type: DefaultCredentialsError
+[APP] req:7216a9da uid:e116f649 ERROR: Stack trace:
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 65, in _get_client
+    self._client = storage.Client(project=self.project_id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/storage/client.py", line 265, in __init__
+    super(Client, self).__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 340, in __init__
+    Client.__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 197, in __init__
+    credentials, _ = google.auth.default(scopes=scopes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/auth/_default.py", line 752, in default
+    raise exceptions.DefaultCredentialsError(_CLOUD_SDK_MISSING_CREDENTIALS)
+google.auth.exceptions.DefaultCredentialsError: Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc for more information.
 
+[APP] req:7216a9da uid:e116f649 ERROR: Original exception: Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc for more information.
+[APP] req:7216a9da uid:e116f649 ERROR: System operation error: Failed to upload to GCS: Failed to initialize GCS client
+[APP] req:7216a9da uid:e116f649 ERROR: Exception type: SystemOperationException
+[APP] req:7216a9da uid:e116f649 ERROR: Stack trace:
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 65, in _get_client
+    self._client = storage.Client(project=self.project_id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/storage/client.py", line 265, in __init__
+    super(Client, self).__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 340, in __init__
+    Client.__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 197, in __init__
+    credentials, _ = google.auth.default(scopes=scopes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/auth/_default.py", line 752, in default
+    raise exceptions.DefaultCredentialsError(_CLOUD_SDK_MISSING_CREDENTIALS)
+google.auth.exceptions.DefaultCredentialsError: Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc for more information.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 86, in upload_blob
+    blob = self._get_bucket().blob(key)
+           ^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 73, in _get_bucket
+    self._bucket = self._get_client().bucket(self.bucket_name)
+                   ^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 67, in _get_client
+    raise SystemOperationException("Failed to initialize GCS client", e)
+melting.core.exceptions.SystemOperationException: Failed to initialize GCS client
+
+[APP] req:7216a9da uid:e116f649 ERROR: Original exception: Failed to initialize GCS client
+[APP] req:7216a9da uid:e116f649 ERROR: System error in upload_resume: Failed to upload to GCS
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 65, in _get_client
+    self._client = storage.Client(project=self.project_id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/storage/client.py", line 265, in __init__
+    super(Client, self).__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 340, in __init__
+    Client.__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 197, in __init__
+    credentials, _ = google.auth.default(scopes=scopes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/auth/_default.py", line 752, in default
+    raise exceptions.DefaultCredentialsError(_CLOUD_SDK_MISSING_CREDENTIALS)
+google.auth.exceptions.DefaultCredentialsError: Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc for more information.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 86, in upload_blob
+    blob = self._get_bucket().blob(key)
+           ^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 73, in _get_bucket
+    self._bucket = self._get_client().bucket(self.bucket_name)
+                   ^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 67, in _get_client
+    raise SystemOperationException("Failed to initialize GCS client", e)
+melting.core.exceptions.SystemOperationException: Failed to initialize GCS client
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/api/response_handler.py", line 127, in async_wrapper
+    return await func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/api/routes/users.py", line 236, in upload_resume
+    result = await user_manager.upload_resume(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/core/user_manager.py", line 110, in upload_resume
+    await gcs_client.upload_blob(
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 96, in upload_blob
+    raise SystemOperationException("Failed to upload to GCS", e)
+melting.core.exceptions.SystemOperationException: Failed to upload to GCS
+
+[APP] req:7216a9da uid:e116f649 INFO: [HTTP] POST /api/users/me/resume - 500 - 6218.4ms
+INFO:     127.0.0.1:53423 - "POST /api/users/me/resume HTTP/1.1" 500 Internal Server Error
+[APP] req:f0e7d3f0 uid:e116f649 INFO: 📍 POST /api/users/me/resume - User: 'testuser@melting.dev'
+[APP] req:f0e7d3f0 uid:e116f649 INFO: Extracted 3368 characters from PDF
+[APP] req:f0e7d3f0 uid:e116f649 ERROR: System operation error: Failed to initialize GCS client: Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc for more information.
+[APP] req:f0e7d3f0 uid:e116f649 ERROR: Exception type: DefaultCredentialsError
+[APP] req:f0e7d3f0 uid:e116f649 ERROR: Stack trace:
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 65, in _get_client
+    self._client = storage.Client(project=self.project_id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/storage/client.py", line 265, in __init__
+    super(Client, self).__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 340, in __init__
+    Client.__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 197, in __init__
+    credentials, _ = google.auth.default(scopes=scopes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/auth/_default.py", line 752, in default
+    raise exceptions.DefaultCredentialsError(_CLOUD_SDK_MISSING_CREDENTIALS)
+google.auth.exceptions.DefaultCredentialsError: Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc for more information.
+
+[APP] req:f0e7d3f0 uid:e116f649 ERROR: Original exception: Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc for more information.
+[APP] req:f0e7d3f0 uid:e116f649 ERROR: System operation error: Failed to upload to GCS: Failed to initialize GCS client
+[APP] req:f0e7d3f0 uid:e116f649 ERROR: Exception type: SystemOperationException
+[APP] req:f0e7d3f0 uid:e116f649 ERROR: Stack trace:
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 65, in _get_client
+    self._client = storage.Client(project=self.project_id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/storage/client.py", line 265, in __init__
+    super(Client, self).__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 340, in __init__
+    Client.__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 197, in __init__
+    credentials, _ = google.auth.default(scopes=scopes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/auth/_default.py", line 752, in default
+    raise exceptions.DefaultCredentialsError(_CLOUD_SDK_MISSING_CREDENTIALS)
+google.auth.exceptions.DefaultCredentialsError: Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc for more information.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 86, in upload_blob
+    blob = self._get_bucket().blob(key)
+           ^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 73, in _get_bucket
+    self._bucket = self._get_client().bucket(self.bucket_name)
+                   ^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 67, in _get_client
+    raise SystemOperationException("Failed to initialize GCS client", e)
+melting.core.exceptions.SystemOperationException: Failed to initialize GCS client
+
+[APP] req:f0e7d3f0 uid:e116f649 ERROR: Original exception: Failed to initialize GCS client
+[APP] req:f0e7d3f0 uid:e116f649 ERROR: System error in upload_resume: Failed to upload to GCS
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 65, in _get_client
+    self._client = storage.Client(project=self.project_id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/storage/client.py", line 265, in __init__
+    super(Client, self).__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 340, in __init__
+    Client.__init__(
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/cloud/client/__init__.py", line 197, in __init__
+    credentials, _ = google.auth.default(scopes=scopes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/google/auth/_default.py", line 752, in default
+    raise exceptions.DefaultCredentialsError(_CLOUD_SDK_MISSING_CREDENTIALS)
+google.auth.exceptions.DefaultCredentialsError: Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc for more information.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 86, in upload_blob
+    blob = self._get_bucket().blob(key)
+           ^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 73, in _get_bucket
+    self._bucket = self._get_client().bucket(self.bucket_name)
+                   ^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 67, in _get_client
+    raise SystemOperationException("Failed to initialize GCS client", e)
+melting.core.exceptions.SystemOperationException: Failed to initialize GCS client
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/saidukamara/code/startup/melting/src/melting/api/response_handler.py", line 127, in async_wrapper
+    return await func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/api/routes/users.py", line 236, in upload_resume
+    result = await user_manager.upload_resume(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/saidukamara/code/startup/melting/src/melting/core/user_manager.py", line 110, in upload_resume
+    await gcs_client.upload_blob(
+  File "/Users/saidukamara/code/startup/melting/src/melting/connectors/gcs_client.py", line 96, in upload_blob
+    raise SystemOperationException("Failed to upload to GCS", e)
+melting.core.exceptions.SystemOperationException: Failed to upload to GCS
+
+[APP] req:f0e7d3f0 uid:e116f649 INFO: [HTTP] POST /api/users/me/resume - 500 - 6079.0ms
+INFO:     127.0.0.1:53431 - "POST /api/users/me/resume HTTP/1.1" 500 Internal Server Error
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
 [APP] req:-------- uid:-------- INFO: ================================================================================
 [APP] req:-------- uid:-------- INFO: Shutting down Melting V2 server...
 [APP] req:-------- uid:-------- INFO: ================================================================================
@@ -119,114 +355,8 @@ Database connection pools closed
 [APP] req:-------- uid:-------- INFO: ================================================================================
 [APP] req:-------- uid:-------- INFO: Shutdown complete
 [APP] req:-------- uid:-------- INFO: ================================================================================
-ERROR:    Traceback (most recent call last):
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/starlette/routing.py", line 694, in lifespan
-    async with self.lifespan_context(app) as maybe_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/venv/lib/python3.12/site-packages/fastapi/routing.py", line 212, in merged_lifespan
-    async with original_context(app) as maybe_original_state:
-  File "/Users/saidukamara/.pyenv/versions/3.12.3/lib/python3.12/contextlib.py", line 210, in __aenter__
-    return await anext(self.gen)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/saidukamara/code/startup/melting/src/melting/api/servers/main.py", line 77, in lifespan
-    Config.validate()
-  File "/Users/saidukamara/code/startup/melting/src/melting/core/config.py", line 58, in validate
-    raise SystemOperationException(error_msg)
-melting.core.exceptions.SystemOperationException: Missing required environment variables: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, JWT_SECRET_KEY, OPENAI_API_KEY, APOLLO_API_KEY, FRONTEND_URL. Application cannot start. Check .env file or environment setup.
-
-ERROR:    Application startup failed. Exiting.
-INFO:     Stopping reloader process [14478]
+INFO:     Application shutdown complete.
+INFO:     Finished server process [67941]
+INFO:     Stopping reloader process [67938]
 [APP] req:-------- uid:-------- INFO: Server completed successfully
 [APP] req:-------- uid:-------- INFO: Main execution block completed
