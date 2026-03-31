@@ -40,6 +40,9 @@ uv.lock
 content/drafts/
 content/**/.DS_Store
 
+# Script output (unresolved signals, etc.)
+output/
+
 # Temporary preview output
 tmp/
 *.pdf
