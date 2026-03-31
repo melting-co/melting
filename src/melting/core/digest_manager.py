@@ -250,7 +250,7 @@ class DigestManager:
             lines.append("---")
             lines.append("YOUR TASKS\n")
             for task in tasks:
-                source = task.get("source", "")
+                source = task["source"]
                 prefix = "[auto] " if source.startswith("auto_") else ""
                 lines.append(f"  [ ] {prefix}{task['title']}")
             lines.append("")
@@ -259,10 +259,10 @@ class DigestManager:
         if stats:
             lines.append("---")
             lines.append("STATS\n")
-            lines.append(f"  Tracked companies: {stats.get('tracked_companies', 0)}")
-            lines.append(f"  Tracked jobs: {stats.get('tracked_jobs', 0)}")
-            lines.append(f"  Pending tasks: {stats.get('pending_tasks', 0)}")
-            lines.append(f"  Upcoming interviews: {stats.get('upcoming_interviews', 0)}")
+            lines.append(f"  Tracked companies: {stats['tracked_companies']}")
+            lines.append(f"  Tracked jobs: {stats['tracked_jobs']}")
+            lines.append(f"  Pending tasks: {stats['pending_tasks']}")
+            lines.append(f"  Upcoming interviews: {stats['upcoming_interviews']}")
             lines.append("")
 
         lines.append("---")
@@ -289,7 +289,7 @@ class DigestManager:
             jobs = await companies_dao.get_jobs(company_id)
             for job in jobs:
                 job_dict = job.model_dump()
-                job_dict["company_name"] = company.get("company_name", "")
+                job_dict["company_name"] = company["company_name"]
                 all_jobs.append(job_dict)
 
         top_jobs = self._match_jobs(all_jobs, user_profile)
