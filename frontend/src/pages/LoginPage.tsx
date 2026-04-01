@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
+import { Logo } from '@/components/Logo';
 import { useAuth } from '@/contexts/AuthContext';
 
 export function LoginPage() {
@@ -65,8 +66,7 @@ export function LoginPage() {
         {/* Logo */}
         <div className="flex flex-col items-center gap-2 mb-12">
           <Link to="/" className="flex items-center">
-            <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
-            <h1 className="text-2xl font-semibold text-foreground -ml-0.5">elting</h1>
+            <Logo className="h-16" />
           </Link>
         </div>
 

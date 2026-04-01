@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Plus, User, LogOut, HelpCircle, BookOpen, Menu, X, Settings, Sun, Moon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Logo } from '@/components/Logo';
 import { useState, useMemo } from 'react';
 import { useCommandPalette } from '@/contexts/CommandPaletteContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -68,9 +69,8 @@ export function Header() {
         </button>
 
         {/* Logo */}
-        <Link to="/" className="flex items-center gap-1 text-lg font-bold">
-          <span className="text-primary">M</span>
-          <span className="text-foreground">elting</span>
+        <Link to="/" className="flex items-center">
+          <Logo />
         </Link>
 
         {/* Desktop Navigation */}
@@ -100,11 +100,11 @@ export function Header() {
         {/* Find New Companies Button */}
         <button
           onClick={() => openCommandPalette()}
-          className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-md bg-primary/15 border border-primary/30 text-primary text-sm font-medium hover:bg-primary/20 transition-colors cursor-pointer"
+          className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-md cmd-bar text-sm font-medium transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           Find New Companies
-          <kbd className="ml-2 text-[10px] bg-primary/15 px-1.5 py-0.5 rounded text-primary">⌘K</kbd>
+          <kbd className="ml-2 text-[10px] cmd-bar-kbd px-1.5 py-0.5 rounded">⌘K</kbd>
         </button>
 
         {/* Mobile Search Button */}

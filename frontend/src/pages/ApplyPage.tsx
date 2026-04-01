@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
+import { Logo } from '@/components/Logo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -212,8 +213,7 @@ export function ApplyPage() {
         {/* Header with logo */}
         <div className="flex items-center justify-center mb-8">
           <Link to="/" className="flex items-center">
-            <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
-            <span className="text-xl font-semibold text-foreground -ml-0.5">elting</span>
+            <Logo />
           </Link>
         </div>
 
