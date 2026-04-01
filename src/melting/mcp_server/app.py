@@ -24,6 +24,7 @@ from melting.core.exceptions import (
     AuthenticationException,
     AuthorizationException,
     ExternalServiceAuthException,
+    ResourceNotFoundException,
     SystemOperationException,
     ValidationException,
 )
@@ -298,6 +299,9 @@ def _wrap_tool_function(func):
             raise ToolError(f"Access denied: {e.detail}")
         except ValidationException as e:
             app_logger.warning(f"[MCP] Validation error in {func.__name__}: {e}")
+            raise ToolError(str(e))
+        except ResourceNotFoundException as e:
+            app_logger.warning(f"[MCP] Not found in {func.__name__}: {e}")
             raise ToolError(str(e))
         except ExternalServiceAuthException as e:
             app_logger.warning(f"[MCP] External auth error in {func.__name__}: {e.service}")
