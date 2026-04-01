@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { CheckCircle2, Circle, Eye, EyeOff } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
+import { Logo } from '@/components/Logo';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -96,8 +97,7 @@ export function SetPasswordPage() {
         {/* Logo */}
         <div className="flex flex-col items-center gap-2 mb-12">
           <div className="flex items-center">
-            <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
-            <h1 className="text-2xl font-semibold text-primary -ml-0.5">elting</h1>
+            <Logo className="h-16" />
           </div>
         </div>
 

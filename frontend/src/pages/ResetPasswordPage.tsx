@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
+import { Logo } from '@/components/Logo';
 import { API_ENDPOINTS } from '@/lib/constants';
 
 export function ResetPasswordPage() {
@@ -91,8 +92,7 @@ export function ResetPasswordPage() {
         {/* Logo */}
         <div className="flex flex-col items-center gap-2 mb-12">
           <div className="flex items-center">
-            <img src="/melting-logo.svg" alt="Melting" className="h-12 w-12" />
-            <h1 className="text-2xl font-semibold text-foreground -ml-0.5">elting</h1>
+            <Logo className="h-16" />
           </div>
         </div>
 

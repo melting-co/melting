@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
+import { Logo } from '@/components/Logo';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -49,8 +50,7 @@ export function DocsLayout() {
           <div className="flex items-center justify-between h-16">
             {/* Logo */}
             <Link to="/" className="flex items-center gap-2">
-              <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
-              <span className="text-xl font-semibold text-foreground -ml-0.5">elting</span>
+              <Logo />
             </Link>
 
             {/* Desktop nav breadcrumb */}
@@ -182,7 +182,7 @@ export function DocsLayout() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <p className="text-sm text-muted-foreground">
-              &copy; {new Date().getFullYear()} Melting. All rights reserved.
+              &copy; {new Date().getFullYear()} Melting-v2. All rights reserved.
             </p>
             <div className="flex items-center gap-6">
               <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">

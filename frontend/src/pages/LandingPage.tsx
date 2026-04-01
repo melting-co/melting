@@ -20,6 +20,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
+import { Logo } from '@/components/Logo';
 import { VideoEmbed } from '@/components/ui/video-embed';
 import { DiscordIcon } from '@/components/icons';
 import { SignUpModal } from '@/components/SignUpModal';
@@ -115,9 +116,8 @@ export function LandingPage() {
     <div className="min-h-screen bg-background">
       {/* Nav */}
       <nav className="flex items-center justify-between px-6 py-4 max-w-7xl mx-auto">
-        <Link to="/" className="flex items-center">
-          <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
-          <span className="text-xl font-semibold text-foreground -ml-0.5">elting</span>
+        <Link to="/" className="flex items-center gap-2">
+          <Logo showMark />
         </Link>
         <div className="hidden md:flex items-center gap-8 text-base text-muted-foreground">
           <a href="#how-it-works" className="hover:text-foreground transition-colors">
@@ -394,7 +394,7 @@ export function LandingPage() {
       <footer className="py-8 px-6 border-t border-border">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="text-muted-foreground text-sm">
-            &copy; {new Date().getFullYear()} Melting
+            &copy; {new Date().getFullYear()} Melting-v2
           </div>
           <nav className="flex flex-wrap justify-center items-center gap-x-4 gap-y-2 md:gap-6 text-sm">
             <Link
