@@ -1,27 +1,14 @@
-"""
-MCP Tools for Sequence Operations
+"""MCP Tools for Sequence Operations"""
 
-Tools for managing outreach sequences and contact enrollment.
-"""
-
-from typing import Annotated, List, Literal, Optional, Union
+from typing import Annotated, List, Literal, Optional
 
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
-from melting.core.models.mcp_responses import (
-    EnrolledContactListResult,
-    EnrollmentResult,
-    EnrollmentSummary,
-    SequenceDetail,
-    SequenceErrorResult,
-    SequenceNotFoundResult,
-)
 from melting.core.outreach.outreach_manager import outreach_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 
-# Type aliases for common Literal types
 SequenceStatus = Literal["draft", "active", "paused"]
 EnrollmentAction = Literal["enroll", "unenroll", "pause", "resume"]
 
@@ -31,7 +18,7 @@ async def get_sequence(
     sequence_id: Annotated[Optional[str], Field(description="UUID of the sequence (use this OR company_id)")] = None,
     company_id: Annotated[Optional[str], Field(description="UUID of the company (use this OR sequence_id)")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> Union[SequenceDetail, SequenceNotFoundResult, SequenceErrorResult]:
+) -> dict:
     """
     Get an outreach sequence by ID or company.
 
@@ -43,11 +30,11 @@ async def get_sequence(
     elif company_id:
         sequence = await outreach_manager.get_sequence(user_id, company_id)
     else:
-        return SequenceErrorResult(error="Must provide either sequence_id or company_id")
+        return {"error": "Must provide either sequence_id or company_id"}
 
     if not sequence:
-        return SequenceNotFoundResult(message="No sequence found")
-    return SequenceDetail.from_sequence_response(sequence)
+        return {"sequence": None, "message": "No sequence found"}
+    return sequence.model_dump()
 
 
 @mcp.tool
@@ -57,7 +44,7 @@ async def create_sequence(
     steps: Annotated[List[dict], Field(description="List of step configs with step_number, delay_days, and optional description")],
     status: Annotated[SequenceStatus, Field(description="Sequence status: draft, active, paused")] = "draft",
     user_id: str = Depends(get_current_user_id),
-) -> SequenceDetail:
+) -> dict:
     """
     Create an outreach sequence for a company.
 
@@ -84,18 +71,17 @@ async def create_sequence(
         steps=steps,
         status=status,
     )
-    return SequenceDetail.from_sequence_response(sequence)
+    return sequence.model_dump()
 
 
 @mcp.tool
 async def get_enrolled_contacts(
     sequence_id: Annotated[str, Field(description="UUID of the sequence")],
     user_id: str = Depends(get_current_user_id),
-) -> EnrolledContactListResult:
+) -> dict:
     """Get all contacts enrolled in a sequence with their current step and enrollment status."""
     contacts = await outreach_manager.get_enrolled_contacts(sequence_id, user_id)
-    summaries = [EnrollmentSummary.from_enrolled_dict(c) for c in contacts]
-    return EnrolledContactListResult(contacts=summaries, count=len(contacts))
+    return {"contacts": contacts, "count": len(contacts)}
 
 
 @mcp.tool
@@ -104,7 +90,7 @@ async def update_enrollment(
     action: Annotated[EnrollmentAction, Field(description="Operation: enroll, unenroll, pause, resume")],
     sequence_id: Annotated[Optional[str], Field(description="UUID of sequence (required for enroll action)")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> Union[EnrollmentResult, SequenceErrorResult]:
+) -> dict:
     """
     Manage a contact's enrollment in a sequence.
 
@@ -117,7 +103,7 @@ async def update_enrollment(
     """
     if action == "enroll":
         if not sequence_id:
-            return SequenceErrorResult(error="sequence_id required for enroll action")
+            return {"error": "sequence_id required for enroll action"}
         result = await outreach_manager.enroll_contact(
             user_id=user_id,
             contact_id=contact_id,
@@ -134,6 +120,6 @@ async def update_enrollment(
         result = await outreach_manager.resume_enrollment(user_id, contact_id)
         message = "Enrollment resumed"
     else:
-        return SequenceErrorResult(error=f"Invalid action: {action}. Use enroll, unenroll, pause, or resume")
+        return {"error": f"Invalid action: {action}. Use enroll, unenroll, pause, or resume"}
 
-    return EnrollmentResult.from_tracking(result, message=message)
+    return {**result.model_dump(), "message": message}

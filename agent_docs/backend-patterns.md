@@ -13,7 +13,7 @@ Routes → Managers → DAOs → PostgreSQL
 
 ## BaseDAO Pattern
 
-All DAOs inherit from `BaseDAO` for automatic connection management. **DAOs return dicts** - managers convert to response models when needed.
+All DAOs inherit from `BaseDAO` for automatic connection management. **DAOs return dicts** - managers convert to entity models.
 
 ```python
 from melting.core.dao.base_dao import BaseDAO

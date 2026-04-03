@@ -1,29 +1,21 @@
-"""
-MCP Tools for Contact Operations
+"""MCP Tools for Contact Operations"""
 
-Tools for tracking, managing, and discovering contacts.
-"""
-
-from typing import Annotated, List, Literal, Optional, Union
+from typing import Annotated, List, Literal, Optional
 
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
 from melting.core.company_manager import company_manager
 from melting.core.contact_tracking_manager import contact_tracking_manager
-from melting.core.models.mcp_responses import (
-    ContactDetail,
-    ContactDiscoveryStatusResult,
-    ContactErrorResult,
-    ContactListResult,
-    ContactSummary,
-    ContactTrackingResult,
-    ContactUntrackResult,
-)
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
+from melting.mcp_server.helpers import (
+    format_contact_detail,
+    format_contact_detail_from_tracked,
+    format_contact_summary,
+    format_contact_summary_from_tracked,
+)
 
-# Type aliases for common Literal types
 ContactTemperature = Literal["cold", "warm", "hot"]
 ContactAction = Literal["track", "update", "untrack"]
 
@@ -36,7 +28,7 @@ async def get_tracked_contacts(
     is_starred: Annotated[Optional[bool], Field(description="Filter by starred status")] = None,
     limit: Annotated[int, Field(description="Max contacts to return", ge=1, le=500)] = 50,
     user_id: str = Depends(get_current_user_id),
-) -> ContactListResult:
+) -> dict:
     """List your tracked contacts with optional filters."""
     result = await contact_tracking_manager.get_tracked_contacts(
         user_id=user_id,
@@ -46,18 +38,20 @@ async def get_tracked_contacts(
         is_starred=is_starred,
         limit=limit,
     )
-    summaries = [ContactSummary.from_tracked_list_item(c) for c in result.contacts]
-    return ContactListResult(contacts=summaries, count=result.total_count)
+    return {
+        "contacts": [format_contact_summary_from_tracked(c) for c in result.contacts],
+        "count": result.total_count,
+    }
 
 
 @mcp.tool
 async def get_contact(
     contact_id: Annotated[str, Field(description="UUID of the contact")],
     user_id: str = Depends(get_current_user_id),
-) -> ContactDetail:
+) -> dict:
     """Get detailed information about a tracked contact including company info, tracking status, and relationship data."""
     contact = await contact_tracking_manager.get_tracked_contact(user_id, contact_id)
-    return ContactDetail.from_tracked_with_details(contact)
+    return format_contact_detail_from_tracked(contact)
 
 
 @mcp.tool
@@ -71,7 +65,7 @@ async def update_contact(
     how_we_met: Annotated[Optional[str], Field(description="How you met this person")] = None,
     can_refer_me: Annotated[Optional[bool], Field(description="Whether they can refer you")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> Union[ContactTrackingResult, ContactUntrackResult, ContactErrorResult]:
+) -> dict:
     """
     Track, update, or untrack a contact.
 
@@ -88,14 +82,12 @@ async def update_contact(
         )
         message = "Contact now tracked"
     elif action == "update":
-        # Update temperature if provided
         if temperature:
             await contact_tracking_manager.set_temperature(
                 user_id=user_id,
                 contact_id=contact_id,
                 temperature=temperature,
             )
-        # Update other fields
         tracking = await contact_tracking_manager.update_tracking(
             user_id=user_id,
             contact_id=contact_id,
@@ -108,21 +100,21 @@ async def update_contact(
         message = "Contact tracking updated"
     elif action == "untrack":
         removed = await contact_tracking_manager.untrack_contact(user_id, contact_id)
-        return ContactUntrackResult(
-            success=removed,
-            message="Contact untracked" if removed else "Contact was not tracked",
-        )
+        return {
+            "success": removed,
+            "message": "Contact untracked" if removed else "Contact was not tracked",
+        }
     else:
-        return ContactErrorResult(error=f"Invalid action: {action}. Use track, update, or untrack")
+        return {"error": f"Invalid action: {action}. Use track, update, or untrack"}
 
-    return ContactTrackingResult.from_tracking(tracking, message=message)
+    return {**tracking.model_dump(), "message": message}
 
 
 @mcp.tool
 async def enrich_contact(
     contact_id: Annotated[str, Field(description="UUID of the contact to enrich")],
     user_id: str = Depends(get_current_user_id),
-) -> ContactDetail:
+) -> dict:
     """
     Enrich a contact with Apollo data.
 
@@ -131,11 +123,10 @@ async def enrich_contact(
     """
     contact = await company_manager.enrich_contact(contact_id, user_id)
 
-    # Get company name for the response
     company = await company_manager.get(contact.company_id)
     company_name = company.name if company else "Unknown Company"
 
-    return ContactDetail.from_contact(contact, company_name)
+    return format_contact_detail(contact, company_name)
 
 
 @mcp.tool
@@ -143,7 +134,7 @@ async def get_company_contacts(
     company_id: Annotated[str, Field(description="UUID of the company")],
     title_filter: Annotated[Optional[str], Field(description="Filter by job title keyword")] = None,
     limit: Annotated[int, Field(description="Max contacts to return", ge=1, le=500)] = 100,
-) -> ContactListResult:
+) -> dict:
     """
     Get all discovered contacts at a company.
 
@@ -154,7 +145,6 @@ async def get_company_contacts(
     - If count=0, call discover_contacts to find contacts via Apollo
     - If contacts exist, do NOT call discover_contacts
     """
-    # Get company name for the response
     company = await company_manager.get(company_id)
     company_name = company.name if company else "Unknown Company"
 
@@ -163,8 +153,10 @@ async def get_company_contacts(
         title_filter=title_filter,
         limit=limit,
     )
-    summaries = [ContactSummary.from_contact(c, company_name) for c in contacts]
-    return ContactListResult(contacts=summaries, count=len(contacts))
+    return {
+        "contacts": [format_contact_summary(c, company_name) for c in contacts],
+        "count": len(contacts),
+    }
 
 
 @mcp.tool
@@ -172,7 +164,7 @@ async def discover_contacts(
     company_id: Annotated[str, Field(description="UUID of the company to discover contacts for")],
     title_keywords: Annotated[Optional[List[str]], Field(description="Title keywords to filter by department/role (e.g., ['engineering', 'cto'])")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> ContactDiscoveryStatusResult:
+) -> dict:
     """
     Trigger contact discovery for a company via Apollo.
 
@@ -192,10 +184,10 @@ async def discover_contacts(
         user_id=user_id,
         title_keywords=title_keywords,
     )
-    return ContactDiscoveryStatusResult(
-        status=status.status,
-        company_id=status.company_id,
-        job_id=status.job_id,
-        message=status.message,
-        contacts_found=status.contacts_found,
-    )
+    return {
+        "status": status.status,
+        "company_id": status.company_id,
+        "job_id": status.job_id,
+        "message": status.message,
+        "contacts_found": status.contacts_found,
+    }

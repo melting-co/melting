@@ -1,8 +1,4 @@
-"""
-MCP Resources for Contact Data
-
-Read-only resources for contact information and relationships.
-"""
+"""MCP Resources for Contact Data"""
 
 import json
 
@@ -10,14 +6,14 @@ from fastmcp import Context
 from fastmcp.server.dependencies import CurrentContext
 
 from melting.core.contact_tracking_manager import contact_tracking_manager
-from melting.core.models.mcp_responses import (
-    ContactDetail,
-    ContactSummary,
-    ThreadSummary,
-)
 from melting.core.outreach.outreach_manager import outreach_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
+from melting.mcp_server.helpers import (
+    format_contact_detail_from_tracked,
+    format_contact_summary_from_tracked,
+    format_date,
+)
 
 
 @mcp.resource("contacts://tracked")
@@ -34,7 +30,7 @@ async def get_tracked_contacts_resource(
         user_id=user_id,
         limit=100,
     )
-    summaries = [ContactSummary.from_tracked_list_item(c).model_dump() for c in result.contacts]
+    summaries = [format_contact_summary_from_tracked(c) for c in result.contacts]
 
     return json.dumps({"contacts": summaries, "count": result.total_count})
 
@@ -51,9 +47,9 @@ async def get_contact_resource(
     """
     user_id = get_current_user_id()
     contact = await contact_tracking_manager.get_tracked_contact(user_id, contact_id)
-    result = ContactDetail.from_tracked_with_details(contact)
+    result = format_contact_detail_from_tracked(contact)
 
-    return json.dumps(result.model_dump())
+    return json.dumps(result)
 
 
 @mcp.resource("contact://{contact_id}/conversation")
@@ -84,6 +80,13 @@ async def get_contact_threads_resource(
     """
     user_id = get_current_user_id()
     threads = await outreach_manager.get_contact_threads(user_id, contact_id)
-    summaries = [ThreadSummary.from_contact_thread(t).model_dump() for t in threads]
+    summaries = [
+        {
+            "external_thread_id": t.external_thread_id,
+            "subject": t.subject,
+            "last_message_at": format_date(t.last_message_at),
+        }
+        for t in threads
+    ]
 
     return json.dumps({"threads": summaries, "count": len(summaries)})

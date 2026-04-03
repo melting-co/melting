@@ -1,8 +1,4 @@
-"""
-MCP Resources for Job Data
-
-Read-only resources for job information and pipeline.
-"""
+"""MCP Resources for Job Data"""
 
 import json
 
@@ -10,9 +6,12 @@ from fastmcp import Context
 from fastmcp.server.dependencies import CurrentContext
 
 from melting.core.job_tracking_manager import job_tracking_manager
-from melting.core.models.mcp_responses import JobDetail, JobSummary
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
+from melting.mcp_server.helpers import (
+    format_job_detail,
+    format_job_summary_from_tracked_dict,
+)
 
 
 @mcp.resource("jobs://tracked")
@@ -29,7 +28,7 @@ async def get_tracked_jobs_resource(
         user_id=user_id,
         limit=100,
     )
-    summaries = [JobSummary.from_tracked_dict(j).model_dump() for j in result.jobs]
+    summaries = [format_job_summary_from_tracked_dict(j) for j in result.jobs]
 
     return json.dumps({"jobs": summaries, "count": result.total_count})
 
@@ -51,6 +50,4 @@ async def get_job_resource(
     if not job:
         return json.dumps({"error": "Job not found or not tracked"})
 
-    result = JobDetail.from_full_tracked_job(job)
-
-    return json.dumps(result.model_dump())
+    return json.dumps(format_job_detail(job))

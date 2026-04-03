@@ -1,8 +1,4 @@
-"""
-MCP Resources for Company Data
-
-Read-only resources for company information, jobs, and contacts.
-"""
+"""MCP Resources for Company Data"""
 
 import json
 
@@ -11,15 +7,13 @@ from fastmcp.server.dependencies import CurrentContext
 
 from melting.core.company_manager import company_manager
 from melting.core.company_tracking_manager import company_tracking_manager
-from melting.core.models.mcp_responses import (
-    CompanyDetail,
-    ContactSummary,
-    JobSummary,
-    PursuitSummary,
-    TrackedCompanySummary,
-)
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
+from melting.mcp_server.helpers import (
+    format_company_detail,
+    format_contact_summary,
+    format_job_summary,
+)
 
 
 @mcp.resource("company://{company_id}")
@@ -40,7 +34,7 @@ async def get_company_resource(
     company = await company_manager.get(company_id)
     research = await company_manager.get_research(company_id)
 
-    result = CompanyDetail.from_company(company).model_dump()
+    result = format_company_detail(company)
     if research:
         result["research_report"] = research.report
         result["research_generated_at"] = research.generated_at.isoformat()
@@ -67,7 +61,7 @@ async def get_company_jobs_resource(
         active_only=True,
         limit=100,
     )
-    summaries = [JobSummary.from_job(j, company_name).model_dump() for j in jobs]
+    summaries = [format_job_summary(j, company_name) for j in jobs]
 
     return json.dumps({"jobs": summaries, "count": len(summaries)})
 
@@ -90,7 +84,7 @@ async def get_company_contacts_resource(
         company_id=company_id,
         limit=100,
     )
-    summaries = [ContactSummary.from_contact(c, company_name).model_dump() for c in contacts]
+    summaries = [format_contact_summary(c, company_name) for c in contacts]
 
     return json.dumps({"contacts": summaries, "count": len(summaries)})
 
@@ -108,9 +102,8 @@ async def get_company_pursuit_resource(
     """
     user_id = get_current_user_id()
     status = await company_tracking_manager.get_pursuit_status(user_id, company_id)
-    result = PursuitSummary.from_pursuit_status(status)
 
-    return json.dumps(result.model_dump())
+    return json.dumps(status.model_dump())
 
 
 @mcp.resource("companies://tracked")
@@ -126,6 +119,6 @@ async def get_tracked_companies_resource(
     companies = await company_tracking_manager.get_tracked_companies_with_stats(
         user_id, limit=100
     )
-    summaries = [TrackedCompanySummary.from_tracked_with_stats(c).model_dump() for c in companies]
+    summaries = [c.model_dump() for c in companies]
 
     return json.dumps({"companies": summaries, "count": len(summaries)})

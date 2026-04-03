@@ -7,12 +7,6 @@ from fastmcp.dependencies import Depends
 from pydantic import Field
 
 from melting.core.interview_manager import interview_manager
-from melting.core.models.mcp_responses import (
-    InterviewDetail,
-    InterviewListResult,
-    InterviewResult,
-    InterviewSummary,
-)
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 
@@ -34,7 +28,7 @@ async def schedule_interview(
     round_number: Annotated[int, Field(description="Interview round number", ge=1)] = 1,
     prep_notes: Annotated[Optional[str], Field(description="Preparation notes")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> InterviewResult:
+) -> dict:
     """
     Schedule a new interview.
 
@@ -57,7 +51,7 @@ async def schedule_interview(
         prep_notes=prep_notes,
     )
 
-    return InterviewResult.from_response(result, message="Interview scheduled")
+    return {**result.model_dump(), "message": "Interview scheduled"}
 
 
 @mcp.tool
@@ -67,7 +61,7 @@ async def complete_interview(
     outcome_notes: Annotated[Optional[str], Field(description="Notes about the outcome")] = None,
     notes: Annotated[Optional[str], Field(description="General interview notes")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> InterviewResult:
+) -> dict:
     """
     Complete an interview with outcome.
 
@@ -82,7 +76,7 @@ async def complete_interview(
         notes=notes,
     )
 
-    return InterviewResult.from_response(result, message=f"Interview completed: {outcome}")
+    return {**result.model_dump(), "message": f"Interview completed: {outcome}"}
 
 
 @mcp.tool
@@ -90,7 +84,7 @@ async def cancel_interview(
     interview_id: Annotated[str, Field(description="UUID of the interview")],
     reason: Annotated[Optional[str], Field(description="Reason for cancellation")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> InterviewResult:
+) -> dict:
     """Cancel a scheduled interview."""
     result = await interview_manager.cancel(
         user_id=user_id,
@@ -98,14 +92,14 @@ async def cancel_interview(
         reason=reason,
     )
 
-    return InterviewResult.from_response(result, message="Interview cancelled")
+    return {**result.model_dump(), "message": "Interview cancelled"}
 
 
 @mcp.tool
 async def get_upcoming_interviews(
     days: Annotated[int, Field(description="Look ahead period in days", ge=1, le=90)] = 14,
     user_id: str = Depends(get_current_user_id),
-) -> InterviewListResult:
+) -> dict:
     """
     Get upcoming interviews within N days.
 
@@ -116,18 +110,17 @@ async def get_upcoming_interviews(
         user_id=user_id,
         days=days,
     )
-    summaries = [InterviewSummary.from_response(i) for i in interviews]
-    return InterviewListResult(interviews=summaries, count=len(summaries))
+    return {"interviews": [i.model_dump() for i in interviews], "count": len(interviews)}
 
 
 @mcp.tool
 async def get_interview(
     interview_id: Annotated[str, Field(description="UUID of the interview")],
     user_id: str = Depends(get_current_user_id),
-) -> InterviewDetail:
+) -> dict:
     """Get detailed information about a specific interview."""
     result = await interview_manager.get_interview(
         user_id=user_id,
         interview_id=interview_id,
     )
-    return InterviewDetail.from_response(result)
+    return result.model_dump()

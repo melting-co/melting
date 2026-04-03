@@ -1314,37 +1314,37 @@ class TestDemographicFieldValidation:
 
 
 class TestUserProfileResponse:
-    """Tests for UserProfile MCP response model."""
+    """Tests for build_user_profile helper."""
 
-    def test_from_context_includes_phone_number(self):
-        """UserProfile.from_context includes phone_number."""
-        from melting.core.models.mcp_responses import UserProfile
+    def test_includes_phone_number(self):
+        """build_user_profile includes phone_number."""
+        from melting.mcp_server.helpers import build_user_profile
 
-        profile = UserProfile.from_context(
+        profile = build_user_profile(
             first_name="John",
             last_name="Doe",
             gmail_email="john@gmail.com",
             phone_number="+1-555-123-4567",
             profile={"seniority": "senior"},
         )
-        assert profile.phone_number == "+1-555-123-4567"
+        assert profile["phone_number"] == "+1-555-123-4567"
 
-    def test_from_context_phone_number_none(self):
-        """UserProfile.from_context handles None phone_number."""
-        from melting.core.models.mcp_responses import UserProfile
+    def test_phone_number_none(self):
+        """build_user_profile handles None phone_number."""
+        from melting.mcp_server.helpers import build_user_profile
 
-        profile = UserProfile.from_context(
+        profile = build_user_profile(
             first_name="John",
             last_name="Doe",
             gmail_email=None,
             phone_number=None,
             profile=None,
         )
-        assert profile.phone_number is None
+        assert profile["phone_number"] is None
 
-    def test_from_context_demographic_fields_in_profile(self):
+    def test_demographic_fields_in_profile(self):
         """Demographic fields in profile dict are passed through."""
-        from melting.core.models.mcp_responses import UserProfile
+        from melting.mcp_server.helpers import build_user_profile
 
         profile_data = {
             "seniority": "senior",
@@ -1356,13 +1356,13 @@ class TestUserProfileResponse:
             "requires_sponsorship": False,
             "over_18": True,
         }
-        result = UserProfile.from_context(
+        result = build_user_profile(
             first_name="John",
             last_name="Doe",
             gmail_email=None,
             phone_number=None,
             profile=profile_data,
         )
-        assert result.profile["gender"] == "male"
-        assert result.profile["work_authorization"] == "us_citizen"
-        assert result.profile["over_18"] is True
+        assert result["profile"]["gender"] == "male"
+        assert result["profile"]["work_authorization"] == "us_citizen"
+        assert result["profile"]["over_18"] is True

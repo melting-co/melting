@@ -1246,8 +1246,8 @@ class TestUpdateCompanyDomainParam:
                 user_id=test_user.id,
             )
 
-        assert result.company_id is not None
-        assert result.interest_level == "interested"
+        assert result["company_id"] is not None
+        assert result["interest_level"] == "interested"
 
     @pytest.mark.asyncio
     async def test_update_company_company_id_only_existing_behavior(self, test_user, test_company):
@@ -1260,7 +1260,7 @@ class TestUpdateCompanyDomainParam:
             user_id=test_user.id,
         )
 
-        assert result.company_id == test_company.id
+        assert result["company_id"] == test_company.id
 
     @pytest.mark.asyncio
     async def test_update_company_both_company_id_takes_precedence(self, test_user, test_company):
@@ -1274,7 +1274,7 @@ class TestUpdateCompanyDomainParam:
             user_id=test_user.id,
         )
 
-        assert result.company_id == test_company.id
+        assert result["company_id"] == test_company.id
 
     @pytest.mark.asyncio
     async def test_update_company_neither_raises_error(self, test_user, clean_database):

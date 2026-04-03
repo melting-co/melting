@@ -1,35 +1,18 @@
-"""
-MCP Tools for Outreach Operations
-
-Simplified API for managing email templates, drafting emails, and viewing conversations.
-The system automatically handles sequence vs one-off routing - no need to check enrollment status.
-"""
+"""MCP Tools for Outreach Operations"""
 
 from typing import Annotated, Literal, Optional
 
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
-from melting.core.models.mcp_responses import (
-    ConversationResult,
-    DraftSaveResult,
-    EmailSendResult,
-    OutreachInboxResult,
-    TemplateListResult,
-    TemplateSummary,
-)
 from melting.core.outreach.outreach_manager import outreach_manager
 from melting.core.outreach.template_manager import template_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
+from melting.mcp_server.helpers import format_template_summary
 
-# Type aliases for common Literal types
 TemplateChannel = Literal["email", "linkedin"]
 TemplateCategory = Literal["initial", "follow_up", "final", "custom"]
-
-# =============================================================================
-# TEMPLATE TOOLS
-# =============================================================================
 
 
 @mcp.tool
@@ -39,7 +22,7 @@ async def get_templates(
     search: Annotated[Optional[str], Field(description="Search by template name")] = None,
     limit: Annotated[int, Field(description="Max templates to return", ge=1, le=500)] = 50,
     user_id: str = Depends(get_current_user_id),
-) -> TemplateListResult:
+) -> dict:
     """
     List your email templates.
 
@@ -53,16 +36,8 @@ async def get_templates(
         search=search,
         limit=limit,
     )
-    summaries = [TemplateSummary.from_template_response(t) for t in templates]
-    return TemplateListResult(templates=summaries, count=len(templates))
-
-
-# =============================================================================
-# EMAIL TOOLS
-#
-# Unified API - the system automatically handles sequence vs one-off routing.
-# No need to check enrollment status or use different tools for different cases.
-# =============================================================================
+    summaries = [format_template_summary(t) for t in templates]
+    return {"templates": summaries, "count": len(templates)}
 
 
 @mcp.tool
@@ -72,7 +47,7 @@ async def save_message_draft(
     body: Annotated[str, Field(description="Email body (fully written content, not a template)")],
     template_id: Annotated[Optional[str], Field(description="Template ID this draft was based on")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> DraftSaveResult:
+) -> dict:
     """
     Save an email draft for a contact.
 
@@ -89,13 +64,13 @@ async def save_message_draft(
         body=body,
         template_id=template_id,
     )
-    return DraftSaveResult(
-        draft_id=result.draft_id,
-        draft_type=result.draft_type,
-        contact_id=result.contact_id,
-        contact_name=result.contact_name,
-        subject=result.subject,
-    )
+    return {
+        "draft_id": result.draft_id,
+        "draft_type": result.draft_type,
+        "contact_id": result.contact_id,
+        "contact_name": result.contact_name,
+        "subject": result.subject,
+    }
 
 
 @mcp.tool
@@ -107,7 +82,7 @@ async def send_email(
     attach_resume: Annotated[bool, Field(description="Whether to attach your resume")] = False,
     external_thread_id: Annotated[Optional[str], Field(description="Thread ID to reply in existing conversation")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> EmailSendResult:
+) -> dict:
     """
     Send an email to a contact.
 
@@ -127,18 +102,18 @@ async def send_email(
         attach_resume=attach_resume,
         external_thread_id=external_thread_id,
     )
-    return EmailSendResult(
-        message_id=result.message_id,
-        external_message_id=result.external_message_id,
-        sent_at=result.sent_at.isoformat() if result.sent_at else None,
-        message_type=result.message_type,
-    )
+    return {
+        "message_id": result.message_id,
+        "external_message_id": result.external_message_id,
+        "sent_at": result.sent_at.isoformat() if result.sent_at else None,
+        "message_type": result.message_type,
+    }
 
 
 @mcp.tool
 async def get_outreach_inbox(
     user_id: str = Depends(get_current_user_id),
-) -> OutreachInboxResult:
+) -> dict:
     """
     Get your outreach inbox - drafts needing review and contacts who replied.
 
@@ -150,19 +125,19 @@ async def get_outreach_inbox(
     full conversation with contacts who replied.
     """
     result = await outreach_manager.get_outreach_inbox(user_id)
-    return OutreachInboxResult(
-        pending_drafts=result["pending_drafts"],
-        new_replies=result["new_replies"],
-        draft_count=result["draft_count"],
-        reply_count=result["reply_count"],
-    )
+    return {
+        "pending_drafts": result["pending_drafts"],
+        "new_replies": result["new_replies"],
+        "draft_count": result["draft_count"],
+        "reply_count": result["reply_count"],
+    }
 
 
 @mcp.tool
 async def get_contact_conversation(
     contact_id: Annotated[str, Field(description="UUID of the contact")],
     user_id: str = Depends(get_current_user_id),
-) -> ConversationResult:
+) -> dict:
     """
     Get the full email conversation history with a contact.
 
@@ -175,7 +150,7 @@ async def get_contact_conversation(
     - sequence_id/sequence_step: if part of a sequence
     """
     result = await outreach_manager.get_conversation(user_id, contact_id)
-    return ConversationResult(
-        threads=result["threads"],
-        total_messages=result["total_messages"],
-    )
+    return {
+        "threads": result["threads"],
+        "total_messages": result["total_messages"],
+    }
