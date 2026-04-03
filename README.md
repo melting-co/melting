@@ -48,6 +48,13 @@ src/melting/
 │   │   ├── api_usage_dao.py
 │   │   └── mcp_oauth_dao.py
 │   │
+│   ├── models/                # Pydantic models
+│   │   ├── entities.py        # DB entity models (Company, Job, Contact, etc.)
+│   │   ├── schemas.py         # JSONB structures, manager response schemas
+│   │   ├── api_requests.py    # REST API request bodies
+│   │   ├── enums.py           # Enums and validation sets
+│   │   └── common.py          # Shared models (AsyncOperationStatus, etc.)
+│   │
 │   ├── outreach/              # Outreach subsystem
 │   │   ├── outreach_manager.py    # Email drafts, sending, inbox
 │   │   ├── sequence_manager.py    # Multi-step campaigns
@@ -127,7 +134,8 @@ src/melting/
 └── mcp_server/                # MCP server for Claude Desktop
     ├── app.py                 # FastMCP application
     ├── auth.py                # MCP authentication
-    ├── tools/                 # MCP tools by domain
+    ├── helpers.py             # Response formatting (enrichment extraction, salary, names)
+    ├── tools/                 # MCP tools by domain (return entities/dicts directly)
     │   ├── company_tools.py
     │   ├── job_tools.py
     │   ├── contact_tools.py

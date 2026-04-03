@@ -9,7 +9,6 @@ Consolidated model architecture organized by purpose.
 | `entities.py` | Database entity models (User, Company, Job, Contact, etc.) + composite joined models |
 | `enums.py` | All enums (JobTrackingStatus, TaskType, etc.) and validation sets |
 | `schemas.py` | JSONB structures, nested helpers, manager response schemas |
-| `mcp_responses.py` | MCP tool response models (slim views for agent visibility) |
 | `api_requests.py` | REST API request models (LoginRequest, TrackJobRequest, etc.) |
 | `utils.py` | Shared utilities (convert_uuid, jsonb_to_dict) |
 | `common.py` | AsyncOperationStatus, WebhookProcessingResult |
@@ -55,19 +54,10 @@ from melting.core.models.schemas import (
 )
 ```
 
-### MCP Response Models (`mcp_responses.py`)
-Slim response models for MCP tools. Hide internal fields from the agent.
-
-```python
-from melting.core.models.mcp_responses import (
-    # Job responses
-    JobSummary, JobDetail, JobTrackingResult, JobListResult,
-    # Contact responses
-    ContactSummary, ContactDetail, ContactTrackingResult,
-    # Company responses
-    CompanySummary, CompanyDetail, CompanyTrackingResult, PursuitSummary,
-)
-```
+### MCP Tool Helpers (`mcp_server/helpers.py`)
+Formatting functions for MCP tool responses that need real transformation
+(enrichment extraction, name concatenation, salary formatting).
+MCP tools return entities directly or build dicts inline — no separate response model layer.
 
 ### API Request Models (`api_requests.py`)
 REST API request bodies. Routes become pure routing logic.
@@ -137,8 +127,8 @@ from melting.core.models.entities import Job, JobTracking, Company
 from melting.core.models.entities import JobTracking, FullTrackedJob
 from melting.core.models.schemas import TrackedJobsResponse
 
-# MCP tools import mcp_responses
-from melting.core.models.mcp_responses import JobSummary, JobTrackingResult
+# MCP tools use helpers for formatting, return entities/dicts directly
+from melting.mcp_server.helpers import format_job_summary, format_job_detail
 
 # Routes import api_requests
 from melting.core.models.api_requests import TrackJobRequest, UpdateJobStatusRequest

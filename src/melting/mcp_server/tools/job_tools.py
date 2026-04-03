@@ -1,10 +1,6 @@
-"""
-MCP Tools for Job Operations
+"""MCP Tools for Job Operations"""
 
-Tools for tracking, managing, and discovering jobs.
-"""
-
-from typing import Annotated, List, Literal, Optional, Union
+from typing import Annotated, List, Literal, Optional
 
 from fastmcp.dependencies import Depends
 from pydantic import Field
@@ -12,23 +8,14 @@ from pydantic import Field
 from melting.connectors.scraper_client import scraper_client
 from melting.core.company_manager import company_manager
 from melting.core.job_tracking_manager import job_tracking_manager
-from melting.core.models.mcp_responses import (
-    CompanyJobsResult,
-    JobDetail,
-    JobDetailsUpdateResult,
-    JobDiscoveryStatusResult,
-    JobErrorResult,
-    JobListResult,
-    JobPostingContent,
-    JobSummary,
-    JobTrackingResult,
-    JobUntrackResult,
-    SaveExtractedJobsResult,
-)
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
+from melting.mcp_server.helpers import (
+    format_job_detail,
+    format_job_summary,
+    format_job_summary_from_tracked_dict,
+)
 
-# Type aliases for common Literal types
 JobStatus = Literal["saved", "applied", "interviewing", "offer", "rejected", "withdrawn"]
 JobAction = Literal["track", "update", "untrack"]
 
@@ -39,7 +26,7 @@ async def get_tracked_jobs(
     status: Annotated[Optional[JobStatus], Field(description="Filter by application status")] = None,
     limit: Annotated[int, Field(description="Max jobs to return", ge=1, le=500)] = 50,
     user_id: str = Depends(get_current_user_id),
-) -> JobListResult:
+) -> dict:
     """List your tracked jobs with optional filters."""
     result = await job_tracking_manager.get_tracked_jobs(
         user_id=user_id,
@@ -47,22 +34,24 @@ async def get_tracked_jobs(
         status=status,
         limit=limit,
     )
-    summaries = [JobSummary.from_tracked_dict(j) for j in result.jobs]
-    return JobListResult(jobs=summaries, count=result.total_count)
+    return {
+        "jobs": [format_job_summary_from_tracked_dict(j) for j in result.jobs],
+        "count": result.total_count,
+    }
 
 
 @mcp.tool
 async def get_job(
     job_id: Annotated[str, Field(description="UUID of the job")],
     user_id: str = Depends(get_current_user_id),
-) -> Union[JobDetail, JobErrorResult]:
+) -> dict:
     """Get detailed information about a tracked job including status, company info, and activity timeline."""
     job = await job_tracking_manager.get_tracked_job(user_id, job_id)
 
     if not job:
-        return JobErrorResult(error="Job not found or not tracked")
+        return {"error": "Job not found or not tracked"}
 
-    return JobDetail.from_full_tracked_job(job)
+    return format_job_detail(job)
 
 
 @mcp.tool
@@ -72,7 +61,7 @@ async def update_job(
     status: Annotated[Optional[JobStatus], Field(description="New status (for update action)")] = None,
     notes: Annotated[Optional[str], Field(description="Notes about this job")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> Union[JobTrackingResult, JobUntrackResult, JobErrorResult]:
+) -> dict:
     """
     Track, update, or untrack a job.
 
@@ -95,7 +84,7 @@ async def update_job(
             job_id=job_id,
             notes=notes,
         )
-        return JobTrackingResult.from_tracking(tracking, message="Job now tracked")
+        return {**tracking.model_dump(), "message": "Job now tracked"}
 
     elif action == "update":
         tracking = await job_tracking_manager.update_tracking(
@@ -105,19 +94,17 @@ async def update_job(
             notes=notes,
         )
         message = f"Status updated to {status}" if status else "Notes updated"
-        return JobTrackingResult.from_tracking(tracking, message=message)
+        return {**tracking.model_dump(), "message": message}
 
     elif action == "untrack":
         removed = await job_tracking_manager.untrack_job(user_id, job_id)
-        return JobUntrackResult(
-            success=removed,
-            message="Job untracked" if removed else "Job was not tracked",
-        )
+        return {
+            "success": removed,
+            "message": "Job untracked" if removed else "Job was not tracked",
+        }
 
     else:
-        return JobErrorResult(
-            error=f"Invalid action: {action}. Must be one of: track, update, untrack"
-        )
+        return {"error": f"Invalid action: {action}. Must be one of: track, update, untrack"}
 
 
 @mcp.tool
@@ -126,7 +113,7 @@ async def get_company_jobs(
     department: Annotated[Optional[str], Field(description="Filter by department name")] = None,
     active_only: Annotated[bool, Field(description="Only return active listings")] = True,
     limit: Annotated[int, Field(description="Max jobs to return", ge=1, le=500)] = 100,
-) -> CompanyJobsResult:
+) -> dict:
     """
     Get all discovered jobs at a company.
 
@@ -144,7 +131,6 @@ async def get_company_jobs(
     custom career pages can take up to 10-20 minutes. Check back later rather
     than polling repeatedly.
     """
-    # Get company name for the response
     company = await company_manager.get(company_id)
     company_name = company.name if company else "Unknown Company"
 
@@ -154,26 +140,24 @@ async def get_company_jobs(
         active_only=active_only,
         limit=limit,
     )
-    summaries = [JobSummary.from_job(j, company_name) for j in jobs]
 
-    # Find most recent discovery time
     last_discovered_at = None
     if jobs:
         discovered_times = [j.discovered_at for j in jobs if j.discovered_at]
         if discovered_times:
             last_discovered_at = max(discovered_times).isoformat()
 
-    return CompanyJobsResult(
-        jobs=summaries,
-        count=len(jobs),
-        last_discovered_at=last_discovered_at,
-    )
+    return {
+        "jobs": [format_job_summary(j, company_name) for j in jobs],
+        "count": len(jobs),
+        "last_discovered_at": last_discovered_at,
+    }
 
 
 @mcp.tool
 async def discover_jobs(
     company_id: Annotated[str, Field(description="UUID of the company")],
-) -> JobDiscoveryStatusResult:
+) -> dict:
     """
     Trigger job discovery for a company.
 
@@ -208,34 +192,33 @@ async def discover_jobs(
     DO NOT attempt manual job extraction via WebSearch, WebFetch, or browser
     automation. The scraper handles all discovery paths automatically.
     """
-    # Validate company has career_page_url before triggering discovery
     company = await company_manager.get(company_id)
     if not company:
-        return JobDiscoveryStatusResult(
-            status="error",
-            company_id=company_id,
-            message=f"Company not found: {company_id}",
-        )
+        return {
+            "status": "error",
+            "company_id": company_id,
+            "message": f"Company not found: {company_id}",
+        }
 
     if not company.career_page_url:
-        return JobDiscoveryStatusResult(
-            status="error",
-            company_id=company_id,
-            message=(
+        return {
+            "status": "error",
+            "company_id": company_id,
+            "message": (
                 f"No career page URL set for {company.name}. "
                 f"Use WebSearch to find their careers page (e.g., \"{company.name} careers\"), "
                 f"then call update_company(company_id, career_page_url=...) before discovering jobs."
             ),
-        )
+        }
 
     status = await company_manager.trigger_job_discovery(company_id)
-    return JobDiscoveryStatusResult(
-        status=status.status,
-        company_id=status.company_id,
-        job_id=status.job_id,
-        message=status.message,
-        contacts_found=status.contacts_found,
-    )
+    return {
+        "status": status.status,
+        "company_id": status.company_id,
+        "job_id": status.job_id,
+        "message": status.message,
+        "contacts_found": status.contacts_found,
+    }
 
 
 @mcp.tool
@@ -259,20 +242,18 @@ async def update_job_details(
     reports_to: Annotated[Optional[str], Field(description="Who this role reports to")] = None,
     team_size: Annotated[Optional[str], Field(description="Size of the team")] = None,
     seniority: Annotated[Optional[str], Field(description="Level: junior, mid, senior, staff, principal, manager, director")] = None,
-) -> JobDetailsUpdateResult:
+) -> dict:
     """
     Save extracted job details to the database.
 
     Use this after browsing a job posting URL and extracting the details.
     This enriches the job with full description, requirements, salary, etc.
     """
-    # Build enrichment object
     enrichment = {
         "description": description,
         "requirements": requirements or [],
     }
 
-    # Add salary if provided
     if salary_min or salary_max:
         enrichment["salary"] = {
             "min": salary_min,
@@ -280,14 +261,12 @@ async def update_job_details(
             "currency": salary_currency,
         }
 
-    # Add experience years if provided
     if experience_years_min or experience_years_max:
         enrichment["experience_years"] = {
             "min": experience_years_min,
             "max": experience_years_max,
         }
 
-    # Add additional data
     additional_data = {}
     if employment_type:
         additional_data["employment_type"] = employment_type
@@ -317,18 +296,18 @@ async def update_job_details(
 
     await company_manager.save_job_enrichment(job_id, enrichment)
 
-    return JobDetailsUpdateResult(
-        success=True,
-        job_id=job_id,
-        enrichment_status="complete",
-        fields_saved=list(enrichment.keys()),
-    )
+    return {
+        "success": True,
+        "job_id": job_id,
+        "enrichment_status": "complete",
+        "fields_saved": list(enrichment.keys()),
+    }
 
 
 @mcp.tool
 async def fetch_job_posting(
     url: Annotated[str, Field(description="Full URL of the job posting")],
-) -> JobPostingContent:
+) -> dict:
     """
     Fetch a job posting and return its content for extraction.
 
@@ -342,13 +321,13 @@ async def fetch_job_posting(
     """
     result = await scraper_client.fetch_job_content(url=url)
 
-    return JobPostingContent(
-        content=result["content"],
-        content_type=result["content_type"],
-        source=result["source"],
-        title=result.get("title"),
-        location=result.get("location"),
-    )
+    return {
+        "content": result["content"],
+        "content_type": result["content_type"],
+        "source": result["source"],
+        "title": result.get("title"),
+        "location": result.get("location"),
+    }
 
 
 @mcp.tool
@@ -356,7 +335,7 @@ async def save_extracted_jobs(
     company_id: Annotated[str, Field(description="UUID of the company")],
     jobs: Annotated[List[dict], Field(description="List of job objects extracted from careers page")],
     career_page_url: Annotated[Optional[str], Field(description="URL of the careers page where jobs were found")] = None,
-) -> Union[SaveExtractedJobsResult, JobErrorResult]:
+) -> dict:
     """
     DEPRECATED — DO NOT USE. The scraper handles all job extraction automatically.
 
@@ -374,10 +353,10 @@ async def save_extracted_jobs(
         career_page_url=career_page_url,
     )
 
-    return SaveExtractedJobsResult(
-        success=True,
-        jobs_saved=result["jobs_saved"],
-        company_id=result["company_id"],
-        company_name=result["company_name"],
-        message=f"Successfully saved {result['jobs_saved']} jobs for {result['company_name']}",
-    )
+    return {
+        "success": True,
+        "jobs_saved": result["jobs_saved"],
+        "company_id": result["company_id"],
+        "company_name": result["company_name"],
+        "message": f"Successfully saved {result['jobs_saved']} jobs for {result['company_name']}",
+    }

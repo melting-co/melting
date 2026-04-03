@@ -1,11 +1,7 @@
-"""
-MCP Tools for Company Operations
-
-Tools for searching, tracking, and managing companies.
-"""
+"""MCP Tools for Company Operations"""
 
 from datetime import datetime
-from typing import Annotated, Any, Dict, List, Literal, Optional, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from fastmcp.dependencies import Depends
 from pydantic import Field
@@ -13,29 +9,12 @@ from pydantic import Field
 from melting.core.company_manager import company_manager
 from melting.core.company_tracking_manager import company_tracking_manager
 from melting.core.exceptions import ValidationException
-from melting.core.models.mcp_responses import (
-    CompanyDetail,
-    CompanyErrorResult,
-    CompanyListResult,
-    CompanyReportResult,
-    CompanySummary,
-    CompanyTrackingResult,
-    CompanyUntrackResult,
-    NewsArticleSummary,
-    NewsListResult,
-    PursuitSummary,
-    ReportPromptResult,
-    SaveNewsTldrResult,
-    SaveReportResult,
-    TrackedCompanyListResult,
-    TrackedCompanySummary,
-)
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
+from melting.mcp_server.helpers import format_company_detail, format_date
 from melting.mcp_server.prompts import load_prompt
 from melting.mcp_server.validation.validators import validate_research_report
 
-# Type aliases for common Literal types
 CompanyAction = Literal["track", "update", "untrack"]
 InterestLevel = Literal["interested", "priority", "paused", "not_interested"]
 
@@ -44,7 +23,7 @@ InterestLevel = Literal["interested", "priority", "paused", "not_interested"]
 async def search_companies(
     query: Annotated[str, Field(description="Company name or keywords")],
     include_apollo: Annotated[bool, Field(description="Search Apollo API (uses credits)")] = False,
-) -> CompanyListResult:
+) -> dict:
     """
     Search for companies by name.
 
@@ -60,24 +39,26 @@ async def search_companies(
     which auto-creates the company.
     """
     results = await company_manager.search(query, limit=20, include_apollo=include_apollo)
-    summaries = [CompanySummary.from_search_result(r) for r in results]
-    return CompanyListResult(companies=summaries, count=len(results))
+    return {
+        "companies": [r.model_dump() for r in results],
+        "count": len(results),
+    }
 
 
 @mcp.tool
 async def get_company(
     company_id: Annotated[str, Field(description="UUID of the company")],
-) -> CompanyDetail:
+) -> dict:
     """Get detailed information about a company including enrichment data (funding, tech stack, etc.)."""
     company = await company_manager.get(company_id)
-    return CompanyDetail.from_company(company)
+    return format_company_detail(company)
 
 
 @mcp.tool
 async def create_company(
     domain: Annotated[str, Field(description="Company domain (e.g., 'stripe.com')")],
     user_id: str = Depends(get_current_user_id),
-) -> CompanySummary:
+) -> dict:
     """
     Create a company by domain.
 
@@ -85,7 +66,7 @@ async def create_company(
     New companies are auto-enriched via Apollo.
     """
     company = await company_manager.create(domain, user_id=user_id)
-    return CompanySummary.from_company(company)
+    return company.model_dump()
 
 
 @mcp.tool
@@ -98,7 +79,7 @@ async def update_company(
     career_page_url: Annotated[Optional[str], Field(description="Primary careers page URL (must be HTTPS)")] = None,
     alternative_sources: Annotated[Optional[List[str]], Field(description="Fallback URLs if primary fails")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> Union[CompanyTrackingResult, CompanyUntrackResult, CompanyErrorResult]:
+) -> dict:
     """
     Track, update, or untrack a company.
 
@@ -159,14 +140,14 @@ async def update_company(
         message = "Company tracking updated"
     elif action == "untrack":
         removed = await company_tracking_manager.untrack_company(user_id, company_id)
-        return CompanyUntrackResult(
-            success=removed,
-            message="Company untracked" if removed else "Company was not tracked",
-        )
+        return {
+            "success": removed,
+            "message": "Company untracked" if removed else "Company was not tracked",
+        }
     else:
-        return CompanyErrorResult(error=f"Invalid action: {action}. Use track, update, or untrack")
+        return {"error": f"Invalid action: {action}. Use track, update, or untrack"}
 
-    return CompanyTrackingResult.from_tracking(result, message=message)
+    return {**result.model_dump(), "message": message}
 
 
 @mcp.tool
@@ -174,20 +155,22 @@ async def get_tracked_companies(
     interest_level: Annotated[Optional[InterestLevel], Field(description="Filter by interest level")] = None,
     limit: Annotated[int, Field(description="Max companies to return", ge=1, le=500)] = 100,
     user_id: str = Depends(get_current_user_id),
-) -> TrackedCompanyListResult:
+) -> dict:
     """List your tracked companies with tracking info and company details."""
     companies = await company_tracking_manager.get_tracked_companies_with_stats(
         user_id, interest_level=interest_level, limit=limit
     )
-    summaries = [TrackedCompanySummary.from_tracked_with_stats(c) for c in companies]
-    return TrackedCompanyListResult(companies=summaries, count=len(companies))
+    return {
+        "companies": [c.model_dump() for c in companies],
+        "count": len(companies),
+    }
 
 
 @mcp.tool
 async def get_pursuit_status(
     company_id: Annotated[str, Field(description="UUID of the tracked company")],
     user_id: str = Depends(get_current_user_id),
-) -> PursuitSummary:
+) -> dict:
     """
     Get your full pursuit status at a company.
 
@@ -195,18 +178,13 @@ async def get_pursuit_status(
     with job counts by status and contact counts by temperature.
     """
     status = await company_tracking_manager.get_pursuit_status(user_id, company_id)
-    return PursuitSummary.from_pursuit_status(status)
-
-
-# =============================================================================
-# RESEARCH REPORTS
-# =============================================================================
+    return status.model_dump()
 
 
 @mcp.tool
 async def get_company_report(
     company_id: Annotated[str, Field(description="UUID of the company")],
-) -> CompanyReportResult:
+) -> dict:
     """
     Get an existing research report for a company.
 
@@ -219,19 +197,18 @@ async def get_company_report(
     report = await company_manager.get_research(company_id)
 
     if report:
-        return CompanyReportResult(
-            exists=True,
-            generated_at=report.generated_at.isoformat(),
-            report=report.report,
-            company_name=company.name,
-        )
-    else:
-        return CompanyReportResult(
-            exists=False,
-            report=None,
-            company_name=company.name,
-            hint="No report exists. Use get_company_report_prompt to generate one if the user wants it.",
-        )
+        return {
+            "exists": True,
+            "generated_at": report.generated_at.isoformat(),
+            "report": report.report,
+            "company_name": company.name,
+        }
+    return {
+        "exists": False,
+        "report": None,
+        "company_name": company.name,
+        "hint": "No report exists. Use get_company_report_prompt to generate one if the user wants it.",
+    }
 
 
 @mcp.tool
@@ -239,7 +216,7 @@ async def get_company_report_prompt(
     company_id: Annotated[Optional[str], Field(description="UUID of an existing company (preferred)")] = None,
     domain: Annotated[Optional[str], Field(description="Company domain to look up or create")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> ReportPromptResult:
+) -> dict:
     """
     Get a prompt template for generating a NEW company research report.
 
@@ -255,13 +232,11 @@ async def get_company_report_prompt(
     if not company_id and not domain:
         raise ValidationException("Either company_id or domain is required")
 
-    # Resolve company
     if company_id:
         company = await company_manager.get(company_id)
     else:
         company = await company_manager.create(domain, user_id=user_id)
 
-    # Build existing_context from enrichment data
     existing_context = ""
     if company.enrichment:
         context_parts = ["## Existing Company Data (use as starting point)"]
@@ -274,12 +249,10 @@ async def get_company_report_prompt(
         if len(context_parts) > 1:
             existing_context = "\n".join(context_parts)
 
-    # Check for existing report
     existing_report = await company_manager.get_research(company.id)
     if existing_report:
         existing_context += f"\n\n## Previous Report\nA previous report exists (generated {existing_report.generated_at.strftime('%Y-%m-%d')}). You may update or expand upon it."
 
-    # Load and hydrate prompt
     prompt = load_prompt(
         "company_research",
         company_name=company.name,
@@ -288,43 +261,33 @@ async def get_company_report_prompt(
         existing_context=existing_context,
     )
 
-    return ReportPromptResult(
-        prompt=prompt,
-        company_id=company.id,
-        company_name=company.name,
-    )
+    return {
+        "prompt": prompt,
+        "company_id": company.id,
+        "company_name": company.name,
+    }
 
 
 @mcp.tool
 async def save_company_report(
     company_id: Annotated[str, Field(description="UUID of the company")],
     report: Annotated[Dict[str, Any], Field(description="The generated report matching expected schema")],
-) -> SaveReportResult:
+) -> dict:
     """Save a generated research report for a company."""
-    # Validate report
     is_valid, errors = validate_research_report(report)
     if not is_valid:
         raise ValidationException(f"Invalid report: {', '.join(errors)}")
 
-    # Save via manager
     await company_manager.save_research(company_id, report)
 
-    return SaveReportResult(
-        success=True,
-        company_id=company_id,
-    )
-
-
-# =============================================================================
-# NEWS / TLDR TOOLS
-# =============================================================================
+    return {"success": True, "company_id": company_id}
 
 
 @mcp.tool
 async def get_company_news(
     company_id: Annotated[str, Field(description="UUID of the company")],
     limit: Annotated[int, Field(description="Max articles to return", ge=1, le=50)] = 10,
-) -> NewsListResult:
+) -> dict:
     """
     Get saved news articles for a company.
 
@@ -332,12 +295,20 @@ async def get_company_news(
     Returns articles ordered by published date (most recent first).
     """
     articles = await company_manager.get_news(company_id, limit=limit)
-    summaries = [NewsArticleSummary.from_news_article(a) for a in articles]
-    return NewsListResult(
-        articles=summaries,
-        count=len(summaries),
-        company_id=company_id,
-    )
+    return {
+        "articles": [
+            {
+                "article_id": a.id,
+                "article_url": a.article_url,
+                "headline": a.headline,
+                "tldr": a.tldr,
+                "published_date": format_date(a.published_date),
+            }
+            for a in articles
+        ],
+        "count": len(articles),
+        "company_id": company_id,
+    }
 
 
 @mcp.tool
@@ -347,7 +318,7 @@ async def save_news_tldr(
     headline: Annotated[str, Field(description="Article headline/title")],
     tldr: Annotated[str, Field(description="2-3 sentence summary of the article")],
     published_date: Annotated[Optional[str], Field(description="Publication date in ISO format (YYYY-MM-DD)")] = None,
-) -> SaveNewsTldrResult:
+) -> dict:
     """
     Save a news article TLDR for a company.
 
@@ -368,9 +339,9 @@ async def save_news_tldr(
         published_date=parsed_date,
     )
 
-    return SaveNewsTldrResult(
-        success=True,
-        article_id=article.id,
-        company_id=company_id,
-        article_url=article_url,
-    )
+    return {
+        "success": True,
+        "article_id": article.id,
+        "company_id": company_id,
+        "article_url": article_url,
+    }

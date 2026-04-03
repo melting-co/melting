@@ -1,18 +1,14 @@
-"""
-MCP Resources for Outreach Data
-
-Read-only resources for pending drafts and outreach status.
-"""
+"""MCP Resources for Outreach Data"""
 
 import json
 
 from fastmcp import Context
 from fastmcp.server.dependencies import CurrentContext
 
-from melting.core.models.mcp_responses import PendingDraftSummary
 from melting.core.outreach.outreach_manager import outreach_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
+from melting.mcp_server.helpers import format_pending_draft
 
 
 @mcp.resource("outreach://pending-drafts")
@@ -27,6 +23,6 @@ async def get_pending_drafts_resource(
     """
     user_id = get_current_user_id()
     drafts = await outreach_manager.get_pending_drafts(user_id)
-    summaries = [PendingDraftSummary.from_pending_draft(d).model_dump() for d in drafts]
+    summaries = [format_pending_draft(d) for d in drafts]
 
     return json.dumps({"drafts": summaries, "count": len(summaries)})
