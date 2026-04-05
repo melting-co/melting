@@ -39,6 +39,29 @@ const activeFormTabs = new Map(); // correlation_id -> tab_id
 // Track pending responses for correlation IDs
 const pendingResponses = new Map(); // correlation_id -> { resolve, reject, timeout }
 
+// ATS provider detection from hostname
+const ATS_PROVIDERS = {
+  "jobs.ashbyhq.com": "ashby",
+  "jobs.lever.co": "lever",
+  "boards.greenhouse.io": "greenhouse",
+  "job-boards.greenhouse.io": "greenhouse",
+  "www.linkedin.com": "linkedin",
+  "linkedin.com": "linkedin",
+  "www.workatastartup.com": "waas",
+  "workatastartup.com": "waas",
+  "wellfound.com": "wellfound",
+  "www.wellfound.com": "wellfound",
+  "jobs.dover.com": "dover",
+  "apply.workable.com": "workable",
+  "www.viberoles.com": "viberoles",
+  "viberoles.com": "viberoles",
+};
+
+function detectProvider(url) {
+  const hostname = new URL(url).hostname;
+  return ATS_PROVIDERS[hostname] || hostname;
+}
+
 /**
  * Get the WebSocket URL based on environment.
  * Uses localhost for development, production URL for melting.live sessions.
@@ -268,6 +291,7 @@ function handleMessage(message) {
 
     case "draft_result":
     case "form_submitted_result":
+    case "capture_job_result":
       // Response with correlation_id — resolve pending promise
       handleCorrelatedResponse(message);
       break;
@@ -1001,6 +1025,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({
           connectionState: connectionState,
           userEmail: userEmail,
+          environment: currentEnvironment,
         });
         break;
 
@@ -1017,6 +1042,88 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // Disconnect and reconnect with new settings
         disconnect();
         connect().then(() => sendResponse({ success: true }));
+        return true; // Async response
+
+      case "captureInit":
+        (async () => {
+          try {
+            // Get the active tab
+            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            if (!tab) {
+              sendResponse({ success: true, data: { title: "", company: "", company_domain: null, url: "", provider: "", tier: 3 } });
+              return;
+            }
+
+            const url = tab.url;
+            const provider = detectProvider(url);
+
+            // Send extract_job_data to content script in main frame only
+            let extracted;
+            try {
+              extracted = await chrome.tabs.sendMessage(tab.id, { type: "extract_job_data" }, { frameId: 0 });
+            } catch (e) {
+              // Content script not loaded or errored — return empty for manual entry
+              debugLog("Content script extraction failed:", e.message);
+              extracted = { title: "", company: "", company_domain: null, tier: 3 };
+            }
+
+            sendResponse({
+              success: true,
+              data: {
+                title: extracted.title || "",
+                company: extracted.company || "",
+                company_domain: extracted.company_domain || null,
+                url: url,
+                provider: provider,
+                tier: extracted.tier || 3,
+              },
+            });
+          } catch (e) {
+            console.error("[Melting] captureInit error:", e);
+            sendResponse({ success: false, error: e.message });
+          }
+        })();
+        return true; // Async response
+
+      case "captureSubmit":
+        (async () => {
+          try {
+            // Fail fast if not connected
+            if (!websocket || websocket.readyState !== WebSocket.OPEN) {
+              sendResponse({ success: false, error: "Connection lost. Reconnecting..." });
+              return;
+            }
+
+            const correlationId = generateCorrelationId();
+            websocket.send(JSON.stringify({
+              type: "capture_job",
+              correlation_id: correlationId,
+              data: {
+                title: message.title,
+                company: message.company,
+                company_domain: message.company_domain,
+                url: message.url,
+                provider: message.provider,
+              },
+            }));
+
+            // Wait for backend response (10s timeout)
+            const response = await waitForResponse(correlationId, 10000);
+
+            if (response.error) {
+              sendResponse({ success: false, error: response.error });
+            } else {
+              sendResponse({ success: true, data: response.data });
+            }
+          } catch (e) {
+            if (e.message === "Response timeout") {
+              sendResponse({ success: false, error: "Request timed out. Try again." });
+            } else {
+              console.error("[Melting] captureSubmit error:", e);
+              sendResponse({ success: false, error: e.message });
+            }
+          }
+        })();
         return true; // Async response
 
       default:

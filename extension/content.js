@@ -24,6 +24,119 @@ function debugLog(...args) {
 debugLog("Content script loaded on:", window.location.href);
 
 // ============================================================================
+// Job Data Extraction (for Save Job capture)
+// ============================================================================
+
+function extractJobData() {
+  // Tier 1: JSON-LD JobPosting
+  const jsonLd = extractJsonLdJobPosting();
+  if (jsonLd) return { ...jsonLd, tier: 1 };
+
+  // Tier 2: OG tags + title parsing
+  const ogData = extractFromOgTags();
+  if (ogData.title || ogData.company) return { ...ogData, tier: 2 };
+
+  // Tier 3: document.title pattern matching only
+  const titleData = extractFromTitle();
+  return { ...titleData, tier: 3 };
+}
+
+function extractJsonLdJobPosting() {
+  const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+
+  for (const script of scripts) {
+    let parsed;
+    try {
+      parsed = JSON.parse(script.textContent);
+    } catch (e) {
+      // Malformed JSON-LD — skip, don't block tier 2/3
+      continue;
+    }
+
+    // Handle @graph arrays
+    const items = Array.isArray(parsed) ? parsed
+      : parsed["@graph"] ? parsed["@graph"]
+      : [parsed];
+
+    for (const item of items) {
+      if (item["@type"] === "JobPosting") {
+        const title = item.title || "";
+        const company = item.hiringOrganization?.name || "";
+        let company_domain = null;
+
+        // Extract domain from hiringOrganization.sameAs
+        const sameAs = item.hiringOrganization?.sameAs;
+        if (sameAs) {
+          try {
+            const url = new URL(sameAs);
+            company_domain = url.hostname.replace(/^www\./, "");
+          } catch (e) {
+            // Invalid URL in sameAs — skip domain extraction
+          }
+        }
+
+        return { title, company, company_domain };
+        // Take first JobPosting if multiple
+      }
+    }
+  }
+
+  return null;
+}
+
+function extractFromOgTags() {
+  const ogTitle = document.querySelector('meta[property="og:title"]')?.content || "";
+
+  // Try document.title first — often more complete (e.g. Greenhouse includes
+  // "Job Application for X at Y" while OG title only has "X - Department")
+  const titleParsed = parseJobTitle(document.title);
+  if (titleParsed.company) {
+    return { title: titleParsed.title, company: titleParsed.company, company_domain: null };
+  }
+
+  // Fall back to OG title
+  if (ogTitle) {
+    const ogParsed = parseJobTitle(ogTitle);
+    return { title: ogParsed.title, company: ogParsed.company, company_domain: null };
+  }
+
+  return { title: titleParsed.title, company: "", company_domain: null };
+}
+
+function extractFromTitle() {
+  const parsed = parseJobTitle(document.title);
+  return { title: parsed.title, company: parsed.company, company_domain: null };
+}
+
+function parseJobTitle(rawTitle) {
+  const title = rawTitle.trim();
+  if (!title) return { title: "", company: "" };
+
+  // Pattern 1: "Job Application for X at Y"
+  const appMatch = title.match(/^Job Application for (.+?) at (.+)$/i);
+  if (appMatch) return { title: appMatch[1].trim(), company: appMatch[2].trim() };
+
+  // Pattern 2: "X at Y | Z" (e.g., "AI Engineer at Kinro | YC...")
+  const atPipeMatch = title.match(/^(.+?) at (.+?)\s*\|/);
+  if (atPipeMatch) return { title: atPipeMatch[1].trim(), company: atPipeMatch[2].trim() };
+
+  // Pattern 3: "X | Y | Z" (e.g., "Software Engineer | Opal | LinkedIn")
+  const pipeMatch = title.match(/^(.+?)\s*\|\s*(.+?)\s*\|/);
+  if (pipeMatch) return { title: pipeMatch[1].trim(), company: pipeMatch[2].trim() };
+
+  // Pattern 4: "X @ Y"
+  const atSignMatch = title.match(/^(.+?)\s*@\s*(.+)$/);
+  if (atSignMatch) return { title: atSignMatch[1].trim(), company: atSignMatch[2].trim() };
+
+  // Pattern 5: "X - Y" (e.g., "Builder (Staff) - Neon")
+  const dashMatch = title.match(/^(.+?)\s*-\s*(.+)$/);
+  if (dashMatch) return { title: dashMatch[1].trim(), company: dashMatch[2].trim() };
+
+  // Fallback: entire title as job title, empty company
+  return { title, company: "" };
+}
+
+// ============================================================================
 // Form Field Extraction
 // ============================================================================
 
@@ -2662,6 +2775,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return;
   }
 
+  if (message.type === "extract_job_data") {
+    try {
+      const result = extractJobData();
+      debugLog("Job data extraction result:", result);
+      sendResponse(result);
+    } catch (error) {
+      console.error("[Melting] Job data extraction error:", error);
+      sendResponse({ title: "", company: "", company_domain: null, tier: 3 });
+    }
+    return; // Synchronous — no need for return true
+  }
+
   return false;
 });
 
@@ -2692,6 +2817,9 @@ window.addEventListener("message", async (event) => {
   } else if (type === "__melting_fill_fields") {
     const result = await fillFormFields(event.data.fields);
     window.postMessage({ type: "__melting_fill_fields_result", id, result }, "*");
+  } else if (type === "__melting_extract_job_data") {
+    const result = extractJobData();
+    window.postMessage({ type: "__melting_extract_job_data_result", id, result }, "*");
   }
 });
 

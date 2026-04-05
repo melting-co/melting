@@ -6,10 +6,32 @@
  * isolated content script via window.postMessage.
  */
 
-// Debug logging - set to true during development
+// Guard against double-injection (all_frames: true in MAIN world)
+if (!window.__melting) {
+
 const DEBUG = false;
 
 window.__melting = {
+  extractJobData: function () {
+    return new Promise((resolve) => {
+      const id = Math.random().toString(36).slice(2);
+      window.postMessage({ type: "__melting_extract_job_data", id }, "*");
+
+      function handler(event) {
+        if (event.data?.type === "__melting_extract_job_data_result" && event.data?.id === id) {
+          window.removeEventListener("message", handler);
+          resolve(event.data.result);
+        }
+      }
+      window.addEventListener("message", handler);
+
+      setTimeout(() => {
+        window.removeEventListener("message", handler);
+        resolve({ error: "Timeout waiting for response" });
+      }, 10000);
+    });
+  },
+
   extractFormFields: function () {
     return new Promise((resolve) => {
       const id = Math.random().toString(36).slice(2);
@@ -122,3 +144,4 @@ window.__melting = {
 };
 
 // Test functions are available via window.__melting in the console
+}

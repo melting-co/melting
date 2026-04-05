@@ -289,7 +289,15 @@ async def _run_ping_loop(websocket: WebSocket, user_id: str) -> None:
         app_logger.debug(f"Ping loop ended for user {user_id}: {e}")
 
 
+_handlers_loaded = False
+
+
 async def extension_websocket_handler(websocket: WebSocket) -> None:
+    global _handlers_loaded
+    if not _handlers_loaded:
+        import melting.core.capture_manager  # noqa: F401 — registers WS handler
+        _handlers_loaded = True
+
     # Extract session token (from query param or cookie)
     token = _extract_session_token(websocket)
     if not token:

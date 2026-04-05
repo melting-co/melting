@@ -9,11 +9,13 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
   color: #e0e0e0;
-  background: linear-gradient(145deg, #1e1e32 0%, #1a1a2e 100%);
+  background: transparent;
 }
 
 .container {
   padding: 16px;
+  background: linear-gradient(145deg, #1e1e32 0%, #1a1a2e 100%);
+  border-radius: 12px;
 }
 
 .header {
@@ -246,4 +248,216 @@ body {
   font-size: 11px;
   color: #555;
   margin-top: 8px;
+}
+
+/* Tab Bar */
+.tab-bar {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 14px;
+  background: rgba(255,255,255,0.04);
+  border-radius: 8px;
+  padding: 3px;
+}
+
+.tab-button {
+  flex: 1;
+  padding: 8px 0;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: #888;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.tab-button:hover {
+  color: #bbb;
+}
+
+.tab-button.active {
+  background: rgba(255,255,255,0.08);
+  color: #e0e0e0;
+}
+
+/* Tab Panels */
+.tab-panel {
+  display: none;
+}
+
+.tab-panel.active {
+  display: block;
+}
+
+/* Capture States */
+.capture-state {
+  text-align: center;
+  padding: 8px 0;
+}
+
+.capture-message {
+  color: #888;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
+.tab-link-button {
+  padding: 8px 18px;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #e0e0e0;
+  transition: all 0.15s;
+}
+
+.tab-link-button:hover {
+  background: rgba(255,255,255,0.12);
+}
+
+/* Spinner */
+.capture-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid rgba(255,255,255,0.1);
+  border-top-color: #5bc0eb;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 16px auto 12px;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Capture Form */
+.form-group {
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.form-group label {
+  display: block;
+  font-size: 12px;
+  color: #888;
+  margin-bottom: 4px;
+}
+
+.form-group input {
+  width: 100%;
+  padding: 9px 11px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 6px;
+  font-size: 13px;
+  color: #e0e0e0;
+}
+
+.form-group input:focus {
+  outline: none;
+  border-color: rgba(91,192,235,0.5);
+  background: rgba(255,255,255,0.08);
+}
+
+.form-group input::placeholder {
+  color: #555;
+}
+
+.form-group input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.capture-url-display {
+  padding: 9px 11px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 6px;
+  font-size: 12px;
+  color: #666;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Save Button */
+.capture-save-button {
+  width: 100%;
+  padding: 10px;
+  background: linear-gradient(135deg, #5bc0eb 0%, #3a9fc2 100%);
+  color: #0f1419;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-top: 4px;
+}
+
+.capture-save-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(91,192,235,0.4);
+}
+
+.capture-save-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Result States */
+.capture-result {
+  padding: 20px 14px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.capture-result.success {
+  background: rgba(74,222,128,0.1);
+  border: 1px solid rgba(74,222,128,0.15);
+}
+
+.capture-result.success p {
+  color: #4ade80;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.capture-result.duplicate {
+  background: rgba(251,191,36,0.1);
+  border: 1px solid rgba(251,191,36,0.15);
+}
+
+.capture-result.duplicate p {
+  color: #fbbf24;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.capture-view-link {
+  color: #5bc0eb;
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.capture-view-link:hover {
+  text-decoration: underline;
+}
+
+/* Error state */
+.capture-error-text {
+  color: #f87171;
+  font-size: 13px;
+  margin-bottom: 12px;
+  padding: 14px;
+  background: rgba(248,113,113,0.1);
+  border-radius: 8px;
+  border: 1px solid rgba(248,113,113,0.15);
 }
