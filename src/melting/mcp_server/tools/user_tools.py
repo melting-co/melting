@@ -1,28 +1,20 @@
-"""
-MCP Tools for User Operations
-
-Tools for user profile and settings.
-"""
+"""MCP Tools for User Operations"""
 
 from typing import Annotated
 
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
-from melting.core.models.mcp_responses import (
-    ProfileUpdateResult,
-    ResumeTextResult,
-    UserProfile,
-)
 from melting.core.user_manager import user_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
+from melting.mcp_server.helpers import build_user_profile
 
 
 @mcp.tool
 async def get_user_profile(
     user_id: str = Depends(get_current_user_id),
-) -> UserProfile:
+) -> dict:
     """
     Get user profile and preferences - call this frequently for personalization!
 
@@ -36,7 +28,7 @@ async def get_user_profile(
     context = await user_manager.get_user_context(user_id)
     gmail_info = await user_manager.get_gmail_info(user_id)
 
-    return UserProfile.from_context(
+    return build_user_profile(
         first_name=context.get("first_name"),
         last_name=context.get("last_name"),
         gmail_email=gmail_info.gmail_email if gmail_info else None,
@@ -48,7 +40,7 @@ async def get_user_profile(
 @mcp.tool
 async def get_resume_text(
     user_id: str = Depends(get_current_user_id),
-) -> ResumeTextResult:
+) -> dict:
     """
     Get the user's raw resume text (2-5K tokens).
 
@@ -57,14 +49,14 @@ async def get_resume_text(
     for day-to-day personalization.
     """
     resume_text = await user_manager.get_resume_text(user_id)
-    return ResumeTextResult(resume_text=resume_text)
+    return {"resume_text": resume_text}
 
 
 @mcp.tool
 async def update_user_profile(
     updates: Annotated[dict, Field(description="Dict of profile fields to update (see docstring for field list)")],
     user_id: str = Depends(get_current_user_id),
-) -> ProfileUpdateResult:
+) -> dict:
     """
     Update user profile - use during onboarding or when user wants to change preferences.
 
@@ -107,4 +99,4 @@ async def update_user_profile(
     - over_18: bool - Whether you are over 18 years old
     """
     updated_profile = await user_manager.update_profile(user_id, updates)
-    return ProfileUpdateResult(profile=updated_profile)
+    return {"profile": updated_profile}

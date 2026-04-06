@@ -7,7 +7,7 @@ export function Footer() {
     <footer className="py-8 px-6 border-t border-border mt-auto">
       <div className="max-w-4xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="text-muted-foreground text-sm">
-          &copy; {new Date().getFullYear()} Melting
+          &copy; {new Date().getFullYear()} Melting-v2
         </div>
         <nav className="flex flex-wrap justify-center items-center gap-x-4 gap-y-2 md:gap-6 text-sm">
           <Link to="/about" className="text-muted-foreground hover:text-foreground transition-colors">

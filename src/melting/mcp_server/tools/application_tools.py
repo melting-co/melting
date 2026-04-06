@@ -1,8 +1,4 @@
-"""
-MCP Tools for Application Operations
-
-Tools for auto-apply functionality via the browser extension.
-"""
+"""MCP Tools for Application Operations"""
 
 from typing import Annotated, List
 
@@ -14,25 +10,31 @@ from pydantic import BaseModel, Field
 
 from melting.core.application_manager import application_manager
 from melting.core.cover_letter_manager import cover_letter_manager
-from melting.core.models.mcp_responses import (
-    CoverLetterContextResult,
-    ExtensionStatusResult,
-    FormExtractionResult,
-    FormFillResult,
-    ResumeContextResult,
-    SaveCoverLetterResult,
-    SaveTailoredResumeResult,
-    SubmitResult,
-)
 from melting.core.resume_generator_manager import resume_generator_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id
 
 
+def _parse_form_inputs(raw_inputs: list) -> list:
+    """Convert raw input dicts to structured form field dicts."""
+    return [
+        {
+            "selector": inp["selector"],
+            "type": inp["type"],
+            "id": inp.get("id"),
+            "value": inp.get("value"),
+            "label": inp.get("label"),
+            "context": inp.get("context"),
+            "options": inp.get("options"),
+        }
+        for inp in raw_inputs
+    ]
+
+
 @mcp.tool
 async def get_extension_status(
     user_id: str = Depends(get_current_user_id),
-) -> ExtensionStatusResult:
+) -> dict:
     """
     Check if the Chrome extension is connected.
 
@@ -44,10 +46,10 @@ async def get_extension_status(
         error: Helpful message if not connected
     """
     result = await application_manager.get_extension_status(user_id)
-    return ExtensionStatusResult(
-        connected=result["connected"],
-        error=result["error"] if "error" in result else None,
-    )
+    return {
+        "connected": result["connected"],
+        "error": result.get("error"),
+    }
 
 
 @mcp.tool
@@ -55,7 +57,7 @@ async def get_form_structure(
     job_id: Annotated[str, Field(description="UUID of the tracked job to apply to")],
     url: Annotated[str, Field(description="Override URL to open instead of the stored application URL. Use this when you have a direct application link (e.g. Ashby, Greenhouse) that differs from the tracked job URL.")] = None,
     user_id: str = Depends(get_current_user_id),
-) -> FormExtractionResult:
+) -> dict:
     """
     Open a job's application page and extract all form fields.
 
@@ -88,7 +90,27 @@ async def get_form_structure(
         draft_restored: Whether an existing draft was auto-filled
     """
     result = await application_manager.extract_form_structure(user_id, job_id, url_override=url)
-    return FormExtractionResult.from_manager_result(result)
+
+    submit_button = None
+    if result.get("submit_button"):
+        sb = result["submit_button"]
+        submit_button = {
+            "id": sb.get("id"),
+            "text": sb["text"],
+            "selector": sb.get("selector"),
+        }
+
+    return {
+        "found": result["found"],
+        "error": result.get("error"),
+        "navigated": result["navigated"],
+        "draft_restored": result["draft_restored"],
+        "tab_id": result.get("tab_id"),
+        "initial_url": result["initial_url"],
+        "final_url": result.get("final_url"),
+        "inputs": _parse_form_inputs(result["inputs"]),
+        "submit_button": submit_button,
+    }
 
 
 class FormFieldValue(BaseModel):
@@ -107,7 +129,7 @@ async def fill_form_fields(
     tab_id: Annotated[int, Field(description="Chrome tab ID from get_form_structure")],
     fields: Annotated[List[FormFieldValue], Field(description="List of fields to fill")],
     user_id: str = Depends(get_current_user_id),
-) -> FormFillResult:
+) -> dict:
     """
     Fill form fields in an open application tab.
 
@@ -186,7 +208,6 @@ async def fill_form_fields(
             as get_form_structure fields). If present, fill these with a second call.
         error: Overall error message if operation failed
     """
-    # Convert Pydantic models to dicts
     fields_data = [f.model_dump(exclude_none=True) for f in fields]
 
     result = await application_manager.fill_form_fields(
@@ -195,14 +216,25 @@ async def fill_form_fields(
         tab_id=tab_id,
         fields=fields_data,
     )
-    return FormFillResult.from_manager_result(result)
+
+    results = [
+        {"selector": r["selector"], "success": r["success"], "error": r.get("error")}
+        for r in result["results"]
+    ]
+
+    return {
+        "success": result["success"],
+        "results": results,
+        "new_fields": _parse_form_inputs(result.get("new_fields") or []),
+        "error": result.get("error"),
+    }
 
 
 @mcp.tool
 async def get_cover_letter_context(
     job_id: Annotated[str, Field(description="UUID of the tracked job")],
     user_id: str = Depends(get_current_user_id),
-) -> CoverLetterContextResult:
+) -> dict:
     """
     Get context needed to write a cover letter for a job application.
 
@@ -220,15 +252,15 @@ async def get_cover_letter_context(
         job_id: UUID of the tracked job
     """
     result = await cover_letter_manager.get_context(user_id, job_id)
-    return CoverLetterContextResult(
-        job_title=result["job_title"],
-        company_name=result["company_name"],
-        job_description=result["job_description"],
-        job_requirements=result["job_requirements"],
-        user_profile=result["user_profile"],
-        cached_cover_letter=result["cached_cover_letter"],
-        cached_generated_at=result["cached_generated_at"],
-    )
+    return {
+        "job_title": result["job_title"],
+        "company_name": result["company_name"],
+        "job_description": result["job_description"],
+        "job_requirements": result["job_requirements"],
+        "user_profile": result["user_profile"],
+        "cached_cover_letter": result["cached_cover_letter"],
+        "cached_generated_at": result["cached_generated_at"],
+    }
 
 
 @mcp.tool
@@ -236,7 +268,7 @@ async def save_cover_letter(
     job_id: Annotated[str, Field(description="UUID of the tracked job")],
     text: Annotated[str, Field(description="The cover letter text to save")],
     user_id: str = Depends(get_current_user_id),
-) -> SaveCoverLetterResult:
+) -> dict:
     """
     Save a cover letter for a job application.
 
@@ -252,20 +284,20 @@ async def save_cover_letter(
         text: The cover letter text to save
     """
     result = await cover_letter_manager.save(user_id, job_id, text)
-    return SaveCoverLetterResult(
-        success=True,
-        text=result["text"],
-        generated_at=result["generated_at"],
-        job_title=result["job_title"],
-        company_name=result["company_name"],
-    )
+    return {
+        "success": True,
+        "text": result["text"],
+        "generated_at": result["generated_at"],
+        "job_title": result["job_title"],
+        "company_name": result["company_name"],
+    }
 
 
 @mcp.tool
 async def get_resume_context(
     job_id: Annotated[str, Field(description="UUID of the tracked job")],
     user_id: str = Depends(get_current_user_id),
-) -> ResumeContextResult:
+) -> dict:
     """
     Get context needed to tailor a resume for a job application.
 
@@ -304,20 +336,20 @@ async def get_resume_context(
         job_id: UUID of the tracked job
     """
     result = await resume_generator_manager.get_context(user_id, job_id)
-    return ResumeContextResult(
-        job_title=result["job_title"],
-        company_name=result["company_name"],
-        job_description=result["job_description"],
-        job_requirements=result["job_requirements"],
-        job_skills=result["job_skills"],
-        user_profile=result["user_profile"],
-        resume_text=result["resume_text"],
-        cached_resume=result["cached_resume"],
-        cached_style=result["cached_style"],
-        cached_generated_at=result["cached_generated_at"],
-        available_presets=result["available_presets"],
-        profile_preset=result["profile_preset"],
-    )
+    return {
+        "job_title": result["job_title"],
+        "company_name": result["company_name"],
+        "job_description": result["job_description"],
+        "job_requirements": result["job_requirements"],
+        "job_skills": result["job_skills"],
+        "user_profile": result["user_profile"],
+        "resume_text": result["resume_text"],
+        "cached_resume": result["cached_resume"],
+        "cached_style": result["cached_style"],
+        "cached_generated_at": result["cached_generated_at"],
+        "available_presets": result["available_presets"],
+        "profile_preset": result["profile_preset"],
+    }
 
 
 @mcp.tool
@@ -327,7 +359,7 @@ async def save_tailored_resume(
     style: Annotated[dict, Field(description="Style overrides (font_family, font_size_body, margin_top, compact, section_order, etc.)")] = None,
     preset: Annotated[str, Field(description="Style preset name: 'default' or 'compact'. The preset provides base styles; any style overrides are merged on top.")] = "default",
     user_id: str = Depends(get_current_user_id),
-) -> SaveTailoredResumeResult:
+) -> dict:
     """
     Save a tailored resume for a job application.
 
@@ -381,13 +413,13 @@ async def save_tailored_resume(
         preset: Style preset name (default "default")
     """
     result = await resume_generator_manager.save(user_id, job_id, sections, style, preset=preset)
-    return SaveTailoredResumeResult(
-        success=True,
-        generated_at=result["generated_at"],
-        job_title=result["job_title"],
-        company_name=result["company_name"],
-        section_count=result["section_count"],
-    )
+    return {
+        "success": True,
+        "generated_at": result["generated_at"],
+        "job_title": result["job_title"],
+        "company_name": result["company_name"],
+        "section_count": result["section_count"],
+    }
 
 
 @mcp.tool
@@ -419,7 +451,7 @@ async def submit_application(
     job_id: Annotated[str, Field(description="UUID of the tracked job")],
     tab_id: Annotated[int, Field(description="Chrome tab ID from get_form_structure")],
     user_id: str = Depends(get_current_user_id),
-) -> SubmitResult:
+) -> dict:
     """
     Submit a filled job application form.
 
@@ -448,4 +480,8 @@ async def submit_application(
         job_id=job_id,
         tab_id=tab_id,
     )
-    return SubmitResult.from_manager_result(result)
+    return {
+        "success": result["success"],
+        "confirmation_url": result.get("confirmation_url"),
+        "error": result.get("error"),
+    }

@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { Logo } from '@/components/Logo';
 import { Header } from './Header';
 import { Footer } from './Footer';
 import { Button } from '@/components/ui';
@@ -17,8 +18,7 @@ function PublicHeader() {
     <header className="border-b border-border">
       <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
         <Link to="/" className="flex items-center">
-          <img src="/melting-logo.svg" alt="Melting" className="h-8 w-8" />
-          <span className="text-xl font-semibold text-foreground -ml-0.5">elting</span>
+          <Logo />
         </Link>
         <div className="flex items-center gap-3 md:gap-6">
           <Link

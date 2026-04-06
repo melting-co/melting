@@ -4,19 +4,13 @@ import pytest
 from datetime import datetime, timezone, timedelta
 
 from melting.core.interview_manager import interview_manager
-from melting.core.models.mcp_responses import (
-    InterviewDetail,
-    InterviewListResult,
-    InterviewResult,
-    InterviewSummary,
-)
 
 
 class TestScheduleInterviewTool:
 
     @pytest.mark.asyncio
     async def test_schedule_returns_interview_result(self, test_user, test_company, test_job):
-        """schedule_interview returns InterviewResult with correct fields."""
+        """schedule_interview returns result with correct fields."""
         scheduled = datetime.now(timezone.utc) + timedelta(days=3)
         result = await interview_manager.schedule(
             user_id=test_user.id,
@@ -26,10 +20,9 @@ class TestScheduleInterviewTool:
             job_id=test_job.id,
         )
 
-        mcp_result = InterviewResult.from_response(result, message="Interview scheduled")
-        assert mcp_result.interview_id == result.id
-        assert mcp_result.status == "scheduled"
-        assert mcp_result.message == "Interview scheduled"
+        assert result.id is not None
+        assert result.status == "scheduled"
+        assert result.company_id == test_company.id
 
     @pytest.mark.asyncio
     async def test_schedule_minimal_fields(self, test_user, test_company):
@@ -42,16 +35,15 @@ class TestScheduleInterviewTool:
             interview_type="phone_screen",
         )
 
-        mcp_result = InterviewResult.from_response(result, message="Interview scheduled")
-        assert mcp_result.interview_id is not None
-        assert mcp_result.status == "scheduled"
+        assert result.id is not None
+        assert result.status == "scheduled"
 
 
 class TestCompleteInterviewTool:
 
     @pytest.mark.asyncio
     async def test_complete_returns_interview_result(self, test_user, test_company):
-        """complete_interview returns InterviewResult with outcome."""
+        """complete_interview returns result with outcome."""
         scheduled = datetime.now(timezone.utc) + timedelta(days=-1)
         created = await interview_manager.schedule(
             user_id=test_user.id,
@@ -67,17 +59,15 @@ class TestCompleteInterviewTool:
             outcome_notes="Strong performance",
         )
 
-        mcp_result = InterviewResult.from_response(result, message="Interview completed: passed")
-        assert mcp_result.interview_id == created.id
-        assert mcp_result.status == "completed"
-        assert "passed" in mcp_result.message
+        assert result.id == created.id
+        assert result.status == "completed"
 
 
 class TestCancelInterviewTool:
 
     @pytest.mark.asyncio
     async def test_cancel_returns_interview_result(self, test_user, test_company):
-        """cancel_interview returns InterviewResult."""
+        """cancel_interview returns result."""
         scheduled = datetime.now(timezone.utc) + timedelta(days=5)
         created = await interview_manager.schedule(
             user_id=test_user.id,
@@ -92,16 +82,15 @@ class TestCancelInterviewTool:
             reason="Company withdrew",
         )
 
-        mcp_result = InterviewResult.from_response(result, message="Interview cancelled")
-        assert mcp_result.interview_id == created.id
-        assert mcp_result.status == "cancelled"
+        assert result.id == created.id
+        assert result.status == "cancelled"
 
 
 class TestGetUpcomingInterviewsTool:
 
     @pytest.mark.asyncio
-    async def test_upcoming_returns_list_result(self, test_user, test_company):
-        """get_upcoming_interviews returns InterviewListResult."""
+    async def test_upcoming_returns_list(self, test_user, test_company):
+        """get_upcoming_interviews returns list of interviews."""
         scheduled = datetime.now(timezone.utc) + timedelta(days=2)
         await interview_manager.schedule(
             user_id=test_user.id,
@@ -115,12 +104,9 @@ class TestGetUpcomingInterviewsTool:
             days=14,
         )
 
-        summaries = [InterviewSummary.from_response(i) for i in interviews]
-        result = InterviewListResult(interviews=summaries, count=len(summaries))
-
-        assert result.count >= 1
-        assert result.interviews[0].interview_type == "phone_screen"
-        assert result.interviews[0].status == "scheduled"
+        assert len(interviews) >= 1
+        assert interviews[0].interview_type == "phone_screen"
+        assert interviews[0].status == "scheduled"
 
     @pytest.mark.asyncio
     async def test_upcoming_empty(self, test_user):
@@ -129,19 +115,14 @@ class TestGetUpcomingInterviewsTool:
             user_id=test_user.id,
             days=14,
         )
-        result = InterviewListResult(
-            interviews=[InterviewSummary.from_response(i) for i in interviews],
-            count=len(interviews),
-        )
-        assert result.count == 0
-        assert result.interviews == []
+        assert len(interviews) == 0
 
 
 class TestGetInterviewTool:
 
     @pytest.mark.asyncio
     async def test_get_returns_interview_detail(self, test_user, test_company, test_job):
-        """get_interview returns InterviewDetail with all fields."""
+        """get_interview returns full detail with all fields."""
         scheduled = datetime.now(timezone.utc) + timedelta(days=3)
         created = await interview_manager.schedule(
             user_id=test_user.id,
@@ -158,18 +139,17 @@ class TestGetInterviewTool:
             interview_id=created.id,
         )
 
-        detail = InterviewDetail.from_response(fetched)
-        assert detail.interview_id == created.id
-        assert detail.company_id == test_company.id
-        assert detail.job_id == test_job.id
-        assert detail.interview_type == "behavioral"
-        assert detail.location == "Conference Room A"
-        assert detail.prep_notes == "Review STAR method"
-        assert detail.status == "scheduled"
+        assert fetched.id == created.id
+        assert fetched.company_id == test_company.id
+        assert fetched.job_id == test_job.id
+        assert fetched.interview_type == "behavioral"
+        assert fetched.location == "Conference Room A"
+        assert fetched.prep_notes == "Review STAR method"
+        assert fetched.status == "scheduled"
 
     @pytest.mark.asyncio
-    async def test_summary_omits_detail_fields(self, test_user, test_company):
-        """InterviewSummary excludes prep_notes, notes, outcome_notes, contact_id."""
+    async def test_response_has_detail_fields(self, test_user, test_company):
+        """InterviewResponse includes detail fields like prep_notes, notes, contact_id."""
         scheduled = datetime.now(timezone.utc) + timedelta(days=1)
         created = await interview_manager.schedule(
             user_id=test_user.id,
@@ -184,9 +164,7 @@ class TestGetInterviewTool:
             interview_id=created.id,
         )
 
-        summary = InterviewSummary.from_response(fetched)
-        summary_dict = summary.model_dump()
-        assert "prep_notes" not in summary_dict
-        assert "notes" not in summary_dict
-        assert "outcome_notes" not in summary_dict
-        assert "contact_id" not in summary_dict
+        resp_dict = fetched.model_dump()
+        assert "prep_notes" in resp_dict
+        assert "notes" in resp_dict
+        assert "contact_id" in resp_dict

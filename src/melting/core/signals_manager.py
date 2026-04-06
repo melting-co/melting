@@ -390,6 +390,13 @@ class SignalsManager:
             if count:
                 description = f"{count} open position" if count == 1 else f"{count} open positions"
 
+        # Only expose real URLs, not dedup keys like "source_name://slug/date"
+        source_url = signal.get("source_url") or ""
+        if source_url.startswith(("http://", "https://")):
+            url = source_url
+        else:
+            url = data.get("source_url") if data.get("source_url", "").startswith(("http://", "https://")) else None
+
         return {
             "id": str(signal["id"]),
             "type": signal_type,
@@ -400,7 +407,7 @@ class SignalsManager:
             "title": signal.get("title") or "",
             "description": description,
             "date": str(signal["signal_date"]) if signal.get("signal_date") else str(signal.get("created_at", ""))[:10],
-            "url": signal.get("source_url"),
+            "url": url,
             "isTracked": signal.get("is_tracked", False),
             "source": signal.get("source"),
             "data": data,

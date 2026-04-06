@@ -1,24 +1,10 @@
-"""
-MCP Tools for Signal Operations
+"""MCP Tools for Signal Operations"""
 
-Tools for querying funding/hiring signals and market intelligence.
-"""
-
-from typing import Annotated, Literal, Optional, Union
+from typing import Annotated, Literal, Optional
 
 from fastmcp.dependencies import Depends
 from pydantic import Field
 
-from melting.core.models.mcp_responses import (
-    HotCompanyListResult,
-    PendingSignalCreatedResult,
-    PendingSignalDuplicateResult,
-    PendingSignalListResult,
-    ResolveResult,
-    SignalCreatedResult,
-    SignalDuplicateResult,
-    SignalListResult,
-)
 from melting.core.signals_manager import signals_manager
 from melting.mcp_server.app import mcp
 from melting.mcp_server.auth import get_current_user_id, require_admin_user_id
@@ -36,7 +22,7 @@ async def get_recent_signals(
     signal_type: Annotated[Optional[SignalType], Field(description="Filter: funding, hiring, news")] = None,
     limit: Annotated[int, Field(description="Max signals to return", ge=1, le=500)] = 50,
     user_id: str = Depends(get_current_user_id),
-) -> SignalListResult:
+) -> dict:
     """
     Get recent funding/hiring signals to identify outreach opportunities.
 
@@ -55,7 +41,7 @@ async def get_recent_signals(
         category=category,
         signal_type=signal_type,
     )
-    return SignalListResult(signals=result.signals, count=result.total_count)
+    return {"signals": result.signals, "count": result.total_count}
 
 
 @mcp.tool
@@ -63,7 +49,7 @@ async def get_company_signals(
     company_id: Annotated[str, Field(description="UUID of the company")],
     limit: Annotated[int, Field(description="Max signals to return", ge=1, le=500)] = 50,
     user_id: str = Depends(get_current_user_id),
-) -> SignalListResult:
+) -> dict:
     """
     Get all signals for a specific company to prepare for outreach.
 
@@ -76,7 +62,7 @@ async def get_company_signals(
     )
 
     formatted = [signals_manager.format_signal_for_frontend(s) for s in signals]
-    return SignalListResult(signals=formatted, count=len(formatted))
+    return {"signals": formatted, "count": len(formatted)}
 
 
 @mcp.tool
@@ -84,7 +70,7 @@ async def get_hot_companies(
     days: Annotated[int, Field(description="Look back period in days", ge=1, le=90)] = 14,
     limit: Annotated[int, Field(description="Max companies to return", ge=1, le=100)] = 20,
     user_id: str = Depends(get_current_user_id),
-) -> HotCompanyListResult:
+) -> dict:
     """
     Get companies ranked by recent signal activity - best targets for outreach.
 
@@ -93,7 +79,7 @@ async def get_hot_companies(
     Returns signal counts (funding, hiring, news) to help prioritize.
     """
     companies = await signals_manager.get_hot_companies(days=days, limit=limit)
-    return HotCompanyListResult(companies=companies, count=len(companies))
+    return {"companies": companies, "count": len(companies)}
 
 
 @mcp.tool
@@ -108,7 +94,7 @@ async def save_raw_signal(
     company_domain: Annotated[Optional[str], Field(description="Extracted domain if available")] = None,
     signal_date: Annotated[Optional[str], Field(description="ISO date YYYY-MM-DD")] = None,
     user_id: str = Depends(require_admin_user_id),
-) -> Union[PendingSignalCreatedResult, PendingSignalDuplicateResult]:
+) -> dict:
     """
     Save a raw extracted signal to pending_signals table.
 
@@ -129,13 +115,14 @@ async def save_raw_signal(
     )
 
     if result is None:
-        return PendingSignalDuplicateResult(existing_source_url=source_url)
+        return {"created": False, "reason": "duplicate", "existing_source_url": source_url}
 
-    return PendingSignalCreatedResult(
-        pending_signal_id=str(result["id"]),
-        company_name=company_name,
-        source=source,
-    )
+    return {
+        "created": True,
+        "pending_signal_id": str(result["id"]),
+        "company_name": company_name,
+        "source": source,
+    }
 
 
 @mcp.tool
@@ -146,7 +133,7 @@ async def resolve_pending_signal(
     promote: Annotated[bool, Field(description="Move to signals table (default True)")] = True,
     data: Annotated[Optional[dict], Field(description="Override/merge data (e.g., add new_job_ids after job discovery)")] = None,
     user_id: str = Depends(require_admin_user_id),
-) -> ResolveResult:
+) -> dict:
     """
     Resolve a pending signal by linking to a company.
 
@@ -165,13 +152,13 @@ async def resolve_pending_signal(
         data=data,
     )
 
-    return ResolveResult(
-        resolved=result["resolved"],
-        signal_id=result["signal_id"],
-        pending_signal_id=result["pending_signal_id"],
-        company_id=result["company_id"],
-        promoted=result["promoted"],
-    )
+    return {
+        "resolved": result["resolved"],
+        "signal_id": result["signal_id"],
+        "pending_signal_id": result["pending_signal_id"],
+        "company_id": result["company_id"],
+        "promoted": result["promoted"],
+    }
 
 
 @mcp.tool
@@ -180,7 +167,7 @@ async def get_pending_signals(
     unresolved_only: Annotated[bool, Field(description="Only unresolved signals")] = True,
     limit: Annotated[int, Field(description="Max results", ge=1, le=500)] = 50,
     user_id: str = Depends(require_admin_user_id),
-) -> PendingSignalListResult:
+) -> dict:
     """
     List pending signals awaiting resolution.
 
@@ -191,7 +178,7 @@ async def get_pending_signals(
         unresolved_only=unresolved_only,
         limit=limit,
     )
-    return PendingSignalListResult(pending_signals=pending, count=len(pending))
+    return {"pending_signals": pending, "count": len(pending)}
 
 
 @mcp.tool
@@ -207,7 +194,7 @@ async def create_signal(
     data: Annotated[dict, Field(description="Signal-specific data payload")],
     company_domain: Annotated[Optional[str], Field(description="Company domain")] = None,
     user_id: str = Depends(require_admin_user_id),
-) -> Union[SignalCreatedResult, SignalDuplicateResult]:
+) -> dict:
     """
     Create a signal directly in the signals table with automatic deduplication.
 
@@ -240,11 +227,12 @@ async def create_signal(
     )
 
     if result is None:
-        return SignalDuplicateResult(existing_source_url=source_url)
+        return {"created": False, "reason": "duplicate", "existing_source_url": source_url}
 
-    return SignalCreatedResult(
-        signal_id=str(result["id"]),
-        company_id=company_id,
-        source=source,
-        title=title,
-    )
+    return {
+        "created": True,
+        "signal_id": str(result["id"]),
+        "company_id": company_id,
+        "source": source,
+        "title": title,
+    }

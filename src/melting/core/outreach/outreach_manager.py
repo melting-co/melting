@@ -112,6 +112,13 @@ class OutreachManager:
         if not steps:
             raise ValidationException("Sequence must have at least one step")
 
+        existing = await contact_tracking_dao.get_sequence(user_id, company_id)
+        if existing:
+            raise ValidationException(
+                f"A sequence already exists for this company (id: {existing.id}). "
+                "Use update_sequence to modify it."
+            )
+
         for i, step in enumerate(steps):
             tmpl = await self.get_step_template(user_id, i + 1)
             step["template_id"] = tmpl.id

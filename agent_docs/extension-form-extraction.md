@@ -234,7 +234,7 @@ After filling all fields, `fillFormFields()` detects new fields that appeared as
 
 If `new_fields` is present in the response, Claude calls `fill_form_fields` again with values for those fields. This can repeat for multiple levels of conditional fields (e.g., selecting a country reveals a state dropdown, selecting a state reveals a city field).
 
-The MCP `FormFillResult` response model includes `new_fields: List[FormInput]` with the same structure as `get_form_structure` fields.
+The MCP `fill_form_fields` response includes `new_fields` with the same structure as `get_form_structure` fields.
 
 ## Submit Detection (`submitForm` / `detectSubmitOutcome`)
 
