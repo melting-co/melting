@@ -41,14 +41,7 @@
       <h1>Melting</h1>
     </div>
 
-    <!-- Tab bar -->
-    <div class="tab-bar">
-      <button class="tab-button active" data-tab="status">Status</button>
-      <button class="tab-button" data-tab="capture">Save Job</button>
-    </div>
-
-    <!-- Status Tab (existing content) -->
-    <div id="tab-status" class="tab-panel active">
+    <div id="tab-status">
       <div id="status" class="status">
         <div class="status-indicator" id="status-indicator"></div>
         <span id="status-text">Checking...</span>
@@ -78,60 +71,6 @@
           </div>
           <p class="setting-hint">Set the local dev server port (default: 8000)</p>
         </details>
-      </div>
-    </div>
-
-    <!-- Save Job Tab -->
-    <div id="tab-capture" class="tab-panel">
-      <!-- Not connected state -->
-      <div id="capture-not-connected" class="capture-state hidden">
-        <p class="capture-message">Connect to Melting first</p>
-        <button class="tab-link-button" data-switch-tab="status">Go to Status</button>
-      </div>
-
-      <!-- Extracting spinner -->
-      <div id="capture-extracting" class="capture-state hidden">
-        <div class="capture-spinner"></div>
-        <p class="capture-message">Reading page...</p>
-      </div>
-
-      <!-- Form -->
-      <div id="capture-form" class="capture-state hidden">
-        <div class="form-group">
-          <label for="capture-title">Job Title</label>
-          <input type="text" id="capture-title" placeholder="e.g. Senior Product Designer" maxlength="500">
-        </div>
-        <div class="form-group">
-          <label for="capture-company">Company</label>
-          <input type="text" id="capture-company" placeholder="e.g. Stripe" maxlength="200">
-        </div>
-        <div class="form-group">
-          <label>URL</label>
-          <div id="capture-url" class="capture-url-display"></div>
-        </div>
-        <button id="capture-save-btn" class="capture-save-button">Save to Melting</button>
-      </div>
-
-      <!-- Success state -->
-      <div id="capture-success" class="capture-state hidden">
-        <div class="capture-result success">
-          <p>Saved!</p>
-          <a id="capture-success-link" href="#" target="_blank" class="capture-view-link">View in Melting →</a>
-        </div>
-      </div>
-
-      <!-- Duplicate state -->
-      <div id="capture-duplicate" class="capture-state hidden">
-        <div class="capture-result duplicate">
-          <p>Already saved</p>
-          <a id="capture-duplicate-link" href="#" target="_blank" class="capture-view-link">View in Melting →</a>
-        </div>
-      </div>
-
-      <!-- Error state -->
-      <div id="capture-error" class="capture-state hidden">
-        <p id="capture-error-text" class="capture-error-text"></p>
-        <button id="capture-retry-btn" class="retry-button">Try Again</button>
       </div>
     </div>
   </div>
