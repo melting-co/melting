@@ -7,6 +7,7 @@
 
 import { extractJobData } from './capture/index.js';
 import { findApplicationForm, extractFormFields, fillFormFields, submitForm, findApplyButton, findSubmitButton } from './form/index.js';
+import { handleLinkedInConnect } from './linkedin/connect.js';
 import { showMeltingPanel, showMiniButton } from './panel.js';
 
 // Debug logging
@@ -72,6 +73,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "ping") {
     sendResponse({ ok: true });
     return;
+  }
+
+  if (message.type === "linkedin_connect") {
+    handleLinkedInConnect(message.connectNote)
+      .then((result) => {
+        debugLog("LinkedIn connect result:", result);
+        sendResponse(result);
+      })
+      .catch((error) => {
+        console.error("[Melting] LinkedIn connect error:", error);
+        sendResponse({ success: false, error: error.message });
+      });
+    return true;
   }
 
   if (message.type === "extract_job_data") {

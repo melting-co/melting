@@ -352,7 +352,7 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
                 if "correlation_id" in data:
                     extension_connection_manager.handle_response(user_id, data["correlation_id"], data)
 
-            elif msg_type in ("form_structure", "fill_result", "submit_result"):
+            elif msg_type in ("form_structure", "fill_result", "submit_result", "linkedin_connect_result"):
                 # Auto-apply response — route via correlation ID
                 if correlation_id := data.get("correlation_id"):
                     extension_connection_manager.handle_response(user_id, correlation_id, data)

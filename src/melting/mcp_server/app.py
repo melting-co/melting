@@ -363,6 +363,7 @@ def get_mcp_http_app():
         contact_tools,
         interview_tools,
         job_tools,
+        linkedin_tools,
         outreach_tools,
         sequence_tools,
         signal_tools,

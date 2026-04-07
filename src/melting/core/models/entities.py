@@ -400,6 +400,9 @@ class ContactTracking(BaseModel):
     next_step_at: Optional[datetime] = None
     draft_message_id: Optional[str] = None
 
+    linkedin_outreach_status: Optional[str] = None
+    linkedin_connect_sent_at: Optional[datetime] = None
+
     error_message: Optional[str] = None
     error_count: int = 0
 

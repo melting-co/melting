@@ -6,6 +6,7 @@
  */
 
 import { handleCommand, handleExtractForm, handleFillForm, handleSubmitForm } from './form-ops.js';
+import { handleLinkedInConnect } from './linkedin-ops.js';
 
 // Debug logging - set to true during development
 const DEBUG = false;
@@ -257,6 +258,10 @@ function handleWsMessage(message) {
 
     case "submit_form":
       handleSubmitForm(message);
+      break;
+
+    case "linkedin_connect":
+      handleLinkedInConnect(message);
       break;
 
     case "draft_result":
