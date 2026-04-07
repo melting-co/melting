@@ -70,6 +70,9 @@ interface ApiTrackedContact {
   draft_message_id?: string;
   error_message?: string;
   error_count: number;
+  // LinkedIn fields
+  linkedin_outreach_status?: string;
+  linkedin_connect_sent_at?: string;
   // Timestamps
   created_at: string;
   updated_at: string;
@@ -178,6 +181,8 @@ export function useCompanyOutreach(companyId: string | undefined): UseCompanyOut
             notes: c.notes,
             is_enrolled: !!c.sequence_id,
             last_contact_at: c.last_contacted_at,
+            linkedin_outreach_status: c.linkedin_outreach_status,
+            linkedin_connect_sent_at: c.linkedin_connect_sent_at,
           },
           // Build sequence_progress if enrolled
           sequence_progress: c.sequence_id ? {

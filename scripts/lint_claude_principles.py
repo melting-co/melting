@@ -39,6 +39,8 @@ FILE_EXCLUSIONS = {
         "src/melting/connectors/scraper_client.py",
         # MCP tools - return tool results with status/error structure
         "src/melting/mcp_server/",
+        # Capture manager - WebSocket handler returns structured error to extension
+        "src/melting/core/capture_manager.py",
     ],
 }
 

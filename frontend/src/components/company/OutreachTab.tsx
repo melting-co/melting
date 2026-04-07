@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -12,6 +12,8 @@ import {
   Send,
   Check,
   Pause,
+  Linkedin,
+  ExternalLink,
 } from 'lucide-react';
 import { Button, Badge } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -40,6 +42,7 @@ interface ConversationMessage {
   external_thread_id?: string;
   status?: string;
   isDraft?: boolean;
+  channel?: string;
 }
 
 interface OutreachTabProps {
@@ -111,6 +114,8 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
   const [conversationContact, setConversationContact] = useState<TrackedContact | null>(null);
   const [showGmailRequired, setShowGmailRequired] = useState(false);
   const [showCreateSequence, setShowCreateSequence] = useState(false);
+  const [activeSubtab, setActiveSubtab] = useState<'email' | 'linkedin'>('email');
+  const [enrollingContactId, setEnrollingContactId] = useState<string | null>(null);
 
   // Fetch sequence for this company
   const {
@@ -239,6 +244,44 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
     [authenticatedFetch, refetch]
   );
 
+  // Enroll a single contact
+  const handleEnrollContact = useCallback(
+    async (contactId: string) => {
+      if (!sequence) return;
+      setEnrollingContactId(contactId);
+      try {
+        await authenticatedFetch(
+          API_ENDPOINTS.TRACKING_CONTACTS.ENROLL(contactId),
+          { method: 'POST', body: { sequence_id: sequence.id } }
+        );
+        refetch();
+      } catch (err) {
+        console.error('Failed to enroll contact:', err);
+      } finally {
+        setEnrollingContactId(null);
+      }
+    },
+    [sequence, authenticatedFetch, refetch]
+  );
+
+  // Enroll all not-enrolled contacts
+  const handleEnrollAll = useCallback(async () => {
+    if (!sequence) return;
+    for (const contact of notEnrolledContacts) {
+      setEnrollingContactId(contact.id);
+      try {
+        await authenticatedFetch(
+          API_ENDPOINTS.TRACKING_CONTACTS.ENROLL(contact.id),
+          { method: 'POST', body: { sequence_id: sequence.id } }
+        );
+      } catch (err) {
+        console.error(`Failed to enroll ${contact.first_name}:`, err);
+      }
+    }
+    setEnrollingContactId(null);
+    refetch();
+  }, [sequence, notEnrolledContacts, authenticatedFetch, refetch]);
+
   // Fetch messages for conversation view
   const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([]);
   const [_isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -269,6 +312,7 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
               external_thread_id: m.external_thread_id,
               status: m.status,
               isDraft: m.status === 'draft',
+              channel: m.channel,
             })
           );
           messages.sort(
@@ -323,21 +367,175 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
     await deleteSequence(sequence.id);
   };
 
+  // Compute LinkedIn contact groups
+  const allContactsFlat = [...activeContacts, ...completedContacts, ...notEnrolledContacts];
+  const linkedinConnectSent = allContactsFlat.filter(
+    (c) => c.tracking.linkedin_outreach_status === 'connect_sent'
+  );
+  const linkedinReady = allContactsFlat.filter(
+    (c) => c.linkedin_url && !c.tracking.linkedin_outreach_status
+  );
+  const linkedinNoProfile = allContactsFlat.filter((c) => !c.linkedin_url);
+
+  // Subtab toggle helper
+  const renderSubtabToggle = () => (
+    <div className="flex items-center gap-2">
+      <Button
+        variant={activeSubtab === 'email' ? 'secondary' : 'ghost'}
+        size="sm"
+        onClick={() => setActiveSubtab('email')}
+      >
+        <Mail className="w-3.5 h-3.5 mr-1.5" />
+        Email
+      </Button>
+      <Button
+        variant={activeSubtab === 'linkedin' ? 'secondary' : 'ghost'}
+        size="sm"
+        onClick={() => setActiveSubtab('linkedin')}
+      >
+        <Linkedin className="w-3.5 h-3.5 mr-1.5" />
+        LinkedIn
+        {linkedinConnectSent.length > 0 && (
+          <Badge variant="secondary" className="ml-1.5 text-[10px] px-1 py-0 h-4">
+            {linkedinConnectSent.length}
+          </Badge>
+        )}
+      </Button>
+    </div>
+  );
+
+  // LinkedIn subtab content helper
+  const renderLinkedInContent = () => {
+    const hasAnyContacts = allContactsFlat.length > 0;
+
+    if (!hasAnyContacts) {
+      return (
+        <div className="glass-card p-12 text-center">
+          <Linkedin className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
+          <p className="text-foreground font-medium mb-2">No contacts tracked</p>
+          <p className="text-secondary-foreground text-sm">
+            Track contacts from the Contacts tab to manage LinkedIn outreach.
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-5">
+        {/* Connect Sent */}
+        {linkedinConnectSent.length > 0 && (
+          <LinkedInContactSection
+            title="Connect Sent"
+            count={linkedinConnectSent.length}
+            contacts={linkedinConnectSent}
+            onContactClick={(contact) => {
+              setConversationContact(contact);
+              setSelectedContactId(contact.id);
+            }}
+            renderBadge={(contact) => (
+              <span className="text-[10px] text-muted-foreground">
+                {contact.tracking.linkedin_connect_sent_at
+                  ? `Sent ${new Date(contact.tracking.linkedin_connect_sent_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                  : 'Sent'}
+              </span>
+            )}
+          />
+        )}
+
+        {/* Ready to Connect */}
+        {linkedinReady.length > 0 && (
+          <LinkedInContactSection
+            title="Ready to Connect"
+            count={linkedinReady.length}
+            contacts={linkedinReady}
+            onContactClick={(contact) => {
+              setConversationContact(contact);
+              setSelectedContactId(contact.id);
+            }}
+            renderBadge={(contact) => (
+              <a
+                href={contact.linkedin_url!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[10px] text-primary flex items-center gap-0.5 hover:underline"
+                onClick={(e) => e.stopPropagation()}
+              >
+                View Profile <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            )}
+          />
+        )}
+
+        {/* No LinkedIn */}
+        {linkedinNoProfile.length > 0 && (
+          <LinkedInContactSection
+            title="No LinkedIn"
+            count={linkedinNoProfile.length}
+            contacts={linkedinNoProfile}
+            onContactClick={(contact) => {
+              setConversationContact(contact);
+              setSelectedContactId(contact.id);
+            }}
+            renderBadge={() => (
+              <Badge variant="secondary" className="text-[9px] px-1 py-0 h-3.5">
+                Needs enrichment
+              </Badge>
+            )}
+          />
+        )}
+
+        {/* AI tip */}
+        <div className="rounded-lg border border-primary/20 bg-primary/10 p-5 flex items-start gap-3">
+          <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+          <div>
+            <p className="text-base text-foreground font-medium">Automate LinkedIn outreach</p>
+            <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
+              Tell your AI assistant:{' '}
+              <span className="text-primary">
+                "Send LinkedIn connect requests to all ready contacts at this company"
+              </span>
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   // Empty state - no sequence exists
   if (!sequence && !isSequenceLoading) {
     return (
       <>
-        <div className="glass-card p-12 text-center">
-          <Mail className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
-          <p className="text-foreground font-medium mb-2">No sequence created</p>
-          <p className="text-secondary-foreground text-sm mb-4">
-            Create a sequence to start automated outreach to contacts at this company.
-          </p>
-          <Button onClick={() => setShowCreateSequence(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Create Sequence
-          </Button>
+        <div className="space-y-5">
+          {renderSubtabToggle()}
+
+          {activeSubtab === 'email' ? (
+            <div className="glass-card p-12 text-center">
+              <Mail className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
+              <p className="text-foreground font-medium mb-2">No sequence created</p>
+              <p className="text-secondary-foreground text-sm mb-4">
+                Create a sequence to start automated outreach to contacts at this company.
+              </p>
+              <Button onClick={() => setShowCreateSequence(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                Create Sequence
+              </Button>
+            </div>
+          ) : (
+            renderLinkedInContent()
+          )}
         </div>
+
+        {/* Conversation View (needed for LinkedIn contact clicks) */}
+        <ConversationView
+          open={conversationContact !== null}
+          onClose={() => {
+            setConversationContact(null);
+            setSelectedContactId(null);
+          }}
+          contact={conversationContact}
+          messages={conversationMessages.filter(m => m.channel === 'linkedin')}
+          readOnly
+        />
 
         <CreateSequenceModal
           open={showCreateSequence}
@@ -360,6 +558,27 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
 
   return (
     <div className="space-y-5">
+      {/* Subtab toggle */}
+      {renderSubtabToggle()}
+
+      {activeSubtab === 'linkedin' ? (
+        <>
+          {renderLinkedInContent()}
+
+          {/* Conversation View for LinkedIn (read-only) */}
+          <ConversationView
+            open={conversationContact !== null}
+            onClose={() => {
+              setConversationContact(null);
+              setSelectedContactId(null);
+            }}
+            contact={conversationContact}
+            messages={conversationMessages.filter(m => m.channel === 'linkedin')}
+            readOnly
+          />
+        </>
+      ) : (
+      <>
       {/* Sequence header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -547,8 +766,14 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
             <h4 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
               Not Enrolled <span className="text-foreground">{notEnrolledContacts.length}</span>
             </h4>
-            <Button size="sm" variant="ghost" className="text-xs text-muted-foreground h-7">
-              <Plus className="w-3 h-3 mr-1" /> Enroll All
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-xs text-muted-foreground h-7"
+              onClick={handleEnrollAll}
+              disabled={!!enrollingContactId}
+            >
+              {enrollingContactId ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Plus className="w-3 h-3 mr-1" />} Enroll All
             </Button>
           </div>
           <div className="space-y-1.5">
@@ -587,9 +812,16 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
                   size="sm"
                   variant="outline"
                   className="h-6 text-[10px] px-2"
-                  onClick={(e) => e.stopPropagation()}
+                  disabled={enrollingContactId === contact.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleEnrollContact(contact.id);
+                  }}
                 >
-                  <Plus className="w-3 h-3 mr-0.5" /> Enroll
+                  {enrollingContactId === contact.id
+                    ? <Loader2 className="w-3 h-3 mr-0.5 animate-spin" />
+                    : <Plus className="w-3 h-3 mr-0.5" />
+                  } Enroll
                 </Button>
               </motion.div>
             ))}
@@ -617,10 +849,11 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
         const currentPendingDraft = conversationContact
           ? pendingDrafts.find(d => d.contact_id === conversationContact.id)
           : null;
-        // Filter out the pendingDraft from messages to avoid showing it twice
+        // Filter out the pendingDraft and LinkedIn messages (email tab only shows email)
+        const emailMessages = conversationMessages.filter(m => m.channel !== 'linkedin');
         const filteredMessages = currentPendingDraft
-          ? conversationMessages.filter(m => m.id !== currentPendingDraft.id)
-          : conversationMessages;
+          ? emailMessages.filter(m => m.id !== currentPendingDraft.id)
+          : emailMessages;
         return (
           <ConversationView
             open={conversationContact !== null}
@@ -661,6 +894,56 @@ export function OutreachTab({ companyId, companyOutreach }: OutreachTabProps) {
         companyId={companyId}
         onSuccess={refetchSequence}
       />
+      </>
+      )}
+    </div>
+  );
+}
+
+// Helper component for LinkedIn contact sections
+function LinkedInContactSection({
+  title,
+  count,
+  contacts,
+  onContactClick,
+  renderBadge,
+}: {
+  title: string;
+  count: number;
+  contacts: TrackedContact[];
+  onContactClick: (contact: TrackedContact) => void;
+  renderBadge: (contact: TrackedContact) => ReactNode;
+}) {
+  return (
+    <div className="glass-card p-4">
+      <h4 className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase mb-3">
+        {title} <span className="text-foreground">{count}</span>
+      </h4>
+      <div className="space-y-1.5">
+        {contacts.map((contact, i) => (
+          <motion.div
+            key={contact.id}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: i * 0.03 }}
+            className="flex items-center justify-between py-2 px-1 rounded hover:bg-secondary/30 transition-colors cursor-pointer"
+            onClick={() => onContactClick(contact)}
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-full bg-[#0A66C2]/15 flex items-center justify-center text-[10px] font-medium text-[#0A66C2]">
+                {contact.first_name?.[0]}{contact.last_name?.[0]}
+              </div>
+              <div>
+                <p className="text-sm text-foreground">
+                  {contact.first_name} {contact.last_name}
+                </p>
+                <p className="text-[10px] text-muted-foreground">{contact.title}</p>
+              </div>
+            </div>
+            {renderBadge(contact)}
+          </motion.div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -881,6 +881,30 @@ class ContactTrackingDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to mark sent")
 
+    async def mark_linkedin_connect_sent(
+        self,
+        user_id: str,
+        contact_id: str,
+    ) -> Optional[ContactTracking]:
+        """Mark that a LinkedIn connect request was sent for this contact."""
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE contact_tracking
+                SET linkedin_outreach_status = 'connect_sent',
+                    linkedin_connect_sent_at = NOW(),
+                    updated_at = NOW()
+                WHERE user_id = $1 AND contact_id = $2
+                RETURNING *
+                """,
+                user_id,
+                contact_id,
+            )
+            return ContactTracking(**dict(row)) if row else None
+
+        return await self._execute_query(query, "Failed to mark LinkedIn connect sent")
+
     async def mark_exhausted(
         self,
         user_id: str,

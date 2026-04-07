@@ -289,7 +289,15 @@ async def _run_ping_loop(websocket: WebSocket, user_id: str) -> None:
         app_logger.debug(f"Ping loop ended for user {user_id}: {e}")
 
 
+_handlers_loaded = False
+
+
 async def extension_websocket_handler(websocket: WebSocket) -> None:
+    global _handlers_loaded
+    if not _handlers_loaded:
+        import melting.core.capture_manager  # noqa: F401 — registers WS handler
+        _handlers_loaded = True
+
     # Extract session token (from query param or cookie)
     token = _extract_session_token(websocket)
     if not token:
@@ -344,7 +352,7 @@ async def extension_websocket_handler(websocket: WebSocket) -> None:
                 if "correlation_id" in data:
                     extension_connection_manager.handle_response(user_id, data["correlation_id"], data)
 
-            elif msg_type in ("form_structure", "fill_result", "submit_result"):
+            elif msg_type in ("form_structure", "fill_result", "submit_result", "linkedin_connect_result"):
                 # Auto-apply response — route via correlation ID
                 if correlation_id := data.get("correlation_id"):
                     extension_connection_manager.handle_response(user_id, correlation_id, data)

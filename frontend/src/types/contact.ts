@@ -81,6 +81,8 @@ export interface TrackedContact extends Contact {
     notes?: string;
     is_enrolled: boolean;
     last_contact_at?: string;
+    linkedin_outreach_status?: string;
+    linkedin_connect_sent_at?: string;
   };
   sequence_progress?: {
     current_step: number;

@@ -84,6 +84,8 @@ src/melting/
 │   ├── signals_manager.py           # Company signals processing
 │   ├── task_manager.py              # User task management
 │   ├── application_manager.py       # Job application snapshots
+│   ├── linkedin_manager.py          # LinkedIn connect requests via extension
+│   ├── capture_manager.py           # Job capture from extension popup
 │   ├── resume_generator_manager.py  # Tailored resume generation
 │   ├── cover_letter_manager.py      # Cover letter generation
 │   ├── user_manager.py              # User settings, resume, preferences
@@ -139,6 +141,7 @@ src/melting/
     │   ├── company_tools.py
     │   ├── job_tools.py
     │   ├── contact_tools.py
+    │   ├── linkedin_tools.py
     │   ├── outreach_tools.py
     │   ├── application_tools.py
     │   └── user_tools.py
@@ -147,9 +150,22 @@ src/melting/
 
 extension/                     # Chrome Extension (Manifest V3)
 ├── manifest.json
-├── background.js              # Service worker
-├── content.js                 # Form extraction/filling
-└── popup/                     # Extension UI
+├── esbuild.config.mjs         # Bundler config
+├── src/
+│   ├── background/            # Service worker modules
+│   │   ├── connection.js      # WebSocket lifecycle
+│   │   ├── capture.js         # Job capture + ATS detection
+│   │   ├── linkedin-ops.js    # LinkedIn connect orchestration
+│   │   ├── form-ops.js        # Form extract/fill/submit
+│   │   └── messages.js        # Message router
+│   └── content/               # Content script modules
+│       ├── capture/job.js     # Job extraction pipeline (JSON-LD, site-specific, OG)
+│       ├── linkedin/connect.js # LinkedIn DOM automation
+│       ├── form/              # Form extraction + filling
+│       └── panel.js           # In-page UI (Shadow DOM)
+├── dist/                      # Built output (gitignored)
+├── content-main.js            # MAIN world script (test API)
+└── popup/                     # Extension popup UI
 
 services/scraper-v2/           # Scraper microservice (GCE VM)
 ├── src/app.py                 # FastAPI application

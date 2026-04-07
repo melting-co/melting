@@ -845,6 +845,10 @@ CREATE TABLE contact_tracking (
     next_step_at TIMESTAMPTZ,
     draft_message_id UUID REFERENCES outreach_messages(id) ON DELETE SET NULL,
 
+    -- LinkedIn outreach
+    linkedin_outreach_status VARCHAR(20),   -- NULL, 'connect_sent'
+    linkedin_connect_sent_at TIMESTAMPTZ,
+
     -- Error tracking
     error_message TEXT,
     error_count INT DEFAULT 0,

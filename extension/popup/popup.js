@@ -78,13 +78,19 @@ function updateUI(state, email) {
  * Get current state from background script.
  */
 function refreshState() {
-  chrome.runtime.sendMessage({ action: "getState" }, (response) => {
+  chrome.runtime.sendMessage({ type: "getState" }, (response) => {
     if (chrome.runtime.lastError) {
       console.error("Error getting state:", chrome.runtime.lastError);
       updateUI("error", null);
       return;
     }
     updateUI(response.connectionState, response.userEmail);
+
+    // Only show dev settings on localhost
+    const devSettings = document.querySelector(".dev-settings");
+    if (devSettings) {
+      devSettings.classList.toggle("hidden", response.environment !== "localhost");
+    }
   });
 }
 
@@ -92,7 +98,7 @@ function refreshState() {
  * Request reconnection.
  */
 function retry() {
-  chrome.runtime.sendMessage({ action: "connect" }, () => {
+  chrome.runtime.sendMessage({ type: "connect" }, () => {
     refreshState();
   });
 }
@@ -132,7 +138,7 @@ function savePort() {
     }, 1500);
 
     // Reconnect with new port
-    chrome.runtime.sendMessage({ action: "reconnect" }, () => {
+    chrome.runtime.sendMessage({ type: "reconnect" }, () => {
       refreshState();
     });
   });

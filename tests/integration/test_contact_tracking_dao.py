@@ -841,3 +841,31 @@ class TestContactsNeedingFollowup:
         # Filter to just this contact (other tests may have left data)
         our_contacts = [r for r in results if r["contact_id"] == contact.id]
         assert len(our_contacts) == 0
+
+
+class TestLinkedInOutreach:
+    """Tests for LinkedIn outreach tracking."""
+
+    @pytest.mark.asyncio
+    async def test_mark_linkedin_connect_sent(self, test_user, test_contact):
+        """mark_linkedin_connect_sent sets status and timestamp."""
+        await contact_tracking_dao.track_contact(
+            user_id=test_user.id, contact_id=test_contact.id
+        )
+
+        result = await contact_tracking_dao.mark_linkedin_connect_sent(
+            user_id=test_user.id, contact_id=test_contact.id
+        )
+
+        assert result is not None
+        assert result.linkedin_outreach_status == "connect_sent"
+        assert result.linkedin_connect_sent_at is not None
+
+    @pytest.mark.asyncio
+    async def test_mark_linkedin_connect_sent_untracked(self, test_user, test_contact):
+        """mark_linkedin_connect_sent returns None for untracked contact."""
+        result = await contact_tracking_dao.mark_linkedin_connect_sent(
+            user_id=test_user.id, contact_id=test_contact.id
+        )
+
+        assert result is None
