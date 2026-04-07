@@ -76,7 +76,7 @@ verify_database_exists() {
 
     # Get current schema version
     local version=$(PGPASSWORD=$DB_PASSWORD psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -tc \
-        "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1" 2>/dev/null | tr -d ' ')
+        "SELECT version FROM schema_migrations ORDER BY applied_at DESC LIMIT 1" 2>/dev/null | tr -d ' ')
 
     # Count tables for visibility
     local table_count=$(PGPASSWORD=$DB_PASSWORD psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -tc \
@@ -92,7 +92,7 @@ run_migrations() {
 
     # Check current version before migration
     local current_version=$(PGPASSWORD=$DB_PASSWORD psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -tc \
-        "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1" 2>/dev/null | tr -d ' ')
+        "SELECT version FROM schema_migrations ORDER BY applied_at DESC LIMIT 1" 2>/dev/null | tr -d ' ')
 
     if [ -n "$current_version" ] && [ "$current_version" != "" ]; then
         log "INFO" "MIGRATION" "Current database version: $current_version"
